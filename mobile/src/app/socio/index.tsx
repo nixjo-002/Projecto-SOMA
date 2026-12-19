@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -11,10 +11,12 @@ import { type PersonalData } from "../../components/PersonalView";
 import { groupRequest, sessionEndMessage } from "../../member/useMemberGroup";
 import { personalRequest } from "../../member/personalRequest";
 import { OfflineBanner } from "../../member/parts";
-import { loadWithCopy, peekCopy, prefetch } from "../../offline/store";
+import { loadWithCopy, peekCopy, prefetch, readCopy } from "../../offline/store";
 import { money, weekdayLong } from "../../member/format";
-import { Card, Hero, Screen, s as ui } from "../../member/ui";
+import { Screen, s as ui } from "../../member/ui";
 import { Avatar } from "../../member/Avatar";
+import { GroupSummary } from "../../member/GroupSummary";
+import type { MemberGroupView } from "../../member/types";
 import Tap from "../../components/Tap";
 
 function todayEcuador() {
@@ -29,45 +31,88 @@ export default function MemberHome() {
   // Lo último que se vio aparece al instante; la respuesta nueva lo reemplaza (offline/store.ts).
   const [groups, setGroups] = useState<Group[] | null>(() => peekCopy<Group[]>(session?.user.id, "groups")?.data ?? null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [personalSavedAt, setPersonalSavedAt] = useState<number | null>(null);
   const [personal, setPersonal] = useState<PersonalData | null>(() => peekCopy<PersonalData>(session?.user.id, personalRequest(month).key)?.data ?? null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  type Summary = { data: MemberGroupView; savedAt: number | null };
+  const [summaries, setSummaries] = useState<Record<string, Summary | null>>({});
+  const generation = useRef(0);
   const load = useCallback(async (manual = false) => {
     if (!session) return;
-    if (manual) setRefreshing(true);
-    try {
-      // Sin internet se usa la última copia guardada en el celular (docs/app-sin-internet.md).
-      const own = personalRequest(month);
-      const [list, mine] = await Promise.all([
-        loadWithCopy<Group[]>("groups", session, "groups", (copy) => setGroups((current) => current ?? copy.data)),
-        loadWithCopy<PersonalData | null>(own.path, session, own.key, (copy) => setPersonal((current) => current ?? copy.data)).catch((err) => {
-          if (err instanceof ApiError && err.status === 404) return { data: null, savedAt: null };
-          throw err;
-        }),
-      ]);
-      setGroups(list.data);
-      setPersonal(mine.data);
-      setSavedAt(list.savedAt ?? mine.savedAt);
-      setError("");
-      // Cada grupo se trae por detrás: al tocarlo ya está (useMemberGroup usa la misma copia).
-      if (list.savedAt === null) {
-        for (const group of list.data) {
-          const next = groupRequest(group.slug);
-          prefetch(next.path, session, next.key);
-        }
-        prefetch("profile", session, "profile");
-      }
-    } catch (err) {
+    const id = ++generation.current;
+    const active = () => id === generation.current;
+    setRefreshing(manual);
+    function handleError(err: unknown) {
+      if (!active()) return;
       const ended = sessionEndMessage(err);
       if (ended) void signOut(ended);
-      else setError(err instanceof Error ? err.message : "No se pudo cargar tus grupos.");
-    } finally {
-      setRefreshing(false);
+      else setError(err instanceof Error ? err.message : "No se pudo actualizar la información.");
     }
-    // syncVersion: al mandarse lo anotado sin internet, se vuelve a pedir.
+    setError("");
+    const own = personalRequest(month);
+    // Las finanzas personales son opcionales y no bloquean la lista ni los saldos.
+    void loadWithCopy<PersonalData | null>(own.path, session, own.key, (copy) => {
+      if (active()) {
+        setPersonal(copy.data);
+        setPersonalSavedAt(copy.savedAt);
+      }
+    }).then((mine) => {
+      if (active()) {
+        setPersonal(mine.data);
+        setPersonalSavedAt(mine.savedAt);
+      }
+    }).catch((err) => {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 404) setPersonal(null);
+      else handleError(err);
+    });
+    let listReady = false;
+    try {
+      const list = await loadWithCopy<Group[]>("groups", session, "groups", (copy) => {
+        if (active()) {
+          setGroups(copy.data);
+          // Leer el disco mientras responde la red sin anunciar un fallo de conexión.
+          for (const group of copy.data) {
+            const { key } = groupRequest(group.slug);
+            void readCopy<MemberGroupView>(session.user.id, key).then((cached) => {
+              if (cached && active() && !listReady) {
+                setSummaries((previous) => ({ ...previous, [group.id]: cached }));
+              }
+            }).catch(() => undefined);
+          }
+        }
+      });
+      if (!active()) return;
+      listReady = true;
+      setGroups(list.data);
+      setSavedAt(list.savedAt);
+      if (!list.savedAt) prefetch("profile", session, "profile");
+      // La misma petición que precargaba cada grupo ahora alimenta también su tarjeta.
+      await Promise.all(list.data.map(async (group) => {
+        const { key, path } = groupRequest(group.slug);
+        const update = (value: Summary | null) => {
+          if (active()) setSummaries((previous) => ({ ...previous, [group.id]: value }));
+        };
+        try {
+          update(await loadWithCopy<MemberGroupView>(path, session, key, update));
+        } catch (err) {
+          update(null);
+          if (sessionEndMessage(err)) handleError(err);
+        }
+      }));
+    } catch (err) {
+      handleError(err);
+    } finally {
+      if (active()) setRefreshing(false);
+    }
+  }, [session, signOut, month]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { generation.current++; };
+    // Al sincronizar movimientos sin conexión también se actualiza el resumen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, signOut, syncVersion, month]);
-  useFocusEffect(useCallback(() => void load(), [load]));
+  }, [load, syncVersion]));
   const first = session?.user.firstName?.trim().split(/\s+/)[0] || "";
   const name = first ? first[0].toUpperCase() + first.slice(1).toLowerCase() : "";
   const initials = (session?.user.name ?? "").split(" - ").reverse().map((part) => part.trim()[0] ?? "").join("").slice(0, 2).toUpperCase();
@@ -84,18 +129,28 @@ export default function MemberHome() {
       </View>
       <Screen refreshing={refreshing} onRefresh={() => void load(true)}>
         {savedAt !== null ? <OfflineBanner savedAt={savedAt} /> : null}
-        <Hero>
-          <Text style={[ui.heroText, { fontSize: 14 }]}>{weekdayLong(todayEcuador())}</Text>
-          <Text style={st.hello}>{name ? `Hola, ${name}` : "Hola"}</Text>
-          <Text style={ui.heroText}>
-            {groups?.length === 1 ? "Estás en 1 grupo." : `Estás en ${groups?.length ?? "…"} grupos.`} Entra a uno para ver lo que debes y lo que ahorraste.
-          </Text>
-        </Hero>
+        <View>
+          <Text style={ui.small}>{weekdayLong(todayEcuador())}</Text>
+          <Text style={st.hello}>{name ? `Hola, ${name}` : "Mis grupos"}</Text>
+        </View>
+        {error ? <Text style={st.error}>{error}</Text> : null}
+        {!groups && !error ? <Text style={ui.text}>Consultando tus grupos…</Text> : null}
+        {groups?.length === 0 ? <Text style={ui.text}>Todavía no estás en ningún grupo.</Text> : null}
+        {groups?.map((group) => {
+          const summary = summaries[group.id] === undefined
+            ? peekCopy<MemberGroupView>(session?.user.id, groupRequest(group.slug).key)
+            : summaries[group.id];
+          return (
+            <GroupSummary key={group.id} group={group} data={summary?.data} savedAt={summary?.savedAt}
+              unavailable={summaries[group.id] === null} offline={!!session?.offline || !!savedAt} />
+          );
+        })}
         {personal ? (
           <Tap accessibilityRole="button" onPress={() => router.push("/socio/finanzas")} style={({ pressed }) => [st.finance, pressed && { opacity: 0.85 }]}>
             <View style={st.financeIcon}><Ionicons name="wallet" size={26} color="#FFFFFF" /></View>
             <View style={{ flex: 1 }}>
               <Text style={st.financeEyebrow}>Mis finanzas</Text>
+              {personalSavedAt ? <Text style={ui.small}>Copia del {new Date(personalSavedAt).toLocaleString("es-EC")}</Text> : null}
               {/* Con grupos vinculados, el total bajo gestión, como el héroe de «Mis finanzas». */}
               <Text style={st.financeMoney}>{money(Number(personal.linked_groups?.length ? personal.summary.balance : personal.summary.personal_balance) || 0)}</Text>
               <Text style={ui.small}>{personal.linked_groups?.length ? "Total bajo gestión, con tus grupos" : "Anota gastos, planes y metas"}</Text>
@@ -103,44 +158,6 @@ export default function MemberHome() {
             <Ionicons name="chevron-forward" size={22} color={brand.forest} />
           </Tap>
         ) : null}
-        {error ? <Text style={st.error}>{error}</Text> : null}
-        <Text style={[ui.eyebrow, { marginTop: 4, marginLeft: 4 }]}>Mis grupos</Text>
-        {(groups ?? []).map((group, index) => (
-          <Tap key={group.id} accessibilityRole="button" onPress={() => router.push(`/socio/${group.slug}`)} style={({ pressed }) => [pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] }]}>
-            <Card>
-              <View style={[ui.row, { justifyContent: "space-between" }]}>
-                <View style={st.groupIcon}><Ionicons name={index % 2 ? "trending-up" : "cash-outline"} size={24} color={brand.gold} /></View>
-                <View style={[ui.row, { gap: 6 }]}>
-                  {group.canManage ? <View style={st.adminTag}><Ionicons name="shield-checkmark" size={13} color="#FFFFFF" /><Text style={st.adminTagText}>Admin</Text></View> : null}
-                  <View style={st.cycle}><Text style={st.cycleText}>Ciclo {group.cycleYear}</Text></View>
-                </View>
-              </View>
-              <Text style={ui.title}>{group.name}</Text>
-              <View style={ui.row}>
-                <Ionicons name="people-outline" size={18} color={brand.muted} />
-                <Text style={ui.text}>{group.memberCount} socios</Text>
-              </View>
-              <View style={ui.divider} />
-              <View style={[ui.row, { justifyContent: "space-between" }]}>
-                <Text style={[ui.label, { color: brand.forest, fontWeight: "800" }]}>Entrar al grupo</Text>
-                <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-              </View>
-              {group.canManage ? (
-                <Tap
-                  accessibilityRole="button"
-                  accessibilityLabel={`Administrar ${group.name}`}
-                  disabled={!!session?.offline}
-                  onPress={() => router.push({ pathname: "/socio/administrar/[slug]", params: { slug: group.slug, name: group.name } })}
-                  style={({ pressed }) => [st.manage, session?.offline && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
-                >
-                  <Ionicons name="settings-outline" size={19} color="#FFFFFF" />
-                  <Text style={st.manageText}>{session?.offline ? "Administrar grupo (necesita internet)" : "Administrar grupo"}</Text>
-                </Tap>
-              ) : null}
-            </Card>
-          </Tap>
-        ))}
-        {groups && groups.length === 0 ? <Text style={ui.text}>Todavía no estás en ningún grupo.</Text> : null}
       </Screen>
     </View>
   );
@@ -152,17 +169,10 @@ const st = StyleSheet.create({
   logout: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 4 },
   avatar: { borderRadius: 20, borderWidth: 2, borderColor: "rgba(201,162,74,0.6)" },
   logoutText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
-  hello: { fontFamily: display, fontSize: 34, color: "#FFFFFF" },
-  finance: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: brand.goldWash, borderRadius: 26, padding: 18 },
+  hello: { fontFamily: display, fontSize: 30, color: brand.ink },
+  finance: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: "#FFFFFF", borderRadius: 22, padding: 18 },
   financeIcon: { width: 54, height: 54, borderRadius: 18, backgroundColor: brand.gold, alignItems: "center", justifyContent: "center" },
   financeEyebrow: { fontSize: 15, fontWeight: "700", color: "#7A5B14" },
   financeMoney: { fontFamily: display, fontSize: 26, color: brand.ink },
-  groupIcon: { width: 54, height: 54, borderRadius: 18, backgroundColor: brand.forest, alignItems: "center", justifyContent: "center" },
-  cycle: { backgroundColor: brand.goldWash, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  cycleText: { color: "#7A5B14", fontWeight: "700", fontSize: 13 },
-  adminTag: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: brand.forest, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  adminTagText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
-  manage: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 16, backgroundColor: brand.forest, marginTop: 4 },
-  manageText: { color: "#FFFFFF", fontWeight: "800", fontSize: 16 },
   error: { color: "#B42318", fontSize: 15, fontWeight: "600" },
 });
