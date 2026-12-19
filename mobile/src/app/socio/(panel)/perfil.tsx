@@ -1,22 +1,22 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, ApiError, type Session } from "../../api";
-import { brand, display } from "../../brand";
-import { useSession } from "../../sessionContext";
-import { sessionEndMessage } from "../../member/useMemberGroup";
-import { Loading } from "../../member/parts";
-import { loadWithCopy, peekCopy, saveCopy } from "../../offline/store";
-import { Card, Eyebrow, Hero, Screen, s as ui } from "../../member/ui";
-import { Field, FormError, GhostButton, Note, PrimaryButton, Segmented, Sheet, TextBox, DateField } from "../../member/finance/kit";
-import { Avatar } from "../../member/Avatar";
-import { passwordChecks, passwordReady } from "../../passwordRules";
-import { NO_AUTOFILL } from "../../components/access/noAutofill";
-import SomaDialog, { type SomaDialogSpec } from "../../components/SomaDialog";
-import Tap from "../../components/Tap";
+import { api, ApiError, type Session } from "../../../api";
+import { brand, display } from "../../../brand";
+import { useSession } from "../../../sessionContext";
+import { sessionEndMessage } from "../../../member/useMemberGroup";
+import { Loading } from "../../../member/parts";
+import { loadWithCopy, peekCopy, saveCopy } from "../../../offline/store";
+import { Card, Eyebrow, Hero, Screen, s as ui } from "../../../member/ui";
+import { Field, FormError, GhostButton, Note, PrimaryButton, Segmented, Sheet, TextBox, DateField } from "../../../member/finance/kit";
+import { Avatar } from "../../../member/Avatar";
+import { passwordChecks, passwordReady } from "../../../passwordRules";
+import { NO_AUTOFILL } from "../../../components/access/noAutofill";
+import SomaDialog, { type SomaDialogSpec } from "../../../components/SomaDialog";
+import Tap from "../../../components/Tap";
 
 // Perfil del socio (docs/perfil.md). La app solo dibuja: el gateway manda `view` con cada dato
 // ya en palabras (frontend/src/lib/profile.ts, buildMobileProfileView), como la web.
@@ -140,10 +140,7 @@ export default function MemberProfileScreen() {
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 8 }]}>
-        <Tap accessibilityRole="button" accessibilityLabel="Volver" onPress={() => router.back()} hitSlop={10} style={st.back}>
-          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-          <Text style={st.topText}>Mi perfil</Text>
-        </Tap>
+        <Text style={st.heading}>Mi perfil</Text>
       </View>
       {!profile ? (
         <Loading error={offline ? "Tu perfil se ve con internet." : error} onRetry={offline ? undefined : () => void load()} />
@@ -464,8 +461,7 @@ function PasswordSheet({ profile, onClose, onDone }: { profile: ProfileView; onC
 
 const st = StyleSheet.create({
   top: { backgroundColor: brand.forest, paddingHorizontal: 12, paddingBottom: 12 },
-  back: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 },
-  topText: { fontFamily: display, fontSize: 20, color: "#FFFFFF" },
+  heading: { fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   avatarRing: { borderRadius: 60, borderWidth: 4, borderColor: "rgba(201,162,74,0.45)" },
   pencil: { position: "absolute", right: -4, bottom: -4, width: 34, height: 34, borderRadius: 17, backgroundColor: brand.gold, alignItems: "center", justifyContent: "center" },
   hello: { fontFamily: display, fontSize: 30, color: "#FFFFFF", textAlign: "center" },

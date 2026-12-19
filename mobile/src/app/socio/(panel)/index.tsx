@@ -1,0 +1,40 @@
+import { router } from "expo-router";
+import { Text, View } from "react-native";
+import { useSession } from "../../../sessionContext";
+import { GroupSummary } from "../../../member/GroupSummary";
+import { usePanel } from "../../../member/MemberPanel";
+import { panelGroups } from "../../../member/panelGroups";
+import { GroupRow, PanelScreen } from "../../../member/PanelScreen";
+import { todayEcuador } from "../../../member/finance/input";
+import { weekdayLong } from "../../../member/format";
+import { Eyebrow, s } from "../../../member/ui";
+import Tap from "../../../components/Tap";
+
+export default function Home() {
+  const { session } = useSession();
+  const { groups, summaries, recent, setRecent } = usePanel();
+  const { featured, payments, loans, previous } = panelGroups(groups ?? [], summaries, recent);
+  const summary = featured && summaries[featured.id];
+  const name = session?.user.firstName?.trim().split(/\s+/)[0];
+  return (
+    <PanelScreen title="SOMA">
+      <View>
+        <Text style={s.small}>{weekdayLong(todayEcuador())}</Text>
+        <Text style={[s.title, { fontSize: 30 }]}>{name ? `Hola, ${name}` : "Hola"}</Text>
+      </View>
+      {featured && <GroupSummary group={featured} data={summary?.data} savedAt={summary?.savedAt}
+        onOpen={() => setRecent(featured.id)} unavailable={summary === null} />}
+      {payments.length > 0 && <Eyebrow>Otros pagos · {payments.length}</Eyebrow>}
+      {payments.slice(0, 2).map((group) => <GroupRow key={group.id} group={group} mode="payment" />)}
+      {loans.length > 0 && <Eyebrow>Grupos con préstamos · {loans.length}</Eyebrow>}
+      {loans.slice(0, 1).map((group) => <GroupRow key={group.id} group={group} mode="loan" />)}
+      {previous && <Eyebrow>Último grupo consultado</Eyebrow>}
+      {previous && <GroupRow group={previous} />}
+      {!!groups && groups.length > 1 && (
+        <Tap accessibilityRole="button" onPress={() => router.navigate("/socio/grupos")} style={{ paddingVertical: 16 }}>
+          <Text style={[s.label, { textAlign: "center" }]}>Ver todos mis grupos ({groups.length})</Text>
+        </Tap>
+      )}
+    </PanelScreen>
+  );
+}

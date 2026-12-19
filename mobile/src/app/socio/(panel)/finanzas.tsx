@@ -1,23 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "../../api";
-import { brand, display } from "../../brand";
-import { useSession } from "../../sessionContext";
-import MemberFinanceView, { type FinanceTab } from "../../member/MemberFinance";
-import { FinanceDialog, type Dialog } from "../../member/finance/forms";
-import { requestId, shiftPeriod, todayEcuador } from "../../member/finance/input";
-import type { MyFinance } from "../../member/finance/types";
-import { personalRequest } from "../../member/personalRequest";
-import { sessionEndMessage } from "../../member/useMemberGroup";
-import { ErrorBanner, OfflineBanner } from "../../member/parts";
-import { enqueueMovement, isConnectionError, loadQueue, loadWithCopy, peekCopy, removeQueued } from "../../offline/store";
-import type { QueuedMovement } from "../../offline/queue";
-import { Screen } from "../../member/ui";
-import Tap from "../../components/Tap";
+import { api, ApiError } from "../../../api";
+import { brand, display } from "../../../brand";
+import { useSession } from "../../../sessionContext";
+import MemberFinanceView, { type FinanceTab } from "../../../member/MemberFinance";
+import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
+import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
+import type { MyFinance } from "../../../member/finance/types";
+import { personalRequest } from "../../../member/personalRequest";
+import { sessionEndMessage } from "../../../member/useMemberGroup";
+import { ErrorBanner, OfflineBanner } from "../../../member/parts";
+import { enqueueMovement, isConnectionError, loadQueue, loadWithCopy, peekCopy, removeQueued } from "../../../offline/store";
+import type { QueuedMovement } from "../../../offline/queue";
+import { Screen } from "../../../member/ui";
+
 
 // «Mis finanzas» (gestión personal del socio): ver y gestionar, como la web.
 export default function MemberFinance() {
@@ -25,7 +25,7 @@ export default function MemberFinance() {
   const { session, signOut, syncVersion } = useSession();
   const today = todayEcuador();
   const [month, setMonth] = useState(today.slice(0, 7));
-  // Lo último que se vio de este mes (o lo que «Mis grupos» precargó) aparece al instante.
+  // Lo último que se vio de este mes aparece al instante.
   const [data, setData] = useState<MyFinance | null>(() => peekCopy<MyFinance>(session?.user.id, personalRequest(today.slice(0, 7)).key)?.data ?? null);
   const [tab, setTab] = useState<FinanceTab>("summary");
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -52,7 +52,10 @@ export default function MemberFinance() {
       } catch (err) {
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
-        else setError(err instanceof Error ? err.message : "No se pudo cargar.");
+        else if (err instanceof ApiError && err.status === 404) {
+          setData(null);
+          setError("Las finanzas personales no están habilitadas para tu cuenta.");
+        } else setError(err instanceof Error ? err.message : "No se pudo cargar.");
       } finally {
         setPending(await loadQueue(session.user.id));
         setRefreshing(false);
@@ -130,10 +133,7 @@ export default function MemberFinance() {
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 6 }]}>
-        <Tap accessibilityRole="button" accessibilityLabel="Volver a mis grupos" onPress={() => router.back()} style={st.back} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-          <Text style={st.backText}>Mis grupos</Text>
-        </Tap>
+        <Text style={st.heading}>Mis finanzas</Text>
       </View>
       <Screen refreshing={refreshing} onRefresh={() => void load(true)}>
         {error ? <ErrorBanner text={error} /> : null}
@@ -172,8 +172,7 @@ export default function MemberFinance() {
 
 const st = StyleSheet.create({
   top: { backgroundColor: brand.forest, paddingHorizontal: 10, paddingBottom: 8 },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
-  backText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600", fontFamily: display },
+  heading: { fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   loading: { textAlign: "center", color: brand.muted, marginTop: 24 },
   // Flota sobre el contenido: si empujara la pantalla, un toque podría caer en otro botón.
   notice: { position: "absolute", left: 16, right: 16, zIndex: 10, elevation: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#E4F1E7", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, shadowColor: brand.forestDeep, shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
