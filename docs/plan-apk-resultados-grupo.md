@@ -1,0 +1,57 @@
+# Resultados del grupo y participación del socio en la APK
+
+Propuesta de desarrollo local · 19 de diciembre de 2026 · Sin cambios en las reglas financieras
+
+## Objetivo
+
+Al abrir Grupo, el socio puede entender qué recibió el grupo, qué financió y qué rendimiento se cobró. Al tocar una cifra puede consultar su composición. En su participación distingue el capital que volvió, la ganancia atribuida y lo que podría recibir al cierre. La administración dispone de una vista de conciliación con los permisos vigentes.
+
+## 1. Inventario y criterio contable
+
+Antes de dibujar totales, preparar un caso de referencia por ciclo y documentar los movimientos incluidos y excluidos en cada cifra. Usar el año de savings_groups.cycle_year, la fecha del servidor en Ecuador y el estado del cierre. No agregar un selector de año. El acumulado del ciclo y el detalle mensual deben usar el mismo corte. Registrar por separado período de la obligación, fecha de cobro y vencimiento.
+
+| Pregunta | Cifra que se presenta | Fuente a contrastar |
+| --- | --- | --- |
+| ¿Cuánto entró? | Entradas efectivas por origen, con ahorro nuevo, devoluciones de capital, intereses, actividades y otros cobros separados | charges-reports.service.ts, group-cash.ts y movimientos de caja |
+| ¿Cuánto se prestó? | Desembolsos del ciclo, capital devuelto y saldo de capital pendiente | Préstamos, cargos de capital y registros de financiación |
+| ¿Qué intereses produjo? | Interés cobrado, pendiente de préstamos vigentes y estimación de operaciones futuras, en renglones distintos | Cargos de interés, capital-books.service.ts y loan-suggestions.service.ts |
+| ¿Qué pasó con las actividades? | Costo financiado, cobros internos y externos, capital recuperado, resultado y estado | extra-activities.service.ts y ventureReturns en capital-books.ts |
+| ¿Dónde está mi ahorro? | Aportado, libre en cada bolsa, comprometido, recuperado y rendimiento atribuido | getMemberBooks y capital_fundings |
+| ¿Cuánto recibiría? | Escenarios de cierre y diferencia respecto al umbral configurado | loan-suggestions, closeout-capital y distribución anual vigente |
+
+No sumar un comprobante y sus asignaciones como dos entradas. Mostrar los ingresos pendientes de asignación por separado en conciliación. Verificar abonos, pagos con ahorro, compensaciones internas, gestiones adelantadas, entregas de cierre, retiros, egresos, anulaciones y multas según el destino configurado. El capital puede prestarse varias veces. Los desembolsos acumulados pueden superar el ahorro nuevo sin que exista un descuadre.
+
+Una actividad recupera primero su costo. Una operación abierta con capital pendiente no representa por sí sola una pérdida definitiva. Separar la utilidad de las actividades de los intereses de préstamos, incluso cuando el cierre los integre. Verificar las actividades sin costo y la participación del Fondo SOMA. Las simulaciones no alteran la caja ni se suman a cobros reales.
+
+## 2. Datos y permisos
+
+- Reutilizar los cálculos de NestJS y construir respuestas de lectura específicas para el socio. El gateway móvil selecciona campos y la app presenta cifras calculadas. Obtener la identidad de la sesión y verificar pertenencia en el servidor.
+- El resumen del grupo es agregado. Excluir liquidez disponible, nombres de prestatarios, datos bancarios de terceros, deudas individuales y comprobantes ajenos. Evitar que la combinación de desgloses reconstruya saldos restringidos. En grupos pequeños limitar desgloses que identifiquen a una persona.
+- Para la participación individual, usar getMemberBooks aunque los nuevos depósitos extra estén deshabilitados. Verificar si hay referencias estables de operación y fechas reales de recuperación antes de prometer una cronología. Si solo se conoce el acumulado, mostrarlo como tal. Exponer exclusivamente los aportes del titular. Mantener separadas las cuentas adicionales.
+- Para administración, conservar los permisos de grupo en los reportes y en los detalles por préstamo o actividad. Verificar autorización de cada operación. Separar cachés por cuenta, grupo, ciclo y rol. No reutilizar datos administrativos en la vista de socio.
+- Comparar operaciones reales con operaciones financiadas. Si faltan registros históricos, indicar cobertura parcial. Para grupos sin bolsas, mostrar únicamente los totales comprobables. No reconstruir participaciones antiguas ni cambiar movimientos. Evaluar si hace falta algún índice solo después de medir.
+
+## 3. Navegación propuesta
+
+1. **Grupo → Resumen.** Cabecera compacta con grupo, ciclo, corte y estado. Entradas, préstamos, intereses y actividades. Un gráfico mensual con alternativa en texto. Conservar reglas y directorio en una sección secundaria.
+2. **Grupo → Mi participación.** Ver por cuotas, agasajo y ahorro extra. Desde cada bolsa, consultar operaciones, importe financiado, porcentaje original, capital recuperado, rendimiento atribuido y estado. Los préstamos ajenos llevan un identificador neutro.
+3. **Grupo → Proyección al cierre.** Separar cobrado, pendiente y estimado. Explicar los supuestos y si hay poco historial. Mostrar el interés atribuido proyectado, umbral, interés propio pagado, pendiente y brecha según el motor existente. Al aprobarse el cierre mostrar el resultado aprobado y las entregas.
+4. **Préstamo → Sugerencia.** Reutilizar la oferta vigente del socio. Mostrar costo, plazo, cuotas y escenarios con y sin préstamo. No garantizar beneficios. Solo precargar el simulador por decisión del usuario. Revalidar vigencia, elegibilidad y plazo antes de enviar. Nunca crear una solicitud al consultar una sugerencia.
+5. **Administrar grupo → Reportes.** Conciliación del grupo, movimientos por concepto y origen de financiación. Desde una operación, inspeccionar las participaciones y devoluciones autorizadas. Conservar el acceso desde la tarjeta del grupo.
+
+## 4. Orden de entrega y validación
+
+| Entrega | Condición para darla por terminada |
+| --- | --- |
+| A. Auditoría con datos locales | Tabla de conciliación reproducible para 2026 y 2027, diferencias explicadas y fuentes documentadas. Caso sintético si todavía no hay operaciones suficientes. |
+| B. Resumen colectivo | Al tocar una cifra se entiende su composición y el acumulado coincide con sus meses. Validar el prototipo en el Pixel 7. |
+| C. Participación y trazabilidad | Seguir una aportación hasta un préstamo y una actividad, incluyendo recuperación parcial. La suma de participaciones y Fondo SOMA cuadra al centavo. |
+| D. Proyección y oferta | Paridad con el motor anual, distinción entre real y estimado, oferta vencida o ausente sin acción de solicitud sugerida. |
+| E. Reportes administrativos | Permisos negativos entre grupos y cuentas, conciliación de caja y navegación al origen. |
+| F. Rendimiento y revisión | Medir primera apertura, reapertura, llamadas y memoria en la variante local rápida, con uno y diez grupos. Revisar capturas con el usuario antes de integrar. |
+
+Pruebas mínimas con Jest y Vitest y revisión visual en el emulador. Incluir ciclos futuros, enero con cuota adelantada, ciclos cerrados, pagos parciales, interés condonado, redondeo, actividades con pérdidas y ventas externas, aportes históricos de miembros suspendidos o liquidados, Fondo SOMA, ausencia de proyección y desconexión. Verificar que retirar permisos o cambiar de cuenta impida acceder a los detalles anteriores.
+
+Cargar el resumen al abrir Grupo. Pedir detalles y proyecciones bajo demanda, compartir solicitudes simultáneas y mostrar fecha de la última copia cuando no haya conexión. Actualizar después de pagos, desembolsos y cierre. Evitar consultas periódicas en segundo plano y descargar el libro completo para cada grupo en Inicio.
+
+La primera entrega es de lectura y pruebas locales. La publicación, cambios en producción o redefiniciones de permisos requieren una decisión posterior del usuario.
