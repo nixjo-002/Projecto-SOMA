@@ -111,7 +111,7 @@ export class ChargesMigrationsService {
                 const capRes = await client.query(
                     `INSERT INTO charges (group_id, user_id, type, amount, paid_amount, fine_amount, due_date, period, status, notes, loan_id, paid_at, created_at, updated_at, interest_waived)
                      VALUES ($1,$2,'loan_capital',$3,$4,0,$5,$6,$7,$8,$9,$10,$11,NOW(),$12)
-                     ON CONFLICT (group_id, user_id, period, type) DO UPDATE SET
+                     ON CONFLICT (group_id, user_id, period, type, part) DO UPDATE SET
                         amount = charges.amount + EXCLUDED.amount,
                         paid_amount = charges.paid_amount + EXCLUDED.paid_amount,
                         notes = charges.notes || ' | ' || EXCLUDED.notes,
@@ -124,7 +124,7 @@ export class ChargesMigrationsService {
                 const intRes = await client.query(
                     `INSERT INTO charges (group_id, user_id, type, amount, paid_amount, fine_amount, due_date, period, status, notes, loan_id, paid_at, created_at, updated_at, interest_waived)
                      VALUES ($1,$2,'loan_interest',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),$13)
-                     ON CONFLICT (group_id, user_id, period, type) DO UPDATE SET
+                     ON CONFLICT (group_id, user_id, period, type, part) DO UPDATE SET
                         amount = charges.amount + EXCLUDED.amount,
                         paid_amount = charges.paid_amount + EXCLUDED.paid_amount,
                         fine_amount = charges.fine_amount + EXCLUDED.fine_amount,

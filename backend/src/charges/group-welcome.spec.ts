@@ -100,6 +100,24 @@ describe('bienvenida al ciclo', () => {
         ].join('\n'));
     });
 
+    it('la cuota de diciembre adelantada en enero se nombra aparte, sin anunciar su plazo', () => {
+        const year2027: WelcomeCharge[] = [
+            ...year.filter((c) => c.type !== 'agasajo'),
+            { type: 'fee', period: '2027-01', amount: '20.00', due_date: due(1, 12), status: 'pending' },
+        ];
+        const summary = summarizeWelcomeCharges(year2027);
+        expect(summary.flexibleItems).toEqual([expect.objectContaining({ label: 'Cuota de diciembre (adelantada)', amount: 20 })]);
+        const text = buildGroupWelcomeMessage({ firstName: 'Ana', groupName: 'G', summary, hasDocument: true });
+        expect(text).toContain([
+            '*Para el 15/01/2027:* $40.50',
+            '• Cuota mensual: $20.00',
+            '• Cuota de gestión: $0.50',
+            '• Cuota de diciembre (adelantada): $20.00',
+        ].join('\n'));
+        // Su plazo hasta febrero no se anuncia: el socio paga los $40.50 en enero.
+        expect(text).not.toContain('12/02/2027');
+    });
+
     it('con el PDF no repite los valores del año, el ahorro extra ni lo de diciembre', () => {
         const text = buildGroupWelcomeMessage({ firstName: 'Ana', groupName: 'G', summary: summarizeWelcomeCharges(year), hasDocument: true, skipsDecember: true, extraSavingsMin: 20 });
         expect(text).toContain('Enseguida te enviamos la ficha y el reglamento');
