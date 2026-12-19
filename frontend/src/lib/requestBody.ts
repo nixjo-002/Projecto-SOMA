@@ -24,6 +24,7 @@ export class InvalidJsonError extends Error {
 /** Límite de la ruta según su prefijo (lo usa el middleware con `content-length`). */
 export function bodyLimitFor(pathname: string): number {
     if (pathname.startsWith('/api/auth/') || pathname === '/api/mobile/auth/login') return AUTH_BODY_LIMIT;
+    if (/^\/api\/mobile\/member\/receipts\/[a-f0-9-]{36}\/?$/i.test(pathname)) return 8 * 1024 * 1024;
     if (pathname.startsWith('/api/admin/')) return ADMIN_API_BODY_LIMIT;
     return API_BODY_LIMIT;
 }

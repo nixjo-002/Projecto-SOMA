@@ -81,6 +81,8 @@ export interface MobileCloseout {
 
 export interface MobileMemberGroupView {
     group: MobileGroupInfo;
+    destination?: { account: string; name: string };
+    january?: { total: number; pending: number; period: string };
     asOf: string;
     today: string;
     savings: { saved: number; target: number; pct: number; fee: number; agasajo: number };
@@ -106,7 +108,7 @@ export interface MobileMemberGroupView {
 function chargeLine(c: EnrichedCharge): MobileChargeLine {
     const meta = CONCEPTS[c.conceptKey];
     return {
-        id: c.id, concept: c.conceptKey, label: meta.label, color: meta.color, period: c.period,
+        id: c.id, concept: c.conceptKey, label: c.type === 'fee' && c.part === 1 ? 'Diciembre adelantado' : meta.label, color: meta.color, period: c.period,
         dueDay: ecuadorDay(c.due_date), amount: c.totalPending, pendingBase: c.pendingBase, fine: c.fine,
         daysOverdue: c.daysOverdue, partial: c.paidNum > 0 && c.liveStatus !== 'paid', status: c.liveStatus,
     };
@@ -160,8 +162,14 @@ export function buildMemberGroupView(input: {
     const due = buildDueSummary(charges);
     const goal = savingsGoal(charges);
     const year = input.group.cycleYear || Number(ecuadorDay(now).slice(0, 4));
+    const months = buildYearMonths(charges, year);
+    const january = months[0];
+    const advance = january?.charges.some(c => c.type === 'fee' && c.part === 1);
+    const bank = config.receipts as { destinationName?: string; destinationAccount?: string } | undefined;
     return {
         group: input.group,
+        destination: bank?.destinationAccount ? { account: bank.destinationAccount, name: bank.destinationName || '' } : undefined,
+        january: advance ? { period: january.period, pending: january.pending, total: january.total } : undefined,
         asOf: now.toISOString(),
         today: ecuadorDay(now),
         savings: { saved: goal.saved, target: goal.target, pct: goal.pct, fee: roundMoney(kpis.ahorroCuotas), agasajo: roundMoney(kpis.ahorroAgasajo) },
@@ -177,11 +185,11 @@ export function buildMemberGroupView(input: {
         },
         paid: buildPaidHistory(charges),
         year,
-        months: buildYearMonths(charges, year).map((m) => ({
+        months: months.map((m) => ({
             index: m.index, period: m.period, state: m.state, total: m.total, paid: m.paid, pending: m.pending,
             lines: m.charges.map((c) => {
                 const meta = CONCEPTS[c.conceptKey];
-                return { id: c.id, label: meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
+                return { id: c.id, label: c.type === 'fee' && c.part === 1 ? 'Diciembre adelantado' : meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
             }),
         })),
         loans: buildLoanViews(loans, charges).map(loanView),

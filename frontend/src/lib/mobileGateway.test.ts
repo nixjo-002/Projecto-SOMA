@@ -215,3 +215,39 @@ describe('mobile gateway — vincular la app', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ cedula: '1712345678', otp: '123456', newPassword: 'clave-nueva-9' });
   });
 });
+
+describe('operaciones de socio móvil', () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  function send(route: string, body: object, role = 'user') {
+    const req = new Request(request(route, token('user', role)), { method: 'POST', body: JSON.stringify(body) });
+    return mobileGateway(req, route.split('/'));
+  }
+  it('descarta campos de identidad del comprobante', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ duplicate: false }));
+    const result = await send('member/receipts/' + id, { imageBase64: 'YWJj', phone: 'otro', userId: 'otro' });
+    expect(result.status).toBe(200);
+    expect(fetchMock.mock.calls[1][1]?.body).toBe(JSON.stringify({ imageBase64: 'YWJj' }));
+  });
+  it('bloquea las operaciones de socio para el rol admin', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}));
+    expect((await send('member/requests/' + id, {}, 'admin')).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('simula sin crear y respeta el plazo máximo del servidor', async () => {
+    const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
+    for (const termMonths of [2, 3]) {
+      fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ eligibility }));
+      const response = await send('member/requests/' + id + '/preview', { amount: 100, termMonths });
+      expect(response.status).toBe(termMonths === 2 ? 200 : 400);
+      if (termMonths === 2) expect((await response.json()).rows[0].period).toBe('2027-01');
+    }
+    expect(fetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  });
+});
+
+it('mantiene el límite general fuera de la carga de imágenes del socio', async () => {
+  const { bodyLimitFor } = await import('./requestBody');
+  const id = '10000000-0000-4000-8000-000000000001';
+  expect(bodyLimitFor('/api/mobile/member/receipts/' + id)).toBe(8 * 1024 * 1024);
+  expect(bodyLimitFor('/api/mobile/member/requests/' + id)).toBe(1024 * 1024);
+});

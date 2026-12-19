@@ -1,3 +1,5 @@
+import { buildLoanSchedule } from './loanSchedule';
+import { memberStatusView, type MemberLoanRequests } from './loanRequests';
 import { backendFetch } from './backendFetch';
 import { buildLoanViews, computeKpis, enrichAll, type RawCharge } from './memberFinance';
 import { buildMemberGroupView } from './mobileMemberView';
@@ -182,6 +184,48 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
       const fields = pickFields(body as Record<string, unknown>, ['linkId', 'secret', 'method', 'pin']);
       return json(await upstream('/auth/device-link/unlock', { method: 'POST', body: JSON.stringify(fields) }));
+    }
+    if (parts[0] === 'member' && (parts[1] === 'requests' || parts[1] === 'receipts')) {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const id = parts[2] ?? '';
+      if (!UUID.test(id) || !['GET', 'POST'].includes(request.method)) return json({ message: 'Ruta no válida.' }, 400);
+      const receipt = parts[1] === 'receipts';
+      const post = request.method === 'POST';
+      const action = parts[3];
+      if (parts.length !== 3 && !(parts.length === 4 && !receipt && post && ['cancel', 'preview'].includes(action))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      let body: Record<string, unknown> = {};
+      if (post) {
+        try {
+          const raw = await readJsonLimited(request, receipt ? 8 * 1024 * 1024 : 4096);
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return json({ message: 'Datos inválidos.' }, 400);
+          body = raw as Record<string, unknown>;
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+      }
+      if (receipt) return json(await upstream('/member-receipts/' + id, post
+        ? { method: 'POST', body: JSON.stringify({ imageBase64: body.imageBase64 }) } : {}));
+      if (action === 'cancel') return json(await upstream('/loan-requests/' + id + '/cancel', { method: 'POST' }));
+      if (post && !action) return json(await upstream('/loan-requests', {
+        method: 'POST', body: JSON.stringify({ groupId: id, ...pickFields(body, ['amount', 'termMonths', 'reason']) }),
+      }));
+      const info: MemberLoanRequests = await upstream('/loan-requests/mine/group/' + id);
+      if (!post) return json({ eligibility: info.eligibility, requests: info.requests.map(r => ({
+        id: r.id, amount: r.amount, term: r.term_months, date: r.created_at, pending: r.status === 'pending', ...memberStatusView(r),
+      })) });
+      const { amount, termMonths } = body;
+      const e = info.eligibility;
+      if (!e.canRequest || typeof amount !== 'number' || !Number.isFinite(amount) || amount < e.minAmount ||
+          (e.maxAmount > 0 && amount > e.maxAmount) || Number(amount.toFixed(2)) !== amount ||
+          typeof termMonths !== 'number' || !Number.isInteger(termMonths) || termMonths < 1 || termMonths > e.maxTerm) {
+        return json({ message: e.reason || 'Revisa el monto y el plazo.' }, 400);
+      }
+      const [year, month] = e.firstPeriod.split('-').map(Number);
+      return json(buildLoanSchedule({ amount, termMonths, ratePercent: e.interestRate, from: new Date(year, month - 2, 15) }));
     }
     // «Mis finanzas» desde la app (docs/app-nativa.md): las mismas escrituras que la web del
     // socio (/api/user/personal), solo las de la lista y siempre sobre la gestión del propio

@@ -25,6 +25,7 @@ export type ChargeType =
 export type LiveStatus = 'paid' | 'partial' | 'overdue' | 'pending';
 
 export interface RawCharge {
+    part?: number;
     rules_config?: Record<string, any>;
     id: string;
     type: ChargeType | string;
