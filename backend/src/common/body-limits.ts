@@ -13,6 +13,7 @@ export const DEFAULT_BODY_LIMIT = '1mb';
 
 /** Rutas con archivos en base64 y su límite (método + expresión sobre la ruta sin query). */
 export const LARGE_BODY_ROUTES: { method: string; path: RegExp; limit: string }[] = [
+    { method: 'POST', path: /^\/member-receipts\/[a-f0-9-]{36}\/?$/i, limit: '8mb' },
     // Foto del comprobante desde n8n (hasta 15 MB de imagen → ~20 MB en base64).
     { method: 'POST', path: /^\/webhooks\/whatsapp-receipt\/?$/, limit: '25mb' },
     // Constancia de entrega del cierre anual (≤ 5 MB) y PDF de bienvenida (≤ 5 MB).

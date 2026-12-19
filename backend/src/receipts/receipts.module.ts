@@ -1,3 +1,4 @@
+import { MemberReceiptsController } from './member-receipts.controller';
 import { Module } from '@nestjs/common';
 import { ChargesModule } from '../charges/charges.module';
 import { PhoneResolutionService } from './phone-resolution.service';
@@ -21,7 +22,7 @@ import { LoanSuggestionsModule } from '../loan-suggestions/loan-suggestions.modu
 
 @Module({
     imports: [ChargesModule, NotificationsModule, HumanizationModule, GroupsModule, ExtraSavingsModule, LoanSuggestionsModule],
-    controllers: [ReceiptsWebhookController, ReceiptsTextWebhookController, ReceiptReviewController],
+    controllers: [MemberReceiptsController, ReceiptsWebhookController, ReceiptsTextWebhookController, ReceiptReviewController],
     providers: [ReceiptsWebhookService, ReceiptsTextWebhookService, PhoneResolutionService, ShadowModeService, AutoApplyService, ReceiptReviewService, ReceiptGroupChoiceService, LoanInquiryService, InboundRecoveryService, WhatsAppService],
     exports: [PhoneResolutionService, ShadowModeService],
 })

@@ -147,3 +147,14 @@ describe('PhoneResolutionService.findByPhone', () => {
         expect(db.query).not.toHaveBeenCalled();
     });
 });
+
+it('respeta al dependiente autenticado y el grupo aunque comparta teléfono con su titular', async () => {
+    const service = new PhoneResolutionService(makeDb([
+        { user_id: 'head', group_id: 'g1', family_head_id: null },
+        { user_id: 'child', group_id: 'g1', family_head_id: 'head' },
+        { user_id: 'child', group_id: 'g2', family_head_id: null },
+    ]));
+    const result = await service.findByPhone('0999999999', undefined, { userId: 'child', groupId: 'g1' });
+    expect(result).toMatchObject([{ userId: 'child', groupId: 'g1', formalDependentUserIds: [] }]);
+    expect(await service.findByPhone('0999999999', undefined, { userId: 'other', groupId: 'g1' })).toEqual([]);
+});

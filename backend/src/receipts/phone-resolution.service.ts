@@ -40,7 +40,7 @@ export function toLocalEcuadorPhone(rawPhone: string): string {
 export class PhoneResolutionService {
     constructor(private readonly db: DatabaseService) { }
 
-    async findByPhone(rawPhone: string, groupSlug?: string): Promise<PhoneMatch[]> {
+    async findByPhone(rawPhone: string, groupSlug?: string, account?: { userId: string; groupId: string }): Promise<PhoneMatch[]> {
         const localPhone = toLocalEcuadorPhone(rawPhone);
         if (!localPhone) return [];
 
@@ -65,6 +65,9 @@ export class PhoneResolutionService {
         // la siga tratando como ambigua.
         const rowsByGroup = new Map<string, any[]>();
         for (const row of members.rows) {
+            // La app conoce al socio antes de agrupar por familia. No sustituir a
+            // un dependiente autenticado por el titular del teléfono compartido.
+            if (account && (row.user_id !== account.userId || row.group_id !== account.groupId)) continue;
             const list = rowsByGroup.get(row.group_id) || [];
             list.push(row);
             rowsByGroup.set(row.group_id, list);

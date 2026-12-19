@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, Post } from '@nestjs/common';
 import { assertWebhookSecret } from '../common/webhook-secret';
 import { Public } from '../common/decorators/public.decorator';
 import { WhatsappReceiptWebhookDto } from './dto/whatsapp-receipt-webhook.dto';
@@ -19,6 +19,7 @@ export class ReceiptsWebhookController {
         @Headers('x-webhook-secret') secret: string,
     ) {
         assertWebhookSecret(secret);
+        if (dto.messageId.startsWith('mobile:')) throw new BadRequestException('Identificador reservado.');
 
         return this.receiptsWebhookService.ingest(dto);
     }

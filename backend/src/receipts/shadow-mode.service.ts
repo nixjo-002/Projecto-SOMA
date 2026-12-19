@@ -226,12 +226,16 @@ export class ShadowModeService implements OnApplicationBootstrap {
         const explicitGroups = [...String(intake.caption || '').matchAll(/#grupo:([a-z0-9-]+)/gi)].map(match => match[1].toLowerCase());
         const uniqueGroups = [...new Set(explicitGroups)];
         // A group must be explicit on this receipt and belong to the sender. Never guess between groups.
-        let matches = uniqueGroups.length > 1 ? [] : uniqueGroups.length === 1
-            ? await this.phoneResolution.findByPhone(intake.phone, uniqueGroups[0])
-            : await this.phoneResolution.findByPhone(intake.phone);
+        const mobile = intake.message_id?.startsWith('mobile:');
+        const [, userId, groupId] = mobile ? intake.message_id!.split(':') : [];
+        let matches = mobile
+            ? await this.phoneResolution.findByPhone(intake.phone, undefined, { userId, groupId })
+            : uniqueGroups.length > 1 ? [] : uniqueGroups.length === 1
+                ? await this.phoneResolution.findByPhone(intake.phone, uniqueGroups[0])
+                : await this.phoneResolution.findByPhone(intake.phone);
         // El teléfono está en más de un grupo: la respuesta del socio, el grupo de WhatsApp
         // vinculado o lo que escribió deciden a cuál va (docs/comprobantes-varios-grupos.md).
-        if (uniqueGroups.length === 0 && ReceiptGroupChoiceService.spansGroups(matches)) {
+        if (!mobile && uniqueGroups.length === 0 && ReceiptGroupChoiceService.spansGroups(matches)) {
             try {
                 const choice = await this.groupChoice.resolve(intake, matches, parsed.amount, allocationDate);
                 if (choice) matches = matches.filter((match) => match.groupId === choice.groupId);
@@ -281,7 +285,7 @@ export class ShadowModeService implements OnApplicationBootstrap {
         // Fase 2 del ahorro extra (docs/ahorro-extra.md §4.4): en grupos 2027+, si el socio
         // escribió "ahorro extra", el comprobante completo es un depósito y no se reparte en
         // cargos. Un mensaje mixto ("la cuota y el resto ahorro extra") va siempre a revisión.
-        const extraIntent: ExtraSavingsIntent = matches.length === 1 && parsed.amount !== undefined && !reversedDirection
+        const extraIntent: ExtraSavingsIntent = !mobile && matches.length === 1 && parsed.amount !== undefined && !reversedDirection
             ? await this.extraSavingsIntent(matches[0].groupId, intake)
             : 'none';
         if (extraIntent !== 'none' && parsed.amount !== undefined) {
@@ -326,7 +330,7 @@ export class ShadowModeService implements OnApplicationBootstrap {
             let typeFilterByUser: Record<string, string[]> | undefined;
             let familyResidualDependentIds: string[] | undefined;
             const needsContext = dependents.length > 0 || allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch;
-            const contextText = needsContext
+            const contextText = !mobile && needsContext
                 ? await getContextText(this.db, intake.phone, intake.received_at, intake.caption)
                 : '';
 
@@ -492,7 +496,7 @@ export class ShadowModeService implements OnApplicationBootstrap {
         await this.db.query('UPDATE whatsapp_receipt_intakes SET processed_at = NOW() WHERE id = $1', [intake.id]);
         // Visto en el comprobante de un socio: SOMA ya lo leyó y le responde (o lo pasa a
         // revisión). Un número desconocido no recibe visto, como tampoco recibe respuesta.
-        if (matches.length > 0) void this.whatsapp?.markAsRead(intake.chat_jid || intake.phone, intake.message_id);
+        if (!mobile && matches.length > 0) void this.whatsapp?.markAsRead(intake.chat_jid || intake.phone, intake.message_id);
 
         const autoApplyLog = autoApplyOutcome
             ? autoApplyOutcome.applied
