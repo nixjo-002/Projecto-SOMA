@@ -13,13 +13,20 @@ import Tap from "../../../components/Tap";
 export default function MemberPayments() {
   const { data, savedAt, error, refreshing, refresh } = useMemberGroup();
   const [tab, setTab] = useState<"due" | "paid">("due");
+  const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
   if (!data) return <Loading error={error} onRetry={refresh} />;
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
-      <YearCard data={data} selected={month} onSelect={(i) => setMonth(month === i ? null : i)} />
+      <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
+        <Ionicons name="calendar-outline" size={22} color={brand.forest} />
+        <Text style={[ui.label, { flex: 1 }]}>Calendario de pagos · {data.year}</Text>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
+      </Tap>
+      {expanded && <YearCard data={data} selected={month} onSelect={(i) => setMonth(month === i ? null : i)} />}
       <View style={st.segment} accessibilityRole="tablist">
         {(["due", "paid"] as const).map((key) => (
           <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentActive]}>
