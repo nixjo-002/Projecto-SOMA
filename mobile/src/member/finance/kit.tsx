@@ -17,7 +17,7 @@ export function Sheet({ visible, title, subtitle, busy, onClose, children }: { v
   };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <KeyboardAvoidingView style={k.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <KeyboardAvoidingView style={k.fill} enabled={Platform.OS === "ios"} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Tap style={k.backdrop} onPress={close} accessibilityLabel="Cerrar" accessibilityRole="button" />
         <View style={[k.sheet, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
