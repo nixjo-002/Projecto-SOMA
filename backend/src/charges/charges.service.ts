@@ -117,7 +117,7 @@ export class ChargesService implements OnApplicationBootstrap {
                 const query = `
                     INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status, created_at)
                     VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-                    ON CONFLICT (group_id, user_id, period, type) 
+                    ON CONFLICT (group_id, user_id, period, type, part) 
                     DO NOTHING
                     RETURNING *;
                 `;
@@ -1311,7 +1311,7 @@ export class ChargesService implements OnApplicationBootstrap {
     // en que se pagó la base. El cargo se referencia via source_charge_id para permitir su
     // eliminación automática si el pago original se revierte. El período usado es el mes
     // del pago (asOf), para que los reportes reflejen cuándo se cobró. El constraint
-    // UNIQUE(group_id, user_id, period, type) significa que si hay dos cargos pagados en
+    // UNIQUE(group_id, user_id, period, type, part) significa que si hay dos cargos pagados en
     // el mismo lote con multas, sus montos se suman en un único cargo fine del período.
     private async freezeFineCharge(
         client: PoolClient, charge: any, groupId: string, sourceChargeId: string, amount: number, asOf: Date,
@@ -1329,7 +1329,7 @@ export class ChargesService implements OnApplicationBootstrap {
             `INSERT INTO charges
                 (group_id, user_id, type, amount, due_date, period, status, notes, source_charge_id, created_at)
              VALUES ($1, $2, 'fine', $3, $4, $5, 'pending', $6, $7, NOW())
-             ON CONFLICT (group_id, user_id, period, type)
+             ON CONFLICT (group_id, user_id, period, type, part)
              DO UPDATE SET
                  amount = charges.amount + EXCLUDED.amount,
                  notes  = EXCLUDED.notes,

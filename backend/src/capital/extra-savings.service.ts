@@ -263,7 +263,7 @@ export class ExtraSavingsService {
         const chargeRes = await client.query(
             `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status, notes)
              VALUES ($1, $2, 'extra_savings', $3, $4, $5, 'pending', 'Ahorro extra')
-             ON CONFLICT (group_id, user_id, period, type)
+             ON CONFLICT (group_id, user_id, period, type, part)
              DO UPDATE SET amount = charges.amount + EXCLUDED.amount,
                            due_date = GREATEST(charges.due_date, EXCLUDED.due_date),
                            status = CASE WHEN COALESCE(charges.paid_amount, 0) > 0 THEN 'partial' ELSE 'pending' END,

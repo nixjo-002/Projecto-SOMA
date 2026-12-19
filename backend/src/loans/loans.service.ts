@@ -50,7 +50,7 @@ export class LoansService {
         this.capital = capital ?? new CapitalBooksService(db);
     }
 
-    // charges tiene UNIQUE (group_id, user_id, period, type) y las cuotas se insertan con
+    // charges tiene UNIQUE (group_id, user_id, period, type, part) y las cuotas se insertan con
     // ON CONFLICT ... DO UPDATE SET amount = charges.amount + EXCLUDED.amount: si el socio ya
     // tiene una cuota de préstamo ese mes, la nueva se SUMA a la existente y le pisa el
     // loan_id, así que el préstamo anterior pierde el registro de esos meses. Decisión del
@@ -193,7 +193,7 @@ export class LoansService {
             const chargeQuery = `
                 INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status, notes, loan_id)
                 VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
-                ON CONFLICT (group_id, user_id, period, type)
+                ON CONFLICT (group_id, user_id, period, type, part)
                 DO UPDATE SET amount = charges.amount + EXCLUDED.amount,
                               notes = charges.notes || ' | ' || EXCLUDED.notes,
                               loan_id = EXCLUDED.loan_id,
@@ -632,7 +632,7 @@ export class LoansService {
                 const chargeQuery = `
                     INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status, notes, loan_id)
                     VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
-                    ON CONFLICT (group_id, user_id, period, type)
+                    ON CONFLICT (group_id, user_id, period, type, part)
                     DO UPDATE SET amount = charges.amount + EXCLUDED.amount,
                                   notes = charges.notes || ' | ' || EXCLUDED.notes,
                                   loan_id = EXCLUDED.loan_id,

@@ -90,6 +90,14 @@ const periodKey = (period: string) => Number(period.slice(0, 4)) * 12 + Number(p
 /** Vence después del mes al que pertenece: se paga en partes o en cualquier mes hasta su vencimiento. */
 const isFlexible = (c: WelcomeCharge) => /^\d{4}-\d{2}/.test(c.period || '') && monthKey(c.due_date) > periodKey(c.period);
 
+/**
+ * Una cuota que vence después de su mes es la de diciembre pagada por adelantado en enero
+ * (docs/cuota-de-diciembre-en-enero.md): se nombra así para no confundirla con la de enero.
+ */
+const ADVANCE_FEE = { label: 'Cuota de diciembre (adelantada)', short: 'cuota de diciembre' };
+const labelOf = (c: WelcomeCharge) => (c.type === 'fee' && isFlexible(c) ? ADVANCE_FEE.label : LABELS[c.type] || 'Otro cargo');
+const shortOf = (c: WelcomeCharge) => (c.type === 'fee' && isFlexible(c) ? ADVANCE_FEE.short : SHORT[c.type] || 'otro valor');
+
 /** Agrupa los cargos pendientes por concepto y separa lo del primer vencimiento. */
 export function summarizeWelcomeCharges(charges: WelcomeCharge[]): WelcomeSummary {
     const open = charges
@@ -123,10 +131,10 @@ export function summarizeWelcomeCharges(charges: WelcomeCharge[]): WelcomeSummar
         });
     return {
         firstDue,
-        firstDueItems: first.map((c) => ({ label: LABELS[c.type] || 'Otro cargo', short: SHORT[c.type] || 'otro valor', amount: fromCents(pendingCents(c)) })),
+        firstDueItems: first.map((c) => ({ label: labelOf(c), short: shortOf(c), amount: fromCents(pendingCents(c)) })),
         firstDueTotal: fromCents(first.reduce((sum, c) => sum + pendingCents(c), 0)),
         flexibleItems: flexible.map((c) => ({
-            label: LABELS[c.type] || 'Otro cargo', short: SHORT[c.type] || 'otro valor', amount: fromCents(pendingCents(c)), from: c.period, until: new Date(c.due_date).toISOString(),
+            label: labelOf(c), short: shortOf(c), amount: fromCents(pendingCents(c)), from: c.period, until: new Date(c.due_date).toISOString(),
         })),
         concepts,
         total: fromCents(open.reduce((sum, c) => sum + pendingCents(c), 0)),
@@ -156,11 +164,12 @@ export function flexibleNote(item: { short: string; from: string; until: string 
     const when = middle.length
         ? `en ${middle.length > 1 ? `${middle.slice(0, -1).join(', ')}, ${middle[middle.length - 1]}` : middle[0]} o, a más tardar, el ${ecDate(item.until)}`
         : `a más tardar el ${ecDate(item.until)}`;
+    const what = `${/^(cuota|gestión|actividad|multa)/.test(item.short) ? 'la' : 'el'} ${item.short}`;
     // `plural`: varias personas; un texto: el nombre de la única persona de la que se habla.
-    if (typeof plural === 'string') return `Si ${plural} no puede pagar el ${item.short} en ${MONTHS[start]}, puede hacerlo ${when}.`;
+    if (typeof plural === 'string') return `Si ${plural} no puede pagar ${what} en ${MONTHS[start]}, puede hacerlo ${when}.`;
     return plural
-        ? `Si no pueden pagar el ${item.short} en ${MONTHS[start]}, pueden hacerlo ${when}.`
-        : `Si no puedes pagar el ${item.short} en ${MONTHS[start]}, puedes hacerlo ${when}.`;
+        ? `Si no pueden pagar ${what} en ${MONTHS[start]}, pueden hacerlo ${when}.`
+        : `Si no puedes pagar ${what} en ${MONTHS[start]}, puedes hacerlo ${when}.`;
 }
 
 /** Una nota por cada valor flexible distinto (no una por persona). */

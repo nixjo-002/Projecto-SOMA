@@ -1,0 +1,34 @@
+# Cuota de diciembre en enero
+
+Decisión del usuario (2026-12-19) para el grupo 2027: no hay agasajo y la cuota de ahorro de
+diciembre (que no se cobra en diciembre, «Sin cuota en diciembre») se paga por adelantado en enero,
+para que ese ahorro se preste desde el primer mes. Enero = $40 de ahorro + $0,50 de gestión.
+
+## Cómo se guarda
+
+Dos cargos `fee` del período `2027-01` por socio, distinguidos por `charges.part` (migración
+`1789360000000_charge-part`, la restricción única pasó a `(group_id, user_id, period, type, part)`):
+
+| part | monto | vence | qué es |
+|---|---|---|---|
+| 0 | $20 | 12/01 | la cuota de enero |
+| 1 | $20 | 12/02 | la de diciembre adelantada: se paga por partes, multa solo desde el 13/02 sobre lo que falte |
+
+Todo cargo anterior es `part = 0`, así que los `ON CONFLICT (group_id, user_id, period, type, part)`
+se comportan como antes. Un cargo con `part = 1` lo crea solo un script de datos (no hay botón).
+
+## Qué lo trata bien sin código propio
+
+- Multa, reparto automático de un comprobante y panel del socio van por `due_date`.
+- Recordatorios, «pendientes», cierre y bolsas de capital van por tipo y período: es una cuota de enero.
+- La bienvenida lo nombra «Cuota de diciembre (adelantada)» (una `fee` que vence después de su mes,
+  `group-welcome.ts`) y agrega «Si no puedes pagar la cuota de diciembre en enero, puedes hacerlo a
+  más tardar el 12/02/2027».
+- Mes con atraso: si cualquiera de las dos se paga tarde, enero cuenta como un mes con atraso.
+
+## Límites conocidos
+
+- Un socio que entra tarde («Cuotas del socio nuevo») copia una sola cuota por mes y concepto: si
+  entra en enero, la parte de diciembre se le agrega a mano.
+- Un comprobante de enero que no cubre exacto (p. ej. $30) deja la cuota de diciembre parcial: no se
+  aplica solo, va a Revisar Pagos, donde se registra sin multa.

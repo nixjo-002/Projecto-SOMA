@@ -931,7 +931,7 @@ export class GroupsService {
                 const inserted = await client.query(
                     `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status)
                      VALUES ($1, $2, $3, $4, $5, $6, 'pending')
-                     ON CONFLICT (group_id, user_id, period, type) DO NOTHING RETURNING id`,
+                     ON CONFLICT (group_id, user_id, period, type, part) DO NOTHING RETURNING id`,
                     [group.id, charge.userId, charge.type, charge.amount, charge.dueDate, charge.period],
                 );
                 created += inserted.rows.length;
@@ -974,7 +974,7 @@ export class GroupsService {
                 const inserted = await client.query(
                     `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status)
                      VALUES ($1, $2, $3, $4, $5, $6, 'pending')
-                     ON CONFLICT (group_id, user_id, period, type) DO NOTHING RETURNING id`,
+                     ON CONFLICT (group_id, user_id, period, type, part) DO NOTHING RETURNING id`,
                     [group.id, charge.userId, charge.type, charge.amount, charge.dueDate, charge.period],
                 );
                 created[charge.type] += inserted.rows.length;
@@ -1021,7 +1021,7 @@ export class GroupsService {
                 const inserted = await client.query(
                     `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status)
                      VALUES ($1, $2, $3, $4, $5, $6, 'pending')
-                     ON CONFLICT (group_id, user_id, period, type) DO NOTHING RETURNING id`,
+                     ON CONFLICT (group_id, user_id, period, type, part) DO NOTHING RETURNING id`,
                     // Como Date (igual que generateConfiguredFees): due_date es timestamp sin zona y
                     // node-pg lo escribe y lo lee en la hora local del proceso; un texto con «Z» se
                     // guardaría corrido según la zona del servidor.
