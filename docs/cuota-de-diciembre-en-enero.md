@@ -17,13 +17,15 @@ Dos cargos `fee` del período `2027-01` por socio, distinguidos por `charges.par
 Todo cargo anterior es `part = 0`, así que los `ON CONFLICT (group_id, user_id, period, type, part)`
 se comportan como antes. Un cargo con `part = 1` lo crea solo un script de datos (no hay botón).
 
+La ficha y el reglamento NO dicen que la parte de diciembre se puede pagar por partes ni que vence en febrero (decisión del usuario 2026-12-19: el socio solo debe pagar los $40,50 en enero); es una tolerancia del sistema.
+
 ## Qué lo trata bien sin código propio
 
 - Multa, reparto automático de un comprobante y panel del socio van por `due_date`.
 - Recordatorios, «pendientes», cierre y bolsas de capital van por tipo y período: es una cuota de enero.
 - La bienvenida lo nombra «Cuota de diciembre (adelantada)» (una `fee` que vence después de su mes,
-  `group-welcome.ts`) y agrega «Si no puedes pagar la cuota de diciembre en enero, puedes hacerlo a
-  más tardar el 12/02/2027».
+  `group-welcome.ts`) dentro de los $40.50 de enero, sin nota de plazo. La app y los recordatorios sí
+  muestran su vencimiento real (12/02) cuando lo listan.
 - Mes con atraso: si cualquiera de las dos se paga tarde, enero cuenta como un mes con atraso.
 
 ## Límites conocidos

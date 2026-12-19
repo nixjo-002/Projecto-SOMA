@@ -175,7 +175,8 @@ export function flexibleNote(item: { short: string; from: string; until: string 
 /** Una nota por cada valor flexible distinto (no una por persona). */
 const flexibleNotes = (items: WelcomeSummary['flexibleItems'], plural: boolean | string): string[] => {
     const seen = new Map<string, WelcomeSummary['flexibleItems'][number]>();
-    for (const item of items) seen.set(`${item.short}|${item.from}|${ecDate(item.until)}`, item);
+    // La cuota de diciembre adelantada se pide en enero sin anunciar su plazo (decisión 2026-12-19).
+    for (const item of items.filter((i) => i.short !== ADVANCE_FEE.short)) seen.set(`${item.short}|${item.from}|${ecDate(item.until)}`, item);
     return [...seen.values()].map((item) => flexibleNote(item, plural));
 };
 

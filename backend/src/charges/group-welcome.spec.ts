@@ -100,7 +100,7 @@ describe('bienvenida al ciclo', () => {
         ].join('\n'));
     });
 
-    it('la cuota de diciembre adelantada en enero se nombra aparte y se puede pagar hasta febrero', () => {
+    it('la cuota de diciembre adelantada en enero se nombra aparte, sin anunciar su plazo', () => {
         const year2027: WelcomeCharge[] = [
             ...year.filter((c) => c.type !== 'agasajo'),
             { type: 'fee', period: '2027-01', amount: '20.00', due_date: due(1, 12), status: 'pending' },
@@ -113,8 +113,9 @@ describe('bienvenida al ciclo', () => {
             '• Cuota mensual: $20.00',
             '• Cuota de gestión: $0.50',
             '• Cuota de diciembre (adelantada): $20.00',
-            'Si no puedes pagar la cuota de diciembre en enero, puedes hacerlo a más tardar el 12/02/2027.',
         ].join('\n'));
+        // Su plazo hasta febrero no se anuncia: el socio paga los $40.50 en enero.
+        expect(text).not.toContain('12/02/2027');
     });
 
     it('con el PDF no repite los valores del año, el ahorro extra ni lo de diciembre', () => {
