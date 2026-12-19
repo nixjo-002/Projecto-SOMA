@@ -10,7 +10,18 @@ export async function up(pgm: MigrationBuilder): Promise<void> {
   pgm.sql(`
     ALTER TABLE charges ADD COLUMN IF NOT EXISTS part smallint NOT NULL DEFAULT 0;
     ALTER TABLE charges ADD CONSTRAINT unique_charge_part UNIQUE (group_id, user_id, period, type, part);
-    ALTER TABLE charges DROP CONSTRAINT unique_charge;
+    -- Producción la llama unique_charge; una base nueva, charges_group_id_user_id_period_type_key.
+    DO $$
+    DECLARE name text;
+    BEGIN
+      FOR name IN
+        SELECT con.conname FROM pg_constraint con
+         WHERE con.conrelid = 'charges'::regclass AND con.contype = 'u'
+           AND pg_get_constraintdef(con.oid) = 'UNIQUE (group_id, user_id, period, type)'
+      LOOP
+        EXECUTE format('ALTER TABLE charges DROP CONSTRAINT %I', name);
+      END LOOP;
+    END $$;
   `);
 }
 
