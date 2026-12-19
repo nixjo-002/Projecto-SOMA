@@ -1,0 +1,220 @@
+import { useCallback, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { api } from "../api";
+import { useSession } from "../sessionContext";
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import { Card, Eyebrow, Row, s } from "./ui";
+import { Chips, Field, FormError, GhostButton, MoneyBox, PrimaryButton, Sheet, TextBox } from "./finance/kit";
+import { parseAmount } from "./finance/input";
+import { money, periodName, plural } from "./format";
+import type { MemberGroupView } from "./types";
+
+type Requests = {
+  eligibility: {
+    canRequest: boolean;
+    reason: string | null;
+    maxTerm: number;
+    maxAmount: number;
+    interestRate: number;
+  };
+  requests: {
+    id: string;
+    amount: number;
+    term: number;
+    date: string;
+    pending: boolean;
+    label: string;
+    detail: string | null;
+  }[];
+};
+type Quote = { total: number; totalInterest: number; rows: { period: string; total: number }[] };
+
+export function LoanRequests({ data }: { data: MemberGroupView }) {
+  const { session } = useSession();
+  const previousPending = useRef<string | undefined>(undefined);
+  const [info, setInfo] = useState<Requests>();
+  const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [term, setTerm] = useState(1);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [quote, setQuote] = useState<Quote>();
+  const [notice, setNotice] = useState("");
+  const path = "member/requests/" + data.group.id;
+  const load = useCallback(async () => {
+    if (!session || session.offline) return;
+    try {
+      const next = await api<Requests>(path, session);
+      const resolved = next.requests.find((r) => r.id === previousPending.current && !r.pending);
+      if (resolved) setNotice("Solicitud · " + resolved.label);
+      previousPending.current = next.requests.find((r) => r.pending)?.id;
+      setInfo(next);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
+    }
+  }, [path, session]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+  const rules = info?.eligibility;
+  async function submit(action: "preview" | "create" | "cancel", id?: string) {
+    if (!session || busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      const body = { amount: parseAmount(amount), termMonths: term, reason: reason.trim() };
+      if (action === "preview") {
+        setQuote(await api<Quote>(path + "/preview", session, body));
+        return;
+      }
+      if (action === "create") await api(path, session, body);
+      else await api(`member/requests/${id}/cancel`, session, {});
+      setNotice(action === "create" ? "Solicitud enviada a la administración." : "Solicitud cancelada.");
+      setOpen(false);
+      setQuote(undefined);
+      setAmount("");
+      setReason("");
+      setTerm(1);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <Eyebrow>Solicitudes de préstamo</Eyebrow>
+      {session?.offline ? (
+        <Text style={s.text}>Conéctate para consultar tus solicitudes.</Text>
+      ) : rules?.canRequest ? (
+        <PrimaryButton
+          label="Solicitar préstamo"
+          onPress={() => {
+            setNotice("");
+            setError("");
+            setOpen(true);
+          }}
+        />
+      ) : (
+        <Text style={s.text}>{rules?.reason || (error ? "" : "Consultando condiciones…")}</Text>
+      )}
+      {data.loans.some((l) => l.remaining > 0) && (
+        <GhostButton
+          label="Enviar comprobante de pago"
+          onPress={() => router.navigate(`/socio/${data.group.slug}/pagos`)}
+        />
+      )}
+      {!!notice && (
+        <Text accessibilityLiveRegion="polite" style={s.label}>
+          {notice}
+        </Text>
+      )}
+      {!!error && !open && (
+        <>
+          <FormError text={error} />
+          <GhostButton label="Actualizar solicitudes" onPress={load} />
+        </>
+      )}
+      {info?.requests.some((r) => r.pending) && (
+        <GhostButton label="Actualizar estado" disabled={busy || session?.offline} onPress={load} />
+      )}
+      {info?.requests.map((r) => (
+        <View key={r.id} style={{ gap: 6 }}>
+          <View style={s.divider} />
+          <Text style={s.small}>
+            {new Date(r.date).toLocaleDateString("es-EC")} · {r.label}
+          </Text>
+          <Text style={s.label}>
+            {money(r.amount)} · {plural(r.term, "mes", "meses")}
+          </Text>
+          {!!r.detail && <Text style={s.text}>{r.detail}</Text>}
+          {r.pending && (
+            <GhostButton
+              label="Cancelar solicitud"
+              disabled={busy || session?.offline}
+              onPress={() =>
+                setDialog({
+                  title: "¿Cancelar solicitud?",
+                  message: `${data.group.name} · ${money(r.amount)}`,
+                  actions: [
+                    { label: "Sí, cancelar", tone: "danger", onPress: () => void submit("cancel", r.id) },
+                    { label: "Conservar", tone: "cancel" },
+                  ],
+                })
+              }
+            />
+          )}
+        </View>
+      ))}
+      <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
+      {open && rules && (
+        <Sheet
+          visible
+          title={quote ? "Revisar solicitud" : "Solicitar préstamo"}
+          subtitle={data.group.name}
+          busy={busy}
+          onClose={() => {
+            setOpen(false);
+            setQuote(undefined);
+            setError("");
+          }}
+        >
+          {quote ? (
+            <>
+              <Text style={s.title}>
+                {money(parseAmount(amount)!)} · {plural(term, "mes", "meses")}
+              </Text>
+              <Text style={s.text}>
+                Interés estimado {money(quote.totalInterest)} · Total {money(quote.total)}
+              </Text>
+              {quote.rows.map((row) => (
+                <Row key={row.period}>
+                  <Text style={[s.text, { flex: 1 }]}>{periodName(row.period)}</Text>
+                  <Text style={s.label}>{money(row.total)}</Text>
+                </Row>
+              ))}
+              {!!reason.trim() && <Text style={s.text}>{reason.trim()}</Text>}
+              <Text style={s.small}>
+                Simulación sujeta a aprobación. La administración puede ajustar el monto y el plazo.
+              </Text>
+              <PrimaryButton label="Confirmar y enviar solicitud" busy={busy} onPress={() => submit("create")} />
+              <GhostButton label="Modificar" disabled={busy} onPress={() => setQuote(undefined)} />
+            </>
+          ) : (
+            <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 12 }}>
+              <Field label="Monto" hint={rules.maxAmount > 0 ? "Máximo " + money(rules.maxAmount) : undefined}>
+                <MoneyBox value={amount} onChange={setAmount} />
+              </Field>
+              <Field label="Plazo en meses" hint={`Interés mensual del ${rules.interestRate}%`}>
+                <Chips
+                  items={Array.from({ length: rules.maxTerm }, (_, i) => ({
+                    key: String(i + 1),
+                    label: String(i + 1),
+                  }))}
+                  selected={String(term)}
+                  onPick={(v) => setTerm(Number(v))}
+                />
+              </Field>
+              <TextBox value={reason} onChangeText={setReason} maxLength={500} placeholder="Motivo (opcional)" />
+              <PrimaryButton
+                label="Simular cuotas"
+                busy={busy}
+                disabled={!parseAmount(amount)}
+                onPress={() => submit("preview")}
+              />
+            </View>
+          )}
+          {!!error && <FormError text={error} />}
+        </Sheet>
+      )}
+    </Card>
+  );
+}

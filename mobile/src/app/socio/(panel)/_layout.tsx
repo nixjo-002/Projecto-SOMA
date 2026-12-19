@@ -1,3 +1,4 @@
+import { IncomingReceipt } from "../../../member/MemberReceipts";
 import { Tabs } from "expo-router/js-tabs";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { View } from "react-native";
@@ -39,5 +40,5 @@ function Navigation() {
 }
 
 export default function PanelLayout() {
-  return <MemberPanel><Navigation /></MemberPanel>;
+  return <MemberPanel><Navigation /><IncomingReceipt /></MemberPanel>;
 }

@@ -8,6 +8,7 @@ import { daysBetween, longDay, money, monthShort, plural } from "../../../member
 import { Bar, BigMoney, Card, Dot, Eyebrow, Hero, Row, Screen, s as ui } from "../../../member/ui";
 import { ErrorBanner, OfflineBanner, Loading } from "../../../member/parts";
 import { type MemberGroupView } from "../../../member/types";
+import { JanuaryCard } from "../../../member/JanuaryCard";
 import Tap from "../../../components/Tap";
 
 export default function MemberGroupHome() {
@@ -44,7 +45,9 @@ function GroupOverview({
       </View>
       {overdue && <OverdueCard data={data} />}
       {data.closeout ? <CloseoutCard data={data} /> : <SavingsHero data={data} />}
-      {data.due.next ? (
+      {data.january && data.january.pending > 0 && data.today.slice(0, 7) <= data.january.period && !overdue ? (
+        <JanuaryCard data={data} link />
+      ) : data.due.next ? (
         <NextPayment data={data} />
       ) : !overdue && !data.closeout ? (
         <Tap accessibilityRole="button" onPress={() => router.navigate(`/socio/${data.group.slug}/pagos`)}>

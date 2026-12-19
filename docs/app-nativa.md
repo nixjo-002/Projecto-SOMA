@@ -74,9 +74,33 @@ Rutas de expo-router, en `mobile/src/app/socio/`:
     al fondo (`plugins/with-back-to-background.cjs`).
   - Dentro de un grupo vuelve por las pestañas visitadas y luego a «Mis grupos».
 
+### Cambios en desarrollo local · 19 de diciembre de 2026
+
+La rama móvil usa cuatro pestañas principales (Inicio, Grupos, Finanzas y Perfil).
+En Grupos, cada tarjeta con permiso para administrar ofrece una acción independiente.
+La pestaña Grupo dentro de un ciclo permite desplegar reglas y buscar integrantes.
+
+- En el grupo que adelanta diciembre, el servidor identifica el cargo de enero con
+  `part = 1`. El resumen indica el pendiente de todo el período. Pagos mantiene también
+  el detalle por vencimiento. El resumen y ese detalle representan los mismos cargos.
+- Pagos permite copiar la cuenta de destino configurada y presentar una foto, una imagen
+  o un PDF de una página (máximo 5 MB). Android muestra SOMA en Compartir. Tras entrar
+  como socio se confirma la cuenta, el grupo y la imagen antes de enviarla. Un PDF se
+  convierte a PNG en el dispositivo. Para probar este flujo hace falta la compilación
+  Android actualizada, además de Metro.
+- `/api/mobile/member/receipts/:groupId` usa la sesión del socio y el ingreso común de
+  comprobantes. El identificador reservado `mobile:` conserva socio y grupo para el OCR y
+  los reintentos. El teléfono debe estar verificado. Se omite el contexto de mensajes
+  de WhatsApp. El historial incluye los 30 envíos más recientes de la app en ese grupo.
+  Recibido no significa pagado. El socio puede consultar el estado desde Pagos.
+- Préstamo consulta elegibilidad, simula las cuotas en el servidor y permite enviar
+  o cancelar solicitudes. Las decisiones se consultan dentro de la app. Esta versión
+  no registra dispositivos para notificaciones push.
+- La revisión local usa datos de prueba y WhatsApp desactivado. No se ha publicado
+  la APK ni se han aplicado migraciones para estos cambios.
+
 Falta en el socio nativo:
 
-- Pedir un préstamo y ver sus solicitudes.
 - Las sugerencias «camino al 65 %».
 - La cuenta adicional (`?cuenta=`).
 - El detalle completo del cierre (recibo por bolsa).

@@ -1,3 +1,4 @@
+import { LoanRequests } from "../../../member/LoanRequests";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -24,6 +25,7 @@ export default function MemberLoans() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
+      <LoanRequests data={data} />
       {loans.length === 0 ? <Empty title="No tienes préstamos" text="Cuando el grupo te preste, verás aquí tus cuotas." /> : null}
       {loans.map((loan) => (
         <LoanCard key={loan.id} loan={loan} />

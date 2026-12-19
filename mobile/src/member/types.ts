@@ -63,6 +63,8 @@ export type MemberCloseout = {
   payouts: { amount: number; paidAt: string; method: string }[];
 };
 export type MemberGroupView = {
+  destination?: { account: string; name: string };
+  january?: { period: string; total: number; pending: number };
   group: { id: string; name: string; slug: string; cycleYear: number; memberCount: number };
   asOf: string;
   today: string;

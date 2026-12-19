@@ -1,3 +1,5 @@
+import { MemberReceipts } from "../../../member/MemberReceipts";
+import { JanuaryCard } from "../../../member/JanuaryCard";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -20,6 +22,8 @@ export default function MemberPayments() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
+      {data.january && data.january.pending > 0 && <JanuaryCard data={data} />}
+      <MemberReceipts data={data} refresh={refresh} />
       <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
         <Ionicons name="calendar-outline" size={22} color={brand.forest} />

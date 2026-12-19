@@ -17,3 +17,10 @@ it("distingue un cierre de un grupo sin pagos pendientes", () => {
   expect(homeSummary(clear).label).toBe("Sin pagos pendientes");
   expect(homeSummary({ ...clear, closeout: { remaining: 100 } }).label).toBe("Ciclo cerrado");
 });
+
+it("usa el pendiente de enero sin adelantar o duplicar valores en febrero", () => {
+  const january = { period: "2027-01", total: 40.5, pending: 30.5 };
+  expect(homeSummary({ ...view, january }).amount).toBe(30.5);
+  expect(homeSummary({ ...view, january, today: "2027-02-01" }).amount).toBe(next.total);
+  expect(homeSummary({ ...view, january, due: { overdueTotal: 2, next } }).amount).toBe(2);
+});

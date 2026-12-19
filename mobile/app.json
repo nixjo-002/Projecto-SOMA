@@ -31,6 +31,8 @@
     "plugins": [
       "expo-secure-store",
       "expo-router",
+      ["expo-sharing", { "android": { "enabled": true, "singleShareMimeTypes": ["image/*", "application/pdf"] } }],
+      ["expo-image-picker", { "microphonePermission": false }],
       [
         "expo-splash-screen",
         {
