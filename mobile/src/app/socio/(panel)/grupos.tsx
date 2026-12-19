@@ -1,6 +1,6 @@
 import { usePanel } from "../../../member/MemberPanel";
 import { panelGroups } from "../../../member/panelGroups";
-import { GroupRow, PanelScreen } from "../../../member/PanelScreen";
+import { GroupCard, PanelScreen } from "../../../member/PanelScreen";
 import { Eyebrow } from "../../../member/ui";
 
 export default function Groups() {
@@ -9,9 +9,9 @@ export default function Groups() {
   return (
     <PanelScreen title="Mis grupos">
       {open.length > 0 && <Eyebrow>Grupos · {open.length}</Eyebrow>}
-      {open.map((group) => <GroupRow key={group.id} group={group} />)}
+      {open.map((group) => <GroupCard key={group.id} group={group} />)}
       {closed.length > 0 && <Eyebrow>Con cierre aprobado · {closed.length}</Eyebrow>}
-      {closed.map((group) => <GroupRow key={group.id} group={group} />)}
+      {closed.map((group) => <GroupCard key={group.id} group={group} />)}
     </PanelScreen>
   );
 }

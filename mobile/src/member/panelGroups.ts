@@ -19,4 +19,7 @@ export function panelGroups(groups: Group[], summaries: Summaries, recent?: stri
   return { open, closed, featured, previous, payments, loans };
 }
 
-export const managedGroups = (groups: Group[]) => groups.filter((group) => group.canManage);
+export function managementAccess(group: Group, offline: boolean) {
+  if (!group.canManage) return "hidden";
+  return offline ? "offline" : "enabled";
+}

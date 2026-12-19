@@ -9,6 +9,7 @@ import Tap from "../components/Tap";
 import { usePanel } from "./MemberPanel";
 import { OfflineBanner, ErrorBanner } from "./parts";
 import { Screen, s } from "./ui";
+import { managementAccess } from "./panelGroups";
 import { homeSummary } from "./homeSummary";
 import { money } from "./format";
 
@@ -32,35 +33,55 @@ export function PanelScreen({ title, children }: { title: string; children: Reac
   );
 }
 
-export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "admin" | "group" | "payment" | "loan" }) {
-  const { summaries, setRecent, offline } = usePanel();
+export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "group" | "payment" | "loan" }) {
+  const { summaries, setRecent } = usePanel();
   const summary = summaries[group.id];
   const data = summary?.data;
   const payment = data && homeSummary(data);
-  const admin = mode === "admin";
   const loan = mode === "loan";
-  const detail = admin ? `${group.memberCount} socios` : loan ? "Ver cuotas del préstamo" :
+  const detail = loan ? "Ver cuotas del préstamo" :
     payment ? payment.label + (payment.amount === null ? "" : ` · ${money(payment.amount)}`) :
       summary === null ? "Resumen no disponible" : "Consultar grupo";
   function open() {
-    if (admin) {
-      router.push({ pathname: "/socio/administrar/[slug]", params: { slug: group.slug, name: group.name } });
-      return;
-    }
     setRecent(group.id);
     const path = `/socio/${group.slug}` as const;
     router.push(loan ? `${path}/prestamo` : mode === "payment" ? `${path}/pagos` : path);
   }
   return (
-    <Tap accessibilityRole="button" disabled={admin && offline} onPress={open}
+    <Tap accessibilityRole="button" onPress={open}
       style={[s.row, { padding: 16, borderRadius: 18, backgroundColor: "white" }]}>
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={s.small}>Ciclo {group.cycleYear}</Text>
         <Text style={s.label}>{group.name}</Text>
-        <Text style={[s.text, !admin && !loan && payment?.overdue && { color: "#B42318" }]}>{detail}</Text>
-        {!admin && !!summary?.savedAt && <Text style={s.small}>Copia del {new Date(summary.savedAt).toLocaleString("es-EC")}</Text>}
+        <Text style={[s.text, !loan && payment?.overdue && { color: "#B42318" }]}>{detail}</Text>
+        {!!summary?.savedAt && <Text style={s.small}>Copia del {new Date(summary.savedAt).toLocaleString("es-EC")}</Text>}
       </View>
-      <Ionicons name={admin && offline ? "cloud-offline-outline" : "chevron-forward"} color={brand.forest} size={21} />
+      <Ionicons name="chevron-forward" color={brand.forest} size={21} />
     </Tap>
+  );
+}
+
+export function GroupCard({ group }: { group: Group }) {
+  const { offline } = usePanel();
+  const access = managementAccess(group, offline);
+  return (
+    <View style={{ backgroundColor: "white", borderRadius: 18, overflow: "hidden" }}>
+      <GroupRow group={group} />
+      {access !== "hidden" && (
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={`Administrar ${group.name}${offline ? ", requiere internet" : ""}`}
+          disabled={access === "offline"}
+          onPress={() => router.push({ pathname: "/socio/administrar/[slug]", params: { slug: group.slug, name: group.name } })}
+          style={[s.row, { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: brand.goldWash }]}
+        >
+          <Ionicons name="shield-checkmark-outline" size={21} color={brand.forest} />
+          <Text style={[s.label, { flex: 1, color: brand.forest }]}>
+            {offline ? "Administrar grupo requiere internet" : "Administrar grupo"}
+          </Text>
+          <Ionicons name={offline ? "cloud-offline-outline" : "chevron-forward"} size={20} color={brand.forest} />
+        </Tap>
+      )}
+    </View>
   );
 }

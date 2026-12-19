@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { managedGroups, panelGroups, type Summaries } from "./panelGroups";
+import { managementAccess, panelGroups, type Summaries } from "./panelGroups";
 import type { MemberGroupView } from "./types";
 
 const groups = Array.from({ length: 10 }, (_, i) => ({
@@ -14,9 +14,11 @@ function summary(overdueTotal = 0, dueDay?: string, closed = false, remaining = 
   } as MemberGroupView };
 }
 
-it("solo incluye grupos administrables y admite un socio sin permisos", () => {
-  expect(managedGroups(groups)).toEqual([groups[8]]);
-  expect(managedGroups(groups.slice(0, 4))).toEqual([]);
+it("muestra el acceso en la tarjeta autorizada y lo deshabilita sin conexión", () => {
+  expect(groups.filter(group => managementAccess(group, false) === "enabled")).toEqual([groups[8]]);
+  expect(managementAccess(groups[8], true)).toBe("offline");
+  expect(managementAccess(groups[0], true)).toBe("hidden");
+  expect(managementAccess({ ...groups[8], canManage: undefined }, false)).toBe("hidden");
 });
 
 it("prioriza el atraso del décimo grupo y ordena los demás por vencimiento sin duplicar", () => {
