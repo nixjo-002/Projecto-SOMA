@@ -55,3 +55,11 @@ Pruebas mínimas con Jest y Vitest y revisión visual en el emulador. Incluir ci
 Cargar el resumen al abrir Grupo. Pedir detalles y proyecciones bajo demanda, compartir solicitudes simultáneas y mostrar fecha de la última copia cuando no haya conexión. Actualizar después de pagos, desembolsos y cierre. Evitar consultas periódicas en segundo plano y descargar el libro completo para cada grupo en Inicio.
 
 La primera entrega es de lectura y pruebas locales. La publicación, cambios en producción o redefiniciones de permisos requieren una decisión posterior del usuario.
+
+## Verificación de la primera entrega local
+
+En Grupo, abrir Resumen y tocar el origen de las entradas para revisar los meses por fecha de registro en Ecuador. Los cobros anticipados conservan su mes real. El dato de intereses es lo aplicado a cuotas de interés sin multas. Las transferencias internas pueden explicar parte del cobro sin aumentar las entradas.
+
+En Administrar grupo → Reportes → Resultados y conciliación, comparar las dos bases con el mismo corte de registros. La caja física parte de comprobantes y descuenta entregas de gestión. La base para préstamos parte de asignaciones, excluye gestión, incorpora traspasos y descuenta adelantos. Para reproducir la conciliación, a la base de capital se le resta el recaudado computable, se agregan los comprobantes y los adelantos y se restan las entregas de gestión. La diferencia entre desembolsos y cuotas emitidas se informa por separado.
+
+Se verificó en el emulador el ciclo cerrado sin bolsas y el futuro sin operaciones, la respuesta sin oferta y la conciliación. Queda por revisar visualmente con operaciones financiadas y una propuesta vigente, y medir el rendimiento con diez grupos. Las pruebas sobre la copia local son de lectura. No registrar operaciones para poblar el historial.

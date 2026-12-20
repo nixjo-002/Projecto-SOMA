@@ -1,3 +1,4 @@
+import { AdminResults } from "../../../member/GroupResults";
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -65,6 +66,7 @@ export default function GroupAdminScreen() {
       {cash.visible ? (
         <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} onPay={pay} onSessionEnd={() => void signOut("Vuelve a ingresar.")} />
       ) : null}
+      {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
         <ManagementView
           active={!cash.visible}

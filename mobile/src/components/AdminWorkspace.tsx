@@ -1,3 +1,4 @@
+import { AdminResults } from "../member/GroupResults";
 import React, { useRef, useState } from "react";
 import {
   Modal,
@@ -150,6 +151,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={location.group} />}
       <View style={native ? s.hidden : s.fill}>
         <ManagementView
           session={session}

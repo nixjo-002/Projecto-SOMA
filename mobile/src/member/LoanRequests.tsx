@@ -1,3 +1,4 @@
+import { SuggestedLoans } from "./GroupResults";
 import { useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
@@ -38,6 +39,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
   const previousPending = useRef<string | undefined>(undefined);
   const [info, setInfo] = useState<Requests>();
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const [suggestions, showSuggestions] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState("");
@@ -109,6 +111,31 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
         />
       ) : (
         <Text style={s.text}>{rules?.reason || (error ? "" : "Consultando condiciones…")}</Text>
+      )}
+      {session && !session.offline && rules?.canRequest && !data.closeout && (
+        <>
+          <GhostButton
+            label={suggestions ? "Ocultar propuestas" : "Consultar propuestas"}
+            onPress={() => showSuggestions(!suggestions)}
+          />
+          {suggestions && (
+            <SuggestedLoans
+              id={data.group.id}
+              session={session}
+              choose={(o) => {
+                if (o.termMonths > rules.maxTerm || (rules.maxAmount > 0 && o.amount > rules.maxAmount)) {
+                  setError("La propuesta supera tus condiciones actuales. Actualiza las solicitudes.");
+                  return;
+                }
+                setError("");
+                setQuote(undefined);
+                setAmount(String(o.amount));
+                setTerm(o.termMonths);
+                setOpen(true);
+              }}
+            />
+          )}
+        </>
       )}
       {data.loans.some((l) => l.remaining > 0) && (
         <GhostButton
@@ -191,8 +218,13 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
               <View style={st.schedule}>
                 <Row>
                   <Text style={[s.label, { flex: 1 }]}>Plan de pagos</Text>
-                  <Tap accessibilityRole="button" accessibilityLabel="Modificar monto y plazo"
-                    style={st.edit} disabled={busy} onPress={() => setQuote(undefined)}>
+                  <Tap
+                    accessibilityRole="button"
+                    accessibilityLabel="Modificar monto y plazo"
+                    style={st.edit}
+                    disabled={busy}
+                    onPress={() => setQuote(undefined)}
+                  >
                     <Ionicons name="pencil-outline" size={16} color={brand.forest} />
                     <Text style={st.editLabel}>Modificar</Text>
                   </Tap>
@@ -218,10 +250,16 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
             </>
           ) : (
             <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 12 }}>
-              <Field label="¿Cuánto necesitas?" hint={rules.maxAmount > 0 ? "Máximo " + money(rules.maxAmount) : undefined}>
+              <Field
+                label="¿Cuánto necesitas?"
+                hint={rules.maxAmount > 0 ? "Máximo " + money(rules.maxAmount) : undefined}
+              >
                 <MoneyBox value={amount} onChange={setAmount} />
               </Field>
-              <Field label={`Plazo · ${plural(term, "mes", "meses")}`} hint={`Interés mensual del ${rules.interestRate}%`}>
+              <Field
+                label={`Plazo · ${plural(term, "mes", "meses")}`}
+                hint={`Interés mensual del ${rules.interestRate}%`}
+              >
                 <Chips
                   items={Array.from({ length: rules.maxTerm }, (_, i) => ({
                     key: String(i + 1),
@@ -247,15 +285,26 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
   );
 }
 
-
 const st = StyleSheet.create({
   summary: { padding: 18, gap: 4, borderRadius: 22 },
   line: { height: 1, backgroundColor: "rgba(255,255,255,0.24)", marginVertical: 6 },
   metric: { flexGrow: 1, flexBasis: 120, gap: 2 },
   figure: { fontFamily: display, fontSize: 22, color: "#FFFFFF" },
   schedule: { backgroundColor: "#FFFFFF", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 },
-  installment: { minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: brand.line, paddingVertical: 9 },
-  number: { backgroundColor: brand.goldWash, width: 29, height: 29, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  installment: {
+    minHeight: 52,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: brand.line,
+    paddingVertical: 9,
+  },
+  number: {
+    backgroundColor: brand.goldWash,
+    width: 29,
+    height: 29,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   edit: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 48 },
   editLabel: { fontSize: 14, color: brand.forest, fontWeight: "700" },
 });
