@@ -37,6 +37,14 @@ al mes actual mientras falte. En la matriz anual, enero muestra la suma ($40). C
 vencimiento de un mes («Editar fecha») no mueve la cuota de diciembre (`part = 0` en
 `updateDueDateByPeriod`).
 
+## Lo que ve el socio (web y app)
+
+`enrichAll` (`memberFinance.ts`) le pone `shownLabel` «Cuota de diciembre» y, mientras no pase el
+vencimiento de la cuota de su mes, `shownDue` = ese vencimiento: Inicio y Pagos muestran «12 de
+enero: $40.50» (cuota, cuota de diciembre, gestión), como dice el comunicado. Si al 12/01 falta
+algo de ella, pasa sin multa al grupo del 12/02. La multa usa siempre `due_date`. La app nativa y
+la Caja nativa usan las mismas funciones.
+
 ## Límites conocidos
 
 - Un socio que entra tarde («Cuotas del socio nuevo») copia una sola cuota por mes y concepto: si
