@@ -1,3 +1,4 @@
+import {DemoGroup} from "../../../member/DemoGroup";
 import { usePanel } from "../../../member/MemberPanel";
 import { panelGroups } from "../../../member/panelGroups";
 import { GroupCard, PanelScreen } from "../../../member/PanelScreen";
@@ -12,6 +13,7 @@ export default function Groups() {
       {open.map((group) => <GroupCard key={group.id} group={group} />)}
       {closed.length > 0 && <Eyebrow>Con cierre aprobado · {closed.length}</Eyebrow>}
       {closed.map((group) => <GroupCard key={group.id} group={group} />)}
+      {__DEV__ && <DemoGroup />}
     </PanelScreen>
   );
 }

@@ -58,6 +58,8 @@ export function results(
   return {
     year,
     inflows: fromCents(inflows),
+    // Solo capital exigible y costo pendiente de actividades abiertas. No es saldo de caja.
+    inUse: fromCents(toCents(loans.pending) + exposed),
     sources: {
       vouchers: fromCents(get('voucher')),
       sales: fromCents(get('sale')),

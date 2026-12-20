@@ -16,7 +16,8 @@ import type { MemberGroupView } from "./types";
 
 type Amounts = Record<string, number>;
 type Venture = { title: string; date: string | null; byBucket: Amounts; principal: number };
-type Summary = {
+export type Summary = {
+  inUse?: number;
   year: number;
   asOf: string;
   inflows: number;
@@ -45,7 +46,7 @@ type Position = {
   recoveredPercent: number;
   recovered: boolean;
 };
-type Books = {
+export type Books = {
   enabled: boolean;
   inUse: number;
   earned: number;
@@ -61,7 +62,7 @@ type Share = {
   earned: number;
 };
 type Option = { amount: number; termMonths: number; monthly: number; total: number; interest: number };
-type Forecast = {
+export type Forecast = {
   available: boolean;
   basis: string;
   thresholdPercent: number;
@@ -174,51 +175,202 @@ function Detail({ title, value, children }: { title: string; value?: number; chi
     </View>
   );
 }
-function Overview({ data: d, admin }: { data: Summary; admin?: Session }) {
+type PersonalLinks = { saved: number; closed: boolean; onPage: (page: string) => void };
+export function Overview({
+  data: d,
+  admin,
+  personal,
+}: {
+  data: Summary;
+  admin?: Session;
+  personal?: PersonalLinks;
+}) {
   const { loans: l, activities: a, sources: b, audit } = d;
   const [month, choose] = useState("");
-  const max = Math.max(...d.months.map((m) => m.amount));
+  const [metric, select] = useState("");
+  const max = Math.max(0, ...d.months.map((m) => m.amount));
   const selected = d.months.find((m) => m.period === month);
+  const items = [
+    { key: "interest", icon: "trending-up-outline", label: "Intereses cobrados", value: l.interest },
+    { key: "gain", icon: "storefront-outline", label: "Utilidad de actividades", value: a.gain },
+  ] as const;
   return (
     <>
-      <Hero>
-        <Eyebrow light>Entradas registradas · {d.year}</Eyebrow>
+      <Hero style={{ gap: 10 }}>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Eyebrow light>Entradas del ciclo</Eyebrow>
+          </View>
+          <Text style={s.heroText}>{d.year}</Text>
+        </View>
         <BigMoney value={d.inflows} light size={38} />
         {max > 0 ? (
           <>
-            <View style={{ flexDirection: "row", gap: 4 }}>
-              {d.months.map((m) => (
-                <Tap
-                  key={m.period}
-                  accessibilityRole="button"
-                  accessibilityLabel={periodName(m.period) + " " + money(m.amount)}
-                  onPress={() => choose(m.period)}
-                  style={{ flex: 1, height: 82, justifyContent: "flex-end", alignItems: "center", gap: 5 }}
-                >
-                  <View
-                    style={{
-                      width: "78%",
-                      height: Math.max(3, (54 * m.amount) / max),
-                      borderRadius: 6,
-                      backgroundColor: m.period === month ? brand.gold : "#BDE5C9",
-                    }}
-                  />
-                  <Text style={s.heroText}>{periodName(m.period)[0]?.toUpperCase()}</Text>
-                </Tap>
-              ))}
+            <View style={{ flexDirection: "row", gap: 2 }}>
+              {d.months.map((m) => {
+                const active = m.period === month;
+                return (
+                  <Tap
+                    key={m.period}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={periodName(m.period) + " · " + money(m.amount)}
+                    onPress={() => choose(active ? "" : m.period)}
+                    style={{ flex: 1, height: 76, justifyContent: "flex-end", alignItems: "center", gap: 6 }}
+                  >
+                    <View
+                      style={{
+                        width: "68%",
+                        height: Math.max(3, (50 * m.amount) / max),
+                        borderRadius: 5,
+                        backgroundColor: active ? brand.goldSoft : m.amount > 0 ? "#BDE5C9" : "#FFFFFF40",
+                      }}
+                    />
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: active ? brand.goldSoft : "white" }}>
+                      {periodName(m.period)[0]?.toUpperCase()}
+                    </Text>
+                  </Tap>
+                );
+              })}
             </View>
-            <Text style={s.heroText}>
-              {selected
-                ? periodName(selected.period) + " · " + money(selected.amount)
-                : "Toca un mes para ver sus entradas"}
-            </Text>
+            <View style={[s.row, { minHeight: 24 }]}>
+              <Ionicons
+                name={selected ? "calendar-outline" : "hand-left-outline"}
+                size={16}
+                color={brand.goldSoft}
+              />
+              <Text accessibilityLiveRegion="polite" style={[s.heroText, { flex: 1 }]}>
+                {selected ? periodName(selected.period) : "Toca un mes para ver sus entradas"}
+              </Text>
+              {selected && <Text style={[s.label, { color: "white" }]}>{money(selected.amount)}</Text>}
+            </View>
           </>
         ) : (
-          <Text style={s.heroText}>Aquí verás la evolución mensual desde el primer ingreso.</Text>
+          <Text style={s.heroText}>El gráfico mensual aparecerá con el primer ingreso.</Text>
         )}
       </Hero>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {items.map((item) => {
+          const active = metric === item.key;
+          return (
+            <Tap
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: active }}
+              onPress={() => select(active ? "" : item.key)}
+              style={[
+                s.card,
+                {
+                  flex: 1,
+                  padding: 14,
+                  borderRadius: 20,
+                  gap: 7,
+                  backgroundColor: active ? brand.goldWash : "white",
+                },
+              ]}
+            >
+              <View style={[s.row, { justifyContent: "space-between" }]}>
+                <Ionicons name={item.icon} size={21} color={brand.forest} />
+                <Ionicons name={active ? "chevron-up" : "chevron-down"} size={16} color={brand.muted} />
+              </View>
+              <Text style={[s.small, { fontWeight: "600", flexGrow: 1 }]}>{item.label}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[s.title, { fontSize: 20, fontVariant: ["tabular-nums"] }]}
+              >
+                {money(item.value)}
+              </Text>
+            </Tap>
+          );
+        })}
+      </View>
+      {metric === "interest" && (
+        <Card>
+          <Eyebrow>Intereses de préstamos</Eyebrow>
+          <Lines values={{ Cobrados: l.interest, "Por cobrar": l.expected }} />
+          <Text style={s.text}>
+            Excluyen multas. Los cobros pueden incluir traspasos internos. No los sumes a las entradas.
+          </Text>
+        </Card>
+      )}
+      {metric === "gain" && (
+        <Card>
+          <Eyebrow>Actividades · {a.count}</Eyebrow>
+          <Lines
+            values={{
+              Invertido: a.invested,
+              Recuperado: a.recovered,
+              "Por recuperar": a.exposed,
+              "Sin recuperar al archivar": a.loss,
+              Utilidad: a.gain,
+            }}
+          />
+          <Text style={s.text}>Cada actividad recupera primero su costo. Solo el excedente genera utilidad.</Text>
+        </Card>
+      )}
       <Card>
-        <Eyebrow>Movimiento del grupo</Eyebrow>
+        <Eyebrow>Capital en uso</Eyebrow>
+        {d.inUse != null && <BigMoney value={d.inUse} size={32} />}
+        {d.inUse != null && d.inUse > 0 && (
+          <Bar pct={(100 * l.pending) / d.inUse} color={brand.forest} track={brand.gold} height={9} />
+        )}
+        {(
+          [
+            ["Préstamos", l.pending, brand.forest],
+            ["Actividades abiertas", a.exposed, brand.gold],
+          ] as const
+        ).map(([label, value, color]) => (
+          <View key={label} style={s.row}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
+            <Text style={[s.text, { flex: 1 }]}>{label}</Text>
+            <Text style={s.label}>{money(value)}</Text>
+          </View>
+        ))}
+        <View style={s.divider} />
+        <Detail title="Total prestado" value={l.lent}>
+          <Lines
+            values={{
+              Préstamos: String(l.count),
+              "Capital recuperado": l.returned,
+              "Capital por cobrar": l.pending,
+            }}
+          />
+          <Text style={s.small}>El capital recuperado puede volver a prestarse durante el ciclo.</Text>
+        </Detail>
+      </Card>
+      {personal && (
+        <Card style={{ backgroundColor: brand.goldWash }}>
+          <Eyebrow>Mi ahorro · Cuotas y agasajo</Eyebrow>
+          <BigMoney value={personal.saved} size={30} />
+          <View style={s.row}>
+            {["participation", "projection"].map((key) => (
+              <Tap
+                key={key}
+                accessibilityRole="button"
+                onPress={() => personal.onPage(key)}
+                style={[
+                  s.row,
+                  {
+                    flex: 1,
+                    minHeight: 46,
+                    backgroundColor: "white",
+                    borderRadius: 14,
+                    paddingHorizontal: 10,
+                    gap: 3,
+                  },
+                ]}
+              >
+                <Text style={{ flex: 1, fontWeight: "700", color: brand.forest }}>
+                  {key === "participation" ? "Mi parte" : personal.closed ? "Cierre" : "Proyección"}
+                </Text>
+                <Ionicons name="arrow-forward" color={brand.forest} size={15} />
+              </Tap>
+            ))}
+          </View>
+        </Card>
+      )}
+      <Card>
         <Detail title="Origen de las entradas">
           <Lines
             values={{
@@ -229,38 +381,12 @@ function Overview({ data: d, admin }: { data: Summary; admin?: Session }) {
             }}
           />
           <Text style={s.small}>
-            Incluye devoluciones y pagos de gestión. El mismo capital puede prestarse varias veces.
-          </Text>
-          <Detail title="Ver todos los meses">
-            <Lines values={Object.fromEntries(d.months.map((m) => [periodName(m.period), m.amount]))} />
-          </Detail>
-        </Detail>
-        <Detail title="Capital prestado" value={l.lent}>
-          <Lines
-            values={{
-              Préstamos: String(l.count),
-              "Capital recuperado": l.returned,
-              "Capital por cobrar": l.pending,
-            }}
-          />
-        </Detail>
-        <Detail title="Intereses cobrados" value={l.interest}>
-          <Lines values={{ "Intereses por cobrar": l.expected }} />
-          <Text style={s.small}>
-            De préstamos, sin multas. Los cobros pueden incluir traspasos internos. No los sumes a las entradas.
+            Incluye devoluciones y pagos de gestión. Las entradas acumuladas no indican cuánto queda en caja.
           </Text>
         </Detail>
-        <Detail title="Utilidad de actividades" value={a.gain}>
-          <Lines
-            values={{
-              Actividades: String(a.count),
-              Invertido: a.invested,
-              Recuperado: a.recovered,
-              "Por recuperar": a.exposed,
-              "Sin recuperar al archivar": a.loss,
-            }}
-          />
-          <Text style={s.small}>Primero se recupera el costo de cada actividad.</Text>
+        <View style={s.divider} />
+        <Detail title="Entradas por mes">
+          <Lines values={Object.fromEntries(d.months.map((m) => [periodName(m.period), m.amount]))} />
         </Detail>
         <Text style={s.small}>Consulta del {new Date(d.asOf).toLocaleString("es-EC")}</Text>
       </Card>
@@ -297,7 +423,7 @@ function Sources({ v }: { v: Venture }) {
     </>
   );
 }
-function Participation({ data }: { data: Books }) {
+export function Participation({ data }: { data: Books }) {
   const [filter, pick] = useState("");
   const [limit, show] = useState(6);
   if (!data.enabled)
@@ -492,7 +618,7 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
     </>
   );
 }
-function Projection({ d, slug }: { d: Forecast; slug: string }) {
+export function Projection({ d, slug }: { d: Forecast; slug?: string }) {
   if (!d.available)
     return (
       <Empty title="Sin proyección disponible" text="Todavía no hay una estimación del cierre para tu cuenta." />
@@ -512,24 +638,35 @@ function Projection({ d, slug }: { d: Forecast; slug: string }) {
         </Text>
       </Hero>
       <Card>
-        <Eyebrow>Mi meta de intereses · {d.thresholdPercent}%</Eyebrow>
-        <Lines
-          values={{
-            "Meta estimada": d.goal,
-            "Ya pagué": d.ownPaid,
-            "Tengo por pagar": d.ownPending,
-            "Faltaría cubrir": d.gap,
-          }}
-        />
-        {d.payoutIfReach != null && d.payoutIfNot != null && (
-          <>
-            <Text style={s.label}>Reparto estimado de intereses</Text>
-            <Lines values={{ "Si alcanzo la meta": d.payoutIfReach, "Si quedo por debajo": d.payoutIfNot }} />
-            <Text style={s.small}>Escenarios del cierre. No descuentan el costo de solicitar otro préstamo.</Text>
-          </>
+        <Eyebrow>Mi meta de intereses</Eyebrow>
+        <BigMoney value={d.goal} size={30} />
+        <Text style={s.text}>
+          La meta equivale al {d.thresholdPercent}% del interés que se estima para tu parte.
+        </Text>
+        {d.goal > 0 && <Bar pct={(100 * d.ownPaid) / d.goal} color={brand.forest} track={brand.line} />}
+        <Lines values={{ "Intereses que ya pagué": d.ownPaid, "Pendientes de mis préstamos": d.ownPending }} />
+        {d.goal > 0 && (
+          <View style={{ backgroundColor: brand.goldWash, padding: 13, borderRadius: 14 }}>
+            <Text style={s.label}>
+              {d.gap > 0
+                ? "Si pago lo pendiente, aún faltarían " + money(d.gap) + "."
+                : d.ownPaid >= d.goal
+                  ? "Ya cubrí la meta estimada."
+                  : "Si pago lo pendiente, cubriría la meta estimada."}
+            </Text>
+          </View>
         )}
       </Card>
-      {!!d.options.length && (
+      {d.payoutIfReach != null && d.payoutIfNot != null && (
+        <Card>
+          <Eyebrow>Intereses que recibiría al cierre</Eyebrow>
+          <Lines values={{ "Si alcanzo la meta": d.payoutIfReach, "Si quedo por debajo": d.payoutIfNot }} />
+          <Text style={s.small}>
+            Estos escenarios no incluyen la devolución de tu ahorro ni descuentan el costo de un nuevo préstamo.
+          </Text>
+        </Card>
+      )}
+      {slug && !!d.options.length && (
         <Card>
           <Eyebrow>Propuesta de préstamo</Eyebrow>
           <Text style={s.text}>Consulta el costo y los plazos antes de decidir.</Text>
@@ -607,7 +744,17 @@ export function SuggestedLoans({
     </Read>
   );
 }
-export function GroupResults({ data, page, refresh }: { data: MemberGroupView; page: string; refresh: number }) {
+export function GroupResults({
+  data,
+  page,
+  refresh,
+  onPage,
+}: {
+  data: MemberGroupView;
+  page: string;
+  refresh: number;
+  onPage: (page: string) => void;
+}) {
   const { session } = useSession();
   if (!session) return null;
   const { group: g, closeout: c } = data;
@@ -641,7 +788,7 @@ export function GroupResults({ data, page, refresh }: { data: MemberGroupView; p
     );
   return (
     <Read<Summary> key={key} {...props} cache={key}>
-      {(d) => <Overview data={d} />}
+      {(d) => <Overview data={d} personal={{ saved: data.savings.saved, closed: !!c, onPage }} />}
     </Read>
   );
 }

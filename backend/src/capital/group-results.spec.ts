@@ -40,3 +40,11 @@ it('recupera costo antes de utilidad y distingue pendientes de archivadas', () =
   });
   expect(r.missing).toBe(1);
 });
+
+it('suma capital pendiente y actividades abiertas sin intereses ni pérdidas archivadas', () => {
+  const r = results(2027, [], { ...loans, pending: '50.01' }, [
+    { cost: '20', collected: '7.99', funded: '20', status: 'active' },
+    { cost: '90', collected: '0', funded: '90', status: 'archived' },
+  ]);
+  expect(r.inUse).toBe(62.02);
+});

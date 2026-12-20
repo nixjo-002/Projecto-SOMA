@@ -79,3 +79,12 @@ En la copia local se compararon los cobros y préstamos de 38 usuarios en 60 mem
 En el Pixel 7 de desarrollo, con tarjetas ficticias ya en memoria, se midió el tiempo desde el montaje hasta el evento de disposición de la lista. Con un grupo se observaron 74, 39 y 23 ms, con diez se observaron 77, 72 y 71 ms. Android informó entre 320.150 y 321.597 KB de memoria proporcional del proceso con uno y entre 325.110 y 330.293 KB con diez en la misma sesión. Las mediciones incluyen las herramientas de desarrollo. No estiman el tiempo de red ni el consumo en una compilación de distribución.
 
 Una propuesta se comprueba al seleccionarla, simularla y confirmar. Se compara el vencimiento y la opción vigente del servidor y se comprueba el interés del calendario. Cambiar el plazo o monto convierte la propuesta en una solicitud manual. El simulador aislado cargó $100 por dos meses y mostró dos cuotas de $55. Se comprobó el bloqueo al vencer antes de confirmar con servicios simulados. No se enviaron solicitudes reales.
+
+## Revisión visual en SOMA local
+
+En la variante de desarrollo con identificador Android `site.bancasoma.app.local`, abrir «Explorar grupo de demostración» en el selector de cuentas o al final de «Mis grupos». «Salir» o Atrás cierra la vista. El ejemplo Los Cedros usa datos ficticios en memoria, sin leer sesiones ni escribir movimientos. No permite solicitar préstamos. El ejemplo representa rendimientos atribuidos y escenarios de reparto antes del cierre.
+
+1. En Resumen, elegir junio y comprobar $1.190 de entradas sobre $5.300 acumulados. Los intereses cobrados y las utilidades de actividades se pueden desplegar por separado.
+2. El capital en uso suma el capital de cuotas de préstamo por cobrar y el costo pendiente de actividades abiertas. Los $2.000 se dividen en $1.800 y $200. El capital prestado acumulado es $3.200. Las actividades archivadas, los intereses por cobrar y la gestión no se incluyen en el indicador.
+3. En Mi parte, revisar el préstamo de abril y filtrar por ahorro extra. El aporte de esa bolsa es de $20, con $10 recuperados y $2 de rendimiento. En conjunto las tres operaciones dejan $70 en uso y $22 de rendimiento atribuido.
+4. En Proyección, distinguir el interés atribuido estimado de $40, la meta de $26 y la brecha de $8 después de considerar $12 pagados y $6 pendientes. Los escenarios se refieren solo a intereses.

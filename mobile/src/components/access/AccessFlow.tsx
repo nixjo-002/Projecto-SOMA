@@ -1,3 +1,4 @@
+import {DemoGroup} from "../../member/DemoGroup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -515,6 +516,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
               />
             ))}
             <LinkButton label="Vincular otra cuenta" icon="add-circle-outline" onPress={() => { setIdentifier(""); setPassword(""); go({ kind: "credentials" }); }} />
+            {__DEV__ && <DemoGroup />}
           </AccessShell>
         );
 

@@ -40,6 +40,7 @@ export default function MemberGroupInfo() {
   if (!data) return <Loading error={error} onRetry={refresh} />;
   return (
     <Screen
+      key={page}
       refreshing={refreshing}
       onRefresh={() => {
         bump((n) => n + 1);
@@ -74,7 +75,7 @@ export default function MemberGroupInfo() {
               { value: "projection", label: data.closeout ? "Cierre" : "Proyección" },
             ]}
           />
-          <GroupResults data={data} page={page} refresh={version} />
+          <GroupResults data={data} page={page} refresh={version} onPage={setPage} />
         </>
       ) : (
         <>
