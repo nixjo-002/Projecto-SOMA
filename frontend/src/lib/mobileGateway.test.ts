@@ -233,6 +233,19 @@ describe('operaciones de socio móvil', () => {
     expect((await send('member/requests/' + id, {}, 'admin')).status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('revalida propuesta al simular y bloquea la confirmación tras vencer', async () => {
+    const option = { amount: 100, termMonths: 2, monthly: 55, interest: 10 };
+    const offer = { expiresAt: '2027-02-10' };
+    const body = { amount: 100, termMonths: 2, proposal: { ...offer, interest: 10, monthly: 55 } };
+    const current = { available: true, member: { offer, options: [option] } };
+    const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
+    for (const value of [{}, current, { eligibility }, {}, { available:true, member:{ offer:null, options:[] } }])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const preview = await send('member/requests/' + id + '/preview', body);
+    expect(await preview.json()).toMatchObject({ total:110, totalInterest:10 });
+    expect((await send('member/requests/' + id, body)).status).toBe(409);
+    expect(fetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  });
   it('simula sin crear y respeta el plazo máximo del servidor', async () => {
     const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
     for (const termMonths of [2, 3]) {

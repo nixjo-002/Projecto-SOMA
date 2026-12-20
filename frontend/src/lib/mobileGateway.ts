@@ -211,9 +211,23 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (receipt) return json(await upstream('/member-receipts/' + id, post
         ? { method: 'POST', body: JSON.stringify({ imageBase64: body.imageBase64 }) } : {}));
       if (action === 'cancel') return json(await upstream('/loan-requests/' + id + '/cancel', { method: 'POST' }));
-      if (post && !action) return json(await upstream('/loan-requests', {
+      const proposed = body.proposal;
+      let offeredInterest: number | undefined;
+      if (post && proposed !== undefined) {
+        const { expiresAt, interest, monthly } = (proposed ?? {}) as Record<string, unknown>;
+        const current = await upstream(`/loan-suggestions/mine/group/${id}`);
+        const m = current.member;
+        if (!current.available || !m || m.excluded || !expiresAt || m.offer?.expiresAt !== expiresAt ||
+            typeof interest !== 'number' || !m.options?.some((o: Record<string, number>) =>
+              o.amount === body.amount && o.termMonths === body.termMonths && o.interest === interest && o.monthly === monthly)) {
+          return json({ message: 'La propuesta cambió o venció. Vuelve a consultar las propuestas.' }, 409);
+        }
+        offeredInterest = interest;
+      }
+      const createRequest = async () => json(await upstream('/loan-requests', {
         method: 'POST', body: JSON.stringify({ groupId: id, ...pickFields(body, ['amount', 'termMonths', 'reason']) }),
       }));
+      if (post && !action && proposed === undefined) return await createRequest();
       const info: MemberLoanRequests = await upstream('/loan-requests/mine/group/' + id);
       if (!post) return json({ eligibility: info.eligibility, requests: info.requests.map(r => ({
         id: r.id, amount: r.amount, term: r.term_months, date: r.created_at, pending: r.status === 'pending', ...memberStatusView(r),
@@ -226,7 +240,12 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json({ message: e.reason || 'Revisa el monto y el plazo.' }, 400);
       }
       const [year, month] = e.firstPeriod.split('-').map(Number);
-      return json(buildLoanSchedule({ amount, termMonths, ratePercent: e.interestRate, from: new Date(year, month - 2, 15) }));
+      const schedule = buildLoanSchedule({ amount, termMonths, ratePercent: e.interestRate, from: new Date(year, month - 2, 15) });
+      if (offeredInterest !== undefined && schedule.totalInterest !== offeredInterest) {
+        return json({ message: 'El costo del préstamo cambió. Revisa las condiciones actuales.' }, 409);
+      }
+      if (!action) return await createRequest();
+      return json(schedule);
     }
     // «Mis finanzas» desde la app (docs/app-nativa.md): las mismas escrituras que la web del
     // socio (/api/user/personal), solo las de la lista y siempre sobre la gestión del propio

@@ -562,7 +562,7 @@ export function SuggestedLoans({
 }: {
   id: string;
   session: Session;
-  choose: (o: Option) => void;
+  choose: (o: Option & { expiresAt: string }) => void;
 }) {
   const [checking, check] = useState(false);
   const [message, notify] = useState("");
@@ -578,7 +578,7 @@ export function SuggestedLoans({
           o.interest === option.interest &&
           o.monthly === option.monthly,
       );
-      if (offer && expiresAt && current.expiresAt === expiresAt) choose(offer);
+      if (offer && expiresAt && current.expiresAt === expiresAt) choose({ ...offer, expiresAt });
       else notify("La propuesta cambió o venció. Vuelve a consultar las propuestas.");
     } catch {
       notify("No se pudo verificar la propuesta. Inténtalo de nuevo.");

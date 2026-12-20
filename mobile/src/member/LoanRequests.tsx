@@ -46,6 +46,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
   const [term, setTerm] = useState(1);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [proposal, setProposal] = useState<{ expiresAt: string; interest: number; monthly: number }>();
   const [quote, setQuote] = useState<Quote>();
   const [notice, setNotice] = useState("");
   const path = "member/requests/" + data.group.id;
@@ -74,7 +75,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
     setError("");
     setBusy(true);
     try {
-      const body = { amount: parseAmount(amount), termMonths: term, reason: reason.trim() };
+      const body = { amount: parseAmount(amount), termMonths: term, reason: reason.trim(), proposal };
       if (action === "preview") {
         setQuote(await api<Quote>(path + "/preview", session, body));
         return;
@@ -106,6 +107,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
           onPress={() => {
             setNotice("");
             setError("");
+            setProposal(undefined);
             setOpen(true);
           }}
         />
@@ -129,6 +131,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                 }
                 setError("");
                 setQuote(undefined);
+                setProposal({ expiresAt: o.expiresAt, interest: o.interest, monthly: o.monthly });
                 setAmount(String(o.amount));
                 setTerm(o.termMonths);
                 setOpen(true);
@@ -254,7 +257,13 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                 label="¿Cuánto necesitas?"
                 hint={rules.maxAmount > 0 ? "Máximo " + money(rules.maxAmount) : undefined}
               >
-                <MoneyBox value={amount} onChange={setAmount} />
+                <MoneyBox
+                  value={amount}
+                  onChange={(value) => {
+                    if (value !== amount) setProposal(undefined);
+                    setAmount(value);
+                  }}
+                />
               </Field>
               <Field
                 label={`Plazo · ${plural(term, "mes", "meses")}`}
@@ -266,7 +275,10 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                     label: String(i + 1),
                   }))}
                   selected={String(term)}
-                  onPick={(v) => setTerm(Number(v))}
+                  onPick={(v) => {
+                    if (Number(v) !== term) setProposal(undefined);
+                    setTerm(Number(v));
+                  }}
                 />
               </Field>
               <TextBox value={reason} onChangeText={setReason} maxLength={500} placeholder="Motivo (opcional)" />
