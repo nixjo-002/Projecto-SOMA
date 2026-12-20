@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { ADVANCE_FEE_LABEL, isAdvanceFee } from '@/lib/advanceFee';
 import { createPortal } from 'react-dom';
 import { X, CheckCircle2, Clock, AlertTriangle, Receipt, ZoomIn, Landmark, FileText, Building2, ArrowRight } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
@@ -27,7 +28,7 @@ const loanIdOf = (fee: Fee): string | undefined =>
 
 const typeLabel = (fee: Fee): string => {
     switch (fee.type) {
-        case 'fee': case 'Cuota': return 'Aporte';
+        case 'fee': case 'Cuota': return isAdvanceFee(fee) ? ADVANCE_FEE_LABEL : 'Aporte';
         case 'agasajo': case 'Agasajo': return 'Agasajo';
         case 'adminFee': case 'admin_fee': case 'Gestión': return 'Gestión';
         case 'loan_capital': return 'Capital de préstamo';

@@ -92,6 +92,8 @@ export interface Fee {
     loan_id?: string;
     vouchers?: any[];
     fine_amount?: string;
+    /** 0 salvo la cuota de diciembre adelantada en enero (lib/advanceFee.ts). */
+    part?: number | string;
     interest_waived?: boolean;
     transferred_out?: string;
     first_name?: string;
