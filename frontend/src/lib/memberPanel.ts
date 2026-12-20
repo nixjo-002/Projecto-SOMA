@@ -74,13 +74,13 @@ function toLine(c: EnrichedCharge): DueLine {
     return {
         id: c.id,
         concept: c.conceptKey,
-        label: meta.label,
+        label: c.shownLabel ?? meta.label,
         color: meta.color,
         amount: c.totalPending,
         fine: c.fine,
         pendingBase: c.pendingBase,
         daysOverdue: c.daysOverdue,
-        dueDay: ecuadorDay(c.due_date),
+        dueDay: ecuadorDay(c.shownDue ?? c.due_date),
         partial: c.paidNum > 0,
         charge: c,
     };
@@ -145,7 +145,7 @@ export function buildPaidHistory(charges: EnrichedCharge[]): PaidGroup[] {
         const meta = CONCEPTS[c.conceptKey];
         let group = groups.get(key);
         if (!group) { group = { key, day, period: c.period, total: 0, lines: [] }; groups.set(key, group); }
-        group.lines.push({ id: c.id, concept: c.conceptKey, label: meta.label, color: meta.color, amount: c.paidNum, fine, partial: c.liveStatus !== 'paid', period: c.period });
+        group.lines.push({ id: c.id, concept: c.conceptKey, label: c.shownLabel ?? meta.label, color: meta.color, amount: c.paidNum, fine, partial: c.liveStatus !== 'paid', period: c.period });
         group.total = roundMoney(group.total + c.paidNum + fine);
         if (c.period > group.period) group.period = c.period;
     }
