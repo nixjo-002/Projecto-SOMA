@@ -69,3 +69,13 @@ Se verificó en el emulador el ciclo cerrado sin bolsas y el futuro sin operacio
 Se probó la interfaz con datos ficticios aislados. En un préstamo de $100, el socio financió $25 con cuotas y $10 con ahorro extra. Al elegir ahorro extra se mostraron $10 financiados, 10 % de participación, $5 recuperados, $5 por recuperar y $0,50 atribuidos. Una actividad financiada solo por cuotas desapareció de ese filtro. El estado de recuperación depende de los centavos devueltos, incluso si la barra redondea al 100 %.
 
 Se comprobó la tarjeta de una propuesta de $100 con $10 de intereses y tres cuotas estimadas de $36,67. El total se obtiene del capital y los intereses. La revisión visual no envió solicitudes ni ejercitó la aceptación de una oferta real. Se restauró la aplicación local. Quedan pendientes la verificación integral con una oferta vigente y la medición de rendimiento con diez grupos.
+
+## Panel compacto y verificación de propuestas
+
+La prueba de `mobileGateway.test.ts` usa grupos abiertos con doce cuotas. Cada tarjeta se compara con la ficha completa. Para un grupo, la respuesta ocupó 288 bytes frente a 7.253 de la ficha. Para diez grupos, 2.871 bytes frente a 72.530. Son tamaños JSON sin compresión. El cálculo anterior excluye el peso de la lista inicial. La aplicación pasa de una petición de lista más una por grupo a una petición para todas las tarjetas. El gateway verifica la sesión y consulta grupos, cobros, préstamos y reloj. Por cada cierre congelado consulta además su liquidación individual.
+
+En la copia local se compararon los cobros y préstamos de 38 usuarios en 60 membresías con las consultas individuales, sin diferencias. Se mantuvo la cobertura de gestión sobre los cobros y la restricción a las membresías del titular.
+
+En el Pixel 7 de desarrollo, con tarjetas ficticias ya en memoria, se midió el tiempo desde el montaje hasta el evento de disposición de la lista. Con un grupo se observaron 74, 39 y 23 ms, con diez se observaron 77, 72 y 71 ms. Android informó entre 320.150 y 321.597 KB de memoria proporcional del proceso con uno y entre 325.110 y 330.293 KB con diez en la misma sesión. Las mediciones incluyen las herramientas de desarrollo. No estiman el tiempo de red ni el consumo en una compilación de distribución.
+
+Una propuesta se comprueba al seleccionarla, simularla y confirmar. Se compara el vencimiento y la opción vigente del servidor y se comprueba el interés del calendario. Cambiar el plazo o monto convierte la propuesta en una solicitud manual. El simulador aislado cargó $100 por dos meses y mostró dos cuotas de $55. Se comprobó el bloqueo al vencer antes de confirmar con servicios simulados. No se enviaron solicitudes reales.

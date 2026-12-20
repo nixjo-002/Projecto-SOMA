@@ -1,7 +1,13 @@
 import type { Group } from "../api";
 import type { MemberGroupView } from "./types";
 
-export type Summary = { data: MemberGroupView; savedAt: number | null };
+export type PanelCard = Pick<MemberGroupView, "today" | "savings" | "january"> & {
+  due: Pick<MemberGroupView["due"], "overdueTotal" | "next">;
+  closeout: Pick<NonNullable<MemberGroupView["closeout"]>, "entitlement" | "paid" | "remaining"> | null;
+  loans: { remaining: number }[];
+};
+export type PanelGroup = Group & { card?: PanelCard };
+export type Summary = { data: PanelCard; savedAt: number | null };
 export type Summaries = Record<string, Summary | null | undefined>;
 
 export function panelGroups(groups: Group[], summaries: Summaries, recent?: string) {

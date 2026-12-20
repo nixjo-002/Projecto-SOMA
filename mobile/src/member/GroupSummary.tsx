@@ -7,11 +7,11 @@ import Tap from "../components/Tap";
 import { homeSummary } from "./homeSummary";
 import { money } from "./format";
 import { Bar, BigMoney, Card, Row, s } from "./ui";
-import type { MemberGroupView } from "./types";
+import type { PanelCard } from "./panelGroups";
 
 type Props = {
   group: Group;
-  data?: MemberGroupView;
+  data?: PanelCard;
   savedAt?: number | null;
   unavailable: boolean;
   onOpen: () => void;

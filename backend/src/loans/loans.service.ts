@@ -419,7 +419,7 @@ export class LoansService {
 
     // Versión acotada al miembro: solo sus propios préstamos en el grupo, sin exponer
     // datos de otros miembros. Usada por el panel de usuario (Resumen / Mis Préstamos).
-    async getLoansByUserInGroup(userId: string, groupId: string) {
+    async getLoansByUserInGroup(userId: string, groupId: string | null) {
         const query = `
             SELECT
                 CASE
@@ -443,10 +443,12 @@ export class LoansService {
                 l.created_at,
                 l.updated_at
             FROM loans l
-            WHERE l.group_id = $1 AND l.user_id = $2
+            WHERE l.user_id = $1 AND ${groupId === null
+                ? 'EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id=l.group_id AND gm.user_id=$1)'
+                : 'l.group_id = $2'}
             ORDER BY l.created_at DESC
         `;
-        const res = await this.db.query(query, [groupId, userId]);
+        const res = await this.db.query(query, groupId === null ? [userId] : [userId, groupId]);
         return res.rows;
     }
 

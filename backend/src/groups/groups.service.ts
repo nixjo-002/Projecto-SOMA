@@ -479,7 +479,7 @@ export class GroupsService {
             throw new BadRequestException('No se pudo eliminar el grupo: todavía tiene historial asociado.');
         }
     }
-    async getUserGroups(userId: string) {
+    async getUserGroups(userId: string, panel = false) {
         const query = `
             SELECT 
                 g.id, 
@@ -489,6 +489,9 @@ export class GroupsService {
                 g.created_at,
                 g.cycle_year,
                 (SELECT COUNT(*) FROM group_members WHERE group_id = g.id)::int as member_count,
+                ${panel ? `g.modules_config,
+                    EXISTS (SELECT 1 FROM annual_closeouts ac WHERE ac.group_id = g.id
+                      AND ac.year = g.cycle_year AND ac.status = 'frozen') AS frozen,` : ''}
                 -- Administra el grupo desde el panel (docs/admin-de-grupo.md): la misma regla
                 -- que isActiveGroupAdmin, que es la que de verdad abre las rutas.
                 (gm.is_group_admin = true AND COALESCE(gm.status, 'active') = 'active'

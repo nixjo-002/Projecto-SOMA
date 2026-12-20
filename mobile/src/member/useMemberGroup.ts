@@ -6,11 +6,11 @@ import { useSession } from "../sessionContext";
 import { type MemberGroupView } from "./types";
 
 // Los datos aparecen al instante con la última copia (en memoria o en el celular) y se refrescan
-// por detrás (offline/store.ts); «Mis grupos» ya los precarga. Sin internet se queda la copia
+// por detrás (offline/store.ts) al entrar al grupo. Sin internet se queda la copia
 // (docs/app-sin-internet.md) y `savedAt` dice de cuándo es.
 type Loaded = { data: MemberGroupView; savedAt: number | null };
 
-/** Ruta y nombre de la copia de un grupo: también los usa la precarga de «Mis grupos». */
+/** Ruta y nombre de la copia de un grupo: independientes de la tarjeta de Inicio. */
 export const groupRequest = (slug: string) => ({ path: `member/groups/${encodeURIComponent(slug)}`, key: `group-${slug}` });
 
 export function sessionEndMessage(error: unknown) {

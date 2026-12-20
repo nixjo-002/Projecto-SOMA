@@ -339,6 +339,12 @@ export class ChargesController {
         return this.reportsService.getVouchersByGroup(groupId, period);
     }
 
+    @Roles('user')
+    @Get('mine/panel')
+    panel(@CurrentUser() user: AuthUser) {
+        return this.reportsService.getPanelCharges(user.sub);
+    }
+
     @Roles('admin', 'user')
     @Get('user/:userId')
     getChargesByUser(@Param('userId') userId: string, @CurrentUser() currentUser: AuthUser) {

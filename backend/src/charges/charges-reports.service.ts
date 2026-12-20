@@ -1184,6 +1184,16 @@ export class ChargesReportsService {
         return result.rows;
     }
 
+    async getPanelCharges(userId: string) {
+        const result = await this.db.query(
+            `SELECT c.* FROM charges c
+             WHERE c.user_id = $1 AND EXISTS (
+                SELECT 1 FROM group_members gm WHERE gm.user_id = $1 AND gm.group_id = c.group_id
+             ) ORDER BY c.due_date DESC`, [userId],
+        );
+        return this.withAdminFeeCover(result.rows);
+    }
+
     async getChargesByUser(userId: string) {
         const result = await this.db.query(
             `SELECT c.*, g.name as group_name

@@ -58,6 +58,12 @@ export class GroupsController {
         return this.groupsService.deleteGroup(id);
     }
 
+    @Roles('user')
+    @Get('mine/panel')
+    panel(@CurrentUser() user: AuthUser) {
+        return this.groupsService.getUserGroups(user.sub, true);
+    }
+
     @Roles('admin', 'user')
     @Get('user/:userId')
     getUserGroups(@Param('userId') userId: string, @CurrentUser() currentUser: AuthUser) {

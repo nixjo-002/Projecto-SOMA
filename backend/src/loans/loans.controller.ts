@@ -29,6 +29,12 @@ export class LoansController {
         return this.loansService.getLoansByGroup(groupId);
     }
 
+    @Roles('user')
+    @Get('mine/panel')
+    panel(@CurrentUser() user: AuthUser) {
+        return this.loansService.getLoansByUserInGroup(user.sub, null);
+    }
+
     @Roles('admin', 'user')
     @Get('user/:userId/group/:groupId')
     async getLoansByUserInGroup(

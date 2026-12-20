@@ -63,7 +63,7 @@ leer:
 
 | Archivo | Pantalla |
 |---|---|
-| `groups` | «Mis grupos» |
+| `groups` | Lista y tarjetas de Inicio y «Mis grupos» |
 | `personal-<mes>` | «Mis finanzas», un archivo por mes visto (el mes en curso también alimenta la tarjeta de «Mis grupos») |
 | `profile` | «Mi perfil» |
 | `group-<slug>` | Inicio, Pagos, Préstamo y Grupo de cada grupo |
@@ -87,9 +87,11 @@ Ahora las pantallas no esperan:
   respuesta nueva. El aviso «Sin internet» sigue siendo solo para cuando la respuesta no llega.
 - **Memoria por cuenta, no por sesión.** La copia en memoria (`peekCopy`) vive mientras viva el
   proceso de la app, también tras bloquearse; así el primer dibujo de cada pantalla ya trae datos.
-- **Precarga.** Cuando «Mis grupos» recibe la lista, trae por detrás cada grupo y «Mi perfil»
-  (`prefetch`); la tarjeta de finanzas pide el mismo `personal?month=<mes>` que «Mis finanzas».
-  Una petición en curso se comparte: la pantalla no la repite.
+- **Tarjetas de grupos.** El panel de socio recibe una respuesta de `member/panel` y la guarda
+  por cuenta. Incluye el ahorro, los vencimientos destacados, los préstamos pendientes y los
+  importes del cierre. Las fichas completas se descargan al abrir cada grupo. Para consultar el
+  calendario o directorio sin conexión hay que haber abierto el grupo con conexión previamente.
+  Si todavía existe una lista del formato anterior, sin conexión se leen las fichas guardadas.
 - Se probó dejar que el gateway verificara la sesión en paralelo con los datos: ahorraba un salto
   interno (10–60 ms) pero rompía la regla de que, con la sesión reemplazada, no se consulta nada
   más. No compensa.

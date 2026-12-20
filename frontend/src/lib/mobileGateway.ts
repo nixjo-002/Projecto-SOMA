@@ -358,6 +358,40 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       });
     }
     if (path === 'personal/groups') return json(await upstream('/personal-management/me/groups'));
+    if (path === 'member/panel') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const groups: (Group & { frozen: boolean })[] = await upstream('/groups/mine/panel');
+      if (!groups.length) return json([]);
+      const [charges, loans, time] = await Promise.all([
+        upstream('/charges/mine/panel'), upstream('/loans/mine/panel'), upstream('/time'),
+      ]);
+      const byGroup = <T extends { group_id: string }>(rows: T[]) => {
+        const result = new Map<string, T[]>();
+        for (const row of rows) {
+          const list = result.get(row.group_id) ?? [];
+          list.push(row);
+          result.set(row.group_id, list);
+        }
+        return result;
+      };
+      const raw = byGroup<RawCharge & { group_id: string }>(charges);
+      const contracts = byGroup<{ group_id: string }>(loans);
+      const now = new Date(time.systemTime);
+      return json(await Promise.all(groups.map(async g => {
+        const group = groupLabel(g);
+        const closeout = g.frozen ? await upstream(`/charges/closeout/mine/group/${encodeURIComponent(g.id)}`) : null;
+        const view = buildMemberGroupView({
+          group, config: g.modules_config ?? {}, roster: [], now, closeout,
+          raw: raw.get(g.id) ?? [], loans: contracts.get(g.id) ?? [],
+        });
+        const { today, january, savings, due } = view;
+        return { ...group, card: {
+          today, january, savings, due: { overdueTotal: due.overdueTotal, next: due.next },
+          loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
+          closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
+        } };
+      })));
+    }
     if (path === 'groups') {
       const groups: Group[] = await upstream(claims.role === 'admin' ? '/groups' : `/groups/user/${encodeURIComponent(claims.sub)}`);
       return json(groups.map(groupLabel));

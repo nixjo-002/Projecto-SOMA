@@ -296,3 +296,52 @@ it('muestra el total de la oferta sin multiplicar cuotas redondeadas ni exponer 
   const response = await mobileGateway(request(path), path.split('/'));
   expect((await response.json()).options).toEqual([{ ...option, total: 110 }]);
 });
+
+describe('panel compacto de socios', () => {
+  it.each([1, 10])('conserva importes y limita consultas con %i grupos abiertos', async count => {
+    const groups = Array.from({length:count}, (_, i) => ({ ...group, id: 'g'+i, slug: 'g'+i }));
+    const charges = groups.flatMap((g,i) => Array.from({length:12}, (_,m) => ({
+      id: g.id+'-'+m, group_id:g.id, type:'fee', status:'pending', amount:String(20+i), paid_amount:'0', fine_amount:'0',
+      period:'2026-'+String(m+1).padStart(2,'0'), due_date:'2026-'+String(m+1).padStart(2,'0')+'-15',
+    })));
+    const time = {systemTime:'2026-01-02T12:00:00Z'};
+    for(const value of [{active:true}, groups, charges, [], time]) fetchMock.mockResolvedValueOnce(Response.json(value));
+    const body = await (await mobileGateway(request('member/panel'), ['member','panel'])).json();
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(body).toHaveLength(count);
+    let oldBytes=0;
+    for (const [i,g] of groups.entries()){
+      for(const value of [{active:true}, g, charges.filter(c=>c.group_id===g.id), [], time, null])
+        fetchMock.mockResolvedValueOnce(Response.json(value));
+      const path='member/groups/'+g.slug;
+      const full=await (await mobileGateway(request(path),path.split('/'))).json();
+      oldBytes+=Buffer.byteLength(JSON.stringify(full));
+      expect(body[i].card.savings).toEqual(full.savings);
+      expect(body[i].card.due.next.total).toBe(20+i);
+      expect(body[i].card.due.next).toEqual(full.due.next);
+      expect(body[i].card).not.toHaveProperty('months');
+      expect(body[i].card).not.toHaveProperty('roster');
+    }
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(oldBytes);
+  });
+});
+
+it('el panel solo consulta el cierre de los grupos congelados y excluye datos de detalle', async () => {
+  const member = { entitlement: 300, paid: 220, remaining: 80, breakdown: {} };
+  const clubs = [{...group, frozen: false}, {...group, id:'g2', frozen:true}];
+  for(const value of [{active:true}, clubs, [], [], {systemTime:'2027-01-01T12:00:00Z'},
+    {status:'frozen',year:2026,member,interestLines:['privado']}]) {
+    fetchMock.mockResolvedValueOnce(Response.json(value));
+  }
+  const response = await mobileGateway(request('member/panel'), ['member','panel']);
+  const body = await response.json();
+  expect(fetchMock.mock.calls[5][0]).toBe('/charges/closeout/mine/group/g2');
+  expect(body[0].card.closeout).toBeNull();
+  expect(body[1].card.closeout).toEqual({entitlement:300,paid:220,remaining:80});
+});
+
+it('rechaza el panel del socio con rol de administración general', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({active:true}));
+  expect((await mobileGateway(request('member/panel', token('a','admin')), ['member','panel'])).status).toBe(403);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
