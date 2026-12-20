@@ -87,4 +87,10 @@ En la variante de desarrollo con identificador Android `site.bancasoma.app.local
 1. En Resumen, elegir junio y comprobar $1.190 de entradas sobre $5.300 acumulados. Los intereses cobrados y las utilidades de actividades se pueden desplegar por separado.
 2. El capital en uso suma el capital de cuotas de préstamo por cobrar y el costo pendiente de actividades abiertas. Los $2.000 se dividen en $1.800 y $200. El capital prestado acumulado es $3.200. Las actividades archivadas, los intereses por cobrar y la gestión no se incluyen en el indicador.
 3. En Mi parte, revisar el préstamo de abril y filtrar por ahorro extra. El aporte de esa bolsa es de $20, con $10 recuperados y $2 de rendimiento. En conjunto las tres operaciones dejan $70 en uso y $22 de rendimiento atribuido.
-4. En Proyección, distinguir el interés atribuido estimado de $40, la meta de $26 y la brecha de $8 después de considerar $12 pagados y $6 pendientes. Los escenarios se refieren solo a intereses.
+4. En Proyección, el ejemplo calculado sustituye los importes ilustrativos anteriores. Sin préstamo adicional se atribuyen $32,29 y se estima un reparto de $21,32. La meta de $20,99 deja una brecha de $2,99 después de considerar $12 pagados y $6 pendientes.
+
+### Comparación de préstamos en Los Cedros
+
+En Proyección → Simular un préstamo, elegir uno de seis montos y un plazo de uno a seis meses. Se compara el reparto de intereses menos el interés propio de todo el ciclo. La devolución del capital aparece en las cuotas y queda fuera del neto. El ejemplo supone pago completo, 5 % mensual sobre el capital inicial y tres préstamos de $200 por mes entre julio y noviembre, a tres meses o hasta diciembre. El perfil ficticio tiene intereses pendientes. La comparación no comprueba elegibilidad ni crea una oferta.
+
+Desde `backend/`, ejecutar `node_modules/.bin/ts-node scripts/demo-loan-comparison.ts` para regenerar `mobile/src/member/demoScenarios.json` si cambia el motor. Cada combinación recalcula la atribución con `projectAttribution` y el reparto anual con `calculateInterestDistribution`. No se requieren conexión ni consultas a la base. El móvil solo elige la fila y presenta sus valores. Comprobar $50 a un mes (sin cambio), $100 a dos meses (+$19,93) y $400 a seis meses (−$83,71). Son datos de demostración, sin efecto sobre el cierre de grupos reales.

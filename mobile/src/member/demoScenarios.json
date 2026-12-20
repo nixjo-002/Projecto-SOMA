@@ -1,0 +1,686 @@
+{
+  "gap": 2.99,
+  "rate": 5,
+  "threshold": 65,
+  "base": {
+    "amount": 0,
+    "term": 0,
+    "cost": 0,
+    "total": 0,
+    "payments": [],
+    "attributed": 32.29,
+    "goal": 20.99,
+    "paid": 18,
+    "reaches": false,
+    "payout": 21.32,
+    "net": 3.32
+  },
+  "cases": [
+    {
+      "amount": 50,
+      "term": 1,
+      "cost": 2.5,
+      "total": 52.5,
+      "payments": [
+        52.5
+      ],
+      "attributed": 32.38,
+      "goal": 21.05,
+      "paid": 20.5,
+      "reaches": false,
+      "payout": 23.82,
+      "net": 3.32,
+      "difference": 0
+    },
+    {
+      "amount": 50,
+      "term": 2,
+      "cost": 5,
+      "total": 55,
+      "payments": [
+        27.5,
+        27.5
+      ],
+      "attributed": 32.46,
+      "goal": 21.1,
+      "paid": 23,
+      "reaches": true,
+      "payout": 50.96,
+      "net": 27.96,
+      "difference": 24.64
+    },
+    {
+      "amount": 50,
+      "term": 3,
+      "cost": 7.5,
+      "total": 57.5,
+      "payments": [
+        19.16,
+        19.16,
+        19.18
+      ],
+      "attributed": 32.55,
+      "goal": 21.16,
+      "paid": 25.5,
+      "reaches": true,
+      "payout": 51.1,
+      "net": 25.6,
+      "difference": 22.28
+    },
+    {
+      "amount": 50,
+      "term": 4,
+      "cost": 10,
+      "total": 60,
+      "payments": [
+        15,
+        15,
+        15,
+        15
+      ],
+      "attributed": 32.64,
+      "goal": 21.22,
+      "paid": 28,
+      "reaches": true,
+      "payout": 51.25,
+      "net": 23.25,
+      "difference": 19.93
+    },
+    {
+      "amount": 50,
+      "term": 5,
+      "cost": 12.5,
+      "total": 62.5,
+      "payments": [
+        12.5,
+        12.5,
+        12.5,
+        12.5,
+        12.5
+      ],
+      "attributed": 32.71,
+      "goal": 21.27,
+      "paid": 30.5,
+      "reaches": true,
+      "payout": 51.38,
+      "net": 20.88,
+      "difference": 17.56
+    },
+    {
+      "amount": 50,
+      "term": 6,
+      "cost": 15,
+      "total": 65,
+      "payments": [
+        10.83,
+        10.83,
+        10.83,
+        10.83,
+        10.83,
+        10.85
+      ],
+      "attributed": 32.8,
+      "goal": 21.32,
+      "paid": 33,
+      "reaches": true,
+      "payout": 51.53,
+      "net": 18.53,
+      "difference": 15.21
+    },
+    {
+      "amount": 100,
+      "term": 1,
+      "cost": 5,
+      "total": 105,
+      "payments": [
+        105
+      ],
+      "attributed": 32.46,
+      "goal": 21.1,
+      "paid": 23,
+      "reaches": true,
+      "payout": 50.96,
+      "net": 27.96,
+      "difference": 24.64
+    },
+    {
+      "amount": 100,
+      "term": 2,
+      "cost": 10,
+      "total": 110,
+      "payments": [
+        55,
+        55
+      ],
+      "attributed": 32.64,
+      "goal": 21.22,
+      "paid": 28,
+      "reaches": true,
+      "payout": 51.25,
+      "net": 23.25,
+      "difference": 19.93
+    },
+    {
+      "amount": 100,
+      "term": 3,
+      "cost": 15,
+      "total": 115,
+      "payments": [
+        38.33,
+        38.33,
+        38.34
+      ],
+      "attributed": 32.8,
+      "goal": 21.32,
+      "paid": 33,
+      "reaches": true,
+      "payout": 51.53,
+      "net": 18.53,
+      "difference": 15.21
+    },
+    {
+      "amount": 100,
+      "term": 4,
+      "cost": 20,
+      "total": 120,
+      "payments": [
+        30,
+        30,
+        30,
+        30
+      ],
+      "attributed": 32.97,
+      "goal": 21.44,
+      "paid": 38,
+      "reaches": true,
+      "payout": 51.81,
+      "net": 13.81,
+      "difference": 10.49
+    },
+    {
+      "amount": 100,
+      "term": 5,
+      "cost": 25,
+      "total": 125,
+      "payments": [
+        25,
+        25,
+        25,
+        25,
+        25
+      ],
+      "attributed": 33.15,
+      "goal": 21.55,
+      "paid": 43,
+      "reaches": true,
+      "payout": 52.12,
+      "net": 9.12,
+      "difference": 5.8
+    },
+    {
+      "amount": 100,
+      "term": 6,
+      "cost": 30,
+      "total": 130,
+      "payments": [
+        21.66,
+        21.66,
+        21.66,
+        21.66,
+        21.66,
+        21.7
+      ],
+      "attributed": 33.32,
+      "goal": 21.66,
+      "paid": 48,
+      "reaches": true,
+      "payout": 52.41,
+      "net": 4.41,
+      "difference": 1.09
+    },
+    {
+      "amount": 150,
+      "term": 1,
+      "cost": 7.5,
+      "total": 157.5,
+      "payments": [
+        157.5
+      ],
+      "attributed": 32.55,
+      "goal": 21.16,
+      "paid": 25.5,
+      "reaches": true,
+      "payout": 51.1,
+      "net": 25.6,
+      "difference": 22.28
+    },
+    {
+      "amount": 150,
+      "term": 2,
+      "cost": 15,
+      "total": 165,
+      "payments": [
+        82.5,
+        82.5
+      ],
+      "attributed": 32.8,
+      "goal": 21.32,
+      "paid": 33,
+      "reaches": true,
+      "payout": 51.53,
+      "net": 18.53,
+      "difference": 15.21
+    },
+    {
+      "amount": 150,
+      "term": 3,
+      "cost": 22.5,
+      "total": 172.5,
+      "payments": [
+        57.5,
+        57.5,
+        57.5
+      ],
+      "attributed": 33.06,
+      "goal": 21.49,
+      "paid": 40.5,
+      "reaches": true,
+      "payout": 51.96,
+      "net": 11.46,
+      "difference": 8.14
+    },
+    {
+      "amount": 150,
+      "term": 4,
+      "cost": 30,
+      "total": 180,
+      "payments": [
+        45,
+        45,
+        45,
+        45
+      ],
+      "attributed": 33.32,
+      "goal": 21.66,
+      "paid": 48,
+      "reaches": true,
+      "payout": 52.41,
+      "net": 4.41,
+      "difference": 1.09
+    },
+    {
+      "amount": 150,
+      "term": 5,
+      "cost": 37.5,
+      "total": 187.5,
+      "payments": [
+        37.5,
+        37.5,
+        37.5,
+        37.5,
+        37.5
+      ],
+      "attributed": 33.57,
+      "goal": 21.83,
+      "paid": 55.5,
+      "reaches": true,
+      "payout": 52.84,
+      "net": -2.66,
+      "difference": -5.98
+    },
+    {
+      "amount": 150,
+      "term": 6,
+      "cost": 45,
+      "total": 195,
+      "payments": [
+        32.5,
+        32.5,
+        32.5,
+        32.5,
+        32.5,
+        32.5
+      ],
+      "attributed": 33.82,
+      "goal": 21.99,
+      "paid": 63,
+      "reaches": true,
+      "payout": 53.26,
+      "net": -9.74,
+      "difference": -13.06
+    },
+    {
+      "amount": 200,
+      "term": 1,
+      "cost": 10,
+      "total": 210,
+      "payments": [
+        210
+      ],
+      "attributed": 32.64,
+      "goal": 21.22,
+      "paid": 28,
+      "reaches": true,
+      "payout": 51.25,
+      "net": 23.25,
+      "difference": 19.93
+    },
+    {
+      "amount": 200,
+      "term": 2,
+      "cost": 20,
+      "total": 220,
+      "payments": [
+        110,
+        110
+      ],
+      "attributed": 32.97,
+      "goal": 21.44,
+      "paid": 38,
+      "reaches": true,
+      "payout": 51.81,
+      "net": 13.81,
+      "difference": 10.49
+    },
+    {
+      "amount": 200,
+      "term": 3,
+      "cost": 30,
+      "total": 230,
+      "payments": [
+        76.66,
+        76.66,
+        76.68
+      ],
+      "attributed": 33.32,
+      "goal": 21.66,
+      "paid": 48,
+      "reaches": true,
+      "payout": 52.41,
+      "net": 4.41,
+      "difference": 1.09
+    },
+    {
+      "amount": 200,
+      "term": 4,
+      "cost": 40,
+      "total": 240,
+      "payments": [
+        60,
+        60,
+        60,
+        60
+      ],
+      "attributed": 33.65,
+      "goal": 21.88,
+      "paid": 58,
+      "reaches": true,
+      "payout": 52.97,
+      "net": -5.03,
+      "difference": -8.35
+    },
+    {
+      "amount": 200,
+      "term": 5,
+      "cost": 50,
+      "total": 250,
+      "payments": [
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "attributed": 34,
+      "goal": 22.1,
+      "paid": 68,
+      "reaches": true,
+      "payout": 53.56,
+      "net": -14.44,
+      "difference": -17.76
+    },
+    {
+      "amount": 200,
+      "term": 6,
+      "cost": 60,
+      "total": 260,
+      "payments": [
+        43.33,
+        43.33,
+        43.33,
+        43.33,
+        43.33,
+        43.35
+      ],
+      "attributed": 34.33,
+      "goal": 22.32,
+      "paid": 78,
+      "reaches": true,
+      "payout": 54.13,
+      "net": -23.87,
+      "difference": -27.19
+    },
+    {
+      "amount": 300,
+      "term": 1,
+      "cost": 15,
+      "total": 315,
+      "payments": [
+        315
+      ],
+      "attributed": 32.8,
+      "goal": 21.32,
+      "paid": 33,
+      "reaches": true,
+      "payout": 51.53,
+      "net": 18.53,
+      "difference": 15.21
+    },
+    {
+      "amount": 300,
+      "term": 2,
+      "cost": 30,
+      "total": 330,
+      "payments": [
+        165,
+        165
+      ],
+      "attributed": 33.32,
+      "goal": 21.66,
+      "paid": 48,
+      "reaches": true,
+      "payout": 52.41,
+      "net": 4.41,
+      "difference": 1.09
+    },
+    {
+      "amount": 300,
+      "term": 3,
+      "cost": 45,
+      "total": 345,
+      "payments": [
+        115,
+        115,
+        115
+      ],
+      "attributed": 33.82,
+      "goal": 21.99,
+      "paid": 63,
+      "reaches": true,
+      "payout": 53.26,
+      "net": -9.74,
+      "difference": -13.06
+    },
+    {
+      "amount": 300,
+      "term": 4,
+      "cost": 60,
+      "total": 360,
+      "payments": [
+        90,
+        90,
+        90,
+        90
+      ],
+      "attributed": 34.34,
+      "goal": 22.33,
+      "paid": 78,
+      "reaches": true,
+      "payout": 54.14,
+      "net": -23.86,
+      "difference": -27.18
+    },
+    {
+      "amount": 300,
+      "term": 5,
+      "cost": 75,
+      "total": 375,
+      "payments": [
+        75,
+        75,
+        75,
+        75,
+        75
+      ],
+      "attributed": 34.85,
+      "goal": 22.66,
+      "paid": 93,
+      "reaches": true,
+      "payout": 55,
+      "net": -38,
+      "difference": -41.32
+    },
+    {
+      "amount": 300,
+      "term": 6,
+      "cost": 90,
+      "total": 390,
+      "payments": [
+        65,
+        65,
+        65,
+        65,
+        65,
+        65
+      ],
+      "attributed": 35.36,
+      "goal": 22.99,
+      "paid": 108,
+      "reaches": true,
+      "payout": 55.86,
+      "net": -52.14,
+      "difference": -55.46
+    },
+    {
+      "amount": 400,
+      "term": 1,
+      "cost": 20,
+      "total": 420,
+      "payments": [
+        420
+      ],
+      "attributed": 32.97,
+      "goal": 21.44,
+      "paid": 38,
+      "reaches": true,
+      "payout": 51.81,
+      "net": 13.81,
+      "difference": 10.49
+    },
+    {
+      "amount": 400,
+      "term": 2,
+      "cost": 40,
+      "total": 440,
+      "payments": [
+        220,
+        220
+      ],
+      "attributed": 33.65,
+      "goal": 21.88,
+      "paid": 58,
+      "reaches": true,
+      "payout": 52.97,
+      "net": -5.03,
+      "difference": -8.35
+    },
+    {
+      "amount": 400,
+      "term": 3,
+      "cost": 60,
+      "total": 460,
+      "payments": [
+        153.33,
+        153.33,
+        153.34
+      ],
+      "attributed": 34.34,
+      "goal": 22.33,
+      "paid": 78,
+      "reaches": true,
+      "payout": 54.14,
+      "net": -23.86,
+      "difference": -27.18
+    },
+    {
+      "amount": 400,
+      "term": 4,
+      "cost": 80,
+      "total": 480,
+      "payments": [
+        120,
+        120,
+        120,
+        120
+      ],
+      "attributed": 35.03,
+      "goal": 22.77,
+      "paid": 98,
+      "reaches": true,
+      "payout": 55.3,
+      "net": -42.7,
+      "difference": -46.02
+    },
+    {
+      "amount": 400,
+      "term": 5,
+      "cost": 100,
+      "total": 500,
+      "payments": [
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "attributed": 35.71,
+      "goal": 23.22,
+      "paid": 118,
+      "reaches": true,
+      "payout": 56.45,
+      "net": -61.55,
+      "difference": -64.87
+    },
+    {
+      "amount": 400,
+      "term": 6,
+      "cost": 120,
+      "total": 520,
+      "payments": [
+        86.66,
+        86.66,
+        86.66,
+        86.66,
+        86.66,
+        86.7
+      ],
+      "attributed": 36.39,
+      "goal": 23.66,
+      "paid": 138,
+      "reaches": true,
+      "payout": 57.61,
+      "net": -80.39,
+      "difference": -83.71
+    }
+  ]
+}

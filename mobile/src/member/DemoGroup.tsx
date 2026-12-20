@@ -1,3 +1,5 @@
+import { money } from "./format";
+import scenarios from "./demoScenarios.json";
 import { useState } from "react";
 import { Modal, Text, View } from "react-native";
 import { applicationId } from "expo-application";
@@ -5,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { Screen, s, Eyebrow } from "./ui";
-import { Segmented } from "./finance/kit";
+import { DemoLoanSimulator } from "./DemoLoanSimulator";
+import { PrimaryButton, Segmented } from "./finance/kit";
 import { Overview, Participation, Projection } from "./GroupResults";
 import { exampleBooks, exampleSummary, exampleForecast } from "./demoGroupData";
 
@@ -49,7 +52,7 @@ export function DemoGroup() {
                 <Text style={s.title}>Ahorro Los Cedros</Text>
               </View>
               <Segmented
-                value={page}
+                value={page === "simulation" ? "projection" : page}
                 onChange={setPage}
                 options={[
                   { value: "results", label: "Resumen" },
@@ -61,8 +64,16 @@ export function DemoGroup() {
                 <Overview data={exampleSummary} personal={{ saved: 150, closed: false, onPage: setPage }} />
               ) : page === "participation" ? (
                 <Participation data={exampleBooks} />
+              ) : page === "simulation" ? (
+                <DemoLoanSimulator back={() => setPage("projection")} />
               ) : (
-                <Projection d={exampleForecast} />
+                <>
+                  <PrimaryButton label="Simular un préstamo" onPress={() => setPage("simulation")} />
+                  <Projection d={exampleForecast} />
+                  <Text style={s.text}>
+                    Sin otro préstamo, el reparto de intereses estimado sería {money(scenarios.base.payout)}.
+                  </Text>
+                </>
               )}
             </Screen>
           </View>
