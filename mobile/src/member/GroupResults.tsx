@@ -1,3 +1,4 @@
+import { groupPages } from "./groupPages";
 import { MoneyHistory } from "./MoneyHistory";
 import type { MemberHistory } from "./moneyTimeline";
 import React, { useCallback, useState } from "react";
@@ -94,22 +95,29 @@ function initialCopy<T>(session: Session, key: string) {
   return copy ? { data: copy.data, savedAt: null } : undefined;
 }
 
+function initialPage<T>(pages: ReturnType<typeof groupPages> | undefined, path: string, session: Session, refresh: number) {
+  const page = pages?.peek<T>(path, session, refresh);
+  return page ? { data: page.data, savedAt: null } : undefined;
+}
+
 function Read<T>({
   session,
   path,
   cache,
+  pages,
   refresh = 0,
   children,
 }: {
   session: Session;
   path: string;
   cache?: string;
+  pages?: ReturnType<typeof groupPages>;
   refresh?: number;
   children: (data: T) => React.ReactNode;
 }) {
   const { signOut } = useSession();
   const [result, setResult] = useState<{ data: T; savedAt: number | null } | undefined>(() =>
-    cache ? initialCopy<T>(session, cache) : undefined,
+    cache ? initialCopy<T>(session, cache) : initialPage<T>(pages, path, session, refresh),
   );
   const [failed, fail] = useState(false);
   const [retry, again] = useState(0);
@@ -117,12 +125,18 @@ function Read<T>({
     useCallback(() => {
       let current = true;
       fail(false);
+      const warm = initialPage<T>(pages, path, session, refresh);
+      if (warm && !retry) {
+        setResult((current) => current?.data === warm.data ? current : warm);
+        return;
+      }
       if (!cache || retry > 0) setResult(undefined);
       const task = cache
         ? loadWithCopy<T>(path, session, cache, (c) => {
             if (current && !refresh) setResult({ data: c.data, savedAt: null });
           }, !refresh && !retry)
-        : api<T>(path, session).then((data) => ({ data, savedAt: null }));
+        : (pages ? pages.read(path, session, refresh, () => api<T>(path, session)) : api<T>(path, session))
+            .then((data) => ({ data, savedAt: null }));
       void task
         .then((value) => {
           if (current) setResult(value);
@@ -137,7 +151,7 @@ function Read<T>({
       return () => {
         current = false;
       };
-    }, [session, path, cache, refresh, retry, signOut]),
+    }, [session, path, cache, pages, refresh, retry, signOut]),
   );
   if (failed)
     return (
@@ -1003,6 +1017,7 @@ export function GroupResults({
   onPage: (page: string) => void;
 }) {
   const { session } = useSession();
+  const [pages] = useState(groupPages);
   if (!session) return null;
   const { group: g, closeout: c } = data;
   const path = "member/" + (page === "projection" ? "closing" : page) + "/" + g.id;
@@ -1032,13 +1047,13 @@ export function GroupResults({
   const props = { path, session, refresh };
   if (page === "projection")
     return (
-      <Read<ClosingView> key={key} {...props}>
+      <Read<ClosingView> pages={pages} key={key} {...props}>
         {(d) => <Closing d={d} year={g.cycleYear} savings={data.savings} />}
       </Read>
     );
   if (page === "participation")
     return (
-      <Read<Books> key={key} {...props}>
+      <Read<Books> pages={pages} key={key} {...props}>
         {(d) => (
           <Participation
             data={d}

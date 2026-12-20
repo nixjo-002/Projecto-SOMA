@@ -118,3 +118,18 @@ Inicio, ficha de grupo y resumen colectivo pueden reutilizar una respuesta en me
 Desde mobile ejecutar `node_modules/.bin/vitest run src/offline`. La prueba de navegación abre el panel y recorre dos veces todos los grupos, volviendo al panel tras cada visita. Con API simulada y todas las visitas dentro de la ventana, las consultas pasan de 5 a 2 para un grupo y de 41 a 11 para diez. La primera lectura del panel sigue haciendo una consulta. No incluye rutas de detalle adicionales ni mide latencia de red.
 
 En Pixel 7 con cliente de desarrollo, la demostración de un grupo registró 18 cuadros tardíos de 38 al abrir y alternar seis veces las vistas. La memoria PSS del proceso pasó de 465252 a 482789 kB durante esa muestra. La demo usa datos estáticos. Falta medir apertura y reapertura con sesiones representativas de uno y diez grupos en una compilación optimizada y revisar el coste de dibujar las pestañas.
+
+### F. Dibujo y reapertura en Pixel 7
+
+Se conserva el desplazable al cambiar las pestañas del grupo. Los enlaces desde el contenido vuelven arriba. Mientras la vista del grupo siga montada, Mi dinero y Mi cierre comparten consultas simultáneas y reutilizan respuestas en memoria durante diez segundos. El refresco, las escrituras de la API móvil y el cambio de sesión invalidan esa reutilización. No se persisten esos detalles.
+
+Muestra local con JavaScript minificado y desarrollo desactivado en el cliente Android debug. Se habilitó temporalmente la demo y se retiró la instrumentación tras medir. En doce cambios entre Mi dinero, Mi cierre y Resumen, Android gfxinfo registró medianas de 32 ms antes y 17 ms después. El percentil 95 pasó de 61 a 65 ms y quedaron 28 cuadros tardíos de 41. Las muestras son pequeñas y contienen distinta cantidad de cuadros. Persisten saltos.
+
+En procesos separados se montaron PanelScreen y GroupCard con datos sintéticos en memoria, un grupo administrable y los demás comunes. Desde la pulsación hasta onLayout del contenedor, sin red ni animación de apertura, se obtuvo lo siguiente.
+
+| Grupos | Primera apertura | Tres reaperturas | PSS tras la última apertura |
+|---|---|---|---|
+| 1 | 36 ms | 34, 33, 31 ms | 293497 kB |
+| 10 | 86 ms | 30, 54, 30 ms | 299737 kB |
+
+PSS corresponde al proceso completo. Falta medir con cuenta vinculada, red y datos reales. Las pruebas de groupPages.test.ts cubren lecturas simultáneas, reapertura, caducidad, errores, sesión, cambios y respuestas tardías.

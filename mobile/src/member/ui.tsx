@@ -7,9 +7,21 @@ import { moneyParts } from "./format";
 // Piezas visuales del panel nativo del socio: el mismo lenguaje que la web (papel, paneles
 // blancos redondeados, héroes verde bosque con puntos dorados, cifras en Bricolage).
 
-export function Screen({ children, refreshing, onRefresh }: { children: React.ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+/** Conserva la cabecera y el desplazable nativo al cambiar la sección del grupo. */
+export function useGroupPage() {
+  const scrollRef = React.useRef<ScrollView>(null);
+  const [page, select] = React.useState("results");
+  const setPage = React.useCallback((next: string) => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    select(next);
+  }, []);
+  return { page, setPage, select, scrollRef };
+}
+
+export function Screen({ children, refreshing, onRefresh, scrollRef }: { scrollRef?: React.Ref<ScrollView>; children: React.ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   return (
     <ScrollView
+      ref={scrollRef}
       style={s.screen}
       contentContainerStyle={s.content}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[brand.forest]} /> : undefined}

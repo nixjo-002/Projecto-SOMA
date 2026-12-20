@@ -7,7 +7,7 @@ import Tap from "../../../components/Tap";
 import { money } from "../../../member/format";
 import { brand, display } from "../../../brand";
 import { useMemberGroup } from "../../../member/useMemberGroup";
-import { Card, Eyebrow, Row, Screen, s as ui } from "../../../member/ui";
+import { Card, Eyebrow, Row, Screen, useGroupPage, s as ui } from "../../../member/ui";
 import { ErrorBanner, OfflineBanner, Loading } from "../../../member/parts";
 
 const RULE_COLOR: Record<string, string> = {
@@ -28,7 +28,7 @@ function initials(name: string) {
 // Grupo: las reglas del grupo en palabras simples y quiénes son los socios (sin datos personales).
 export default function MemberGroupInfo() {
   const { data, savedAt, error, refreshing, refresh } = useMemberGroup();
-  const [page, setPage] = React.useState("results");
+  const { page, setPage, select, scrollRef } = useGroupPage();
   const [version, bump] = React.useState(0);
   const [section, setSection] = React.useState("");
   const [search, setSearch] = React.useState("");
@@ -40,7 +40,7 @@ export default function MemberGroupInfo() {
   if (!data) return <Loading error={error} onRetry={refresh} />;
   return (
     <Screen
-      key={page}
+      scrollRef={scrollRef}
       refreshing={refreshing}
       onRefresh={() => {
         bump((n) => n + 1);
@@ -68,7 +68,7 @@ export default function MemberGroupInfo() {
         <>
           <Segmented
             value={page}
-            onChange={setPage}
+            onChange={select}
             options={[
               { value: "results", label: "Resumen" },
               { value: "participation", label: "Mi dinero" },

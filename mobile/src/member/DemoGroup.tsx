@@ -6,7 +6,7 @@ import { applicationId } from "expo-application";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
-import { Screen, s, Eyebrow } from "./ui";
+import { Screen, useGroupPage, s, Eyebrow } from "./ui";
 import closing from "./demoClosing.json";
 import { Sheet, Segmented } from "./finance/kit";
 import { AdminReport, Overview, Participation, Closing } from "./GroupResults";
@@ -15,7 +15,7 @@ import { exampleBooks, exampleSummary, exampleHistory } from "./demoGroupData";
 export function DemoGroup() {
   const [open, setOpen] = useState(false);
   const [admin, manage] = useState(false);
-  const [page, setPage] = useState("results");
+  const { page, setPage, select, scrollRef } = useGroupPage();
   const insets = useSafeAreaInsets();
   if (applicationId !== "site.bancasoma.app.local") return null;
   return (
@@ -50,7 +50,7 @@ export function DemoGroup() {
                 <Text style={[s.label, { color: "white" }]}>Salir</Text>
               </Tap>
             </View>
-            <Screen key={page}>
+            <Screen scrollRef={scrollRef}>
               <View style={{ gap: 4 }}>
                 <Eyebrow>2027 · 24 socios</Eyebrow>
                 <View style={s.row}>
@@ -73,7 +73,7 @@ export function DemoGroup() {
               </View>
               <Segmented
                 value={page}
-                onChange={setPage}
+                onChange={select}
                 options={[
                   { value: "results", label: "Resumen" },
                   { value: "participation", label: "Mi dinero" },
