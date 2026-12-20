@@ -48,7 +48,7 @@ export function PaymentPanelBody({
   getMemberFullName: (member: Member | undefined) => string;
   getMemberInitials: (member: Member | undefined) => string;
   getMemberShortName: (member: Member | undefined) => string;
-  getTypeLabel: (type: string) => string;
+  getTypeLabel: (type: string, fee?: { type?: string; part?: number | string | null }) => string;
   loadPendingReceipts: (memberId: string) => Promise<PendingReceiptDetail[]>;
   paymentBudget: number;
   remaining: number;
@@ -229,7 +229,7 @@ export function PaymentPanelBody({
                                                     disabled={!canSelect}
                                                     role="checkbox"
                                                     aria-checked={isSelected}
-                                                    aria-label={`Seleccionar ${isSuspendedRegularization ? 'Regularización de capital' : getTypeLabel(charge.fee.type)}`}
+                                                    aria-label={`Seleccionar ${isSuspendedRegularization ? 'Regularización de capital' : getTypeLabel(charge.fee.type, charge.fee)}`}
                                                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl disabled:cursor-not-allowed"
                                                 >
                                                     <span className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${isSelected
@@ -242,7 +242,7 @@ export function PaymentPanelBody({
 
                                                 <div className="flex-1 min-w-0" onClick={() => { if (!canSelect) return; toggleAllocation(charge.fee.id, charge.totalWithFine); }}>
                                                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                                        <span className="text-sm font-bold text-slate-700">{isSuspendedRegularization ? 'Regularización de capital' : getTypeLabel(charge.fee.type)}</span>
+                                                        <span className="text-sm font-bold text-slate-700">{isSuspendedRegularization ? 'Regularización de capital' : getTypeLabel(charge.fee.type, charge.fee)}</span>
                                                         {selectedData.familyMembers.length > 1 && (
                                                             <span className="max-w-full text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-bold truncate">
                                                                 {getMemberShortName(charge.member)}

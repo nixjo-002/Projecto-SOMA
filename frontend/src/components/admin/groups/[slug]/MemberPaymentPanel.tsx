@@ -1,5 +1,6 @@
 'use client';
 
+import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import ToExtraSavingsButton from './member-payment/ToExtraSavingsButton';
 import ToVoluntarySavingsButton, { showsVoluntarySavings } from './member-payment/ToVoluntarySavingsButton';
@@ -299,7 +300,8 @@ export default function MemberPaymentPanel({
         return `${(member.last_name || '?')[0]}${(member.first_name || '?')[0]}`.toUpperCase();
     };
 
-    const getTypeLabel = (type: string) => {
+    const getTypeLabel = (type: string, fee?: { type?: string; part?: number | string | null }) => {
+        if (fee && isAdvanceFee(fee)) return ADVANCE_FEE_LABEL;
         const labels: Record<string, string> = {
             'monthly': 'Aporte', 'fee': 'Aporte', 'Aporte': 'Aporte', 'Cuota': 'Aporte',
             'agasajo': 'Agasajo', 'Agasajo': 'Agasajo',
@@ -375,7 +377,8 @@ export default function MemberPaymentPanel({
 
         pendingFees.forEach(fee => {
             const owner = members.find(m => m.id === fee.user_id);
-            if (fee.type === 'agasajo' || fee.type === 'Agasajo') {
+            if (carriesForward(fee)) {
+                // Agasajo y cuota de diciembre adelantada: se arrastran al mes actual.
                 agasajoCharges.push(fee);
             } else if (fee.type === 'loan_capital' && owner?.status === 'suspended') {
                 suspendedCapitalCharges.push(fee);
@@ -413,6 +416,7 @@ export default function MemberPaymentPanel({
         regularCharges.forEach(fee => addChargeToGroup(fee, fee.period));
 
         // Agasajo carry-forward logic — matching moving debt methodology
+        // Por mes destino y por socio+tipo de arrastre (el agasajo y la cuota de diciembre no se suman).
         const periodAgasajoMap: Record<string, Record<string, Fee[]>> = {};
 
         agasajoCharges.forEach(fee => {
@@ -429,16 +433,18 @@ export default function MemberPaymentPanel({
 
             if (targetPeriod) {
                 if (!periodAgasajoMap[targetPeriod]) periodAgasajoMap[targetPeriod] = {};
-                if (!periodAgasajoMap[targetPeriod][fee.user_id]) periodAgasajoMap[targetPeriod][fee.user_id] = [];
-                periodAgasajoMap[targetPeriod][fee.user_id].push(fee);
+                const slot = isAdvanceFee(fee) ? `advance|${fee.user_id}` : fee.user_id;
+                if (!periodAgasajoMap[targetPeriod][slot]) periodAgasajoMap[targetPeriod][slot] = [];
+                periodAgasajoMap[targetPeriod][slot].push(fee);
             }
         });
 
         // Add aggregated agasajos
         Object.entries(periodAgasajoMap).forEach(([period, userMap]) => {
-            Object.entries(userMap).forEach(([userId, userFees]) => {
-                if (userFees.length === 1) {
-                    addChargeToGroup(userFees[0], period);
+            Object.entries(userMap).forEach(([slot, userFees]) => {
+                const userId = userFees[0].user_id;
+                if (userFees.length === 1 || slot.startsWith('advance|')) {
+                    userFees.forEach((f) => addChargeToGroup(f, period));
                 } else if (userFees.length > 1) {
                     const totalAmount = userFees.reduce((sum, f) => sum + Number(f.amount), 0);
                     const totalPaid = userFees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
