@@ -144,6 +144,7 @@ export class LoanSuggestionsService {
         const own = projection.result?.members.find((m) => m.userId === userId);
         return {
             available: projection.available && !!own,
+            basis: projection.pace?.source ?? null,
             thresholdPercent: projection.result?.thresholdPercent ?? annualPolicy(group.annual_rules).thresholdPercent,
             interestRate: projection.ratePercent,
             member: own ? this.memberView(own, projection) : null,

@@ -298,6 +298,29 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
+    if (parts[0] === 'member' && ['results', 'participation', 'projection'].includes(parts[1])) {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const id = parts[2];
+      if (parts.length !== 3 || !UUID.test(id)) return json({ message: 'Grupo no válido.' }, 400);
+      if (parts[1] !== 'projection') return json(await upstream(`/capital/mine/${id}/${parts[1]}`));
+      const { available, basis, thresholdPercent, member } = await upstream(`/loan-suggestions/mine/group/${id}`);
+      if (!available || !member || member.excluded) return json({ available: false });
+      const { attributed, ownPaid, ownPending, goal, gap, payoutIfReach, payoutIfNot, offer, options } = member;
+      return json({ available, basis, thresholdPercent, attributed, ownPaid, ownPending, goal, gap,
+        payoutIfReach, payoutIfNot, expiresAt: offer?.expiresAt, options: offer ? options : [] });
+    }
+    // Nest valida el permiso de lectura sobre el grupo o la operación para ambos tipos de administrador.
+    if (parts[0] === 'manage' && parts[1] === 'results' && parts.length === 3 && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
+      const { id } = await upstream(`/groups/${parts[2]}`);
+      const summary = await upstream(`/capital/group/${id}?view=results`);
+      const books = summary.books ? await upstream(`/capital/group/${id}`) : null;
+      return json({ ...summary, ventures: books?.ventures ?? [] });
+    }
+    if (parts[0] === 'manage' && parts[1] === 'fundings' && parts.length === 4
+        && ['loans', 'activities'].includes(parts[2]) && UUID.test(parts[3])) {
+      const detail = await upstream(`/capital/${parts[2]}/${parts[3]}/fundings`);
+      return json(detail.shares ?? []);
+    }
     if (path === 'personal') {
       const month = new URL(request.url).searchParams.get('month');
       const dashboard = await upstream(`/personal-management/me${month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : ''}`);

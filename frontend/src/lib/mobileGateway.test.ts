@@ -251,3 +251,25 @@ it('mantiene el límite general fuera de la carga de imágenes del socio', async
   expect(bodyLimitFor('/api/mobile/member/receipts/' + id)).toBe(8 * 1024 * 1024);
   expect(bodyLimitFor('/api/mobile/member/requests/' + id)).toBe(1024 * 1024);
 });
+
+describe('resultados de grupo', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  it('omite datos internos y opciones sin oferta', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({
+      available: true, member: { rank: 3, noCash: true, attributed: 22, options: [{ amount: 100 }] },
+    }));
+    const path = 'member/projection/' + id;
+    expect(await (await mobileGateway(request(path), path.split('/'))).json()).toEqual({ available: true, attributed: 22, options: [] });
+  });
+  it('rechaza una identidad adicional', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+    const path = 'member/participation/' + id + '/other';
+    expect((await mobileGateway(request(path), path.split('/'))).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('respeta la denegación de acceso a los financiadores', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({}, { status: 403 }));
+    const path = 'manage/fundings/loans/' + id;
+    expect((await mobileGateway(request(path), path.split('/'))).status).toBe(403);
+  });
+});

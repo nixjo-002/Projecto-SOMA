@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { GroupResultsService } from './group-results.service';
+import { ForbiddenException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -21,12 +22,26 @@ import { GroupAdmin, entityBody, entityParam, groupParam } from '../common/group
 // las del socio usan SIEMPRE el `sub` del JWT y el servicio comprueba que pertenece al grupo.
 @Controller('capital')
 export class CapitalController {
-    constructor(private readonly books: CapitalBooksService) { }
+    constructor(private readonly books: CapitalBooksService, private readonly results: GroupResultsService) { }
+
+    @Roles('user')
+    @Get('mine/:groupId/participation')
+    participation(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+        return this.books.getMemberBooks(id, user.sub);
+    }
+
+    @Roles('user')
+    @Get('mine/:groupId/results')
+    memberResults(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+        if (!user.sub) throw new ForbiddenException();
+        return this.results.summary(id, user.sub);
+    }
 
     @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId')
-    getGroupBooks(@Param('groupId', ParseUUIDPipe) groupId: string) {
+    getGroupBooks(@Param('groupId', ParseUUIDPipe) groupId: string, @Query('view') view?: string) {
+        if (view === 'results') return this.results.summary(groupId, null);
         return this.books.getGroupBooks(groupId);
     }
 
