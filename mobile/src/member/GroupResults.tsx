@@ -1,3 +1,4 @@
+import { GroupSections, SectionActive } from "./GroupSections";
 import { groupPages } from "./groupPages";
 import { MoneyHistory } from "./MoneyHistory";
 import type { MemberHistory } from "./moneyTimeline";
@@ -95,7 +96,12 @@ function initialCopy<T>(session: Session, key: string) {
   return copy ? { data: copy.data, savedAt: null } : undefined;
 }
 
-function initialPage<T>(pages: ReturnType<typeof groupPages> | undefined, path: string, session: Session, refresh: number) {
+function initialPage<T>(
+  pages: ReturnType<typeof groupPages> | undefined,
+  path: string,
+  session: Session,
+  refresh: number,
+) {
   const page = pages?.peek<T>(path, session, refresh);
   return page ? { data: page.data, savedAt: null } : undefined;
 }
@@ -116,30 +122,47 @@ function Read<T>({
   children: (data: T) => React.ReactNode;
 }) {
   const { signOut } = useSession();
+  const active = React.useContext(SectionActive);
   const [result, setResult] = useState<{ data: T; savedAt: number | null } | undefined>(() =>
     cache ? initialCopy<T>(session, cache) : initialPage<T>(pages, path, session, refresh),
   );
   const [failed, fail] = useState(false);
   const [retry, again] = useState(0);
+  const previous = React.useRef({ refresh: 0, retry: 0 });
   useFocusEffect(
     useCallback(() => {
+      if (!active) return;
       let current = true;
       fail(false);
+      const force = previous.current.refresh !== refresh || previous.current.retry !== retry;
+      previous.current = { refresh, retry };
       const warm = initialPage<T>(pages, path, session, refresh);
-      if (warm && !retry) {
-        setResult((current) => current?.data === warm.data ? current : warm);
+      if (warm && !force) {
+        setResult((current) => (current?.data === warm.data ? current : warm));
         return;
       }
-      if (!cache || retry > 0) setResult(undefined);
+      // Al revalidar una sección visible, conserva sus filtros mientras llega el nuevo dato.
+      if ((!cache && !pages) || session.offline || (force && retry > 0)) setResult(undefined);
       const task = cache
-        ? loadWithCopy<T>(path, session, cache, (c) => {
-            if (current && !refresh) setResult({ data: c.data, savedAt: null });
-          }, !refresh && !retry)
-        : (pages ? pages.read(path, session, refresh, () => api<T>(path, session)) : api<T>(path, session))
-            .then((data) => ({ data, savedAt: null }));
+        ? loadWithCopy<T>(
+            path,
+            session,
+            cache,
+            (c) => {
+              if (current && !force) setResult({ data: c.data, savedAt: null });
+            },
+            !force,
+          )
+        : (pages
+            ? pages.read(path, session, refresh, () => api<T>(path, session))
+            : api<T>(path, session)
+          ).then((data) => ({ data, savedAt: null }));
       void task
         .then((value) => {
-          if (current) setResult(value);
+          if (current)
+            setResult((prev) =>
+              prev && prev.data === value.data && prev.savedAt === value.savedAt ? prev : value,
+            );
         })
         .catch((e) => {
           if (!current) return;
@@ -151,8 +174,9 @@ function Read<T>({
       return () => {
         current = false;
       };
-    }, [session, path, cache, pages, refresh, retry, signOut]),
+    }, [active, session, path, cache, pages, refresh, retry, signOut]),
   );
+  const content = React.useMemo(() => result && children(result.data), [children, result]);
   if (failed)
     return (
       <Card>
@@ -164,7 +188,7 @@ function Read<T>({
   return (
     <>
       <OfflineBanner savedAt={result.savedAt} />
-      {children(result.data)}
+      {content}
     </>
   );
 }
@@ -1005,20 +1029,39 @@ export function SuggestedLoans({
     </Read>
   );
 }
-export function GroupResults({
-  data,
-  page,
-  refresh,
-  onPage,
-}: {
+type ResultsProps = {
   data: MemberGroupView;
   page: string;
   refresh: number;
   onPage: (page: string) => void;
-}) {
+};
+
+export function GroupResults({ page, data, refresh, onPage }: ResultsProps) {
   const { session } = useSession();
-  const [pages] = useState(groupPages);
   if (!session) return null;
+  const key = JSON.stringify([session.user.id, session.sessionId, data.group.id, data.group.cycleYear]);
+  const shared = { data, refresh, onPage, session };
+  return (
+    <GroupSections
+      key={key}
+      page={page}
+      sections={{
+        results: <ResultSection page="results" {...shared} />,
+        participation: <ResultSection page="participation" {...shared} />,
+        projection: <ResultSection page="projection" {...shared} />,
+      }}
+    />
+  );
+}
+
+const ResultSection = React.memo(function ResultSection({
+  data,
+  page,
+  refresh,
+  onPage,
+  session,
+}: ResultsProps & { session: Session }) {
+  const [pages] = useState(groupPages);
   const { group: g, closeout: c } = data;
   const path = "member/" + (page === "projection" ? "closing" : page) + "/" + g.id;
   const key = [session.user.id, g.id, g.cycleYear, page].join("-");
@@ -1071,4 +1114,4 @@ export function GroupResults({
       {(d) => <Overview data={d} personal={{ saved: data.savings.saved, onPage }} />}
     </Read>
   );
-}
+});

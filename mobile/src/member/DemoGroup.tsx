@@ -1,6 +1,7 @@
+import { GroupSections } from "./GroupSections";
 import { demoAdmin, demoShares } from "./demoAdmin";
 import { MoneyHistory } from "./MoneyHistory";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal, Text, View } from "react-native";
 import { applicationId } from "expo-application";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +18,20 @@ export function DemoGroup() {
   const [admin, manage] = useState(false);
   const { page, setPage, select, scrollRef } = useGroupPage();
   const insets = useSafeAreaInsets();
+  const sections = useMemo(
+    () => ({
+      results: <Overview data={exampleSummary} personal={{ saved: 150, onPage: setPage }} />,
+      participation: <Participation data={exampleBooks} history={<MoneyHistory data={exampleHistory} />} />,
+      projection: (
+        <Closing
+          d={{ ...closing, available: true }}
+          year={exampleSummary.year}
+          savings={{ saved: 150, target: 300, pct: 50 }}
+        />
+      ),
+    }),
+    [setPage],
+  );
   if (applicationId !== "site.bancasoma.app.local") return null;
   return (
     <>
@@ -80,17 +95,7 @@ export function DemoGroup() {
                   { value: "projection", label: "Mi cierre" },
                 ]}
               />
-              {page === "results" ? (
-                <Overview data={exampleSummary} personal={{ saved: 150, onPage: setPage }} />
-              ) : page === "participation" ? (
-                <Participation data={exampleBooks} history={<MoneyHistory data={exampleHistory} />} />
-              ) : (
-                <Closing
-                  d={{ ...closing, available: true }}
-                  year={exampleSummary.year}
-                  savings={{ saved: 150, target: 300, pct: 50 }}
-                />
-              )}
+              <GroupSections page={page} sections={sections} />
             </Screen>
           </View>
         </Modal>

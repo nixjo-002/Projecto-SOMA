@@ -133,3 +133,18 @@ En procesos separados se montaron PanelScreen y GroupCard con datos sintéticos 
 | 10 | 86 ms | 30, 54, 30 ms | 299737 kB |
 
 PSS corresponde al proceso completo. Falta medir con cuenta vinculada, red y datos reales. Las pruebas de groupPages.test.ts cubren lecturas simultáneas, reapertura, caducidad, errores, sesión, cambios y respuestas tardías.
+
+### F. Cambio entre secciones ya visitadas
+
+La APK monta Resumen, Mi dinero y Mi cierre en la primera visita a cada sección. Conserva la selección y el contenido mientras se permanece en la vista del grupo. Al cambiar de cuenta, sesión, grupo o ciclo se crea una vista nueva. Las secciones ocultas quedan fuera de accesibilidad y no comienzan consultas. Al volver se comprueba la vigencia de los datos. El refresco conserva el contenido visible mientras espera la respuesta y descarta el detalle si falla la consulta.
+
+En el Pixel 7 se compararon dos recorridos de la demo con JavaScript minificado. Cada recorrido comenzó en Resumen y repitió diez veces Mi dinero, Mi cierre y Resumen con 310 ms de pausa tras cada toque. Se reinició gfxinfo antes de los 30 toques y se consultó meminfo al terminar.
+
+| Medida | Referencia | Secciones conservadas |
+|---|---:|---:|
+| Mediana por cuadro | 19 ms | 16 ms |
+| Percentil 95 | 48 ms | 32 ms |
+| Cuadros tardíos | 71 de 89 | 60 de 79 |
+| PSS total al final | 322641 kB | 315089 kB |
+
+Es una muestra de dibujo con datos ficticios. Los tiempos por cuadro no miden la latencia de la red ni el tiempo de apertura de la APK. No permiten concluir que haya ahorro de memoria. Persisten cuadros tardíos. Se comprobó el filtro Cuotas al volver de Mi cierre y, en una prueba temporal con respuestas simuladas, la carga bajo demanda, la actualización manual y el cambio de cuenta.
