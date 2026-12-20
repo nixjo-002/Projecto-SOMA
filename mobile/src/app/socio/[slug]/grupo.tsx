@@ -71,8 +71,8 @@ export default function MemberGroupInfo() {
             onChange={setPage}
             options={[
               { value: "results", label: "Resumen" },
-              { value: "participation", label: "Mi parte" },
-              { value: "projection", label: data.closeout ? "Cierre" : "Proyección" },
+              { value: "participation", label: "Mi dinero" },
+              { value: "projection", label: "Mi cierre" },
             ]}
           />
           <GroupResults data={data} page={page} refresh={version} onPage={setPage} />

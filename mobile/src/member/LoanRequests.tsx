@@ -1,5 +1,5 @@
 import { SuggestedLoans } from "./GroupResults";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -33,6 +33,56 @@ type Requests = {
   }[];
 };
 type Quote = { total: number; totalInterest: number; rows: { period: string; total: number }[] };
+
+function ClosingImpact({
+  path,
+  amount,
+  termMonths,
+  cost,
+}: {
+  path: string;
+  amount: number;
+  termMonths: number;
+  cost: number;
+}) {
+  const { session } = useSession();
+  const [difference, set] = useState<number | null | undefined>();
+  useEffect(() => {
+    if (!session || session.offline) return;
+    let active = true;
+    void api<{ cost: number; difference: number } | null>(path + "/impact", session, { amount, termMonths })
+      .then((data) => {
+        if (active) set(data && data.cost === cost ? data.difference : null);
+      })
+      .catch(() => {
+        if (active) set(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, session, amount, termMonths, cost]);
+  if (!session || session.offline) return null;
+  if (difference === undefined) return <Text style={s.small}>Estimando el efecto en tu cierre…</Text>;
+  if (difference === null)
+    return <Text style={s.small}>No hay una estimación del reparto para este préstamo.</Text>;
+  return (
+    <View style={{ backgroundColor: brand.goldWash, padding: 14, borderRadius: 16, gap: 6 }}>
+      <Text style={s.label}>Efecto estimado en tus intereses</Text>
+      <Text style={s.text}>
+        {difference === 0
+          ? "El aumento del reparto cubriría justo el costo del préstamo."
+          : difference > 0
+            ? "Tras descontar el costo del préstamo, el resultado estimado sería " +
+              money(difference) +
+              " mayor que sin pedirlo."
+            : "Tras descontar el costo del préstamo, el resultado estimado sería " +
+              money(Math.abs(difference)) +
+              " menor que sin pedirlo."}{" "}
+        La estimación puede cambiar.
+      </Text>
+    </View>
+  );
+}
 
 export function LoanRequests({ data }: { data: MemberGroupView }) {
   const { session } = useSession();
@@ -245,6 +295,14 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                   );
                 })}
               </View>
+              {!data.closeout && (
+                <ClosingImpact
+                  path={path}
+                  amount={parseAmount(amount)!}
+                  termMonths={term}
+                  cost={quote.totalInterest}
+                />
+              )}
               {!!reason.trim() && <Text style={s.text}>{reason.trim()}</Text>}
               <Text style={s.small}>
                 La administración revisará tu solicitud y podrá ajustar el monto o el plazo.

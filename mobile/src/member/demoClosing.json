@@ -1,0 +1,17 @@
+{
+  "available": true,
+  "fee": 240,
+  "agasajo": 50,
+  "extra": 67.88,
+  "interest": 21.32,
+  "total": 379.2,
+  "pending": 150,
+  "refund": true,
+  "attributed": 32.29,
+  "thresholdPercent": 65,
+  "goal": 20.99,
+  "ownPaid": 12,
+  "ownPending": 6,
+  "gap": 2.99,
+  "basis": "cycle"
+}

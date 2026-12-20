@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
@@ -62,17 +62,26 @@ type Share = {
   earned: number;
 };
 type Option = { amount: number; termMonths: number; monthly: number; total: number; interest: number };
-export type Forecast = {
-  available: boolean;
-  basis: string;
-  thresholdPercent: number;
-  attributed: number;
-  goal: number;
-  gap: number;
-  ownPaid: number;
-  ownPending: number;
-  payoutIfReach: number | null;
-  payoutIfNot: number | null;
+type ClosingView =
+  | { available: false }
+  | {
+      available: true;
+      fee: number;
+      agasajo: number;
+      extra: number;
+      interest: number;
+      total: number;
+      pending: number;
+      refund: boolean;
+      basis: string;
+      thresholdPercent: number;
+      attributed: number;
+      goal: number;
+      gap: number;
+      ownPaid: number;
+      ownPending: number;
+    };
+type Forecast = {
   options: Option[];
   expiresAt?: string;
 };
@@ -175,7 +184,7 @@ function Detail({ title, value, children }: { title: string; value?: number; chi
     </View>
   );
 }
-type PersonalLinks = { saved: number; closed: boolean; onPage: (page: string) => void };
+type PersonalLinks = { saved: number; onPage: (page: string) => void };
 export function Overview({
   data: d,
   admin,
@@ -362,7 +371,7 @@ export function Overview({
                 ]}
               >
                 <Text style={{ flex: 1, fontWeight: "700", color: brand.forest }}>
-                  {key === "participation" ? "Mi parte" : personal.closed ? "Cierre" : "Proyección"}
+                  {key === "participation" ? "Mi dinero" : "Mi cierre"}
                 </Text>
                 <Ionicons name="arrow-forward" color={brand.forest} size={15} />
               </Tap>
@@ -618,64 +627,125 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
     </>
   );
 }
-export function Projection({ d, slug }: { d: Forecast; slug?: string }) {
+export function Closing({
+  d,
+  year,
+  savings,
+}: {
+  d: ClosingView;
+  year: number;
+  savings: Pick<MemberGroupView["savings"], "saved" | "target" | "pct">;
+}) {
+  const progress = (
+    <Card>
+      <Eyebrow>Mi ahorro · Cuotas y agasajo</Eyebrow>
+      <View style={s.row}>
+        <Text style={[s.title, { flex: 1 }]}>{money(savings.saved)}</Text>
+        {savings.target > 0 && <Text style={s.text}>de {money(savings.target)}</Text>}
+      </View>
+      {savings.target > 0 && <Bar pct={savings.pct} track={brand.line} color={brand.forest} />}
+    </Card>
+  );
   if (!d.available)
     return (
-      <Empty title="Sin proyección disponible" text="Todavía no hay una estimación del cierre para tu cuenta." />
+      <>
+        {progress}
+        <Empty
+          title="Aún no hay una estimación"
+          text="Cuando se apruebe el cierre verás aquí el valor de tu entrega."
+        />
+      </>
     );
+  const components = [
+    { label: "Cuotas", amount: d.fee, color: brand.forest },
+    { label: "Agasajo", amount: d.agasajo, color: brand.gold },
+    { label: "Ahorro extra con rendimiento", amount: d.extra, color: "#366D95" },
+    { label: "Reparto de intereses", amount: d.interest, color: "#835CA4" },
+  ].filter((item) => item.amount > 0);
   return (
     <>
       <Hero>
-        <Eyebrow light>Interés atribuido estimado</Eyebrow>
-        <BigMoney light value={d.attributed} />
+        <Eyebrow light>Diciembre de {year}</Eyebrow>
+        <Text style={s.heroText}>Podrías recibir</Text>
+        <BigMoney value={d.total} light size={40} />
         <Text style={s.heroText}>
-          {d.basis === "cycle"
-            ? "Con el ritmo de préstamos de este ciclo."
-            : d.basis === "previous_cycle"
-              ? "Con el ritmo del ciclo anterior."
-              : "Sin historial suficiente para estimar nuevos préstamos."}{" "}
-          El reparto puede cambiar.
+          {d.pending > 0
+            ? "Incluye " + money(d.pending) + " en aportes que todavía faltan por pagar."
+            : "Estimación sujeta al cierre del grupo."}
         </Text>
       </Hero>
-      <Card>
-        <Eyebrow>Mi meta de intereses</Eyebrow>
-        <BigMoney value={d.goal} size={30} />
-        <Text style={s.text}>
-          La meta equivale al {d.thresholdPercent}% del interés que se estima para tu parte.
-        </Text>
-        {d.goal > 0 && <Bar pct={(100 * d.ownPaid) / d.goal} color={brand.forest} track={brand.line} />}
-        <Lines values={{ "Intereses que ya pagué": d.ownPaid, "Pendientes de mis préstamos": d.ownPending }} />
-        {d.goal > 0 && (
-          <View style={{ backgroundColor: brand.goldWash, padding: 13, borderRadius: 14 }}>
-            <Text style={s.label}>
-              {d.gap > 0
-                ? "Si pago lo pendiente, aún faltarían " + money(d.gap) + "."
-                : d.ownPaid >= d.goal
-                  ? "Ya cubrí la meta estimada."
-                  : "Si pago lo pendiente, cubriría la meta estimada."}
-            </Text>
+      {components.length > 0 && (
+        <Card>
+          <Eyebrow>De dónde sale el total</Eyebrow>
+          <View style={{ flexDirection: "row", height: 12, borderRadius: 6, overflow: "hidden", gap: 2 }}>
+            {components.map((c) => (
+              <View key={c.label} style={{ flex: c.amount, backgroundColor: c.color }} />
+            ))}
           </View>
-        )}
-      </Card>
-      {d.payoutIfReach != null && d.payoutIfNot != null && (
-        <Card>
-          <Eyebrow>Intereses que recibiría al cierre</Eyebrow>
-          <Lines values={{ "Si alcanzo la meta": d.payoutIfReach, "Si quedo por debajo": d.payoutIfNot }} />
-          <Text style={s.small}>
-            Estos escenarios no incluyen la devolución de tu ahorro ni descuentan el costo de un nuevo préstamo.
+          {components.map((c) => (
+            <View key={c.label} style={s.row}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.color }} />
+              <Text style={[s.text, { flex: 1 }]}>{c.label}</Text>
+              <Text style={s.label}>{money(c.amount)}</Text>
+            </View>
+          ))}
+          {!d.refund && <Text style={s.small}>Esta estimación no incluye la devolución del agasajo.</Text>}
+        </Card>
+      )}
+      <Card style={{ backgroundColor: d.gap > 0 ? brand.goldWash : "white" }}>
+        <Text style={s.label}>
+          {d.attributed <= 0
+            ? "Todavía no hay intereses estimados"
+            : d.gap > 0
+              ? "Cómo influyen tus pagos"
+              : d.ownPaid >= d.goal
+                ? "Ya alcanzaste la meta estimada"
+                : "Vas por buen camino"}
+        </Text>
+        <Text style={s.text}>
+          {d.attributed <= 0
+            ? "La estimación puede cambiar cuando el grupo cobre intereses."
+            : d.gap > 0
+              ? "Con los pagos previstos, recibirías " +
+                money(d.interest) +
+                " de intereses. La diferencia para alcanzar la meta no es una deuda."
+              : d.ownPaid >= d.goal
+                ? "Los intereses que ya pagaste cubren la meta actual del grupo."
+                : "Si pagas tus cuotas pendientes, se estima que alcanzarás la meta del grupo."}
+        </Text>
+        <Detail title="¿Cómo se calcula?">
+          {d.attributed > 0 && (
+            <>
+              <Text style={s.text}>
+                Por tus aportes te corresponderían {money(d.attributed)} antes de aplicar las reglas. Para recibir
+                la parte completa, el grupo pide que tus préstamos generen al menos el {d.thresholdPercent}% de esa
+                cifra en intereses.
+              </Text>
+              <Lines
+                values={{
+                  "Meta estimada": d.goal,
+                  "Intereses ya pagados": d.ownPaid,
+                  "Intereses pendientes": d.ownPending,
+                }}
+              />
+              {d.gap > 0 && (
+                <Text style={s.text}>Si pagas lo pendiente, faltarían {money(d.gap)} para alcanzar la meta.</Text>
+              )}
+            </>
+          )}
+          <Text style={s.text}>
+            Se supone que se pagan las cuotas y préstamos pendientes.{" "}
+            {d.basis === "cycle"
+              ? "Se usa el ritmo de préstamos del ciclo actual."
+              : d.basis === "previous_cycle"
+                ? "Se usa el ritmo de préstamos del ciclo anterior."
+                : "No se estiman nuevos préstamos."}{" "}
+            Las actividades se valoran según lo recuperado hasta hoy. No se incluyen premios futuros. El valor
+            final puede cambiar.
           </Text>
-        </Card>
-      )}
-      {slug && !!d.options.length && (
-        <Card>
-          <Eyebrow>Propuesta de préstamo</Eyebrow>
-          <Text style={s.text}>Consulta el costo y los plazos antes de decidir.</Text>
-          <GhostButton
-            label="Ver opciones en Préstamo"
-            onPress={() => router.navigate(`/socio/${slug}/prestamo`)}
-          />
-        </Card>
-      )}
+        </Detail>
+      </Card>
+      {progress}
     </>
   );
 }
@@ -758,7 +828,7 @@ export function GroupResults({
   const { session } = useSession();
   if (!session) return null;
   const { group: g, closeout: c } = data;
-  const path = "member/" + page + "/" + g.id;
+  const path = "member/" + (page === "projection" ? "closing" : page) + "/" + g.id;
   const key = [session.user.id, g.id, g.cycleYear, page].join("-");
   if (page === "projection" && c)
     return (
@@ -766,18 +836,27 @@ export function GroupResults({
         <Eyebrow>Cierre aprobado · {c.year}</Eyebrow>
         <BigMoney value={c.entitlement} />
         <Lines values={{ Entregado: c.paid, Pendiente: c.remaining }} />
-        {c.interestLines.map((line, i) => (
-          <Text key={i} style={s.text}>
-            {line}
-          </Text>
-        ))}
+        {c.lines.length > 0 && (
+          <Detail title="De dónde sale el total">
+            <Lines values={Object.fromEntries(c.lines.map((line) => [line.label, line.amount]))} />
+          </Detail>
+        )}
+        {c.interestLines.length > 0 && (
+          <Detail title="¿Cómo se repartieron los intereses?">
+            {c.interestLines.map((line, i) => (
+              <Text key={i} style={s.text}>
+                {line}
+              </Text>
+            ))}
+          </Detail>
+        )}
       </Card>
     );
   const props = { path, session, refresh };
   if (page === "projection")
     return (
-      <Read<Forecast> key={key} {...props}>
-        {(d) => <Projection d={d} slug={g.slug} />}
+      <Read<ClosingView> key={key} {...props}>
+        {(d) => <Closing d={d} year={g.cycleYear} savings={data.savings} />}
       </Read>
     );
   if (page === "participation")
@@ -788,7 +867,7 @@ export function GroupResults({
     );
   return (
     <Read<Summary> key={key} {...props} cache={key}>
-      {(d) => <Overview data={d} personal={{ saved: data.savings.saved, closed: !!c, onPage }} />}
+      {(d) => <Overview data={d} personal={{ saved: data.savings.saved, onPage }} />}
     </Read>
   );
 }

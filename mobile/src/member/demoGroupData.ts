@@ -1,5 +1,4 @@
-import scenarios from "./demoScenarios.json";
-import type { Books, Forecast, Summary } from "./GroupResults";
+import type { Books, Summary } from "./GroupResults";
 
 // Ejemplo independiente de sesiones, archivos de usuario y servicios financieros.
 export const exampleSummary: Summary = {
@@ -88,17 +87,4 @@ export const exampleBooks: Books = {
       positions: { extra: fair },
     },
   ],
-};
-export const exampleForecast: Forecast = {
-  available: true,
-  basis: "cycle",
-  thresholdPercent: scenarios.threshold,
-  attributed: scenarios.base.attributed,
-  goal: scenarios.base.goal,
-  ownPaid: 12,
-  ownPending: 6,
-  gap: scenarios.gap,
-  payoutIfReach: null,
-  payoutIfNot: scenarios.base.payout,
-  options: [],
 };
