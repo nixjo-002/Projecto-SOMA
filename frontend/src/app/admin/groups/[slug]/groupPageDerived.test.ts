@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeGroupGlobalSummary, computeLoanChargesMonthly, computeMonthlyCashFlow } from './groupPageDerived';
+import { computeFeesByMonth, computeGroupGlobalSummary, computeLoanChargesMonthly, computeMonthlyCashFlow, computeSortedMembers } from './groupPageDerived';
 import type { Fee } from './types';
 
 // Los cálculos derivados de la página de grupo eran cuerpos de useMemo dentro de
@@ -55,5 +55,31 @@ describe('computeGroupGlobalSummary', () => {
         expect(summary.pending.fees.amount).toBe(20);
         expect(summary.pending.fines.amount).toBe(2);
         expect(summary.pending.total).toBe(22);
+    });
+});
+
+describe('cuota de diciembre adelantada en enero (part 1)', () => {
+    const config = { fees: { fineType: 'fixed', fineAmount: 2 } } as any;
+    const charges = [
+        fee({ id: 'ene', user_id: 'u1', type: 'fee', period: '2027-01', amount: '20', paid_amount: '0', status: 'pending', due_date: '2027-01-13T04:59:59.999Z' }),
+        fee({ id: 'dic', user_id: 'u1', type: 'fee', part: 1, period: '2027-01', amount: '20', paid_amount: '0', status: 'pending', due_date: '2027-02-13T04:59:59.999Z' }),
+        fee({ id: 'feb', user_id: 'u1', type: 'fee', period: '2027-02', amount: '20', paid_amount: '0', status: 'pending', due_date: '2027-02-13T04:59:59.999Z' }),
+    ];
+    const byMonth = (today: string) => computeFeesByMonth({
+        currentTime: new Date(today), fees: charges, members: [{ id: 'u1', first_name: 'Ana', last_name: 'Ruiz' }] as any,
+        groupConfig: config, loans: [], stableDayKey: today,
+    }) as any;
+
+    it('en enero se ven las dos cuotas, no una encima de la otra', () => {
+        const jan = byMonth('2027-01-05T17:00:00Z')['2027-01'].members.u1.charges;
+        expect(Object.values(jan).map((c: any) => c.id).sort()).toEqual(['dic', 'ene']);
+        const sorted = computeSortedMembers({ feeSearchQuery: '', memberGlobalPending: {}, periodMembers: byMonth('2027-01-05T17:00:00Z')['2027-01'].members });
+        expect(sorted[0].monthlyPending).toBe(40);
+    });
+
+    it('si falta, se arrastra al mes actual como el agasajo', () => {
+        const months = byMonth('2027-02-05T17:00:00Z');
+        expect(Object.keys(months['2027-02'].members.u1.charges)).toContain('dic');
+        expect(Object.values(months['2027-01']?.members.u1.charges ?? {}).map((c: any) => c.id)).toEqual(['ene']);
     });
 });
