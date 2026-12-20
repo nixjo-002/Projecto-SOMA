@@ -121,7 +121,7 @@ function Read<T>({
       const task = cache
         ? loadWithCopy<T>(path, session, cache, (c) => {
             if (current && !refresh) setResult({ data: c.data, savedAt: null });
-          })
+          }, !refresh && !retry)
         : api<T>(path, session).then((data) => ({ data, savedAt: null }));
       void task
         .then((value) => {

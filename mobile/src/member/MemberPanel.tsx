@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
+import { ApiError } from "../api";
 import { useSession } from "../sessionContext";
 import { groupRequest, sessionEndMessage } from "./useMemberGroup";
 import { loadWithCopy, peekCopy, readCopy } from "../offline/store";
@@ -26,6 +27,7 @@ function usePanelData() {
     }
     return result;
   });
+  const displayed = useRef<{ rows: PanelGroup[] | null; savedAt: number | null }>({ rows: groups, savedAt });
   const generation = useRef(0);
   const load = useCallback(
     async (manual = false) => {
@@ -35,12 +37,15 @@ function usePanelData() {
       setRefreshing(manual);
       function handleError(err: unknown) {
         if (!active()) return;
+        if (err instanceof ApiError && err.status === 403) display([], null);
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
         else setError(err instanceof Error ? err.message : "No se pudo actualizar la información.");
       }
       setError("");
       function display(rows: PanelGroup[], savedAt: number | null) {
+        if (displayed.current.rows === rows && displayed.current.savedAt === savedAt) return;
+        displayed.current = { rows, savedAt };
         setGroups(rows);
         setSavedAt(savedAt);
         const cards: Summaries = {};
@@ -52,7 +57,7 @@ function usePanelData() {
       try {
         const list = await loadWithCopy<PanelGroup[]>("member/panel", session, "groups", (copy) => {
           if (active()) display(copy.data, null);
-        });
+        }, !manual);
         if (!active()) return;
         display(list.data, list.savedAt);
         // Una copia anterior a las tarjetas compactas puede seguir disponible sin conexión.

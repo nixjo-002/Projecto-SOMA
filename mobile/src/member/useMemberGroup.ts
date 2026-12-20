@@ -35,32 +35,38 @@ export function useMemberGroup() {
   const [loaded, setLoaded] = useState<Loaded | null>(fresh);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const alive = useRef(true);
+  const generation = useRef(0);
   useEffect(() => {
-    alive.current = true;
+    const requests = generation;
     return () => {
-      alive.current = false;
+      requests.current++;
     };
-  }, []);
+  }, [fresh]);
   const load = useCallback(
     async (manual = false) => {
       if (!session || !slug) return;
-      if (manual) setRefreshing(true);
+      const id = ++generation.current;
+      const active = () => id === generation.current;
+      setRefreshing(manual);
       try {
         const { path, key } = groupRequest(slug);
         const value = await loadWithCopy<MemberGroupView>(path, session, key, (copy) => {
-          if (alive.current) setLoaded((current) => current ?? { data: copy.data, savedAt: null });
-        });
-        if (alive.current) {
-          setLoaded(value);
+          if (active()) setLoaded((current) => current ?? { data: copy.data, savedAt: null });
+        }, !manual);
+        if (active()) {
+          setLoaded((current) =>
+            current?.data === value.data && current.savedAt === value.savedAt ? current : value,
+          );
           setError("");
         }
       } catch (err) {
+        if (!active()) return;
+        if (err instanceof ApiError && err.status === 403) setLoaded(null);
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
-        else if (alive.current) setError(err instanceof Error ? err.message : "No se pudo cargar tu información.");
+        else setError(err instanceof Error ? err.message : "No se pudo cargar tu información.");
       } finally {
-        if (alive.current) setRefreshing(false);
+        if (active()) setRefreshing(false);
       }
     },
     [session, slug, signOut],
@@ -69,7 +75,7 @@ export function useMemberGroup() {
   useFocusEffect(
     useCallback(() => {
       const copy = fresh();
-      if (copy) setLoaded((current) => (current?.savedAt === null ? current : copy));
+      setLoaded((current) => (current?.data === copy?.data ? current : copy));
       void load();
     }, [load, fresh]),
   );

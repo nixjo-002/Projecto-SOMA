@@ -1,3 +1,4 @@
+import { currentRevision } from "./freshness";
 import { api, ApiError, type Session } from "../api";
 import { clearUser, readText, writeText } from "./files";
 import { flushQueue, parseQueue, type QueuedMovement } from "./queue";
@@ -13,9 +14,19 @@ export const isConnectionError = (error: unknown) => error instanceof ApiError &
 // app viva (también tras bloquearse), así que volver a una pantalla la muestra sin leer el archivo.
 const memory = new Map<string, Cached<unknown>>();
 const memoryKey = (userId: string, key: string) => `${userId}\u0000${key}`;
-const inflight = new Map<string, Promise<unknown>>();
+type ReadScope = { sessionId: string; path: string; revision: number };
+const inflight = new Map<string, ReadScope & { promise: Promise<unknown> }>();
+// Solo las pantallas de navegación del socio optan por esta ventana.
+// La copia en disco nunca basta para omitir la primera actualización de una sesión.
+const recent = new Map<string, ReadScope>();
+const navigationWindow = 10_000;
+
+function matches(scope: ReadScope | undefined, session: Session, path: string) {
+  return scope?.sessionId === session.sessionId && scope.path === path && scope.revision === currentRevision();
+}
 
 export async function saveCopy(userId: string, key: string, data: unknown) {
+  recent.delete(memoryKey(userId, key));
   const value = { savedAt: Date.now(), data };
   memory.set(memoryKey(userId, key), value);
   try {
@@ -34,6 +45,8 @@ export async function readCopy<T>(userId: string, key: string): Promise<Cached<T
   const remembered = peekCopy<T>(userId, key);
   if (remembered) return remembered;
   const raw = await readText(userId, key);
+  const newer = peekCopy<T>(userId, key);
+  if (newer) return newer;
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Cached<T>;
@@ -48,14 +61,29 @@ export async function readCopy<T>(userId: string, key: string): Promise<Cached<T
 /** Una sola petición a la vez por cuenta y ruta: la precarga y la pantalla comparten la misma. */
 function fetchShared<T>(path: string, session: Session, key: string): Promise<T> {
   const id = memoryKey(session.user.id, key);
-  const running = inflight.get(id) as Promise<T> | undefined;
-  if (running) return running;
-  const request = api<T>(path, session).then((data) => {
-    void saveCopy(session.user.id, key, data);
-    return data;
-  });
-  inflight.set(id, request);
-  void request.finally(() => inflight.delete(id)).catch(() => undefined);
+  const running = inflight.get(id);
+  if (running && matches(running, session, path)) return running.promise as Promise<T>;
+  const scope = { sessionId: session.sessionId, path, revision: currentRevision() };
+  recent.delete(id);
+  const request = api<T>(path, session)
+    .then((data) => {
+      if (inflight.get(id)?.promise === request) {
+        void saveCopy(session.user.id, key, data);
+        recent.set(id, scope);
+      }
+      return data;
+    })
+    .catch((error) => {
+      if (inflight.get(id)?.promise === request && error instanceof ApiError && error.status === 403) {
+        memory.delete(id);
+        void writeText(session.user.id, key, null).catch(() => undefined);
+      }
+      throw error;
+    })
+    .finally(() => {
+      if (inflight.get(id)?.promise === request) inflight.delete(id);
+    });
+  inflight.set(id, { ...scope, promise: request });
   return request;
 }
 
@@ -70,7 +98,20 @@ export async function loadWithCopy<T>(
   session: Session,
   key: string,
   onCopy?: (copy: Cached<T>) => void,
+  reuseRecent = false,
 ): Promise<{ data: T; savedAt: number | null }> {
+  if (session.offline) {
+    const copy = await readCopy<T>(session.user.id, key);
+    if (copy) return copy;
+    throw new ApiError("No hay una copia guardada para consultar sin conexión.", 0, "OFFLINE");
+  }
+  if (reuseRecent && matches(recent.get(memoryKey(session.user.id, key)), session, path)) {
+    const copy = peekCopy<T>(session.user.id, key);
+    if (copy) {
+      const age = Date.now() - copy.savedAt;
+      if (age >= 0 && age < navigationWindow) return { data: copy.data, savedAt: null };
+    }
+  }
   let settled = false;
   const request = fetchShared<T>(path, session, key);
   // La copia solo se dibuja si llega antes que la respuesta.
@@ -115,7 +156,8 @@ async function saveQueue(userId: string, queue: QueuedMovement[]) {
 
 export async function enqueueMovement(userId: string, body: QueuedMovement["body"]) {
   const queue = await loadQueue(userId);
-  if (!queue.some((item) => item.id === body.requestId)) queue.push({ id: body.requestId, createdAt: Date.now(), body });
+  if (!queue.some((item) => item.id === body.requestId))
+    queue.push({ id: body.requestId, createdAt: Date.now(), body });
   await saveQueue(userId, queue);
   return queue;
 }
@@ -138,7 +180,8 @@ export function sendQueued(session: Session): Promise<number> {
         await api("personal/transactions", session, item.body);
         return { ok: true };
       } catch (error) {
-        const retry = !(error instanceof ApiError) || error.status === 0 || error.status === 401 || error.status >= 500;
+        const retry =
+          !(error instanceof ApiError) || error.status === 0 || error.status === 401 || error.status >= 500;
         return { ok: false, retry, message: error instanceof Error ? error.message : "No se pudo enviar." };
       }
     });
@@ -155,6 +198,8 @@ export function sendQueued(session: Session): Promise<number> {
 
 /** Al desvincular la cuenta: se borra lo guardado de ella, en el celular y en memoria. */
 export async function forgetOfflineData(userId: string) {
-  for (const key of [...memory.keys()]) if (key.startsWith(`${userId}\u0000`)) memory.delete(key);
+  for (const map of [memory, recent, inflight]) {
+    for (const key of map.keys()) if (key.startsWith(`${userId}\u0000`)) map.delete(key);
+  }
   await clearUser(userId);
 }

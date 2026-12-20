@@ -1,3 +1,4 @@
+import { invalidateRecentReads } from "./offline/freshness";
 export type Session = {
   token: string;
   role: "admin" | "user";
@@ -114,6 +115,7 @@ export async function api<T>(
         : data.message || data.error || "No se pudo completar la consulta.";
       throw new ApiError(message, response.status, data.code);
     }
+    if (method || body !== undefined) invalidateRecentReads();
     return data as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;

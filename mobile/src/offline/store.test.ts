@@ -17,7 +17,10 @@ vi.mock("./files", () => ({
 
 vi.mock("../api", () => {
   class ApiError extends Error {
-    constructor(message: string, public status: number) {
+    constructor(
+      message: string,
+      public status: number,
+    ) {
       super(message);
     }
   }
@@ -30,7 +33,13 @@ vi.mock("../api", () => {
 const { ApiError } = await import("../api");
 const { forgetOfflineData, loadWithCopy, peekCopy, prefetch } = await import("./store");
 
-const session = (id: string) => ({ token: "t", role: "user" as const, sessionId: "s", expiresAt: 0, user: { id, name: "Ana" } });
+const session = (id: string) => ({
+  token: "t",
+  role: "user" as const,
+  sessionId: "s",
+  expiresAt: 0,
+  user: { id, name: "Ana" },
+});
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("datos al instante", () => {
@@ -41,7 +50,9 @@ describe("datos al instante", () => {
   it("dibuja la copia guardada mientras llega la respuesta, y la respuesta la reemplaza", async () => {
     disk.set("u1/group-a", JSON.stringify({ savedAt: 5, data: { total: 1 } }));
     const seen: unknown[] = [];
-    const loading = loadWithCopy<{ total: number }>("member/groups/a", session("u1"), "group-a", (copy) => seen.push(copy.data));
+    const loading = loadWithCopy<{ total: number }>("member/groups/a", session("u1"), "group-a", (copy) =>
+      seen.push(copy.data),
+    );
     await tick();
     expect(seen).toEqual([{ total: 1 }]);
     responses[0].resolve({ total: 2 });
@@ -85,4 +96,71 @@ describe("datos al instante", () => {
     expect(peekCopy("u5", "profile")).toBeNull();
     expect(disk.has("u5/profile")).toBe(false);
   });
+});
+
+it("renueva al vencer la ventana de navegación y permite forzar la lectura", async () => {
+  const s = session("window");
+  const read = (reuse = true) => loadWithCopy("member/panel", s, "groups", undefined, reuse);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    let p = read();
+    responses.at(-1)!.resolve(1);
+    await p;
+    clock.mockReturnValue(10999);
+    expect((await read()).data).toBe(1);
+    clock.mockReturnValue(11000);
+    p = read();
+    responses.at(-1)!.resolve(2);
+    expect((await p).data).toBe(2);
+    p = read(false);
+    responses.at(-1)!.resolve(3);
+    expect((await p).data).toBe(3);
+    const offline = await loadWithCopy("member/panel", { ...s, offline: true }, "groups", undefined, true);
+    expect(offline).toEqual({ data: 3, savedAt: 11000 });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("un cambio o una sesión distinta requiere una respuesta nueva", async () => {
+  const { invalidateRecentReads } = await import("./freshness");
+  const s = session("changed");
+  const read = (sessionId: string) => loadWithCopy("panel", { ...s, sessionId }, "groups", undefined, true);
+  const old = read("a");
+  invalidateRecentReads();
+  const current = read("a");
+  responses.at(-1)!.resolve(2);
+  await current;
+  responses.at(-2)!.resolve(1);
+  await old;
+  expect(peekCopy(s.user.id, "groups")?.data).toBe(2);
+  const other = read("b");
+  responses.at(-1)!.resolve(3);
+  expect((await other).data).toBe(3);
+  invalidateRecentReads();
+  const changed = read("b");
+  responses.at(-1)!.resolve(4);
+  expect((await changed).data).toBe(4);
+});
+
+it("desvincular impide que una petición pendiente vuelva a guardar datos", async () => {
+  const s = session("forgotten");
+  const p = loadWithCopy("panel", s, "groups");
+  await forgetOfflineData(s.user.id);
+  responses.at(-1)!.resolve(1);
+  await p;
+  expect(peekCopy(s.user.id, "groups")).toBeNull();
+  expect(disk.has("forgotten/groups")).toBe(false);
+});
+
+it("descarta la copia de una ruta rechazada", async () => {
+  const s = session("denied");
+  const p = loadWithCopy("panel", s, "groups");
+  responses.at(-1)!.resolve(1);
+  await p;
+  const denied = loadWithCopy("panel", s, "groups");
+  responses.at(-1)!.reject(new ApiError("denegado", 403));
+  await expect(denied).rejects.toMatchObject({ status: 403 });
+  expect(peekCopy(s.user.id, "groups")).toBeNull();
+  expect(disk.has("denied/groups")).toBe(false);
 });
