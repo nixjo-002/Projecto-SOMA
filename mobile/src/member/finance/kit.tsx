@@ -10,7 +10,7 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ visible, title, subtitle, busy, onClose, children }: { visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ fullHeight, visible, title, subtitle, busy, onClose, children }: { fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
@@ -19,7 +19,7 @@ export function Sheet({ visible, title, subtitle, busy, onClose, children }: { v
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       <KeyboardAvoidingView style={k.fill} enabled={Platform.OS === "ios"} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Tap style={k.backdrop} onPress={close} accessibilityLabel="Cerrar" accessibilityRole="button" />
-        <View style={[k.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
           <View style={k.head}>
             <View style={{ flex: 1, gap: 4 }}>

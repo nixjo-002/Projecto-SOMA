@@ -12,7 +12,8 @@ import { loadWithCopy, peekCopy } from "../offline/store";
 import { sessionEndMessage } from "./useMemberGroup";
 import { OfflineBanner } from "./parts";
 import { Bar, Card, Hero, BigMoney, Eyebrow, s, Empty } from "./ui";
-import { Chips, GhostButton, Sheet } from "./finance/kit";
+import { reconcileCash, fundingSummary } from "./adminFinance";
+import { Segmented, Chips, GhostButton, Sheet } from "./finance/kit";
 import { money, shortDay, periodName } from "./format";
 import type { MemberGroupView } from "./types";
 
@@ -55,7 +56,7 @@ export type Books = {
   buckets: Record<string, Amounts>;
   ventures: (Venture & Position & { kind: string; positions: Record<string, Position> })[];
 };
-type Share = {
+export type Share = {
   name: string;
   bucketLabel: string;
   funded: number;
@@ -187,16 +188,8 @@ function Detail({ title, value, children }: { title: string; value?: number; chi
   );
 }
 type PersonalLinks = { saved: number; onPage: (page: string) => void };
-export function Overview({
-  data: d,
-  admin,
-  personal,
-}: {
-  data: Summary;
-  admin?: Session;
-  personal?: PersonalLinks;
-}) {
-  const { loans: l, activities: a, sources: b, audit } = d;
+export function Overview({ data: d, personal }: { data: Summary; personal?: PersonalLinks }) {
+  const { loans: l, activities: a, sources: b } = d;
   const [month, choose] = useState("");
   const [metric, select] = useState("");
   const max = Math.max(0, ...d.months.map((m) => m.amount));
@@ -237,7 +230,9 @@ export function Overview({
                         backgroundColor: active ? brand.goldSoft : m.amount > 0 ? "#BDE5C9" : "#FFFFFF40",
                       }}
                     />
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: active ? brand.goldSoft : "white" }}>
+                    <Text
+                      style={{ fontSize: 12, fontWeight: "700", color: active ? brand.goldSoft : "white" }}
+                    >
                       {periodName(m.period)[0]?.toUpperCase()}
                     </Text>
                   </Tap>
@@ -317,7 +312,9 @@ export function Overview({
               Utilidad: a.gain,
             }}
           />
-          <Text style={s.text}>Cada actividad recupera primero su costo. Solo el excedente genera utilidad.</Text>
+          <Text style={s.text}>
+            Cada actividad recupera primero su costo. Solo el excedente genera utilidad.
+          </Text>
         </Card>
       )}
       <Card>
@@ -408,7 +405,6 @@ export function Overview({
           Financiación incompleta en {d.missing} operaciones. El detalle por socio puede ser parcial.
         </Text>
       ) : null}
-      {audit && admin && <Audit data={audit} ventures={d.ventures} session={admin} />}
     </>
   );
 }
@@ -436,20 +432,36 @@ function Sources({ v }: { v: Venture }) {
 }
 export function Participation({ data, history }: { data: Books; history: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const link = <>
-    <GhostButton label="Ver todos mis movimientos" onPress={() => setOpen(true)} />
-    {open && <Sheet visible title="Mis movimientos" subtitle={data.enabled ? "Cada bolsa reúne tus aportes sin multas. Las recuperaciones muestran tu parte de lo cobrado por el grupo." : "Tus aportes se muestran sin multas."} onClose={() => setOpen(false)}>
-      {history}
-    </Sheet>}
-  </>;
+  const link = (
+    <>
+      <GhostButton label="Ver todos mis movimientos" onPress={() => setOpen(true)} />
+      {open && (
+        <Sheet
+          visible
+          title="Mis movimientos"
+          subtitle={
+            data.enabled
+              ? "Cada bolsa reúne tus aportes sin multas. Las recuperaciones muestran tu parte de lo cobrado por el grupo."
+              : "Tus aportes se muestran sin multas."
+          }
+          onClose={() => setOpen(false)}
+        >
+          {history}
+        </Sheet>
+      )}
+    </>
+  );
   const [filter, pick] = useState("");
   const [limit, show] = useState(6);
   if (!data.enabled)
     return (
-      <>{link}<Empty
-        title="Sin desglose individual"
-        text="Este grupo no registra qué aportes financiaron cada operación."
-      /></>
+      <>
+        {link}
+        <Empty
+          title="Sin desglose individual"
+          text="Este grupo no registra qué aportes financiaron cada operación."
+        />
+      </>
     );
   const bucket = data.buckets[filter];
   const options = Object.keys(data.buckets).filter((key) => data.buckets[key].funded > 0);
@@ -505,7 +517,10 @@ export function Participation({ data, history }: { data: Books; history: React.R
           return (
             <View key={[filter, v.date, v.title, i].join("/")} style={{ gap: 6 }}>
               {i > 0 && <View style={s.divider} />}
-              <Detail title={title + (v.date ? " · " + shortDay(v.date.slice(0, 10)) : "")} value={part.myFunded}>
+              <Detail
+                title={title + (v.date ? " · " + shortDay(v.date.slice(0, 10)) : "")}
+                value={part.myFunded}
+              >
                 <Lines
                   values={{
                     "Importe de la operación": v.principal,
@@ -533,28 +548,52 @@ export function Participation({ data, history }: { data: Books; history: React.R
             </View>
           );
         })}
-        {limit < ventures.length && <GhostButton label="Ver más operaciones" onPress={() => show((n) => n + 6)} />}
+        {limit < ventures.length && (
+          <GhostButton label="Ver más operaciones" onPress={() => show((n) => n + 6)} />
+        )}
         {!!ventures.length && <Text style={s.small}>El reparto definitivo se aprueba al cierre.</Text>}
       </Card>
     </>
   );
 }
-function Audit({
-  data,
-  ventures,
-  session,
-}: {
-  data: NonNullable<Summary["audit"]>;
-  ventures: Summary["ventures"];
-  session: Session;
-}) {
+function CashReport({ data, vouchers }: { data: NonNullable<Summary["audit"]>; vouchers: number }) {
   const c = data.cash;
+  const { adjustments, residual, difference } = reconcileCash(data, vouchers);
   return (
     <>
+      <Hero>
+        <Eyebrow light>Caja según registros</Eyebrow>
+        <BigMoney light value={data.physical} size={36} />
+        <Text style={s.heroText}>Compara este saldo con el efectivo y las cuentas del grupo.</Text>
+      </Hero>
       <Card>
-        <Eyebrow>Conciliación de caja</Eyebrow>
-        <BigMoney value={data.physical} size={32} />
-        <Text style={s.text}>Saldo físico según los comprobantes y las salidas registradas.</Text>
+        <Eyebrow>Capital sin gestión</Eyebrow>
+        <BigMoney value={c.cash} size={30} />
+        <Text style={s.text}>
+          {difference === 0
+            ? "Coincide con la caja registrada."
+            : money(Math.abs(difference)) + (difference < 0 ? " menos" : " más") + " que la caja registrada."}
+        </Text>
+        <Detail title="¿Cómo se pasa de caja a capital?">
+          <Lines
+            values={{
+              "Caja registrada": data.physical,
+              ...Object.fromEntries(Object.entries(adjustments).filter(([, v]) => v !== 0)),
+              "Capital sin gestión": c.cash,
+            }}
+          />
+          <Text style={s.small}>
+            Los importes negativos se restan. La gestión entregada ya salió de caja y se suma para descontar
+            la gestión cobrada completa.
+          </Text>
+        </Detail>
+        {!!residual && <Text style={s.fine}>Diferencia por revisar de {money(residual)}.</Text>}
+        {c.cash < 0 && (
+          <Text style={s.fine}>Capital negativo. Revisa las asignaciones y los adelantos de gestión.</Text>
+        )}
+      </Card>
+      <Card>
+        <Eyebrow>Control de caja</Eyebrow>
         <Lines
           values={{
             "Sin asignar (neto)": data.unallocated,
@@ -562,62 +601,175 @@ function Audit({
             "Gestión entregada": data.payouts,
           }}
         />
-        <Eyebrow>Base de capital sin gestión</Eyebrow>
-        <BigMoney value={c.cash} size={28} />
-        <Lines
-          values={{
-            "Recaudado computable": c.totalCollected,
-            "− Préstamos": c.totalLent,
-            "− Actividades": c.totalInvested,
-            "Movimientos netos": c.movementsNet,
-            "− Entregas de cierre": c.closeoutPayouts,
-            "− Retiros": c.withdrawalsDelivered,
-            "+ Ventas": c.externalSales,
-            "− Gestión adelantada": c.adminFeeAdvances,
-            "− Multas SOMA": c.somaFines,
-          }}
-        />
-        {c.cash < 0 && (
-          <Text style={s.fine}>
-            Base negativa. Revisa la gestión y las asignaciones antes de interpretar la diferencia.
+        {data.unallocated !== 0 && (
+          <Text style={s.small}>
+            Revisa la diferencia entre comprobantes y asignaciones antes de usar este saldo.
           </Text>
         )}
-        <Lines values={{ "Desembolsado menos capital emitido": data.capitalDifference }} />
-        <Text style={s.small}>Una diferencia de emisión no implica deuda pendiente.</Text>
+        <Detail title="Cálculo del capital sin gestión">
+          <Lines
+            values={{
+              "Recaudado computable": c.totalCollected,
+              Ventas: c.externalSales,
+              "Movimientos netos": c.movementsNet,
+              Préstamos: -c.totalLent,
+              Actividades: -c.totalInvested,
+              "Entregas de cierre": -c.closeoutPayouts,
+              Retiros: -c.withdrawalsDelivered,
+              "Gestión adelantada": -c.adminFeeAdvances,
+              "Multas SOMA": -c.somaFines,
+              "Capital sin gestión": c.cash,
+            }}
+          />
+        </Detail>
+        <Detail title="Entradas y salidas de caja">
+          <Lines
+            values={{
+              Comprobantes: vouchers,
+              Ventas: c.externalSales,
+              "Movimientos netos": c.movementsNet,
+              Préstamos: -c.totalLent,
+              Actividades: -c.totalInvested,
+              "Gestión entregada": -data.payouts,
+              "Entregas de cierre": -c.closeoutPayouts,
+              Retiros: -c.withdrawalsDelivered,
+              "Multas SOMA": -c.somaFines,
+              "Caja registrada": data.physical,
+            }}
+          />
+        </Detail>
+        <Detail title="Control de préstamos" value={data.capitalDifference}>
+          <Text style={s.text}>
+            Desembolsado menos capital emitido en cuotas. Una diferencia de emisión no implica deuda
+            pendiente.
+          </Text>
+        </Detail>
       </Card>
-      {!!ventures?.length && (
-        <Card>
-          <Eyebrow>Origen del capital</Eyebrow>
-          {ventures.map((v) => (
-            <Detail key={v.id} title={v.title} value={v.principal}>
-              <Sources v={v} />
-              <Lines values={{ Recuperado: v.capitalReturned, Rendimiento: v.earned }} />
-              <Detail title="Ver financiadores">
-                <Read<Share[]>
-                  session={session}
-                  path={"manage/fundings/" + (v.kind === "loan" ? "loans" : "activities") + "/" + v.id}
-                >
-                  {(shares) =>
-                    shares.map((r, i) => (
-                      <View key={i} style={{ gap: 6 }}>
-                        <Text style={s.label}>
-                          {r.name} · {r.bucketLabel}
-                        </Text>
-                        <Lines
-                          values={{
-                            ["Aporte · " + r.percent + "%"]: r.funded,
-                            Recuperado: r.capitalReturned,
-                            Rendimiento: r.earned,
-                          }}
-                        />
-                      </View>
-                    ))
-                  }
-                </Read>
+    </>
+  );
+}
+
+function Shares({ rows }: { rows: Share[] }) {
+  if (!rows.length) return <Text style={s.small}>Sin participaciones registradas.</Text>;
+  return (
+    <>
+      {rows.map((r, i) => (
+        <View key={i} style={{ gap: 6 }}>
+          <Text style={s.label}>
+            {r.name} · {r.bucketLabel}
+          </Text>
+          <Lines
+            values={{
+              ["Aporte · " + r.percent + "%"]: r.funded,
+              Recuperado: r.capitalReturned,
+              Rendimiento: r.earned,
+            }}
+          />
+        </View>
+      ))}
+    </>
+  );
+}
+
+type ReportProps = { data: Summary } & (
+  { session: Session; example?: never } | { session?: never; example: Record<string, Share[]> }
+);
+function Financing({ data, session, example }: ReportProps) {
+  const [kind, pick] = useState("");
+  const [limit, show] = useState(6);
+  const rows = (data.ventures ?? []).filter((v) => !kind || kind === v.kind);
+  const { total, gaps, sources } = fundingSummary(rows);
+  if (!data.books)
+    return (
+      <Empty
+        title="Sin financiación individual"
+        text="Este grupo no registró el origen del capital por operación."
+      />
+    );
+  return (
+    <>
+      <Chips
+        items={[
+          { key: "", label: "Todo" },
+          { key: "loan", label: "Préstamos" },
+          { key: "activity", label: "Actividades" },
+        ]}
+        selected={kind}
+        onPick={(k) => {
+          pick(k);
+          show(6);
+        }}
+      />
+      {!!(data.missing || gaps) && (
+        <Text style={s.fine}>Cobertura parcial. Hay operaciones del grupo sin financiación completa.</Text>
+      )}
+      {!rows.length ? (
+        <Empty title="Sin operaciones" text="No hay financiaciones registradas en esta vista." />
+      ) : (
+        <>
+          <Card>
+            <Eyebrow>Financiación acumulada</Eyebrow>
+            <BigMoney value={total} size={30} />
+            <Lines values={Object.fromEntries(Object.entries(sources).map(([k, n]) => [names[k] ?? k, n]))} />
+            <Text style={s.small}>El mismo capital puede financiar varias operaciones al recuperarse.</Text>
+          </Card>
+          <Card>
+            <Eyebrow>Operaciones · {rows.length}</Eyebrow>
+            {rows.slice(0, limit).map((v) => (
+              <Detail key={v.kind + v.id} title={v.title} value={v.principal}>
+                <Sources v={v} />
+                <Lines
+                  values={{
+                    Recuperado: v.capitalReturned,
+                    "Capital sin recuperar": Math.max(0, v.principal - v.capitalReturned),
+                    Rendimiento: v.earned,
+                  }}
+                />
+                <Detail title="Ver financiadores">
+                  {session ? (
+                    <Read<Share[]>
+                      session={session}
+                      path={"manage/fundings/" + (v.kind === "loan" ? "loans" : "activities") + "/" + v.id}
+                    >
+                      {(shares) => <Shares rows={shares} />}
+                    </Read>
+                  ) : (
+                    <Shares rows={example[v.id] ?? []} />
+                  )}
+                </Detail>
               </Detail>
-            </Detail>
-          ))}
-        </Card>
+            ))}
+            {rows.length > limit && (
+              <GhostButton label="Ver más operaciones" onPress={() => show(limit + 6)} />
+            )}
+          </Card>
+        </>
+      )}
+    </>
+  );
+}
+export function AdminReport(props: ReportProps) {
+  const [tab, set] = useState("cash");
+  const { data } = props;
+  return (
+    <>
+      <Segmented
+        value={tab}
+        onChange={set}
+        options={[
+          { value: "cash", label: "Caja" },
+          { value: "funding", label: "Financiación" },
+          { value: "summary", label: "Resumen" },
+        ]}
+      />
+      {tab === "summary" ? (
+        <Overview data={data} />
+      ) : tab === "funding" ? (
+        <Financing {...props} />
+      ) : data.audit ? (
+        <CashReport data={data.audit} vouchers={data.sources.vouchers} />
+      ) : (
+        <Text style={s.text}>Conciliación no disponible.</Text>
       )}
     </>
   );
@@ -627,10 +779,10 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
   return (
     <>
       <GhostButton label="Resultados y conciliación" onPress={() => set(true)} />
-      <Sheet visible={open} title="Resultados del ciclo" onClose={() => set(false)}>
+      <Sheet fullHeight visible={open} title="Resultados del ciclo" onClose={() => set(false)}>
         {open && (
           <Read<Summary> key={slug} session={session} path={"manage/results/" + slug}>
-            {(d) => <Overview data={d} admin={session} />}
+            {(d) => <AdminReport data={d} session={session} />}
           </Read>
         )}
       </Sheet>
@@ -727,9 +879,9 @@ export function Closing({
           {d.attributed > 0 && (
             <>
               <Text style={s.text}>
-                Por tus aportes te corresponderían {money(d.attributed)} antes de aplicar las reglas. Para recibir
-                la parte completa, el grupo pide que tus préstamos generen al menos el {d.thresholdPercent}% de esa
-                cifra en intereses.
+                Por tus aportes te corresponderían {money(d.attributed)} antes de aplicar las reglas. Para
+                recibir la parte completa, el grupo pide que tus préstamos generen al menos el{" "}
+                {d.thresholdPercent}% de esa cifra en intereses.
               </Text>
               <Lines
                 values={{
@@ -739,7 +891,9 @@ export function Closing({
                 }}
               />
               {d.gap > 0 && (
-                <Text style={s.text}>Si pagas lo pendiente, faltarían {money(d.gap)} para alcanzar la meta.</Text>
+                <Text style={s.text}>
+                  Si pagas lo pendiente, faltarían {money(d.gap)} para alcanzar la meta.
+                </Text>
               )}
             </>
           )}
@@ -759,7 +913,15 @@ export function Closing({
     </>
   );
 }
-function LoanOption({ option: o, checking, onPress }: { option: Option; checking: boolean; onPress: () => void }) {
+function LoanOption({
+  option: o,
+  checking,
+  onPress,
+}: {
+  option: Option;
+  checking: boolean;
+  onPress: () => void;
+}) {
   return (
     <View style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: brand.paper }}>
       <Text style={s.title}>
@@ -814,7 +976,12 @@ export function SuggestedLoans({
               <Text style={s.text}>Válida hasta {new Date(d.expiresAt).toLocaleString("es-EC")}</Text>
             )}
             {d.options.map((o, i) => (
-              <LoanOption key={i} option={o} checking={checking} onPress={() => void verify(o, d.expiresAt)} />
+              <LoanOption
+                key={i}
+                option={o}
+                checking={checking}
+                onPress={() => void verify(o, d.expiresAt)}
+              />
             ))}
           </>
         ) : (
@@ -872,11 +1039,16 @@ export function GroupResults({
   if (page === "participation")
     return (
       <Read<Books> key={key} {...props}>
-        {(d) => <Participation data={d} history={
-          <Read<MemberHistory> session={session} path={"member/history/" + g.id}>
-            {(history) => <MoneyHistory data={history} />}
-          </Read>
-        } />}
+        {(d) => (
+          <Participation
+            data={d}
+            history={
+              <Read<MemberHistory> session={session} path={"member/history/" + g.id}>
+                {(history) => <MoneyHistory data={history} />}
+              </Read>
+            }
+          />
+        )}
       </Read>
     );
   return (

@@ -104,3 +104,9 @@ En Mi dinero, «Ver todos mis movimientos» consulta el historial solo al abrirl
 Operaciones agrupa por día, operación y tipo, con desglose por bolsa. «Seguir esta operación» reúne la financiación y los cobros atribuidos al socio sin revelar el prestatario. El registro identifica la bolsa financiadora, sin vincular cuotas individuales a préstamos. Las recuperaciones diarias se calculan por diferencia de acumulados. Si faltan fechas fiables o las cifras no coinciden con el libro, se advierte de cobertura parcial y se omite el detalle dudoso. Los grupos sin libros individuales solo muestran ahorro.
 
 En Los Cedros, comprobar que el préstamo usó $120 y que cada uno de los dos abonos recuperó $30 de capital y generó $6 de ganancia atribuida. Queda pendiente validar con una cuenta vinculada que tenga operaciones financiadas en la copia local.
+
+## Reportes de administración en la APK local
+
+Desde Administrar grupo → Reportes → Resultados y conciliación se accede a Caja, Financiación y Resumen. Caja explica el paso del saldo registrado al capital sin gestión. La comprobación aritmética se realiza en centavos y no verifica el saldo bancario externo. Financiación suma los importes registrados por bolsa, permite filtrar préstamos o actividades y consulta los financiadores al abrir el detalle. El acumulado incluye capital reutilizado. Se mantienen los permisos de las rutas administrativas existentes.
+
+En la demostración local, abrir Administrar desde Los Cedros. La caja de $1.420 incluye $40 de gestión aún sin entregar y $30 sin asignar. El capital sin gestión es $1.350. Los $3.800 financiados corresponden a $3.200 de préstamos y $600 de actividades. Los financiadores ficticios se agrupan para simplificar el ejemplo. Queda pendiente el recorrido con sesión administrativa vinculada y operaciones financiadas.

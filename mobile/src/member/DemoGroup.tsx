@@ -1,3 +1,4 @@
+import { demoAdmin, demoShares } from "./demoAdmin";
 import { MoneyHistory } from "./MoneyHistory";
 import { useState } from "react";
 import { Modal, Text, View } from "react-native";
@@ -7,12 +8,13 @@ import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { Screen, s, Eyebrow } from "./ui";
 import closing from "./demoClosing.json";
-import { Segmented } from "./finance/kit";
-import { Overview, Participation, Closing } from "./GroupResults";
+import { Sheet, Segmented } from "./finance/kit";
+import { AdminReport, Overview, Participation, Closing } from "./GroupResults";
 import { exampleBooks, exampleSummary, exampleHistory } from "./demoGroupData";
 
 export function DemoGroup() {
   const [open, setOpen] = useState(false);
+  const [admin, manage] = useState(false);
   const [page, setPage] = useState("results");
   const insets = useSafeAreaInsets();
   if (applicationId !== "site.bancasoma.app.local") return null;
@@ -32,7 +34,10 @@ export function DemoGroup() {
         <Modal visible animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent>
           <View style={{ flex: 1, backgroundColor: brand.forest, paddingBottom: insets.bottom }}>
             <View
-              style={[s.row, { backgroundColor: brand.forest, paddingTop: insets.top, paddingHorizontal: 16 }]}
+              style={[
+                s.row,
+                { backgroundColor: brand.forest, paddingTop: insets.top, paddingHorizontal: 16 },
+              ]}
             >
               <Text style={[s.small, { flex: 1, fontWeight: "700", color: brand.goldSoft }]}>
                 DEMOSTRACIÓN · Datos ficticios
@@ -48,7 +53,23 @@ export function DemoGroup() {
             <Screen key={page}>
               <View style={{ gap: 4 }}>
                 <Eyebrow>2027 · 24 socios</Eyebrow>
-                <Text style={s.title}>Ahorro Los Cedros</Text>
+                <View style={s.row}>
+                  <Text style={[s.title, { flex: 1 }]}>Ahorro Los Cedros</Text>
+                  <Tap accessibilityRole="button" onPress={() => manage(true)} style={{ padding: 10 }}>
+                    <Text style={[s.label, { color: brand.forest }]}>Administrar</Text>
+                  </Tap>
+                </View>
+                {admin && (
+                  <Sheet
+                    visible
+                    fullHeight
+                    title="Reportes · 2027"
+                    subtitle="Demostración de administración"
+                    onClose={() => manage(false)}
+                  >
+                    <AdminReport data={demoAdmin} example={demoShares} />
+                  </Sheet>
+                )}
               </View>
               <Segmented
                 value={page}
