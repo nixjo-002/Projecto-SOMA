@@ -191,7 +191,7 @@ export function paceLoans(monthIndex: number, pace: Pace): Array<{ monthIndex: n
  * préstamos vigentes cobrados completos, más los esperados al ritmo del grupo, más lo sugerido.
  * Lo sugerido cuenta como los préstamos esperados de este mes: solo lo que pase del ritmo suma.
  */
-export function projectAttribution(input: SuggestionInput, suggestions: Array<{ amountCents: number; termMonths: number }>): Record<string, number> {
+export function projectCapital(input: SuggestionInput, suggestions: Array<{ amountCents: number; termMonths: number }>) {
     const books0 = computeCapitalBooks(input.contributions, input.ventures);
     const free = freeByBucket(books0);
     const synthetic = (id: string, amountCents: number, termMonths: number): VentureInput => ({
@@ -218,7 +218,11 @@ export function projectAttribution(input: SuggestionInput, suggestions: Array<{ 
     }
     suggestions.forEach((s, i) => ventures.push(synthetic(`suggestion:${i}`, s.amountCents, s.termMonths)));
     const books = computeCapitalBooks(input.contributions, ventures);
-    const close = computeCapitalCloseout(books, input.members.map((m) => m.userId), input.rewardPercent);
+    return computeCapitalCloseout(books, input.members.map((m) => m.userId), input.rewardPercent);
+}
+
+export function projectAttribution(input: SuggestionInput, suggestions: Array<{ amountCents: number; termMonths: number }>): Record<string, number> {
+    const close = projectCapital(input, suggestions);
     const out: Record<string, number> = {};
     for (const member of input.members) {
         const m = close.members[member.userId];

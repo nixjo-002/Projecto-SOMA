@@ -1,15 +1,14 @@
 // Ejemplo local Los Cedros. Solo funciones puras. No abre la base de datos.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fromCents, splitCents, toCents } from '../src/common/money';
+import { fromCents, splitCents } from '../src/common/money';
 import { DEFAULT_ANNUAL_POLICY } from '../src/groups/annual-policy';
 import {
   DEFAULT_CAPITAL_TARGETS,
   type FundingRow,
 } from '../src/capital/capital-funding';
-import { calculateInterestDistribution } from '../src/charges/interest-distribution-calculator';
+import { estimateClosing } from '../src/loan-suggestions/member-closing';
 import {
-  projectAttribution,
   monthlyInterestCents,
   type SuggestionInput,
 } from '../src/loan-suggestions/loan-suggestions';
@@ -115,71 +114,16 @@ const input: SuggestionInput = {
   },
 };
 
-function scenario(amount: number, term: number) {
-  const amountCents = toCents(amount);
-  const monthly = monthlyInterestCents(amountCents, input.ratePercent);
-  const cost = monthly * term;
-  const totals = projectAttribution(
-    input,
-    amount ? [{ amountCents, termMonths: term }] : [],
+// Tres socios por mes tomarían $200 cada uno de julio a noviembre.
+for (let i = 4; i < 19; i++) {
+  const term = Math.min(3, 5 - Math.floor((i - 4) / 3));
+  input.members[i].participant.interestPending = fromCents(
+    monthlyInterestCents(20000, input.ratePercent) * term,
   );
-  // El ritmo de julio a noviembre se reparte cada mes entre tres socios distintos.
-  const participants = input.members.map(({ participant: p }, i) => {
-    const futureTerm =
-      i >= 4 && i < 19 ? Math.min(3, 5 - Math.floor((i - 4) / 3)) : 0;
-    const extra =
-      i === 0
-        ? cost
-        : monthlyInterestCents(20000, input.ratePercent) * futureTerm;
-    return {
-      ...p,
-      interestPending: fromCents(toCents(p.interestPending) + extra),
-    };
-  });
-  const attribution = Object.fromEntries(
-    ids.map((id) => [id, { fee: totals[id], agasajo: 0 }]),
-  );
-  const row = calculateInterestDistribution(
-    participants,
-    0,
-    true,
-    input.policy,
-    attribution,
-  ).distribution.find((r) => r.userId === me)!;
-  return {
-    amount,
-    term,
-    cost: fromCents(cost),
-    total: fromCents(amountCents + cost),
-    payments: amount
-      ? splitCents(amountCents, term).map((n) => fromCents(n + monthly))
-      : [],
-    attributed: row.attributedInterest,
-    goal: row.personalThreshold,
-    paid: row.ownInterestConsidered,
-    reaches: row.reachesThreshold,
-    payout: row.payout,
-    net: fromCents(toCents(row.payout) - toCents(row.ownInterestConsidered)),
-  };
 }
-const base = scenario(0, 0);
-const cases = [50, 100, 150, 200, 300, 400].flatMap((amount) =>
-  Array.from({ length: 11 - input.monthIndex }, (_, i) => {
-    const result = scenario(amount, i + 1);
-    return {
-      ...result,
-      difference: fromCents(toCents(result.net) - toCents(base.net)),
-    };
-  }),
-);
-const data = {
-  gap: fromCents(Math.max(0, toCents(base.goal) - toCents(base.paid))),
-  rate: input.ratePercent,
-  threshold: input.policy.thresholdPercent,
-  base,
-  cases,
-};
+const data = estimateClosing(input, { userId: me, refund: true }, 12000, 3000);
+if (!data) throw new Error('Falta el socio de demostración');
 writeFileSync(
-  resolve(__dirname, '../../mobile/src/member/demoScenarios.json'),
+  resolve(__dirname, '../../mobile/src/member/demoClosing.json'),
   JSON.stringify(data, null, 2) + '\n',
 );

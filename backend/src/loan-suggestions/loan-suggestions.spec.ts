@@ -1,3 +1,4 @@
+import { estimateClosing } from './member-closing';
 import {
     averageTerm,
     computeSuggestions,
@@ -299,5 +300,29 @@ describe('propuestas de una en una', () => {
         expect(roundPeriod('2027-12-20', 2027, 12)).toBe('2027-11');
         expect(roundPeriod('2026-12-20', 2027, 12)).toBeNull();
         expect(roundPeriod('2028-01-20', 2027, 12)).toBeNull();
+    });
+});
+
+describe('Mi cierre', () => {
+    const viewer = { userId: 'ana', refund: false };
+    it('suma solo el ahorro retornable, los abonos pendientes y el reparto personal', () => {
+        const input = baseInput();
+        input.contributions.push({ userId: 'ana', bucket: 'agasajo', cents: 3000 }, { userId: 'ana', bucket: 'extra', cents: 1050 });
+        const own = estimateClosing(input, viewer, 2000, 500)!;
+        expect(own).toMatchObject({ fee: 320, pending: 20, agasajo: 0, extra: 10.5 });
+        expect(own.total).toBeCloseTo(330.5 + own.interest, 8);
+        const all = estimateClosing(input, { ...viewer, refund: true }, 2000, 500)!;
+        expect(all.total).toBeCloseTo(own.total + 35, 8);
+        expect(estimateClosing(input, { userId: 'otro', refund: true }, 0, 0)).toBeNull();
+    });
+    it('resta el interés del nuevo préstamo al cambio del reparto, sin alterar la base', () => {
+        const input = baseInput();
+        const first = estimateClosing(input, viewer, 0, 0)!;
+        const loan = { amountCents: 10000, termMonths: 2 };
+        const { impact } = estimateClosing(input, { ...viewer, loan }, 0, 0)!;
+        expect(impact).toMatchObject({ before: first.interest, cost: 10 });
+        expect(impact!.difference).toBeCloseTo(impact!.after - first.interest - 10, 8);
+        expect(estimateClosing({ ...input, monthIndex: 10 }, { ...viewer, loan }, 0, 0)!.impact).toBeUndefined();
+        expect(estimateClosing(input, viewer, 0, 0)).toEqual(first);
     });
 });

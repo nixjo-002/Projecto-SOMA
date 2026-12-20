@@ -1,3 +1,4 @@
+import { estimateClosing, type ClosingRequest } from './member-closing';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { TimeService } from '../time/time.service';
@@ -75,6 +76,7 @@ const pendingBase = (c: ChargeRow) => Math.max(0, toCents(c.amount) - (toCents(c
 const monthOf = (period: string, cycleYear: number) => (Number(period.slice(0, 4)) - cycleYear) * 12 + Number(period.slice(5, 7)) - 1;
 
 export interface GroupProjection {
+    closing?: ReturnType<typeof estimateClosing>;
     group: GroupRow;
     available: boolean;
     reason: string | null;
@@ -208,7 +210,25 @@ export class LoanSuggestionsService {
 
     // ── Proyección ────────────────────────────────────────────────────────────────────────
 
-    async project(group: GroupRow, now: Date): Promise<GroupProjection> {
+    async memberClosing(userId: string, groupId: string, loan?: { amount: number; termMonths: number }) {
+        const group = await this.findGroup(groupId);
+        const [member] = rowsOf<{ frozen: boolean; refund: boolean }>(await this.db.query(
+            `SELECT COALESCE(c.status='frozen',false) AS frozen,
+                    COALESCE(c.agasajo_mode='all' OR (c.agasajo_mode='selected' AND EXISTS (
+                      SELECT 1 FROM annual_closeout_agasajo_members a WHERE a.group_id=gm.group_id AND a.year=$3 AND a.user_id=$2
+                    )),false) AS refund
+             FROM group_members gm LEFT JOIN annual_closeouts c ON c.group_id=gm.group_id AND c.year=$3
+             WHERE gm.group_id=$1 AND gm.user_id=$2`, [group.id, userId, group.cycle_year]));
+        if (!member) throw new NotFoundException('No perteneces a este grupo');
+        if (member.frozen) return { available: false };
+        const projected = await this.project(group, this.time.now(), {
+            userId, refund: member.refund,
+            loan: loan && { amountCents: toCents(loan.amount), termMonths: loan.termMonths },
+        });
+        return projected.closing ?? { available: false };
+    }
+
+    async project(group: GroupRow, now: Date, viewer?: ClosingRequest): Promise<GroupProjection> {
         const cycleYear = Number(group.cycle_year);
         const today = ecuadorYMD(now);
         const monthIndex = Math.max(-1, Math.min(12, (today.y - cycleYear) * 12 + today.m));
@@ -218,7 +238,7 @@ export class LoanSuggestionsService {
             group, available: false, reason, now, monthIndex, ratePercent, pace: null, result: null, cash: [], collectionRate: 1,
         });
         if (!usesCapitalBooks(group.capital_books)) return empty('Las sugerencias funcionan en los grupos con bolsas de capital (2027 en adelante).');
-        if (!loansConfig.enabled) return empty('Los préstamos no están habilitados en este grupo.');
+        if (!loansConfig.enabled && !viewer) return empty('Los préstamos no están habilitados en este grupo.');
 
         const policy = annualPolicy(group.annual_rules);
         const [distribution, inputs, excluded, membersRes, chargesRes, loansRes, pendingLoanRes, requestsRes, cash] = await Promise.all([
@@ -244,7 +264,7 @@ export class LoanSuggestionsService {
                   WHERE group_id = $1 AND loan_id IS NOT NULL AND status IN ('pending', 'partial')
                   GROUP BY loan_id`, [group.id]),
             this.db.query(`SELECT user_id, amount::text AS amount FROM loan_requests WHERE group_id = $1 AND status = 'pending'`, [group.id]),
-            loadGroupCash(this.db, group.id),
+            viewer ? Promise.resolve({ cash: 0 }) : loadGroupCash(this.db, group.id),
         ]);
 
         const charges = rowsOf<ChargeRow>(chargesRes);
@@ -283,7 +303,7 @@ export class LoanSuggestionsService {
             const participant = participants.get(row.user_id);
             // SOMA y las cuentas adicionales (docs/cuenta-adicional.md) no reciben propuestas: el
             // préstamo de una cuenta adicional lo pide su dueño al administrador.
-            if (row.is_soma || row.is_extra_account || !participant) continue;
+            if (!participant || (!viewer && (row.is_soma || row.is_extra_account))) continue;
             const own = byUser.get(row.user_id) ?? [];
             const taken = own.filter((c) => ['loan_capital', 'loan_interest', 'loan_payment'].includes(c.type)).map((c) => c.period);
             members.push({
@@ -310,7 +330,7 @@ export class LoanSuggestionsService {
         const requestedCents = pendingRequests.reduce((s, r) => s + toCents(r.amount), 0);
         const lendableNowCents = Math.max(0, toCents(cash.cash) - requestedCents);
 
-        const result = computeSuggestions({
+        const projectionInput = {
             monthIndex,
             ratePercent,
             maxAmountCents: Math.max(0, toCents(Number(loansConfig.maxAmount) || 0)),
@@ -324,7 +344,16 @@ export class LoanSuggestionsService {
             pace,
             lendableNowCents,
             members,
-        });
+        };
+        if (viewer) {
+            if (!loansConfig.enabled) projectionInput.pace = { ...pace, amountCents: 0, source: 'none' };
+            const own = byUser.get(viewer.userId) ?? [];
+            const pending = (type: string) => own.filter(c => c.type === type && ['pending', 'partial'].includes(c.status))
+                .reduce((sum, c) => sum + pendingBase(c), 0);
+            const closing = estimateClosing(projectionInput, viewer, pending('fee'), pending('agasajo'));
+            return { ...empty(''), closing };
+        }
+        const result = computeSuggestions(projectionInput);
 
         // Caja proyectada (gráfico de la administración).
         const collectionRate = this.collectionRate(charges, now);

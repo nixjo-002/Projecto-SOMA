@@ -1,11 +1,19 @@
-import { Body, Controller, Get, Param, Put } from '@nestjs/common';
-import { IsBoolean } from 'class-validator';
+import { Body, Controller, Get, Param, Put, Post, ParseUUIDPipe } from '@nestjs/common';
+import { IsBoolean, IsInt, IsNumber, Min, Max } from 'class-validator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { LoanSuggestionsService } from './loan-suggestions.service';
 import { LoanOffersService } from './loan-offers.service';
 import { GroupAdmin, groupParam } from '../common/group-admin/group-admin.decorator';
+
+class ClosingLoanDto {
+    @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(100000000)
+    amount: number;
+
+    @IsInt() @Min(1) @Max(12)
+    termMonths: number;
+}
 
 export class SetLoanSuggestionsDto {
     @IsBoolean()
@@ -26,6 +34,18 @@ export class LoanSuggestionsController {
         private readonly suggestions: LoanSuggestionsService,
         private readonly offers: LoanOffersService,
     ) { }
+
+    @Roles('user')
+    @Get('loan-suggestions/mine/closing/:id')
+    closing(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+        return this.suggestions.memberClosing(user.sub, id);
+    }
+
+    @Roles('user')
+    @Post('loan-suggestions/mine/closing/:id/preview')
+    previewClosing(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Body() loan: ClosingLoanDto) {
+        return this.suggestions.memberClosing(user.sub, id, loan);
+    }
 
     @Roles('user')
     @Get('loan-suggestions/mine/group/:group')

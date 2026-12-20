@@ -345,3 +345,15 @@ it('rechaza el panel del socio con rol de administración general', async () => 
   expect((await mobileGateway(request('member/panel', token('a','admin')), ['member','panel'])).status).toBe(403);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it('el efecto sobre el cierre no crea una solicitud ni expone el resto del cálculo', async () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const path = 'member/requests/' + id + '/impact';
+  const eligibility = { canRequest:true, minAmount:10, maxAmount:200, firstPeriod:'2027-01', maxTerm:2, interestRate:5 };
+  for (const body of [{}, {eligibility}, {total:200,impact:{cost:10,difference:-4,after:39}}])
+    fetchMock.mockResolvedValueOnce(Response.json(body));
+  const response = await mobileGateway(new Request(request(path), {method:'POST',body:JSON.stringify({amount:100,termMonths:2,userId:'other'})}),path.split('/'));
+  expect(await response.json()).toEqual({cost:10,difference:-4});
+  expect(fetchMock.mock.calls[2][0]).toBe('/loan-suggestions/mine/closing/'+id+'/preview');
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({amount:100,termMonths:2});
+});

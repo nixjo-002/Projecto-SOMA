@@ -193,7 +193,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const receipt = parts[1] === 'receipts';
       const post = request.method === 'POST';
       const action = parts[3];
-      if (parts.length !== 3 && !(parts.length === 4 && !receipt && post && ['cancel', 'preview'].includes(action))) {
+      if (parts.length !== 3 && !(parts.length === 4 && !receipt && post && ['cancel', 'preview', 'impact'].includes(action))) {
         return json({ message: 'Operación no disponible.' }, 404);
       }
       let body: Record<string, unknown> = {};
@@ -245,6 +245,13 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json({ message: 'El costo del préstamo cambió. Revisa las condiciones actuales.' }, 409);
       }
       if (!action) return await createRequest();
+      if (action === 'impact') {
+        const { impact } = await upstream('/loan-suggestions/mine/closing/' + id + '/preview', {
+          method: 'POST', body: JSON.stringify({ amount, termMonths }),
+        });
+        return json(impact && schedule.totalInterest === impact.cost
+          ? { difference: impact.difference, cost: impact.cost } : null);
+      }
       return json(schedule);
     }
     // «Mis finanzas» desde la app (docs/app-nativa.md): las mismas escrituras que la web del
@@ -318,10 +325,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
-    if (parts[0] === 'member' && ['results', 'participation', 'projection'].includes(parts[1])) {
+    if (parts[0] === 'member' && ['results', 'participation', 'projection', 'closing'].includes(parts[1])) {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const id = parts[2];
       if (parts.length !== 3 || !UUID.test(id)) return json({ message: 'Grupo no válido.' }, 400);
+      if (parts[1] === 'closing') return json(await upstream('/loan-suggestions/mine/closing/' + id));
       if (parts[1] !== 'projection') return json(await upstream(`/capital/mine/${id}/${parts[1]}`));
       const { available, basis, thresholdPercent, member } = await upstream(`/loan-suggestions/mine/group/${id}`);
       if (!available || !member || member.excluded) return json({ available: false });
