@@ -1,3 +1,4 @@
+import { serialQueries } from './serial-queries';
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { roundMoney } from '../common/money';
 import { DatabaseService } from '../database.service';
@@ -31,21 +32,7 @@ export class GroupResultsService {
       );
       let audit;
       if (userId === null) {
-        // loadGroupCash permite lecturas paralelas sobre un pool. Esta instantánea usa un único cliente.
-        let queue = Promise.resolve();
-        const cash = await loadGroupCash(
-          {
-            query(sql, params) {
-              const result = queue.then(() => db.query(sql, params));
-              queue = result.then(
-                () => undefined,
-                () => undefined,
-              );
-              return result;
-            },
-          },
-          id,
-        );
+        const cash = await loadGroupCash(serialQueries(db), id);
         const payouts = await adminFeePayoutsOut(db, id, 'infinity');
         const [allocation] = rowsOf<{ allocated: string; management: string }>(
           await db.query(

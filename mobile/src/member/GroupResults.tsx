@@ -1,3 +1,5 @@
+import { MoneyHistory } from "./MoneyHistory";
+import type { MemberHistory } from "./moneyTimeline";
 import React, { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -432,15 +434,22 @@ function Sources({ v }: { v: Venture }) {
     </>
   );
 }
-export function Participation({ data }: { data: Books }) {
+export function Participation({ data, history }: { data: Books; history: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const link = <>
+    <GhostButton label="Ver todos mis movimientos" onPress={() => setOpen(true)} />
+    {open && <Sheet visible title="Mis movimientos" subtitle={data.enabled ? "Cada bolsa reúne tus aportes sin multas. Las recuperaciones muestran tu parte de lo cobrado por el grupo." : "Tus aportes se muestran sin multas."} onClose={() => setOpen(false)}>
+      {history}
+    </Sheet>}
+  </>;
   const [filter, pick] = useState("");
   const [limit, show] = useState(6);
   if (!data.enabled)
     return (
-      <Empty
+      <>{link}<Empty
         title="Sin desglose individual"
         text="Este grupo no registra qué aportes financiaron cada operación."
-      />
+      /></>
     );
   const bucket = data.buckets[filter];
   const options = Object.keys(data.buckets).filter((key) => data.buckets[key].funded > 0);
@@ -464,6 +473,7 @@ export function Participation({ data }: { data: Books }) {
           />
         </>
       )}
+      {link}
       <Card>
         <Eyebrow>{filter ? "Aporte seleccionado" : "Mis aportes"}</Eyebrow>
         {Object.entries(data.buckets)
@@ -862,7 +872,11 @@ export function GroupResults({
   if (page === "participation")
     return (
       <Read<Books> key={key} {...props}>
-        {(d) => <Participation data={d} />}
+        {(d) => <Participation data={d} history={
+          <Read<MemberHistory> session={session} path={"member/history/" + g.id}>
+            {(history) => <MoneyHistory data={history} />}
+          </Read>
+        } />}
       </Read>
     );
   return (

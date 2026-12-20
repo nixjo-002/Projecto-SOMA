@@ -96,3 +96,11 @@ La pantalla da prioridad a la entrega estimada. El detalle «¿Cómo se calcula?
 En grupos activos con bolsas se proyectan los préstamos según el ritmo del grupo y se incluyen los aportes pendientes del ciclo. Se utiliza la configuración de devolución de agasajo. Se excluyen premios futuros y no se simulan otras solicitudes sugeridas. Cuando el cierre esté aprobado se usan los valores del cierre y las entregas. Si no hay estimación, se muestra el progreso del ahorro sin inventar importes.
 
 La comparación interactiva de préstamos se retiró. Al revisar una solicitud, una consulta independiente compara el reparto con y sin el préstamo de ese monto y plazo, restando los intereses adicionales. La consulta no crea solicitudes y se descarta si el costo difiere del calendario. La estimación no condiciona la aprobación ni el envío.
+
+## Historial individual en la APK local
+
+En Mi dinero, «Ver todos mis movimientos» consulta el historial solo al abrirlo. Ahorro muestra los aportes aplicados sin multas, traspasos y retiros entregados. El período del cargo puede diferir del día de pago. Es un historial de movimientos, no una conciliación del saldo con ajustes administrativos.
+
+Operaciones agrupa por día, operación y tipo, con desglose por bolsa. «Seguir esta operación» reúne la financiación y los cobros atribuidos al socio sin revelar el prestatario. El registro identifica la bolsa financiadora, sin vincular cuotas individuales a préstamos. Las recuperaciones diarias se calculan por diferencia de acumulados. Si faltan fechas fiables o las cifras no coinciden con el libro, se advierte de cobertura parcial y se omite el detalle dudoso. Los grupos sin libros individuales solo muestran ahorro.
+
+En Los Cedros, comprobar que el préstamo usó $120 y que cada uno de los dos abonos recuperó $30 de capital y generó $6 de ganancia atribuida. Queda pendiente validar con una cuenta vinculada que tenga operaciones financiadas en la copia local.

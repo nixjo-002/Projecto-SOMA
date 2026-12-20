@@ -1,3 +1,4 @@
+import { MoneyHistory } from "./MoneyHistory";
 import { useState } from "react";
 import { Modal, Text, View } from "react-native";
 import { applicationId } from "expo-application";
@@ -8,7 +9,7 @@ import { Screen, s, Eyebrow } from "./ui";
 import closing from "./demoClosing.json";
 import { Segmented } from "./finance/kit";
 import { Overview, Participation, Closing } from "./GroupResults";
-import { exampleBooks, exampleSummary } from "./demoGroupData";
+import { exampleBooks, exampleSummary, exampleHistory } from "./demoGroupData";
 
 export function DemoGroup() {
   const [open, setOpen] = useState(false);
@@ -61,7 +62,7 @@ export function DemoGroup() {
               {page === "results" ? (
                 <Overview data={exampleSummary} personal={{ saved: 150, onPage: setPage }} />
               ) : page === "participation" ? (
-                <Participation data={exampleBooks} />
+                <Participation data={exampleBooks} history={<MoneyHistory data={exampleHistory} />} />
               ) : (
                 <Closing
                   d={{ ...closing, available: true }}

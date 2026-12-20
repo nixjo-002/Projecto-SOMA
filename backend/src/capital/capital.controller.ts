@@ -25,6 +25,12 @@ export class CapitalController {
     constructor(private readonly books: CapitalBooksService, private readonly results: GroupResultsService) { }
 
     @Roles('user')
+    @Get('mine/:groupId/history')
+    history(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+        return this.books.memberHistory(id, user.sub);
+    }
+
+    @Roles('user')
     @Get('mine/:groupId/participation')
     participation(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
         return this.books.getMemberBooks(id, user.sub);

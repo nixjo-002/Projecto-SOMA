@@ -88,3 +88,27 @@ export const exampleBooks: Books = {
     },
   ],
 };
+
+type History = import("./moneyTimeline").MemberHistory;
+const events: History["events"] = [];
+for (const month of [1,2,3,4,5,6]) {
+  const period = "2027-0"+month;
+  events.push(
+    {day: (month===5?"2027-04":period)+"-02", period, kind:"deposit",bucket:"fee",amount:20},
+    {day:period+"-02",period,kind:"deposit",bucket:"agasajo",amount:5}
+  );
+}
+const loan="Préstamo · 2";
+events.push(
+  {day:"2027-01-02",kind:"deposit",bucket:"extra",amount:50},
+  {day:"2027-03-08",kind:"funding",bucket:"extra",amount:40,operation:"Feria solidaria · 1"},
+  {day:"2027-03-28",kind:"return",bucket:"extra",amount:40,earned:10,operation:"Feria solidaria · 1"},
+  {day:"2027-04-10",kind:"funding",bucket:"extra",amount:20,operation:loan},
+  {day:"2027-04-10",kind:"funding",bucket:"fee",amount:100,operation:loan},
+  {day:"2027-06-22",kind:"funding",bucket:"agasajo",amount:10,operation:"Rifa de verano · 3"}
+);
+for (const day of ["2027-05-10","2027-06-10"]) events.push(
+  {day,kind:"return",bucket:"fee",amount:25,earned:5,operation:loan},
+  {day,kind:"return",bucket:"extra",amount:5,earned:1,operation:loan}
+);
+export const exampleHistory: History = {incomplete:0,events:events.sort((a,b)=>b.day.localeCompare(a.day))};

@@ -325,7 +325,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
-    if (parts[0] === 'member' && ['results', 'participation', 'projection', 'closing'].includes(parts[1])) {
+    if (parts[0] === 'member' && ['results', 'participation', 'history', 'projection', 'closing'].includes(parts[1])) {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const id = parts[2];
       if (parts.length !== 3 || !UUID.test(id)) return json({ message: 'Grupo no válido.' }, 400);

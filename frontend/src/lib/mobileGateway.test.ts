@@ -357,3 +357,12 @@ it('el efecto sobre el cierre no crea una solicitud ni expone el resto del cálc
   expect(fetchMock.mock.calls[2][0]).toBe('/loan-suggestions/mine/closing/'+id+'/preview');
   expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({amount:100,termMonths:2});
 });
+
+it('consulta el historial con la identidad de sesión, sin reenviar un titular elegido por el cliente', async () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const path = 'member/history/' + id;
+  fetchMock.mockResolvedValueOnce(Response.json({ active:true })).mockResolvedValueOnce(Response.json({ events:[], incomplete:0 }));
+  expect((await mobileGateway(request(path + '?user=other'),path.split('/'))).status).toBe(200);
+  expect(fetchMock.mock.calls[1][0]).toBe('/capital/mine/' + id + '/history');
+  expect(fetchMock.mock.calls[1][2]).toBe(token());
+});

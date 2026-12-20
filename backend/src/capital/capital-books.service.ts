@@ -1,3 +1,5 @@
+import { serialQueries } from './serial-queries';
+import { readMemberHistory } from './member-history';
 import { memberPosition } from './member-participation';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -385,6 +387,27 @@ export class CapitalBooksService {
                 earned: fromCents(s.earned),
             })),
         };
+    }
+
+    async memberHistory(groupId: string, userId: string) {
+        const db = await this.db.getClient();
+        try {
+            await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+            const [group] = rowsOf<{ capital_books: boolean }>(await db.query(
+                `SELECT g.capital_books FROM savings_groups g JOIN group_members gm ON gm.group_id=g.id
+                 WHERE gm.group_id=$1 AND gm.user_id=$2`, [groupId, userId]));
+            if (!group) throw new ForbiddenException('No perteneces a este grupo');
+            const { ventures } = group.capital_books
+                ? await this.loadBookInputs(serialQueries(db), groupId) : { ventures: [] };
+            const history = await readMemberHistory(db, groupId, userId, ventures);
+            await db.query('COMMIT');
+            return history;
+        } catch (error) {
+            await db.query('ROLLBACK');
+            throw error;
+        } finally {
+            db.release();
+        }
     }
 
     /**
