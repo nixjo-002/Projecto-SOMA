@@ -1,3 +1,4 @@
+import { memberPosition } from './member-participation';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database.service';
@@ -408,26 +409,23 @@ export class CapitalBooksService {
         const empty = { contributed: 0, funded: 0, capitalReturned: 0, earned: 0, free: 0, lent: 0 };
         const buckets = books.members[userId] ?? { fee: empty, agasajo: empty, extra: empty };
         const ventures = books.ventures.flatMap((v) => {
-            const mine = v.shares.filter((s) => s.userId === userId);
-            if (!mine.length) return [];
+            const position = memberPosition(v, userId);
+            if (!position) return [];
             const label = labels.get(`${v.kind}:${v.id}`);
-            const funded = mine.reduce((sum, s) => sum + s.funded, 0);
             return [{
                 kind: v.kind,
                 date: label?.created_at ?? null,
                 title: v.kind === 'activity' ? label?.name ?? 'Actividad' : 'Préstamo a un socio',
                 principal: fromCents(v.principalCents),
-                myFunded: fromCents(funded),
-                myPercent: v.principalCents > 0 ? Math.round((funded / v.principalCents) * 10000) / 100 : 0,
-                myCapitalReturned: fromCents(mine.reduce((sum, s) => sum + s.capitalReturned, 0)),
-                myEarned: fromCents(mine.reduce((sum, s) => sum + s.earned, 0)),
-                byBucket: Object.fromEntries(mine.map((s) => [s.bucket, fromCents(s.funded)])),
+                ...position,
                 finished: v.capitalReturnedCents >= v.principalCents,
             }];
         }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         return {
             enabled: true as const,
             cycleYear: Number(group.cycle_year),
+            inUse: fromCents(CAPITAL_BUCKETS.reduce((sum, key) => sum + buckets[key].lent, 0)),
+            earned: fromCents(CAPITAL_BUCKETS.reduce((sum, key) => sum + buckets[key].earned, 0)),
             buckets: Object.fromEntries(CAPITAL_BUCKETS.map((b) => [b, balanceToMoney(buckets[b])])),
             ventures,
         };

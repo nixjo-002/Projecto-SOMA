@@ -1,3 +1,4 @@
+import { fromCents, toCents } from '../utils/money';
 import { buildLoanSchedule } from './loanSchedule';
 import { memberStatusView, type MemberLoanRequests } from './loanRequests';
 import { backendFetch } from './backendFetch';
@@ -307,7 +308,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (!available || !member || member.excluded) return json({ available: false });
       const { attributed, ownPaid, ownPending, goal, gap, payoutIfReach, payoutIfNot, offer, options } = member;
       return json({ available, basis, thresholdPercent, attributed, ownPaid, ownPending, goal, gap,
-        payoutIfReach, payoutIfNot, expiresAt: offer?.expiresAt, options: offer ? options : [] });
+        payoutIfReach, payoutIfNot, expiresAt: offer?.expiresAt, options: offer && Array.isArray(options) ? options.map(
+          ({ amount, termMonths, interest, monthly }: Record<string, number>) => ({
+            amount, termMonths, interest, monthly, total: fromCents(toCents(amount) + toCents(interest)),
+          })) : [] });
     }
     // Nest valida el permiso de lectura sobre el grupo o la operación para ambos tipos de administrador.
     if (parts[0] === 'manage' && parts[1] === 'results' && parts.length === 3 && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {

@@ -63,3 +63,9 @@ En Grupo, abrir Resumen y tocar el origen de las entradas para revisar los meses
 En Administrar grupo → Reportes → Resultados y conciliación, comparar las dos bases con el mismo corte de registros. La caja física parte de comprobantes y descuenta entregas de gestión. La base para préstamos parte de asignaciones, excluye gestión, incorpora traspasos y descuenta adelantos. Para reproducir la conciliación, a la base de capital se le resta el recaudado computable, se agregan los comprobantes y los adelantos y se restan las entregas de gestión. La diferencia entre desembolsos y cuotas emitidas se informa por separado.
 
 Se verificó en el emulador el ciclo cerrado sin bolsas y el futuro sin operaciones, la respuesta sin oferta y la conciliación. Queda por revisar visualmente con operaciones financiadas y una propuesta vigente, y medir el rendimiento con diez grupos. Las pruebas sobre la copia local son de lectura. No registrar operaciones para poblar el historial.
+
+## Segunda revisión en el Pixel 7
+
+Se probó la interfaz con datos ficticios aislados. En un préstamo de $100, el socio financió $25 con cuotas y $10 con ahorro extra. Al elegir ahorro extra se mostraron $10 financiados, 10 % de participación, $5 recuperados, $5 por recuperar y $0,50 atribuidos. Una actividad financiada solo por cuotas desapareció de ese filtro. El estado de recuperación depende de los centavos devueltos, incluso si la barra redondea al 100 %.
+
+Se comprobó la tarjeta de una propuesta de $100 con $10 de intereses y tres cuotas estimadas de $36,67. El total se obtiene del capital y los intereses. La revisión visual no envió solicitudes ni ejercitó la aceptación de una oferta real. Se restauró la aplicación local. Quedan pendientes la verificación integral con una oferta vigente y la medición de rendimiento con diez grupos.

@@ -273,3 +273,13 @@ describe('resultados de grupo', () => {
     expect((await mobileGateway(request(path), path.split('/'))).status).toBe(403);
   });
 });
+
+it('muestra el total de la oferta sin multiplicar cuotas redondeadas ni exponer campos internos', async () => {
+  const path = 'member/projection/11111111-1111-4111-8111-111111111111';
+  const option = { amount: 100, termMonths: 3, interest: 10, monthly: 36.67 };
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({
+    available: true, member: { offer: { expiresAt: '2027-02-10' }, options: [{ ...option, rank: 1 }] },
+  }));
+  const response = await mobileGateway(request(path), path.split('/'));
+  expect((await response.json()).options).toEqual([{ ...option, total: 110 }]);
+});

@@ -9,9 +9,9 @@ import { useSession } from "../sessionContext";
 import { loadWithCopy, peekCopy } from "../offline/store";
 import { sessionEndMessage } from "./useMemberGroup";
 import { OfflineBanner } from "./parts";
-import { Card, Hero, BigMoney, Eyebrow, s, Empty } from "./ui";
-import { GhostButton, Sheet } from "./finance/kit";
-import { money, periodName } from "./format";
+import { Bar, Card, Hero, BigMoney, Eyebrow, s, Empty } from "./ui";
+import { Chips, GhostButton, Sheet } from "./finance/kit";
+import { money, shortDay, periodName } from "./format";
 import type { MemberGroupView } from "./types";
 
 type Amounts = Record<string, number>;
@@ -36,16 +36,21 @@ type Summary = {
   };
   ventures?: (Venture & { kind: string; id: string; earned: number; capitalReturned: number })[];
 };
+type Position = {
+  myFunded: number;
+  myPercent: number;
+  myCapitalReturned: number;
+  myEarned: number;
+  outstanding: number;
+  recoveredPercent: number;
+  recovered: boolean;
+};
 type Books = {
   enabled: boolean;
+  inUse: number;
+  earned: number;
   buckets: Record<string, Amounts>;
-  ventures: (Venture & {
-    myFunded: number;
-    myPercent: number;
-    myCapitalReturned: number;
-    myEarned: number;
-    finished: boolean;
-  })[];
+  ventures: (Venture & Position & { kind: string; positions: Record<string, Position> })[];
 };
 type Share = {
   name: string;
@@ -55,7 +60,7 @@ type Share = {
   capitalReturned: number;
   earned: number;
 };
-type Option = { amount: number; termMonths: number; monthly: number; interest: number };
+type Option = { amount: number; termMonths: number; monthly: number; total: number; interest: number };
 type Forecast = {
   available: boolean;
   basis: string;
@@ -160,7 +165,9 @@ function Detail({ title, value, children }: { title: string; value?: number; chi
         onPress={() => toggle(!open)}
       >
         <Text style={[s.label, { flex: 1 }]}>{title}</Text>
-        {value != null && <Text style={s.amount}>{money(value)}</Text>}
+        {value != null && (
+          <Text style={[s.label, { fontWeight: "800", fontVariant: ["tabular-nums"] }]}>{money(value)}</Text>
+        )}
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={17} color={brand.muted} />
       </Tap>
       {open && children}
@@ -291,7 +298,8 @@ function Sources({ v }: { v: Venture }) {
   );
 }
 function Participation({ data }: { data: Books }) {
-  const [filter, setFilter] = useState("");
+  const [filter, pick] = useState("");
+  const [limit, show] = useState(6);
   if (!data.enabled)
     return (
       <Empty
@@ -299,52 +307,89 @@ function Participation({ data }: { data: Books }) {
         text="Este grupo no registra qué aportes financiaron cada operación."
       />
     );
+  const bucket = data.buckets[filter];
+  const options = Object.keys(data.buckets).filter((key) => data.buckets[key].funded > 0);
+  const ventures = data.ventures.filter((v) => !filter || v.positions[filter]);
   return (
     <>
+      {data.ventures.length > 0 && (
+        <>
+          <Hero>
+            <Eyebrow light>{filter ? names[filter] : "Mi capital"} · En uso</Eyebrow>
+            <BigMoney light value={bucket?.lent ?? data.inUse} size={36} />
+            <Text style={s.heroText}>{money(bucket?.earned ?? data.earned)} de rendimiento atribuido</Text>
+          </Hero>
+          <Chips
+            selected={filter}
+            items={[{ key: "", label: "Todo" }, ...options.map((key) => ({ key, label: names[key] }))]}
+            onPick={(key) => {
+              pick(key);
+              show(6);
+            }}
+          />
+        </>
+      )}
       <Card>
-        <Eyebrow>Mis aportes</Eyebrow>
-        {Object.entries(data.buckets).map(([key, b]) => (
-          <Detail key={key} title={names[key]} value={b.contributed}>
-            <Lines
-              values={{
-                "En uso": b.lent,
-                Libre: b.free,
-                "Financiado acumulado": b.funded,
-                "Capital recuperado": b.capitalReturned,
-                "Rendimiento atribuido": b.earned,
-              }}
-            />
-            {b.funded > 0 && <GhostButton label={"Filtrar por " + names[key]} onPress={() => setFilter(key)} />}
-          </Detail>
-        ))}
+        <Eyebrow>{filter ? "Aporte seleccionado" : "Mis aportes"}</Eyebrow>
+        {Object.entries(data.buckets)
+          .filter(([key]) => !filter || filter === key)
+          .map(([key, b]) => (
+            <Detail key={key} title={names[key]} value={b.contributed}>
+              <Lines
+                values={{
+                  "En uso": b.lent,
+                  "Libre en la bolsa": b.free,
+                  "Financiado acumulado": b.funded,
+                  "Capital recuperado": b.capitalReturned,
+                  "Rendimiento atribuido": b.earned,
+                }}
+              />
+            </Detail>
+          ))}
       </Card>
       <Card>
-        <Eyebrow>Operaciones que financié</Eyebrow>
-        {!!filter && <GhostButton label={names[filter] + " · Quitar filtro"} onPress={() => setFilter("")} />}
-        {!data.ventures.length && (
+        <Eyebrow>Operaciones que financié · {ventures.length}</Eyebrow>
+        {!ventures.length && (
           <Text style={s.text}>
             Cuando tus aportes financien un préstamo o una actividad, podrás seguir aquí su recuperación.
           </Text>
         )}
-        {data.ventures.map(
-          (v, i) =>
-            (!filter || v.byBucket[filter] > 0) && (
-              <Detail key={i} title={v.title + " · " + (data.ventures.length - i)} value={v.myFunded}>
-                <Sources v={v} />
+        {ventures.slice(0, limit).map((v, i) => {
+          const part = filter ? v.positions[filter] : v;
+          const title = v.kind === "loan" ? "Préstamo" : v.title;
+          return (
+            <View key={[filter, v.date, v.title, i].join("/")} style={{ gap: 6 }}>
+              {i > 0 && <View style={s.divider} />}
+              <Detail title={title + (v.date ? " · " + shortDay(v.date.slice(0, 10)) : "")} value={part.myFunded}>
                 <Lines
                   values={{
-                    "Mi porcentaje": v.myPercent + "%",
-                    "Capital recuperado": v.myCapitalReturned,
-                    "Rendimiento atribuido": v.myEarned,
+                    "Importe de la operación": v.principal,
+                    "Mi participación": part.myPercent + "%",
+                    "Capital recuperado": part.myCapitalReturned,
+                    "Por recuperar": part.outstanding,
+                    "Rendimiento atribuido": part.myEarned,
                   }}
                 />
-                <Text style={s.small}>
-                  {v.finished ? "Capital recuperado" : "Recuperación incompleta"} · El reparto definitivo se
-                  aprueba al cierre.
-                </Text>
+                {!filter && (
+                  <>
+                    <Text style={s.label}>Origen de mi aporte</Text>
+                    <Lines
+                      values={Object.fromEntries(Object.entries(v.byBucket).map(([k, n]) => [names[k], n]))}
+                    />
+                  </>
+                )}
               </Detail>
-            ),
-        )}
+              <Bar pct={part.recoveredPercent} track={brand.paper} color={brand.forest} height={6} />
+              <Text style={s.small}>
+                {part.recovered
+                  ? "Capital recuperado"
+                  : money(part.myCapitalReturned) + " recuperados de " + money(part.myFunded)}
+              </Text>
+            </View>
+          );
+        })}
+        {limit < ventures.length && <GhostButton label="Ver más operaciones" onPress={() => show((n) => n + 6)} />}
+        {!!ventures.length && <Text style={s.small}>El reparto definitivo se aprueba al cierre.</Text>}
       </Card>
     </>
   );
@@ -497,6 +542,19 @@ function Projection({ d, slug }: { d: Forecast; slug: string }) {
     </>
   );
 }
+function LoanOption({ option: o, checking, onPress }: { option: Option; checking: boolean; onPress: () => void }) {
+  return (
+    <View style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: brand.paper }}>
+      <Text style={s.title}>
+        {money(o.amount)} · {o.termMonths} {o.termMonths === 1 ? "mes" : "meses"}
+      </Text>
+      <Lines values={{ "Cuota estimada": o.monthly, "Costo en intereses": o.interest }} />
+      <View style={s.divider} />
+      <Lines values={{ "Total a devolver": o.total }} />
+      <GhostButton label="Usar en el simulador" disabled={checking} onPress={onPress} />
+    </View>
+  );
+}
 export function SuggestedLoans({
   id,
   session,
@@ -539,17 +597,7 @@ export function SuggestedLoans({
               <Text style={s.text}>Válida hasta {new Date(d.expiresAt).toLocaleString("es-EC")}</Text>
             )}
             {d.options.map((o, i) => (
-              <View key={i} style={{ gap: 6 }}>
-                <Text style={s.label}>
-                  {money(o.amount)} · {o.termMonths} meses
-                </Text>
-                <Lines values={{ "Cuota estimada": o.monthly, "Costo en intereses": o.interest }} />
-                <GhostButton
-                  label="Usar en el simulador"
-                  disabled={checking}
-                  onPress={() => void verify(o, d.expiresAt)}
-                />
-              </View>
+              <LoanOption key={i} option={o} checking={checking} onPress={() => void verify(o, d.expiresAt)} />
             ))}
           </>
         ) : (
