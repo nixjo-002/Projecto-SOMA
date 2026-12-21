@@ -20,6 +20,8 @@ import { CreditCard, Search, ArrowLeft, Calendar, FileText, TrendingUp, Wallet, 
 import { roundMoney } from '@/utils/money';
 import { toast } from 'sonner';
 import type { AdminLoanRequest } from '@/lib/loanRequests';
+import { buildReviewQueue } from '@/lib/reviewQueue';
+import ReviewQueueCard from './ReviewQueueCard';
 import { extraAccountOwner, extraAccountShortName, nestUnderOwner, shortNameInitials } from '@/lib/extraAccountOrder';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 
@@ -238,6 +240,13 @@ export default function PagosTab({
             .catch(() => { if (!cancelled) setPendingReceipts([]); });
         return () => { cancelled = true; };
     }, [groupId, voucherRefreshTrigger]);
+
+    const reviewQueue = useMemo(() => buildReviewQueue(
+        pendingReceipts,
+        loanRequests,
+        (id) => { const m = members.find((x) => x.id === id); return m ? formatMemberName(m) : null; },
+        (r) => formatMemberName(r as AdminLoanRequest),
+    ), [pendingReceipts, loanRequests, members]);
 
     // Helpers
     const getMemberFullName = (member: Member | undefined) => {
@@ -562,20 +571,13 @@ export default function PagosTab({
 
                     {/* Vistas anuales por concepto -- protagonistas: abren el modal con la
                         matriz miembro × mes + las acciones de gestión de cada área. */}
-                    {pendingLoanRequests > 0 && (
-                        <button
-                            onClick={() => { setPrestamosView('requests'); setShowPrestamosModal(true); }}
-                            className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left transition hover:bg-amber-100"
-                        >
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white"><Landmark className="h-4 w-4" /></span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block text-sm font-black text-amber-900">
-                                    {pendingLoanRequests === 1 ? '1 solicitud de préstamo por revisar' : `${pendingLoanRequests} solicitudes de préstamo por revisar`}
-                                </span>
-                                <span className="block text-xs font-bold text-amber-700">Apruébalas o recházalas en Préstamos → Solicitudes</span>
-                            </span>
-                        </button>
-                    )}
+                    {/* Por revisar (como la Caja de la app): comprobantes sin resolver por socio y
+                        solicitudes de préstamo, cada uno abre donde se resuelve. */}
+                    <ReviewQueueCard
+                        rows={reviewQueue}
+                        onReceipt={(memberId) => setSelectedMemberId(memberId)}
+                        onLoan={(requestId) => navigation.replace(`${pathname}?tab=pagos&review=${encodeURIComponent(requestId)}`)}
+                    />
 
                     <div className="hidden sm:contents"><MobileDisclosure title="Gestión anual"><div className="flex flex-col gap-1.5 w-full">
                         <div className="flex items-center justify-between gap-3">
