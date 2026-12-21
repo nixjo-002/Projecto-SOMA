@@ -1,9 +1,10 @@
+import { receiptImage } from "./receiptImage";
 import { ManualPayment } from "./ManualPayment";
 import React, { useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, apiOrigin, type Session } from "../api";
+import { api, type Session } from "../api";
 import { brand, display } from "../brand";
 import Tap from "../components/Tap";
 import DotTexture from "../components/DotTexture";
@@ -131,7 +132,7 @@ function Thumb({ receipt, session, size }: { receipt: MobileReceipt; session: Se
     );
   return (
     <Image
-      source={{ uri: `${apiOrigin}/api/mobile/manage/receipts/${receipt.id}/image`, headers: { Authorization: `Bearer ${session.token}` } }}
+      source={receiptImage(session, `manage/receipts/${receipt.id}/image`)}
       style={[st.thumb, { width: size, height: size }]}
       onError={() => setFailed(true)}
       accessibilityLabel="Foto del comprobante"
@@ -309,7 +310,7 @@ function ReceiptImage({ receipt, session, contain }: { receipt: MobileReceipt; s
     );
   return (
     <Image
-      source={{ uri: `${apiOrigin}/api/mobile/manage/receipts/${receipt.id}/image`, headers: { Authorization: `Bearer ${session.token}` } }}
+      source={receiptImage(session, `manage/receipts/${receipt.id}/image`)}
       style={contain ? { width: "100%", height: "100%" } : { width: "100%", height: 320 }}
       resizeMode="contain"
       onError={() => setFailed(true)}

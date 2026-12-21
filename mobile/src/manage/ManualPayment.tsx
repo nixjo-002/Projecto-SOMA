@@ -1,8 +1,9 @@
+import { receiptImage } from "./receiptImage";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useState, useRef, useEffect } from "react";
 import { View, Text, StyleSheet, Image, Keyboard } from "react-native";
-import { api, apiOrigin, ApiError, type Session } from "../api";
+import { api, ApiError, type Session } from "../api";
 import { brand, display } from "../brand";
 import {
   Field,
@@ -255,11 +256,7 @@ export function ManualPayment(props: Props) {
                     {session && (
                       <Image
                         key={receipt.id}
-                        source={{
-                          uri: apiOrigin + `/api/mobile/manage/groups/${slug}/review/${receipt.id}/image`,
-                          headers: { Authorization: "Bearer " + session.token },
-                          cache: "reload",
-                        }}
+                        source={receiptImage(session, `manage/groups/${slug}/review/${receipt.id}/image`)}
                         style={{ height: 220, width: "100%" }}
                         resizeMode="contain"
                         onLoad={() => show(receipt.id)}

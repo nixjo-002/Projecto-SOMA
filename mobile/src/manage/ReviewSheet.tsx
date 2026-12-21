@@ -1,8 +1,9 @@
+import { receiptImage } from "./receiptImage";
 import { LoanAdjustment } from "./LoanAdjustment";
 import { ManualPayment } from "./ManualPayment";
 import { useEffect, useRef, useState } from "react";
 import { Image, Text, View, StyleSheet } from "react-native";
-import { api, apiOrigin, ApiError, type Session } from "../api";
+import { api, ApiError, type Session } from "../api";
 import { brand, display } from "../brand";
 import { Sheet, PrimaryButton, GhostButton, TextBox, Field, FormError, Note } from "../member/finance/kit";
 import { money, periodName, plural } from "../member/format";
@@ -264,11 +265,7 @@ export function ReviewSheet({
                 <>
                   <Image
                     key={item.id}
-                    source={{
-                      uri: apiOrigin + "/api/mobile/" + base + "image",
-                      headers: { Authorization: "Bearer " + session.token },
-                      cache: "reload",
-                    }}
+                    source={receiptImage(session, base + "image")}
                     resizeMode="contain"
                     style={{ width: "100%", height: zoom ? 660 : 260 }}
                     onLoad={() => loaded("ok")}
