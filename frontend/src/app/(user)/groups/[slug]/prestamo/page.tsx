@@ -22,6 +22,9 @@ export default function MemberLoanPage() {
     // Camino al 65 % (docs/sugerencias-de-prestamo.md), solo en grupos con bolsas de capital.
     const suggestion = useLoanSuggestion(loansEnabled && ownAccount && group?.capital_books ? slug : undefined);
 
+    // Cierre estimado con el préstamo (solo grupos con bolsas de capital, como en la app).
+    const closingGroupId = group?.capital_books && group?.id ? String(group.id) : undefined;
+
     if (loading) return <PanelLoading label="Cargando tu préstamo…" />;
     if (error) return <PanelError message={error} />;
 
@@ -60,6 +63,7 @@ export default function MemberLoanPage() {
                     currentTime={currentTime}
                     onCreate={loanRequests.create}
                     onCreated={() => void suggestion.refresh()}
+                    closingGroupId={closingGroupId}
                 />
             )}
 
@@ -73,6 +77,7 @@ export default function MemberLoanPage() {
                     currentTime={currentTime}
                     onCreate={loanRequests.create}
                     onCancel={loanRequests.cancel}
+                    closingGroupId={closingGroupId}
                 />
             )}
         </div>

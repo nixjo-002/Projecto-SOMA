@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Banknote, X, Send } from 'lucide-react';
 import { fmtMoney2 } from '@/lib/memberFinance';
 import { buildLoanSchedule, periodShortLabel } from '@/lib/loanSchedule';
 import type { LoanRequestEligibility } from '@/lib/loanRequests';
 import { monthsLabel } from '@/lib/loanRequests';
+import { impactText, loanImpact, type ClosingImpact } from '@/lib/memberClosing';
 
 interface Props {
     onClose: () => void;
@@ -15,12 +16,14 @@ interface Props {
     onSubmit: (form: { amount: number; termMonths: number; reason: string }) => Promise<void>;
     /** Monto y plazo ya llenos (la sugerencia de «Tu interés en diciembre»). */
     initial?: { amount: number; termMonths: number };
+    /** Grupo con bolsas de capital: estima cómo cambia el cierre del socio con este préstamo. */
+    closingGroupId?: string;
 }
 
 // Formulario del socio: monto, plazo y motivo, con la vista previa del plan de pago que
 // generaría el préstamo si se aprueba hoy tal cual (misma lógica que el backend). Se monta
 // solo mientras está abierto, así cada apertura empieza en blanco.
-export default function LoanRequestForm({ onClose, eligibility, currentTime, onSubmit, initial }: Props) {
+export default function LoanRequestForm({ onClose, eligibility, currentTime, onSubmit, initial, closingGroupId }: Props) {
     const [amount, setAmount] = useState(initial ? String(initial.amount) : '');
     const [term, setTerm] = useState(initial ? Math.max(1, Math.min(initial.termMonths, eligibility.maxTerm)) : 1);
     const [reason, setReason] = useState('');
@@ -40,6 +43,28 @@ export default function LoanRequestForm({ onClose, eligibility, currentTime, onS
                 : !/^\d+(\.\d{1,2})?$/.test(amount.trim()) ? 'Usa como máximo dos decimales.'
                     : '';
     const canSend = amount !== '' && !amountError && term >= 1 && term <= maxTerm && !sending;
+
+    // Efecto en el cierre (como en la app): el backend recalcula el reparto con este préstamo.
+    // Se pide medio segundo después del último cambio y solo se muestra si costeó el mismo plan.
+    const valid = closingGroupId && amount !== '' && !amountError && term >= 1 && term <= maxTerm;
+    const impactKey = valid ? `${amountN}|${term}` : '';
+    const [impact, setImpact] = useState<{ key: string; value: number | null } | null>(null);
+    useEffect(() => {
+        if (!impactKey || !closingGroupId) return;
+        let active = true;
+        const timer = window.setTimeout(() => {
+            fetch(`/api/user/groups/${closingGroupId}/closing`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ amount: amountN, termMonths: term }),
+            })
+                .then(async (res) => (res.ok ? ((await res.json()) as { impact?: ClosingImpact }).impact ?? null : null))
+                .catch(() => null)
+                .then((value) => { if (active) setImpact({ key: impactKey, value: loanImpact(value, schedule.totalInterest) }); });
+        }, 500);
+        return () => { active = false; window.clearTimeout(timer); };
+    }, [impactKey, closingGroupId, amountN, term, schedule.totalInterest]);
+    const shownImpact = impact && impact.key === impactKey ? impact : null;
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -163,6 +188,15 @@ export default function LoanRequestForm({ onClose, eligibility, currentTime, onS
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+                    )}
+
+                    {valid && (
+                        <div className="rounded-2xl bg-[#F5ECD3] px-4 py-3 text-sm leading-relaxed text-[#5B4410]" aria-live="polite">
+                            <p className="font-extrabold text-[#13251A]">Efecto estimado en tu cierre</p>
+                            <p className="mt-0.5">{!shownImpact ? 'Estimando el efecto en tu cierre…'
+                                : shownImpact.value === null ? 'No hay una estimación del reparto para este préstamo.'
+                                    : `${impactText(shownImpact.value, fmtMoney2)} La estimación puede cambiar.`}</p>
                         </div>
                     )}
 

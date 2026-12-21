@@ -15,6 +15,8 @@ interface Props {
     currentTime: Date;
     onCreate: (form: { amount: number; termMonths: number; reason: string }) => Promise<void>;
     onCreated?: () => void;
+    /** Grupo con bolsas de capital: el formulario muestra el efecto en el cierre. */
+    closingGroupId?: string;
 }
 
 const FOREST = '#1E4D2B';
@@ -48,7 +50,7 @@ export function GoalBar({ ownPaid, ownPending, goal, threshold }: { ownPaid: num
  * socio en sus propios préstamos para recibir completo el de sus ahorros, cuánto le falta y qué
  * préstamo lo cubre. «Pedir» abre la solicitud de siempre ya llena; nunca se crea nada solo.
  */
-export default function LoanSuggestionCard({ view, eligibility, currentTime, onCreate, onCreated }: Props) {
+export default function LoanSuggestionCard({ view, eligibility, currentTime, onCreate, onCreated, closingGroupId }: Props) {
     const [chosen, setChosen] = useState<SuggestedOption | null>(null);
     const m = view.member;
     if (!view.available || !m || m.status === 'suspended' || m.status === 'settled') return null;
@@ -146,6 +148,7 @@ export default function LoanSuggestionCard({ view, eligibility, currentTime, onC
                     currentTime={currentTime}
                     onSubmit={create}
                     initial={{ amount: chosen.amount, termMonths: chosen.termMonths }}
+                    closingGroupId={closingGroupId}
                 />
             )}
         </Card>
