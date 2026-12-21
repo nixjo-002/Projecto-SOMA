@@ -67,7 +67,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 12 }}>
             {error ? <Text style={st.error}>{error}</Text> : null}
-            {!query && <PendingQueue key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+            {!query && <PendingQueue onRefresh={refresh} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
             <View style={st.hero}>
               <DotTexture />
               <Text style={st.heroEyebrow}>POR COBRAR HOY</Text>

@@ -1,3 +1,4 @@
+import { ReviewSheet, type Loan, type Receipt } from "./ReviewSheet";
 import { useEffect, useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -18,10 +19,12 @@ export function PendingQueue({
   onPay,
   onReview,
   onSessionEnd,
+  onRefresh,
 }: Actions & {
   session: Session;
   slug: string;
   onSessionEnd: () => void;
+  onRefresh: () => void;
 }) {
   const [data, setData] = useState<Queue | null>(null);
   const [failed, fail] = useState(false);
@@ -59,14 +62,42 @@ export function PendingQueue({
       </Tap>
     );
   if (!data) return <Text style={s.note}>Consultando pendientes…</Text>;
-  return <QueueRows data={data} onPay={onPay} onReview={onReview} />;
+  return (
+    <QueueRows
+      session={session}
+      slug={slug}
+      onSessionEnd={onSessionEnd}
+      onRefresh={onRefresh}
+      data={data}
+      onPay={onPay}
+      onReview={onReview}
+    />
+  );
 }
 
-function QueueRows({ data, onPay, onReview }: { data: Queue } & Partial<Actions>) {
+function QueueRows({
+  data,
+  onPay,
+  onReview,
+  session,
+  slug,
+  onSessionEnd,
+  onRefresh,
+}: {
+  data: Queue;
+  session?: Session;
+  slug?: string;
+  onSessionEnd?: () => void;
+  onRefresh?: () => void;
+} & Partial<Actions>) {
   const [limit, more] = useState(4);
-  const [example, show] = useState("");
+  const [selected, show] = useState<(Loan | Receipt)[]>([]);
+  const [resolved, resolve] = useState<string[]>([]);
+  const [message, notify] = useState("");
+  const receipts = data.receipts.filter((r) => !resolved.includes(r.id));
+  const loans = data.loans.filter((r) => !resolved.includes(r.id));
   const counts = new Map<string, { first: Queue["receipts"][number]; count: number }>();
-  for (const r of data.receipts) {
+  for (const r of receipts) {
     const item = counts.get(r.member);
     if (item) item.count++;
     else counts.set(r.member, { first: r, count: 1 });
@@ -81,29 +112,47 @@ function QueueRows({ data, onPay, onReview }: { data: Queue } & Partial<Actions>
           plural(count, "comprobante", "comprobantes") +
           (count === 1 && r.amount === null ? " · Monto por verificar" : ""),
         amount: count === 1 ? r.amount : null,
-        open: onPay ? () => onPay(member) : undefined,
+        open: () => show(receipts.filter((r) => r.member === member)),
       };
     }),
-    ...data.loans.map((r) => ({
+    ...loans.map((r) => ({
       id: r.id,
       name: r.name,
       receipt: false,
       label: `Préstamo · ${plural(r.months, "mes", "meses")}`,
       amount: r.amount,
-      open: onReview ? () => onReview(r.id) : undefined,
+      open: () => show([r]),
     })),
   ];
-  if (!rows.length) return <Text style={s.note}>Sin comprobantes ni solicitudes por revisar.</Text>;
+  if (!rows.length) return <Text style={s.note}>{message} Sin comprobantes ni solicitudes por revisar.</Text>;
   return (
     <View style={s.box}>
-      <Text style={s.title}>Por revisar · {data.receipts.length + data.loans.length}</Text>
+      <Text style={s.title}>Por revisar · {receipts.length + loans.length}</Text>
+      {!!message && <Text style={s.link}>{message}</Text>}
+      {selected.length > 0 && (
+        <ReviewSheet
+          items={selected}
+          session={session}
+          slug={slug}
+          onSessionEnd={onSessionEnd}
+          onClose={() => show([])}
+          onManual={() => {
+            const r = selected[0];
+            show([]);
+            if ("member" in r) onPay?.(r.member);
+            else onReview?.(r.id);
+          }}
+          onDone={(id, text) => {
+            show([]);
+            resolve((ids) => [...ids, id]);
+            notify(text);
+            onRefresh?.();
+          }}
+        />
+      )}
       {rows.slice(0, limit).map((row) => (
         <View key={row.id}>
-          <Tap
-            accessibilityRole="button"
-            style={s.row}
-            onPress={row.open ?? (() => show(example === row.id ? "" : row.id))}
-          >
+          <Tap accessibilityRole="button" style={s.row} onPress={row.open}>
             <View style={[s.icon, row.receipt && { backgroundColor: brand.goldWash }]}>
               <Ionicons
                 name={row.receipt ? "receipt-outline" : "calendar-outline"}
@@ -118,13 +167,6 @@ function QueueRows({ data, onPay, onReview }: { data: Queue } & Partial<Actions>
             {row.amount !== null && <Text style={s.name}>{money(row.amount)}</Text>}
             <Ionicons name="chevron-forward" color={brand.muted} size={16} />
           </Tap>
-          {example === row.id && (
-            <Text style={s.preview}>
-              {row.receipt
-                ? "En la cuenta real puedes comparar la imagen con el monto y las deudas del socio antes de registrar el pago."
-                : "En la cuenta real puedes consultar la liquidez y revisar el plazo antes de aprobar o rechazar la solicitud."}
-            </Text>
-          )}
         </View>
       ))}
       {rows.length > limit && (

@@ -259,4 +259,8 @@ La programación se renueva al sincronizar el panel y se cancela al desactivar l
 
 Grupo → Administrar abre Caja. En la administración general se llega a la misma bandeja desde la Caja del grupo. La APK consulta `manage/groups/{slug}/pending` con la sesión activa al entrar y al deslizar para actualizar. La lista de pendientes no se guarda en disco. Si falla una de las dos consultas se ofrece reintentar.
 
-El contador suma comprobantes y solicitudes. Los comprobantes identificados por el servidor se agrupan por socio y abren su panel de pago. Cuando hay varios, se indica la cantidad sin sumar montos sin verificar. Las solicitudes pendientes abren la bandeja de préstamos con la seleccionada en primer lugar. Ambas revisiones usan los controles de administración web y los permisos del servidor. Abrir una fila no registra ni aprueba operaciones. La demostración explica cada acción con ejemplos ficticios.
+El contador suma comprobantes y solicitudes. Los comprobantes se agrupan por socio. La hoja nativa permite recorrer las imágenes, pedir el registro con el reparto automático del servidor o descartar con motivo. Un resultado sin aplicación conserva el pendiente. Si falta un monto confirmado, se debe revisar la asignación manual en el panel web del socio.
+
+La revisión nativa de solicitudes muestra la liquidez, el motivo, la tasa vigente, las cuotas y el total. Permite aprobar los términos originales o rechazar con motivo. La modificación de condiciones sigue en el panel web. Antes de aprobar se vuelve a consultar la solicitud, la liquidez, la tasa y el primer período. Nest valida los permisos y ejecuta las operaciones financieras. La comprobación de liquidez de la pasarela es orientativa y no reserva fondos.
+
+La demostración permite confirmar acciones ficticias. Solo cambia la bandeja temporal, sin modificar los reportes de ejemplo ni enviar peticiones de escritura. Se restablece al salir de Administrar y volver a entrar.

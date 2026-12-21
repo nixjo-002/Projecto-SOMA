@@ -398,3 +398,51 @@ describe('pendientes de administración móvil', () => {
     expect((await load()).status).toBe(403);
   });
 });
+
+describe('revisión nativa de pendientes', () => {
+  const id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const loan = { id, status: 'pending', member_status: 'active', amount: 300, term_months: 3, reason: 'Materiales' };
+  const receipt = { intakeId: id, userId: 'ana', parsedAmount: 40 };
+  const review = (action: string, body?: object) => {
+    const path = 'manage/groups/group/review/' + id + '/' + action;
+    const req = body ? new Request(request(path), { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': 'application/json' }, body: JSON.stringify(body) }) : request(path);
+    return mobileGateway(req, path.split('/'));
+  };
+  const mock = (...items: unknown[]) => items.forEach(item => fetchMock.mockResolvedValueOnce(Response.json(item)));
+  beforeEach(() => mock({ active: true }, { ...group, modules_config: { loans: { interestRate: 5 } } }));
+  it('simula con el reloj del grupo y muestra el costo', async () => {
+    mock([loan], { availableLiquidity: 420 }, { systemTime: '2025-12-23T12:00:00Z' });
+    expect(await (await review('loan')).json()).toMatchObject({ eligible: true, interest: 45, total: 345, rows: [
+      { period: '2026-01', total: 115 }, { period: '2026-02', total: 115 }, { period: '2026-03', total: 115 },
+    ] });
+  });
+  it.each([[420, '2026-11-10'], [299, '2025-12-23'], [500, '2025-12-23']])('no aprueba fuera de ciclo o con liquidez insuficiente o modificada', async (availableLiquidity, date) => {
+    mock([loan], { availableLiquidity }, { systemTime: date + 'T12:00:00Z' });
+    expect((await review('approve', { amount: 300, months: 3, rate: 5, first: '2026-01', available: 420 })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+  it('aprueba únicamente las condiciones revisadas', async () => {
+    mock([loan], { availableLiquidity: 420 }, { systemTime: '2025-12-23T12:00:00Z' }, { status: 'approved' });
+    expect(await (await review('approve', { amount: 300, months: 3, rate: 5, first: '2026-01', available: 420, termMonths: 7 })).json()).toEqual({ done: true });
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toBe('{}');
+  });
+  it('no permite leer imágenes fuera de la bandeja', async () => {
+    mock([]);
+    expect((await review('image')).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it('no asigna un comprobante que cambió de socio', async () => {
+    mock([receipt]);
+    expect((await review('apply', { member: 'otro', amount: 40 })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it('conserva como pendiente un reparto ambiguo', async () => {
+    mock([receipt], { applied: false, reason: 'internal' });
+    expect(await (await review('apply', { member: 'ana', amount: 40 })).json()).toEqual({ done: false });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/receipt-review/' + id + '/reprocess');
+  });
+  it.each(['reject', 'dismiss'])('requiere motivo para %s', async action => {
+    expect((await review(action, { reason: '  ' })).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

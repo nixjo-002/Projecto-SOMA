@@ -292,6 +292,73 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): solo el
     // administrador de SOMA, como «Revisar Pagos» (el backend también lo exige).
+    if (parts.length === 6 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'review'
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
+      const [, , slug, , id, action] = parts;
+      const read = request.method === 'GET';
+      if (!(read ? ['image', 'loan'] : request.method === 'POST' ? ['approve', 'reject', 'apply', 'dismiss'] : []).includes(action))
+        return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + slug);
+      const groupId = encodeURIComponent(group.id);
+      let body: Record<string, unknown> = {};
+      if (!read) {
+        try {
+          const input = await readJsonLimited(request);
+          if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ message: 'Datos no válidos.' }, 400);
+          body = input as Record<string, unknown>;
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+      }
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (['dismiss', 'reject'].includes(action) && (reason.length < 3 || reason.length > 255))
+        return json({ message: 'Escribe un motivo de 3 a 255 caracteres.' }, 400);
+      const changed = () => json({ message: 'Los datos cambiaron. Actualiza la bandeja y vuelve a revisar.' }, 409);
+      if (['image', 'apply', 'dismiss'].includes(action)) {
+        const rows: { intakeId: string; userId: string; parsedAmount: number | null }[] =
+          await upstream('/receipt-review/pending-for-group/' + groupId);
+        const row = rows.find(r => r.intakeId === id);
+        if (!row) return changed();
+        if (read) {
+          const response = await backendFetch('/receipt-review/' + id + '/image', { signal: AbortSignal.timeout(15000) }, token);
+          if (!response.ok) return json({ message: 'Imagen no disponible.' }, response.status);
+          const type = response.headers.get('content-type')?.split(';')[0].trim();
+          if (!type || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return json({ message: 'Imagen no válida.' }, 415);
+          return new Response(response.body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+        }
+        if (body.member !== row.userId || body.amount !== row.parsedAmount) return changed();
+        if (action === 'dismiss') {
+          const result = await upstream('/receipt-review/' + id + '/dismiss', { method: 'PATCH', body: JSON.stringify({ reason }) });
+          return json({ done: result.success === true });
+        }
+        if (!row.parsedAmount || row.parsedAmount <= 0) return changed();
+        const result = await upstream('/receipt-review/' + id + '/reprocess', { method: 'POST' });
+        return json({ done: result.applied === true });
+      }
+      const rows: AdminLoanRequest[] = await upstream('/loan-requests/group/' + groupId);
+      const loan = rows.find(r => r.id === id && r.status === 'pending');
+      if (!loan) return changed();
+      if (!read && (body.amount !== loan.amount || body.months !== loan.term_months)) return changed();
+      if (action === 'reject') {
+        const result = await upstream('/loan-requests/' + id + '/reject', { method: 'POST', body: JSON.stringify({ reason }) });
+        return json({ done: result.status === 'rejected' });
+      }
+      const [cash, clock] = await Promise.all([upstream('/loans/group/' + groupId + '/liquidity'), upstream('/time')]);
+      const rate = Number((group.modules_config?.loans as { interestRate?: number })?.interestRate || 0);
+      const [year, month] = new Date(new Date(clock.systemTime).getTime() - 5 * 3600000).toISOString().slice(0, 7).split('-').map(Number);
+      const schedule = buildLoanSchedule({ amount: loan.amount, termMonths: loan.term_months, ratePercent: rate, from: new Date(year, month - 1, 15) });
+      const available = cash.availableLiquidity;
+      if (!Number.isFinite(available) || !Number.isFinite(rate)) return changed();
+      const eligible = available >= loan.amount && loan.member_status === 'active'
+        && schedule.rows.every(r => r.period.startsWith(group.cycle_year + '-'));
+      if (read) return json({ reason: loan.reason, rate, available, eligible, interest: schedule.totalInterest, total: schedule.total,
+        rows: schedule.rows.map(r => ({ period: r.period, total: r.total })) });
+      if (!eligible || body.rate !== rate || body.first !== schedule.rows[0]?.period || body.available !== available) return changed();
+      const result = await upstream('/loan-requests/' + id + '/approve', { method: 'POST', body: '{}' });
+      return json({ done: result.status === 'approved' });
+    }
     if (parts[0] === 'manage' && parts[1] === 'receipts') {
       if (claims.role !== 'admin') return json({ message: 'Solo para la administración de SOMA.' }, 403);
       if (request.method === 'GET' && parts.length === 2) {
