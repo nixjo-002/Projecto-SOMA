@@ -3,6 +3,7 @@
 import React from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import ActivityBell from './ActivityBell';
 import { ChevronLeft } from 'lucide-react';
 import { MemberAvatar, storedInitials, useStoredUser } from './profile/MemberAvatar';
 import { memberSections, isSectionActive } from './memberNav';
@@ -41,6 +42,8 @@ export default function MobileHeader() {
                     ) : (
                         <span className="px-2 text-lg font-bold tracking-tight">SOMA</span>
                     )}
+                    <div className="flex items-center gap-1">
+                    <ActivityBell userId={user?.id ?? null} variant="bar" />
                     {/* El avatar abre el perfil (docs/perfil.md); «Cerrar sesión» está ahí. */}
                     <Link
                         href="/dashboard/perfil"
@@ -51,6 +54,7 @@ export default function MobileHeader() {
                         <span className="hidden min-[360px]:inline">Mi perfil</span>
                         <MemberAvatar avatar={user?.avatar} initials={storedInitials(user)} size={34} className="ring-2 ring-[#C9A24A]/50" />
                     </Link>
+                    </div>
                 </div>
             </header>
 

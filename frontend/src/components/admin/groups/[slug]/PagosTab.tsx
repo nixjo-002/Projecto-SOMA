@@ -1,6 +1,6 @@
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
 import { computeLoanSplit } from '@/utils/financialUtils';
@@ -73,6 +73,7 @@ interface PagosTabProps {
     setLoanToDelete?: (loan: any) => void;
     handleDeleteLoan?: () => Promise<void>;
     loanRequests?: AdminLoanRequest[];
+    refreshLoanRequests?: () => void;
     handleApproveLoanRequest?: (request: AdminLoanRequest, form: { amount: number; termMonths: number; note: string }) => Promise<boolean>;
     handleRejectLoanRequest?: (request: AdminLoanRequest, reason: string) => Promise<boolean>;
 }
@@ -113,6 +114,7 @@ export default function PagosTab({
     setLoanToDelete,
     handleDeleteLoan,
     loanRequests = [],
+    refreshLoanRequests,
     handleApproveLoanRequest,
     handleRejectLoanRequest,
 }: PagosTabProps) {
@@ -157,6 +159,7 @@ export default function PagosTab({
         if (payFor) navigation.replace(`${pathname}?tab=pagos`);
     };
     const [pendingReceipts, setPendingReceipts] = useState<PendingReceiptSummary[]>([]);
+    const [queueTick, setQueueTick] = useState(0);
     const [voucherRefreshTrigger, setVoucherRefreshTrigger] = useState(0);
     // Local fine explanation for this tab's own modal
     const [localFineExplanation, setLocalFineExplanation] = useState<any>(null);
@@ -239,7 +242,23 @@ export default function PagosTab({
             .then(data => { if (!cancelled) setPendingReceipts(Array.isArray(data) ? data : []); })
             .catch(() => { if (!cancelled) setPendingReceipts([]); });
         return () => { cancelled = true; };
-    }, [groupId, voucherRefreshTrigger]);
+    }, [groupId, voucherRefreshTrigger, queueTick]);
+
+    // «Por revisar» se pone al día solo: cada minuto, con la pestaña visible, vuelve a pedir
+    // comprobantes y solicitudes (y al volver a la pestaña), sin recargar la página.
+    const refreshRequestsRef = useRef(refreshLoanRequests);
+    useEffect(() => { refreshRequestsRef.current = refreshLoanRequests; }, [refreshLoanRequests]);
+    useEffect(() => {
+        if (!groupId) return;
+        const tick = () => {
+            if (document.visibilityState !== 'visible') return;
+            setQueueTick((n) => n + 1);
+            refreshRequestsRef.current?.();
+        };
+        const timer = window.setInterval(tick, 60_000);
+        document.addEventListener('visibilitychange', tick);
+        return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+    }, [groupId]);
 
     const reviewQueue = useMemo(() => buildReviewQueue(
         pendingReceipts,
