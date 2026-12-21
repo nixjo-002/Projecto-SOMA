@@ -1,7 +1,7 @@
 import { paymentBatch, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
 import { fromCents, toCents } from '../utils/money';
-import { buildLoanSchedule } from './loanSchedule';
+import { buildLoanSchedule, maxLoanTermForCycle } from './loanSchedule';
 import { memberStatusView, type AdminLoanRequest, type MemberLoanRequests } from './loanRequests';
 import { backendFetch } from './backendFetch';
 import { buildLoanViews, computeKpis, enrichAll, type RawCharge } from './memberFinance';
@@ -339,7 +339,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       const [, , slug, , id, action] = parts;
       const read = request.method === 'GET';
-      if (!(read ? ['image', 'loan'] : request.method === 'POST' ? ['approve', 'reject', 'apply', 'dismiss'] : []).includes(action))
+      if (!(read ? ['image', 'loan'] : request.method === 'POST' ? ['simulate', 'approve', 'reject', 'apply', 'dismiss'] : []).includes(action))
         return json({ message: 'Operación no disponible.' }, 405);
       const group: Group = await upstream('/groups/' + slug);
       const groupId = encodeURIComponent(group.id);
@@ -389,17 +389,35 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json({ done: result.status === 'rejected' });
       }
       const [cash, clock] = await Promise.all([upstream('/loans/group/' + groupId + '/liquidity'), upstream('/time')]);
-      const rate = Number((group.modules_config?.loans as { interestRate?: number })?.interestRate || 0);
-      const [year, month] = new Date(new Date(clock.systemTime).getTime() - 5 * 3600000).toISOString().slice(0, 7).split('-').map(Number);
-      const schedule = buildLoanSchedule({ amount: loan.amount, termMonths: loan.term_months, ratePercent: rate, from: new Date(year, month - 1, 15) });
+      const config = group.modules_config?.loans as { interestRate?: number; maxAmount?: number; enabled?: boolean } | undefined;
+      const rate = Number(config?.interestRate || 0);
+      const maxAmount = Number(config?.maxAmount || 0);
+      const [year, month] = ecuadorDay(clock.systemTime).split('-').map(Number);
+      const from = new Date(year, month - 1, 15);
+      const maxTerm = Math.min(12, maxLoanTermForCycle(group.cycle_year, from));
       const available = cash.availableLiquidity;
-      if (!Number.isFinite(available) || !Number.isFinite(rate)) return changed();
-      const eligible = available >= loan.amount && loan.member_status === 'active'
+      if (!Number.isFinite(available) || !Number.isFinite(rate) || rate < 0 || !Number.isFinite(maxAmount)) return changed();
+      const modified = action === 'simulate' || body.proposedAmount !== undefined || body.proposedMonths !== undefined;
+      const amount = modified ? body.proposedAmount : loan.amount;
+      const termMonths = modified ? body.proposedMonths : loan.term_months;
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 1 || amount > 99999999.99
+          || fromCents(toCents(amount)) !== amount || typeof termMonths !== 'number'
+          || !Number.isInteger(termMonths) || termMonths < 1 || termMonths > 12) {
+        return json({ message: 'Revisa el monto y el plazo de la propuesta.' }, 400);
+      }
+      const schedule = buildLoanSchedule({ amount, termMonths, ratePercent: rate, from });
+      const eligible = config?.enabled !== false && available >= amount && loan.member_status === 'active'
+        && (maxAmount <= 0 || amount <= maxAmount) && termMonths <= maxTerm
         && schedule.rows.every(r => r.period.startsWith(group.cycle_year + '-'));
-      if (read) return json({ reason: loan.reason, rate, available, eligible, interest: schedule.totalInterest, total: schedule.total,
-        rows: schedule.rows.map(r => ({ period: r.period, total: r.total })) });
+      if (read || action === 'simulate') return json({
+        amount, months: termMonths, maxAmount, maxTerm, reason: loan.reason, rate, available, eligible,
+        interest: schedule.totalInterest, total: schedule.total,
+        rows: schedule.rows.map(r => ({ period: r.period, total: r.total })),
+      });
       if (!eligible || body.rate !== rate || body.first !== schedule.rows[0]?.period || body.available !== available) return changed();
-      const result = await upstream('/loan-requests/' + id + '/approve', { method: 'POST', body: '{}' });
+      if (modified && (body.total !== schedule.total || typeof body.note !== 'string' || body.note.length > 500)) return changed();
+      const terms = modified ? { amount, termMonths, note: String(body.note).trim() } : {};
+      const result = await upstream('/loan-requests/' + id + '/approve', { method: 'POST', body: JSON.stringify(terms) });
       return json({ done: result.status === 'approved' });
     }
     if (parts[0] === 'manage' && parts[1] === 'receipts') {

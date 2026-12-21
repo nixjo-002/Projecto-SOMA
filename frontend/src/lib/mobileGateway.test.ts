@@ -426,6 +426,36 @@ describe('revisión nativa de pendientes', () => {
     expect(await (await review('approve', { amount: 300, months: 3, rate: 5, first: '2026-01', available: 420, termMonths: 7 })).json()).toEqual({ done: true });
     expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toBe('{}');
   });
+  const proposal = { amount: 300, months: 3, proposedAmount: 250, proposedMonths: 3 };
+  const confirmed = { ...proposal, first: '2026-01', rate: 5, available: 420, total: 287.5, note: '  Monto ajustado  ' };
+  const cash = { availableLiquidity: 420 };
+  const clock = { systemTime: '2026-01-01T04:30:00Z' };
+  it('simula en hora de Ecuador y concilia los centavos sin escribir', async () => {
+    mock([loan], cash, clock);
+    expect(await (await review('simulate', proposal)).json()).toMatchObject({
+      eligible: true, maxTerm: 12, interest: 37.5, total: 287.5,
+      rows: [{ period: '2026-01', total: 95.83 }, { period: '2026-02', total: 95.83 }, { period: '2026-03', total: 95.84 }],
+    });
+    expect(fetchMock.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
+  });
+  it('aprueba con los valores propuestos y la nota limpia', async () => {
+    mock([loan], cash, clock, { status: 'approved' });
+    expect(await (await review('approve', confirmed)).json()).toEqual({ done: true });
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ amount: 250, termMonths: 3, note: 'Monto ajustado' });
+  });
+  it.each([{ total: 275 }, { available: 419 }, { rate: 7 }, { first: '2026-02' }, { note: 'x'.repeat(501) }])('bloquea la aprobación modificada si cambia el resumen o la nota no es válida', async patch => {
+    mock([loan], cash, clock);
+    expect((await review('approve', { ...confirmed, ...patch })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+  it.each([{ proposedAmount: 0 }, { proposedAmount: 20.001 }, { proposedMonths: 1.5 }, { proposedMonths: 13 }])('rechaza condiciones inválidas', async patch => {
+    mock([loan], cash, clock);
+    expect((await review('simulate', { ...proposal, ...patch })).status).toBe(400);
+  });
+  it('limita el plazo al cierre del ciclo y detecta falta de efectivo', async () => {
+    mock([loan], { availableLiquidity: 200 }, { systemTime: '2026-11-02T12:00:00Z' });
+    expect(await (await review('simulate', proposal)).json()).toMatchObject({ eligible: false, maxTerm: 1 });
+  });
   it('no permite leer imágenes fuera de la bandeja', async () => {
     mock([]);
     expect((await review('image')).status).toBe(409);

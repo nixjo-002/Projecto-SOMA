@@ -1,3 +1,4 @@
+import { LoanAdjustment } from "./LoanAdjustment";
 import { ManualPayment } from "./ManualPayment";
 import { useEffect, useRef, useState } from "react";
 import { Image, Text, View, StyleSheet } from "react-native";
@@ -8,7 +9,9 @@ import { money, periodName, plural } from "../member/format";
 
 export type Receipt = { id: string; member: string; name: string; amount: number | null };
 export type Loan = { id: string; name: string; amount: number; months: number };
-type Preview = {
+export type Preview = {
+  maxAmount: number;
+  maxTerm: number;
   available: number;
   rate: number;
   interest: number;
@@ -25,6 +28,8 @@ const labels = {
 };
 type Action = keyof typeof labels;
 const sample: Preview = {
+  maxAmount: 0,
+  maxTerm: 12,
   available: 1420,
   rate: 5,
   interest: 45,
@@ -140,6 +145,19 @@ export function ReviewSheet({
     }
   };
   const [manual, assign] = useState(false);
+  const [editing, edit] = useState(false);
+  if (editing && !receipt && preview)
+    return (
+      <LoanAdjustment
+        loan={item}
+        original={preview}
+        session={session}
+        base={base}
+        close={() => edit(false)}
+        onSessionEnd={onSessionEnd}
+        done={() => onDone(item.id, (session ? "" : "Simulación · ") + "Préstamo aprobado con cambios")}
+      />
+    );
   if (manual && receipt)
     return (
       <ManualPayment
@@ -323,7 +341,11 @@ export function ReviewSheet({
               ) : (
                 !error && <Note>Consultando liquidez y cuotas…</Note>
               )}
-              {session && <GhostButton label="Modificar condiciones" onPress={onManual} />}
+              {preview && Number.isInteger(preview.maxTerm) ? (
+                <GhostButton label="Modificar condiciones" onPress={() => edit(true)} />
+              ) : session && error ? (
+                <GhostButton label="Abrir revisión web" onPress={onManual} />
+              ) : null}
               <GhostButton label={labels.reject} onPress={() => start("reject")} />
             </>
           )}
