@@ -29,7 +29,7 @@ function makeDb(matchRows: any[], dependentsByGroupUser: Record<string, any[]> =
         }
         throw new Error(`Unexpected query: ${sql}`);
     });
-    return { query } as any;
+    return { query } as unknown as ConstructorParameters<typeof PhoneResolutionService>[0];
 }
 
 describe('PhoneResolutionService.findByPhone', () => {

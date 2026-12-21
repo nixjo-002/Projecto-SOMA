@@ -21,6 +21,6 @@ it('bloquea la imagen repetida antes de cambiar el voucher', async () => {
   await expect(
     attachManualPhoto({ query } as unknown as PoolClient, 'v', photo),
   ).rejects.toBeInstanceOf(ConflictException);
-  expect(query.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
+  expect(query).toHaveBeenNthCalledWith(1, expect.stringContaining('pg_advisory_xact_lock'), expect.any(Array));
   expect(query).toHaveBeenCalledTimes(2);
 });

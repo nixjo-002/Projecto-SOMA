@@ -64,7 +64,7 @@ export class PhoneResolutionService {
         // DISTINTOS) se deja tal cual, un PhoneMatch por grupo, para que el llamador
         // la siga tratando como ambigua.
         const rowsByGroup = new Map<string, any[]>();
-        for (const row of members.rows) {
+        for (const row of members.rows as { user_id: string; group_id: string; family_head_id: string | null; first_name: string; second_name: string }[]) {
             // La app conoce al socio antes de agrupar por familia. No sustituir a
             // un dependiente autenticado por el titular del teléfono compartido.
             if (account && (row.user_id !== account.userId || row.group_id !== account.groupId)) continue;

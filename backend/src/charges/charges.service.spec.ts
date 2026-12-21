@@ -770,6 +770,14 @@ describe('ChargesSuspensionService.undoMemberAction', () => {
 });
 
 describe('pago manual móvil', () => {
+    function mobileService(client: ReturnType<typeof makeClient>) {
+        type Dependencies = ConstructorParameters<typeof ChargesService>;
+        return new ChargesService(
+            makeDb(client) as Dependencies[0],
+            makeNotificationQueue() as Dependencies[1],
+            makeHumanization() as Dependencies[2],
+        );
+    }
     const payment = {
         ...baseDto(), expectedMemberId: 'user-1',
         charges: [{ id: 'charge-1', amount: 5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }],
@@ -779,13 +787,13 @@ describe('pago manual móvil', () => {
             group_id: 'group-1', user_id: 'user-1', status: 'pending', type: 'adminFee',
             amount: '20', paid_amount: '0', fine_amount: '0', due_date: '2026-08-01', ...change,
         }] });
-        const service = new ChargesService(makeDb(client), makeNotificationQueue(), makeHumanization());
+        const service = mobileService(client);
         await expect(service.processBatchPayment(payment)).rejects.toThrow('saldo o la multa');
         expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     });
     it('detiene un comprobante ya resuelto o reasignado', async () => {
         const client = makeClient();
-        const service = new ChargesService(makeDb(client), makeNotificationQueue(), makeHumanization());
+        const service = mobileService(client);
         await expect(service.processBatchPayment({ ...payment, intakeId: 'r' })).rejects.toThrow('ya no está disponible');
         expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     });

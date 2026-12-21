@@ -985,7 +985,12 @@ export class ChargesService implements OnApplicationBootstrap {
                 throw new NotFoundException(`No se encontró el cargo ${item.id}.`);
             }
 
-            const charge = chargeRes.rows[0];
+            const charge = chargeRes.rows[0] as {
+                user_id: string; group_id: string; status: string; amount: string;
+                paid_amount: string | null; fine_amount: string | null;
+                type: string; loan_id: string | null; period: string; due_date: Date;
+                rules_config: Record<string, unknown> | null; interest_waived: boolean;
+            };
             if (dto.groupId && charge.group_id !== dto.groupId) {
                 throw new BadRequestException('El cargo seleccionado no pertenece a este grupo.');
             }
