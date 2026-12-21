@@ -52,3 +52,80 @@ it('conserva cuenta, grupo y deduplicación del canal de ingreso', async () => {
   expect(payload.phone).toBe('593900000001');
   expect(payload.caption).toBe('#grupo:caja');
 });
+
+it('limita el historial al socio y grupo sin publicar notas internas', async () => {
+  const { controller, query } = setup([{}]);
+  query.mockResolvedValueOnce({ rows: [{}] }).mockResolvedValueOnce({
+    rows: [
+      {
+        id: 'r',
+        status: 'dismissed',
+        dismissed_by: 'admin',
+        dismissed_reason: 'dato privado',
+        personal: 30,
+        items: [{ concept: 'fee', amount: 30 }],
+        detected: 35,
+      },
+    ],
+  });
+  const history = await controller.history(user, group);
+  expect(query).toHaveBeenNthCalledWith(2, expect.any(String), [
+    'mobile:' + user.sub + ':' + group + ':%',
+    user.sub,
+    group,
+  ]);
+  expect(history[0]).toMatchObject({
+    reason: 'manual',
+    personal: null,
+    items: [],
+    detected: 35,
+  });
+  expect(JSON.stringify(history)).not.toContain('privado');
+});
+it('no consulta los comprobantes de un grupo ajeno', async () => {
+  const { controller, query } = setup([]);
+  await expect(controller.history(user, group)).rejects.toThrow(
+    'No perteneces',
+  );
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+it('distingue reenvíos y capturas sin devolver identificadores privados', async () => {
+  const { controller, query } = setup([]);
+  query.mockResolvedValueOnce({ rows: [{}] }).mockResolvedValueOnce({
+    rows: [
+      'Reenvío duplicado del comprobante privado',
+      'Comprobante duplicado: la transacción ya fue aplicada en el voucher privado',
+      'Reemplazado por el reenvío privado',
+      'No es un comprobante: captura de una pantalla de SOMA',
+      'texto privado',
+    ].map((dismissed_reason) => ({
+      status: 'dismissed',
+      dismissed_by: 'auto',
+      dismissed_reason,
+    })),
+  });
+  const history = await controller.history(user, group);
+  expect(history.map((h) => h.reason)).toEqual([
+    'duplicate',
+    'duplicate',
+    'replaced',
+    'soma_screen',
+    'other',
+  ]);
+  expect(JSON.stringify(history)).not.toContain('privado');
+});
+
+it('solo muestra sobrantes positivos de comprobantes aplicados', async () => {
+  const { controller, query } = setup([]);
+  query.mockResolvedValueOnce({ rows: [{}] }).mockResolvedValueOnce({
+    rows: [
+      { status: 'review', unassigned: 17 },
+      { status: 'applied', unassigned: -1 },
+      { status: 'applied', unassigned: 17, personal: 25, detected: 42 },
+    ],
+  });
+  const history = await controller.history(user, group);
+  expect(history.map((h) => h.unassigned)).toEqual([null, null, 17]);
+  expect(history[2]).toMatchObject({ detected: 42, personal: 25 });
+});

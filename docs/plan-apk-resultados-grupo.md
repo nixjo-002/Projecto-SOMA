@@ -148,3 +148,13 @@ En el Pixel 7 se compararon dos recorridos de la demo con JavaScript minificado.
 | PSS total al final | 322641 kB | 315089 kB |
 
 Es una muestra de dibujo con datos ficticios. Los tiempos por cuadro no miden la latencia de la red ni el tiempo de apertura de la APK. No permiten concluir que haya ahorro de memoria. Persisten cuadros tardíos. Se comprobó el filtro Cuotas al volver de Mi cierre y, en una prueba temporal con respuestas simuladas, la carga bajo demanda, la actualización manual y el cambio de cuenta.
+
+## Seguimiento de pagos desde la APK
+
+Pagos destaca primero los cargos vencidos o el siguiente vencimiento y conserva el desglose especial de enero anticipado. Se puede elegir una imagen de la galería, tomar una foto o abrir una imagen o un PDF de una página. Al compartir desde Android, el socio elige el grupo si pertenece a varios. La búsqueda aparece a partir de cuatro grupos. La lectura automática ocurre después de confirmar el envío.
+
+El historial contiene hasta 30 envíos móviles del socio en ese grupo. La cifra leída en la imagen puede diferir del abono. El abono personal suma asignaciones reales a cargos propios, con multas incluidas. Para indicar un sobrante se exige coincidencia del grupo, del socio reconocido y del monto leído con el comprobante registrado. Se descuentan todas las asignaciones, incluidas las familiares. No se muestran nombres, cargos de terceros, texto OCR, notas internas ni identificadores de otros envíos. Los descartes automáticos conocidos tienen mensajes específicos. Un descarte manual remite a la administración.
+
+Se consulta el estado al abrir Pagos, al regresar a primer plano con comprobantes pendientes y al tocar Actualizar estado. El procesamiento tiene hasta cuatro comprobaciones adicionales por apertura, espaciadas seis segundos, solo en primer plano. La revisión manual no activa sondeo continuo.
+
+La demostración local está en Ver pagos de ejemplo. Validar $42 leídos, $25 de abono y $17 sin asignar. La copia local no tenía envíos móviles. Se validaron la consulta de solo lectura y casos sintéticos con diversos repartos familiares. Falta el recorrido con cuenta vinculada, comprobante de prueba y OCR de extremo a extremo.

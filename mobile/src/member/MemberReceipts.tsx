@@ -1,5 +1,7 @@
+import { ReceiptList } from "./PaymentDetails";
+import { matchingGroups, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Image, Linking, Platform, Text, View } from "react-native";
+import { AppState, Image, Linking, Platform, Text, Keyboard } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import * as Sharing from "expo-sharing";
@@ -7,24 +9,16 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
 import { File } from "expo-file-system";
-import { api, type Group } from "../api";
+import { api, ApiError, type Group } from "../api";
 import { useSession } from "../sessionContext";
 import { Card, Eyebrow, s } from "./ui";
-import { FormError, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
+import { FormError, GhostButton, PrimaryButton, Sheet, TextBox } from "./finance/kit";
 import type { MemberGroupView } from "./types";
 import { usePanel } from "./MemberPanel";
 
 const files = requireOptionalNativeModule<{ prepare(uri: string, shared: boolean): Promise<string> }>(
   "ReceiptFile",
 );
-const labels = {
-  processing: "Procesando",
-  review: "En revisión",
-  applied: "Pago registrado",
-  dismissed: "Descartado · consulta a la administración",
-};
-type Receipt = { id: string; received_at: string; status: keyof typeof labels };
-
 function Preview({
   uri,
   shared,
@@ -33,12 +27,14 @@ function Preview({
 }: {
   uri: string;
   shared: boolean;
-  groups: Pick<Group, "id" | "name">[];
+  groups: Pick<Group, "id" | "name" | "cycleYear">[];
   onClose: (message?: string) => void;
 }) {
   const { session } = useSession();
   const [groupId, choose] = useState(groups.length === 1 ? groups[0].id : "");
+  const [search, setSearch] = useState("");
   const group = groups.find((g) => g.id === groupId);
+  const options = group ? [] : matchingGroups(groups, groups.length > 3 ? search : "");
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,14 +66,22 @@ function Preview({
     setBusy(true);
     try {
       const imageBase64 = await new File(preview).base64();
-      const result = await api<{ duplicate: boolean }>(`member/receipts/${group.id}`, session, { imageBase64 });
+      const result = await api<{ duplicate: boolean }>(`member/receipts/${group.id}`, session, {
+        imageBase64,
+      });
       onClose(
         result.duplicate
-          ? "Este comprobante ya se recibió. Revisa tus pagos antes de volver a enviarlo."
-          : `Recibido en ${group.name}. Consulta el resultado en Pagos.`,
+          ? "Ya recibimos esta imagen. No se creó otro envío. Revisa tus pagos antes de volver a compartirla."
+          : `Recibido en ${group.name}. El abono se confirmará en Pagos.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo enviar.");
+      setError(
+        err instanceof ApiError && err.status === 0
+          ? "No se pudo confirmar la recepción. Al reconectarte revisa tus envíos antes de repetir el pago."
+          : err instanceof Error
+            ? err.message
+            : "No se pudo enviar.",
+      );
     } finally {
       sending.current = false;
       setBusy(false);
@@ -97,22 +101,48 @@ function Preview({
         !error && <Text style={s.text}>Preparando imagen…</Text>
       )}
       <Text style={s.text}>Cuenta de {session?.user.name}</Text>
-      {groups.length > 1 && <Text style={s.label}>¿A qué grupo corresponde?</Text>}
-      {groups.map((g) => (
-        <GhostButton
-          key={g.id}
-          disabled={busy}
-          label={(groupId === g.id ? "✓ " : "") + g.name}
-          onPress={() => choose(g.id)}
-        />
-      ))}
+      {group ? (
+        <>
+          <Text style={s.label}>
+            {group.name} · {group.cycleYear}
+          </Text>
+          {groups.length > 1 && (
+            <GhostButton disabled={busy} label="Cambiar grupo" onPress={() => choose("")} />
+          )}
+        </>
+      ) : (
+        <>
+          <Text style={s.label}>¿A qué grupo corresponde?</Text>
+          {groups.length > 3 && (
+            <TextBox
+              placeholder="Buscar grupo o año"
+              accessibilityLabel="Buscar grupo o año"
+              value={search}
+              onChangeText={setSearch}
+              autoCorrect={false}
+            />
+          )}
+          {options.map((g) => (
+            <GhostButton
+              key={g.id}
+              label={g.name + " · " + g.cycleYear}
+              onPress={() => {
+                Keyboard.dismiss();
+                choose(g.id);
+                setSearch("");
+              }}
+            />
+          ))}
+          {!!search && !options.length && <Text style={s.small}>No hay grupos que coincidan.</Text>}
+        </>
+      )}
       <Text style={s.text}>
-        SOMA revisará la transferencia antes de registrar el pago. No se realizará ningún débito.
+        Al confirmar, SOMA leerá el comprobante y revisará el pago. No se hará ningún débito.
       </Text>
       {error && <FormError text={error} />}
       <PrimaryButton
-        label="Confirmar y enviar"
-        disabled={!preview || !group || !!session?.offline}
+        label={group ? "Confirmar y enviar" : "Selecciona el grupo"}
+        disabled={!preview || !group || !session || !!session.offline}
         busy={busy}
         onPress={send}
       />
@@ -162,7 +192,9 @@ export function IncomingReceipt() {
     return (
       <Sheet visible title="Comprobante" onClose={() => close()}>
         <Text style={s.text}>
-          {offline ? "Conéctate a internet y vuelve a compartir el comprobante." : "Tu cuenta no tiene grupos."}
+          {offline
+            ? "Conéctate a internet y vuelve a compartir el comprobante."
+            : "Tu cuenta no tiene grupos."}
         </Text>
       </Sheet>
     );
@@ -182,31 +214,47 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
   }, [refresh]);
   const [history, setHistory] = useState<Receipt[]>([]);
   const [error, setError] = useState("");
-  const [show, setShow] = useState(false);
+  const generation = useRef(0);
   const [bank, setBank] = useState(false);
   const path = "member/receipts/" + data.group.id;
   const load = useCallback(async () => {
     if (!session || session.offline) return;
+    const id = ++generation.current;
     try {
       const next = await api<Receipt[]>(path, session);
-      const changed = next.find((item) =>
-        previous.current.some((old) => old.id === item.id && old.status !== item.status),
-      );
+      if (id !== generation.current) return;
+      const changes = receiptChanges(previous.current, next);
       previous.current = next;
       setHistory(next);
       setError("");
-      if (changed) {
-        setMessage(labels[changed.status]);
-        if (changed.status === "applied") refreshGroup.current();
+      if (changes.notice) setMessage(receiptStatus(changes.notice)[0]);
+      if (changes.refresh) refreshGroup.current();
+    } catch (error) {
+      if (id !== generation.current) return;
+      if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
+        previous.current = [];
+        setHistory([]);
       }
-    } catch {
-      setError("No se pudo consultar el estado de los comprobantes.");
+      setError("No se pudo actualizar el estado de los comprobantes.");
     }
   }, [path, session]);
   useFocusEffect(
     useCallback(() => {
       checks.current = 0;
       void load();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (
+          state === "active" &&
+          previous.current.some((r) => r.status === "processing" || r.status === "review")
+        ) {
+          checks.current = 0;
+          void load();
+        }
+      });
+      return () => {
+        generation.current++;
+        subscription.remove();
+      };
     }, [load]),
   );
   useFocusEffect(
@@ -220,7 +268,7 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
       return () => clearTimeout(timer);
     }, [history, load]),
   );
-  async function pick(source: "camera" | "files") {
+  async function pick(source: "camera" | "gallery" | "files") {
     setSelect(false);
     setMessage("");
     try {
@@ -231,10 +279,12 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
       const result =
         source === "camera"
           ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 })
-          : await DocumentPicker.getDocumentAsync({
-              type: ["image/*", "application/pdf"],
-              copyToCacheDirectory: true,
-            });
+          : source === "gallery"
+            ? await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 })
+            : await DocumentPicker.getDocumentAsync({
+                type: ["image/*", "application/pdf"],
+                copyToCacheDirectory: true,
+              });
       if (!result.canceled) setUri(result.assets[0].uri);
     } catch {
       setMessage("No se pudo abrir el comprobante.");
@@ -255,8 +305,12 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
           <GhostButton
             label="Copiar cuenta"
             onPress={async () => {
-              await Clipboard.setStringAsync(data.destination!.account);
-              setMessage("Cuenta copiada.");
+              try {
+                const ok = await Clipboard.setStringAsync(data.destination!.account);
+                setMessage(ok ? "Cuenta copiada." : "Selecciona el número para copiarlo.");
+              } catch {
+                setMessage("Selecciona el número para copiarlo.");
+              }
             }}
           />
         </>
@@ -268,7 +322,11 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
       />
       {select && (
         <Sheet visible title="Subir comprobante" onClose={() => setSelect(false)}>
-          <PrimaryButton label="Elegir imagen o PDF" onPress={() => pick("files")} />
+          <Text style={s.text}>
+            Imagen o PDF de una página, hasta 5 MB. Revisa el archivo antes de enviarlo.
+          </Text>
+          <PrimaryButton label="Elegir de la galería" onPress={() => pick("gallery")} />
+          <GhostButton label="Buscar imagen o PDF" onPress={() => pick("files")} />
           <GhostButton label="Tomar foto" onPress={() => pick("camera")} />
         </Sheet>
       )}
@@ -282,7 +340,6 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
             if (result) {
               setMessage(result);
               checks.current = 0;
-              setShow(true);
               void load();
               refresh();
             }
@@ -295,25 +352,8 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
         </Text>
       )}
       {!!error && <FormError text={error} />}
-      {!show && history.length > 0 && (
-        <Text accessibilityLiveRegion="polite" style={s.text}>
-          Último envío · {labels[history[0].status]}
-        </Text>
-      )}
-      {history.length > 0 && (
-        <GhostButton
-          label={show ? "Ocultar comprobantes" : `Mis envíos desde la app (${history.length})`}
-          onPress={() => setShow(!show)}
-        />
-      )}
-      {show &&
-        history.map((item) => (
-          <View key={item.id}>
-            <Text style={s.label}>{labels[item.status]}</Text>
-            <Text style={s.small}>{new Date(item.received_at).toLocaleString("es-EC")}</Text>
-          </View>
-        ))}
-      {(show || error) && (
+      <ReceiptList history={history} />
+      {!session?.offline && (history.length > 0 || !!error) && (
         <GhostButton
           label="Actualizar estado"
           onPress={() => {

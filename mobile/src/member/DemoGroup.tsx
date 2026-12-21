@@ -1,3 +1,4 @@
+import { DemoPayments } from "./DemoPayments";
 import { LoanEditor } from "./LoanEditor";
 import { GroupSections } from "./GroupSections";
 import { demoAdmin, demoShares } from "./demoAdmin";
@@ -98,6 +99,7 @@ export function DemoGroup() {
                 ]}
               />
               <GroupSections page={page} sections={sections} />
+              <DemoPayments />
               <GhostButton label="Probar formulario de préstamo" onPress={() => testLoan(true)} />
               {testing && (
                 <Sheet

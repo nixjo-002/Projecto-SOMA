@@ -1,3 +1,4 @@
+import { memberReceipt, memberReceiptQuery } from './member-receipt-history';
 import {
   BadRequestException,
   Body,
@@ -66,14 +67,12 @@ export class MemberReceiptsController {
     @Param('group', ParseUUIDPipe) group: string,
   ) {
     await this.member(user.sub, group);
-    const result = await this.db.query(
-      `SELECT id, received_at, CASE WHEN voucher_id IS NOT NULL THEN 'applied'
-             WHEN dismissed_at IS NOT NULL THEN 'dismissed' WHEN processed_at IS NULL THEN 'processing'
-             ELSE 'review' END AS status FROM whatsapp_receipt_intakes
-             WHERE message_id LIKE $1 ORDER BY received_at DESC LIMIT 30`,
-      [`mobile:${user.sub}:${group}:%`],
-    );
-    return result.rows as { id: string; received_at: Date; status: string }[];
+    const result = await this.db.query(memberReceiptQuery, [
+      `mobile:${user.sub}:${group}:%`,
+      user.sub,
+      group,
+    ]);
+    return result.rows.map(memberReceipt);
   }
 
   @Post(':group')

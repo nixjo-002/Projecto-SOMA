@@ -1,3 +1,4 @@
+import { PaymentDue } from "../../../member/PaymentDetails";
 import { MemberReceipts } from "../../../member/MemberReceipts";
 import { JanuaryCard } from "../../../member/JanuaryCard";
 import React, { useState } from "react";
@@ -22,8 +23,12 @@ export default function MemberPayments() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
-      {data.january && data.january.pending > 0 && <JanuaryCard data={data} />}
-      <MemberReceipts data={data} refresh={refresh} />
+      {data.january && data.january.pending > 0 && !data.due.overdueTotal ? (
+        <JanuaryCard data={data} />
+      ) : data.due.groups[0] ? (
+        <PaymentDue due={data.due.groups[0]} today={data.today} />
+      ) : null}
+      <MemberReceipts key={data.group.id} data={data} refresh={refresh} />
       <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
         <Ionicons name="calendar-outline" size={22} color={brand.forest} />
