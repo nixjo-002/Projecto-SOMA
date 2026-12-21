@@ -56,6 +56,7 @@ export function managementLocation(url: string, origin: string) {
       tab,
       // Pago de un socio abierto desde la Caja nativa (`?tab=pagos&pay=<id>`).
       pay: value.searchParams.get("pay"),
+      review: value.searchParams.get("review"),
       panel: value.pathname.startsWith("/admin/groups")
         ? "groups"
         : value.pathname.startsWith("/admin/personal")
@@ -70,6 +71,6 @@ export function managementLocation(url: string, origin: string) {
 }
 
 /** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */
-export function showsNativeCash(location: { group?: string; tab: string; pay: string | null } | null) {
-  return !!location?.group && location.tab === "pagos" && !location.pay;
+export function showsNativeCash(location: { group?: string; tab: string; pay: string | null; review?: string | null } | null) {
+  return !!location?.group && location.tab === "pagos" && !location.pay && !location.review;
 }

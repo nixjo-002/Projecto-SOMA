@@ -6,9 +6,9 @@ import { showsNativeCash } from "../management";
  * web de pago (la web quita `pay` de la dirección al cerrarlo) la lista se refresca, porque ese
  * pago acaba de cambiar lo que se debe.
  */
-export function useNativeCash(location: { group?: string; tab: string; pay: string | null } | null) {
+export function useNativeCash(location: { group?: string; tab: string; pay: string | null; review?: string | null } | null) {
   const visible = showsNativeCash(location);
-  const paying = !!location?.pay;
+  const paying = !!(location?.pay || location?.review);
   const [refreshKey, setRefreshKey] = useState(0);
   const wasPaying = useRef(false);
   useEffect(() => {

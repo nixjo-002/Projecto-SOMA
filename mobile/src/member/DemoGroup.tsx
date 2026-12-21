@@ -1,3 +1,4 @@
+import { DemoQueue } from "../manage/PendingQueue";
 import { ActivityBell } from "./ActivityBell";
 import { demoActivity } from "./demoActivity";
 import { DemoPayments } from "./DemoPayments";
@@ -84,10 +85,11 @@ export function DemoGroup() {
                   <Sheet
                     visible
                     fullHeight
-                    title="Reportes · 2027"
+                    title="Administrar · 2027"
                     subtitle="Demostración de administración"
                     onClose={() => manage(false)}
                   >
+                    <DemoQueue />
                     <AdminReport data={demoAdmin} example={demoShares} />
                   </Sheet>
                 )}

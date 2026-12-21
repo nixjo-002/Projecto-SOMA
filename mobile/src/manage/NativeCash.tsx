@@ -1,3 +1,4 @@
+import { PendingQueue } from "./PendingQueue";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -21,13 +22,15 @@ type Props = {
   slug: string;
   /** Cambia cuando la lista debe pedirse de nuevo (al volver del panel de pago). */
   refreshKey: number;
+  onReview: (id: string) => void;
   onPay: (memberId: string) => void;
   onSessionEnd: () => void;
 };
 type Filter = "all" | "overdue" | "clear";
 
-export default function NativeCash({ session, slug, refreshKey, onPay, onSessionEnd }: Props) {
+export default function NativeCash({ session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
   const { data, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  const [reload, reloadQueue] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<CashMemberRow | null>(null);
@@ -59,11 +62,12 @@ export default function NativeCash({ session, slug, refreshKey, onPay, onSession
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={14}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
         ItemSeparatorComponent={() => <View style={st.separator} />}
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 12 }}>
             {error ? <Text style={st.error}>{error}</Text> : null}
+            {!query && <PendingQueue key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
             <View style={st.hero}>
               <DotTexture />
               <Text style={st.heroEyebrow}>POR COBRAR HOY</Text>

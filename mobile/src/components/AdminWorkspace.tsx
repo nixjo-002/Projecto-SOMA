@@ -136,6 +136,7 @@ export default function AdminWorkspace({
           session={session}
           slug={location.group}
           refreshKey={cash.refreshKey}
+          onReview={(id) => navigate(`/admin/groups/${location.group}?tab=pagos&review=${encodeURIComponent(id)}`)}
           onPay={(memberId) => navigate(`/admin/groups/${location.group}?tab=pagos&pay=${memberId}`)}
           onSessionEnd={onSessionEnd}
         />
@@ -159,7 +160,7 @@ export default function AdminWorkspace({
           requestKey="panel"
           onNavigate={observeWeb}
           onSessionEnd={onSessionEnd}
-          onRootBack={() => navigate(location?.pay && payFrom ? payFrom : location?.pay && location.group ? `/admin/groups/${location.group}?tab=pagos` : backPath || "/admin/groups")}
+          onRootBack={() => navigate(location?.pay && payFrom ? payFrom : (location?.pay || location?.review) && location.group ? `/admin/groups/${location.group}?tab=pagos` : backPath || "/admin/groups")}
           userAgentSuffix={appUserAgent(updates.version)}
           active={!native}
           panelRef={panel}

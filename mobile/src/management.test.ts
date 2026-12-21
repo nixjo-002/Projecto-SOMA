@@ -13,6 +13,7 @@ describe("management navigation", () => {
       group: "soma-2026",
       tab: "overview",
       pay: null,
+      review: null,
       panel: "groups",
     });
   });
@@ -22,6 +23,7 @@ describe("management navigation", () => {
     expect(showsNativeCash(at("/admin/groups/soma-2026?tab=pagos"))).toBe(true);
     expect(showsNativeCash(at("/admin/groups/soma-2026?tab=pagos&pay=0f0e7c6a-1111-4222-8333-444455556666"))).toBe(false);
     expect(showsNativeCash(at("/admin/groups/soma-2026?tab=overview"))).toBe(false);
+    expect(showsNativeCash(at("/admin/groups/soma-2026?tab=pagos&review=loan"))).toBe(false);
     expect(showsNativeCash(at("/admin/groups"))).toBe(false);
   });
   it("detects group tabs and personal account details", () => {

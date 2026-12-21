@@ -26,7 +26,7 @@ export default function GroupAdminScreen() {
   const updates = useUpdates();
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
-  const [target] = useState(`/admin/groups/${safeSlug}?tab=overview`);
+  const [target] = useState(`/admin/groups/${safeSlug}?tab=pagos`);
   const [observed, setObserved] = useState(apiOrigin + target);
   const panel = useRef<ManagementHandle | null>(null);
   const location = managementLocation(observed, apiOrigin);
@@ -64,7 +64,7 @@ export default function GroupAdminScreen() {
         </View>
       </View>
       {cash.visible ? (
-        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} onPay={pay} onSessionEnd={() => void signOut("Vuelve a ingresar.")} />
+        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} onReview={(id) => open(`/admin/groups/${safeSlug}?tab=pagos&review=${encodeURIComponent(id)}`)} onPay={pay} onSessionEnd={() => void signOut("Vuelve a ingresar.")} />
       ) : null}
       {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
@@ -76,7 +76,7 @@ export default function GroupAdminScreen() {
           onNavigate={setObserved}
           onSessionEnd={() => void signOut("Vuelve a ingresar.")}
           // Atrás dentro del pago de un socio vuelve a la Caja nativa, no fuera del grupo.
-          onRootBack={location?.pay ? () => go("pagos") : back}
+          onRootBack={location?.pay || location?.review ? () => go("pagos") : back}
           isKnownLocation={ownGroup}
           userAgentSuffix={appUserAgent(updates.version)}
           panelRef={panel}

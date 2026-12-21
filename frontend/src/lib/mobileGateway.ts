@@ -1,6 +1,6 @@
 import { fromCents, toCents } from '../utils/money';
 import { buildLoanSchedule } from './loanSchedule';
-import { memberStatusView, type MemberLoanRequests } from './loanRequests';
+import { memberStatusView, type AdminLoanRequest, type MemberLoanRequests } from './loanRequests';
 import { backendFetch } from './backendFetch';
 import { buildLoanViews, computeKpis, enrichAll, type RawCharge } from './memberFinance';
 import { buildMemberGroupView } from './mobileMemberView';
@@ -431,9 +431,24 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     // socio que administra ESE grupo. Quién entra lo decide el backend (@GroupAdmin en /groups/:id,
     // /charges/group y /loans/group); aquí solo se calcula, con las funciones del panel del socio.
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2] ?? '')
-        && ((parts.length === 4 && parts[3] === 'cash') || (parts.length === 5 && parts[3] === 'members' && UUID.test(parts[4])))) {
+        && ((parts.length === 4 && ['cash', 'pending'].includes(parts[3])) || (parts.length === 5 && parts[3] === 'members' && UUID.test(parts[4])))) {
       const group: Group & { members?: CashMember[] } = await upstream(`/groups/${encodeURIComponent(parts[2])}`);
       if (!group?.id) return json({ message: 'Grupo no encontrado.' }, 404);
+      if (parts[3] === 'pending') {
+        const [receipts, requests]: [Array<{ userId: string; intakeId: string; parsedAmount: number | null }>, AdminLoanRequest[]] = await Promise.all([
+          upstream(`/receipt-review/pending-for-group/${encodeURIComponent(group.id)}`),
+          upstream(`/loan-requests/group/${encodeURIComponent(group.id)}`),
+        ]);
+        const names = new Map(group.members?.map(m => [m.id, formatMemberName(m)]));
+        return json({
+          receipts: receipts.map(r => ({
+            id: r.intakeId, member: r.userId, name: names.get(r.userId) || 'Socio por verificar', amount: r.parsedAmount,
+          })),
+          loans: requests.filter(r => r.status === 'pending').map(r => ({
+            id: r.id, name: formatMemberName(r), amount: r.amount, months: r.term_months,
+          })),
+        });
+      }
       const [raw, loans, time] = await Promise.all([
         upstream(`/charges/group/${encodeURIComponent(group.id)}`),
         upstream(`/loans/group/${encodeURIComponent(group.id)}`),

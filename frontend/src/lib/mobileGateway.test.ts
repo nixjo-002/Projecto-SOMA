@@ -378,3 +378,23 @@ it('incluye actividad acotada sin textos internos ni peticiones por grupo', asyn
   expect(item.activity[0]).toEqual(entry);
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
+
+describe('pendientes de administración móvil', () => {
+  const path = 'manage/groups/group/pending';
+  const load = () => mobileGateway(request(path), path.split('/'));
+  it('mantiene el monto sin confirmar y solo devuelve las solicitudes pendientes del grupo', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group))
+      .mockResolvedValueOnce(Response.json([{ userId: 'member-1', intakeId: 'r', parsedAmount: null, phone: 'private' }]))
+      .mockResolvedValueOnce(Response.json([{ id: 'l', status: 'pending', amount: 300, term_months: 3, first_name: 'Ana', last_name: 'Vera', reason: 'private' }, { status: 'approved' }]));
+    expect(await (await load()).json()).toEqual({
+      receipts: [{ id: 'r', member: 'member-1', name: 'Vera - Ana', amount: null }],
+      loans: [{ id: 'l', name: 'Vera - Ana', amount: 300, months: 3 }],
+    });
+    expect(fetchMock.mock.calls.slice(-2).map(call => call[0])).toEqual(['/receipt-review/pending-for-group/group-1', '/loan-requests/group/group-1']);
+  });
+  it('no muestra una bandeja vacía si falta permiso para revisar préstamos', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group))
+      .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json({}, { status: 403 }));
+    expect((await load()).status).toBe(403);
+  });
+});

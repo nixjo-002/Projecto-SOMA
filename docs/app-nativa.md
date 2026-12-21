@@ -254,3 +254,9 @@ La campana de Inicio reúne los vencimientos y cierres de los grupos de la cuent
 En Android, desde Actividad → Recordatorios, el socio puede activar avisos locales y conceder el permiso de notificaciones. Se toma el próximo vencimiento confirmado de cada grupo y se agrupan las fechas coincidentes. Se programa un aviso hacia las 09:00 de Ecuador continental del día anterior o, si ya pasó esa hora, del mismo día si aún es posible. Android puede retrasarlo. El texto omite nombres e importes.
 
 La programación se renueva al sincronizar el panel y se cancela al desactivar los avisos o desvincular la cuenta. Después de reiniciar el teléfono hay que volver a sincronizar. Si se paga desde otro dispositivo, el recordatorio anterior puede seguir activo hasta entonces. Los cambios de préstamos y comprobantes se consultan al actualizar el panel. No se envían notificaciones push remotas.
+
+### Pendientes de administración en Caja
+
+Grupo → Administrar abre Caja. En la administración general se llega a la misma bandeja desde la Caja del grupo. La APK consulta `manage/groups/{slug}/pending` con la sesión activa al entrar y al deslizar para actualizar. La lista de pendientes no se guarda en disco. Si falla una de las dos consultas se ofrece reintentar.
+
+El contador suma comprobantes y solicitudes. Los comprobantes identificados por el servidor se agrupan por socio y abren su panel de pago. Cuando hay varios, se indica la cantidad sin sumar montos sin verificar. Las solicitudes pendientes abren la bandeja de préstamos con la seleccionada en primer lugar. Ambas revisiones usan los controles de administración web y los permisos del servidor. Abrir una fila no registra ni aprueba operaciones. La demostración explica cada acción con ejemplos ficticios.

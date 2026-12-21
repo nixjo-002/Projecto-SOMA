@@ -138,6 +138,7 @@ export default function PagosTab({
     const searchParams = useSearchParams();
     const pathname = usePathname();
     const navigation = useRouter();
+    const review = searchParams.get('review');
     const payFor = searchParams.get('pay');
     const [lastPayFor, setLastPayFor] = useState(payFor);
     if (lastPayFor !== payFor) {
@@ -1078,8 +1079,11 @@ export default function PagosTab({
                 <PrestamosAnnualModal
                     cycleYear={cycleYear}
                     groupId={groupId}
-                    isOpen={showPrestamosModal}
-                    onClose={() => setShowPrestamosModal(false)}
+                    isOpen={showPrestamosModal || !!review}
+                    onClose={() => {
+                        setShowPrestamosModal(false);
+                        if (review) navigation.replace(`${pathname}?tab=pagos`);
+                    }}
                     members={rosterMembers || members}
                     fees={fees}
                     loans={loans}
@@ -1093,10 +1097,10 @@ export default function PagosTab({
                     loanToDelete={loanToDelete}
                     setLoanToDelete={setLoanToDelete}
                     handleDeleteLoan={handleDeleteLoan}
-                    loanRequests={loanRequests}
+                    loanRequests={review ? [...loanRequests].sort((a, b) => Number(b.id === review) - Number(a.id === review)) : loanRequests}
                     handleApproveLoanRequest={handleApproveLoanRequest}
                     handleRejectLoanRequest={handleRejectLoanRequest}
-                    initialView={prestamosView}
+                    initialView={review ? 'requests' : prestamosView}
                     capitalBooks={capitalBooks}
                 />
             )}
