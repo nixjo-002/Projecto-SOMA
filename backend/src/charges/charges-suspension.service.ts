@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { roundMoney } from '../common/money';
 import { Injectable, Logger, NotFoundException, ConflictException, Optional } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -27,6 +28,7 @@ export interface SettleOptions {
     sourceUserOrder?: string[];
     /** Calcula todo dentro de la transacción y la deshace: no mueve dinero. */
     dryRun?: boolean;
+    savingsPayment?: { source: string; expectedRevision?: string };
     /**
      * Solo deudas ya vencidas (día de Ecuador posterior al vencimiento). El cobro al aval lo
      * usa: con los valores de todo el año creados en enero, sin esto el ahorro del aval pagaba
@@ -43,6 +45,7 @@ export interface SettleOptions {
 
 /** Resultado de «Pagar con ahorro» desde el panel de pago (docs/pagar-con-ahorro.md). */
 export interface PayWithSavingsResult {
+    revision?: string;
     preview: boolean;
     /** Ahorro de cuota que la persona elegida puede usar hoy. */
     available: number;
@@ -125,6 +128,9 @@ export class ChargesSuspensionService {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
+            if (options.savingsPayment) {
+                await this.lockSavingsPayment(client, groupId, anchorUserId, options.savingsPayment.source);
+            }
 
             let familyIds: string[];
             if (linkedUserIds && linkedUserIds.length > 0) {
@@ -273,9 +279,28 @@ export class ChargesSuspensionService {
             const netAfter = roundCents(favorBefore - debtBefore);
             const offsetBudget = roundCents(Math.min(favorBefore, debtBefore));
 
+            // Comprobar el reparto dentro de los mismos bloqueos que protegen el traspaso.
+            let revision: string | undefined;
+            if (options.savingsPayment) {
+                const selected = targets as Array<{
+                    charge: { id: string; type: string; period: string; part?: number };
+                    owed: number; fine: number;
+                }>;
+                if (!chargeIds?.length || selected.length !== chargeIds.length) {
+                    throw new ConflictException('Los cargos cambiaron. Actualiza el pago.');
+                }
+                revision = createHash('sha256').update(JSON.stringify([
+                    groupId, anchorUserId, options.savingsPayment.source, favorBefore,
+                    selected.map(({ charge, owed, fine }) => [charge.id, charge.type, charge.period, charge.part, owed, fine]),
+                ])).digest('hex');
+                if (options.savingsPayment.expectedRevision && options.savingsPayment.expectedRevision !== revision) {
+                    throw new ConflictException('El ahorro o la deuda cambiaron. Revisa el pago de nuevo.');
+                }
+            }
+
             if (offsetBudget <= 0) {
                 await client.query('ROLLBACK');
-                return { applied: 0, favorBefore, debtBefore, netAfter, lentSavings, touchedSources: [], touchedTargets: [], linkedUserIds: familyIds, bySourceUser: {} as Record<string, number>, actionId: null as string | null };
+                return { revision, applied: 0, favorBefore, debtBefore, netAfter, lentSavings, touchedSources: [], touchedTargets: [], linkedUserIds: familyIds, bySourceUser: {} as Record<string, number>, actionId: null as string | null };
             }
 
             let sIdx = 0, tIdx = 0;
@@ -411,7 +436,7 @@ export class ChargesSuspensionService {
             // Vista previa: el mismo cálculo exacto, deshecho al final.
             await client.query(options.dryRun ? 'ROLLBACK' : 'COMMIT');
             const actionId = options.dryRun ? null : (logRes.rows[0] as { id: string }).id;
-            return { applied: offsetBudget, favorBefore, debtBefore, netAfter, lentSavings, touchedSources, touchedTargets, linkedUserIds: familyIds, bySourceUser, actionId };
+            return { revision, applied: offsetBudget, favorBefore, debtBefore, netAfter, lentSavings, touchedSources, touchedTargets, linkedUserIds: familyIds, bySourceUser, actionId };
         } catch (e) {
             await client.query('ROLLBACK');
             throw e;
@@ -428,7 +453,7 @@ export class ChargesSuspensionService {
      * con el cierre aprobado ni en grupos con bolsas de capital. No entra dinero a la caja: el
      * ahorro ya estaba ahí; el cierre le devuelve a esa persona lo que use menos.
      */
-    async payWithSavings(groupId: string, userId: string, input: { sourceUserId: string; chargeIds: string[]; preview?: boolean }, performedBy?: string): Promise<PayWithSavingsResult> {
+    async payWithSavings(groupId: string, userId: string, input: { sourceUserId: string; chargeIds: string[]; preview?: boolean; expectedRevision?: string }, performedBy?: string): Promise<PayWithSavingsResult> {
         const blocker = await this.payWithSavingsBlocker(groupId);
         if (blocker) throw new ConflictException(blocker);
         const members = await this.db.query(
@@ -442,6 +467,7 @@ export class ChargesSuspensionService {
             sourceUserIds: [input.sourceUserId],
             sourceTypes: ['fee'],
             dryRun: input.preview === true,
+            savingsPayment: { source: input.sourceUserId, expectedRevision: input.expectedRevision },
             snapshotExtra: { kind: 'pay_with_savings', sourceUserId: input.sourceUserId },
         });
         if (input.preview !== true && result.actionId && result.applied > 0) {
@@ -450,6 +476,7 @@ export class ChargesSuspensionService {
         }
         return {
             preview: input.preview === true,
+            revision: result.revision,
             available: result.favorBefore,
             debt: result.debtBefore,
             applied: result.applied,
@@ -528,6 +555,30 @@ export class ChargesSuspensionService {
     }
 
     /** Por qué hoy no se puede pagar con ahorro en este grupo (null = sí se puede). Reloj real. */
+    private async lockSavingsPayment(client: PoolClient, groupId: string, userId: string, source: string) {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`capital:${groupId}`]);
+        const cycle = await client.query<{ cycle_year: number }>('SELECT cycle_year FROM savings_groups WHERE id = $1', [groupId]);
+        const year = cycle.rows[0]?.cycle_year;
+        if (!year) throw new NotFoundException('Grupo no encontrado');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`annual-closeout:${groupId}:${year}`]);
+        const group = await client.query<{ capital_books: boolean }>(
+            'SELECT capital_books FROM savings_groups WHERE id = $1 AND cycle_year = $2 FOR SHARE', [groupId, year]);
+        if (!group.rows.length) throw new ConflictException('El ciclo cambió. Actualiza el grupo.');
+        const closeout = await client.query<{ status: string }>(
+            'SELECT status FROM annual_closeouts WHERE group_id = $1 AND year = $2', [groupId, year]);
+        const reason = savingsPaymentBlocker({
+            cycleYear: Number(year), capitalBooks: group.rows[0].capital_books,
+            closeoutStatus: closeout.rows[0]?.status ?? null, now: this.now(),
+        });
+        if (reason) throw new ConflictException(reason);
+        const members = await client.query(
+            'SELECT user_id FROM group_members WHERE group_id = $1 AND user_id = ANY($2::uuid[]) FOR SHARE',
+            [groupId, [userId, source]]);
+        if (members.rows.length !== new Set([userId, source]).size) {
+            throw new ConflictException('Las dos personas tienen que ser socias de este grupo.');
+        }
+    }
+
     async payWithSavingsBlocker(groupId: string): Promise<string | null> {
         const groupRes = await this.db.query('SELECT id, cycle_year, capital_books FROM savings_groups WHERE id = $1', [groupId]);
         const group = groupRes.rows[0] as { id: string; cycle_year: number; capital_books?: boolean } | undefined;

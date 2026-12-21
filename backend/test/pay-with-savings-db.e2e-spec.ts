@@ -88,10 +88,29 @@ describeDb('Pagar con ahorro (Postgres real)', () => {
         expect((await charge(capital)).status).toBe('pending');
     });
 
+    it('la revisión del móvil queda vinculada a la persona, el orden y los saldos', async () => {
+        const input = { sourceUserId: jona, chargeIds: [capital, interes] };
+        const { revision } = await suspension.payWithSavings(groupId, jona, { ...input, preview: true });
+        expect(revision).toMatch(/^[a-f0-9]{64}$/);
+        const confirmed = { ...input, expectedRevision: revision };
+        await expect(suspension.payWithSavings(groupId, jona, { ...confirmed, sourceUserId: otro })).rejects.toBeInstanceOf(ConflictException);
+        await expect(suspension.payWithSavings(groupId, jona, { ...confirmed, chargeIds: [interes, capital] })).rejects.toBeInstanceOf(ConflictException);
+        await db.query('UPDATE charges SET amount = 49 WHERE id = $1', [capital]);
+        try {
+            await expect(suspension.payWithSavings(groupId, jona, confirmed)).rejects.toBeInstanceOf(ConflictException);
+        } finally {
+            await db.query('UPDATE charges SET amount = 50 WHERE id = $1', [capital]);
+        }
+    });
+
     it('con el ahorro de otra persona: solo usa el suyo, no entra efectivo y su cierre baja', async () => {
         const cashBefore = await cash();
         const otroBefore = await refund(otro);
-        const done = await suspension.payWithSavings(groupId, jona, { sourceUserId: otro, chargeIds: [interes, capital] }, 'admin');
+        const input = { sourceUserId: otro, chargeIds: [interes, capital] };
+        const preview = await suspension.payWithSavings(groupId, jona, { ...input, preview: true });
+        const confirmed = { ...input, expectedRevision: preview.revision };
+        const done = await suspension.payWithSavings(groupId, jona, confirmed, 'admin');
+        await expect(suspension.payWithSavings(groupId, jona, confirmed, 'admin')).rejects.toBeInstanceOf(ConflictException);
         expect(done).toMatchObject({ available: 20, debt: 55, applied: 20 });
         expect(done.actionId).toBeTruthy();
         otroActionId = done.actionId!;

@@ -174,6 +174,11 @@ export class PayWithSavingsDto {
     @IsUUID('4', { each: true })
     chargeIds!: string[];
 
+    /** Estado revisado en el móvil. Las versiones web anteriores aún no lo envían. */
+    @IsOptional()
+    @Matches(/^[a-f0-9]{64}$/)
+    expectedRevision?: string;
+
     /** true = solo calcula lo que pasaría, no mueve nada. */
     @IsOptional()
     @IsBoolean()
