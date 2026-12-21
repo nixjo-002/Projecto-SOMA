@@ -1,3 +1,5 @@
+import { ActivityBell } from "./ActivityBell";
+import { demoActivity } from "./demoActivity";
 import { DemoPayments } from "./DemoPayments";
 import { LoanEditor } from "./LoanEditor";
 import { GroupSections } from "./GroupSections";
@@ -73,6 +75,7 @@ export function DemoGroup() {
                 <Eyebrow>2027 · 24 socios</Eyebrow>
                 <View style={s.row}>
                   <Text style={[s.title, { flex: 1 }]}>Ahorro Los Cedros</Text>
+                  <ActivityBell groups={demoActivity} />
                   <Tap accessibilityRole="button" onPress={() => manage(true)} style={{ padding: 10 }}>
                     <Text style={[s.label, { color: brand.forest }]}>Administrar</Text>
                   </Tap>

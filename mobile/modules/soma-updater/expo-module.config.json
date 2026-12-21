@@ -1,1 +1,1 @@
-{"platforms":["android"],"android":{"modules":["site.bancasoma.updater.SomaUpdaterModule","site.bancasoma.updater.ReceiptFileModule"]}}
+{"platforms":["android"],"android":{"modules":["site.bancasoma.updater.SomaUpdaterModule","site.bancasoma.updater.ReceiptFileModule","site.bancasoma.updater.SomaRemindersModule"]}}

@@ -1,3 +1,4 @@
+import { memberActivitySql } from './member-activity';
 import { AnnualPolicyDto } from './dto/annual-policy.dto';
 import { policyForCycle } from './annual-policy';
 import { Injectable, BadRequestException, ConflictException, Logger, NotFoundException } from '@nestjs/common';
@@ -481,6 +482,7 @@ export class GroupsService {
     }
     async getUserGroups(userId: string, panel = false) {
         const query = `
+            ${panel ? memberActivitySql : ''}
             SELECT 
                 g.id, 
                 g.name, 
@@ -489,7 +491,7 @@ export class GroupsService {
                 g.created_at,
                 g.cycle_year,
                 (SELECT COUNT(*) FROM group_members WHERE group_id = g.id)::int as member_count,
-                ${panel ? `g.modules_config,
+                ${panel ? `g.modules_config, recent.entries AS activity,
                     EXISTS (SELECT 1 FROM annual_closeouts ac WHERE ac.group_id = g.id
                       AND ac.year = g.cycle_year AND ac.status = 'frozen') AS frozen,` : ''}
                 -- Administra el grupo desde el panel (docs/admin-de-grupo.md): la misma regla
@@ -500,6 +502,7 @@ export class GroupsService {
             FROM savings_groups g
             JOIN group_members gm ON g.id = gm.group_id
             JOIN users u ON u.id = gm.user_id
+            ${panel ? 'LEFT JOIN activity recent ON recent.club=g.id::text' : ''}
             WHERE gm.user_id = $1
             ORDER BY g.created_at DESC
         `;

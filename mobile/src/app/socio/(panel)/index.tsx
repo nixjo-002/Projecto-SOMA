@@ -1,3 +1,4 @@
+import { ActivityBell } from "../../../member/ActivityBell";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { useSession } from "../../../sessionContext";
@@ -12,15 +13,18 @@ import Tap from "../../../components/Tap";
 
 export default function Home() {
   const { session } = useSession();
-  const { groups, summaries, recent, setRecent } = usePanel();
+  const { groups, summaries, recent, setRecent, offline, refresh } = usePanel();
   const { featured, payments, loans, previous } = panelGroups(groups ?? [], summaries, recent);
   const summary = featured && summaries[featured.id];
   const name = session?.user.firstName?.trim().split(/\s+/)[0];
   return (
     <PanelScreen title="SOMA">
-      <View>
+      <View style={s.row}>
+        <View style={{flex:1}}>
         <Text style={s.small}>{weekdayLong(todayEcuador())}</Text>
         <Text style={[s.title, { fontSize: 30 }]}>{name ? `Hola, ${name}` : "Hola"}</Text>
+        </View>
+        {session && groups && <ActivityBell key={session.user.id} user={session.user.id} groups={groups} offline={offline} refresh={refresh} />}
       </View>
       {featured && <GroupSummary group={featured} data={summary?.data} savedAt={summary?.savedAt}
         onOpen={() => setRecent(featured.id)} unavailable={summary === null} />}

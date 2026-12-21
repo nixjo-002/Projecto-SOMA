@@ -1,3 +1,4 @@
+import { replaceReminders } from "./reminders";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { ApiError } from "../api";
@@ -29,6 +30,7 @@ function usePanelData() {
   });
   const displayed = useRef<{ rows: PanelGroup[] | null; savedAt: number | null }>({ rows: groups, savedAt });
   const generation = useRef(0);
+  const scheduled = useRef<PanelGroup[] | null>(null);
   const load = useCallback(
     async (manual = false) => {
       if (!session) return;
@@ -60,6 +62,10 @@ function usePanelData() {
         }, !manual);
         if (!active()) return;
         display(list.data, list.savedAt);
+        if (!list.savedAt && scheduled.current !== list.data) {
+          scheduled.current = list.data;
+          void replaceReminders(session.user.id, list.data).catch(() => { scheduled.current = null; });
+        }
         // Una copia anterior a las tarjetas compactas puede seguir disponible sin conexión.
         if (list.savedAt && list.data.some((group) => !group.card)) {
           const legacy: Summaries = {};

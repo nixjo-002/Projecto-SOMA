@@ -246,3 +246,11 @@ local) muestra las mismas pantallas. El gateway no manda CORS, así que entre Ex
 socio de prueba, que no está en el repo. En web la sesión no se guarda entre recargas,
 porque SecureStore solo existe en el teléfono. Lo nativo (Atrás, teclado, actualización)
 solo se prueba en un teléfono.
+
+### Actividad del socio y recordatorios locales
+
+La campana de Inicio reúne los vencimientos y cierres de los grupos de la cuenta. El panel también trae los seis estados más recientes por grupo entre solicitudes de préstamo y comprobantes enviados desde la APK. Cada cambio de estado puede volver a aparecer sin leer. Las lecturas se guardan por cuenta en ese dispositivo. La demostración utiliza datos ficticios y permite probar los filtros sin abrir operaciones reales.
+
+En Android, desde Actividad → Recordatorios, el socio puede activar avisos locales y conceder el permiso de notificaciones. Se toma el próximo vencimiento confirmado de cada grupo y se agrupan las fechas coincidentes. Se programa un aviso hacia las 09:00 de Ecuador continental del día anterior o, si ya pasó esa hora, del mismo día si aún es posible. Android puede retrasarlo. El texto omite nombres e importes.
+
+La programación se renueva al sincronizar el panel y se cancela al desactivar los avisos o desvincular la cuenta. Después de reiniciar el teléfono hay que volver a sincronizar. Si se paga desde otro dispositivo, el recordatorio anterior puede seguir activo hasta entonces. Los cambios de préstamos y comprobantes se consultan al actualizar el panel. No se envían notificaciones push remotas.

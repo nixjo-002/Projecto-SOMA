@@ -366,3 +366,15 @@ it('consulta el historial con la identidad de sesión, sin reenviar un titular e
   expect(fetchMock.mock.calls[1][0]).toBe('/capital/mine/' + id + '/history');
   expect(fetchMock.mock.calls[1][2]).toBe(token());
 });
+
+it('incluye actividad acotada sin textos internos ni peticiones por grupo', async () => {
+  const entry = { id: 'r', kind: 'loan_approved', at: '2027-06-10T10:00:00Z' };
+  const activity = Array.from({length: 9}, () => ({ ...entry, resolution_note: 'privado' }));
+  for (const value of [{active:true}, [{...group,activity}], [], [], {systemTime:'2027-06-10T12:00:00Z'}])
+    fetchMock.mockResolvedValueOnce(Response.json(value));
+  const response = await mobileGateway(request('member/panel'), ['member','panel']);
+  const [item] = await response.json();
+  expect(item.activity).toHaveLength(6);
+  expect(item.activity[0]).toEqual(entry);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+});

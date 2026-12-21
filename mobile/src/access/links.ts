@@ -1,3 +1,4 @@
+import { cancelReminders } from "../member/reminders";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { requestId } from "../member/finance/input";
@@ -76,7 +77,10 @@ export async function forgetAccount(linkId: string): Promise<LinkedAccount[]> {
   const list = await loadAccounts();
   const gone = list.find((item) => item.linkId === linkId);
   // Lo guardado para entrar sin internet se va con la cuenta (también lo que faltaba enviar).
-  if (gone) await forgetOfflineData(gone.subject);
+  if (gone) {
+    await cancelReminders(gone.subject).catch(() => undefined);
+    await forgetOfflineData(gone.subject);
+  }
   const next = removeAccount(list, linkId);
   await saveAccounts(next);
   return next;
