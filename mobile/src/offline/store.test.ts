@@ -20,6 +20,7 @@ vi.mock("../api", () => {
     constructor(
       message: string,
       public status: number,
+      public code?: string,
     ) {
       super(message);
     }
@@ -132,7 +133,7 @@ it("un cambio o una sesión distinta requiere una respuesta nueva", async () => 
   responses.at(-1)!.resolve(2);
   await current;
   responses.at(-2)!.resolve(1);
-  await old;
+  expect((await old).data).toBe(2);
   expect(peekCopy(s.user.id, "groups")?.data).toBe(2);
   const other = read("b");
   responses.at(-1)!.resolve(3);
@@ -148,7 +149,7 @@ it("desvincular impide que una petición pendiente vuelva a guardar datos", asyn
   const p = loadWithCopy("panel", s, "groups");
   await forgetOfflineData(s.user.id);
   responses.at(-1)!.resolve(1);
-  await p;
+  await expect(p).rejects.toMatchObject({ code: "READ_SUPERSEDED" });
   expect(peekCopy(s.user.id, "groups")).toBeNull();
   expect(disk.has("forgotten/groups")).toBe(false);
 });

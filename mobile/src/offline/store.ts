@@ -1,5 +1,5 @@
 import { currentRevision } from "./freshness";
-import { api, ApiError, type Session } from "../api";
+import { api, ApiError, type ReadValidation, type Session } from "../api";
 import { clearUser, readText, writeText } from "./files";
 import { flushQueue, parseQueue, type QueuedMovement } from "./queue";
 
@@ -19,7 +19,7 @@ const diskReads = new Map<string, Promise<Cached<unknown> | null>>();
 const inflight = new Map<string, ReadScope & { promise: Promise<unknown> }>();
 // Solo las pantallas de navegación del socio optan por esta ventana.
 // La copia en disco nunca basta para omitir la primera actualización de una sesión.
-const recent = new Map<string, ReadScope>();
+const recent = new Map<string, ReadScope & { tag?: string }>();
 const navigationWindow = 10_000;
 
 function matches(scope: ReadScope | undefined, session: Session, path: string) {
@@ -70,18 +70,38 @@ export async function readCopy<T>(userId: string, key: string): Promise<Cached<T
 }
 
 /** Una sola petición a la vez por cuenta y ruta: la precarga y la pantalla comparten la misma. */
-function fetchShared<T>(path: string, session: Session, key: string): Promise<T> {
+function fetchShared<T>(path: string, session: Session, key: string, retry = true): Promise<T> {
   const id = memoryKey(session.user.id, key);
   const running = inflight.get(id);
   if (running && matches(running, session, path)) return running.promise as Promise<T>;
   const scope = { sessionId: session.sessionId, path, revision: currentRevision() };
+  const known = recent.get(id);
+  const copy = peekCopy<T>(session.user.id, key);
+  const validation: ReadValidation<T> = {};
+  if (known?.tag && copy && matches(known, session, path)) {
+    validation.previous = { tag: known.tag, data: copy.data };
+  }
   recent.delete(id);
-  const request = api<T>(path, session)
-    .then((data) => {
-      if (inflight.get(id)?.promise === request) {
-        void saveCopy(session.user.id, key, data);
-        recent.set(id, scope);
+  const request: Promise<T> = api<T>(path, session, undefined, undefined, validation)
+    .then((data): T | Promise<T> => {
+      const latest = inflight.get(id);
+      if (latest?.promise !== request) {
+        if (latest && matches(latest, session, path)) return latest.promise as Promise<T>;
+        const current = peekCopy<T>(session.user.id, key);
+        if (current && matches(recent.get(id), session, path)) return current.data;
+        throw new ApiError("La consulta ya no está vigente.", 409, "READ_SUPERSEDED");
       }
+      // Un pago o préstamo confirmado durante la lectura invalida también la respuesta en vuelo.
+      if (scope.revision !== currentRevision()) {
+        if (retry) return fetchShared<T>(path, session, key, false);
+        throw new ApiError("Los saldos cambiaron durante la consulta. Actualiza nuevamente.", 409);
+      }
+      if (validation.unchanged) {
+        memory.set(id, { data, savedAt: Date.now() });
+      } else {
+        void saveCopy(session.user.id, key, data);
+      }
+      recent.set(id, { ...scope, tag: validation.tag });
       return data;
     })
     .catch((error) => {

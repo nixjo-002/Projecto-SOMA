@@ -88,26 +88,45 @@ export const apiOrigin = process.env.EXPO_PUBLIC_API_URL || "https://bancasoma.o
 if (!apiOrigin.startsWith("https://") && !__DEV__)
   throw new Error("SOMA requires HTTPS");
 
+export type ReadValidation<T> = {
+  previous?: { tag: string; data: T };
+  tag?: string;
+  unchanged?: boolean;
+};
+
 export async function api<T>(
   path: string,
   session: Session | null,
   body?: unknown,
   method?: "POST" | "PUT" | "DELETE",
+  validation?: ReadValidation<T>,
 ): Promise<T> {
   // Sin internet no se llama al servidor (no hay token): se usa la copia guardada.
   if (session?.offline) throw new ApiError("Estás sin internet: esto se puede hacer cuando vuelvas a tener conexión.", 0, "OFFLINE");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
+    const check = !method && body === undefined ? validation : undefined;
     const response = await fetch(`${apiOrigin}/api/mobile/${path}`, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         "Content-Type": "application/json",
+        ...(check ? { "X-Soma-Revalidate": "1" } : {}),
+        ...(check?.previous ? { "If-None-Match": check.previous.tag } : {}),
         ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
+    if (check && response.status === 304) {
+      if (!check.previous || response.headers.get("etag") !== check.previous.tag) {
+        throw new ApiError("No se pudo validar la copia. Actualiza nuevamente.", 502);
+      }
+      check.tag = check.previous.tag;
+      check.unchanged = true;
+      return check.previous.data;
+    }
+    if (check && response.ok) check.tag = response.headers.get("etag") ?? undefined;
     const data = await response.json();
     if (!response.ok) {
       const message = Array.isArray(data.message)
@@ -115,7 +134,6 @@ export async function api<T>(
         : data.message || data.error || "No se pudo completar la consulta.";
       throw new ApiError(message, response.status, data.code);
     }
-    if (method || body !== undefined) invalidateRecentReads();
     return data as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -124,6 +142,8 @@ export async function api<T>(
       0,
     );
   } finally {
+    // Un conflicto o una respuesta perdida también obliga a consultar de nuevo antes de reutilizar saldos.
+    if (method || body !== undefined) invalidateRecentReads();
     clearTimeout(timeout);
   }
 }

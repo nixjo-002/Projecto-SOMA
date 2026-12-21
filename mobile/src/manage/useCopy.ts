@@ -12,34 +12,45 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   // Otro socio en la misma hoja: se ve su copia (si hay) en vez de la del anterior.
-  const [shownKey, setShownKey] = useState(request?.key);
-  if (shownKey !== request?.key) {
-    setShownKey(request?.key);
+  const identity = request ? JSON.stringify([userId, request.key]) : null;
+  const [shownKey, setShownKey] = useState(identity);
+  if (shownKey !== identity) {
+    setShownKey(identity);
+    setRefreshing(false);
+    setError("");
     setData(request ? peekCopy<T>(userId, request.key)?.data ?? null : null);
   }
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  const generation = useRef(0);
   const path = request?.path;
   const key = request?.key;
   const load = useCallback(async () => {
+    const id = ++generation.current;
+    const active = () => generation.current === id;
     if (!path || !key) return;
     try {
-      const value = await loadWithCopy<T>(path, session, key, (copy) => alive.current && setData((current) => current ?? copy.data));
-      if (alive.current) {
+      const value = await loadWithCopy<T>(path, session, key, (copy) => active() && setData((current) => current ?? copy.data));
+      if (active()) {
         setData(value.data);
         setError("");
       }
     } catch (err) {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 403) setData(null);
       if (err instanceof ApiError && err.status === 401) onSessionEnd();
-      else if (alive.current) setError(err instanceof Error ? err.message : "No se pudo cargar la información.");
+      else setError(err instanceof Error ? err.message : "No se pudo cargar la información.");
+    } finally {
+      if (active()) setRefreshing(false);
     }
   }, [path, key, session, onSessionEnd]);
   useEffect(() => {
+    const requests = generation;
     void load();
+    return () => { requests.current++; };
   }, [load, refreshKey]);
   const refresh = () => {
+    if (!path || !key) return;
     setRefreshing(true);
-    void load().finally(() => alive.current && setRefreshing(false));
+    void load();
   };
   return { data, error, refreshing, refresh };
 }
