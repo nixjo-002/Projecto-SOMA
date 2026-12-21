@@ -493,3 +493,33 @@ it('registra el pago individual con el reloj y la identidad validados por el ser
   expect(JSON.parse(String(init?.body))).toMatchObject({ groupId: group.id, expectedMemberId: member, paidAt: now,
     charges: [{ id: 'fee', amount: 12.5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }] });
 });
+
+it('revalida el panel completo después de autorizar y detecta cambios de otro administrador', async () => {
+  const read = async (remaining: number, tag?: string) => {
+    const req = request('member/panel');
+    req.headers.set('X-Soma-Revalidate', '1');
+    if (tag) req.headers.set('If-None-Match', tag);
+    const member = { entitlement: 300, paid: 300 - remaining, remaining, breakdown: {} };
+    for (const value of [{ active: true }, [{ ...group, frozen: true }], [], [],
+      { systemTime: '2027-01-01T12:00:00Z' }, { status: 'frozen', year: 2026, member, interestLines: [] }]) {
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    }
+    return mobileGateway(req, ['member', 'panel']);
+  };
+  const first = await read(80);
+  const tag = first.headers.get('etag')!;
+  expect(tag).toBeTruthy();
+  const same = await read(80, tag);
+  expect(same.status).toBe(304);
+  expect(await same.text()).toBe('');
+  expect(same.headers.get('cache-control')).toContain('no-store');
+  const changed = await read(40, tag);
+  expect(changed.status).toBe(200);
+  expect(changed.headers.get('etag')).not.toBe(tag);
+  expect((await changed.json())[0].card.closeout.remaining).toBe(40);
+  const req = request('member/panel');
+  req.headers.set('X-Soma-Revalidate', '1');
+  req.headers.set('If-None-Match', tag);
+  fetchMock.mockResolvedValueOnce(Response.json({ code: 'SESSION_REPLACED' }, { status: 401 }));
+  expect((await mobileGateway(req, ['member', 'panel'])).status).toBe(401);
+});

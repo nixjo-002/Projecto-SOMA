@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { paymentBatch, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
 import { fromCents, toCents } from '../utils/money';
@@ -112,8 +113,21 @@ function groupLabel(group: Group) {
 // Every protected call is verified by Nest's JWT and single-session guards.
 // Token claims only choose a route; they never grant access in this gateway.
 export async function mobileGateway(request: Request, parts: string[]): Promise<Response> {
-  const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
   const path = parts.join('/');
+  // Solo se valida la respuesta final, después de autorizar y consultar los saldos actuales.
+  const conditional = request.method === 'GET' && request.headers.get('x-soma-revalidate') === '1'
+    && /^(?:groups|member\/panel|member\/groups\/[^/]+|personal|manage\/receipts|manage\/groups\/[^/]+\/(?:cash|members\/[^/]+))$/.test(path);
+  const json = (body: unknown, status = 200) => {
+    if (!conditional || status !== 200) {
+      return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const text = JSON.stringify(body);
+    const tag = `W/"${createHash('sha256').update(text).digest('base64url')}"`;
+    const headers = { 'Cache-Control': 'private, no-store', ETag: tag, 'Content-Type': 'application/json' };
+    return request.headers.get('if-none-match') === tag
+      ? new Response(null, { status: 304, headers })
+      : new Response(text, { headers });
+  };
   const token = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') || '')?.[1];
   async function upstream(route: string, options: RequestInit = {}, publicRoute = false) {
     const response = await backendFetch(route, { ...options, signal: AbortSignal.timeout(15000) }, publicRoute ? '' : token);
