@@ -1,3 +1,4 @@
+import { isAdvanceFee } from './advanceFee';
 // Vista del socio para la app nativa de Android (docs/app-nativa.md).
 //
 // La app dibuja pantallas nativas, pero NO calcula dinero: todo lo que muestra sale de aquí,
@@ -108,8 +109,8 @@ export interface MobileMemberGroupView {
 function chargeLine(c: EnrichedCharge): MobileChargeLine {
     const meta = CONCEPTS[c.conceptKey];
     return {
-        id: c.id, concept: c.conceptKey, label: c.type === 'fee' && c.part === 1 ? 'Diciembre adelantado' : meta.label, color: meta.color, period: c.period,
-        dueDay: ecuadorDay(c.due_date), amount: c.totalPending, pendingBase: c.pendingBase, fine: c.fine,
+        id: c.id, concept: c.conceptKey, label: c.shownLabel ?? meta.label, color: meta.color, period: c.period,
+        dueDay: ecuadorDay(c.shownDue ?? c.due_date), amount: c.totalPending, pendingBase: c.pendingBase, fine: c.fine,
         daysOverdue: c.daysOverdue, partial: c.paidNum > 0 && c.liveStatus !== 'paid', status: c.liveStatus,
     };
 }
@@ -164,7 +165,7 @@ export function buildMemberGroupView(input: {
     const year = input.group.cycleYear || Number(ecuadorDay(now).slice(0, 4));
     const months = buildYearMonths(charges, year);
     const january = months[0];
-    const advance = january?.charges.some(c => c.type === 'fee' && c.part === 1);
+    const advance = january?.charges.some(isAdvanceFee);
     const bank = config.receipts as { destinationName?: string; destinationAccount?: string } | undefined;
     return {
         group: input.group,
@@ -189,7 +190,7 @@ export function buildMemberGroupView(input: {
             index: m.index, period: m.period, state: m.state, total: m.total, paid: m.paid, pending: m.pending,
             lines: m.charges.map((c) => {
                 const meta = CONCEPTS[c.conceptKey];
-                return { id: c.id, label: c.type === 'fee' && c.part === 1 ? 'Diciembre adelantado' : meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
+                return { id: c.id, label: c.shownLabel ?? meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
             }),
         })),
         loans: buildLoanViews(loans, charges).map(loanView),

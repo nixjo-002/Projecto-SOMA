@@ -13,7 +13,7 @@ export function paymentLines(charges: (RawCharge & { user_id: string })[], loans
   return enrichAll(charges.filter(c => c.user_id === member && ['pending', 'partial'].includes(c.status)), config, now, loans)
     .filter(c => c.pendingBase > 0)
     .map(c => ({
-      id: c.id, label: CONCEPTS[c.conceptKey].label, day: ecuadorDay(c.due_date), period: c.period,
+      id: c.id, label: c.shownLabel ?? CONCEPTS[c.conceptKey].label, day: ecuadorDay(c.due_date), period: c.period,
       base: toCents(c.pendingBase), fine: toCents(c.fine),
     })).sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
 }
