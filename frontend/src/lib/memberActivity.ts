@@ -2,7 +2,12 @@
 // vencimientos de la semana, atrasos y cierre aprobado de cada grupo, más los últimos
 // comprobantes y solicitudes de préstamo. Los datos llegan ya calculados del gateway
 // (`member/panel`); aquí solo se arman los avisos y se recuerda cuáles ya leyó.
-import { daysUntil, shortDay } from './memberPanel';
+// Sin importar memberPanel: la campana va en la barra de todas las páginas del socio y ese
+// módulo arrastra el cálculo de multas (presupuesto de JavaScript por página).
+const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const shortDay = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS_SHORT[Number(day.slice(5, 7)) - 1]}`;
+const toUtc = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+const daysUntil = (day: string, today: string) => Math.round((toUtc(day) - toUtc(today)) / 86_400_000);
 
 const TITLES = {
     loan_pending: 'Solicitud de préstamo en revisión',
