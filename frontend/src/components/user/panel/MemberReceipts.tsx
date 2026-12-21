@@ -93,6 +93,9 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
     const [sendError, setSendError] = useState('');
     const [busy, setBusy] = useState(false);
     const [checks, setChecks] = useState(0);
+    // «¿Por quién pagas?»: su familia en el grupo (la que el comprobante ya considera suya).
+    const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+    const [forIds, setForIds] = useState<string[]>([]);
     const previous = useRef<MemberReceipt[]>([]);
     const applied = useRef(onApplied);
     useEffect(() => { applied.current = onApplied; });
@@ -116,6 +119,14 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
     }, [groupId]);
 
     useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        let alive = true;
+        fetch(`/api/user/groups/${groupId}/receipts/people`, { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((rows) => { if (alive) setPeople(Array.isArray(rows) ? rows : []); })
+            .catch(() => { if (alive) setPeople([]); });
+        return () => { alive = false; };
+    }, [groupId]);
     // Mientras la lectura automática trabaja, se vuelve a mirar cada 6 s (máximo 5 veces).
     useEffect(() => {
         if (checks >= 5 || !stillProcessing(history)) return;
@@ -133,6 +144,7 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
             const blob = await prepare(picked);
             if (blob.size > 5 * 1024 * 1024) throw new Error();
             setFile({ blob, url: URL.createObjectURL(blob) });
+            setForIds([]);
         } catch {
             setMessage('Elige una foto o captura del comprobante (JPG, PNG o WebP).');
         }
@@ -147,7 +159,7 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
             const res = await fetch(`/api/user/groups/${groupId}/receipts`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ imageBase64 }),
+                body: JSON.stringify({ imageBase64, ...(forIds.length ? { forUserIds: forIds } : {}) }),
             });
             const data = await res.json().catch(() => null) as { duplicate?: boolean; message?: string | string[] } | null;
             if (!res.ok) {
@@ -233,6 +245,29 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
                     <img src={file.url} alt="Vista previa del comprobante" className="max-h-[50dvh] w-full rounded-2xl bg-[#F6F5F0] object-contain" />
                     <p className="mt-3 text-sm font-bold text-[#13251A]">{groupName}</p>
                     <p className="mt-1 text-sm leading-relaxed text-[#4B5A50]">Al enviarlo, SOMA leerá el comprobante y registrará el pago. No se hace ningún débito.</p>
+                    {people.length > 0 && (
+                        <fieldset className="mt-4 rounded-2xl bg-[#F6F5F0] p-3">
+                            <legend className="px-1 text-sm font-extrabold text-[#13251A]">¿También pagas por alguien?</legend>
+                            <p className="px-1 text-xs leading-relaxed text-[#4B5A50]">Marca a quién más cubre este pago. Si es solo tuyo, no marques a nadie.</p>
+                            <div className="mt-2 space-y-1">
+                                {people.map((person) => {
+                                    const checked = forIds.includes(person.id);
+                                    return (
+                                        <label key={person.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-white">
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                disabled={busy}
+                                                onChange={() => setForIds((ids) => (checked ? ids.filter((id) => id !== person.id) : [...ids, person.id]))}
+                                                className="h-5 w-5 accent-[#1E4D2B]"
+                                            />
+                                            <span className="text-sm font-semibold capitalize text-[#13251A]">{person.name.toLowerCase()}</span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </fieldset>
+                    )}
                     {sendError && <p className="mt-3 text-sm font-semibold text-[#C2412D]">{sendError}</p>}
                     <button type="button" onClick={send} disabled={busy} className="press mt-4 min-h-12 w-full rounded-2xl bg-[#1E4D2B] text-sm font-extrabold text-white disabled:opacity-60">
                         {busy ? 'Enviando…' : 'Confirmar y enviar'}
