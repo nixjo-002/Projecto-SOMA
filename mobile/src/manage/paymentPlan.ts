@@ -1,0 +1,35 @@
+import { parseAmount } from "../member/finance/input";
+export type Line = { id: string; label: string; day: string; period: string; base: number; fine: number };
+export type PaymentInfo = {
+  name: string;
+  today: string;
+  lines: Line[];
+  receipts: { id: string; amount: number | null; bank?: string; reference?: string }[];
+};
+export const cents = (value: string) => Math.round((parseAmount(value) ?? 0) * 100);
+export function suggest(lines: Line[], today: string, total: number) {
+  const values: Record<string, string> = {};
+  for (const line of lines) {
+    if (line.day > today || !total) continue;
+    const part = Math.min(total, line.base + line.fine);
+    values[line.id] = (part / 100).toFixed(2);
+    total -= part;
+  }
+  return values;
+}
+export function allocation(lines: Line[], total: number, values: Record<string, string>) {
+  let left = total,
+    balance = 0,
+    invalid = false;
+  const items = [];
+  for (const line of lines) {
+    const input = values[line.id]?.trim() ?? "";
+    const part = cents(input);
+    const max = line.base + line.fine;
+    if (part > max || (!part && input && !/^0+([.,]0{1,2})?$/.test(input))) invalid = true;
+    left -= part;
+    balance += max - part;
+    if (part) items.push({ ...line, cents: part });
+  }
+  return { items, left, balance, invalid, valid: !invalid && total > 0 && left === 0 };
+}

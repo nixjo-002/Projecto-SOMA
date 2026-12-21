@@ -32,6 +32,16 @@ export class CreateBulkChargesDto {
 }
 
 export class BatchPayChargeItemDto {
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    expectedBaseCents?: number;
+
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    expectedFineCents?: number;
+
     @IsUUID()
     id: string;
 
@@ -46,6 +56,10 @@ export class BatchPayChargeItemDto {
 }
 
 export class BatchPayDto {
+    @IsOptional()
+    @IsUUID()
+    expectedMemberId?: string;
+
     @IsArray()
     @ArrayMinSize(1)
     @ValidateNested({ each: true })

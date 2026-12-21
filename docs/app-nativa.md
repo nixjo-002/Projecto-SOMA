@@ -205,7 +205,11 @@ es `buildMemberGroupView`): cada número es exactamente el que ese socio ve en s
 Quién puede pedirlo lo decide el backend (`/groups/:id`, `/charges/group/:id` y `/loans/group/:id`
 con `@GroupAdmin('read')`). Se dibuja con la última copia y se refresca por detrás, como el socio.
 
-**Registrar pago** sigue en la web: el botón abre en la misma WebView
+**Registrar pago** abre la hoja nativa de pago individual. Desde Caja se puede elegir un comprobante pendiente del socio o registrar sin comprobante. Desde la revisión se conserva la imagen elegida. La hoja consulta los saldos en línea, calcula en centavos una sugerencia de los cargos vencidos y de hoy y permite distribuir a mano. Para anticipar un pago hay que mostrar los cargos futuros y escribir el importe. Cada abono cubre primero la base y después la multa. La confirmación muestra el saldo estimado antes de registrar.
+
+La pasarela `manage/groups/{slug}/payment/{memberId}` vuelve a consultar al servidor los cargos y datos bancarios. El POST rechaza diferencias de monto, cargos duplicados o de otro socio y cambios de saldo. El registro usa `charges/batch-pay`. La transacción comprueba el socio, la base y la multa bajo bloqueo y verifica que el comprobante vinculado siga pendiente. Las operaciones con comprobante conservan los avisos del servidor. No se añade una carga de fotos en este formulario.
+
+**Otras opciones de pago** conserva el acceso a la web para operaciones especiales. El botón abre en la misma WebView
 `/admin/groups/<slug>?tab=pagos&pay=<id>` (`managementTarget`/`groupAdminTarget` lo permiten solo
 con un UUID) y `PagosTab` abre directamente el panel de pago de ese socio; al cerrarlo la web quita
 `pay` de la dirección, la app lo ve (`showsNativeCash`, `useNativeCash`) y vuelve a su Caja
@@ -225,8 +229,7 @@ varias veces más lenta que el APK firmado; para medir de verdad usa `copia-metr
 `mobile/src/manage/NativeReceipts.tsx`: arriba cuántos faltan por resolver (sin identificar,
 fallos técnicos), luego «Por resolver» y «Resueltos» (los 25 últimos), cada uno con su foto,
 monto, banco, socio y grupo. Al tocar uno se abre su ficha con la foto (se amplía al tocarla), lo
-que leyó SOMA, la causa y las acciones que el servidor permite: **Registrar pago** (abre el panel
-de pago web de ese socio, `?tab=pagos&pay=<id>`, como la Caja), **Reintentar lectura** y
+que leyó SOMA, la causa y las acciones que el servidor permite: **Registrar pago** (abre la hoja nativa del socio con el comprobante seleccionado), **Reintentar lectura** y
 **Descartar** con los mismos motivos que la web, confirmados con `SomaDialog`. Un duplicado o
 algo que no es un pago nunca ofrece registrar. El gateway (`manage/receipts`, solo rol `admin`:
 un administrador de grupo nunca ve el Revisar Pagos global) arma la vista con
@@ -234,9 +237,6 @@ un administrador de grupo nunca ve el Revisar Pagos global) arma la vista con
 `lib/receiptOutcome.ts`, que también usa la web; la foto pasa por
 `manage/receipts/:id/image` solo si es una imagen. La conclusión auditable («Causa verificada»)
 y el texto del OCR siguen en la web.
-
-Orden propuesto para lo que sigue: Préstamos y solicitudes, el pago mismo (registrar sin la
-web), Resumen y, al final, Configuración.
 
 ## Probar sin teléfono
 
@@ -259,7 +259,7 @@ La programación se renueva al sincronizar el panel y se cancela al desactivar l
 
 Grupo → Administrar abre Caja. En la administración general se llega a la misma bandeja desde la Caja del grupo. La APK consulta `manage/groups/{slug}/pending` con la sesión activa al entrar y al deslizar para actualizar. La lista de pendientes no se guarda en disco. Si falla una de las dos consultas se ofrece reintentar.
 
-El contador suma comprobantes y solicitudes. Los comprobantes se agrupan por socio. La hoja nativa permite recorrer las imágenes, pedir el registro con el reparto automático del servidor o descartar con motivo. Un resultado sin aplicación conserva el pendiente. Si falta un monto confirmado, se debe revisar la asignación manual en el panel web del socio.
+El contador suma comprobantes y solicitudes. Los comprobantes se agrupan por socio. La hoja nativa permite recorrer las imágenes, pedir el registro con el reparto automático del servidor o descartar con motivo. Un resultado sin aplicación conserva el pendiente. Si falta un monto confirmado, el administrador debe comprobar la imagen e introducir el monto en la hoja nativa de asignación manual.
 
 La revisión nativa de solicitudes muestra la liquidez, el motivo, la tasa vigente, las cuotas y el total. Permite aprobar los términos originales o rechazar con motivo. La modificación de condiciones sigue en el panel web. Antes de aprobar se vuelve a consultar la solicitud, la liquidez, la tasa y el primer período. Nest valida los permisos y ejecuta las operaciones financieras. La comprobación de liquidez de la pasarela es orientativa y no reserva fondos.
 

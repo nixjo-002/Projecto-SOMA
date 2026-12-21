@@ -1,3 +1,4 @@
+import {ManualPayment} from "./ManualPayment";
 import { PendingQueue } from "./PendingQueue";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -15,7 +16,7 @@ import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDe
 
 // Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
 // de la web. Todo el dinero viene calculado del servidor (mobileCashView.ts, las mismas funciones
-// del panel del socio). Registrar un pago sigue en el panel web de ese socio (`onPay`), que al
+// del panel del socio). Los pagos individuales son nativos. La gestión avanzada usa la web, que al
 // cerrarse devuelve aquí y la lista se refresca (`refreshKey`).
 type Props = {
   session: Session;
@@ -31,6 +32,8 @@ type Filter = "all" | "overdue" | "clear";
 export default function NativeCash({ session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
   const { data, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
+  const [payment, pay] = useState("");
+  const [notice, notify] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<CashMemberRow | null>(null);
@@ -54,6 +57,27 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
   const t = data.totals;
   return (
     <>
+      {!!payment && (
+        <ManualPayment
+          session={session}
+          member={payment}
+          slug={slug}
+          onSessionEnd={onSessionEnd}
+          onClose={() => pay("")}
+          onAdvanced={() => { pay(""); onPay(payment); }}
+          onDone={() => {
+            pay("");
+            notify("Pago registrado");
+            refresh();
+            reloadQueue(v => v + 1);
+          }}
+        />
+      )}
+      {!!notice && (
+        <Tap accessibilityRole="button" onPress={() => notify("")} style={{ padding: 12, backgroundColor: brand.goldWash }}>
+          <Text style={ui.text}>{notice} · Cerrar</Text>
+        </Tap>
+      )}
       <FlatList
         style={st.screen}
         contentContainerStyle={st.content}
@@ -128,11 +152,12 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         session={session}
         slug={slug}
         row={open}
-        refreshKey={refreshKey}
+        refreshKey={refreshKey + reload}
         onClose={() => setOpen(null)}
         onPay={(id) => {
           setOpen(null);
-          onPay(id);
+          notify("");
+          pay(id);
         }}
         onSessionEnd={onSessionEnd}
       />

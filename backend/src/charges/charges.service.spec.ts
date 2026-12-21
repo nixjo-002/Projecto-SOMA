@@ -19,7 +19,7 @@ function makeClient(overrides: Partial<{ intakeRows: any[]; chargeRows: any[]; d
         if (sql.includes('SELECT DISTINCT group_id FROM charges')) {
             return Promise.resolve({ rows: [...new Set((chargeRows as Array<{ group_id: string }>).map((row) => row.group_id))].map((group_id) => ({ group_id })) });
         }
-        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes')) {
+        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes') || sql.includes('SELECT i.image_path FROM whatsapp_receipt_intakes')) {
             return Promise.resolve({ rows: intakeRows });
         }
         if (sql.includes('SELECT id, amount, date FROM vouchers')) {
@@ -766,5 +766,27 @@ describe('ChargesSuspensionService.undoMemberAction', () => {
     it('todo-o-nada: si se generó un cargo nuevo del mismo periodo/tipo, rechaza', async () => {
         const log = { undone_at: null, action_type: 'delete_pending_fees', snapshot: { charges: [{ group_id: 'g', user_id: 'u', period: '2026-06', type: 'fee', id: 'c1' }], frozenFines: [] } };
         await expect(svc(makeClientForUndo({ log, conflict: true })).undoMemberAction('x')).rejects.toThrow('ya existe otro cargo');
+    });
+});
+
+describe('pago manual móvil', () => {
+    const payment = {
+        ...baseDto(), expectedMemberId: 'user-1',
+        charges: [{ id: 'charge-1', amount: 5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }],
+    };
+    it.each([{ paid_amount: '1' }, { user_id: 'otro' }, { status: 'paid' }])('revierte si cambia la fila bloqueada %j', async (change) => {
+        const client = makeClient({ chargeRows: [{
+            group_id: 'group-1', user_id: 'user-1', status: 'pending', type: 'adminFee',
+            amount: '20', paid_amount: '0', fine_amount: '0', due_date: '2026-08-01', ...change,
+        }] });
+        const service = new ChargesService(makeDb(client), makeNotificationQueue(), makeHumanization());
+        await expect(service.processBatchPayment(payment)).rejects.toThrow('saldo o la multa');
+        expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    });
+    it('detiene un comprobante ya resuelto o reasignado', async () => {
+        const client = makeClient();
+        const service = new ChargesService(makeDb(client), makeNotificationQueue(), makeHumanization());
+        await expect(service.processBatchPayment({ ...payment, intakeId: 'r' })).rejects.toThrow('ya no está disponible');
+        expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     });
 });

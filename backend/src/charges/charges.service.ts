@@ -20,7 +20,8 @@ import { greetingNameSql } from '../common/member-name';
 export const roundCents = roundMoney;
 
 export interface BatchPaymentInput {
-    charges: { id: string, amount: number, fine?: number }[],
+    charges: { id: string, amount: number, fine?: number, expectedBaseCents?: number, expectedFineCents?: number }[],
+    expectedMemberId?: string,
     voucherUrl?: string | null,
     notes: string,
     paidAt: string,
@@ -851,9 +852,18 @@ export class ChargesService implements OnApplicationBootstrap {
         let status = 'manual';
         if (dto.intakeId) {
             const intakeRes = await client.query(
-                'SELECT image_path FROM whatsapp_receipt_intakes WHERE id = $1',
-                [dto.intakeId],
+                dto.expectedMemberId
+                    ? `SELECT i.image_path FROM whatsapp_receipt_intakes i
+                       JOIN shadow_voucher_decisions d ON d.intake_id = i.id
+                       WHERE i.id = $1 AND i.voucher_id IS NULL AND i.dismissed_at IS NULL
+                         AND d.matched_group_id = $2 AND d.matched_user_id = $3 AND d.phone_match_count = 1
+                       FOR UPDATE OF i, d`
+                    : 'SELECT image_path FROM whatsapp_receipt_intakes WHERE id = $1',
+                dto.expectedMemberId ? [dto.intakeId, dto.groupId, dto.expectedMemberId] : [dto.intakeId],
             );
+            if (dto.expectedMemberId && !intakeRes.rows.length) {
+                throw new ConflictException('El comprobante ya no está disponible para este socio.');
+            }
             if (intakeRes.rows.length > 0) {
                 imageUrl = intakeRes.rows[0].image_path;
                 source = dto.autoApplied ? 'auto_applied' : 'whatsapp_auto';
@@ -959,7 +969,7 @@ export class ChargesService implements OnApplicationBootstrap {
             // sobre el mismo charge no se pisen al sumar paid_amount.
             // Se traen todos los campos necesarios para el cálculo de multa.
             const chargeRes = await client.query(
-                `SELECT rules_config, interest_waived, group_id, amount, paid_amount, fine_amount, type, loan_id, due_date, period, user_id
+                `SELECT rules_config, interest_waived, group_id, amount, paid_amount, fine_amount, type, loan_id, due_date, period, user_id, status
                  FROM charges WHERE id = $1 FOR UPDATE`,
                 [item.id],
             );
@@ -984,6 +994,13 @@ export class ChargesService implements OnApplicationBootstrap {
                 : null;
             const liveFineBeforePayment = fineAssessment?.outstanding || 0;
 
+            if (dto.expectedMemberId && (
+                charge.user_id !== dto.expectedMemberId || !['pending', 'partial'].includes(charge.status)
+                || item.expectedBaseCents !== toCents(pendingBase)
+                || item.expectedFineCents !== toCents(liveFineBeforePayment)
+            )) {
+                throw new ConflictException('El saldo o la multa cambió. Vuelve a revisar la distribución.');
+            }
             if (basePayment > pendingBase + 0.001) {
                 throw new BadRequestException(
                     `El abono al cargo ${item.id} supera su saldo pendiente de $${pendingBase.toFixed(2)}.`,

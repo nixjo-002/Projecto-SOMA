@@ -1,3 +1,4 @@
+import { ManualPayment } from "./ManualPayment";
 import React, { useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -13,8 +14,8 @@ import { useCopy } from "./useCopy";
 import { DISMISS_REASONS, receiptsRequest, type MobileReceipt, type ReceiptsView } from "./receipts";
 
 // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): lo que falta
-// resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago (en el
-// panel de pago web de ese socio, `onPay`), reintentar la lectura o descartarlo. El servidor dice
+// resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago,
+// reintentar la lectura o descartarlo. El servidor dice
 // qué se puede hacer con cada uno (lib/mobileReceiptsView.ts); la app no decide nada.
 type Props = { session: Session; onPay: (groupSlug: string, memberId: string) => void; onSessionEnd: () => void; refreshKey: number };
 
@@ -30,6 +31,7 @@ const received = (iso: string) =>
   new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKey }: Props) {
+  const [payment, pay] = useState<{slug:string;member:string;id:string}|null>(null);
   const [bump, setBump] = useState(0);
   const { data, error, refreshing, refresh } = useCopy<ReceiptsView>(session, receiptsRequest, refreshKey + bump, onSessionEnd);
   const [tab, setTab] = useState<"open" | "recent">("open");
@@ -96,6 +98,12 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         }
         renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => setOpen(item)} />}
       />
+      {payment && (
+        <ManualPayment session={session} slug={payment.slug} member={payment.member} initial={payment.id}
+          onSessionEnd={onSessionEnd} onClose={() => pay(null)}
+          onAdvanced={() => { pay(null); onPay(payment.slug, payment.member); }}
+          onDone={() => { pay(null); setBump(b => b + 1); }} />
+      )}
       <ReceiptSheet
         session={session}
         receipt={open}
@@ -106,7 +114,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         }}
         onPay={(slug, memberId) => {
           setOpen(null);
-          onPay(slug, memberId);
+          if (open) pay({ slug, member: memberId, id: open.id });
         }}
       />
     </>

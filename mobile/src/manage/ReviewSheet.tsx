@@ -1,3 +1,4 @@
+import { ManualPayment } from "./ManualPayment";
 import { useEffect, useRef, useState } from "react";
 import { Image, Text, View, StyleSheet } from "react-native";
 import { api, apiOrigin, ApiError, type Session } from "../api";
@@ -138,6 +139,48 @@ export function ReviewSheet({
       setBusy(false);
     }
   };
+  const [manual, assign] = useState(false);
+  if (manual && receipt)
+    return (
+      <ManualPayment
+        session={session}
+        slug={slug}
+        member={item.member}
+        initial={item.id}
+        onClose={() => assign(false)}
+        onSessionEnd={onSessionEnd}
+        onDone={() => onDone(item.id, (session ? "" : "Simulación · ") + "Pago registrado")}
+        demo={
+          session
+            ? undefined
+            : {
+                name: item.name,
+                today: "2027-02-15",
+                receipts: [
+                  {
+                    id: item.id,
+                    amount: item.amount === null ? null : Math.round(item.amount * 100),
+                    bank: "Ejemplo",
+                    reference: "DEMO-00" + item.id,
+                  },
+                ],
+                lines: [
+                  { id: "a", label: "Cuota mensual", day: "2027-01-15", period: "2027-01", base: 2000, fine: 100 },
+                  { id: "b", label: "Agasajo", day: "2027-01-15", period: "2027-01", base: 500, fine: 0 },
+                  {
+                    id: "c",
+                    label: "Capital préstamo",
+                    day: "2027-02-15",
+                    period: "2027-02",
+                    base: 3000,
+                    fine: 0,
+                  },
+                  { id: "d", label: "Cuota mensual", day: "2027-03-15", period: "2027-03", base: 2000, fine: 0 },
+                ],
+              }
+        }
+      />
+    );
   const amount = item.amount === null ? "Monto por verificar" : money(item.amount);
   return (
     <Sheet
@@ -249,7 +292,7 @@ export function ReviewSheet({
                 />
               )}
               {item.amount === null && <Note>Verifica el importe antes de asignar el pago manualmente.</Note>}
-              {session && <GhostButton label="Asignar pago manualmente" onPress={onManual} />}
+              <GhostButton label="Asignar pago manualmente" onPress={() => assign(true)} />
               <GhostButton label={labels.dismiss} onPress={() => start("dismiss")} />
             </>
           ) : (

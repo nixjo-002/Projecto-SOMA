@@ -446,3 +446,20 @@ describe('revisión nativa de pendientes', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+it('registra el pago individual con el reloj y la identidad validados por el servidor', async () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const path = 'manage/groups/group/payment/' + member;
+  const now = '2026-01-10T12:00:00.000Z';
+  for (const data of [{ active: true }, { ...group, members: [{ ...group.members[0], id: member }] },
+    [{ id: 'fee', user_id: member, type: 'fee', amount: 20, status: 'pending', due_date: '2026-02-01T12:00:00Z', period: '2026-02' }],
+    [], { systemTime: now }, [], { success: true, voucherId: 'voucher' }]) fetchMock.mockResolvedValueOnce(Response.json(data));
+  const req = new Request(request(path), { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': 'application/json' },
+    body: JSON.stringify({ total: 1250, items: [{ id: 'fee', cents: 1250, base: 2000, fine: 0 }], groupId: 'otro', paidAt: 'ayer' }) });
+  const result = await mobileGateway(req, path.split('/'));
+  expect(await result.json()).toEqual({ voucherId: 'voucher' });
+  const [route, init] = fetchMock.mock.calls.at(-1)!;
+  expect(route).toBe('/charges/batch-pay');
+  expect(JSON.parse(String(init?.body))).toMatchObject({ groupId: group.id, expectedMemberId: member, paidAt: now,
+    charges: [{ id: 'fee', amount: 12.5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }] });
+});

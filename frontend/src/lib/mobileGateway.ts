@@ -1,3 +1,5 @@
+import { paymentBatch, paymentLines, type PaymentReceipt } from './mobilePayment';
+import { ecuadorDay } from './memberPanel';
 import { fromCents, toCents } from '../utils/money';
 import { buildLoanSchedule } from './loanSchedule';
 import { memberStatusView, type AdminLoanRequest, type MemberLoanRequests } from './loanRequests';
@@ -292,6 +294,38 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): solo el
     // administrador de SOMA, como «Revisar Pagos» (el backend también lo exige).
+    if (parts.length === 5 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
+      if (!['GET', 'POST'].includes(request.method)) return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const member = group.members?.find(m => m.id === parts[4]);
+      if (!member) return json({ message: 'Socio no encontrado.' }, 404);
+      const id = encodeURIComponent(group.id);
+      const [raw, loans, time, receipts] = await Promise.all([
+        upstream('/charges/group/' + id), upstream('/loans/group/' + id), upstream('/time'),
+        upstream('/receipt-review/pending-for-member/' + id + '/' + member.id) as Promise<PaymentReceipt[]>,
+      ]);
+      const now = new Date(time.systemTime);
+      const lines = paymentLines(raw, loans, group.modules_config || {}, member.id, now);
+      if (request.method === 'GET') return json({
+        name: formatMemberName(member), today: ecuadorDay(now), lines,
+        receipts: receipts.map(({ intakeId, parsed }) => ({ id: intakeId, bank: parsed.bankName,
+          reference: parsed.transactionId, amount: parsed.amount == null ? null : toCents(parsed.amount) })),
+      });
+      let body: unknown;
+      try {
+        body = await readJsonLimited(request);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      const batch = paymentBatch(body, lines, receipts, group.id, member.id, now);
+      if (!batch) return json({ message: 'El saldo o el comprobante cambió, o el reparto no cuadra. Vuelve a abrir el pago.' }, 409);
+      const result = await upstream('/charges/batch-pay', { method: 'POST', body: JSON.stringify(batch) });
+      if (!result.success || !result.voucherId) return json({ message: 'Verifica el historial antes de repetir el pago.' }, 502);
+      return json({ voucherId: result.voucherId });
+    }
     if (parts.length === 6 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'review'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       const [, , slug, , id, action] = parts;
