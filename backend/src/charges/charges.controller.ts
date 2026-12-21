@@ -1,3 +1,4 @@
+import { readManualPhoto } from './manual-photo';
 import { Controller, Get, Post, Body, Param, Patch, Put, Delete, Query, ForbiddenException, StreamableFile, Header, ParseUUIDPipe } from '@nestjs/common';
 import { ChargesService } from './charges.service';
 import { ChargesReportsService } from './charges-reports.service';
@@ -84,6 +85,20 @@ export class ChargesController {
     @Get('group/:groupId')
     getChargesByGroup(@Param('groupId') groupId: string) {
         return this.reportsService.getChargesByGroup(groupId);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('read', groupParam('groupId'))
+    @Get('group/:groupId/member/:userId/photo/:voucherId')
+    @Header('Cache-Control', 'private, no-store')
+    @Header('X-Content-Type-Options', 'nosniff')
+    async memberPhoto(
+        @Param('groupId', ParseUUIDPipe) groupId: string,
+        @Param('userId', ParseUUIDPipe) userId: string,
+        @Param('voucherId', ParseUUIDPipe) voucherId: string,
+    ) {
+        const path = await this.reportsService.memberPhotoPath(groupId, userId, voucherId);
+        return new StreamableFile(await readManualPhoto(path), { type: 'image/jpeg' });
     }
 
     @Roles('admin')

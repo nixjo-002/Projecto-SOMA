@@ -1,3 +1,4 @@
+import { mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
 import { paymentBatch, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
@@ -568,6 +569,27 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         roster: (group.members || []).map(member => ({ id: member.id, name: formatMemberName(member), status: member.status })),
         closeout: closeout as MemberCloseout | null,
       }));
+    }
+    if (parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'members' && parts[5] === 'history'
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])
+        && (parts.length === 6 || (parts.length === 7 && UUID.test(parts[6])))) {
+      const group: Group = await upstream('/groups/' + parts[2]);
+      if (!group.members?.some(m => m.id === parts[4])) return json({ message: 'El socio no pertenece al grupo.' }, 404);
+      const base = `/charges/group/${encodeURIComponent(group.id)}/member/${parts[4]}`;
+      if (parts.length === 6) {
+        const [report, actions] = await Promise.all([upstream(base + '/report'), upstream(base + '/actions')]);
+        return json(mobileMemberHistory(report, actions));
+      }
+      const report: MemberReport = await upstream(base + '/report');
+      const row = report.payments.find(p => p.voucher_id === parts[6]);
+      const photo = row?.manual_photo ? base + '/photo/' + parts[6]
+        : row?.intake_id && UUID.test(row.intake_id) ? '/receipt-review/' + row.intake_id + '/image' : null;
+      if (!photo) return json({ message: 'Fotografía no disponible.' }, 404);
+      const response = await backendFetch(photo, { signal: AbortSignal.timeout(15000) }, token);
+      if (!response.ok) return json({ message: 'No se pudo abrir el comprobante.' }, response.status);
+      const type = response.headers.get('content-type')?.split(';')[0].trim();
+      if (!type || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return json({ message: 'Imagen no válida.' }, 415);
+      return new Response(response.body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
     }
     // Caja nativa de la gestión (docs/app-nativa.md → «Caja nativa»): el administrador de SOMA o el
     // socio que administra ESE grupo. Quién entra lo decide el backend (@GroupAdmin en /groups/:id,

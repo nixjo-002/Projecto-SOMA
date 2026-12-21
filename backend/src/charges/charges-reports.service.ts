@@ -1246,11 +1246,22 @@ export class ChargesReportsService {
     /** Historial individual de solo lectura. Las fechas de cobro salen del comprobante,
      * no del vencimiento ni de updated_at del cargo. Los traspasos internos se separan
      * para no contarlos como un nuevo ingreso de caja. */
+    async memberPhotoPath(groupId: string, userId: string, voucherId: string) {
+        const result = await this.db.query(
+            `SELECT v.image_url FROM vouchers v
+             JOIN voucher_allocations va ON va.voucher_id = v.id
+             JOIN charges c ON c.id = va.charge_id
+             WHERE v.group_id = $1 AND c.group_id = $1 AND c.user_id = $2 AND v.id = $3
+             LIMIT 1`, [groupId, userId, voucherId]);
+        const rows = result.rows as { image_url: string | null }[];
+        return rows[0]?.image_url;
+    }
+
     async getMemberReport(groupId: string, userId: string) {
         const params = [groupId, userId];
         const [charges, payments, transfers, loans] = await Promise.all([
             this.db.query(
-                `SELECT c.id, c.type, c.amount, c.paid_amount, c.fine_amount, c.status, c.period,
+                `SELECT c.id, c.type, c.part, c.amount, c.paid_amount, c.fine_amount, c.status, c.period,
                         c.due_date, c.paid_at, c.created_at, c.notes, c.loan_id, c.interest_waived,
                         c.source_charge_id, source.type AS source_type, source.period AS source_period,
                         source.amount AS source_amount, source.due_date AS source_due_date,
@@ -1263,6 +1274,7 @@ export class ChargesReportsService {
                 `SELECT va.id, va.charge_id, va.amount, COALESCE(va.fine_amount, 0) AS fine_amount,
                         v.id AS voucher_id, v.date AS paid_at, v.transaction_id, v.bank_name, v.notes AS voucher_notes,
                         v.amount AS voucher_amount, v.url AS voucher_url,
+                        (v.group_id = $1 AND v.image_url ~ '/manual/[a-f0-9]{64}[.]jpg$') AS manual_photo,
                         (SELECT i.id FROM whatsapp_receipt_intakes i WHERE i.voucher_id = v.id ORDER BY i.received_at DESC LIMIT 1) AS intake_id,
                         v.origin_name, v.destination_name
                  FROM voucher_allocations va

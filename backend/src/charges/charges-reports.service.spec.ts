@@ -209,3 +209,13 @@ describe('ChargesReportsService interest simulation adjustments', () => {
         expect(contributionSql).not.toContain('internal_transfers');
     });
 });
+
+it('limita la fotografía al socio, el grupo y el comprobante asignado', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const service = new ChargesReportsService({ query } as never);
+    expect(await service.memberPhotoPath('g', 'u', 'v')).toBeUndefined();
+    expect(query).toHaveBeenCalledWith(
+        expect.stringContaining('v.group_id = $1 AND c.group_id = $1 AND c.user_id = $2 AND v.id = $3'),
+        ['g', 'u', 'v'],
+    );
+});

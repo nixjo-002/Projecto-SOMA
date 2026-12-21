@@ -1,7 +1,18 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import {
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, resolve } from 'node:path';
 import type { PoolClient } from 'pg';
 import sharp from 'sharp';
 
@@ -56,5 +67,23 @@ export async function attachManualPhoto(
     await rename(temp, path);
   } finally {
     await rm(temp, { force: true });
+  }
+}
+
+// Solo las fotografías normalizadas por attachManualPhoto. Nunca sirve una URL externa.
+export async function readManualPhoto(path?: string | null) {
+  const missing = new NotFoundException('Fotografía no disponible.');
+  if (!path || !/^[a-f0-9]{64}\.jpg$/.test(basename(path))) throw missing;
+  const expected = resolve(
+    process.env.RECEIPTS_STORAGE_PATH || '/app/storage/receipts',
+    'manual',
+    basename(path),
+  );
+  if (path !== expected) throw missing;
+  try {
+    if ((await realpath(path)) !== expected) throw missing;
+    return await readFile(expected);
+  } catch {
+    throw missing;
   }
 }

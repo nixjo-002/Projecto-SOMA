@@ -523,3 +523,51 @@ it('revalida el panel completo después de autorizar y detecta cambios de otro a
   fetchMock.mockResolvedValueOnce(Response.json({ code: 'SESSION_REPLACED' }, { status: 401 }));
   expect((await mobileGateway(req, ['member', 'panel'])).status).toBe(401);
 });
+
+describe('historial de caja por socio', () => {
+  const user = '10000000-0000-4000-8000-000000000001';
+  const voucher = '20000000-0000-4000-8000-000000000001';
+  const path = 'manage/groups/group/members/' + user + '/history';
+  const read = (route = path) => mobileGateway(request(route), route.split('/'));
+  const allocation = { voucher_id: voucher, voucher_amount: 100, paid_at: '2027-01-03', charge_id: 'c',
+    fine_amount: '0.10', amount: '20.10', manual_photo: true, origin_name: 'privado' };
+  const report = {
+    charges: [{ id: 'c', type: 'fee', part: 1, period: '2027-01' }],
+    payments: [{ ...allocation, id: 'a' }, { ...allocation, id: 'b', amount: '0.20', fine_amount: 0 }],
+    transfers: [{ id: 't', charge_id: 'c', applied_at: '2027-01-04', amount: 2, fine_amount: 0 }],
+  };
+  function authorize() {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+      .mockResolvedValueOnce(Response.json({ ...group, members: [{ id: user }] }));
+  }
+  it('separa transferencias, suma únicamente las asignaciones del socio e incluye la multa una vez', async () => {
+    authorize();
+    fetchMock.mockResolvedValueOnce(Response.json(report)).mockResolvedValueOnce(Response.json([
+      { id: 'd', performed_at: '2027-01-02', action_type: 'waive_interest', snapshot: { detail: 'privado' } },
+    ]));
+    const data = await (await read()).json();
+    expect(data.payments).toHaveLength(1);
+    expect(data.payments[0]).toMatchObject({ total: 20.30, photo: true, day: '2027-01-03' });
+    expect(data.payments[0].lines[0]).toMatchObject({ label: 'Cuota de diciembre adelantada', fine: 0.1 });
+    expect(data.transfers[0].amount).toBe(2);
+    expect(data.actions[0].label).toBe('Condonación de intereses');
+    expect(JSON.stringify(data)).not.toContain('privado');
+  });
+  it('no consulta el informe de una persona ajena al grupo', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group));
+    expect((await read()).status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('comprueba la asignación antes de abrir la imagen y prohíbe almacenarla en caché', async () => {
+    authorize();
+    fetchMock.mockResolvedValueOnce(Response.json(report));
+    expect((await read(path + '/' + user)).status).toBe(404);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    authorize();
+    fetchMock.mockResolvedValueOnce(Response.json(report)).mockResolvedValueOnce(new Response('image', { headers: { 'Content-Type': 'image/jpeg' } }));
+    const image = await read(path + '/' + voucher);
+    expect(image.headers.get('cache-control')).toContain('no-store');
+    expect(await image.text()).toBe('image');
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/member/' + user + '/photo/' + voucher);
+  });
+});
