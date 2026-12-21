@@ -1,3 +1,4 @@
+import { LoanEditor } from "./LoanEditor";
 import { GroupSections } from "./GroupSections";
 import { demoAdmin, demoShares } from "./demoAdmin";
 import { MoneyHistory } from "./MoneyHistory";
@@ -9,12 +10,13 @@ import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { Screen, useGroupPage, s, Eyebrow } from "./ui";
 import closing from "./demoClosing.json";
-import { Sheet, Segmented } from "./finance/kit";
+import { GhostButton, Sheet, Segmented } from "./finance/kit";
 import { AdminReport, Overview, Participation, Closing } from "./GroupResults";
 import { exampleBooks, exampleSummary, exampleHistory } from "./demoGroupData";
 
 export function DemoGroup() {
   const [open, setOpen] = useState(false);
+  const [testing, testLoan] = useState(false);
   const [admin, manage] = useState(false);
   const { page, setPage, select, scrollRef } = useGroupPage();
   const insets = useSafeAreaInsets();
@@ -96,6 +98,23 @@ export function DemoGroup() {
                 ]}
               />
               <GroupSections page={page} sections={sections} />
+              <GhostButton label="Probar formulario de préstamo" onPress={() => testLoan(true)} />
+              {testing && (
+                <Sheet
+                  visible
+                  title="Probar préstamo"
+                  subtitle="Datos ficticios · No se enviará la solicitud"
+                  onClose={() => testLoan(false)}
+                >
+                  <LoanEditor
+                    initial={{ amount: "", term: 1, reason: "" }}
+                    rules={{ maxTerm: 6, maxAmount: 500, interestRate: 5 }}
+                    busy={false}
+                    label="Terminar prueba"
+                    onPreview={() => testLoan(false)}
+                  />
+                </Sheet>
+              )}
             </Screen>
           </View>
         </Modal>

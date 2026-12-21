@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { brand, display } from "../../brand";
@@ -17,7 +17,8 @@ export function Sheet({ fullHeight, visible, title, subtitle, busy, onClose, chi
   };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <KeyboardAvoidingView style={k.fill} enabled={Platform.OS === "ios"} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
+      <KeyboardAvoidingView style={k.fill} behavior="padding">
         <Tap style={k.backdrop} onPress={close} accessibilityLabel="Cerrar" accessibilityRole="button" />
         <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
@@ -61,6 +62,9 @@ export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChan
         value={value}
         onChangeText={onChange}
         keyboardType="decimal-pad"
+        returnKeyType="done"
+        autoCorrect={false}
+        spellCheck={false}
         placeholder="0.00"
         placeholderTextColor="#8A958D"
         autoFocus={autoFocus}

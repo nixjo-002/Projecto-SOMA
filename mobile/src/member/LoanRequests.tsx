@@ -1,4 +1,6 @@
 import { SuggestedLoans } from "./GroupResults";
+import type { LoanDraft } from "./loanDraft";
+import { LoanEditor } from "./LoanEditor";
 import { useEffect, useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
@@ -9,7 +11,7 @@ import { api } from "../api";
 import { useSession } from "../sessionContext";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { BigMoney, Card, Eyebrow, Hero, Row, s } from "./ui";
-import { Chips, Field, FormError, GhostButton, MoneyBox, PrimaryButton, Sheet, TextBox } from "./finance/kit";
+import { FormError, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
 import { parseAmount } from "./finance/input";
 import { money, periodName, plural } from "./format";
 import type { MemberGroupView } from "./types";
@@ -92,11 +94,13 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
   const [suggestions, showSuggestions] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [term, setTerm] = useState(1);
-  const [reason, setReason] = useState("");
+  const [draft, setDraft] = useState<LoanDraft>({ amount: "", term: 1, reason: "" });
+  const lastDraft = useRef(draft);
+  const save = useCallback((value: LoanDraft) => {
+    lastDraft.current = value;
+  }, []);
+  const { amount, term, reason } = draft;
   const [error, setError] = useState("");
-  const [proposal, setProposal] = useState<{ expiresAt: string; interest: number; monthly: number }>();
   const [quote, setQuote] = useState<Quote>();
   const [notice, setNotice] = useState("");
   const path = "member/requests/" + data.group.id;
@@ -119,14 +123,20 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
     }, [load]),
   );
   const rules = info?.eligibility;
-  async function submit(action: "preview" | "create" | "cancel", id?: string) {
+  async function submit(action: "preview" | "create" | "cancel", id?: string, request = draft) {
     if (!session || busy) return;
     Keyboard.dismiss();
     setError("");
     setBusy(true);
     try {
-      const body = { amount: parseAmount(amount), termMonths: term, reason: reason.trim(), proposal };
+      const body = {
+        amount: parseAmount(request.amount),
+        termMonths: request.term,
+        reason: request.reason.trim(),
+        proposal: request.proposal,
+      };
       if (action === "preview") {
+        setDraft(request);
         setQuote(await api<Quote>(path + "/preview", session, body));
         return;
       }
@@ -135,9 +145,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
       setNotice(action === "create" ? "Solicitud enviada a la administración." : "Solicitud cancelada.");
       setOpen(false);
       setQuote(undefined);
-      setAmount("");
-      setReason("");
-      setTerm(1);
+      setDraft({ amount: "", term: 1, reason: "" });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
@@ -157,7 +165,9 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
           onPress={() => {
             setNotice("");
             setError("");
-            setProposal(undefined);
+            const next = { ...draft, proposal: undefined };
+            save(next);
+            setDraft(next);
             setOpen(true);
           }}
         />
@@ -181,9 +191,14 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                 }
                 setError("");
                 setQuote(undefined);
-                setProposal({ expiresAt: o.expiresAt, interest: o.interest, monthly: o.monthly });
-                setAmount(String(o.amount));
-                setTerm(o.termMonths);
+                const next = {
+                  ...draft,
+                  amount: String(o.amount),
+                  term: o.termMonths,
+                  proposal: { expiresAt: o.expiresAt, interest: o.interest, monthly: o.monthly },
+                };
+                save(next);
+                setDraft(next);
                 setOpen(true);
               }}
             />
@@ -246,6 +261,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
           subtitle={data.group.name}
           busy={busy}
           onClose={() => {
+            setDraft(lastDraft.current);
             setOpen(false);
             setQuote(undefined);
             setError("");
@@ -289,7 +305,9 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
                       <View style={st.number}>
                         <Text style={st.editLabel}>{index + 1}</Text>
                       </View>
-                      <Text style={[s.text, { flex: 1 }]}>{month.charAt(0).toUpperCase() + month.slice(1)}</Text>
+                      <Text style={[s.text, { flex: 1 }]}>
+                        {month.charAt(0).toUpperCase() + month.slice(1)}
+                      </Text>
                       <Text style={s.amount}>{money(row.total)}</Text>
                     </Row>
                   );
@@ -310,43 +328,13 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
               <PrimaryButton label="Enviar solicitud" busy={busy} onPress={() => submit("create")} />
             </>
           ) : (
-            <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 12 }}>
-              <Field
-                label="¿Cuánto necesitas?"
-                hint={rules.maxAmount > 0 ? "Máximo " + money(rules.maxAmount) : undefined}
-              >
-                <MoneyBox
-                  value={amount}
-                  onChange={(value) => {
-                    if (value !== amount) setProposal(undefined);
-                    setAmount(value);
-                  }}
-                />
-              </Field>
-              <Field
-                label={`Plazo · ${plural(term, "mes", "meses")}`}
-                hint={`Interés mensual del ${rules.interestRate}%`}
-              >
-                <Chips
-                  items={Array.from({ length: rules.maxTerm }, (_, i) => ({
-                    key: String(i + 1),
-                    label: String(i + 1),
-                  }))}
-                  selected={String(term)}
-                  onPick={(v) => {
-                    if (Number(v) !== term) setProposal(undefined);
-                    setTerm(Number(v));
-                  }}
-                />
-              </Field>
-              <TextBox value={reason} onChangeText={setReason} maxLength={500} placeholder="Motivo (opcional)" />
-              <PrimaryButton
-                label="Simular cuotas"
-                busy={busy}
-                disabled={!parseAmount(amount)}
-                onPress={() => submit("preview")}
-              />
-            </View>
+            <LoanEditor
+              initial={draft}
+              rules={rules}
+              busy={busy}
+              save={save}
+              onPreview={(value) => submit("preview", undefined, value)}
+            />
           )}
           {!!error && <FormError text={error} />}
         </Sheet>
