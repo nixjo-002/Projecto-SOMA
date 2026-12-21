@@ -11,11 +11,19 @@ export type PanelGroup = Group & { card?: PanelCard; activity?: EventItem[] };
 export type Summary = { data: PanelCard; savedAt: number | null };
 export type Summaries = Record<string, Summary | null | undefined>;
 
+export function groupSections(groups: Group[], summaries: Summaries) {
+  const open: Group[] = [];
+  const closed: Group[] = [];
+  for (const group of groups) {
+    const section = summaries[group.id]?.data.closeout ? closed : open;
+    section.push(group);
+  }
+  return { open, closed };
+}
+
 export function panelGroups(groups: Group[], summaries: Summaries, recent?: string) {
   const view = (group: Group) => summaries[group.id]?.data;
-  const closed = groups.filter((group) => view(group)?.closeout);
-  const open = groups.filter((group) => !view(group)?.closeout);
-
+  const { open, closed } = groupSections(groups, summaries);
   const overdue = groups.filter((group) => (view(group)?.due.overdueTotal ?? 0) > 0);
   const upcoming = groups.filter((group) => view(group)?.due.next)
     .sort((a, b) => view(a)!.due.next!.dueDay.localeCompare(view(b)!.due.next!.dueDay));

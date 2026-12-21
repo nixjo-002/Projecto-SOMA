@@ -5,7 +5,7 @@ import { api } from "../api";
 vi.mock("./files", () => ({ readText: async () => null, writeText: async () => {} }));
 vi.mock("../api", () => ({ api: vi.fn() }));
 
-it.each([1, 10])("abre el panel y visita dos veces cada uno de %i grupos", async (n) => {
+it.each([1, 10, 60])("abre el panel y visita dos veces cada uno de %i grupos", async (n) => {
   const session = {
     sessionId: "s",
     token: "t",

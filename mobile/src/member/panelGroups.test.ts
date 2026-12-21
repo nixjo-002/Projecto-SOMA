@@ -37,3 +37,16 @@ it("separa cierres aprobados y préstamos pendientes, sin depender del año actu
   expect(panel.loans).toEqual([groups[4]]);
   expect(panelGroups([], {}).featured).toBeUndefined();
 });
+
+it("conserva orden y permisos de los 60 grupos al separar cierres y actualizar el panel", () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    ...groups[i % 10], id: String(i), slug: "grupo-" + i,
+  }));
+  const cards: Summaries = Object.fromEntries(many.map((g, i) => [g.id, summary(0, undefined, i % 3 === 0)]));
+  const { open, closed } = panelGroups(many, cards);
+  expect(open).toEqual(many.filter((_, i) => i % 3 !== 0));
+  expect(closed).toEqual(many.filter((_, i) => i % 3 === 0));
+  expect([...open, ...closed].filter(g => managementAccess(g, false) === "enabled")).toHaveLength(6);
+  expect(panelGroups(closed, cards).open).toHaveLength(0);
+  expect(panelGroups(open, cards).closed).toHaveLength(0);
+});

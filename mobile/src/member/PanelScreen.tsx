@@ -13,23 +13,40 @@ import { managementAccess } from "./panelGroups";
 import { homeSummary } from "./homeSummary";
 import { money } from "./format";
 
-export function PanelScreen({ title, children }: { title: string; children: React.ReactNode }) {
+export function PanelFrame({ title, children }: { title: string; children: React.ReactNode }) {
   const { top } = useSafeAreaInsets();
-  const { groups, error, savedAt, refresh, refreshing } = usePanel();
   return (
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
       <View style={{ backgroundColor: brand.forest, paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 16 }}>
         <Text accessibilityRole="header" style={{ fontFamily: display, fontSize: 22, color: "white", lineHeight: 44 }}>{title}</Text>
       </View>
+      {children}
+    </View>
+  );
+}
+
+export function PanelStatus() {
+  const { groups, error, savedAt } = usePanel();
+  return (
+    <>
+      <OfflineBanner savedAt={savedAt} />
+      <ErrorBanner text={error} />
+      {!groups && !error && <Text style={s.text}>Consultando tus grupos…</Text>}
+      {groups?.length === 0 && <Text style={s.text}>Todavía no estás en ningún grupo.</Text>}
+    </>
+  );
+}
+
+export function PanelScreen({ title, children }: { title: string; children: React.ReactNode }) {
+  const { refresh, refreshing } = usePanel();
+  return (
+    <PanelFrame title={title}>
       <Screen refreshing={refreshing} onRefresh={refresh}>
-        <OfflineBanner savedAt={savedAt} />
-        <ErrorBanner text={error} />
-        {!groups && !error && <Text style={s.text}>Consultando tus grupos…</Text>}
-        {groups?.length === 0 && <Text style={s.text}>Todavía no estás en ningún grupo.</Text>}
+        <PanelStatus />
         {children}
       </Screen>
-    </View>
+    </PanelFrame>
   );
 }
 

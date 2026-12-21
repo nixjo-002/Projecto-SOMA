@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { ActivityBell } from "../../../member/ActivityBell";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
@@ -14,7 +15,10 @@ import Tap from "../../../components/Tap";
 export default function Home() {
   const { session } = useSession();
   const { groups, summaries, recent, setRecent, offline, refresh } = usePanel();
-  const { featured, payments, loans, previous } = panelGroups(groups ?? [], summaries, recent);
+  const { featured, payments, loans, previous } = useMemo(
+    () => panelGroups(groups ?? [], summaries, recent),
+    [groups, summaries, recent],
+  );
   const summary = featured && summaries[featured.id];
   const name = session?.user.firstName?.trim().split(/\s+/)[0];
   return (
