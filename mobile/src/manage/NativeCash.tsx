@@ -1,4 +1,7 @@
-import {ManualPayment} from "./ManualPayment";
+import { MemberHistory } from "./MemberHistory";
+import { Segmented } from "../member/finance/kit";
+import { homeSummary } from "../member/homeSummary";
+import { ManualPayment } from "./ManualPayment";
 import { PendingQueue } from "./PendingQueue";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -11,7 +14,7 @@ import DotTexture from "../components/DotTexture";
 import { useCopy } from "./useCopy";
 import { longDay, money, periodName, plural, shortDay } from "../member/format";
 import { BigMoney, Card, Empty, Row, s as ui } from "../member/ui";
-import { type ChargeLine } from "../member/types";
+import { type ChargeLine, type MemberLoan } from "../member/types";
 import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
 // Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
@@ -149,6 +152,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
       />
       <MemberSheet
+        key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
         session={session}
         slug={slug}
         row={open}
@@ -240,8 +244,15 @@ function MemberSheet({
   onSessionEnd: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { data, error } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
+  const [tab, choose] = useState<"due" | "history" | "loans">("due");
+  const [version, reload] = useState(0);
+  const { data, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
   const view = data && data.member.id === row?.id ? data.view : null;
+  const summary = view && homeSummary(view);
+  const update = () => {
+    refresh();
+    if (tab === "history") reload(n => n + 1);
+  };
   return (
     <Modal visible={!!row} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={st.sheet}>
@@ -249,60 +260,74 @@ function MemberSheet({
           <Tap accessibilityRole="button" accessibilityLabel="Volver a la caja" onPress={onClose} style={st.iconButton} hitSlop={6}>
             <Ionicons name="arrow-back" size={24} color={brand.forest} />
           </Tap>
-          <Text style={st.sheetTitle}>{row?.name}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.sheetTitle, { flex: 0 }]}>{data?.member.name ?? row?.name}</Text>
+            {view && <Text style={ui.small}>{view.group.name} · {view.group.cycleYear}</Text>}
+          </View>
+          {data?.member.status === "suspended" && <Badge text="Suspendido" />}
+          {data?.member.status === "settled" && <Badge text="Liquidado" />}
         </View>
-        {!view ? (
-          <View style={st.center}>{error ? <Text style={ui.text}>{error}</Text> : <ActivityIndicator color={brand.forest} size="large" />}</View>
+        {!view || !summary || !row ? (
+          <View style={st.center}>{error ? (
+            <Tap accessibilityRole="button" onPress={refresh}>
+              <Text style={ui.text}>{error}</Text><Text style={ui.label}>Reintentar</Text>
+            </Tap>
+          ) : <ActivityIndicator color={brand.forest} size="large" />}</View>
         ) : (
-          <ScrollView contentContainerStyle={[st.content, { paddingBottom: 24 }]}>
-            <View style={st.hero}>
-              <DotTexture />
-              <Text style={st.heroEyebrow}>{view.due.overdueTotal > 0 ? "ATRASADO HOY" : "DEBE HOY"}</Text>
-              <BigMoney value={view.due.overdueTotal} light />
-              <Text style={st.heroText}>
-                {view.due.overdueTotal > 0
-                  ? `Desde el ${longDay(view.due.overdueSince ?? view.today)}${view.due.finePerDay > 0 ? ` · la multa sube ${money(view.due.finePerDay)} cada día` : ""}`
-                  : view.due.next
-                    ? `Al día. Próximo pago: ${money(view.due.next.total)} el ${longDay(view.due.next.dueDay, view.today)}.`
-                    : "Al día con todo en este grupo."}
-              </Text>
-              <View style={st.heroStats}>
-                <Stat label="Ahorrado" value={money(view.savings.saved)} />
-                <Stat label="Abierto en el año" value={money(view.due.total)} />
-              </View>
+          <>
+            <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+              <Segmented value={tab} onChange={choose} options={[
+                { value: "due", label: "Resumen" },
+                { value: "history", label: "Historial" },
+                { value: "loans", label: "Préstamos" },
+              ]} />
             </View>
-            {view.loans
-              .filter((loan) => loan.remaining > 0)
-              .map((loan) => (
-                <Card key={loan.id} style={{ gap: 6 }}>
-                  <Text style={ui.eyebrow}>Préstamo de {money(loan.original)}</Text>
-                  <Text style={ui.label}>{loanLeftText(loan.capitalLeft, loan.interestLeft)}</Text>
-                  <Text style={ui.small}>
-                    {plural(loan.installmentsLeft, "cuota pendiente", "cuotas pendientes")}
-                    {loan.overdueInstallments > 0 ? ` · ${plural(loan.overdueInstallments, "atrasada", "atrasadas")}` : ""}
-                  </Text>
-                </Card>
-              ))}
-            {view.due.groups.length === 0 ? (
-              <Empty title="No debe nada" text="Está al día con todo lo de este grupo." />
-            ) : (
-              view.due.groups.map((group) => (
-                <Card key={group.key}>
-                  <Row style={{ justifyContent: "space-between" }}>
-                    <Text style={[ui.title, { fontSize: 18, flex: 1 }, group.overdue && { color: "#C2412D" }]}>
-                      {group.overdue ? "Atrasado" : `Vence el ${longDay(group.dueDay ?? view.today, view.today)}`}
-                    </Text>
-                    <Text style={[ui.amount, group.overdue && { color: "#C2412D" }]}>{money(group.total)}</Text>
-                  </Row>
-                  {group.lines.map((line) => (
-                    <Line key={line.id} line={line} />
-                  ))}
-                </Card>
-              ))
-            )}
-          </ScrollView>
+            <ScrollView key={tab} contentContainerStyle={[st.content, { paddingBottom: 24 + insets.bottom }]}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={update} colors={[brand.forest]} />}>
+              {!!error && <Text style={ui.fine}>{error}</Text>}
+              {tab === "history" ? (
+                <MemberHistory key={refreshKey + ":" + version} session={session} today={view.today}
+                  path={cashMemberRequest(slug, row.id).path + "/history"} onSessionEnd={onSessionEnd} />
+              ) : tab === "loans" ? (
+                view.loans.length ? view.loans.map(loan => (
+                  <LoanAccount key={loan.id} loan={loan} today={view.today} />
+                )) : <Empty title="Sin préstamos en este grupo" />
+              ) : <>
+                <View style={st.hero}>
+                  <DotTexture />
+                  <Text style={st.heroEyebrow}>{summary.label.toUpperCase()}</Text>
+                  {summary.amount !== null && <BigMoney value={summary.amount} light />}
+                  {summary.overdue && <Text style={st.heroText}>
+                    Desde el {longDay(view.due.overdueSince ?? view.today, view.today)}
+                    {view.due.finePerDay > 0 ? " · La multa sube " + money(view.due.finePerDay) + " por día" : ""}
+                  </Text>}
+                  <View style={st.heroStats}>
+                    <Stat label="Ahorrado" value={money(view.savings.saved)} />
+                    <Stat label="Pendiente del ciclo" value={money(view.due.total)} />
+                  </View>
+                </View>
+                {view.due.groups.length === 0 ? (
+                  <Empty title="No debe nada" text="Está al día con todo lo de este grupo." />
+                ) : (
+                  view.due.groups.map((group) => (
+                    <Card key={group.key}>
+                      <Row style={{ justifyContent: "space-between" }}>
+                        <Text style={[ui.title, { fontSize: 18, flex: 1 }, group.overdue && { color: "#C2412D" }]}>
+                          {group.overdue ? "Atrasado" : `Vence el ${longDay(group.dueDay ?? view.today, view.today)}`}
+                        </Text>
+                        <Text style={[ui.amount, group.overdue && { color: "#C2412D" }]}>{money(group.total)}</Text>
+                      </Row>
+                      {group.lines.map((line) => (
+                        <Line key={line.id} line={line} />
+                      ))}
+                    </Card>
+                  ))
+                )}
+              </>}
+            </ScrollView>
+          </>
         )}
-        {row ? (
+        {row && view && !error && !session.offline && view.due.total > 0 ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
             <Tap accessibilityRole="button" onPress={() => onPay(row.id)} style={[st.primary, { alignSelf: "stretch" }]}>
               <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
@@ -312,6 +337,36 @@ function MemberSheet({
         ) : null}
       </View>
     </Modal>
+  );
+}
+
+function LoanAccount({ loan, today }: { loan: MemberLoan; today: string }) {
+  const [expanded, toggle] = useState(false);
+  return (
+    <Card>
+      <Text style={ui.eyebrow}>{loan.remaining > 0 ? "Préstamo activo" : "Préstamo pagado"}</Text>
+      <BigMoney value={loan.original} size={32} />
+      <Text style={ui.label}>{loanLeftText(loan.capitalLeft, loan.interestLeft)}</Text>
+      <Text style={ui.small}>Pagado · {money(loan.capitalPaid)} de capital y {money(loan.interestPaid)} de interés</Text>
+      {loan.installments.length > 0 && (
+        <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => toggle(!expanded)}
+          style={[ui.row, { minHeight: 44 }]}>
+          <Text style={[ui.label, { flex: 1 }]}>{expanded ? "Ocultar cuotas" : "Ver cuotas"}
+            {loan.overdueInstallments > 0 ? " · " + plural(loan.overdueInstallments, "atrasada", "atrasadas") : ""}
+          </Text>
+          <Ionicons name={expanded ? "chevron-up" : "chevron-down"} color={brand.forest} size={18} />
+        </Tap>
+      )}
+      {expanded && loan.installments.map((item, i) => (
+        <View key={item.period + i} style={{ gap: 4, paddingVertical: 8, borderTopWidth: 1, borderColor: brand.line }}>
+          <Row>
+            <Text style={[ui.label, { flex: 1 }]}>{longDay(item.dueDay, today)}</Text>
+            <Text style={ui.label}>{item.status === "paid" ? "Pagada" : "Falta " + money(item.pending)}</Text>
+          </Row>
+          <Text style={ui.small}>Capital {money(item.capital)} · Interés {money(item.interest)}</Text>
+        </View>
+      ))}
+    </Card>
   );
 }
 

@@ -1,0 +1,124 @@
+import { receiptImage } from "./receiptImage";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Image, Text, View } from "react-native";
+import { api, ApiError, type Session } from "../api";
+import { brand } from "../brand";
+import Tap from "../components/Tap";
+import { longDay, money, periodName } from "../member/format";
+import { Card, Divider, Empty, Eyebrow, Row, s } from "../member/ui";
+
+type Line = { id: string; label: string; period: string; amount: number; fine: number };
+type History = {
+  payments: { id: string; day: string; bank: string | null; photo: boolean; total: number; lines: Line[] }[];
+  transfers: (Line & { day: string })[];
+  actions: { id: string; day: string; label: string; undone: string | null }[];
+};
+
+function Allocation({ line }: { line: Line }) {
+  return (
+    <Row>
+      <View style={{ flex: 1 }}>
+        <Text style={s.label}>{line.label}</Text>
+        <Text style={s.small}>{periodName(line.period)}</Text>
+        {line.fine > 0 && <Text style={s.small}>Incluye {money(line.fine)} de multa</Text>}
+      </View>
+      <Text style={s.amount}>{money(line.amount)}</Text>
+    </Row>
+  );
+}
+
+// No se guarda la foto en el almacén de copias. Solo se pide al abrir el comprobante.
+function Photo({ path, session }: { path: string; session: Session }) {
+  const [state, set] = useState<"closed" | "open" | "error">("closed");
+  if (state === "open") return (
+    <View style={{ gap: 8 }}>
+      <Image
+        source={receiptImage(session, path)}
+        accessibilityLabel="Comprobante del abono" resizeMode="contain"
+        style={{ width: "100%", height: 380, backgroundColor: brand.paper }}
+        onError={() => set("error")}
+      />
+      <Tap accessibilityRole="button" onPress={() => set("closed")} style={{ paddingVertical: 12 }}>
+        <Text style={s.label}>Ocultar foto</Text>
+      </Tap>
+    </View>
+  );
+  return (
+    <Tap accessibilityRole="button" onPress={() => set("open")} style={[s.row, { minHeight: 44 }]}>
+      <Ionicons name="image-outline" size={20} color={brand.forest} />
+      <Text style={[s.label, { flex: 1 }]}>{state === "error" ? "No se pudo abrir. Reintentar" : "Ver foto del comprobante"}</Text>
+    </Tap>
+  );
+}
+
+export function MemberHistory({ path, session, today, onSessionEnd }: {
+  path: string; session: Session; today: string; onSessionEnd: () => void;
+}) {
+  const [history, show] = useState<History>();
+  const [message, fail] = useState("");
+  const [selected, select] = useState("");
+  const [limit, more] = useState(10);
+  useEffect(() => {
+    let active = true;
+    api<History>(path, session).then(data => {
+      if (active) show(data);
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof ApiError && error.status === 401) onSessionEnd();
+      else fail(error instanceof Error ? error.message : "No se pudo actualizar el historial.");
+    });
+    return () => { active = false; };
+  }, [path, session, onSessionEnd]);
+
+  if (message) return <Empty title="Historial no disponible" text={message + " Desliza hacia abajo para actualizar."} />;
+  if (!history) return <ActivityIndicator accessibilityLabel="Consultando historial" color={brand.forest} />;
+  return (
+    <>
+      <Eyebrow>Abonos del socio · {history.payments.length}</Eyebrow>
+      {!history.payments.length && <Empty title="Sin abonos registrados" />}
+      {history.payments.slice(0, limit).map(payment => {
+        const open = selected === payment.id;
+        return (
+          <Card key={payment.id}>
+            <Tap accessibilityRole="button" accessibilityState={{ expanded: open }}
+              onPress={() => select(open ? "" : payment.id)} style={s.row}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={s.label}>{longDay(payment.day, today)}</Text>
+                <Text style={s.small}>{payment.bank || "Abono registrado"}{payment.photo ? " · Con foto" : ""}</Text>
+              </View>
+              <Text style={s.amount}>{money(payment.total)}</Text>
+              <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+            </Tap>
+            {open && <>
+              <Divider />
+              {payment.lines.map(line => <Allocation key={line.id} line={line} />)}
+              {payment.photo && <Photo path={path + "/" + payment.id} session={session} />}
+            </>}
+          </Card>
+        );
+      })}
+      {limit < history.payments.length && (
+        <Tap accessibilityRole="button" style={{ padding: 12 }} onPress={() => more(limit + 10)}>
+          <Text style={s.label}>Ver más abonos</Text>
+        </Tap>
+      )}
+      {history.transfers.length > 0 && <>
+        <Eyebrow>Compensaciones internas</Eyebrow>
+        <Text style={s.small}>Se cubrieron con fondos existentes del grupo. No ingresó dinero nuevo.</Text>
+        {history.transfers.map(t => (
+          <Card key={t.id}><Text style={s.small}>{longDay(t.day, today)}</Text><Allocation line={t} /></Card>
+        ))}
+      </>}
+      {history.actions.length > 0 && <>
+        <Eyebrow>Acciones administrativas recientes</Eyebrow>
+        {history.actions.map(a => (
+          <Card key={a.id}>
+            <Text style={s.label}>{a.label}</Text>
+            <Text style={s.small}>{longDay(a.day, today)}{a.undone ? " · Revertida el " + longDay(a.undone, today) : ""}</Text>
+          </Card>
+        ))}
+      </>}
+    </>
+  );
+}
