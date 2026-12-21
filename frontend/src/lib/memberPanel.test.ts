@@ -206,3 +206,26 @@ describe('gestión cubierta con el ahorro (pago de gestión)', () => {
         expect(adminFeeCoverNote({ ...base, type: 'fee' })).toBeNull();
     });
 });
+
+describe('cuota de diciembre adelantada en enero (part 1)', () => {
+  const cfg = { fees: { enabled: true, amount: 20, paymentDayOfMonth: 12, fineType: 'step_cumulative', fineInitialPercentage: 12.5, fineDailyPercentageStep: 2.5 } };
+  const jan: RawCharge[] = [
+    { id: 'ene', type: 'fee', amount: 20, paid_amount: 0, status: 'pending', due_date: '2027-01-13T04:59:59.999Z', period: '2027-01' },
+    { id: 'dic', type: 'fee', part: 1, amount: 20, paid_amount: 0, status: 'pending', due_date: '2027-02-13T04:59:59.999Z', period: '2027-01' },
+    { id: 'gen', type: 'adminFee', amount: 0.5, paid_amount: 0, status: 'pending', due_date: '2027-01-13T04:59:59.999Z', period: '2027-01' },
+    { id: 'feb', type: 'fee', amount: 20, paid_amount: 0, status: 'pending', due_date: '2027-02-13T04:59:59.999Z', period: '2027-02' },
+  ];
+
+  it('antes del 12 de enero el socio ve los $40.50 juntos, con la cuota de diciembre nombrada', () => {
+    const s = buildDueSummary(enrichAll(jan, cfg, new Date('2027-01-05T17:00:00Z')));
+    expect(s.next).toEqual({ dueDay: '2027-01-12', total: 40.5, count: 3 });
+    expect(s.groups[0].lines.map((l) => l.label)).toEqual(['Cuota mensual', 'Cuota de diciembre', 'Gestión']);
+  });
+
+  it('pasado el 12 de enero, lo que falte de la cuota de diciembre queda para el 12 de febrero, sin multa', () => {
+    const paidJan = jan.map((c) => (c.id === 'ene' || c.id === 'gen' ? { ...c, paid_amount: c.amount, status: 'paid' } : c.id === 'dic' ? { ...c, paid_amount: 9.5, status: 'partial' } : c));
+    const s = buildDueSummary(enrichAll(paidJan, cfg, new Date('2027-01-20T17:00:00Z')));
+    expect(s.overdueTotal).toBe(0);
+    expect(s.next).toEqual({ dueDay: '2027-02-12', total: 30.5, count: 2 });
+  });
+});

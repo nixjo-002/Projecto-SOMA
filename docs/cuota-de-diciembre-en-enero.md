@@ -28,6 +28,23 @@ La ficha y el reglamento NO dicen que la parte de diciembre se puede pagar por p
   muestran su vencimiento real (12/02) cuando lo listan.
 - Mes con atraso: si cualquiera de las dos se paga tarde, enero cuenta como un mes con atraso.
 
+## Pantallas de administración
+
+Caja, el panel de pago y el detalle de la matriz guardaban una sola cuota por socio y mes, y la
+segunda pisaba a la primera. Ahora `frontend/src/lib/advanceFee.ts` (`isAdvanceFee`,
+`carriesForward`) la trata como el agasajo: fila propia «Cuota de diciembre» con su id y arrastre
+al mes actual mientras falte. En la matriz anual, enero muestra la suma ($40). Cambiar el
+vencimiento de un mes («Editar fecha») no mueve la cuota de diciembre (`part = 0` en
+`updateDueDateByPeriod`).
+
+## Lo que ve el socio (web y app)
+
+`enrichAll` (`memberFinance.ts`) le pone `shownLabel` «Cuota de diciembre» y, mientras no pase el
+vencimiento de la cuota de su mes, `shownDue` = ese vencimiento: Inicio y Pagos muestran «12 de
+enero: $40.50» (cuota, cuota de diciembre, gestión), como dice el comunicado. Si al 12/01 falta
+algo de ella, pasa sin multa al grupo del 12/02. La multa usa siempre `due_date`. La app nativa y
+la Caja nativa usan las mismas funciones.
+
 ## Límites conocidos
 
 - Un socio que entra tarde («Cuotas del socio nuevo») copia una sola cuota por mes y concepto: si

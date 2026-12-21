@@ -4,6 +4,7 @@ import { roundMoney } from '@/utils/money';
 // convierte en las cifras "listas para mostrar" que consumen las tarjetas, gráficas
 // y la matriz anual. La lógica de multa/mora se REUTILIZA de financialUtils
 // (no se reimplementa aquí) para no crear otra copia de la fórmula.
+import { ADVANCE_FEE_LABEL, isAdvanceFee } from './advanceFee';
 import {
     calculateFine,
     calculateDaysOverdue,
@@ -39,6 +40,8 @@ export interface RawCharge {
     notes?: string | null;
     loan_id?: string | null;
     interest_waived?: boolean;
+    /** 0 salvo la cuota de diciembre adelantada en enero (lib/advanceFee.ts). */
+    part?: number | string | null;
     // Gestión ya entregada a la administración (docs/pago-de-gestion.md): lo que de ella sigue
     // cubierto con el ahorro de cuota, el de agasajo o el dinero del grupo hasta que la pague.
     admin_fee_settled?: boolean;
@@ -56,6 +59,13 @@ export interface EnrichedCharge extends RawCharge {
     liveStatus: LiveStatus;
     conceptKey: ConceptKey;
     daysOverdue: number;
+    /**
+     * Cuota de diciembre adelantada: el socio la ve junto con la cuota de su mes (vence lo mismo
+     * a la vista) hasta que ese vencimiento pasa; después, con el suyo. La multa usa siempre el
+     * vencimiento real (`due_date`).
+     */
+    shownDue?: string;
+    shownLabel?: string;
 }
 
 // ── Paleta categórica por concepto ──────────────────────────────────────────
@@ -157,7 +167,13 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
 }
 
 export function enrichAll(raw: RawCharge[], groupConfig: any, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge[] {
-    return raw.map((c) => enrichCharge(c, groupConfig, currentTime, loans));
+    const enriched = raw.map((c) => enrichCharge(c, groupConfig, currentTime, loans));
+    return enriched.map((c) => {
+        if (!isAdvanceFee(c)) return c;
+        const sibling = enriched.find((o) => o.type === 'fee' && !isAdvanceFee(o) && o.period === c.period);
+        const shownDue = sibling && currentTime.getTime() <= new Date(sibling.due_date).getTime() ? sibling.due_date : undefined;
+        return { ...c, shownLabel: ADVANCE_FEE_LABEL, ...(shownDue ? { shownDue } : {}) };
+    });
 }
 
 // ── KPIs ────────────────────────────────────────────────────────────────────

@@ -211,7 +211,8 @@ export class ChargesService implements OnApplicationBootstrap {
     async updateDueDateByPeriod(groupId: string, period: string, dueDate: string, types?: string[]) {
         console.log(`Updating due date for group ${groupId}, period ${period} to ${dueDate} (Types: ${types?.join(', ') || 'ALL'})`);
 
-        let query = 'UPDATE charges SET due_date = $1, updated_at = NOW() WHERE group_id = $2 AND period = $3';
+        // La cuota de diciembre adelantada (part > 0) tiene su propio vencimiento: no se mueve con el mes.
+        let query = 'UPDATE charges SET due_date = $1, updated_at = NOW() WHERE group_id = $2 AND period = $3 AND part = 0';
         const params: any[] = [dueDate, groupId, period];
 
         if (types && types.length > 0) {

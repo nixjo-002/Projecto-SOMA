@@ -1,4 +1,5 @@
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
+import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
@@ -323,7 +324,7 @@ export default function PagosTab({
                     }
                 }
 
-                const isAgasajoCarry = (charge.type === 'agasajo' || charge.type === 'Agasajo') && charge.period && charge.period < selectedMonthString;
+                const isAgasajoCarry = carriesForward(charge) && charge.period && charge.period < selectedMonthString;
 
                 rows.push({
                     memberId: m.user_id || m.id,
@@ -331,7 +332,7 @@ export default function PagosTab({
                     firstName: m.first_name || '',
                     lastName: m.last_name || '',
                     type: charge.type,
-                    typeLabel: getTypeLabel(charge.type),
+                    typeLabel: isAdvanceFee(charge) ? ADVANCE_FEE_LABEL : getTypeLabel(charge.type),
                     pending,
                     fine,
                     totalPending: pending + fine,

@@ -3,6 +3,7 @@
 import { Member, GroupDetails, Fee } from './types';
 import type { GroupConfig, LoanRecord } from './types';
 import { calculateFine, checkOverdue, calculateDaysOverdue, computeLoanSplit } from '@/utils/financialUtils';
+import { carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 
 export function computeFeesByMonth({
     currentTime,
@@ -46,7 +47,7 @@ export function computeFeesByMonth({
         const userId = fee.user_id;
 
         let targetPeriod = period;
-        if ((fee.type === 'agasajo' || fee.type === 'Agasajo') && (fee.status === 'pending' || fee.status === 'partial')) {
+        if (carriesForward(fee) && (fee.status === 'pending' || fee.status === 'partial')) {
             if (period < currentTimeMonthKey) {
                 targetPeriod = currentTimeMonthKey;
             }
@@ -119,7 +120,8 @@ export function computeFeesByMonth({
             }
         }
 
-        const isSingletonType = ['fee', 'adminFee', 'admin_fee'].includes(fee.type);
+        // La cuota de diciembre adelantada es una segunda cuota del mes: va con su id, como el agasajo.
+        const isSingletonType = ['fee', 'adminFee', 'admin_fee'].includes(fee.type) && !isAdvanceFee(fee);
         const chargeKey = isSingletonType ? fee.type : fee.id;
 
         m.charges[chargeKey] = {
@@ -134,7 +136,9 @@ export function computeFeesByMonth({
             notes: fee.notes,
             voucher_url: fee.voucher_url,
             vouchers: fee.vouchers || [],
-            type: fee.type
+            type: fee.type,
+            part: fee.part,
+            period: fee.period,
         };
 
         if (effectiveStatus !== 'paid') {
@@ -147,7 +151,7 @@ export function computeFeesByMonth({
         if (effectiveStatus === 'overdue') m.status = 'overdue';
         else if (effectiveStatus === 'pending' && m.status !== 'overdue') m.status = 'pending';
 
-        if (fee.type === 'fee' && fee.due_date) m.due_date = fee.due_date;
+        if (fee.type === 'fee' && !isAdvanceFee(fee) && fee.due_date) m.due_date = fee.due_date;
 
         acc[targetPeriod].totalAmount += Number(fee.amount);
 
@@ -368,7 +372,8 @@ export function computeSortedMembers({
             // Calculate Monthly Pending (Only for current displayed month)
             const feeCharge = m.charges['fee'];
             // For Agasajo, filter all charges of that type
-            const agasajoCharges = Object.values(m.charges).filter((c: any) => c.type === 'agasajo' || c.type === 'Agasajo');
+            // y la cuota de diciembre adelantada, que se arrastra igual.
+            const agasajoCharges = Object.values(m.charges).filter((c: any) => carriesForward(c));
             const adminCharge = m.charges['adminFee'] || m.charges['admin_fee'];
 
             let monthlyPending = 0;
