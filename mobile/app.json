@@ -32,7 +32,11 @@
       "expo-secure-store",
       "expo-router",
       ["expo-sharing", { "android": { "enabled": true, "singleShareMimeTypes": ["image/*", "application/pdf"] } }],
-      ["expo-image-picker", { "microphonePermission": false }],
+      ["expo-image-picker", {
+        "microphonePermission": false,
+        "cameraPermission": "Permite a SOMA tomar una foto del comprobante de pago.",
+        "photosPermission": "Permite a SOMA elegir una foto para adjuntarla al pago."
+      }],
       [
         "expo-splash-screen",
         {

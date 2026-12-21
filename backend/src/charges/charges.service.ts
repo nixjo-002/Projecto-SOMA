@@ -1,3 +1,4 @@
+import { attachManualPhoto, decodeManualPhoto } from './manual-photo';
 import { fromCents, roundMoney, toCents } from '../common/money';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -22,6 +23,7 @@ export const roundCents = roundMoney;
 export interface BatchPaymentInput {
     charges: { id: string, amount: number, fine?: number, expectedBaseCents?: number, expectedFineCents?: number }[],
     expectedMemberId?: string,
+    manualPhoto?: string,
     voucherUrl?: string | null,
     notes: string,
     paidAt: string,
@@ -767,10 +769,15 @@ export class ChargesService implements OnApplicationBootstrap {
     }
 
     async processBatchPayment(dto: BatchPaymentInput) {
+        if (dto.manualPhoto != null && (dto.intakeId || !dto.expectedMemberId || !dto.groupId)) {
+            throw new BadRequestException('Selecciona un solo comprobante para el pago individual.');
+        }
+        const photo = dto.manualPhoto != null ? await decodeManualPhoto(dto.manualPhoto) : null;
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
             const { voucherId, count } = await this.applyVoucherWithClient(client, dto);
+            if (photo) await attachManualPhoto(client, voucherId, photo);
             await client.query('COMMIT');
 
             if (dto.intakeId) {

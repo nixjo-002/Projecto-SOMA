@@ -314,7 +314,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       });
       let body: unknown;
       try {
-        body = await readJsonLimited(request);
+        body = await readJsonLimited(request, 8 * 1024 * 1024);
       } catch (error) {
         const response = bodyErrorResponse(error);
         if (response) return json(await response.json(), response.status);
@@ -322,7 +322,16 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       const batch = paymentBatch(body, lines, receipts, group.id, member.id, now);
       if (!batch) return json({ message: 'El saldo o el comprobante cambió, o el reparto no cuadra. Vuelve a abrir el pago.' }, 409);
-      const result = await upstream('/charges/batch-pay', { method: 'POST', body: JSON.stringify(batch) });
+      const image = (body as { imageBase64?: unknown }).imageBase64;
+      let manualPhoto: string | undefined;
+      if (image != null) {
+        if (batch.intakeId) return json({ message: 'Elige un único comprobante.' }, 400);
+        const { paymentPhoto } = await import('./mobilePaymentPhoto');
+        const photo = await paymentPhoto(image);
+        if (!photo) return json({ message: 'Elige una foto JPG, PNG o WebP de hasta 5 MB.' }, 400);
+        manualPhoto = photo;
+      }
+      const result = await upstream('/charges/batch-pay', { method: 'POST', body: JSON.stringify({ ...batch, manualPhoto }) });
       if (!result.success || !result.voucherId) return json({ message: 'Verifica el historial antes de repetir el pago.' }, 502);
       return json({ voucherId: result.voucherId });
     }

@@ -10,6 +10,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: "SOMA local",
     // Su propio esquema de enlaces: con «soma» Android preguntaba con cuál de las dos abrir.
     scheme: "soma-local",
+    ios: { ...config.ios, bundleIdentifier: "site.bancasoma.app.local" },
     android: { ...config.android, package: "site.bancasoma.app.local" },
   } as ExpoConfig;
 };

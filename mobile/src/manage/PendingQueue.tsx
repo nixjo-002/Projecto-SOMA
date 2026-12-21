@@ -1,3 +1,5 @@
+import { ManualPayment } from "./ManualPayment";
+import { GhostButton } from "../member/finance/kit";
 import { ReviewSheet, type Loan, type Receipt } from "./ReviewSheet";
 import { useEffect, useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
@@ -178,16 +180,42 @@ function QueueRows({
   );
 }
 export function DemoQueue() {
+  const [pay, open] = useState(false);
+  const [done, finish] = useState(false);
   return (
-    <QueueRows
-      data={{
-        receipts: [
-          { id: "1", member: "a", name: "Vera - Ana", amount: 40 },
-          { id: "2", member: "b", name: "Luna - Mateo", amount: null },
-        ],
-        loans: [{ id: "3", name: "Paz - Elena", amount: 300, months: 3 }],
-      }}
-    />
+    <>
+      <QueueRows
+        data={{
+          receipts: [
+            { id: "1", member: "a", name: "Vera - Ana", amount: 40 },
+            { id: "2", member: "b", name: "Luna - Mateo", amount: null },
+          ],
+          loans: [{ id: "3", name: "Paz - Elena", amount: 300, months: 3 }],
+        }}
+      />
+      <GhostButton
+        label={done ? "Pago simulado · Probar otro" : "Probar pago con foto"}
+        onPress={() => open(true)}
+      />
+      {pay && (
+        <ManualPayment
+          member="demo"
+          demo={{
+            name: "Vera - Ana",
+            today: "2027-01-15",
+            receipts: [],
+            lines: [
+              { id: "fee", label: "Cuota mensual", period: "2027-01", day: "2027-01-15", base: 4000, fine: 0 },
+            ],
+          }}
+          onClose={() => open(false)}
+          onDone={() => {
+            open(false);
+            finish(true);
+          }}
+        />
+      )}
+    </>
   );
 }
 const s = StyleSheet.create({

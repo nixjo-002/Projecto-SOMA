@@ -1,3 +1,5 @@
+import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
 import { useState, useRef, useEffect } from "react";
 import { View, Text, StyleSheet, Image, Keyboard } from "react-native";
 import { api, apiOrigin, ApiError, type Session } from "../api";
@@ -58,12 +60,51 @@ export function ManualPayment(props: Props) {
   const [confirm, review] = useState(false);
   const [busy, wait] = useState(false);
   const [locked, block] = useState(false);
+  const [photo, setPhoto] = useState("");
+  const [picking, setPicking] = useState(false);
+  async function pick(camera: boolean) {
+    if (picking || busy || selected) return;
+    Keyboard.dismiss();
+    setPicking(true);
+    fail("");
+    try {
+      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        fail("Permite el acceso a la cámara o selecciona una foto de la galería.");
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ["images"],
+        quality: 0.82,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      };
+      const result = camera
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      const file = new File(asset.uri);
+      if (!file.exists || !file.size || file.size > 5242880 || asset.width * asset.height > 50000000) {
+        fail("Elige una foto de hasta 5 MB y 50 megapíxeles.");
+        return;
+      }
+      setPhoto(asset.uri);
+    } catch {
+      fail("No se pudo abrir la imagen. Intenta con otra foto.");
+    } finally {
+      setPicking(false);
+    }
+  }
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
   const values = edits ?? suggest(lines, data?.today ?? "", total);
   const plan = allocation(lines, total, values);
-  const ready = plan.valid && !locked && (!selected || (!!receipt && (!session || image === selected)));
+  const ready =
+    plan.valid &&
+    !picking &&
+    !locked &&
+    !(selected && photo) &&
+    (!selected || (!!receipt && (!session || image === selected)));
   const submit = async () => {
     if (!ready || !confirm || lock.current) return;
     lock.current = true;
@@ -73,6 +114,7 @@ export function ManualPayment(props: Props) {
         const result = await api<{ voucherId: string }>(path, session, {
           total,
           intakeId: selected,
+          imageBase64: photo ? await new File(photo).base64() : undefined,
           items: plan.items.map(({ id, cents, base, fine }) => ({ id, cents, base, fine })),
         });
         if (!result.voucherId) throw Error();
@@ -105,7 +147,7 @@ export function ManualPayment(props: Props) {
     <Sheet
       visible
       fullHeight
-      busy={busy}
+      busy={busy || picking}
       onClose={onClose}
       title={confirm ? "Confirmar pago" : "Registrar pago"}
       subtitle={(session ? "" : "Demostración · ") + (data?.name ?? "Consultando saldos…")}
@@ -122,8 +164,13 @@ export function ManualPayment(props: Props) {
               <Text style={s.caption}>
                 {receipt
                   ? [receipt.bank, receipt.reference].filter(Boolean).join(" · ") || "Comprobante vinculado"
-                  : "Sin comprobante"}
+                  : photo
+                    ? "Foto adjunta"
+                    : "Sin comprobante"}
               </Text>
+              {!!photo && (
+                <Image source={{ uri: photo }} resizeMode="contain" style={{ width: "100%", height: 160 }} />
+              )}
               <Text style={s.total}>{dollars(total)}</Text>
               {plan.items.map((l) => (
                 <View key={l.id} style={s.line}>
@@ -147,7 +194,9 @@ export function ManualPayment(props: Props) {
                 ? "Esta simulación no registra dinero."
                 : receipt
                   ? "Se vinculará el comprobante y se avisará al socio."
-                  : "Se registrará el pago sin adjuntar un comprobante."}
+                  : photo
+                    ? "La foto se guardará como respaldo de este pago. Verifica el monto y la referencia antes de confirmar."
+                    : "Se registrará el pago sin adjuntar un comprobante."}
             </Note>
             <PrimaryButton
               label={session ? "Confirmar y registrar" : "Confirmar simulación"}
@@ -163,7 +212,33 @@ export function ManualPayment(props: Props) {
           </>
         ) : (
           <>
-            {data.receipts.length > 0 && (
+            {!selected && (
+              <View style={s.card}>
+                <Text style={s.name}>Foto del comprobante · Opcional</Text>
+                {photo ? (
+                  <>
+                    <Image source={{ uri: photo }} style={{ width: "100%", height: 200 }} resizeMode="contain" />
+                    <GhostButton
+                      label="Quitar foto"
+                      onPress={() => {
+                        setPhoto("");
+                        fail("");
+                      }}
+                    />
+                  </>
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <GhostButton disabled={picking} label="Tomar foto" onPress={() => void pick(true)} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <GhostButton disabled={picking} label="Galería" onPress={() => void pick(false)} />
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+            {!photo && data.receipts.length > 0 && (
               <View style={s.card}>
                 <Text style={s.name}>Comprobantes pendientes</Text>
                 {data.receipts
@@ -188,7 +263,10 @@ export function ManualPayment(props: Props) {
                         style={{ height: 220, width: "100%" }}
                         resizeMode="contain"
                         onLoad={() => show(receipt.id)}
-                        onError={() => { show(""); fail("No fue posible verificar la imagen."); }}
+                        onError={() => {
+                          show("");
+                          fail("No fue posible verificar la imagen.");
+                        }}
                       />
                     )}
                     {!initial && <GhostButton label="Quitar comprobante" onPress={() => choose()} />}

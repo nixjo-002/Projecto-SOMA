@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsBase64, ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class BulkChargeItemDto {
     @IsUUID()
@@ -56,6 +56,11 @@ export class BatchPayChargeItemDto {
 }
 
 export class BatchPayDto {
+    @IsOptional()
+    @IsBase64()
+    @MaxLength(819200)
+    manualPhoto?: string;
+
     @IsOptional()
     @IsUUID()
     expectedMemberId?: string;
