@@ -15,6 +15,7 @@ export const isConnectionError = (error: unknown) => error instanceof ApiError &
 const memory = new Map<string, Cached<unknown>>();
 const memoryKey = (userId: string, key: string) => `${userId}\u0000${key}`;
 type ReadScope = { sessionId: string; path: string; revision: number };
+const diskReads = new Map<string, Promise<Cached<unknown> | null>>();
 const inflight = new Map<string, ReadScope & { promise: Promise<unknown> }>();
 // Solo las pantallas de navegación del socio optan por esta ventana.
 // La copia en disco nunca basta para omitir la primera actualización de una sesión.
@@ -44,18 +45,28 @@ export function peekCopy<T>(userId: string | undefined, key: string): Cached<T> 
 export async function readCopy<T>(userId: string, key: string): Promise<Cached<T> | null> {
   const remembered = peekCopy<T>(userId, key);
   if (remembered) return remembered;
-  const raw = await readText(userId, key);
-  const newer = peekCopy<T>(userId, key);
-  if (newer) return newer;
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as Cached<T>;
-    if (typeof value?.savedAt !== "number" || value.data === undefined) return null;
-    memory.set(memoryKey(userId, key), value);
-    return value;
-  } catch {
-    return null;
-  }
+  const id = memoryKey(userId, key);
+  const running = diskReads.get(id);
+  if (running) return running as Promise<Cached<T> | null>;
+  const request = readText(userId, key).then((raw) => {
+    // Un 403 o la desvinculación pueden descartar la lectura mientras abre el archivo.
+    if (diskReads.get(id) !== request) return null;
+    const newer = peekCopy<T>(userId, key);
+    if (newer) return newer;
+    if (!raw) return null;
+    try {
+      const value = JSON.parse(raw) as Cached<T>;
+      if (typeof value?.savedAt !== "number" || value.data === undefined) return null;
+      memory.set(id, value);
+      return value;
+    } catch {
+      return null;
+    }
+  }).finally(() => {
+    if (diskReads.get(id) === request) diskReads.delete(id);
+  });
+  diskReads.set(id, request);
+  return request;
 }
 
 /** Una sola petición a la vez por cuenta y ruta: la precarga y la pantalla comparten la misma. */
@@ -75,6 +86,7 @@ function fetchShared<T>(path: string, session: Session, key: string): Promise<T>
     })
     .catch((error) => {
       if (inflight.get(id)?.promise === request && error instanceof ApiError && error.status === 403) {
+        diskReads.delete(id);
         memory.delete(id);
         void writeText(session.user.id, key, null).catch(() => undefined);
       }
@@ -198,7 +210,7 @@ export function sendQueued(session: Session): Promise<number> {
 
 /** Al desvincular la cuenta: se borra lo guardado de ella, en el celular y en memoria. */
 export async function forgetOfflineData(userId: string) {
-  for (const map of [memory, recent, inflight]) {
+  for (const map of [memory, recent, inflight, diskReads]) {
     for (const key of map.keys()) if (key.startsWith(`${userId}\u0000`)) map.delete(key);
   }
   await clearUser(userId);
