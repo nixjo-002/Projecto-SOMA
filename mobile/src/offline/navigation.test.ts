@@ -29,3 +29,33 @@ it.each([1, 10])("abre el panel y visita dos veces cada uno de %i grupos", async
     expect(api).toHaveBeenCalledTimes(1 + n);
   }
 });
+
+it("conserva el mes elegido aunque el anterior termine después y permite actualizar a mano", async () => {
+  const { loadPersonalMonth } = await import("../member/personalRequest");
+  const { invalidateRecentReads } = await import("./freshness");
+  const session = {
+    sessionId: "months", token: "t", role: "user" as const, expiresAt: 0,
+    user: { id: "months", name: "Demo" },
+  };
+  const display = vi.fn();
+  let finish!: (value: unknown) => void;
+  const apiMock = vi.mocked(api).mockReset()
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ month: "2026-12", balance: 40 });
+  let selected = "2026-11";
+  const open = (month: string, manual = false) =>
+    loadPersonalMonth(session, month, manual, () => selected === month, display);
+  const november = open(selected);
+  selected = "2026-12";
+  await open(selected);
+  finish({ month: "2026-11", balance: 20 });
+  await november;
+  expect(display).toHaveBeenCalledExactlyOnceWith({ month: "2026-12", balance: 40 }, null);
+  await open(selected);
+  expect(apiMock).toHaveBeenCalledTimes(2);
+  await open(selected, true);
+  expect(apiMock).toHaveBeenCalledTimes(3);
+  invalidateRecentReads();
+  await open(selected);
+  expect(apiMock).toHaveBeenCalledTimes(4);
+});

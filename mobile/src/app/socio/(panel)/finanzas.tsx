@@ -11,10 +11,10 @@ import MemberFinanceView, { type FinanceTab } from "../../../member/MemberFinanc
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
 import type { MyFinance } from "../../../member/finance/types";
-import { personalRequest } from "../../../member/personalRequest";
+import { loadPersonalMonth, personalRequest } from "../../../member/personalRequest";
 import { sessionEndMessage } from "../../../member/useMemberGroup";
 import { ErrorBanner, OfflineBanner } from "../../../member/parts";
-import { enqueueMovement, isConnectionError, loadQueue, loadWithCopy, peekCopy, removeQueued } from "../../../offline/store";
+import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued } from "../../../offline/store";
 import type { QueuedMovement } from "../../../offline/queue";
 import { Screen } from "../../../member/ui";
 
@@ -37,35 +37,52 @@ export default function MemberFinance() {
   const queued = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const generation = useRef(0);
+  const selectMonth = (next: string) => {
+    generation.current++;
+    const copy = peekCopy<MyFinance>(session?.user.id, personalRequest(next).key);
+    setData(copy?.data ?? null);
+    setSavedAt(session?.offline ? copy?.savedAt ?? null : null);
+    setError("");
+    setMonth(next);
+  };
+
   const load = useCallback(
-    async (manual = false, target = month) => {
+    async (manual = false) => {
       if (!session) return;
-      if (manual) setRefreshing(true);
+      const id = ++generation.current;
+      const active = () => generation.current === id;
+      setRefreshing(manual);
       try {
-        // Sin internet, la última copia de ese mes guardada en el celular (docs/app-sin-internet.md).
-        const { path, key } = personalRequest(target);
-        // Mientras llega, la copia de ese mes (si la hay) se dibuja sin esperar.
-        const result = await loadWithCopy<MyFinance>(path, session, key, (copy) => setData((current) => (current?.month === target ? current : copy.data)));
-        setData(result.data);
-        setSavedAt(result.savedAt);
-        setError("");
+        await loadPersonalMonth(session, month, manual, active, (value, timestamp) => {
+          setData(value);
+          setSavedAt(timestamp);
+        });
+        if (active()) setError("");
       } catch (err) {
+        if (!active()) return;
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
-        else if (err instanceof ApiError && err.status === 404) {
+        else if (err instanceof ApiError && [403, 404].includes(err.status)) {
           setData(null);
           setError("Las finanzas personales no están habilitadas para tu cuenta.");
         } else setError(err instanceof Error ? err.message : "No se pudo cargar.");
       } finally {
-        setPending(await loadQueue(session.user.id));
-        setRefreshing(false);
+        if (active()) {
+          setRefreshing(false);
+          const items = await loadQueue(session.user.id);
+          if (active()) setPending(items);
+        }
       }
     },
     // syncVersion: al mandarse lo anotado sin internet, se vuelve a pedir el mes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session, signOut, month, syncVersion],
   );
-  useFocusEffect(useCallback(() => void load(), [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { generation.current++; };
+  }, [load]));
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
   }, []);
@@ -125,8 +142,8 @@ export default function MemberFinance() {
     noticeTimer.current = setTimeout(() => setNotice(""), 3500);
     // Lo nuevo se ve en el mes actual: si estaba mirando otro mes, vuelve al de hoy.
     const current = today.slice(0, 7);
-    if (month !== current) setMonth(current);
-    void load(false, current);
+    if (month !== current) selectMonth(current);
+    else void load(true);
   };
 
   return (
@@ -138,6 +155,11 @@ export default function MemberFinance() {
       <Screen refreshing={refreshing} onRefresh={() => void load(true)}>
         {error ? <ErrorBanner text={error} /> : null}
         <OfflineBanner savedAt={savedAt} />
+        {!data && error && month !== today.slice(0, 7) ? (
+          <Text accessibilityRole="button" style={st.loading} onPress={() => selectMonth(today.slice(0, 7))}>
+            Volver al mes actual
+          </Text>
+        ) : null}
         {data ? (
           <MemberFinanceView
             data={data}
@@ -151,8 +173,7 @@ export default function MemberFinance() {
             }}
             onMonth={(delta) => {
               const next = shiftPeriod(data.month, delta);
-              setMonth(next);
-              void load(false, next);
+              selectMonth(next);
             }}
           />
         ) : !error ? (
