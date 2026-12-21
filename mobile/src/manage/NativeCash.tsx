@@ -68,6 +68,12 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
           onSessionEnd={onSessionEnd}
           onClose={() => pay("")}
           onAdvanced={() => { pay(""); onPay(payment); }}
+          onSavingsDone={amount => {
+            pay("");
+            notify(amount ? "Pago con ahorro registrado · " + money(amount) : "");
+            refresh();
+            reloadQueue(v => v + 1);
+          }}
           onDone={() => {
             pay("");
             notify("Pago registrado");

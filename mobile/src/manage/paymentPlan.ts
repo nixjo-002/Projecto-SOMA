@@ -1,6 +1,7 @@
 import { parseAmount } from "../member/finance/input";
 export type Line = { id: string; label: string; day: string; period: string; base: number; fine: number };
 export type PaymentInfo = {
+  savings?: SavingsOptions;
   name: string;
   today: string;
   lines: Line[];
@@ -32,4 +33,12 @@ export function allocation(lines: Line[], total: number, values: Record<string, 
     if (part) items.push({ ...line, cents: part });
   }
   return { items, left, balance, invalid, valid: !invalid && total > 0 && left === 0 };
+}
+
+export type SavingsOptions = { people: { id: string; name: string }[]; ids: string[] };
+
+export function savingsLines(data: PaymentInfo) {
+  const allowed = new Set(data.savings?.ids);
+  return data.lines.filter(line => allowed.has(line.id))
+    .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
 }

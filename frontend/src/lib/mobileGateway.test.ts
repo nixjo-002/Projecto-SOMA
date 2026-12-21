@@ -571,3 +571,56 @@ describe('historial de caja por socio', () => {
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/member/' + user + '/photo/' + voucher);
   });
 });
+
+describe('pagos con ahorro desde Caja', () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const source = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  const id = 'cccccccc-1111-4111-8111-cccccccccccc';
+  const revision = 'a'.repeat(64);
+  const base = 'manage/groups/group/payment/' + member;
+  const authorize = () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+      .mockResolvedValueOnce(Response.json({ ...group, members: [member, source].map(id => ({ ...group.members[0], id })) }));
+  };
+  function send(step: string, body: object) {
+    const path = base + '/savings/' + step;
+    return mobileGateway(new Request(request(path), {
+      method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }), path.split('/'));
+  }
+  it.each([true, false])('solo ofrece ahorro si el servidor lo habilita (%s)', async allowed => {
+    authorize();
+    const charge = { id, type: 'fee', status: 'pending', period: '2026-12', amount: 20, due_date: '2026-12-12', user_id: member };
+    for (const item of [[charge, { ...charge, id: 'otro', user_id: source }, { ...charge, id: 'extra', type: 'extra_activity' }],
+      [], { systemTime: '2026-12-01T12:00:00Z' }, [], { allowed }]) fetchMock.mockResolvedValueOnce(Response.json(item));
+    const result = await (await mobileGateway(request(base), base.split('/'))).json();
+    if (allowed) expect(result.savings.ids).toEqual([id]);
+    else expect(result.savings).toBeUndefined();
+    expect(result.lines).toHaveLength(2);
+  });
+  it('la vista previa nunca confirma y devuelve el faltante con centavos exactos', async () => {
+    authorize();
+    fetchMock.mockResolvedValueOnce(Response.json({ preview: true, revision, paid: [{ id, covered: 20.10 }], debt: 35.30, available: 20.10, applied: 20.10 }));
+    const res = await send('preview', { source, ids: [id], preview: false, amount: 90 });
+    expect(await res.json()).toMatchObject({ remaining: 15.20, after: 0, revision });
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ sourceUserId: source, chargeIds: [id], preview: true });
+  });
+  it('rechaza confirmaciones sin revisión, cargos duplicados o personas de otro grupo', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+    expect((await send('confirm', { source, ids: [id] })).status).toBe(400);
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+    expect((await send('preview', { source, ids: [id, id] })).status).toBe(400);
+    authorize();
+    expect((await send('confirm', { source: id, ids: [id], revision })).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+  it('confirma únicamente la distribución revisada y traslada un conflicto sin reintentar', async () => {
+    authorize();
+    fetchMock.mockResolvedValueOnce(Response.json({ message: 'Saldo cambiado' }, { status: 409 }));
+    expect((await send('confirm', { source, ids: [id], revision })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({
+      sourceUserId: source, chargeIds: [id], preview: false, expectedRevision: revision,
+    });
+  });
+});

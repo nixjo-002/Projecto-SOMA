@@ -309,6 +309,45 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): solo el
     // administrador de SOMA, como «Revisar Pagos» (el backend también lo exige).
+    if (parts.length === 7 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
+        && parts[5] === 'savings' && ['preview', 'confirm'].includes(parts[6])
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      let input: { source?: unknown; ids?: unknown; revision?: unknown };
+      try {
+        input = (await readJsonLimited(request, 32768) ?? {}) as typeof input;
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      const preview = parts[6] === 'preview';
+      const { source, ids, revision } = input;
+      if (typeof source !== 'string' || !UUID.test(source) || !Array.isArray(ids) || !ids.length
+          || !ids.every(id => typeof id === 'string' && UUID.test(id)) || new Set(ids).size !== ids.length
+          || (!preview && (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)))) {
+        return json({ message: 'Revisa el ahorro y los cargos seleccionados.' }, 400);
+      }
+      const group: Group = await upstream('/groups/' + parts[2]);
+      if (![parts[4], source].every(id => group.members?.some(m => m.id === id))) {
+        return json({ message: 'Ambas personas deben pertenecer al grupo.' }, 403);
+      }
+      const result = await upstream(`/charges/group/${encodeURIComponent(group.id)}/member/${parts[4]}/pay-with-savings`, {
+        method: 'POST',
+        body: JSON.stringify({ sourceUserId: source, chargeIds: ids, preview, expectedRevision: preview ? undefined : revision }),
+      });
+      if (preview) {
+        if (!result.preview || !result.revision || !Array.isArray(result.paid)) return json({ message: 'No se pudo calcular el reparto.' }, 409);
+        return json({ available: result.available, debt: result.debt, applied: result.applied,
+          remaining: fromCents(toCents(result.debt) - toCents(result.applied)),
+          after: fromCents(toCents(result.available) - toCents(result.applied)),
+          paid: result.paid, revision: result.revision });
+      }
+      if (result.preview !== false || !result.actionId || !(result.applied > 0)) {
+        return json({ message: 'Consulta el historial antes de volver a intentarlo.' }, 502);
+      }
+      return json({ done: true, applied: result.applied });
+    }
     if (parts.length === 5 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       if (!['GET', 'POST'].includes(request.method)) return json({ message: 'Operación no disponible.' }, 405);
@@ -316,14 +355,24 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const member = group.members?.find(m => m.id === parts[4]);
       if (!member) return json({ message: 'Socio no encontrado.' }, 404);
       const id = encodeURIComponent(group.id);
-      const [raw, loans, time, receipts] = await Promise.all([
+      const [raw, loans, time, receipts, savings] = await Promise.all([
         upstream('/charges/group/' + id), upstream('/loans/group/' + id), upstream('/time'),
         upstream('/receipt-review/pending-for-member/' + id + '/' + member.id) as Promise<PaymentReceipt[]>,
+        request.method === 'GET' ? upstream('/charges/group/' + id + '/pay-with-savings/status').catch(error => {
+          if (error instanceof UpstreamError && [401, 403].includes(error.status)) throw error;
+          return null;
+        }) : null,
       ]);
       const now = new Date(time.systemTime);
       const lines = paymentLines(raw, loans, group.modules_config || {}, member.id, now);
       if (request.method === 'GET') return json({
         name: formatMemberName(member), today: ecuadorDay(now), lines,
+        savings: savings?.allowed === true ? {
+          people: group.members?.map(m => ({ id: m.id, name: formatMemberName(m) })),
+          ids: (raw as (RawCharge & { user_id: string })[]).filter(c => c.user_id === member.id
+            && ['fee', 'agasajo', 'adminFee', 'loan_capital', 'loan_interest', 'loan_payment', 'fine'].includes(c.type)
+            && ['pending', 'partial'].includes(c.status)).map(c => c.id),
+        } : undefined,
         receipts: receipts.map(({ intakeId, parsed }) => ({ id: intakeId, bank: parsed.bankName,
           reference: parsed.transactionId, amount: parsed.amount == null ? null : toCents(parsed.amount) })),
       });

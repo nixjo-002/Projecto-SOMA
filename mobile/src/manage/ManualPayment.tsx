@@ -16,7 +16,8 @@ import {
   TextBox,
 } from "../member/finance/kit";
 import { money, shortDay } from "../member/format";
-import { allocation, cents, suggest, type PaymentInfo } from "./paymentPlan";
+import { SavingsPayment } from "./SavingsPayment";
+import { allocation, cents, savingsLines, suggest, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
@@ -28,6 +29,7 @@ type Props = {
   onDone: (id?: string) => void;
   onSessionEnd?: () => void;
   onAdvanced?: () => void;
+  onSavingsDone?: (amount?: number) => void;
 };
 export function ManualPayment(props: Props) {
   const { session, slug, member, initial, demo, onClose } = props;
@@ -143,6 +145,15 @@ export function ManualPayment(props: Props) {
     edit(null);
     fail("");
   };
+  const [savings, setSavingsMode] = useState(false);
+  const eligible = data?.savings ? savingsLines(data) : [];
+  const allowSavings = !initial && !selected && !photo && !text && !locked && !picking &&
+    !!props.onSavingsDone && !!session && !!eligible.length && data?.savings?.people.some(person => person.id === member);
+  if (savings && session && data?.savings && props.onSavingsDone) {
+    const finish = props.onSavingsDone;
+    return <SavingsPayment session={session} member={member} lines={eligible} people={data.savings.people}
+      today={data.today} path={path} back={() => setSavingsMode(false)} close={() => finish()} done={finish} end={end} />;
+  }
   const hasFuture = lines.some((l) => l.day > (data?.today ?? ""));
   return (
     <Sheet
@@ -213,6 +224,7 @@ export function ManualPayment(props: Props) {
           </>
         ) : (
           <>
+            {allowSavings && <GhostButton label="Pagar con ahorro" onPress={() => setSavingsMode(true)} />}
             {!selected && (
               <View style={s.card}>
                 <Text style={s.name}>Foto del comprobante · Opcional</Text>
