@@ -29,7 +29,7 @@ function makeDb(matchRows: any[], dependentsByGroupUser: Record<string, any[]> =
         }
         throw new Error(`Unexpected query: ${sql}`);
     });
-    return { query } as unknown as ConstructorParameters<typeof PhoneResolutionService>[0];
+    return { query, queryMock: query } as unknown as ConstructorParameters<typeof PhoneResolutionService>[0] & { queryMock: typeof query };
 }
 
 describe('PhoneResolutionService.findByPhone', () => {
@@ -144,7 +144,7 @@ describe('PhoneResolutionService.findByPhone', () => {
         const result = await service.findByPhone('');
 
         expect(result).toEqual([]);
-        expect(db.query).not.toHaveBeenCalled();
+        expect(db.queryMock).not.toHaveBeenCalled();
     });
 });
 
