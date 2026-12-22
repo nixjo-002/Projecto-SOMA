@@ -8,7 +8,36 @@ type Allocation = { id: string; charge_id: string; amount: number | string; fine
 type Payment = Allocation & {
   voucher_id: string; voucher_amount?: number | string; paid_at: string; bank_name?: string; intake_id?: string; manual_photo?: boolean;
 };
+type ReversalRow = {
+  voucher_id: string; amount: string | number | null; own: boolean | null; member_name: string | null;
+  actor_name: string | null; reason: string; local_time: string | null;
+};
+
+function reversalHistory(rows: ReversalRow[]) {
+  const groups = new Map<string, ReversalRow[]>();
+  for (const row of rows) {
+    const items = groups.get(row.voucher_id) ?? [];
+    items.push(row);
+    groups.set(row.voucher_id, items);
+  }
+  return Array.from(groups, ([id, items]) => {
+    const first = items[0];
+    const people = items.map(row => ({
+      name: row.member_name || 'Socio sin identificar', own: row.own === true,
+      amount: row.amount == null ? null : fromCents(toCents(row.amount)),
+    }));
+    const [day, time] = first.local_time?.split(' ') ?? [];
+    return {
+      id, day, time, actor: first.actor_name || 'Cuenta sin identificar', reason: first.reason,
+      total: items.some(row => row.amount == null) ? null
+        : fromCents(items.reduce((sum, row) => sum + toCents(row.amount!), 0)),
+      people,
+    };
+  });
+}
+
 export type MemberReport = {
+  reversals?: ReversalRow[];
   shared?: (Charge & Omit<Allocation, 'charge_id'> & { voucher_id: string; user_id: string })[];
   charges: Charge[];
   payments: Payment[];
@@ -72,6 +101,7 @@ export function mobileMemberHistory(report: MemberReport, actions: Decision[], n
     vouchers.set(payment.voucher_id, items);
   }
   return {
+    reversals: reversalHistory(report.reversals ?? []),
     payments: Array.from(vouchers, ([id, rows]) => ({
       id, day: day(rows[0].paid_at), bank: rows[0].bank_name || null,
       photo: !!(rows[0].manual_photo || rows[0].intake_id),

@@ -570,6 +570,23 @@ describe('historial de caja por socio', () => {
       expect(JSON.stringify(data)).not.toContain('privado');
     }
   });
+  it('agrupa anulaciones por comprobante sin sumarlas a los abonos ni exponer identificadores de cuenta', async () => {
+    authorize();
+    const entry = { voucher_id: voucher, local_time: '2026-12-31 23:55', actor_name: 'Administración SOMA',
+      reason: 'Duplicado', deleted_by: 'privado', member_name: 'Vera - Ana', amount: '20.10', own: true };
+    fetchMock.mockResolvedValueOnce(Response.json({ ...report, reversals: [
+      entry, { ...entry, own: false, amount: '0.20', member_name: 'Ríos - Daniel' },
+      { ...entry, voucher_id: 'legacy', actor_name: null, amount: null, local_time: null },
+    ] })).mockResolvedValueOnce(Response.json([]));
+    const data = await (await read()).json();
+    expect(data.payments).toHaveLength(1);
+    expect(data.reversals).toMatchObject([
+      { total: 20.3, day: '2026-12-31', time: '23:55', actor: 'Administración SOMA', reason: 'Duplicado',
+        people: [{ name: 'Vera - Ana', amount: 20.1, own: true }, { name: 'Ríos - Daniel', amount: 0.2, own: false }] },
+      { total: null, actor: 'Cuenta sin identificar' },
+    ]);
+    expect(JSON.stringify(data)).not.toContain('privado');
+  });
   it('no consulta el informe de una persona ajena al grupo', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group));
     expect((await read()).status).toBe(404);

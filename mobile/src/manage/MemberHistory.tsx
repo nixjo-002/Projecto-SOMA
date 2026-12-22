@@ -11,11 +11,80 @@ import { Card, Divider, Empty, Eyebrow, Row, s } from "../member/ui";
 
 type Line = { id: string; label: string; period: string; amount: number; fine: number };
 type Shared = { unavailable: true } | { total: number; people: { name: string; total: number; lines: Line[] }[] };
+type Reversal = {
+  id: string; day?: string; time?: string; actor: string; reason: string; total: number | null;
+  people: { name: string; amount: number | null; own: boolean }[];
+};
 type History = {
+  reversals?: Reversal[];
   payments: { id: string; day: string; bank: string | null; photo: boolean; shared?: Shared; total: number; lines: Line[] }[];
   transfers: (Line & { day: string })[];
   actions: { id: string; day: string; label: string; undone: string | null }[];
 };
+
+function Reversals({ rows, today, initial }: { rows: Reversal[]; today: string; initial: boolean }) {
+  const [expanded, expand] = useState(initial);
+  const [selected, select] = useState(initial ? rows[0].id : "");
+  const [limit, more] = useState(5);
+  const amount = (value: number | null) => value == null ? "Sin importe" : money(value);
+  return (
+    <Card>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => expand(!expanded)}
+        style={[s.row, { minHeight: 44 }]}>
+        <Ionicons name="arrow-undo-outline" size={20} color={brand.forest} />
+        <Text style={[s.label, { flex: 1 }]}>Pagos anulados · {rows.length}</Text>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+      </Tap>
+      {expanded && <>
+        <Text style={s.small}>Estos pagos ya no cuentan como abonos.</Text>
+        {rows.slice(0, limit).map(row => {
+          const open = selected === row.id;
+          const own = row.people.find(p => p.own);
+          return (
+            <View key={row.id} style={{ gap: 12 }}>
+              <Divider />
+              <Tap accessibilityRole="button" accessibilityState={{ expanded: open }}
+                onPress={() => select(open ? "" : row.id)} style={[s.row, { minHeight: 48 }]}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={s.label}>{row.day ? longDay(row.day, today) : "Fecha desconocida"}{row.time && " · " + row.time}</Text>
+                  <Text style={s.small}>{row.people.length > 1 ? "Parte de este socio" : "Pago individual"}</Text>
+                </View>
+                <Text style={s.amount}>{amount(own?.amount ?? null)}</Text>
+                <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+              </Tap>
+              {open && <>
+                <View style={{ backgroundColor: brand.paper, padding: 14, borderRadius: 14, gap: 6 }}>
+                  <Text style={s.small}>Anulado por</Text>
+                  <Text style={s.label}>{row.actor}</Text>
+                  <Text style={s.small}>Motivo</Text>
+                  <Text selectable style={s.text}>{row.reason || "Sin motivo registrado"}</Text>
+                </View>
+                {row.people.length > 1 && <>
+                  <Eyebrow>Socios afectados</Eyebrow>
+                  {row.people.map((person, index) => (
+                    <Row key={index}>
+                      <Text style={[s.text, { flex: 1 }]}>{person.name}</Text>
+                      <Text style={s.label}>{amount(person.amount)}</Text>
+                    </Row>
+                  ))}
+                  <Row>
+                    <Text style={[s.label, { flex: 1 }]}>Total anulado</Text>
+                    <Text style={s.amount}>{amount(row.total)}</Text>
+                  </Row>
+                </>}
+              </>}
+            </View>
+          );
+        })}
+        {rows.length > limit && (
+          <Tap accessibilityRole="button" onPress={() => more(limit + 5)} style={{ paddingVertical: 14 }}>
+            <Text style={s.label}>Ver más anulaciones</Text>
+          </Tap>
+        )}
+      </>}
+    </Card>
+  );
+}
 
 function Allocation({ line }: { line: Line }) {
   return (
@@ -78,8 +147,11 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed }
   if (!history) return <ActivityIndicator accessibilityLabel="Consultando historial" color={brand.forest} />;
   return (
     <>
+      {!!history.reversals?.length && (
+        <Reversals rows={history.reversals} today={today} initial={!history.payments.length} />
+      )}
       <Eyebrow>Abonos del socio · {history.payments.length}</Eyebrow>
-      {!history.payments.length && <Empty title="Sin abonos registrados" />}
+      {!history.payments.length && <Empty title={history.reversals?.length ? "Sin abonos vigentes" : "Sin abonos registrados"} />}
       {history.payments.slice(0, limit).map(payment => {
         const open = selected === payment.id;
         const shared = payment.shared;

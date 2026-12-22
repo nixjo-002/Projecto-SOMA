@@ -1259,7 +1259,7 @@ export class ChargesReportsService {
 
     async getMemberReport(groupId: string, userId: string, includeShared = false) {
         const params = [groupId, userId];
-        const [charges, payments, transfers, loans, shared] = await Promise.all([
+        const [charges, payments, transfers, loans, shared, reversals] = await Promise.all([
             this.db.query(
                 `SELECT c.id, c.type, c.part, c.amount, c.paid_amount, c.fine_amount, c.status, c.period,
                         c.due_date, c.paid_at, c.created_at, c.notes, c.loan_id, c.interest_waived,
@@ -1311,8 +1311,24 @@ export class ChargesReportsService {
                      WHERE mine.voucher_id = v.id AND own.group_id = $1 AND own.user_id = $2
                    )
                  ORDER BY c.user_id, c.period, va.id`, params) : undefined,
+            // Un registro por socio afectado. Solo se incluyen los comprobantes de esta ficha.
+            includeShared ? this.db.query(
+                `SELECT d.voucher_id, d.amount, d.reason, d.user_id = $2 AS own,
+                        ${fullNameSql('u')} AS member_name,
+                        CASE WHEN d.deleted_by = 'admin' THEN 'Administración SOMA'
+                             ELSE ${fullNameSql('actor')} END AS actor_name,
+                        to_char(d.deleted_at AT TIME ZONE current_setting('TimeZone')
+                            AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD HH24:MI') AS local_time
+                 FROM voucher_deletions d
+                 LEFT JOIN users u ON u.id = d.user_id
+                 LEFT JOIN users actor ON actor.id::text = d.deleted_by
+                 WHERE d.group_id = $1 AND EXISTS (
+                     SELECT 1 FROM voucher_deletions mine
+                     WHERE mine.group_id = $1 AND mine.user_id = $2 AND mine.voucher_id = d.voucher_id
+                 )
+                 ORDER BY d.deleted_at DESC, d.voucher_id, (d.user_id = $2) DESC NULLS LAST, d.id`, params) : undefined,
         ]);
         return { charges: charges.rows, payments: payments.rows, transfers: transfers.rows, loans: loans.rows,
-            ...(shared ? { shared: shared.rows } : {}) };
+            ...(shared ? { shared: shared.rows, reversals: reversals?.rows } : {}) };
     }
 }

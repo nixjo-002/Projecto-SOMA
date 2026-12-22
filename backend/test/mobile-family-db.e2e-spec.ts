@@ -39,7 +39,8 @@ describeDb('Pago familiar manual desde la APK', () => {
     const child = await member(head);
     const own = await charge(head);
     const other = await charge(child);
-    await charge(await member(head));
+    const sibling = await member(head);
+    await charge(sibling);
     await charge(head, '20');
     const pay = (charges = [own, other]) => service.processBatchPayment({
       groupId, expectedMemberId: head, expectedFamilyHeadId: head, charges, notes: '', paidAt: '2026-12-12T16:00:00Z',
@@ -102,5 +103,18 @@ describeDb('Pago familiar manual desde la APK', () => {
     expect(await balances()).toEqual([]);
     const audit = rowsOf(await db.query('SELECT amount::float8,reason FROM voucher_deletions WHERE voucher_id=$1', [voucher]));
     expect(audit).toEqual(Array(2).fill({ amount: 20, reason: 'Transferencia duplicada' }));
+    const historyAfter = await reports.getMemberReport(groupId, child, true);
+    expect(historyAfter.reversals).toMatchObject([
+      { own: true, actor_name: 'Prueba - Ana', reason: 'Transferencia duplicada', voucher_id: voucher },
+      { own: false, actor_name: 'Prueba - Ana', voucher_id: voucher },
+    ]);
+    expect((await reports.getMemberReport(groupId, sibling, true)).reversals).toEqual([]);
+    expect((await reports.getMemberReport(groupId, head)).reversals).toBeUndefined();
+    await db.query(`INSERT INTO voucher_deletions(voucher_id,group_id,user_id,amount,reason,deleted_by,deleted_at)
+      VALUES ($1,$2,$3,5,'Error de registro','admin', $4::timestamptz)`,
+    [randomUUID(), groupId, child, '2026-01-02T03:30:00Z']);
+    expect((await reports.getMemberReport(groupId, child, true)).reversals).toContainEqual(
+      expect.objectContaining({ actor_name: 'Administración SOMA', local_time: '2026-01-01 22:30' }),
+    );
   });
 });
