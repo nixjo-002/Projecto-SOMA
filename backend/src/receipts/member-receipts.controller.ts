@@ -132,7 +132,7 @@ export class MemberReceiptsController {
       const chosen = forIds.map((id) => candidates.find((c) => c.userId === id));
       if (chosen.some((c) => !c))
         throw new BadRequestException('Solo puedes elegir personas de tu familia en este grupo.');
-      caption += '\nPago de ' + chosen.map((c) => c!.firstName).join(', ');
+      caption += '\nMi parte y pago de ' + chosen.map((c) => c!.firstName).join(', ');
     }
     const result = await this.receipts.ingest({
       messageId: `mobile:${user.sub}:${group}:${randomUUID().replaceAll('-', '').slice(0, 18)}`,

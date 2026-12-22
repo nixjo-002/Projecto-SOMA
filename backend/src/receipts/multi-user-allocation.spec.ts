@@ -1,4 +1,5 @@
-import { resolveMultiUserAllocation } from './multi-user-allocation';
+import { namesOnlyOthers, resolveMultiUserAllocation } from './multi-user-allocation';
+import { mentionsSelf } from './payment-text-hints';
 
 const ismael = { userId: 'ismael', firstName: 'Ismael' };
 const kevin = { userId: 'kevin', firstName: 'Kevin' };
@@ -102,5 +103,29 @@ describe('resolveMultiUserAllocation', () => {
         const outcome = await resolveMultiUserAllocation(allocation, 'carolina', 'group-1', 41, [ismael], 'gracias');
 
         expect(outcome.allocationResult.strategy).toBe('none');
+    });
+});
+
+describe('«pago de <familiar>» sin nada del remitente', () => {
+    const exact = { allocations: [], leftoverAmount: 0, fullyCoveredChargeIds: [], partiallyCoveredChargeId: null, strategy: 'exact_match' };
+
+    it('prueba primero SOLO con la persona nombrada', async () => {
+        const allocation = makeAllocation({ fallbackResult: exact });
+        const outcome = await resolveMultiUserAllocation(allocation as never, 'carolina', 'group-1', 40.5, [ismael, kevin], 'pago de Ismael');
+        expect(allocation.buildAllocationForCandidates).toHaveBeenCalledWith(['ismael'], 'group-1', 40.5, expect.any(Date));
+        expect(outcome.candidateUserIds).toEqual(['ismael']);
+    });
+
+    it('lo nombrado manda a revisión si no calza (nunca al remitente)', () => {
+        expect(namesOnlyOthers('pago de Ismael', [ismael])).toBe(true);
+        expect(namesOnlyOthers('mi cuota y la de Ismael', [ismael])).toBe(false);
+        expect(namesOnlyOthers('la de Ismael va incluida', [ismael])).toBe(false);
+        expect(namesOnlyOthers('gracias', [ismael])).toBe(false);
+    });
+
+    it('el formulario de la web/app («Mi parte y pago de …») incluye al remitente', () => {
+        expect(mentionsSelf('Mi parte y pago de Ana, Beto')).toBe(true);
+        expect(mentionsSelf('Pago de Ana')).toBe(false);
+        expect(mentionsSelf('también la de Ana')).toBe(true);
     });
 });

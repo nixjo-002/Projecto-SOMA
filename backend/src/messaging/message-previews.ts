@@ -175,6 +175,15 @@ export function getMessageCatalogPreviews(): MessagePreview[] {
       }),
     },
     {
+      id: 'receipt_for_other',
+      category: 'Comprobantes',
+      label: 'Pago registrado (de un familiar)',
+      message: buildReceiptConfirmationMessage({
+        firstName, groupName, reference: '0045821800', amount: 20.5,
+        people: [{ name: 'Sofía Pérez', amount: 20.5 }], paidFor: 'Sofía Pérez', pendingAmount: 20,
+      }),
+    },
+    {
       id: 'receipt_family',
       category: 'Comprobantes',
       label: 'Pago registrado (familia)',
