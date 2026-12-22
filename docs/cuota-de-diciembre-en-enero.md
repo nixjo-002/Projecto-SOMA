@@ -95,3 +95,16 @@ Con remitente y familiares en la copia local, por el camino real (`ShadowModeSer
   «¿También pagas por alguien?»); antes el texto se ignoraba y el reparto no veía a esas personas.
 - «Mi cuota y la de enero de Ana» ($61) y un parcial nombrado («pago de Mateo» $30) van a
   revisión: hay más de una forma de repartirlos.
+
+Segunda vuelta (21/12/2026):
+
+- **$41 de una familia sin texto ya no se aplica solo.** Se repartía $40.50 al remitente y $0.50 (la
+  gestión) al familiar, cuando lo más probable es $20.50 cada uno. Ahora `buildFamilyResidualAllocation`
+  prueba también el reparto sin la cuota de diciembre del remitente (`skipAdvanceFee`); si ese
+  otro reparto también calza, hay dos lecturas y va a revisión. $81 y $121.50 siguen aplicándose solos.
+- **Un pago parcial con UN familiar nombrado se aplica como si lo pagara él** («pago de Mateo» $30:
+  gestión, enero y $9.50 de su cuota de diciembre), con la misma regla que un socio solo
+  (`isUnambiguousMatch`, ahora en `allocation.service.ts`). La revisión dentro del bloqueo de
+  `AutoApplyService` usa el reparto propio de esa persona cuando hay un solo candidato.
+- «Mi cuota y la de enero de Ana» ($61) sigue en revisión: quién paga la cuota de diciembre admite
+  dos lecturas.
