@@ -13,6 +13,7 @@ import { auditActorId } from '../common/audit-actor';
 import { greetingFields, joinNames, noticeRecipientsFor, phoneKey } from '../messaging/recipients';
 import { openGroupSql } from '../groups/group-closed';
 import { greetingNameSql } from '../common/member-name';
+import { groupDueDate } from '../groups/group-config';
 
 // Mismo redondeo a centavos que ChargesService.roundCents -- no se importa de ahí para
 // no crear un ciclo de módulos (ChargesModule ya importa NotificationsModule).
@@ -82,6 +83,27 @@ const getTypeLabel = (type: string): string => {
         default: return type;
     }
 };
+
+/**
+ * Cuota de diciembre adelantada (docs/cuota-de-diciembre-en-enero.md, `part > 0`): se cobra en
+ * enero junto con la de enero y no se anuncia su plazo hasta febrero (decisión 2026-12-19). En
+ * el recordatorio va en su propia línea, «Cuota de diciembre», y mientras se está en su mes
+ * muestra la fecha límite de ese mes, como la bienvenida. Después muestra la suya. La multa
+ * sigue saliendo de su `due_date` real (nunca se multa antes).
+ */
+export function advanceFeeDisplay(
+    charge: { type: string; part?: number | string | null; period?: string | null; due_date: string | Date | null },
+    currentMonthKey: string,
+    paymentDayOfMonth: unknown,
+): { concept: string; dueDate: Date | string | null } | null {
+    if (charge.type !== 'fee' || !(Number(charge.part) > 0)) return null;
+    const period = charge.period || '';
+    const day = Number(paymentDayOfMonth);
+    if (/^\d{4}-\d{2}$/.test(period) && currentMonthKey <= period && Number.isInteger(day) && day >= 1 && day <= 31) {
+        return { concept: 'Cuota de diciembre', dueDate: groupDueDate(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1, day) };
+    }
+    return { concept: 'Cuota de diciembre', dueDate: charge.due_date };
+}
 
 const formatDueShort = (dueDate: string | Date | null): string => {
     if (!dueDate) return '';
@@ -522,7 +544,7 @@ export class NotificationAutomationService implements OnApplicationBootstrap {
         const payTo = payToFromConfig(groupConfig);
 
         const chargesRes = await runner.query(
-            `SELECT c.rules_config, c.id, c.user_id, c.type, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.period, c.status, c.notes, c.loan_id,
+            `SELECT c.rules_config, c.id, c.user_id, c.type, c.part, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.period, c.status, c.notes, c.loan_id,
                     c.interest_waived,
                     ${greetingNameSql('u')} AS first_name, u.telefono,
                     l.amount as loan_amount, l.interest_rate as loan_interest_rate
@@ -614,12 +636,14 @@ export class NotificationAutomationService implements OnApplicationBootstrap {
 
             for (const c of charges) {
                 const pending = Number(c.amount) - (Number(c.paid_amount || 0) - Number(c.fine_amount || 0));
+                const advance = advanceFeeDisplay(c, currentMonthKey, groupConfig?.fees?.paymentDayOfMonth);
+                const shownDue = advance ? advance.dueDate : c.due_date;
                 const line: DebtLine = {
-                    concept: getTypeLabel(c.type),
+                    concept: advance?.concept ?? getTypeLabel(c.type),
                     pending,
                     fine: 0,
                     period: c.period || undefined,
-                    dueShort: c.due_date ? formatDueShort(c.due_date) : undefined,
+                    dueShort: shownDue ? formatDueShort(shownDue) : undefined,
                 };
 
                 const chargeLike: ChargeLike = { type: c.type, status: c.status, due_date: c.due_date, interest_waived:c.interest_waived };

@@ -82,7 +82,7 @@ export class FailedMonthsService {
 
   private async chargesByUser(group: GroupRow, userId?: string): Promise<Map<string, FailureCharge[]>> {
     const res = await this.db.query(
-      `SELECT user_id, type, period, amount, status, due_date, paid_at, notes, interest_waived
+      `SELECT user_id, type, part, period, amount, status, due_date, paid_at, notes, interest_waived
        FROM charges
        WHERE group_id = $1 AND type = ANY($2::text[]) AND period LIKE $3 ${userId ? 'AND user_id = $4' : ''}`,
       userId
