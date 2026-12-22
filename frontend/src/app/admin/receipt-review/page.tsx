@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { BarChart3, RefreshCw } from "lucide-react";
+import Link from "next/link";
 import SomaSelect from "@/components/ui/SomaSelect";
 import AdminSidebar from "@/components/admin/Sidebar";
 import MobileDisclosure from "@/components/ui/MobileDisclosure";
@@ -514,12 +515,20 @@ export default function ReceiptReviewPage() {
             Centro de evidencias · comprobantes
           </h1>
         </div>
+        <div className="flex gap-2">
+        <Link
+          href="/admin/receipt-review/tablero"
+          className="flex min-h-11 flex-1 items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#1E4D2B] text-white text-sm font-bold transition hover:bg-[#163A20] sm:flex-none"
+        >
+          <BarChart3 className="w-4 h-4" /> Ver tablero
+        </Link>
         <button
           onClick={load}
           className="flex min-h-11 items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white sm:border-0 sm:bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition shrink-0"
         >
           <RefreshCw className="w-4 h-4" /> Actualizar
         </button>
+        </div>
       </div>
 
       {/* Celular: los indicadores se pliegan para que la lista de casos quede arriba. */}
