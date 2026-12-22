@@ -149,7 +149,7 @@ function isUnambiguousMatch(result: AllocationResult): boolean {
     if (result.strategy === 'exact_match') return true;
     return result.strategy === 'sequential_fill'
         && result.allocations.length > 0
-        && result.partiallyCoveredChargeId === null
+        && (result.partiallyCoveredChargeId === null || result.partialIsAdvanceFee === true)
         && Math.abs(result.leftoverAmount) < 0.005;
 }
 
