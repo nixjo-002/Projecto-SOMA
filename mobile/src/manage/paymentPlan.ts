@@ -1,6 +1,7 @@
 import { parseAmount } from "../member/finance/input";
 export type Line = { id: string; label: string; day: string; period: string; base: number; fine: number };
 export type PaymentInfo = {
+  family?: { head: string; people: { id: string; name: string; lines: Line[] }[] };
   savings?: SavingsOptions;
   name: string;
   today: string;
@@ -41,4 +42,28 @@ export function savingsLines(data: PaymentInfo) {
   const allowed = new Set(data.savings?.ids);
   return data.lines.filter(line => allowed.has(line.id))
     .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
+}
+
+// El monto sobrante queda sin asignar hasta que el administrador elija cada cargo.
+export function paymentDistribution(info: PaymentInfo | undefined, sender: string, total: number, edits: Record<string, string> | null) {
+  const own = info?.lines ?? [];
+  const today = info?.today ?? "";
+  const values = edits ?? suggest(own, today, total);
+  const people = [{ id: sender, name: info?.name ?? "", lines: own }, ...(info?.family?.people ?? [])];
+  const sections = people.map(person => {
+    const part = allocation(person.lines, total, values);
+    return { ...person, ...part, subtotal: total - part.left };
+  });
+  const shared = sections.slice(1).some(section => section.items.length > 0);
+  const priority = shared && own.some(line => line.day <= today && cents(values[line.id] ?? "") !== line.base + line.fine);
+  const items = sections.flatMap(section => section.items.map(item => ({
+    ...item, owner: shared ? section.id : undefined,
+  })));
+  const left = total - sections.reduce((sum, section) => sum + section.subtotal, 0);
+  const invalid = sections.some(section => section.invalid);
+  return {
+    sections, shared, priority, values, items, left, invalid,
+    familyHead: shared ? info?.family?.head : undefined,
+    valid: !invalid && !priority && total > 0 && left === 0,
+  };
 }

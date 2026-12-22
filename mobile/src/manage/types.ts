@@ -25,7 +25,7 @@ export type CashView = {
   totals: { overdueTotal: number; overdueFines: number; overdueMembers: number; openTotal: number; clearMembers: number; members: number };
   members: CashMemberRow[];
 };
-export type CashMemberDetail = { member: { id: string; name: string; status: string }; view: MemberGroupView };
+export type CashMemberDetail = { hasFamily?: boolean; member: { id: string; name: string; status: string }; view: MemberGroupView };
 
 export const cashRequest = (slug: string) => ({ path: `manage/groups/${encodeURIComponent(slug)}/cash`, key: `cash-${slug}` });
 export const cashMemberRequest = (slug: string, id: string) => ({

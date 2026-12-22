@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -19,4 +19,17 @@ it("pagar con ahorro respeta el orden de vencimiento y solo permite los cargos h
   const data = { name: "Ana", today, receipts: [], lines: [lines[1], { ...line, id: "extra" }, line] };
   expect(savingsLines(data)).toEqual([]);
   expect(savingsLines({ ...data, savings: { ids: ["b", "a"], people: [] } })).toEqual(lines);
+});
+
+it("deja el excedente sin asignar aunque dos familiares deban lo mismo", () => {
+  const people = ["c", "d"].map(id => ({ id, name: id, lines: [{ ...line, id }] }));
+  const info = { today, lines, name: "Ana", receipts: [], family: { head: "h", people } };
+  const split = (edits: Record<string, string> | null) => paymentDistribution(info, "h", 4200, edits);
+  expect(split(null)).toMatchObject({ values: { a: "21.00" }, left: 2100, valid: false });
+  expect(split({ a: "20", c: "21", d: "1" })).toMatchObject({ priority: true, valid: false });
+  const plan = split({ a: "21", c: "10", d: "11" });
+  expect(plan).toMatchObject({ valid: true, familyHead: "h", left: 0 });
+  expect(plan.sections.map(s => s.subtotal)).toEqual([2100, 1000, 1100]);
+  expect(plan.items.map(i => i.owner)).toEqual(["h", "c", "d"]);
+  expect(paymentDistribution({ ...info, lines: [] }, "h", 2100, { c: "21" }).valid).toBe(true);
 });

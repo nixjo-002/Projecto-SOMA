@@ -333,11 +333,11 @@ function MemberSheet({
             </ScrollView>
           </>
         )}
-        {row && view && !error && !session.offline && view.due.total > 0 ? (
+        {row && view && !error && !session.offline && (view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
             <Tap accessibilityRole="button" onPress={() => onPay(row.id)} style={[st.primary, { alignSelf: "stretch" }]}>
               <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-              <Text style={st.primaryText}>Registrar pago</Text>
+              <Text style={st.primaryText}>{view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"}</Text>
             </Tap>
           </View>
         ) : null}

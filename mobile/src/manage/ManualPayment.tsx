@@ -4,6 +4,8 @@ import { File } from "expo-file-system";
 import { useState, useRef, useEffect } from "react";
 import { View, Text, StyleSheet, Image, Keyboard } from "react-native";
 import { api, ApiError, type Session } from "../api";
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
 import {
   Field,
@@ -17,7 +19,7 @@ import {
 } from "../member/finance/kit";
 import { money, shortDay } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { allocation, cents, savingsLines, suggest, type PaymentInfo } from "./paymentPlan";
+import { cents, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
@@ -100,8 +102,9 @@ export function ManualPayment(props: Props) {
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
-  const values = edits ?? suggest(lines, data?.today ?? "", total);
-  const plan = allocation(lines, total, values);
+  const [opened, setOpened] = useState<string[]>([]);
+  const plan = paymentDistribution(data, member, total, edits);
+  const { values, sections } = plan;
   const ready =
     plan.valid &&
     !picking &&
@@ -118,7 +121,8 @@ export function ManualPayment(props: Props) {
           total,
           intakeId: selected,
           imageBase64: photo ? await new File(photo).base64() : undefined,
-          items: plan.items.map(({ id, cents, base, fine }) => ({ id, cents, base, fine })),
+          familyHead: plan.familyHead,
+          items: plan.items.map(({ id, cents, base, fine, owner }) => ({ id, cents, base, fine, owner })),
         });
         if (!result.voucherId) throw Error();
       }
@@ -154,21 +158,21 @@ export function ManualPayment(props: Props) {
     return <SavingsPayment session={session} member={member} lines={eligible} people={data.savings.people}
       today={data.today} path={path} back={() => setSavingsMode(false)} close={() => finish()} done={finish} end={end} />;
   }
-  const hasFuture = lines.some((l) => l.day > (data?.today ?? ""));
+  const hasFuture = sections.some(section => section.lines.some(line => line.day > (data?.today ?? "")));
   return (
     <Sheet
       visible
       fullHeight
       busy={busy || picking}
       onClose={onClose}
-      title={confirm ? "Confirmar pago" : "Registrar pago"}
+      title={confirm ? plan.shared ? "Confirmar pago familiar" : "Confirmar pago" : "Registrar pago"}
       subtitle={(session ? "" : "Demostración · ") + (data?.name ?? "Consultando saldos…")}
     >
       {!!error && <FormError text={error} />}
       {data &&
         (selected && !receipt ? (
           <Note>El comprobante ya no está pendiente. Actualiza la bandeja.</Note>
-        ) : !lines.length ? (
+        ) : !lines.length && !data.family?.people.length ? (
           <Note>El socio no tiene cargos pendientes.</Note>
         ) : confirm ? (
           <>
@@ -184,7 +188,10 @@ export function ManualPayment(props: Props) {
                 <Image source={{ uri: photo }} resizeMode="contain" style={{ width: "100%", height: 160 }} />
               )}
               <Text style={s.total}>{dollars(total)}</Text>
-              {plan.items.map((l) => (
+              {sections.filter(section => section.items.length).map(section => (
+                <View key={section.id} style={{ gap: 10 }}>
+                  {plan.shared && <Text style={s.name}>{section.name} · {dollars(section.subtotal)}</Text>}
+                  {section.items.map((l) => (
                 <View key={l.id} style={s.line}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.name}>{l.label}</Text>
@@ -199,7 +206,9 @@ export function ManualPayment(props: Props) {
                   <Text style={s.name}>{dollars(l.cents)}</Text>
                 </View>
               ))}
-              <Text style={s.name}>Saldo estimado del ciclo · {dollars(plan.balance)}</Text>
+                  <Text style={s.caption}>Saldo estimado del ciclo · {dollars(section.balance)}</Text>
+                </View>
+              ))}
             </View>
             <Note>
               {!session
@@ -317,29 +326,52 @@ export function ManualPayment(props: Props) {
                 Primero se cubren los vencimientos más antiguos. Cada abono cubre el cargo y después su multa.
               </Text>
               {edits && <GhostButton label="Restablecer sugerencia" onPress={() => edit(null)} />}
-              {lines
-                .filter((l) => l.day <= data.today || future)
-                .map((l) => (
-                  <View style={s.line} key={l.id}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={s.name}>{l.label}</Text>
-                      <Text style={s.caption}>
-                        {shortDay(l.day)} · {dollars(l.base + l.fine)}
-                        {l.day > data.today ? " · Futuro" : ""}
-                      </Text>
-                      {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
-                    </View>
-                    <TextBox
-                      accessibilityLabel={l.label + " " + l.day}
-                      style={{ width: 110, textAlign: "right" }}
-                      value={values[l.id] ?? ""}
-                      keyboardType="decimal-pad"
-                      selectTextOnFocus
-                      placeholder="0.00"
-                      onChangeText={(v) => edit({ ...values, [l.id]: v })}
-                    />
+              {sections.length > 1 && <Note>El resto queda sin asignar hasta que elijas los cargos de cada familiar.</Note>}
+              {sections.map((section, index) => {
+                const open = !index || opened.includes(section.id);
+                return (
+                  <View key={section.id} style={{ gap: 10 }}>
+                    {sections.length > 1 && (
+                      <Tap accessibilityRole={index ? "button" : "text"} accessibilityState={{ expanded: open }}
+                        disabled={!index} style={[s.line, { minHeight: 46 }]}
+                        onPress={() => setOpened(open ? opened.filter(id => id !== section.id) : [...opened, section.id])}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.name}>{section.name}</Text>
+                          <Text style={s.caption}>{index ? "Familiar" : "Remitente"}</Text>
+                        </View>
+                        <Text style={s.name}>{dollars(section.subtotal)}</Text>
+                        {!!index && <Ionicons name={open ? "chevron-up" : "chevron-down"} color={brand.forest} size={18} />}
+                      </Tap>
+                    )}
+                    {open && !section.lines.some(l => l.day <= data.today || future) &&
+                      <Text style={s.caption}>Sin cargos exigibles hoy.</Text>}
+                    {open && section.lines
+                      .filter((l) => l.day <= data.today || future)
+                      .map((l) => (
+                        <View style={s.line} key={l.id}>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={s.name}>{l.label}</Text>
+                            <Text style={s.caption}>
+                              {shortDay(l.day)} · {dollars(l.base + l.fine)}
+                              {l.day > data.today ? " · Futuro" : ""}
+                            </Text>
+                            {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
+                          </View>
+                          <TextBox
+                            accessibilityLabel={section.name + " · " + l.label + " " + l.day}
+                            style={{ width: 110, textAlign: "right" }}
+                            value={values[l.id] ?? ""}
+                            keyboardType="decimal-pad"
+                            selectTextOnFocus
+                            placeholder="0.00"
+                            onChangeText={(v) => edit({ ...values, [l.id]: v })}
+                          />
+                        </View>
+                      ))}
                   </View>
-                ))}
+                );
+              })}
+              {plan.priority && <FormError text="Cubre primero lo vencido y lo de hoy del remitente." />}
               {hasFuture && !future && <GhostButton label="Mostrar cargos futuros" onPress={() => expand(true)} />}
             </View>
             <PrimaryButton
