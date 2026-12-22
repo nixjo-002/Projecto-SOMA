@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSelection, groupTemplate, itemKey, memberChargeItemsPayload, selectionTotal, type TemplateItem } from './memberChargeTemplate';
+import { defaultSelection, groupTemplate, itemKey, memberChargeItemsPayload, monthlyAmount, selectionTotal, type TemplateItem } from './memberChargeTemplate';
 
 const item = (type: string, period: string, amount: number, alreadyHas = false): TemplateItem =>
     ({ type, period, amount, dueDate: `${period}-16T04:59:59.999Z`, members: 3, alreadyHas });
@@ -35,5 +35,17 @@ describe('cuotas del socio nuevo', () => {
             { type: 'agasajo', period: '2027-13' },
         ])).toEqual([{ type: 'fee', period: '2027-02' }]);
         expect(memberChargeItemsPayload('nada')).toEqual([]);
+    });
+});
+
+describe('cuota de diciembre dentro de enero', () => {
+    it('el monto al mes no toma el de enero con la parte de diciembre', () => {
+        const base = { type: 'fee', dueDate: '', members: 3, alreadyHas: false };
+        const items = [
+            { ...base, period: '2027-01', amount: 40, extraParts: [{ part: 1, amount: 20, dueDate: '2027-02-13T04:59:59.999Z' }] },
+            { ...base, period: '2027-02', amount: 20 },
+        ];
+        expect(monthlyAmount(items)).toBe(20);
+        expect(selectionTotal(items, new Set(['fee|2027-01', 'fee|2027-02']))).toBe(60);
     });
 });

@@ -8,7 +8,13 @@ export interface TemplateItem {
     dueDate: string;
     members: number;
     alreadyHas: boolean;
+    /** Cuota de diciembre cobrada en enero: ya está sumada en `amount` (docs/cuota-de-diciembre-en-enero.md). */
+    extraParts?: { part: number; amount: number; dueDate: string }[];
 }
+
+/** El monto «al mes» de un concepto: el de un mes sin partes adicionales, si lo hay. */
+export const monthlyAmount = (items: TemplateItem[]): number =>
+    Number((items.find((i) => !i.extraParts?.length) ?? items[0])?.amount ?? 0);
 
 export interface ConceptRow {
     type: string;

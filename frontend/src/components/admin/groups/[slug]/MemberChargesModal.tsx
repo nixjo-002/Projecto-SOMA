@@ -9,6 +9,7 @@ import {
     groupTemplate,
     itemKey,
     selectionTotal,
+    monthlyAmount,
     shortMonth,
     type TemplateItem,
 } from '@/lib/memberChargeTemplate';
@@ -144,7 +145,8 @@ export default function MemberChargesModal({ groupSlug, memberIds, onClose, onAs
                             {rows.map((row) => {
                                 const open = row.items.filter((i) => !i.alreadyHas);
                                 const allOn = open.length > 0 && open.every((i) => selected.has(itemKey(i)));
-                                const each = row.items[0]?.amount ?? 0;
+                                const each = monthlyAmount(row.items);
+                                const withExtra = row.items.filter((i) => i.extraParts?.length);
                                 return (
                                     <section key={row.type} aria-label={row.label}>
                                         <div className="mb-2 flex items-center justify-between gap-2">
@@ -180,6 +182,12 @@ export default function MemberChargesModal({ groupSlug, memberIds, onClose, onAs
                                                 );
                                             })}
                                         </div>
+                                        {withExtra.map((item) => item.extraParts!.map((extra) => (
+                                            <p key={`${itemKey(item)}|${extra.part}`} className="mt-2 text-xs text-[#4B5A50]">
+                                                {shortMonth(item.period)} lleva además la cuota de diciembre: {money(extra.amount)}, vence el{' '}
+                                                {new Date(extra.dueDate).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', timeZone: 'America/Guayaquil' })}.
+                                            </p>
+                                        )))}
                                     </section>
                                 );
                             })}

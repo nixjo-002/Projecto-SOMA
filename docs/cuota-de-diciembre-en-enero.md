@@ -61,9 +61,18 @@ WhatsApp falsa, nada enviado):
 - «Mes con atraso»: la parte de diciembre impaga al 12/02 cuenta para enero y se nombra
   «Cuota de diciembre» (antes «Cuota mensual … vencía el 12/02»).
 
-## Límites conocidos
+## Socio que entra tarde
 
-- Un socio que entra tarde («Cuotas del socio nuevo») copia una sola cuota por mes y concepto: si
-  entra en enero, la parte de diciembre se le agrega a mano.
-- Un comprobante de enero que no cubre exacto (p. ej. $30) deja la cuota de diciembre parcial: no se
-  aplica solo, va a Revisar Pagos, donde se registra sin multa.
+«Cuotas del socio nuevo» (`groups/member-charges.ts`) copia la cuota de enero con su parte de
+diciembre: la plantilla agrupa por `part` y la parte 1 va dentro del mes (`extraParts`, el modal
+muestra «Ene lleva además la cuota de diciembre: $20.00, vence el 12/02»); asignar enero crea las
+dos filas, cada una con su vencimiento.
+
+## Comprobantes por WhatsApp
+
+`AllocationService` toma la parte de diciembre como cargo de enero (su `period`, no el mes de su
+vencimiento): sin eso, en enero ni un pago exacto de $40.50 calzaba. Pagar $20.50 sigue siendo la
+cuota de enero sin ambigüedad (la de diciembre con el mismo monto se trata como el mismo pago y se
+prefiere la que vence antes). Un pago que cubre todo lo de enero y deja parcial solo la cuota de
+diciembre (p. ej. $30 → $9.50 a diciembre) es un reparto limpio (`partialIsAdvanceFee`) y se aplica
+solo; cualquier otro parcial sigue yendo a Revisar Pagos.
