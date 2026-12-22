@@ -9,6 +9,7 @@ import { LoanOffersService } from '../loan-suggestions/loan-offers.service';
 import { ReceiptGroupChoiceService } from './receipt-group-choice.service';
 import { ShadowModeService } from './shadow-mode.service';
 import { LoanInquiryService } from './loan-inquiry.service';
+import { BalanceInquiryService } from './balance-inquiry.service';
 
 // Ventana de correlación entre un mensaje de texto suelto y un comprobante del mismo
 // teléfono -- cubre tanto "mando la foto y después aclaro" como "aclaro antes y mando
@@ -37,6 +38,7 @@ export class ReceiptsTextWebhookService {
         @Optional() private readonly adminChannel?: AdminChannelService,
         @Optional() private readonly loanOffers?: LoanOffersService,
         @Optional() private readonly whatsapp?: WhatsAppService,
+        @Optional() private readonly balanceInquiry?: BalanceInquiryService,
     ) { }
 
     /** Visto en un texto que SOMA usó o respondió (nunca en un grupo de WhatsApp). */
@@ -157,8 +159,16 @@ export class ReceiptsTextWebhookService {
         // (LoanInquiryService). En segundo plano: la respuesta a n8n no espera, y un fallo
         // nunca frena la ingesta.
         if (!linkedIntakeId) {
-            void this.loanInquiry?.handle({ phone: dto.phone, text: dto.text, textMessageId, chatJid: dto.chatJid ?? null })
-                .then((outcome) => { if (outcome === 'replied' || outcome === 'already_pending') this.markRead(dto); });
+            // «Saldo» / «cuánto debo» por privado (BalanceInquiryService); si no lo es, quizás pide
+            // un préstamo. Las dos frases nunca coinciden: la de préstamo descarta «saldo»/«debo».
+            const inquiry = { phone: dto.phone, text: dto.text, textMessageId, chatJid: dto.chatJid ?? null };
+            void (this.balanceInquiry?.handle(inquiry) ?? Promise.resolve(null))
+                .then(async (balance) => {
+                    if (balance === 'replied') return this.markRead(dto);
+                    if (balance) return;
+                    const outcome = await this.loanInquiry?.handle(inquiry);
+                    if (outcome === 'replied' || outcome === 'already_pending') this.markRead(dto);
+                });
         } else {
             // Respuesta a «¿Para qué grupo?» o pista de un comprobante: SOMA la usó.
             this.markRead(dto);
