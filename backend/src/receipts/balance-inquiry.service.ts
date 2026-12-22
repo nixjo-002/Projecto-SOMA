@@ -1,15 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database.service';
 import { ChargesService } from '../charges/charges.service';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
-import { advanceFeeDisplay } from '../notifications/notification-automation.service';
-import { checkOverdue } from '../notifications/fine-utils';
 import { buildBalanceReplyMessage, payToFromConfig, BalanceReplyPerson } from '../messaging/message-catalog';
 import { ContactRow, phoneKey, recipientsFromRow } from '../messaging/recipients';
 import { greetingNameSql } from '../common/member-name';
 import { openGroupSql } from '../groups/group-closed';
-import { BalanceCharge, isBalanceQuestion, summarizeBalance } from './balance-inquiry';
+import { isBalanceQuestion, summarizeBalance } from './balance-inquiry';
+import { evaluateOpenCharges } from '../charges/open-charges';
 import { isGroupChat } from './loan-inquiry.service';
 
 /** Una respuesta por teléfono cada tantos minutos (lo que llegue antes solo se registra). */
@@ -27,9 +25,6 @@ interface MemberRow extends ContactRow {
     member_name: string;
 }
 
-const EC_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' });
-const ecDay = (d: Date): string => EC_DAY.format(d);
-const ecMonthKey = (d: Date): string => ecDay(d).slice(0, 7);
 
 /**
  * «Saldo» por WhatsApp (docs/saldo-por-whatsapp.md). Por chat privado, el socio pregunta cuánto
@@ -107,28 +102,13 @@ export class BalanceInquiryService {
 
     private async replyForGroup(groupId: string, members: MemberRow[], input: { phone: string; textMessageId: string | null }, key: string): Promise<void> {
         const now = new Date();
-        const monthKey = ecMonthKey(now);
-        const today = ecDay(now);
         const config = (members[0].modules_config ?? {}) as { fees?: { paymentDayOfMonth?: unknown } };
         const userIds = members.map((m) => m.user_id);
         const chargeRes = await this.db.query(
             `SELECT * FROM charges WHERE group_id = $1 AND user_id = ANY($2::uuid[]) AND status IN ('pending', 'partial')`,
             [groupId, userIds],
         );
-        const balanceCharges: BalanceCharge[] = [];
-        for (const charge of chargeRes.rows as Array<Record<string, unknown>>) {
-            const base = Number(charge.amount) - (Number(charge.paid_amount || 0) - Number(charge.fine_amount || 0));
-            const realDue = charge.due_date ? new Date(charge.due_date as Date) : null;
-            // Atrasado = ya pasó su fecha (la gestión o el capital consolidado también, aunque no multen).
-            const overdue = !!realDue && ecDay(realDue) < today;
-            const fines = checkOverdue({ type: String(charge.type), status: String(charge.status), due_date: realDue as Date, interest_waived: charge.interest_waived as boolean }, now);
-            const fine = fines ? await this.charges.liveFineForCharge(this.db as unknown as PoolClient, charge, groupId, now) : 0;
-            // La cuota de diciembre adelantada se anuncia con la fecha de enero mientras no pase.
-            const shown = advanceFeeDisplay(charge as { type: string; part?: number; period?: string; due_date: Date }, monthKey, config.fees?.paymentDayOfMonth);
-            const shownDue = shown?.dueDate ? new Date(shown.dueDate) : null;
-            const dueDate = shownDue && ecDay(shownDue) >= today ? shownDue : realDue;
-            balanceCharges.push({ userId: String(charge.user_id), base: Math.max(0, base), fine, overdue, dueDate });
-        }
+        const balanceCharges = await evaluateOpenCharges(this.charges, this.db, groupId, chargeRes.rows as Array<Record<string, unknown>>, config.fees?.paymentDayOfMonth, now);
 
         // Quien escribió va primero; si escribe por otros (jefe, responsable de SOMA), se le saluda a él.
         const ordered = [...members].sort((a, b) => Number(phoneKey(b.telefono) === key && !b.is_soma) - Number(phoneKey(a.telefono) === key && !a.is_soma));

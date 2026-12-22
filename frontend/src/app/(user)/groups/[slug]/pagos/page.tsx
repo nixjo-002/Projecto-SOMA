@@ -9,6 +9,7 @@ import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui'
 import { fmtMoney2 } from '@/lib/memberFinance';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 import MemberReceipts from '@/components/user/panel/MemberReceipts';
+import StatementDownload from '@/components/user/panel/StatementDownload';
 
 type Tab = 'porPagar' | 'pagados';
 
@@ -74,6 +75,8 @@ export default function MemberPaymentsPage() {
                     <PaidList history={paidHistory} today={today} />
                 )}
             </div>
+
+            <StatementDownload slug={slug} account={extraAccount?.id} />
 
             {/* Subir el comprobante desde la web, como en la app. Se envía con la cuenta de la
                 sesión, así que no aparece mirando una cuenta adicional. */}
