@@ -12,6 +12,7 @@ import { ShadowModeService } from './shadow-mode.service';
 import { AutoApplyService } from './auto-apply.service';
 import { ReceiptGroupChoiceService } from './receipt-group-choice.service';
 import { LoanInquiryService } from './loan-inquiry.service';
+import { BalanceInquiryService } from './balance-inquiry.service';
 import { InboundRecoveryService } from './inbound-recovery.service';
 import { WhatsAppService } from '../whatsapp.service';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -23,7 +24,7 @@ import { LoanSuggestionsModule } from '../loan-suggestions/loan-suggestions.modu
 @Module({
     imports: [ChargesModule, NotificationsModule, HumanizationModule, GroupsModule, ExtraSavingsModule, LoanSuggestionsModule],
     controllers: [MemberReceiptsController, ReceiptsWebhookController, ReceiptsTextWebhookController, ReceiptReviewController],
-    providers: [ReceiptsWebhookService, ReceiptsTextWebhookService, PhoneResolutionService, ShadowModeService, AutoApplyService, ReceiptReviewService, ReceiptGroupChoiceService, LoanInquiryService, InboundRecoveryService, WhatsAppService],
+    providers: [ReceiptsWebhookService, ReceiptsTextWebhookService, PhoneResolutionService, ShadowModeService, AutoApplyService, ReceiptReviewService, ReceiptGroupChoiceService, LoanInquiryService, BalanceInquiryService, InboundRecoveryService, WhatsAppService],
     exports: [PhoneResolutionService, ShadowModeService],
 })
 export class ReceiptsModule { }
