@@ -3,7 +3,7 @@ import { receiptAllocationDate } from '../charges/payment-date';
 import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { AdminChannelService } from '../notifications/admin-channel.service';
 import { DatabaseService } from '../database.service';
-import { AllocationService, AllocationResult } from '../charges/allocation.service';
+import { AllocationService, AllocationResult, isUnambiguousMatch } from '../charges/allocation.service';
 import { ChargesService, BatchPaymentInput } from '../charges/charges.service';
 import { GroupsService } from '../groups/groups.service';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
@@ -144,14 +144,6 @@ const BANK_SETTLEMENT_FORWARD_DAYS = 7;
 // nada se dejó "a discreción"). Caso real: comprobante de Johanna Ponce ($399.59, 18
 // cargos completos entre julio y varios meses futuros, leftover $0.00) rechazado como
 // "no hay combinación exacta" cuando en realidad no había ninguna ambigüedad.
-function isUnambiguousMatch(result: AllocationResult): boolean {
-    if (result.ambiguousExactMatch) return false;
-    if (result.strategy === 'exact_match') return true;
-    return result.strategy === 'sequential_fill'
-        && result.allocations.length > 0
-        && (result.partiallyCoveredChargeId === null || result.partialIsAdvanceFee === true)
-        && Math.abs(result.leftoverAmount) < 0.005;
-}
 
 function allocationFingerprint(result: AllocationResult): string {
     return result.allocations
@@ -505,13 +497,13 @@ export class AutoApplyService {
                     this.allocation, input.userId, input.familyResidualDependentIds,
                     input.groupId, input.amount, allocationDate, client,
                 )
-                // Solo familiares nombrados (sin el remitente): también por la vía de candidatos.
-                : candidateUserIds.length > 1 || candidateUserIds[0] !== input.userId || input.typeFilterByUser
+                : candidateUserIds.length > 1 || input.typeFilterByUser
                 ? await this.allocation.buildAllocationForCandidates(
                     candidateUserIds, input.groupId, input.amount, allocationDate, client, input.typeFilterByUser,
                 )
+                // Una sola persona (el remitente o el familiar que nombró): su propio reparto.
                 : await this.allocation.buildAllocation(
-                    input.userId, input.groupId, input.amount, allocationDate, client,
+                    candidateUserIds[0] ?? input.userId, input.groupId, input.amount, allocationDate, client,
                 );
 
             if (!isUnambiguousMatch(freshAllocation)) {

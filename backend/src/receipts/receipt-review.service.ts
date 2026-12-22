@@ -2,7 +2,7 @@ import { plausibleReceiptDate, receiptAllocationDate } from '../charges/payment-
 import { amountConfirmedByOcr } from '../charges/ocr.service';
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { AllocationService } from '../charges/allocation.service';
+import { AllocationService, isUnambiguousMatch } from '../charges/allocation.service';
 import { parseReceiptText } from '../charges/receipt-parser';
 import { DatabaseService } from '../database.service';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
@@ -622,7 +622,7 @@ export class ReceiptReviewService {
                     this.allocation, userId, groupId, parsed.amount, dependents, contextText,
                     match?.formalDependentUserIds || [], allocationResult,allocationDate,
                 );
-                if (outcome.allocationResult.strategy === 'exact_match' && !outcome.allocationResult.ambiguousExactMatch) {
+                if (isUnambiguousMatch(outcome.allocationResult)) {
                     allocationResult = outcome.allocationResult;
                     candidateUserIds = outcome.candidateUserIds;
                     typeFilterByUser = outcome.typeFilterByUser;

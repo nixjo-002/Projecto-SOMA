@@ -1,4 +1,4 @@
-import { AllocationService, AllocationResult, MultiUserAllocationResult } from '../charges/allocation.service';
+import { AllocationService, AllocationResult, MultiUserAllocationResult, isUnambiguousMatch } from '../charges/allocation.service';
 import type { PoolClient } from 'pg';
 import { roundCents } from '../charges/charges.service';
 import { DependentMatch } from './phone-resolution.service';
@@ -36,6 +36,16 @@ export async function buildFamilyResidualAllocation(
         dependentUserIds, groupId, own.leftoverAmount, now, client,
     );
     if (family.strategy !== 'exact_match' || family.ambiguousExactMatch) return none();
+    // Enero: la cuota de diciembre del remitente todavía no vence. Si sin ella el resto también
+    // calza exacto en la familia, hay dos repartos posibles ($41 = $40.50 del remitente + $0.50
+    // de gestión de un familiar, o $20.50 cada uno): no se adivina, va a revisión.
+    const ownWithoutAdvance = await allocation.buildAllocation(senderUserId, groupId, amount, now, client, { skipAdvanceFee: true });
+    if (ownWithoutAdvance.leftoverAmount - own.leftoverAmount > 0.005 && !ownWithoutAdvance.partiallyCoveredChargeId) {
+        const other = await allocation.buildAllocationForCandidates(
+            dependentUserIds, groupId, ownWithoutAdvance.leftoverAmount, now, client,
+        );
+        if (other.strategy === 'exact_match') return none();
+    }
     return {
         allocations: [
             ...own.allocations.map((item) => ({ ...item, userId: senderUserId })),
@@ -156,10 +166,14 @@ export async function resolveMultiUserAllocation(
     // nombrado calza exacto y sin dudas, se aplica solo a esa persona; si no, sigue la
     // búsqueda conjunta (que con remitente y familiar debiendo lo mismo queda ambigua y va a
     // revisión, nunca al remitente: antes ganaba el pago propio exacto del remitente).
+    // Con UNA persona nombrada vale lo mismo que si ella pagara sola: también un pago parcial
+    // que solo deja a medias su cuota de diciembre adelantada («pago de Mateo» $30 en enero).
     if (!mentionsSelf(contextText)) {
         const namedIds = mentioned.map((d) => d.userId);
-        const named = await allocation.buildAllocationForCandidates(namedIds, groupId, amount, now);
-        if (named.strategy === 'exact_match' && !named.ambiguousExactMatch) {
+        const named = namedIds.length === 1
+            ? await allocation.buildAllocation(namedIds[0], groupId, amount, now)
+            : await allocation.buildAllocationForCandidates(namedIds, groupId, amount, now);
+        if (isUnambiguousMatch(named)) {
             return { allocationResult: named, candidateUserIds: namedIds };
         }
     }

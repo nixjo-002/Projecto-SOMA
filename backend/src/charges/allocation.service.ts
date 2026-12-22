@@ -39,6 +39,20 @@ export interface AllocationResult {
 // Igual que ChargeAllocation pero con el dueño real de cada cargo -- solo lo produce
 // buildAllocationForCandidates(), nunca buildAllocation() (que siempre trabaja sobre un
 // único userId ya conocido de antemano por quien llama).
+/**
+ * ¿Este reparto es inequívoco? (lo que exige la aplicación automática): una combinación exacta
+ * única, o un reparto secuencial que cubre todo sin sobrante y sin dejar nada a medias salvo la
+ * cuota de diciembre adelantada de enero (que se puede pagar en partes).
+ */
+export function isUnambiguousMatch(result: AllocationResult): boolean {
+    if (result.ambiguousExactMatch) return false;
+    if (result.strategy === 'exact_match') return true;
+    return result.strategy === 'sequential_fill'
+        && result.allocations.length > 0
+        && (result.partiallyCoveredChargeId === null || result.partialIsAdvanceFee === true)
+        && Math.abs(result.leftoverAmount) < 0.005;
+}
+
 export interface MultiUserChargeAllocation extends ChargeAllocation {
     userId: string;
 }
@@ -102,7 +116,10 @@ export class AllocationService {
     // y lea cargos ya actualizados), se puede pasar ese mismo client para que esta
     // lectura participe de esa transacción en vez de usar el pool compartido. Default
     // sin cambios: si no se pasa nada, se comporta exactamente igual que antes.
-    async buildAllocation(userId: string, groupId: string, amount: number, now: Date = new Date(), client?: PoolClient): Promise<AllocationResult> {
+    async buildAllocation(
+        userId: string, groupId: string, amount: number, now: Date = new Date(), client?: PoolClient,
+        options: { skipAdvanceFee?: boolean } = {},
+    ): Promise<AllocationResult> {
         const runner = client ?? this.db;
 
         const chargesRes = await runner.query(
@@ -130,7 +147,10 @@ export class AllocationService {
         // saltara entera por superar MAX_CHARGES_FOR_EXACT_MATCH_SEARCH (bug real
         // encontrado en producción: 16 cargos pendientes por meses futuros).
         const currentPeriodKey = ecuadorPeriodKey(now);
-        const exactMatchCandidates = outstandingCharges.filter((c) => c.payPeriod <= currentPeriodKey);
+        // skipAdvanceFee: la variante «sin la cuota de diciembre todavía no vencida», para ver si
+        // un pago familiar admite otro reparto (ver buildFamilyResidualAllocation).
+        const exactMatchCandidates = outstandingCharges.filter((c) => c.payPeriod <= currentPeriodKey
+            && !(options.skipAdvanceFee && c.advanceFee && !c.overdue));
 
         // Primero se respeta un pago que calza solo con bases. Así, pagar $20 de una
         // cuota vencida NO cobra una multa que el socio no incluyó en la transferencia.

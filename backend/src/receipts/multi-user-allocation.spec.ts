@@ -110,9 +110,10 @@ describe('«pago de <familiar>» sin nada del remitente', () => {
     const exact = { allocations: [], leftoverAmount: 0, fullyCoveredChargeIds: [], partiallyCoveredChargeId: null, strategy: 'exact_match' };
 
     it('prueba primero SOLO con la persona nombrada', async () => {
-        const allocation = makeAllocation({ fallbackResult: exact });
+        const allocation = makeAllocation();
+        (allocation as { buildAllocation: jest.Mock }).buildAllocation.mockResolvedValue(exact);
         const outcome = await resolveMultiUserAllocation(allocation as never, 'carolina', 'group-1', 40.5, [ismael, kevin], 'pago de Ismael');
-        expect(allocation.buildAllocationForCandidates).toHaveBeenCalledWith(['ismael'], 'group-1', 40.5, expect.any(Date));
+        expect(allocation.buildAllocation).toHaveBeenCalledWith('ismael', 'group-1', 40.5, expect.any(Date));
         expect(outcome.candidateUserIds).toEqual(['ismael']);
     });
 

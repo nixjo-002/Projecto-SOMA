@@ -3,7 +3,7 @@ import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/co
 import { AdminChannelService } from '../notifications/admin-channel.service';
 import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../database.service';
-import { AllocationService, AllocationResult } from '../charges/allocation.service';
+import { AllocationService, AllocationResult, isUnambiguousMatch } from '../charges/allocation.service';
 import { amountConfirmedByOcr, OcrService } from '../charges/ocr.service';
 import { classifyReceipt, isUnverifiedDocument, parseReceiptText } from '../charges/receipt-parser';
 import { PhoneResolutionService } from './phone-resolution.service';
@@ -357,7 +357,7 @@ export class ShadowModeService implements OnApplicationBootstrap {
                         this.allocation, matchedUserId, matchedGroupId, parsed.amount, dependents, contextText,
                         matches[0].formalDependentUserIds || [], allocationResult,allocationDate,
                     );
-                    if (outcome.allocationResult.strategy === 'exact_match' && !outcome.allocationResult.ambiguousExactMatch) {
+                    if (isUnambiguousMatch(outcome.allocationResult)) {
                         allocationResult = outcome.allocationResult;
                         candidateUserIds = outcome.candidateUserIds;
                         typeFilterByUser = outcome.typeFilterByUser;
