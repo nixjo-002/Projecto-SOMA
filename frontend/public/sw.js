@@ -4,7 +4,7 @@
 // íconos) y la página "sin conexión". NUNCA páginas ni respuestas de /api: los saldos, cuotas y
 // préstamos siempre vienen del servidor, y una copia vieja mostraría dinero que ya no es.
 // Si cambias esta lógica, sube VERSION para que los teléfonos borren lo anterior.
-const VERSION = 'soma-v3';
+const VERSION = 'soma-v4';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/brand/soma-logo.svg'];
 
