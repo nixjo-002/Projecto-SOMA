@@ -641,3 +641,34 @@ describe('pagos con ahorro desde Caja', () => {
     });
   });
 });
+
+describe('anulación en Caja', () => {
+  const user = '10000000-0000-4000-8000-000000000001';
+  const voucher = '20000000-0000-4000-8000-000000000001';
+  const revision = 'a'.repeat(64);
+  const call = (action: string, body: object) => {
+    const path = 'manage/groups/group/members/' + user + '/history/' + voucher + '/' + action;
+    return mobileGateway(new Request(request(path), { method: 'POST', body: JSON.stringify(body) }), path.split('/'));
+  };
+  const auth = () => fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+    .mockResolvedValueOnce(Response.json({ ...group, members: [{ ...group.members[0], id: user }] }));
+  it('separa la vista previa del envío y no reenvía identidades ni montos del cliente', async () => {
+    auth().mockResolvedValueOnce(Response.json({ total: 20, revision, lines: [
+      { id: 'x', userId: user, amount: 20, type: 'fee', part: 0, period: '2026-01', fine: 1, before: 0, after: 19 },
+    ] }));
+    const result = await (await call('preview', { reason: 'borrar' })).json();
+    expect(result.people[0]).toMatchObject({ name: 'Vera - Ana', amount: 20, lines: [{ fine: 1, after: 19 }] });
+    expect(fetchMock.mock.calls[2][0]).toContain('/reversal/' + voucher + '/preview');
+    expect(fetchMock.mock.calls[2][1]?.body).toBe('{}');
+    auth().mockResolvedValueOnce(Response.json({ success: true }));
+    expect((await call('confirm', { reason: '  Duplicado ', revision, amount: 1, deletedBy: 'otro' })).status).toBe(200);
+    expect(JSON.parse(String(fetchMock.mock.calls[5][1]?.body))).toEqual({ reason: 'Duplicado', revision });
+  });
+  it('bloquea confirmaciones sin revisión o motivo', async () => {
+    for (const body of [{ reason: 'Duplicado' }, { reason: '     ', revision }]) {
+      fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+      expect((await call('confirm', body)).status).toBe(400);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

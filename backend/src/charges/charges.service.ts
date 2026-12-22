@@ -1,3 +1,4 @@
+import { inspectReversal, type ReversalScope } from './voucher-reversal';
 import { attachManualPhoto, decodeManualPhoto } from './manual-photo';
 import { fromCents, roundMoney, toCents } from '../common/money';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
@@ -259,17 +260,38 @@ export class ChargesService implements OnApplicationBootstrap {
         }
     }
 
+    async previewReversal(id: string, scope: ReversalScope) {
+        const client = await this.db.getClient();
+        try {
+            await client.query('BEGIN');
+            const preview = await inspectReversal(client, id, scope);
+            await client.query('COMMIT');
+            return preview;
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
     // Transaccional con FOR UPDATE (auditoría, hallazgo real: antes corría con queries
     // sueltas sin lock, igual que el resto de mutaciones de este archivo debería). Sin
     // esto, dos borrados concurrentes del mismo voucher -- o un borrado que coincide
     // con un pago nuevo aplicándose al mismo cargo -- podían pisarse al leer/escribir
     // paid_amount, y un fallo a mitad del bucle dejaba cargos parcialmente revertidos
     // sin ningún rollback.
-    async deleteVoucherById(id: string, reason?: string, deletedBy?: string): Promise<{ success: boolean }> {
+    async deleteVoucherById(id: string, reason?: string, deletedBy?: string, review?: ReversalScope & { revision: string }): Promise<{ success: boolean }> {
         const client = await this.db.getClient();
         let deleted: { groupId: string | null; amountByUser: Map<string, number> };
         try {
             await client.query('BEGIN');
+            if (review) {
+                reason = reason?.trim();
+                if (!reason || reason.length < 5 || reason.length > 300) throw new BadRequestException('Escribe un motivo de 5 a 300 caracteres.');
+                const current = await inspectReversal(client, id, review);
+                if (current.revision !== review.revision) throw new ConflictException('Los saldos cambiaron. Revisa el pago de nuevo.');
+            }
             deleted = await this.deleteVoucherWithClient(client, id, reason, deletedBy);
             await client.query('COMMIT');
         } catch (error) {

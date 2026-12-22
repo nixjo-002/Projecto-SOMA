@@ -145,6 +145,16 @@ export class BatchPayDto {
     notifyMember?: boolean;
 }
 
+export class ConfirmReversalDto {
+    @IsString()
+    @MinLength(5)
+    @MaxLength(300)
+    reason: string;
+
+    @Matches(/^[a-f0-9]{64}$/)
+    revision: string;
+}
+
 export class DeleteVoucherReasonDto {
     @IsOptional()
     @IsString()

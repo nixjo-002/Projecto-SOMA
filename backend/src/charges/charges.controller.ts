@@ -13,7 +13,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { CreateBulkChargesDto, BatchPayDto, DeleteVoucherReasonDto, UpdateDueDateByPeriodDto, SettleMemberSavingsDto, DeletePendingFeesDto, RecordCloseoutPayoutDto, CloseoutFundDebitDto, ReverseCloseoutPayoutDto, UploadCloseoutProofDto, CreateInterestSimulationAdjustmentDto, SetCloseoutAgasajoDto, SetCloseoutRewardsDto, SetCloseoutCoverageDto, SetFailedMonthsLimitDto, SetAdminFeePayoutDto, SetSomaFinesDto, ReverseAdminFeePayoutDto, RegisterVoluntarySavingsDto, PayWithSavingsDto } from './dto/charges.dto';
+import { CreateBulkChargesDto, BatchPayDto, ConfirmReversalDto, DeleteVoucherReasonDto, UpdateDueDateByPeriodDto, SettleMemberSavingsDto, DeletePendingFeesDto, RecordCloseoutPayoutDto, CloseoutFundDebitDto, ReverseCloseoutPayoutDto, UploadCloseoutProofDto, CreateInterestSimulationAdjustmentDto, SetCloseoutAgasajoDto, SetCloseoutRewardsDto, SetCloseoutCoverageDto, SetFailedMonthsLimitDto, SetAdminFeePayoutDto, SetSomaFinesDto, ReverseAdminFeePayoutDto, RegisterVoluntarySavingsDto, PayWithSavingsDto } from './dto/charges.dto';
 import { VoluntarySavingsService } from './voluntary-savings.service';
 import { SomaFinesService } from './soma-fines.service';
 import { DatabaseService } from '../database.service';
@@ -379,6 +379,22 @@ export class ChargesController {
     @Delete(':id')
     deleteCharge(@Param('id') id: string) {
         return this.chargesService.deleteCharge(id);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('write', groupParam('groupId'))
+    @Post('group/:groupId/member/:userId/reversal/:id/preview')
+    previewReversal(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('userId', ParseUUIDPipe) userId: string,
+        @Param('id', ParseUUIDPipe) id: string) {
+        return this.chargesService.previewReversal(id, { groupId, userId });
+    }
+
+    @Roles('admin')
+    @GroupAdmin('write', groupParam('groupId'))
+    @Post('group/:groupId/member/:userId/reversal/:id/confirm')
+    confirmReversal(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('userId', ParseUUIDPipe) userId: string,
+        @Param('id', ParseUUIDPipe) id: string, @Body() body: ConfirmReversalDto, @CurrentUser() user: AuthUser) {
+        return this.chargesService.deleteVoucherById(id, body.reason, user.sub, { groupId, userId, revision: body.revision });
     }
 
     @Roles('admin')

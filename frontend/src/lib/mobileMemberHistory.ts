@@ -26,7 +26,7 @@ const decisions: Record<string, string> = {
 function day(date: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ecuadorDay(date);
 }
-function concept(charge: Charge) {
+export function historyConcept(charge: Omit<Charge, 'id'>) {
   if (isAdvanceFee(charge)) return ADVANCE_FEE_LABEL + ' adelantada';
   if (charge.type === 'extra_savings') return 'Ahorro extra';
   const key = conceptKeyForCharge(charge.type);
@@ -38,7 +38,7 @@ export function mobileMemberHistory(report: MemberReport, actions: Decision[], n
   function line(row: Allocation) {
     const charge = charges.get(row.charge_id);
     if (!charge) throw new Error('Falta el cargo de la asignación');
-    return { id: row.id, label: concept(charge), period: charge.period,
+    return { id: row.id, label: historyConcept(charge), period: charge.period,
       amount: fromCents(toCents(row.amount)), fine: fromCents(toCents(row.fine_amount)) };
   }
   const others = new Map<string, Map<string, NonNullable<MemberReport['shared']>>>();
@@ -60,7 +60,7 @@ export function mobileMemberHistory(report: MemberReport, actions: Decision[], n
       total: fromCents(total),
       people: Array.from(people, ([user, items]) => ({
         name: names.get(user) || 'Socio fuera del listado', total: fromCents(sum(items)),
-        lines: items.map(row => ({ id: row.id, label: concept(row), period: row.period,
+        lines: items.map(row => ({ id: row.id, label: historyConcept(row), period: row.period,
           amount: fromCents(toCents(row.amount)), fine: fromCents(toCents(row.fine_amount)) })),
       })),
     };

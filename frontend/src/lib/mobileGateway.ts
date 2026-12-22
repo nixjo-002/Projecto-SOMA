@@ -1,4 +1,4 @@
-import { mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
+import { historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
 import { paymentBatch, paymentFamily, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
@@ -309,6 +309,43 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): solo el
     // administrador de SOMA, como «Revisar Pagos» (el backend también lo exige).
+    if (parts.length === 8 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'members'
+        && parts[5] === 'history' && ['preview', 'confirm'].includes(parts[7])
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4]) && UUID.test(parts[6])) {
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      const confirm = parts[7] === 'confirm';
+      let body: { reason?: unknown; revision?: unknown };
+      try {
+        body = (await readJsonLimited(request, 4096) ?? {}) as typeof body;
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (confirm && (reason.length < 5 || reason.length > 300 || typeof body.revision !== 'string'
+          || !/^[a-f0-9]{64}$/.test(body.revision))) return json({ message: 'Revisa el motivo y la vista previa.' }, 400);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      if (!group.members?.some(m => m.id === parts[4])) return json({ message: 'El socio no pertenece al grupo.' }, 404);
+      const result = await upstream(`/charges/group/${encodeURIComponent(group.id)}/member/${parts[4]}/reversal/${parts[6]}/${parts[7]}`,
+        { method: 'POST', body: JSON.stringify(confirm ? { reason, revision: body.revision } : {}) });
+      if (confirm) return json({ success: result.success === true });
+      const names = new Map(group.members.map(m => [m.id, formatMemberName(m)]));
+      type Line = { id: string; userId: string; type: string; part: number; period: string;
+        amount: number; fine: number; before: number; after: number };
+      const people = new Map<string, Line[]>();
+      for (const line of result.lines as Line[]) {
+        const items = people.get(line.userId) ?? [];
+        items.push(line);
+        people.set(line.userId, items);
+      }
+      return json({ total: result.total, revision: result.revision, people: Array.from(people, ([id, lines]) => ({
+        name: names.get(id) || 'Socio fuera del listado',
+        amount: fromCents(lines.reduce((n, line) => n + toCents(line.amount), 0)),
+        lines: lines.map(line => ({ id: line.id, label: historyConcept(line), period: line.period,
+          amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
+      })) });
+    }
     if (parts.length === 7 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && parts[5] === 'savings' && ['preview', 'confirm'].includes(parts[6])
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {

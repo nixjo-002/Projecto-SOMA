@@ -71,5 +71,36 @@ describeDb('Pago familiar manual desde la APK', () => {
       'INSERT INTO savings_groups(name,slug,cycle_year) VALUES ($1,$1,2026)', [randomUUID()],
     ), head, true)).shared).toEqual([]);
     expect(rowsOf(await db.query('SELECT amount::float8 FROM vouchers WHERE group_id=$1', [groupId]))).toEqual([{ amount: 40 }]);
+    const voucher = rowsOf<{ id: string }>(await db.query('SELECT id FROM vouchers WHERE group_id=$1', [groupId]))[0].id;
+    const scope = { groupId, userId: head };
+    await expect(service.previewReversal(voucher, { ...scope, userId: randomUUID() })).rejects.toMatchObject({ status: 404 });
+    await expect(service.previewReversal(voucher, { ...scope, groupId: randomUUID() })).rejects.toMatchObject({ status: 404 });
+    const preview = await service.previewReversal(voucher, scope);
+    expect(preview.total).toBe(40);
+    expect(preview.lines).toHaveLength(2);
+    for (const line of preview.lines) expect(line).toMatchObject({ before: 0, after: 20, fine: 0 });
+    const reverse = (reason = 'Transferencia duplicada') =>
+      service.deleteVoucherById(voucher, reason, head, { ...scope, revision: preview.revision });
+    await expect(reverse('      ')).rejects.toMatchObject({ status: 400 });
+    await db.query("UPDATE charges SET amount=25,status='partial' WHERE id=$1", [other.id]);
+    await expect(reverse()).rejects.toMatchObject(conflict);
+    expect((await service.previewReversal(voucher, scope)).lines).toContainEqual(
+      expect.objectContaining({ userId: child, before: 5, after: 25 }),
+    );
+    await db.query("UPDATE charges SET amount=20,status='paid' WHERE id=$1", [other.id]);
+    // La multa ya está incluida en el abono. Solo la base vuelve al saldo pendiente.
+    await db.query('UPDATE charges SET amount=19, fine_amount=1 WHERE id=$1', [other.id]);
+    await db.query('UPDATE voucher_allocations SET fine_amount=1 WHERE charge_id=$1', [other.id]);
+    expect((await service.previewReversal(voucher, scope)).lines).toContainEqual(
+      expect.objectContaining({ userId: child, amount: 20, fine: 1, before: 0, after: 19 }),
+    );
+    await db.query('UPDATE charges SET amount=20, fine_amount=0 WHERE id=$1', [other.id]);
+    await db.query('UPDATE voucher_allocations SET fine_amount=0 WHERE charge_id=$1', [other.id]);
+    jest.spyOn(service as unknown as { notifyVoucherDeletedByPhone: () => Promise<void> }, 'notifyVoucherDeletedByPhone').mockResolvedValue(undefined);
+    const attempts = await Promise.allSettled([reverse(), reverse()]);
+    expect(attempts.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await balances()).toEqual([]);
+    const audit = rowsOf(await db.query('SELECT amount::float8,reason FROM voucher_deletions WHERE voucher_id=$1', [voucher]));
+    expect(audit).toEqual(Array(2).fill({ amount: 20, reason: 'Transferencia duplicada' }));
   });
 });
