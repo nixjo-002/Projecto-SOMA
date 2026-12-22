@@ -14,7 +14,7 @@ import type { MyFinance } from "../../../member/finance/types";
 import { loadPersonalMonth, personalRequest } from "../../../member/personalRequest";
 import { sessionEndMessage } from "../../../member/useMemberGroup";
 import { ErrorBanner, OfflineBanner } from "../../../member/parts";
-import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued } from "../../../offline/store";
+import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued, watchQueue } from "../../../offline/store";
 import type { QueuedMovement } from "../../../offline/queue";
 import { Screen } from "../../../member/ui";
 
@@ -22,7 +22,7 @@ import { Screen } from "../../../member/ui";
 // «Mis finanzas» (gestión personal del socio): ver y gestionar, como la web.
 export default function MemberFinance() {
   const insets = useSafeAreaInsets();
-  const { session, signOut, syncVersion } = useSession();
+  const { session, signOut, syncVersion, syncNow } = useSession();
   const today = todayEcuador();
   const [month, setMonth] = useState(today.slice(0, 7));
   // Lo último que se vio de este mes aparece al instante.
@@ -34,6 +34,9 @@ export default function MemberFinance() {
   const [refreshing, setRefreshing] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [pending, setPending] = useState<QueuedMovement[]>([]);
+  useEffect(() => watchQueue((id, items) => {
+    if (session?.user.id === id) setPending(items);
+  }), [session]);
   const queued = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -54,6 +57,8 @@ export default function MemberFinance() {
       const active = () => generation.current === id;
       setRefreshing(manual);
       try {
+        if (manual) await syncNow();
+        if (!active()) return;
         await loadPersonalMonth(session, month, manual, active, (value, timestamp) => {
           setData(value);
           setSavedAt(timestamp);
@@ -77,7 +82,7 @@ export default function MemberFinance() {
     },
     // syncVersion: al mandarse lo anotado sin internet, se vuelve a pedir el mes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session, signOut, month, syncVersion],
+    [session, signOut, month, syncVersion, syncNow],
   );
   useFocusEffect(useCallback(() => {
     void load();
@@ -94,7 +99,7 @@ export default function MemberFinance() {
       // a mitad de camino, la cola lo reenvía con la misma clave y el servidor no lo duplica.
       const movement = path === "transactions" && !method ? { ...(body as QueuedMovement["body"]), requestId: requestId() } : null;
       if (movement && session.offline) {
-        setPending(await enqueueMovement(session.user.id, movement));
+        await enqueueMovement(session.user.id, movement);
         queued.current = true;
         return null;
       }
@@ -102,7 +107,7 @@ export default function MemberFinance() {
         return await api(`personal/${path}`, session, movement ?? body, method);
       } catch (err) {
         if (movement && isConnectionError(err)) {
-          setPending(await enqueueMovement(session.user.id, movement));
+          await enqueueMovement(session.user.id, movement);
           queued.current = true;
           return null;
         }
@@ -168,8 +173,12 @@ export default function MemberFinance() {
             onTab={setTab}
             open={setDialog}
             pending={pending}
+            onSync={session?.offline ? undefined : syncNow}
             onRemovePending={async (id: string) => {
-              if (session) setPending(await removeQueued(session.user.id, id));
+              if (session) {
+                try { await removeQueued(session.user.id, id); }
+                catch { setError("No se pudo quitar la anotación del celular."); }
+              }
             }}
             onMonth={(delta) => {
               const next = shiftPeriod(data.month, delta);

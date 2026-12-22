@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from "react-native";
 import { api, ApiError, type Session } from "./api";
 import { loadAccounts, readSecret, renameAccount } from "./access/links";
-import { sendQueued } from "./offline/store";
+import { loadQueue, sendQueued, watchQueue } from "./offline/store";
 import { readSession, saveSession } from "./session";
 
 // La sesión vive aquí, no en una pantalla: el ingreso, el panel nativo del socio y la gestión
@@ -111,12 +111,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const active = current.current;
     if (!active || active.offline || active.role !== "user") return;
     const sent = await sendQueued(active).catch(() => 0);
-    if (sent > 0) setSyncVersion((v) => v + 1);
+    if (sent > 0 && current.current === active) setSyncVersion((v) => v + 1);
   }, []);
 
   // Con sesión real, lo anotado sin internet se manda solo.
   useEffect(() => {
     if (session && !session.offline) void syncNow();
+  }, [session, syncNow]);
+
+  // Reintentar solo mientras haya pendientes recuperables y la app esté activa.
+  useEffect(() => {
+    if (!session || session.offline || session.role !== "user") return;
+    const userId = session.user.id;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let changed = false;
+    const schedule = (items: { error?: string }[]) => {
+      clearInterval(timer);
+      if (items.some(item => !item.error)) {
+        timer = setInterval(() => {
+          if (AppState.currentState === "active" && current.current === session) void syncNow();
+        }, RECONNECT_MS);
+      }
+    };
+    const unsubscribe = watchQueue((id, items) => {
+      if (id !== userId) return;
+      changed = true;
+      schedule(items);
+    });
+    void loadQueue(userId).then(items => { if (!changed) schedule(items); });
+    return () => {
+      changed = true;
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [session, syncNow]);
 
   // Bloqueo al volver después de un minuto fuera de la app.

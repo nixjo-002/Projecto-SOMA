@@ -9,6 +9,8 @@ import { Bar, Card, Empty, Row, s as ui } from "./ui";
 import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overview";
 import { MovementLine } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
+import SomaDialog from "../components/SomaDialog";
+import { GhostButton } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -45,11 +47,12 @@ type Props = {
   onMonth: (delta: number) => void;
   open: (dialog: Dialog) => void;
   /** Gastos e ingresos anotados sin internet que esperan ser enviados (docs/app-sin-internet.md). */
+  onSync?: () => Promise<void>;
   pending?: QueuedMovement[];
   onRemovePending?: (id: string) => void;
 };
 
-export default function MemberFinance({ data, today, tab, onTab, onMonth, open, pending = [], onRemovePending }: Props) {
+export default function MemberFinance({ data, today, tab, onTab, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
   const tabs = tabsFor(data);
   const current = tabs.some((item) => item.id === tab) ? tab : "summary";
   // Filtro de Movimientos: se conserva al cambiar de mes; el Resumen lo abre en Gastos o Ingresos.
@@ -102,7 +105,7 @@ export default function MemberFinance({ data, today, tab, onTab, onMonth, open, 
           );
         })}
       </ScrollView>
-      <PendingCard items={pending} today={today} onRemove={onRemovePending} />
+      <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
       {current === "summary" ? (
         <Summary
           data={data}
@@ -142,7 +145,9 @@ function HeroButton({ icon, label, onPress, gold }: { icon: "add" | "remove"; la
 // ------------------------------------------------------------------ por enviar
 // Lo anotado sin internet: se lista tal cual, sin sumarlo a ningún saldo (el saldo lo da el
 // servidor cuando llega). Si el servidor rechazó uno, se ve el motivo y se puede quitar.
-function PendingCard({ items, today, onRemove }: { items: QueuedMovement[]; today: string; onRemove?: (id: string) => void }) {
+function PendingCard({ items, today, onRemove, onSync }: { onSync?: () => Promise<void>; items: QueuedMovement[]; today: string; onRemove?: (id: string) => void }) {
+  const [discard, setDiscard] = useState<QueuedMovement | null>(null);
+  const [sending, setSending] = useState(false);
   if (!items.length) return null;
   const failed = items.some((item) => item.error);
   return (
@@ -153,9 +158,22 @@ function PendingCard({ items, today, onRemove }: { items: QueuedMovement[]; toda
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[ui.label, { fontWeight: "800" }]}>Por enviar ({items.length})</Text>
-          <Text style={ui.small}>Anotado sin internet. Se envía solo al volver la conexión; aún no cuenta en tu saldo.</Text>
+          <Text style={ui.small}>Los pendientes se envían al recuperar la conexión. Los rechazados requieren revisión.</Text>
         </View>
       </Row>
+      {onSync && items.some(item => !item.error) && (
+        <GhostButton label={sending ? "Enviando…" : "Enviar ahora"} disabled={sending}
+          onPress={() => { setSending(true); void onSync().finally(() => setSending(false)); }} />
+      )}
+      <SomaDialog onClose={() => setDiscard(null)} spec={discard ? {
+        title: "¿Descartar anotación rechazada?",
+        message: `${discard.body.description} · ${money(discard.body.amount)}. Se quitará del celular sin modificar el saldo.`,
+        tone: "danger", icon: "trash-outline",
+        actions: [
+          { label: "Descartar", tone: "danger", onPress: () => onRemove?.(discard.id) },
+          { label: "Cancelar", tone: "cancel" },
+        ],
+      } : null} />
       {items.map((item) => {
         const income = item.body.kind === "income";
         return (
@@ -170,7 +188,7 @@ function PendingCard({ items, today, onRemove }: { items: QueuedMovement[]; toda
               {money(item.body.amount)}
             </Text>
             {item.error && onRemove ? (
-              <Tap accessibilityRole="button" accessibilityLabel={`Quitar ${item.body.description}`} onPress={() => onRemove(item.id)} style={st.pendingRemove}>
+              <Tap accessibilityRole="button" accessibilityLabel={`Quitar ${item.body.description}`} onPress={() => setDiscard(item)} style={st.pendingRemove}>
                 <Ionicons name="trash-outline" size={20} color="#B42318" />
               </Tap>
             ) : null}

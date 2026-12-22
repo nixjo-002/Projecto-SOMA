@@ -176,37 +176,56 @@ export function prefetch(path: string, session: Session, key: string) {
 // --- Cola ---
 
 const QUEUE = "queue";
-let flushing: Promise<number> | null = null;
+const flushing = new Map<string, Promise<number>>();
+const writes = new Map<string, Promise<unknown>>();
+const listeners = new Set<(userId: string, items: QueuedMovement[]) => void>();
+
+export function watchQueue(listener: (userId: string, items: QueuedMovement[]) => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+// Solo se serializa el acceso al archivo. La red nunca bloquea una anotación nueva.
+function serialize<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  const previous = writes.get(userId) ?? Promise.resolve();
+  const next = previous.then(work, work).finally(() => {
+    if (writes.get(userId) === next) writes.delete(userId);
+  });
+  writes.set(userId, next);
+  return next;
+}
 
 export async function loadQueue(userId: string): Promise<QueuedMovement[]> {
   return parseQueue(await readText(userId, QUEUE));
 }
 
-async function saveQueue(userId: string, queue: QueuedMovement[]) {
-  await writeText(userId, QUEUE, queue.length ? JSON.stringify(queue) : null);
+function updateQueue(userId: string, change: (items: QueuedMovement[]) => QueuedMovement[]) {
+  return serialize(userId, async () => {
+    const queue = change(await loadQueue(userId));
+    await writeText(userId, QUEUE, queue.length ? JSON.stringify(queue) : null);
+    for (const listener of listeners) listener(userId, queue);
+    return queue;
+  });
 }
 
-export async function enqueueMovement(userId: string, body: QueuedMovement["body"]) {
-  const queue = await loadQueue(userId);
-  if (!queue.some((item) => item.id === body.requestId))
-    queue.push({ id: body.requestId, createdAt: Date.now(), body });
-  await saveQueue(userId, queue);
-  return queue;
+export function enqueueMovement(userId: string, body: QueuedMovement["body"]) {
+  return updateQueue(userId, queue => queue.some(item => item.id === body.requestId)
+    ? queue : [...queue, { id: body.requestId, createdAt: Date.now(), body }]);
 }
 
-export async function removeQueued(userId: string, id: string) {
-  const queue = (await loadQueue(userId)).filter((item) => item.id !== id);
-  await saveQueue(userId, queue);
-  return queue;
+export function removeQueued(userId: string, id: string) {
+  return updateQueue(userId, queue => queue.filter(item => item.id !== id || !item.error));
 }
 
 /** Manda lo pendiente con una sesión real; devuelve cuántos se enviaron. Un envío a la vez. */
 export function sendQueued(session: Session): Promise<number> {
   if (session.offline) return Promise.resolve(0);
-  if (flushing) return flushing;
-  flushing = (async () => {
-    const queue = await loadQueue(session.user.id);
-    if (!queue.length) return 0;
+  const userId = session.user.id;
+  const running = flushing.get(userId);
+  if (running) return running;
+  const request = (async () => {
+    const queue = await serialize(userId, () => loadQueue(userId));
+    if (!queue.some(item => !item.error)) return 0;
     const result = await flushQueue(queue, async (item) => {
       try {
         await api("personal/transactions", session, item.body);
@@ -218,14 +237,16 @@ export function sendQueued(session: Session): Promise<number> {
       }
     });
     // Lo que se anotó mientras se enviaba también se conserva.
-    const latest = await loadQueue(session.user.id);
-    const known = new Set(queue.map((item) => item.id));
-    await saveQueue(session.user.id, [...result.left, ...latest.filter((item) => !known.has(item.id))]);
+    const known = new Set(queue.map(item => item.id));
+    const left = new Map(result.left.map(item => [item.id, item]));
+    await updateQueue(userId, latest => latest.flatMap(item =>
+      known.has(item.id) ? left.get(item.id) ?? [] : item));
     return result.sent;
   })().finally(() => {
-    flushing = null;
+    flushing.delete(userId);
   });
-  return flushing;
+  flushing.set(userId, request);
+  return request;
 }
 
 /** Al desvincular la cuenta: se borra lo guardado de ella, en el celular y en memoria. */
@@ -233,5 +254,5 @@ export async function forgetOfflineData(userId: string) {
   for (const map of [memory, recent, inflight, diskReads]) {
     for (const key of map.keys()) if (key.startsWith(`${userId}\u0000`)) map.delete(key);
   }
-  await clearUser(userId);
+  await serialize(userId, () => clearUser(userId));
 }

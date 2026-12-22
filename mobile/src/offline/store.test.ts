@@ -165,3 +165,50 @@ it("descarta la copia de una ruta rechazada", async () => {
   expect(peekCopy(s.user.id, "groups")).toBeNull();
   expect(disk.has("denied/groups")).toBe(false);
 });
+
+describe("envíos de finanzas personales", () => {
+  const body = (requestId: string) => ({
+    requestId, kind: "expense" as const, description: "Bus", amount: 1, occurredOn: "2026-12-20",
+  });
+  beforeEach(() => { responses.length = 0; });
+
+  it("comparte el envío solo entre llamadas del mismo titular y conserva altas concurrentes", async () => {
+    const { enqueueMovement, sendQueued, loadQueue } = await import("./store");
+    await Promise.all([enqueueMovement("a1", body("a")), enqueueMovement("b1", body("b"))]);
+    const first = sendQueued(session("a1"));
+    expect(sendQueued(session("a1"))).toBe(first);
+    const second = sendQueued(session("b1"));
+    await tick();
+    expect(responses).toHaveLength(2);
+    responses[1].resolve({});
+    expect(await second).toBe(1);
+    await Promise.all([enqueueMovement("a1", body("c")), enqueueMovement("a1", body("d"))]);
+    responses[0].resolve({});
+    expect(await first).toBe(1);
+    expect((await loadQueue("a1")).map(i => i.id)).toEqual(["c", "d"]);
+    expect(await loadQueue("b1")).toEqual([]);
+  });
+
+  it("conserva la clave tras el corte, muestra el rechazo y no restaura un descarte", async () => {
+    const { enqueueMovement, sendQueued, loadQueue, removeQueued } = await import("./store");
+    const user = session("c1");
+    await enqueueMovement("c1", body("x"));
+    const first = sendQueued(user);
+    await tick();
+    responses[0].reject(new ApiError("corte", 0));
+    expect(await first).toBe(0);
+    expect((await loadQueue("c1"))[0].body.requestId).toBe("x");
+    const retry = sendQueued(user);
+    await tick();
+    responses[1].reject(new ApiError("rechazo", 400));
+    await retry;
+    expect((await loadQueue("c1"))[0].error).toBe("rechazo");
+    await enqueueMovement("c1", body("y"));
+    const last = sendQueued(user);
+    await tick();
+    await removeQueued("c1", "x");
+    responses[2].resolve({});
+    await last;
+    expect(await loadQueue("c1")).toEqual([]);
+  });
+});
