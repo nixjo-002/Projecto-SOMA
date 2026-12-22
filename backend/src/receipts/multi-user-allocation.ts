@@ -1,9 +1,9 @@
-import { AllocationService, AllocationResult, MultiUserAllocationResult } from '../charges/allocation.service';
+import { AllocationService, AllocationResult, MultiUserAllocationResult, isUnambiguousMatch } from '../charges/allocation.service';
 import type { PoolClient } from 'pg';
 import { roundCents } from '../charges/charges.service';
 import { DependentMatch } from './phone-resolution.service';
 import { findMentionedDependents } from './dependent-mention';
-import { parsePaymentTextHints } from './payment-text-hints';
+import { mentionsSelf, parsePaymentTextHints } from './payment-text-hints';
 
 export interface MultiUserAllocationOutcome {
     allocationResult: AllocationResult;
@@ -16,6 +16,44 @@ export interface MultiUserAllocationOutcome {
 // remitente (nunca sus meses futuros); solo el excedente se intenta encajar en
 // cargos vigentes de dependientes formalmente vinculados. Si la porción familiar
 // admite varias distribuciones, no autoriza autoaplicación.
+/**
+ * Las lecturas posibles de un pago de familia (docs/revisar-pagos-lecturas.md): primero lo del
+ * remitente y el resto a sus familiares, con y sin la cuota de diciembre adelantada del remitente.
+ * Solo las que calzan exacto y sin dudas, sin repetir. Con dos, el comprobante va a revisión y la
+ * administración elige una con un toque; nunca se aplica sola.
+ */
+export async function familyReadings(
+    allocation: AllocationService,
+    senderUserId: string,
+    dependentUserIds: string[],
+    groupId: string,
+    amount: number,
+    now: Date = new Date(),
+): Promise<MultiUserAllocationResult[]> {
+    if (dependentUserIds.length === 0) return [];
+    const readings: MultiUserAllocationResult[] = [];
+    const seen = new Set<string>();
+    for (const skipAdvanceFee of [false, true]) {
+        const own = await allocation.buildAllocation(senderUserId, groupId, amount, now, undefined, { skipAdvanceFee });
+        if (own.leftoverAmount <= 0.005 || own.partiallyCoveredChargeId) continue;
+        const family = await allocation.buildAllocationForCandidates(dependentUserIds, groupId, own.leftoverAmount, now);
+        if (family.strategy !== 'exact_match' || family.ambiguousExactMatch) continue;
+        const reading: MultiUserAllocationResult = {
+            allocations: [...own.allocations.map((item) => ({ ...item, userId: senderUserId })), ...family.allocations],
+            leftoverAmount: 0,
+            fullyCoveredChargeIds: [...own.fullyCoveredChargeIds, ...family.fullyCoveredChargeIds],
+            partiallyCoveredChargeId: null,
+            strategy: 'exact_match',
+            ambiguousExactMatch: false,
+        };
+        const key = reading.allocations.map((a) => `${a.chargeId}:${a.amount}`).sort().join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        readings.push(reading);
+    }
+    return readings;
+}
+
 export async function buildFamilyResidualAllocation(
     allocation: AllocationService,
     senderUserId: string,
@@ -36,6 +74,16 @@ export async function buildFamilyResidualAllocation(
         dependentUserIds, groupId, own.leftoverAmount, now, client,
     );
     if (family.strategy !== 'exact_match' || family.ambiguousExactMatch) return none();
+    // Enero: la cuota de diciembre del remitente todavía no vence. Si sin ella el resto también
+    // calza exacto en la familia, hay dos repartos posibles ($41 = $40.50 del remitente + $0.50
+    // de gestión de un familiar, o $20.50 cada uno): no se adivina, va a revisión.
+    const ownWithoutAdvance = await allocation.buildAllocation(senderUserId, groupId, amount, now, client, { skipAdvanceFee: true });
+    if (ownWithoutAdvance.leftoverAmount - own.leftoverAmount > 0.005 && !ownWithoutAdvance.partiallyCoveredChargeId) {
+        const other = await allocation.buildAllocationForCandidates(
+            dependentUserIds, groupId, ownWithoutAdvance.leftoverAmount, now, client,
+        );
+        if (other.strategy === 'exact_match') return none();
+    }
     return {
         allocations: [
             ...own.allocations.map((item) => ({ ...item, userId: senderUserId })),
@@ -48,6 +96,20 @@ export async function buildFamilyResidualAllocation(
         ambiguousExactMatch: false,
     };
 }
+
+/**
+ * El texto nombra a un familiar y nada del remitente («pago de Lucía»). Si esa persona no
+ * calza, el comprobante va a revisión: nunca se aplica al remitente, por más que su propio
+ * pago calce exacto o (en enero) deje parcial solo su cuota de diciembre.
+ */
+export function namesOnlyOthers(contextText: string, dependents: DependentMatch[]): boolean {
+    return findMentionedDependents(contextText, dependents).length > 0 && !mentionsSelf(contextText);
+}
+
+/** Resultado que manda el comprobante a revisión (ninguna asignación). */
+export const reviewOnly = (amount: number): AllocationResult => ({
+    allocations: [], leftoverAmount: roundCents(amount), fullyCoveredChargeIds: [], partiallyCoveredChargeId: null, strategy: 'none',
+});
 
 // Se llama cuando el pago propio del remitente NO calzó exacto y tiene dependientes a
 // su cargo (group_members.family_head_id) -- prueba, en orden de confianza
@@ -137,6 +199,21 @@ export async function resolveMultiUserAllocation(
             allocationResult: ownAllocation ?? await allocation.buildAllocation(senderUserId, groupId, amount,now),
             candidateUserIds: [senderUserId],
         };
+    }
+    // «Pago de Lucía» sin nada sobre el remitente: el dinero es de quien se nombra. Si lo
+    // nombrado calza exacto y sin dudas, se aplica solo a esa persona; si no, sigue la
+    // búsqueda conjunta (que con remitente y familiar debiendo lo mismo queda ambigua y va a
+    // revisión, nunca al remitente: antes ganaba el pago propio exacto del remitente).
+    // Con UNA persona nombrada vale lo mismo que si ella pagara sola: también un pago parcial
+    // que solo deja a medias su cuota de diciembre adelantada («pago de Mateo» $30 en enero).
+    if (!mentionsSelf(contextText)) {
+        const namedIds = mentioned.map((d) => d.userId);
+        const named = namedIds.length === 1
+            ? await allocation.buildAllocation(namedIds[0], groupId, amount, now)
+            : await allocation.buildAllocationForCandidates(namedIds, groupId, amount, now);
+        if (isUnambiguousMatch(named)) {
+            return { allocationResult: named, candidateUserIds: namedIds };
+        }
     }
     const dependentUserIds = (mentioned.length > 0 ? mentioned : dependents).map((d) => d.userId);
     const candidateUserIds = [senderUserId, ...dependentUserIds];

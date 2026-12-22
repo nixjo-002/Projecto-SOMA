@@ -25,6 +25,12 @@ export interface AllocationResult {
     leftoverAmount: number;
     fullyCoveredChargeIds: string[];
     partiallyCoveredChargeId: string | null;
+    /**
+     * El único cargo que quedó parcial es la cuota de diciembre cobrada en enero (todavía no
+     * vencida) y todo lo demás del mes quedó cubierto: un pago de $30 en enero sale sin dudas
+     * (docs/cuota-de-diciembre-en-enero.md). AutoApplyService lo acepta como un reparto limpio.
+     */
+    partialIsAdvanceFee?: boolean;
     // Para que el modo sombra / la cola de revisión puedan mostrar por qué se decidió
     // así -- 'exact_match' es siempre preferible porque nunca deja un cargo en partial.
     strategy: AllocationStrategy;
@@ -33,6 +39,20 @@ export interface AllocationResult {
 // Igual que ChargeAllocation pero con el dueño real de cada cargo -- solo lo produce
 // buildAllocationForCandidates(), nunca buildAllocation() (que siempre trabaja sobre un
 // único userId ya conocido de antemano por quien llama).
+/**
+ * ¿Este reparto es inequívoco? (lo que exige la aplicación automática): una combinación exacta
+ * única, o un reparto secuencial que cubre todo sin sobrante y sin dejar nada a medias salvo la
+ * cuota de diciembre adelantada de enero (que se puede pagar en partes).
+ */
+export function isUnambiguousMatch(result: AllocationResult): boolean {
+    if (result.ambiguousExactMatch) return false;
+    if (result.strategy === 'exact_match') return true;
+    return result.strategy === 'sequential_fill'
+        && result.allocations.length > 0
+        && (result.partiallyCoveredChargeId === null || result.partialIsAdvanceFee === true)
+        && Math.abs(result.leftoverAmount) < 0.005;
+}
+
 export interface MultiUserChargeAllocation extends ChargeAllocation {
     userId: string;
 }
@@ -62,6 +82,15 @@ interface OutstandingCharge {
     fineOutstandingCents: number;
     totalOutstandingCents: number;
     overdue: boolean;
+    /** Mes en que se paga: el del vencimiento, salvo la cuota de diciembre cobrada en enero (su `period`). */
+    payPeriod: string;
+    /** Cuota de diciembre cobrada en enero (fee con part > 0). */
+    advanceFee: boolean;
+    /**
+     * Para decidir si dos combinaciones exactas son distintas: la cuota del mes y la de diciembre
+     * cobrada ese mes, con el mismo monto, son el mismo pago (se prefiere la que vence antes).
+     */
+    equivKey: string;
 }
 
 // Tope defensivo: la búsqueda de combinaciones exactas es 2^n sobre los CANDIDATOS
@@ -87,16 +116,19 @@ export class AllocationService {
     // y lea cargos ya actualizados), se puede pasar ese mismo client para que esta
     // lectura participe de esa transacción en vez de usar el pool compartido. Default
     // sin cambios: si no se pasa nada, se comporta exactamente igual que antes.
-    async buildAllocation(userId: string, groupId: string, amount: number, now: Date = new Date(), client?: PoolClient): Promise<AllocationResult> {
+    async buildAllocation(
+        userId: string, groupId: string, amount: number, now: Date = new Date(), client?: PoolClient,
+        options: { skipAdvanceFee?: boolean } = {},
+    ): Promise<AllocationResult> {
         const runner = client ?? this.db;
 
         const chargesRes = await runner.query(
-            `SELECT c.rules_config, c.id, c.type, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
+            `SELECT c.rules_config, c.id, c.type, c.part, c.period, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
                     c.interest_waived, c.loan_id, l.amount AS loan_amount, l.interest_rate AS loan_interest_rate
              FROM charges c
              LEFT JOIN loans l ON l.id = c.loan_id
              WHERE c.user_id = $1 AND c.group_id = $2 AND c.status IN ('pending', 'partial')
-             ORDER BY c.due_date ASC`,
+             ORDER BY c.due_date ASC, c.part ASC`,
             [userId, groupId],
         );
 
@@ -115,7 +147,10 @@ export class AllocationService {
         // saltara entera por superar MAX_CHARGES_FOR_EXACT_MATCH_SEARCH (bug real
         // encontrado en producción: 16 cargos pendientes por meses futuros).
         const currentPeriodKey = ecuadorPeriodKey(now);
-        const exactMatchCandidates = outstandingCharges.filter((c) => periodKeyOf(c.due_date) <= currentPeriodKey);
+        // skipAdvanceFee: la variante «sin la cuota de diciembre todavía no vencida», para ver si
+        // un pago familiar admite otro reparto (ver buildFamilyResidualAllocation).
+        const exactMatchCandidates = outstandingCharges.filter((c) => c.payPeriod <= currentPeriodKey
+            && !(options.skipAdvanceFee && c.advanceFee && !c.overdue));
 
         // Primero se respeta un pago que calza solo con bases. Así, pagar $20 de una
         // cuota vencida NO cobra una multa que el socio no incluyó en la transferencia.
@@ -175,11 +210,14 @@ export class AllocationService {
             remainingCents -= appliedCents;
         }
 
+        const partial = exactMatchCandidates.find((c) => c.id === partiallyCoveredChargeId);
         return {
             allocations,
             leftoverAmount: roundCents(remainingCents / 100),
             fullyCoveredChargeIds,
             partiallyCoveredChargeId,
+            partialIsAdvanceFee: !!partial && partial.advanceFee && !partial.overdue
+                && allocations.length === exactMatchCandidates.length,
             strategy: allocations.length > 0 ? 'sequential_fill' : 'none',
         };
     }
@@ -192,7 +230,7 @@ export class AllocationService {
     async buildFullSettlement(userId: string, groupId: string, amount: number, now: Date = new Date(), client?: PoolClient): Promise<{ allocations: ChargeAllocation[]; surplus: number } | null> {
         const runner = client ?? this.db;
         const chargesRes = await runner.query(
-            `SELECT c.rules_config, c.id, c.type, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
+            `SELECT c.rules_config, c.id, c.type, c.part, c.period, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
                     c.interest_waived, c.loan_id, l.amount AS loan_amount, l.interest_rate AS loan_interest_rate
              FROM charges c
              LEFT JOIN loans l ON l.id = c.loan_id
@@ -237,12 +275,12 @@ export class AllocationService {
         const runner = client ?? this.db;
 
         const chargesRes = await runner.query(
-            `SELECT c.rules_config, c.id, c.user_id, c.type, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
+            `SELECT c.rules_config, c.id, c.user_id, c.type, c.part, c.period, c.amount, c.paid_amount, c.fine_amount, c.due_date, c.status,
                     c.interest_waived, c.loan_id, l.amount AS loan_amount, l.interest_rate AS loan_interest_rate
              FROM charges c
              LEFT JOIN loans l ON l.id = c.loan_id
              WHERE c.user_id = ANY($1::uuid[]) AND c.group_id = $2 AND c.status IN ('pending', 'partial')
-             ORDER BY c.due_date ASC`,
+             ORDER BY c.due_date ASC, c.part ASC`,
             [userIds, groupId],
         );
 
@@ -257,7 +295,7 @@ export class AllocationService {
 
         const targetCents = Math.round(roundCents(amount) * 100);
         const currentPeriodKey = ecuadorPeriodKey(now);
-        const exactMatchCandidates = outstandingCharges.filter((c) => periodKeyOf(c.due_date) <= currentPeriodKey);
+        const exactMatchCandidates = outstandingCharges.filter((c) => c.payPeriod <= currentPeriodKey);
 
         // Un líder puede pagar de una vez TODOS los cargos vigentes de muchos
         // familiares. Aunque haya >20 cargos, esa suma es única si todos tienen
@@ -356,8 +394,16 @@ export class AllocationService {
             const fine = calculateFineFromDays(computeFineBase(charge, loan), calculateDaysOverdue(new Date(charge.due_date), now), config);
             fineOutstanding = roundCents(Math.max(0, fine - Number(charge.fine_amount || 0)));
         }
+        const row = charge as { type: string; part?: number | string | null; period?: string | null };
+        const period = row.period || '';
+        const advanceFee = row.type === 'fee' && Number(row.part) > 0 && /^\d{4}-\d{2}$/.test(period);
         return {
             id: charge.id, userId, type: charge.type, due_date: charge.due_date,
+            payPeriod: advanceFee ? period : periodKeyOf(charge.due_date),
+            advanceFee,
+            equivKey: row.type === 'fee' && /^\d{4}-\d{2}$/.test(period)
+                ? `${userId}|fee|${period}|${toCents(baseOutstanding)}`
+                : charge.id,
             baseOutstandingCents: toCents(baseOutstanding),
             fineOutstandingCents: toCents(fineOutstanding),
             totalOutstandingCents: Math.round((baseOutstanding + fineOutstanding) * 100),
@@ -430,7 +476,7 @@ function findBestExactSubset(
             if (!best || compareExactSubsets(current, best) < 0) best = [...current];
             if (fingerprints.size < 2) {
                 fingerprints.add(current.map((charge) =>
-                    `${charge.id}:${component === 'total' ? charge.fineOutstandingCents : 0}`,
+                    `${charge.equivKey}:${component === 'total' ? charge.fineOutstandingCents : 0}`,
                 ).sort().join('|'));
             }
             return;

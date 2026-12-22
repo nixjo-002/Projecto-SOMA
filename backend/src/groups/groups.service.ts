@@ -9,7 +9,7 @@ import { configuredGroupCharges, plannedCycleCharges, validateGroupConfig, type 
 import { auditActorId } from '../common/audit-actor';
 import { roundMoney } from '../common/money';
 import { distributeLiquidityPayment, type PendingMovement } from './liquidity-payment';
-import { buildChargeTemplate, COPYABLE_TYPES, type TemplateSourceRow } from './member-charges';
+import { basePartAmount, buildChargeTemplate, COPYABLE_TYPES, type TemplateSourceRow } from './member-charges';
 import { fullNameSql, greetingNameSql } from '../common/member-name';
 import { randomBytes } from 'crypto';
 import { extraAccountNames, normalizeAccountLabel } from './extra-account';
@@ -1031,8 +1031,16 @@ export class GroupsService {
                     // Como Date (igual que generateConfiguredFees): due_date es timestamp sin zona y
                     // node-pg lo escribe y lo lee en la hora local del proceso; un texto con «Z» se
                     // guardaría corrido según la zona del servidor.
-                    [group.id, userId, item.type, item.amount, new Date(item.dueDate), item.period]);
+                    [group.id, userId, item.type, basePartAmount(item), new Date(item.dueDate), item.period]);
                 created += inserted.rows.length;
+                // La cuota de diciembre cobrada en enero va con la de enero (part 1, su vencimiento).
+                for (const extra of item.extraParts || []) {
+                    await client.query(
+                        `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status, part)
+                         VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)
+                         ON CONFLICT (group_id, user_id, period, type, part) DO NOTHING`,
+                        [group.id, userId, item.type, extra.amount, new Date(extra.dueDate), item.period, extra.part]);
+                }
             }
             await client.query('COMMIT');
             return { success: true, created, skipped: items.length - created };
@@ -1067,7 +1075,7 @@ export class GroupsService {
         groupId: string, userId: string, isSoma: boolean,
     ) {
         const rows = await db.query(
-            `SELECT c.user_id, c.type, c.period, c.amount, c.due_date
+            `SELECT c.user_id, c.type, c.period, c.part, c.amount, c.due_date
                FROM charges c JOIN users u ON u.id = c.user_id
               WHERE c.group_id = $1 AND c.user_id::text <> $2 AND NOT u.is_soma
                 AND c.type = ANY($3::text[])`, [groupId, userId, [...COPYABLE_TYPES]]);

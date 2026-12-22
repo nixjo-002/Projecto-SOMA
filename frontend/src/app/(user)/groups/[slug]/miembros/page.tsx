@@ -8,6 +8,8 @@ import GroupRules, { FineCurveCard } from '@/components/user/panel/GroupRules';
 import { Card, Eyebrow, Hero, PanelLoading, textOn } from '@/components/user/panel/ui';
 import { useMemberFinance } from '../useMemberFinance';
 import { useCachedResource } from '@/lib/memoryCache';
+import GroupResultsCard from '@/components/user/panel/GroupResultsCard';
+import type { GroupResults } from '@/lib/groupResults';
 
 interface Member {
     id: string;
@@ -51,6 +53,12 @@ export default function UserGroupMembersPage() {
     // La marca «hoy» de la curva de multa sale de los cargos del socio (misma caché que Inicio).
     const finance = useMemberFinance();
     const group = view.data ?? null;
+    // Resultados del ciclo (entradas, préstamos, actividades), como en la app. Si fallan, no se muestran.
+    const groupId = group?.id ?? null;
+    const results = useCachedResource<GroupResults | null>(groupId ? `group-results:${groupId}` : null, async () => {
+        const res = await fetch(`/api/user/groups/${groupId}/results`, { cache: 'no-store' });
+        return res.ok ? ((await res.json()) as GroupResults) : null;
+    });
     const loading = view.loading;
 
     if (loading) return <PanelLoading label="Cargando el grupo…" />;
@@ -80,6 +88,8 @@ export default function UserGroupMembersPage() {
                     <span className="ml-2.5 text-[13px] text-[#CFE0D2]">{group.member_count} {group.member_count === 1 ? 'socio' : 'socios'}</span>
                 </div>
             </Hero>
+
+            {results.data && <GroupResultsCard data={results.data} />}
 
             {/* Las reglas explican cada cargo y cada multa que el socio ve en Pagos. */}
             <GroupRules config={group.modules_config} cycleYear={group.cycle_year} failedMonthsLimit={Number(group.failed_months_limit ?? 0)} />

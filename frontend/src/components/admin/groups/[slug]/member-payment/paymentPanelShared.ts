@@ -33,7 +33,14 @@ export interface PendingReceiptDetail {
         allocations: Array<{ chargeId: string; amount: number; fine: number }>;
         leftoverAmount: number;
         familyBreakdown?: { leaderCurrent: number; familyCurrent: number; unassigned: number };
+        /** Pago de familia con dos repartos exactos posibles: se elige uno con un toque. */
+        readings?: ReceiptReading[];
     };
+}
+
+export interface ReceiptReading {
+    allocations: Array<{ chargeId: string; userId: string; amount: number; fine: number }>;
+    byUser: Array<{ userId: string; amount: number }>;
 }
 
 // Un color fijo por posición para distinguir visualmente cada comprobante pendiente de

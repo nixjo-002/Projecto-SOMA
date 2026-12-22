@@ -131,7 +131,7 @@ export default function GroupDetailPage() {
         // Loans
         loans, liquidity, loanToDelete, setLoanToDelete,
         handleLoanRequest, handleDeleteLoan,
-        loanRequests, handleApproveLoanRequest, handleRejectLoanRequest,
+        loanRequests, refreshLoanRequests, handleApproveLoanRequest, handleRejectLoanRequest,
         handleRestructureSuccess,
 
         navigateMonth,
@@ -298,6 +298,7 @@ export default function GroupDetailPage() {
                             setLoanToDelete={setLoanToDelete}
                             handleDeleteLoan={handleDeleteLoan}
                             loanRequests={loanRequests}
+                            refreshLoanRequests={refreshLoanRequests}
                             handleApproveLoanRequest={handleApproveLoanRequest}
                             handleRejectLoanRequest={handleRejectLoanRequest}
                         />

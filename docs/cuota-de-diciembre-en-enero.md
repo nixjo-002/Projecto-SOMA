@@ -45,9 +45,66 @@ enero: $40.50» (cuota, cuota de diciembre, gestión), como dice el comunicado. 
 algo de ella, pasa sin multa al grupo del 12/02. La multa usa siempre `due_date`. La app nativa y
 la Caja nativa usan las mismas funciones.
 
-## Límites conocidos
+## WhatsApp (revisado con la simulación de enero, 2026-12-21)
 
-- Un socio que entra tarde («Cuotas del socio nuevo») copia una sola cuota por mes y concepto: si
-  entra en enero, la parte de diciembre se le agrega a mano.
-- Un comprobante de enero que no cubre exacto (p. ej. $30) deja la cuota de diciembre parcial: no se
-  aplica solo, va a Revisar Pagos, donde se registra sin multa.
+Se corrió del 31/12 al 15/02 con el código real sobre una copia local de producción (cola de
+WhatsApp falsa, nada enviado):
+
+- 1/01: bienvenida + PDF una vez por teléfono (25 teléfonos, 34 socios), con «$40.50» al 12/01;
+  ese día no sale el recordatorio. Ningún mensaje de enero menciona febrero ni el 12/02.
+- Recordatorio diario (`advanceFeeDisplay` en `notification-automation.service.ts`): la parte de
+  diciembre va en su propia línea «Cuota de diciembre» y, durante enero, con la fecha límite de
+  enero; desde febrero muestra la suya. Antes salía sumada a la de enero («Cuota mensual $40.00,
+  Fechas límite: Ene 13/02 · Ene 13/01»), anunciando el plazo.
+- Multa: desde el 13/01 solo sobre la cuota de enero; la de diciembre (también un saldo parcial de
+  $10.50 tras pagar $30) no tiene multa hasta el 13/02.
+- «Mes con atraso»: la parte de diciembre impaga al 12/02 cuenta para enero y se nombra
+  «Cuota de diciembre» (antes «Cuota mensual … vencía el 12/02»).
+
+## Socio que entra tarde
+
+«Cuotas del socio nuevo» (`groups/member-charges.ts`) copia la cuota de enero con su parte de
+diciembre: la plantilla agrupa por `part` y la parte 1 va dentro del mes (`extraParts`, el modal
+muestra «Ene lleva además la cuota de diciembre: $20.00, vence el 12/02»); asignar enero crea las
+dos filas, cada una con su vencimiento.
+
+## Comprobantes por WhatsApp
+
+`AllocationService` toma la parte de diciembre como cargo de enero (su `period`, no el mes de su
+vencimiento): sin eso, en enero ni un pago exacto de $40.50 calzaba. Pagar $20.50 sigue siendo la
+cuota de enero sin ambigüedad (la de diciembre con el mismo monto se trata como el mismo pago y se
+prefiere la que vence antes). Un pago que cubre todo lo de enero y deja parcial solo la cuota de
+diciembre (p. ej. $30 → $9.50 a diciembre) es un reparto limpio (`partialIsAdvanceFee`) y se aplica
+solo; cualquier otro parcial sigue yendo a Revisar Pagos.
+
+## Comprobantes de familias (simulación del 21/12/2026)
+
+Con remitente y familiares en la copia local, por el camino real (`ShadowModeService`):
+
+- Sin texto, el total exacto de la familia ($81, $121.50) se reparte solo.
+- «Pago de Lucía» (sin nada del remitente: `mentionsSelf` en `payment-text-hints.ts` busca
+  «mi cuota», «lo mío», «también», «incluida»…) se prueba primero SOLO con la persona nombrada.
+  Antes, si remitente y familiar debían lo mismo, quedaba ambiguo y ganaba el pago propio exacto
+  del remitente: el dinero del familiar se registraba a quien envió la foto. Si lo nombrado no
+  calza (`namesOnlyOthers`), va a revisión, nunca al remitente.
+- Nombres guardados con espacio final («Mateo ») no se encontraban en «pago de Mateo»:
+  `findMentionedDependents` ahora recorta.
+- La confirmación de un pago que fue todo de otra persona la nombra en tercera persona
+  («Registramos un pago de $20.50 para Lucía…», «A Lucía todavía le queda…»), no «Quedas al día».
+- Los comprobantes subidos desde la web o la app usan su propio texto («Mi parte y pago de Ana», de
+  «¿También pagas por alguien?»); antes el texto se ignoraba y el reparto no veía a esas personas.
+- «Mi cuota y la de enero de Ana» ($61) y un parcial nombrado («pago de Mateo» $30) van a
+  revisión: hay más de una forma de repartirlos.
+
+Segunda vuelta (21/12/2026):
+
+- **$41 de una familia sin texto ya no se aplica solo.** Se repartía $40.50 al remitente y $0.50 (la
+  gestión) al familiar, cuando lo más probable es $20.50 cada uno. Ahora `buildFamilyResidualAllocation`
+  prueba también el reparto sin la cuota de diciembre del remitente (`skipAdvanceFee`); si ese
+  otro reparto también calza, hay dos lecturas y va a revisión. $81 y $121.50 siguen aplicándose solos.
+- **Un pago parcial con UN familiar nombrado se aplica como si lo pagara él** («pago de Mateo» $30:
+  gestión, enero y $9.50 de su cuota de diciembre), con la misma regla que un socio solo
+  (`isUnambiguousMatch`, ahora en `allocation.service.ts`). La revisión dentro del bloqueo de
+  `AutoApplyService` usa el reparto propio de esa persona cuando hay un solo candidato.
+- «Mi cuota y la de enero de Ana» ($61) sigue en revisión: quién paga la cuota de diciembre admite
+  dos lecturas.

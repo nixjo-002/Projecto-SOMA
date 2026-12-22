@@ -2,7 +2,7 @@ import { plausibleReceiptDate, receiptAllocationDate } from '../charges/payment-
 import { amountConfirmedByOcr } from '../charges/ocr.service';
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { AllocationService } from '../charges/allocation.service';
+import { AllocationService, isUnambiguousMatch } from '../charges/allocation.service';
 import { parseReceiptText } from '../charges/receipt-parser';
 import { DatabaseService } from '../database.service';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
@@ -12,8 +12,11 @@ import { PhoneMatch, PhoneResolutionService } from './phone-resolution.service';
 import { ReceiptGroupChoiceService } from './receipt-group-choice.service';
 import { AllocationResult } from '../charges/allocation.service';
 import { getContextText } from './context-text';
-import { resolveMultiUserAllocation } from './multi-user-allocation';
-import { buildFamilyResidualAllocation } from './multi-user-allocation';
+import { namesOnlyOthers, resolveMultiUserAllocation, reviewOnly } from './multi-user-allocation';
+import { buildFamilyResidualAllocation, familyReadings } from './multi-user-allocation';
+import { findMentionedDependents } from './dependent-mention';
+import { mentionsSelf } from './payment-text-hints';
+import { buildReceiptDashboard, DashboardIntakeRow, ReceiptDashboard } from './receipt-dashboard';
 import { roundCents } from '../charges/charges.service';
 import { looksLikeOwnDestination } from './payment-direction';
 import { diagnoseReceipt } from './receipt-diagnosis';
@@ -48,6 +51,14 @@ export interface PendingReceiptDetail {
         allocations: Array<{ chargeId: string; amount: number; fine: number }>;
         leftoverAmount: number;
         familyBreakdown?: { leaderCurrent: number; familyCurrent: number; unassigned: number };
+        /**
+         * Pago de familia que admite dos repartos exactos ($41 = $40.50 + $0.50 o $20.50 cada uno):
+         * cada lectura, para elegirla con un toque (docs/revisar-pagos-lecturas.md).
+         */
+        readings?: Array<{
+            allocations: Array<{ chargeId: string; userId: string; amount: number; fine: number }>;
+            byUser: Array<{ userId: string; amount: number }>;
+        }>;
     };
 }
 
@@ -116,7 +127,7 @@ export class ReceiptReviewService {
     async getPendingForMember(groupId: string, userId: string): Promise<PendingReceiptDetail[]> {
         const res = await this.db.query(
             `SELECT d.raw_ocr_text, d.diagnosis->'evidence'->'amountSecondReading' AS amount_second_reading,
-                    i.id AS intake_id, i.image_path, i.phone, i.received_at
+                    i.id AS intake_id, i.image_path, i.phone, i.received_at, i.caption
              FROM shadow_voucher_decisions d
              JOIN whatsapp_receipt_intakes i ON i.id = d.intake_id
              WHERE d.matched_group_id = $1 AND d.matched_user_id = $2
@@ -155,10 +166,28 @@ export class ReceiptReviewService {
             : { strategy: 'none' as const, allocations: [], leftoverAmount: 0, fullyCoveredChargeIds: [], partiallyCoveredChargeId: null };
         let allocationResult = ownAllocation;
         let familyBreakdown: PendingReceiptDetail['allocation']['familyBreakdown'];
+        let readings: PendingReceiptDetail['allocation']['readings'];
         if (parsed.amount !== undefined && ownAllocation.leftoverAmount > 0.005 && row.phone) {
             const matches = await this.phoneResolution.findByPhone(row.phone);
             const match = matches.find((item) => item.userId === userId && item.groupId === groupId);
             const formalIds = match?.formalDependentUserIds || [];
+            // Los familiares del reparto: los que nombra el texto junto con lo propio («mi cuota
+            // y la de Gloria»); sin nombres, los vinculados formalmente.
+            const source = row as { phone: string; received_at: Date; caption: string | null };
+            const contextText = await getContextText(this.db, source.phone, source.received_at, source.caption ?? null).catch(() => '');
+            const named = findMentionedDependents(contextText, match?.dependents || []);
+            const readingIds = named.length > 0 ? (mentionsSelf(contextText) ? named.map((d) => d.userId) : []) : formalIds;
+            const options = await familyReadings(this.allocation, userId, readingIds, groupId, parsed.amount, allocationDate);
+            if (options.length > 1) {
+                readings = options.map((option) => {
+                    const totals = new Map<string, number>();
+                    for (const a of option.allocations) totals.set(a.userId, roundCents((totals.get(a.userId) ?? 0) + a.amount));
+                    return {
+                        allocations: option.allocations,
+                        byUser: [...totals.entries()].map(([id, amount]) => ({ userId: id, amount })),
+                    };
+                });
+            }
             if (formalIds.length > 0) {
                 const family = await buildFamilyResidualAllocation(
                     this.allocation, userId, formalIds, groupId, parsed.amount, allocationDate,
@@ -194,6 +223,7 @@ export class ReceiptReviewService {
                 allocations: allocationResult.allocations,
                 leftoverAmount: allocationResult.leftoverAmount,
                 ...(familyBreakdown ? { familyBreakdown } : {}),
+                ...(readings ? { readings } : {}),
             },
         };
     }
@@ -291,6 +321,30 @@ export class ReceiptReviewService {
             };
         };
         return { last24h: await windowCounts('1 day'), last7d: await windowCounts('7 days') };
+    }
+
+    /**
+     * Tablero de comprobantes (docs/tablero-de-comprobantes.md): una fila por comprobante de las
+     * últimas `weeks` semanas, con su desenlace, el último diagnóstico y su grupo. Solo lee.
+     */
+    async getDashboard(weeks = 12, now: Date = new Date()): Promise<ReceiptDashboard> {
+        const span = Math.max(1, Math.min(52, Math.floor(weeks) || 12));
+        const res = await this.db.query(
+            `SELECT i.received_at, i.voucher_id, v.source AS voucher_source, v.created_at AS voucher_created_at,
+                    v.amount AS voucher_amount, i.dismissed_at, i.dismissed_by, d.phone_match_count,
+                    g.id AS group_id, g.name AS group_name,
+                    d.diagnosis->>'category' AS diagnosis_category, d.diagnosis->>'code' AS diagnosis_code,
+                    d.diagnosis->>'summary' AS diagnosis_summary
+               FROM whatsapp_receipt_intakes i
+               LEFT JOIN LATERAL (
+                    SELECT * FROM shadow_voucher_decisions x WHERE x.intake_id = i.id ORDER BY x.decided_at DESC NULLS LAST LIMIT 1
+               ) d ON true
+               LEFT JOIN vouchers v ON v.id = i.voucher_id
+               LEFT JOIN savings_groups g ON g.id = COALESCE(v.group_id, i.chosen_group_id, d.matched_group_id)
+              WHERE i.received_at >= $1::timestamptz - make_interval(days => $2::int)`,
+            [now, span * 7 + 7],
+        );
+        return buildReceiptDashboard(res.rows as DashboardIntakeRow[], span, now);
     }
 
     // Calibración de la autonomía (ventana configurable, default 90 días). Responde dos
@@ -615,17 +669,20 @@ export class ReceiptReviewService {
             }
         }
 
-        if (allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch) {
+        const onlyOthers = dependents.length > 0 && namesOnlyOthers(contextText, dependents);
+        if (allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch || onlyOthers) {
             if (dependents.length > 0) {
                 const outcome = await resolveMultiUserAllocation(
                     this.allocation, userId, groupId, parsed.amount, dependents, contextText,
                     match?.formalDependentUserIds || [], allocationResult,allocationDate,
                 );
-                if (outcome.allocationResult.strategy === 'exact_match' && !outcome.allocationResult.ambiguousExactMatch) {
+                if (isUnambiguousMatch(outcome.allocationResult)) {
                     allocationResult = outcome.allocationResult;
                     candidateUserIds = outcome.candidateUserIds;
                     typeFilterByUser = outcome.typeFilterByUser;
                     familyResidualDependentIds = outcome.familyResidualDependentIds;
+                } else if (onlyOthers) {
+                    allocationResult = reviewOnly(parsed.amount);
                 }
             }
         }

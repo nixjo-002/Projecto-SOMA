@@ -42,6 +42,12 @@ export class ReceiptReviewController {
     }
 
     @Roles('admin')
+    @Get('dashboard')
+    async dashboard(@Query('weeks') weeks?: string) {
+        return this.receiptReviewService.getDashboard(Number(weeks) || 12);
+    }
+
+    @Roles('admin')
     @Get('calibration')
     async calibration(@Query('days') days?: string) {
         return this.receiptReviewService.getCalibration(Number(days) || 90);

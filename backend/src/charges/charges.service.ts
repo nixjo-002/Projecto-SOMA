@@ -1339,6 +1339,10 @@ export class ChargesService implements OnApplicationBootstrap {
                         const member=memberById.get(row.user_id);
                         return { name: member ? `${member.first_name||''} ${member.second_name||''}` : 'Socio', amount: roundCents(Number(row.amount)) };
                     }),
+                    // Todo el pago fue de otra persona (p. ej. «pago de Lucía» enviado por su mamá).
+                    paidFor: contributions.length === 1 && contributions[0].user_id !== recipient.userId
+                        ? (() => { const m = memberById.get(contributions[0].user_id); return m ? `${m.first_name || ''} ${m.second_name || ''}`.trim() : undefined; })()
+                        : undefined,
                     pendingAmount,
                     pendingFineAmount: pendingFine,
                     extraSavingsAmount: roundCents((contributions as Array<{ extra_total?: string | null }>).reduce((sum, row) => sum + Number(row.extra_total || 0), 0)),

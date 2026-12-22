@@ -96,4 +96,18 @@ describe('member financial report', () => {
     expect(screen.queryByText('25/05/2026')).not.toBeInTheDocument();
     expect(screen.getByText('22/05/2026')).toBeInTheDocument();
   });
+  it('descarga el estado de cuenta del socio en PDF', async () => {
+    const fetchMock = vi.fn((input: string) => Promise.resolve(input.endsWith('/statement') ? {
+      ok: true,
+      headers: new Headers({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="estado-de-cuenta-2027-2027-01-15.pdf"' }),
+      blob: async () => new Blob(['%PDF-'], { type: 'application/pdf' }),
+    } : { ok: true, json: async () => ({ charges: [], payments: [], transfers: [], loans: [] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
+    const member = { id: 'm1', first_name: 'Ana', last_name: 'Pérez', status: 'active', is_active: true } as Member;
+    render(<MemberReportPanel groupId="g1" member={member} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Estado de cuenta (PDF)' }));
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/charges/group/g1/member/m1/statement', { cache: 'no-store' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

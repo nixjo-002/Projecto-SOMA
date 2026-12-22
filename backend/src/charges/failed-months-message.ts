@@ -17,7 +17,7 @@ const CONCEPT: Record<string, string> = {
 };
 
 const itemLine = (item: FailedItem): string => {
-  const concept = CONCEPT[item.type] || 'Cuota';
+  const concept = item.advance ? 'Cuota de diciembre' : CONCEPT[item.type] || 'Cuota';
   const state = item.paidAt
     ? `vencía el ${ecDate(item.dueDate)} y se pagó el ${ecDate(item.paidAt)}`
     : `vencía el ${ecDate(item.dueDate)} y todavía está pendiente`;

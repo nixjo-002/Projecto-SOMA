@@ -466,3 +466,44 @@ describe('AllocationService.buildAllocationFromExplicitAmounts', () => {
         expect(result.allocations).toEqual([{ chargeId: 'charge-1', amount: 20, fine: 0 }]);
     });
  });
+
+describe('enero con la cuota de diciembre cobrada en enero (part 1)', () => {
+    const JAN10 = new Date('2027-01-10T15:00:00Z');
+    const jan = (over: Record<string, unknown>) => ({ status: 'pending', paid_amount: 0, fine_amount: 0, period: '2027-01', part: 0, ...over });
+    const rows = () => [
+        jan({ id: 'gestion', type: 'adminFee', amount: 0.5, due_date: new Date('2027-01-13T04:59:59.999Z') }),
+        jan({ id: 'enero', type: 'fee', amount: 20, due_date: new Date('2027-01-13T04:59:59.999Z') }),
+        jan({ id: 'diciembre', type: 'fee', part: 1, amount: 20, due_date: new Date('2027-02-13T04:59:59.999Z') }),
+        jan({ id: 'feb', type: 'fee', period: '2027-02', amount: 20, due_date: new Date('2027-02-13T04:59:59.999Z') }),
+    ];
+    const build = (amount: number) => new AllocationService(makeDb(rows())).buildAllocation('u', 'g', amount, JAN10);
+
+    it('$40.50 cubre exacto enero, gestión y la cuota de diciembre', async () => {
+        const r = await build(40.5);
+        expect(r.strategy).toBe('exact_match');
+        expect(r.ambiguousExactMatch).toBe(false);
+        expect(r.fullyCoveredChargeIds.sort()).toEqual(['diciembre', 'enero', 'gestion']);
+    });
+
+    it('$20.50 paga la cuota de enero (no la de diciembre) sin ser ambiguo', async () => {
+        const r = await build(20.5);
+        expect(r.strategy).toBe('exact_match');
+        expect(r.ambiguousExactMatch).toBe(false);
+        expect(r.fullyCoveredChargeIds.sort()).toEqual(['enero', 'gestion']);
+    });
+
+    it('$30 cubre enero y deja $10.50 de la cuota de diciembre, como reparto limpio', async () => {
+        const r = await build(30);
+        expect(r.strategy).toBe('sequential_fill');
+        expect(r.leftoverAmount).toBe(0);
+        expect(r.partiallyCoveredChargeId).toBe('diciembre');
+        expect(r.allocations.find((a) => a.chargeId === 'diciembre')?.amount).toBe(9.5);
+        expect(r.partialIsAdvanceFee).toBe(true);
+    });
+
+    it('$15 deja parcial la cuota de enero: no es reparto limpio', async () => {
+        const r = await build(15);
+        expect(r.partiallyCoveredChargeId).not.toBe('diciembre');
+        expect(r.partialIsAdvanceFee).toBe(false);
+    });
+});

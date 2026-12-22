@@ -8,13 +8,21 @@ import HowToPay from '@/components/user/panel/HowToPay';
 import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { fmtMoney2 } from '@/lib/memberFinance';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import MemberReceipts from '@/components/user/panel/MemberReceipts';
+import StatementDownload from '@/components/user/panel/StatementDownload';
 
 type Tab = 'porPagar' | 'pagados';
+
+/** La cuenta que recibe los pagos del grupo («Cuenta que recibe los pagos» en Configuración). */
+function destinationOf(config: unknown): { account: string; name: string } | undefined {
+    const receipts = (config as { receipts?: { destinationAccount?: string; destinationName?: string } } | null)?.receipts;
+    return receipts?.destinationAccount ? { account: receipts.destinationAccount, name: receipts.destinationName || '' } : undefined;
+}
 
 // Pagos del socio: lo que debe (atrasado y por fecha), lo que ya pagó (con fecha) y su año
 // mes a mes. Reemplaza "Lo que debo", "Próximos vencimientos" y la matriz anual del Resumen.
 export default function MemberPaymentsPage() {
-    const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year } = useMemberFinance();
+    const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
     const [tab, setTab] = useState<Tab>('porPagar');
     const [howToPay, setHowToPay] = useState(false);
 
@@ -67,6 +75,19 @@ export default function MemberPaymentsPage() {
                     <PaidList history={paidHistory} today={today} />
                 )}
             </div>
+
+            <StatementDownload slug={slug} account={extraAccount?.id} />
+
+            {/* Subir el comprobante desde la web, como en la app. Se envía con la cuenta de la
+                sesión, así que no aparece mirando una cuenta adicional. */}
+            {group?.id && !extraAccount && (
+                <MemberReceipts
+                    groupId={group.id}
+                    groupName={group.name}
+                    destination={destinationOf(groupConfig)}
+                    onApplied={() => { void refresh(); }}
+                />
+            )}
 
             {howToPay && <HowToPay onClose={() => setHowToPay(false)} />}
         </div>

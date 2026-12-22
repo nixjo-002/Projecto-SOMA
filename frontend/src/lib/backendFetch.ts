@@ -11,7 +11,7 @@ interface SessionCookie {
     token?: string;
 }
 
-async function getSessionToken(): Promise<string | undefined> {
+export async function getSessionToken(): Promise<string | undefined> {
     const cookieStore = await cookies();
     const raw = cookieStore.get('soma_session')?.value;
     if (!raw) return undefined;

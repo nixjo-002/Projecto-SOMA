@@ -13,12 +13,14 @@ interface Props {
     currentTime: Date;
     onCreate: (form: { amount: number; termMonths: number; reason: string }) => Promise<void>;
     onCancel: (id: string) => Promise<void>;
+    /** Grupo con bolsas de capital: el formulario muestra el efecto en el cierre. */
+    closingGroupId?: string;
 }
 
 // "Solicitar préstamo" del Resumen: botón para pedir, la solicitud en revisión (con
 // cancelar) y las últimas respuestas. Los números del préstamo aprobado no se repiten aquí:
 // viven en su tarjeta de "Mi préstamo".
-export default function LoanRequestsCard({ data, currentTime, onCreate, onCancel }: Props) {
+export default function LoanRequestsCard({ data, currentTime, onCreate, onCancel, closingGroupId }: Props) {
     const [formOpen, setFormOpen] = useState(false);
     const [cancelId, setCancelId] = useState<string | null>(null);
     const { eligibility } = data;
@@ -102,7 +104,7 @@ export default function LoanRequestsCard({ data, currentTime, onCreate, onCancel
                 )}
             </div>
 
-            {formOpen && <LoanRequestForm onClose={() => setFormOpen(false)} eligibility={eligibility} currentTime={currentTime} onSubmit={create} />}
+            {formOpen && <LoanRequestForm onClose={() => setFormOpen(false)} eligibility={eligibility} currentTime={currentTime} onSubmit={create} closingGroupId={closingGroupId} />}
             <ConfirmationModal
                 isOpen={!!cancelId}
                 onClose={() => setCancelId(null)}

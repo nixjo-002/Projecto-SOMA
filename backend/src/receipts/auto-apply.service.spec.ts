@@ -501,6 +501,24 @@ describe('AutoApplyService.tryApply', () => {
         expect(charges.applyVoucherWithClient).toHaveBeenCalled();
     });
 
+    it('aplica un pago de enero que deja parcial solo la cuota de diciembre cobrada en enero', async () => {
+        const partial = {
+            allocations: [{ chargeId: 'charge-1', amount: 20, fine: 0 }, { chargeId: 'diciembre', amount: 9.5, fine: 0 }],
+            leftoverAmount: 0, fullyCoveredChargeIds: ['charge-1'],
+            partiallyCoveredChargeId: 'diciembre', partialIsAdvanceFee: true, strategy: 'sequential_fill' as const,
+        };
+        const build = jest.fn().mockResolvedValue(partial);
+        const allocation = { ...makeAllocation('sequential_fill'), buildAllocation: build };
+        const charges = makeCharges();
+        const service = new AutoApplyService(makeDb(), allocation, charges, makeGroups(), makeNotificationQueue());
+
+        expect(await service.tryApply(baseInput({ allocationResult: partial }))).toEqual({ applied: true, voucherId: 'voucher-1' });
+
+        build.mockResolvedValue({ ...partial, partialIsAdvanceFee: false });
+        const other = await service.tryApply(baseInput({ allocationResult: { ...partial, partialIsAdvanceFee: false } }));
+        expect(other.applied).toBe(false);
+    });
+
     describe('comprobante que cubre a un dependiente además del remitente', () => {
         it('revalida vínculo formal y desglose líder/familia bajo lock antes de aplicar', async () => {
             const client = makeClient({ linkedUserIds: ['user-2'] });

@@ -16,12 +16,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { HumanizationModule } from '../humanization/humanization.module';
 import { CapitalModule } from '../capital/capital.module';
 
+import { MemberStatementService } from './member-statement.service';
 import { SomaFinesService } from './soma-fines.service';
 import { VoluntarySavingsService } from './voluntary-savings.service';
 @Module({
     imports: [NotificationsModule, HumanizationModule, CapitalModule],
     controllers: [ChargesController],
-    providers: [ChargesService, ChargesReportsService, ChargesMigrationsService, ChargesSuspensionService, AnnualCloseoutService, AllocationService, OcrService, LedgerIntegrityService, FailedMonthsService, CashStatementService, GroupWelcomeService, AdminFeePayoutService, VoluntarySavingsService, SomaFinesService],
+    providers: [ChargesService, ChargesReportsService, ChargesMigrationsService, ChargesSuspensionService, AnnualCloseoutService, AllocationService, OcrService, LedgerIntegrityService, FailedMonthsService, CashStatementService, GroupWelcomeService, AdminFeePayoutService, VoluntarySavingsService, SomaFinesService, MemberStatementService],
     exports: [ChargesService, ChargesReportsService, CashStatementService, ChargesMigrationsService, ChargesSuspensionService, AllocationService, OcrService, FailedMonthsService, GroupWelcomeService, AdminFeePayoutService, VoluntarySavingsService, SomaFinesService],
 })
 export class ChargesModule { }

@@ -50,6 +50,7 @@ import {
   buildAdminChannelTestMessage,
   buildAdminReceiptAlertMessage,
   buildReceiptConfirmationMessage,
+  buildBalanceReplyMessage,
   buildReceiptDismissedMessage,
   buildReceiptMessage,
   buildReceiptGroupQuestionMessage,
@@ -172,6 +173,38 @@ export function getMessageCatalogPreviews(): MessagePreview[] {
       message: buildReceiptConfirmationMessage({
         firstName, groupName, reference: '0045821736', amount: 23.5, fineAmount: 3.5,
         people: [{ name: 'Ana Pérez', amount: 23.5 }], pendingAmount: 22, pendingFineAmount: 2,
+      }),
+    },
+    {
+      id: 'balance_reply',
+      category: 'Comprobantes',
+      label: 'Respuesta a «saldo» (con atraso)',
+      message: buildBalanceReplyMessage({
+        firstName, groupName,
+        people: [{ name: 'Ana Pérez', isReader: true, overdue: 22.75, overdueFine: 2.25, next: { amount: 20.5, dueDate: '2027-02-13T04:59:59.999Z' }, suspendedTotal: null }],
+        payTo: { account: '2200112233', holder: 'Caja del grupo' },
+      }),
+    },
+    {
+      id: 'balance_reply_family',
+      category: 'Comprobantes',
+      label: 'Respuesta a «saldo» (familia)',
+      message: buildBalanceReplyMessage({
+        firstName, groupName,
+        people: [
+          { name: 'Ana Pérez', isReader: true, overdue: 0, overdueFine: 0, next: { amount: 40.5, dueDate: '2027-01-13T04:59:59.999Z' }, suspendedTotal: null },
+          { name: 'Sofía Pérez', isReader: false, overdue: 0, overdueFine: 0, next: { amount: 40.5, dueDate: '2027-01-13T04:59:59.999Z' }, suspendedTotal: null },
+        ],
+        payTo: { account: '2200112233', holder: 'Caja del grupo' },
+      }),
+    },
+    {
+      id: 'receipt_for_other',
+      category: 'Comprobantes',
+      label: 'Pago registrado (de un familiar)',
+      message: buildReceiptConfirmationMessage({
+        firstName, groupName, reference: '0045821800', amount: 20.5,
+        people: [{ name: 'Sofía Pérez', amount: 20.5 }], paidFor: 'Sofía Pérez', pendingAmount: 20,
       }),
     },
     {

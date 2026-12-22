@@ -7,6 +7,7 @@ import { logout } from '@/lib/logout';
 import { LogOut, LayoutDashboard, Wallet } from 'lucide-react';
 import { MemberAvatar, storedInitials, useStoredUser } from './profile/MemberAvatar';
 import { greetingOf } from '@/lib/loginResponse';
+import ActivityBell from './ActivityBell';
 import { memberSections } from './memberNav';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { useCachedResource } from '@/lib/memoryCache';
@@ -136,6 +137,7 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
 
             {/* User Footer / Back to Dashboard */}
             <div className={`p-6 border-t space-y-2 border-white/10`}>
+                <ActivityBell userId={user?.id ?? null} variant="sidebar" collapsed={collapsed} />
                 <Link
                     href="/dashboard/perfil"
                     aria-current={pathname === '/dashboard/perfil' ? 'page' : undefined}

@@ -101,6 +101,9 @@ export default function MemberPaymentPanel({
     const activeReceiptColorIndex = pendingReceipts.findIndex(r => r.intakeId === activeIntakeId);
     const activeReceiptColor = activeReceiptColorIndex >= 0 ? RECEIPT_COLORS[activeReceiptColorIndex % RECEIPT_COLORS.length] : null;
     const activeFamilyBreakdown = pendingReceipts.find(r => r.intakeId === activeIntakeId)?.allocation.familyBreakdown;
+    // Pago de familia que se puede repartir de dos formas: se elige una con un toque.
+    const [chosenReading, setChosenReading] = useState<number | null>(null);
+    const activeReadings = pendingReceipts.find(r => r.intakeId === activeIntakeId)?.allocation.readings;
 
     // Aviso no bloqueante: la fecha impresa en el comprobante puede legítimamente
     // variar por unos días alrededor del corte de mes -- por eso solo se avisa cuando
@@ -135,7 +138,8 @@ export default function MemberPaymentPanel({
         setAllocations({});
     }, []);
 
-    const applyReceipt = useCallback((item: PendingReceiptDetail) => {
+    const applyReceipt = useCallback((item: PendingReceiptDetail, reading?: number) => {
+        setChosenReading(reading ?? null);
         setReceiptData({
             transactionId: item.parsed.transactionId || '',
             amount: item.parsed.amount ?? undefined,
@@ -159,7 +163,12 @@ export default function MemberPaymentPanel({
         // tenga espacio. Así el capital nunca puede pasarse de su monto.
         // Blindaje anti-doble-cobro extraído a lib/paymentAllocation (testeado): topa cada
         // cargo a su pendiente real (base + multa) y rebalsa el excedente al siguiente con espacio.
-        const proposals = capAndOverflow(item.allocation.allocations.map(a => ({
+        // Con varias formas de repartir no se precarga ninguna hasta que la administración elija.
+        const readings = item.allocation.readings ?? [];
+        const proposed = reading !== undefined && readings[reading]
+            ? readings[reading].allocations
+            : readings.length > 1 ? [] : item.allocation.allocations;
+        const proposals = capAndOverflow(proposed.map(a => ({
             chargeId: a.chargeId,
             amount: a.amount,
             max: chargePendingMax(fees.find(f => f.id === a.chargeId), a.amount, a.fine || 0),
@@ -681,6 +690,15 @@ export default function MemberPaymentPanel({
                 {/* Header */}
                 <PaymentPanelHeader
                   activeFamilyBreakdown={activeFamilyBreakdown}
+                  readings={activeReadings?.map((r) => r.byUser.map((u) => {
+                      const m = members.find((x) => x.id === u.userId);
+                      return { name: m ? formatMemberName(m) : 'Otro socio', amount: u.amount };
+                  }))}
+                  chosenReading={chosenReading}
+                  onChooseReading={(index) => {
+                      const item = pendingReceipts.find(r => r.intakeId === activeIntakeId);
+                      if (item) applyReceipt(item, index);
+                  }}
                   activeIntakeId={activeIntakeId}
                   activeReceiptColor={activeReceiptColor}
                   applyReceipt={applyReceipt}

@@ -31,6 +31,7 @@ const EXPECTED: string[] = [
     'read GET /charges/group/:groupId/member/:userId/actions',
     'read GET /charges/group/:groupId/member/:userId/photo/:voucherId',
     'read GET /charges/group/:groupId/member/:userId/report',
+    'read GET /charges/group/:groupId/member/:userId/statement',
     'read GET /charges/group/:groupId/metrics/:month',
     'read GET /charges/group/:groupId/pay-with-savings/status',
     'read GET /charges/group/:groupId/soma-fines',

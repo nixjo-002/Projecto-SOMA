@@ -801,6 +801,7 @@ export const useGroupPageLogic = () => {
         handleDeleteLoan,
         handleRestructureSuccess,
         loanRequests,
+        refreshLoanRequests: fetchLoanRequests,
         handleApproveLoanRequest,
         handleRejectLoanRequest,
 

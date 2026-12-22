@@ -82,5 +82,7 @@ export function useMemberFinance() {
         group, groupConfig, currentTime, today,
         charges, kpis, savingsStacked, due, paidHistory, year, months, goal, fineGrowth,
         loans, loanViews,
+        /** Vuelve a leer cargos y préstamos (p. ej. al registrarse un comprobante). */
+        refresh: resource.refresh,
     };
 }

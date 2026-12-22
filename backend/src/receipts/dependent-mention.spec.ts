@@ -32,3 +32,10 @@ describe('findMentionedDependents', () => {
         expect(findMentionedDependents('esto es para Ana', [ana])).toEqual([ana]);
     });
 });
+
+describe('nombres guardados con espacios', () => {
+    it('«pago de Mateo» encuentra a «Mateo » (espacio final en la base)', () => {
+        const mateo = { userId: 'mateo', firstName: 'Mateo ' };
+        expect(findMentionedDependents('pago de Mateo', [mateo])).toEqual([mateo]);
+    });
+});

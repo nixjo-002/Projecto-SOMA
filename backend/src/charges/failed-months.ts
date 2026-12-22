@@ -29,6 +29,8 @@ const CONSOLIDATED_MARK = 'Capital consolidado';
 export interface FailureCharge {
   id?: string;
   type: string;
+  /** 1 = la cuota de diciembre cobrada en enero (docs/cuota-de-diciembre-en-enero.md). */
+  part?: number | string | null;
   period: string;
   amount: number | string;
   status: string;
@@ -40,6 +42,8 @@ export interface FailureCharge {
 
 export interface FailedItem {
   type: string;
+  /** Cuota de diciembre cobrada en enero: el aviso la nombra así, no «Cuota mensual». */
+  advance?: boolean;
   amount: number;
   dueDate: string;
   /** Fecha en que se terminó de pagar; null si todavía se debe. */
@@ -71,16 +75,17 @@ export function countsForFailures(charge: FailureCharge): boolean {
 export function lateItem(charge: FailureCharge, now: Date): FailedItem | null {
   if (!countsForFailures(charge)) return null;
   const due = new Date(charge.due_date);
+  const advance = charge.type === 'fee' && Number(charge.part) > 0 ? { advance: true } : {};
   if (charge.status === 'paid') {
     if (!charge.paid_at) return null;
     const daysLate = calculateDaysOverdue(due, new Date(charge.paid_at));
     return daysLate > 0
-      ? { type: charge.type, amount: roundMoney(Number(charge.amount)), dueDate: iso(due), paidAt: iso(charge.paid_at), daysLate }
+      ? { type: charge.type, ...advance, amount: roundMoney(Number(charge.amount)), dueDate: iso(due), paidAt: iso(charge.paid_at), daysLate }
       : null;
   }
   const daysLate = calculateDaysOverdue(due, now);
   return daysLate > 0
-    ? { type: charge.type, amount: roundMoney(Number(charge.amount)), dueDate: iso(due), paidAt: null, daysLate }
+    ? { type: charge.type, ...advance, amount: roundMoney(Number(charge.amount)), dueDate: iso(due), paidAt: null, daysLate }
     : null;
 }
 
