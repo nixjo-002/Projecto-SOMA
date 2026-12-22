@@ -1,6 +1,6 @@
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, CalendarDays, CheckCircle2, ChevronDown, CreditCard, FileText, Gift, Landmark, Mail, Phone, PiggyBank, ReceiptText, Scale, ShieldCheck, Sparkles, UserRound, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertCircle, ArrowDownRight, FileDown, Loader2, ArrowLeft, ArrowUpRight, Banknote, CalendarDays, CheckCircle2, ChevronDown, CreditCard, FileText, Gift, Landmark, Mail, Phone, PiggyBank, ReceiptText, Scale, ShieldCheck, Sparkles, UserRound, Wallet, type LucideIcon } from 'lucide-react';
 import { Member } from '@/app/admin/groups/[slug]/types';
 import { formatMemberName } from '@/lib/memberName';
 import MemberStatusBadge from '@/components/groups/MemberStatusBadge';
@@ -8,6 +8,7 @@ import { MemberReportData, ReportCharge, ReportConcept, conceptForReport, summar
 import { memberFinancialOverview, type MemberCloseoutSnapshot, type MemberDistributionSnapshot } from '@/lib/memberFinancialOverview';
 import MemberFineDetailModal, { FineSelection } from './MemberFineDetailModal';
 import { chargeName, legacyFineOrigin, periodName } from '@/lib/fineHistory';
+import { useStatementDownload } from '@/components/user/panel/StatementDownload';
 
 const money = (value: number | string | null | undefined) => new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' }).format(Number(value) || 0);
 const date = (value: string | null | undefined) => {
@@ -62,6 +63,8 @@ export default function MemberReportPanel({ groupId, member, cycleYear, groupCon
     const [distribution, setDistribution] = useState<MemberDistributionSnapshot | null>(null);
     const [closeout, setCloseout] = useState<MemberCloseoutSnapshot | null>(null);
     const [interestLoading, setInterestLoading] = useState(Boolean(cycleYear));
+    // El mismo PDF que el socio descarga en Pagos (docs/estado-de-cuenta.md).
+    const statement = useStatementDownload(`/api/admin/charges/group/${encodeURIComponent(groupId)}/member/${encodeURIComponent(member.id)}/statement`);
     useEffect(() => {
         const controller = new AbortController();
         fetch(`/api/admin/charges/group/${encodeURIComponent(groupId)}/member/${encodeURIComponent(member.id)}/report`, { signal: controller.signal })
@@ -165,6 +168,18 @@ export default function MemberReportPanel({ groupId, member, cycleYear, groupCon
                             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold"><CalendarDays className="h-4 w-4" aria-hidden="true" /> Desde {date(member.joined_at)}</span>
                             {member.family_head_id && <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold">Familia: {member.family_head_name || 'Dependiente'}</span>}
                         </div>
+                    </div>
+                    <div className="w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onClick={() => { void statement.download(); }}
+                            disabled={statement.busy}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-[#1E4D2B] shadow-sm transition-colors hover:bg-emerald-50 disabled:opacity-70 sm:w-auto"
+                        >
+                            {statement.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+                            {statement.busy ? 'Preparando…' : 'Estado de cuenta (PDF)'}
+                        </button>
+                        {statement.failed && <p role="alert" className="mt-2 text-xs font-bold text-rose-100">No se pudo preparar el PDF. Inténtalo de nuevo.</p>}
                     </div>
                 </div>
                 <div className="mt-5 text-slate-900 sm:text-inherit"><MobileDisclosure title="Datos de contacto"><div className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4 [&_.text-emerald-100]:text-slate-500 sm:[&_.text-emerald-100]:text-emerald-100">

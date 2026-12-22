@@ -11,10 +11,10 @@ export function statementFilename(disposition: string | null): string {
 }
 
 /**
- * «Descargar estado de cuenta» (docs/estado-de-cuenta.md): un PDF con lo pagado en el ciclo, cada
- * comprobante, lo que falta y los préstamos. Lo arma el servidor; aquí solo se descarga.
+ * Descarga el PDF del estado de cuenta desde `url` (socio o administración): avisa si falla en
+ * vez de guardar un error como si fuera el PDF.
  */
-export default function StatementDownload({ slug, account }: { slug: string; account?: string | null }) {
+export function useStatementDownload(url: string) {
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
 
@@ -22,22 +22,31 @@ export default function StatementDownload({ slug, account }: { slug: string; acc
         setBusy(true);
         setFailed(false);
         try {
-            const res = await fetch(`/api/user/groups/${encodeURIComponent(slug)}/statement${accountQuery(account)}`, { cache: 'no-store' });
+            const res = await fetch(url, { cache: 'no-store' });
             if (!res.ok || !(res.headers.get('Content-Type') || '').includes('pdf')) throw new Error(String(res.status));
-            const url = URL.createObjectURL(await res.blob());
+            const objectUrl = URL.createObjectURL(await res.blob());
             const link = document.createElement('a');
-            link.href = url;
+            link.href = objectUrl;
             link.download = statementFilename(res.headers.get('Content-Disposition'));
             document.body.appendChild(link);
             link.click();
             link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
         } catch {
             setFailed(true);
         } finally {
             setBusy(false);
         }
     };
+    return { busy, failed, download };
+}
+
+/**
+ * «Descargar estado de cuenta» (docs/estado-de-cuenta.md): un PDF con lo pagado en el ciclo, cada
+ * comprobante, lo que falta y los préstamos. Lo arma el servidor; aquí solo se descarga.
+ */
+export default function StatementDownload({ slug, account }: { slug: string; account?: string | null }) {
+    const { busy, failed, download } = useStatementDownload(`/api/user/groups/${encodeURIComponent(slug)}/statement${accountQuery(account)}`);
 
     return (
         <div className="rounded-[26px] bg-white p-4 shadow-[0_1px_2px_rgba(19,37,26,0.06),0_8px_24px_-12px_rgba(19,37,26,0.18)] sm:p-5">
