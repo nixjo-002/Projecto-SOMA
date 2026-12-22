@@ -485,12 +485,12 @@ it('registra el pago individual con el reloj y la identidad validados por el ser
     [{ id: 'fee', user_id: member, type: 'fee', amount: 20, status: 'pending', due_date: '2026-02-01T12:00:00Z', period: '2026-02' }],
     [], { systemTime: now }, [], { success: true, voucherId: 'voucher' }]) fetchMock.mockResolvedValueOnce(Response.json(data));
   const req = new Request(request(path), { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': 'application/json' },
-    body: JSON.stringify({ total: 1250, items: [{ id: 'fee', cents: 1250, base: 2000, fine: 0 }], groupId: 'otro', paidAt: 'ayer' }) });
+    body: JSON.stringify({ attemptId: member, total: 1250, items: [{ id: 'fee', cents: 1250, base: 2000, fine: 0 }], groupId: 'otro', paidAt: 'ayer' }) });
   const result = await mobileGateway(req, path.split('/'));
   expect(await result.json()).toEqual({ voucherId: 'voucher' });
   const [route, init] = fetchMock.mock.calls.at(-1)!;
   expect(route).toBe('/charges/batch-pay');
-  expect(JSON.parse(String(init?.body))).toMatchObject({ groupId: group.id, expectedMemberId: member, paidAt: now,
+  expect(JSON.parse(String(init?.body))).toMatchObject({ attemptId: member, groupId: group.id, expectedMemberId: member, paidAt: now,
     charges: [{ id: 'fee', amount: 12.5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }] });
 });
 
@@ -734,4 +734,16 @@ it('limita los resultados al grupo autorizado y omite datos privados', async () 
   const result = await mobileGateway(request(path), path.split('/'));
   expect(fetchMock.mock.calls[2][0]).toBe('/extra-activities/group/group-1?view=results');
   expect(await result.json()).toEqual([row]);
+});
+
+it('comprueba el intento solo en el grupo autorizado y sin reenviar cargos', async () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const attempt = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  const path = 'manage/groups/group/payment/' + member + '/check/' + attempt;
+  const check = () => mobileGateway(new Request(request(path), { method: 'POST' }), path.split('/'));
+  for (const value of [{ active: true }, group, { active: true }, { ...group, members: [{ id: member }] },
+    { status: 'applied', voucherId: 'v', total: 1235, extra: 'privado' }]) fetchMock.mockResolvedValueOnce(Response.json(value));
+  expect((await check()).status).toBe(404);
+  expect(await (await check()).json()).toEqual({ status: 'applied', voucherId: 'v', total: 1235 });
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/member/' + member + '/payment-attempt/' + attempt + '/check');
 });

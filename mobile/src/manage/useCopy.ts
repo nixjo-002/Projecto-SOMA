@@ -8,17 +8,20 @@ import { loadWithCopy, peekCopy } from "../offline/store";
  */
 export function useCopy<T>(session: Session, request: { path: string; key: string } | null, refreshKey: number, onSessionEnd: () => void) {
   const userId = session.user.id;
-  const [data, setData] = useState<T | null>(() => (request ? peekCopy<T>(userId, request.key)?.data ?? null : null));
+  const initial = () => request ? peekCopy<T>(userId, request.key) : null;
+  const [value, setValue] = useState<{ data: T; savedAt: number | null } | null>(initial);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  // Otro socio en la misma hoja: se ve su copia (si hay) en vez de la del anterior.
-  const identity = request ? JSON.stringify([userId, request.key]) : null;
+  const [verifiedAt, setVerifiedAt] = useState<number | null>(null);
+  const verified = verifiedAt === refreshKey && !refreshing && !error && value?.savedAt === null && !session.offline;
+  const identity = JSON.stringify([userId, session.sessionId, session.offline, request?.key, request?.path]);
   const [shownKey, setShownKey] = useState(identity);
   if (shownKey !== identity) {
     setShownKey(identity);
     setRefreshing(false);
+    setVerifiedAt(null);
     setError("");
-    setData(request ? peekCopy<T>(userId, request.key)?.data ?? null : null);
+    setValue(initial());
   }
   const generation = useRef(0);
   const path = request?.path;
@@ -28,20 +31,21 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     const active = () => generation.current === id;
     if (!path || !key) return;
     try {
-      const value = await loadWithCopy<T>(path, session, key, (copy) => active() && setData((current) => current ?? copy.data));
+      const value = await loadWithCopy<T>(path, session, key, (copy) => active() && setValue(copy));
       if (active()) {
-        setData(value.data);
+        setValue(value);
+        setVerifiedAt(refreshKey);
         setError("");
       }
     } catch (err) {
       if (!active()) return;
-      if (err instanceof ApiError && err.status === 403) setData(null);
+      if (err instanceof ApiError && err.status === 403) setValue(null);
       if (err instanceof ApiError && err.status === 401) onSessionEnd();
       else setError(err instanceof Error ? err.message : "No se pudo cargar la información.");
     } finally {
       if (active()) setRefreshing(false);
     }
-  }, [path, key, session, onSessionEnd]);
+  }, [path, key, session, onSessionEnd, refreshKey]);
   useEffect(() => {
     const requests = generation;
     void load();
@@ -52,6 +56,6 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     setRefreshing(true);
     void load();
   };
-  return { data, error, refreshing, refresh };
+  return { data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
 }
 

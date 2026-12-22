@@ -66,6 +66,17 @@ export class ChargesController {
     }
 
     @Roles('admin')
+    @GroupAdmin('write', groupParam('groupId'))
+    @Post('group/:groupId/member/:memberId/payment-attempt/:attemptId/check')
+    checkPaymentAttempt(
+        @Param('groupId', ParseUUIDPipe) groupId: string,
+        @Param('memberId', ParseUUIDPipe) memberId: string,
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+    ) {
+        return this.chargesService.checkPaymentAttempt(groupId, memberId, attemptId);
+    }
+
+    @Roles('admin')
     @Post('migrate-voucher-url')
     async migrateVoucherUrl() {
         return this.migrationsService.migrateToMultiVouchers();

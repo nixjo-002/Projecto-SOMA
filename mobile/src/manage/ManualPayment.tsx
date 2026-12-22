@@ -1,3 +1,6 @@
+import { readText, writeText } from "../offline/files";
+import { requestId } from "../member/finance/input";
+import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
 import { receiptImage } from "./receiptImage";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -37,14 +40,20 @@ export function ManualPayment(props: Props) {
   const { session, slug, member, initial, demo, onClose } = props;
   const path = `manage/groups/${slug}/payment/${member}`;
   const [data, load] = useState<PaymentInfo | undefined>(demo);
+  const [attempt, setAttempt] = useState<PaymentAttempt | null>(null);
+  const [resolution, resolve] = useState("");
   const [error, fail] = useState("");
   const [end] = useState(() => props.onSessionEnd);
   useEffect(() => {
     if (!session) return;
     let active = true;
     api<PaymentInfo>(path, session)
-      .then((value) => {
-        if (active) load(value);
+      .then(async (value) => {
+        if (!value.groupId) throw new Error("Actualiza la conexión con SOMA antes de cobrar.");
+        const raw = await readText(session.user.id, paymentKey(value.groupId, member), true);
+        if (!active) return;
+        setAttempt(raw === null ? null : JSON.parse(raw));
+        load(value);
       })
       .catch((e) => {
         if (!active) return;
@@ -54,7 +63,7 @@ export function ManualPayment(props: Props) {
     return () => {
       active = false;
     };
-  }, [path, session, end]);
+  }, [path, session, member, end]);
   const [selected, select] = useState(initial);
   const receipt = data?.receipts.find((r) => r.id === selected);
   const [text, write] = useState("");
@@ -108,39 +117,66 @@ export function ManualPayment(props: Props) {
   const ready =
     plan.valid &&
     !picking &&
-    !locked &&
+    !attempt && !locked &&
     !(selected && photo) &&
     (!selected || (!!receipt && (!session || image === selected)));
   const submit = async () => {
     if (!ready || !confirm || lock.current) return;
     lock.current = true;
     wait(true);
+    let pending: PaymentAttempt | undefined;
     try {
       if (session) {
+        if (!data?.groupId) throw new Error("Falta verificar el grupo.");
+        const imageBase64 = photo ? await new File(photo).base64() : undefined;
+        const key = paymentKey(data.groupId, member);
+        const next = { id: requestId(), total, intakeId: selected };
+        await writeText(session.user.id, key, JSON.stringify(next));
+        pending = next;
         const result = await api<{ voucherId: string }>(path, session, {
           total,
           intakeId: selected,
-          imageBase64: photo ? await new File(photo).base64() : undefined,
+          imageBase64, attemptId: next.id,
           familyHead: plan.familyHead,
           items: plan.items.map(({ id, cents, base, fine, owner }) => ({ id, cents, base, fine, owner })),
         });
         if (!result.voucherId) throw Error();
+        await writeText(session.user.id, key, null);
       }
       props.onDone(selected);
     } catch (e) {
+      block(true);
+      if (pending) setAttempt(pending);
       if (e instanceof ApiError && e.status === 401) end?.();
-      else {
-        block(true);
-        fail(
-          e instanceof ApiError && e.status > 0 && e.status < 500
-            ? e.message
-            : "Pago sin confirmar. Consulta el historial antes de volver a intentarlo.",
-        );
-      }
+      else if (!pending) fail("No se pudo preparar el pago en el celular. No se envió.");
+      else fail(e instanceof ApiError && e.status > 0 && e.status < 500
+        ? e.message : "Se perdió la respuesta. Comprueba el registro antes de continuar.");
     } finally {
       wait(false);
     }
   };
+  const checking = useRef(false);
+  async function check() {
+    if (!session || !attempt || !data?.groupId || checking.current) return;
+    checking.current = true;
+    wait(true);
+    try {
+      const result = await api<PaymentResult>(`${path}/check/${attempt.id}`, session, {});
+      const status = checkedPayment(result, attempt);
+      await writeText(session.user.id, paymentKey(data.groupId, member), null);
+      fail("");
+      if (status === "applied") props.onDone(attempt.intakeId);
+      else resolve(status === "closed"
+        ? "El intento quedó cerrado sin registrar el pago. Vuelve a abrir la ficha para revisar los saldos."
+        : "Este pago fue anulado. Revisa el historial antes de continuar.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) end?.();
+      else fail(e instanceof Error ? e.message : "No se pudo comprobar el registro.");
+    } finally {
+      checking.current = false;
+      wait(false);
+    }
+  }
   const choose = (id?: string) => {
     if (id === selected) return;
     select(id);
@@ -153,6 +189,22 @@ export function ManualPayment(props: Props) {
   const eligible = data?.savings ? savingsLines(data) : [];
   const allowSavings = !initial && !selected && !photo && !text && !locked && !picking &&
     !!props.onSavingsDone && !!session && !!eligible.length && data?.savings?.people.some(person => person.id === member);
+  if (attempt) {
+    return (
+      <Sheet visible busy={busy} onClose={onClose} title="Comprobar pago" subtitle={data?.name ?? ""}>
+        <Note>{dollars(attempt.total)} · {slug} · Intento {attempt.id}</Note>
+        {!!attempt.intakeId && <Note>Comprobante {attempt.intakeId}</Note>}
+        {!!error && <FormError text={error} />}
+        {resolution ? <Note>{resolution}</Note> : (
+          <>
+            <Note>La consulta no vuelve a cobrar. Si el pago aún no llegó al servidor, se cerrará el intento sin aplicarlo.</Note>
+            <PrimaryButton label="Comprobar registro" busy={busy} onPress={check} />
+          </>
+        )}
+        <GhostButton label="Cerrar" disabled={busy} onPress={onClose} />
+      </Sheet>
+    );
+  }
   if (savings && session && data?.savings && props.onSavingsDone) {
     const finish = props.onSavingsDone;
     return <SavingsPayment session={session} member={member} lines={eligible} people={data.savings.people}

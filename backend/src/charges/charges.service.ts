@@ -22,6 +22,7 @@ import { greetingNameSql } from '../common/member-name';
 export const roundCents = roundMoney;
 
 export interface BatchPaymentInput {
+    attemptId?: string,
     charges: { id: string, amount: number, fine?: number, expectedOwnerId?: string, expectedBaseCents?: number, expectedFineCents?: number }[],
     expectedMemberId?: string,
     expectedFamilyHeadId?: string,
@@ -829,6 +830,33 @@ export class ChargesService implements OnApplicationBootstrap {
         }
     }
 
+    // Ambas operaciones compiten por la misma clave única. Si la consulta gana,
+    // deja el intento cerrado sin voucher. Si el pago gana, espera su COMMIT o ROLLBACK.
+    private async reserveAttempt(db: DatabaseService | PoolClient, group: string, member: string, attempt: string) {
+        const result = await db.query(
+            `INSERT INTO mobile_payment_attempts(group_id, member_id, attempt_id)
+             SELECT $1, $2, $3 WHERE EXISTS (
+                 SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2
+             ) ON CONFLICT DO NOTHING RETURNING attempt_id`,
+            [group, member, attempt],
+        );
+        return result.rowCount === 1;
+    }
+
+    async checkPaymentAttempt(group: string, member: string, attempt: string) {
+        await this.reserveAttempt(this.db, group, member, attempt);
+        const { rows } = await this.db.query(
+            `SELECT a.voucher_id, v.id, v.amount FROM mobile_payment_attempts a
+             LEFT JOIN vouchers v ON v.id = a.voucher_id AND v.group_id = a.group_id
+             WHERE a.group_id = $1 AND a.member_id = $2 AND a.attempt_id = $3`,
+            [group, member, attempt],
+        );
+        if (!rows.length) throw new NotFoundException('Intento no disponible para este socio.');
+        const row = rows[0] as { voucher_id: string | null; id: string | null; amount: string };
+        if (!row.id) return { status: row.voucher_id ? 'reversed' : 'closed' };
+        return { status: 'applied', voucherId: row.id, total: toCents(row.amount) };
+    }
+
     async processBatchPayment(dto: BatchPaymentInput) {
         if (dto.manualPhoto != null && (dto.intakeId || !dto.expectedMemberId || !dto.groupId)) {
             throw new BadRequestException('Selecciona un solo comprobante para el pago individual.');
@@ -837,7 +865,19 @@ export class ChargesService implements OnApplicationBootstrap {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
+            if (dto.attemptId) {
+                if (!dto.groupId || !dto.expectedMemberId) throw new BadRequestException('Falta el grupo o el socio.');
+                if (!await this.reserveAttempt(client, dto.groupId, dto.expectedMemberId, dto.attemptId)) {
+                    throw new ConflictException('Intento cerrado. Comprueba el registro antes de iniciar otro pago.');
+                }
+            }
             const { voucherId, count } = await this.applyVoucherWithClient(client, dto);
+            if (dto.attemptId) {
+                await client.query(
+                    'UPDATE mobile_payment_attempts SET voucher_id = $3 WHERE group_id = $1 AND attempt_id = $2',
+                    [dto.groupId, dto.attemptId, voucherId],
+                );
+            }
             if (photo) await attachManualPhoto(client, voucherId, photo);
             await client.query('COMMIT');
 

@@ -348,6 +348,15 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       })) });
     }
     if (parts.length === 7 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
+        && parts[5] === 'check' && UUID.test(parts[6]) && UUID.test(parts[4]) && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      if (!group.members?.some(m => m.id === parts[4])) return json({ message: 'Socio no encontrado.' }, 404);
+      const result = await upstream(`/charges/group/${encodeURIComponent(group.id)}/member/${parts[4]}/payment-attempt/${parts[6]}/check`,
+        { method: 'POST', body: '{}' });
+      return json({ status: result.status, voucherId: result.voucherId, total: result.total });
+    }
+    if (parts.length === 7 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && parts[5] === 'savings' && ['preview', 'confirm'].includes(parts[6])
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
@@ -406,7 +415,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const lines = linesFor(member.id);
       const family = paymentFamily(group.members ?? [], member.id, linesFor);
       if (request.method === 'GET') return json({
-        name: formatMemberName(member), today: ecuadorDay(now), lines, family,
+        groupId: group.id, name: formatMemberName(member), today: ecuadorDay(now), lines, family,
         savings: savings?.allowed === true ? {
           people: group.members?.map(m => ({ id: m.id, name: formatMemberName(m) })),
           ids: (raw as (RawCharge & { user_id: string })[]).filter(c => c.user_id === member.id
@@ -426,6 +435,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       const batch = paymentBatch(body, lines, receipts, group.id, member.id, now, family);
       if (!batch) return json({ message: 'El saldo o el comprobante cambió, o el reparto no cuadra. Vuelve a abrir el pago.' }, 409);
+      const attemptId = (body as { attemptId?: unknown }).attemptId;
+      if (attemptId !== undefined && (typeof attemptId !== 'string' || !UUID.test(attemptId))) {
+        return json({ message: 'Identificador de pago inválido.' }, 400);
+      }
       const image = (body as { imageBase64?: unknown }).imageBase64;
       let manualPhoto: string | undefined;
       if (image != null) {
@@ -435,7 +448,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         if (!photo) return json({ message: 'Elige una foto JPG, PNG o WebP de hasta 5 MB.' }, 400);
         manualPhoto = photo;
       }
-      const result = await upstream('/charges/batch-pay', { method: 'POST', body: JSON.stringify({ ...batch, manualPhoto }) });
+      const result = await upstream('/charges/batch-pay', { method: 'POST', body: JSON.stringify({ ...batch, manualPhoto, attemptId }) });
       if (!result.success || !result.voucherId) return json({ message: 'Verifica el historial antes de repetir el pago.' }, 502);
       return json({ voucherId: result.voucherId });
     }

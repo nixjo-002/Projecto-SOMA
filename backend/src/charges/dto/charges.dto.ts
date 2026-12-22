@@ -62,6 +62,10 @@ export class BatchPayChargeItemDto {
 export class BatchPayDto {
     @IsOptional()
     @IsUUID()
+    attemptId?: string;
+
+    @IsOptional()
+    @IsUUID()
     expectedFamilyHeadId?: string;
 
     @IsOptional()

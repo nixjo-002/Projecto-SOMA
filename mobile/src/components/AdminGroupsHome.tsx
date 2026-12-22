@@ -1,30 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { ApiError, type Group, type Session } from "../api";
-import { loadWithCopy, peekCopy } from "../offline/store";
+import type { Group, Session } from "../api";
+import { useCopy } from "../manage/useCopy";
+import { OfflineBanner } from "../member/parts";
 import Tap from "./Tap";
 
 export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
   session: Session; onOpen: (path: string) => void; onSessionEnd: () => void;
 }) {
-  // La última lista vista aparece al instante y se refresca por detrás (offline/store.ts).
-  const [groups, setGroups] = useState<Group[]>(() => peekCopy<Group[]>(session.user.id, "admin-groups")?.data ?? []);
+  const { data, savedAt, error, refreshing, refresh } = useCopy<Group[]>(session,
+    { path: "groups", key: "admin-groups" }, 0, onSessionEnd);
+  const groups = data ?? [];
+  const busy = refreshing || (!data && !error);
   const [search, setSearch] = useState("");
-  // Sin copia se ve el indicador de carga (y no «Todavía no tienes grupos») hasta que llegue.
-  const [busy, setBusy] = useState(() => !peekCopy<Group[]>(session.user.id, "admin-groups"));
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let active = true;
-    loadWithCopy<Group[]>("groups", session, "admin-groups", copy => { if (active) setGroups(current => current.length ? current : copy.data); }).then(result => { if (active) setGroups(result.data); }).catch(error => {
-      if (!active) return;
-      if (error instanceof ApiError && error.status === 401) onSessionEnd();
-      else setError("No se pudieron cargar tus grupos. Inténtalo de nuevo.");
-    }).finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
-  }, [session, revision, onSessionEnd]);
-  const refresh = useCallback(() => { setBusy(true); setError(""); setRevision(value => value + 1); }, []);
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const visible = groups.filter(group => normalize(group.name).includes(normalize(search.trim())));
   return <FlatList
@@ -46,6 +35,7 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
         </Tap>
       </View>
       <View style={s.search}><Ionicons name="search-outline" size={20} color="#62758c" /><TextInput accessibilityLabel="Buscar grupo" placeholder="Buscar por nombre" placeholderTextColor="#62758c" value={search} onChangeText={setSearch} style={s.input} autoCorrect={false} returnKeyType="search" /></View>
+      <OfflineBanner savedAt={savedAt} manual />
       {!!error && <View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{error}</Text><Tap accessibilityRole="button" onPress={refresh} style={s.manage}><Text style={s.manageText}>Reintentar</Text></Tap></View>}
     </View>}
     ListEmptyComponent={busy ? <ActivityIndicator color="#008663" style={s.loading} /> : !error ? <View style={s.empty}><Ionicons name="wallet-outline" size={34} color="#008663" /><Text style={s.sectionTitle}>{search ? "Sin coincidencias" : "Todavía no tienes grupos"}</Text><Text style={s.muted}>{search ? "Prueba con otro nombre." : "Crea tu primer grupo desde Administrar."}</Text></View> : null}

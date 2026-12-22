@@ -1,3 +1,4 @@
+import { OfflineBanner } from "../member/parts";
 import { receiptImage } from "./receiptImage";
 import { ManualPayment } from "./ManualPayment";
 import React, { useState } from "react";
@@ -34,7 +35,7 @@ const received = (iso: string) =>
 export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKey }: Props) {
   const [payment, pay] = useState<{slug:string;member:string;id:string}|null>(null);
   const [bump, setBump] = useState(0);
-  const { data, error, refreshing, refresh } = useCopy<ReceiptsView>(session, receiptsRequest, refreshKey + bump, onSessionEnd);
+  const { data, savedAt, verified, error, refreshing, refresh } = useCopy<ReceiptsView>(session, receiptsRequest, refreshKey + bump, onSessionEnd);
   const [tab, setTab] = useState<"open" | "recent">("open");
   const [open, setOpen] = useState<MobileReceipt | null>(null);
   if (!data)
@@ -64,6 +65,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 12 }}>
+            <OfflineBanner savedAt={savedAt} manual />
             {error ? <Text style={st.error}>{error}</Text> : null}
             <View style={st.hero}>
               <DotTexture />
@@ -107,7 +109,9 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
       )}
       <ReceiptSheet
         session={session}
-        receipt={open}
+        verified={verified}
+        savedAt={savedAt}
+        receipt={open ? [...data.open, ...data.recent].find(item => item.id === open.id) ?? null : null}
         onClose={() => setOpen(null)}
         onDone={() => {
           setOpen(null);
@@ -181,6 +185,7 @@ function Fact({ label, value }: { label: string; value: string | null }) {
 }
 
 function ReceiptSheet({
+  verified, savedAt,
   session,
   receipt,
   onClose,
@@ -188,6 +193,8 @@ function ReceiptSheet({
   onPay,
 }: {
   session: Session;
+  verified: boolean;
+  savedAt: number | null;
   receipt: MobileReceipt | null;
   onClose: () => void;
   onDone: () => void;
@@ -199,7 +206,7 @@ function ReceiptSheet({
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [zoom, setZoom] = useState(false);
   async function act(path: string, body?: unknown) {
-    if (!receipt) return;
+    if (!receipt || !verified) return;
     setBusy(true);
     setMessage("");
     try {
@@ -254,9 +261,10 @@ function ReceiptSheet({
                 {receipt.summary ? <Text style={ui.label}>{receipt.summary}</Text> : null}
                 {receipt.action ? <Text style={ui.text}>{receipt.action}</Text> : null}
               </View>
+              <OfflineBanner savedAt={savedAt} manual />
               {message ? <Text style={st.error}>{message}</Text> : null}
             </ScrollView>
-            {receipt.canPay || receipt.canRetry || receipt.canDismiss ? (
+            {verified && (receipt.canPay || receipt.canRetry || receipt.canDismiss) ? (
               <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
                 {receipt.canPay && receipt.group?.slug && receipt.member ? (
                   <Tap

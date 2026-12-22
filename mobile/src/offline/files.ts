@@ -19,12 +19,13 @@ function folder(userId: string) {
   return dir;
 }
 
-export async function readText(userId: string, name: string): Promise<string | null> {
+export async function readText(userId: string, name: string, strict = false): Promise<string | null> {
   if (web) return memory.get(`${folderName(userId)}/${fileName(name)}`) ?? null;
   try {
     const file = new File(folder(userId), fileName(name));
     return file.exists ? await file.text() : null;
   } catch {
+    if (strict) throw new Error("No se pudo leer el registro local. Vuelve a intentarlo.");
     return null;
   }
 }

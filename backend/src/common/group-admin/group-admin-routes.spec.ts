@@ -91,6 +91,7 @@ const EXPECTED: string[] = [
     'write POST /charges/group/:groupId/closeout/:year/payouts/:payoutId/reverse',
     'write POST /charges/group/:groupId/closeout/:year/proofs',
     'write POST /charges/group/:groupId/interest-adjustments',
+    'write POST /charges/group/:groupId/member/:memberId/payment-attempt/:attemptId/check',
     'write POST /charges/group/:groupId/member/:userId/actions/:actionId/undo',
     'write POST /charges/group/:groupId/member/:userId/pay-with-savings',
     'write POST /charges/group/:groupId/member/:userId/reversal/:id/confirm',

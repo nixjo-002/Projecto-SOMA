@@ -1,10 +1,13 @@
+import { readText } from "../offline/files";
+import { paymentKey } from "./paymentAttempt";
+import { OfflineBanner } from "../member/parts";
 import { MovementHistory } from "./MovementHistory";
 import { MemberHistory } from "./MemberHistory";
 import { Segmented } from "../member/finance/kit";
 import { homeSummary } from "../member/homeSummary";
 import { ManualPayment } from "./ManualPayment";
 import { PendingQueue } from "./PendingQueue";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,7 +37,7 @@ type Props = {
 type Filter = "all" | "overdue" | "clear";
 
 export default function NativeCash({ session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
-  const { data, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(false);
   const [payment, pay] = useState("");
@@ -128,8 +131,9 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         ItemSeparatorComponent={() => <View style={st.separator} />}
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 12 }}>
+            <OfflineBanner savedAt={savedAt} manual />
             {error ? <Text style={st.error}>{error}</Text> : null}
-            {!query && <PendingQueue onRefresh={refresh} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+            {verified && !query && <PendingQueue onRefresh={refresh} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
             <View style={st.hero}>
               <DotTexture />
               <Text style={st.heroEyebrow}>POR COBRAR HOY</Text>
@@ -276,8 +280,19 @@ function MemberSheet({
   const insets = useSafeAreaInsets();
   const [tab, choose] = useState<"due" | "history" | "loans">(row?.tab ?? "due");
   const [version, reload] = useState(0);
-  const { data, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
+  const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
   const view = data && data.member.id === row?.id ? data.view : null;
+  const attemptKey = view && row ? paymentKey(view.group.id, row.id) : null;
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!attemptKey || !verified) return;
+    let active = true;
+    void readText(session.user.id, attemptKey).then(raw => {
+      if (active) setPendingKey(raw === null ? null : attemptKey);
+    });
+    return () => { active = false; };
+  }, [attemptKey, verified, session.user.id]);
+  const unresolved = !!attemptKey && pendingKey === attemptKey;
   const summary = view && homeSummary(view);
   const update = () => {
     refresh();
@@ -314,6 +329,7 @@ function MemberSheet({
             </View>
             <ScrollView key={tab} contentContainerStyle={[st.content, { paddingBottom: 24 + insets.bottom }]}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={update} colors={[brand.forest]} />}>
+              <OfflineBanner savedAt={savedAt} manual />
               {!!error && <Text style={ui.fine}>{error}</Text>}
               {tab === "history" ? (
                 <MemberHistory onReversed={onReversed} key={refreshKey + ":" + version} session={session} today={view.today}
@@ -357,11 +373,11 @@ function MemberSheet({
             </ScrollView>
           </>
         )}
-        {row && view && !error && !session.offline && (view.due.total > 0 || data?.hasFamily) ? (
+        {row && view && verified && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
             <Tap accessibilityRole="button" onPress={() => onPay(row.id)} style={[st.primary, { alignSelf: "stretch" }]}>
               <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-              <Text style={st.primaryText}>{view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"}</Text>
+              <Text style={st.primaryText}>{unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"}</Text>
             </Tap>
           </View>
         ) : null}

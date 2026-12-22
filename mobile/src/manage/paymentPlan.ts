@@ -1,6 +1,7 @@
 import { parseAmount } from "../member/finance/input";
 export type Line = { id: string; label: string; day: string; period: string; base: number; fine: number };
 export type PaymentInfo = {
+  groupId?: string;
   family?: { head: string; people: { id: string; name: string; lines: Line[] }[] };
   savings?: SavingsOptions;
   name: string;
