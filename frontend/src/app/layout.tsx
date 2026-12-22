@@ -38,7 +38,7 @@ const bricolage = localFont({
 
 export const metadata: Metadata = {
   title: "SOMA",
-  description: "Plataforma profesional para administrar grupos de ahorro",
+  description: "Organiza tus finanzas personales y gestiona tus grupos de ahorro con SOMA.",
   icons: {
     icon: [
       { url: "/brand/soma-favicon.svg", type: "image/svg+xml" },

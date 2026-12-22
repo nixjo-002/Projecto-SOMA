@@ -51,7 +51,7 @@ export function AccessShell({ icon, avatar, title, subtitle, onBack, backLabel =
           ) : (
             <Image source={require("../../../assets/soma-wordmark.png")} style={k.logo} accessibilityLabel="SOMA" accessibilityIgnoresInvertColors />
           )}
-          {title ? <Text style={k.heroTitle} accessibilityRole="header">{title}</Text> : <Text style={k.tagline}>Tu caja de ahorro, en tu bolsillo.</Text>}
+          {title ? <Text style={k.heroTitle} accessibilityRole="header">{title}</Text> : <Text style={k.tagline}>Tus finanzas y las de tu grupo.</Text>}
           {subtitle ? <Text style={k.heroText}>{subtitle}</Text> : null}
         </View>
         <View style={k.card}>{children}</View>

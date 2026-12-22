@@ -1,6 +1,6 @@
 # SOMA · Círculo
 
-Tres personas forman la O de SOMA. El centro abierto representa el espacio compartido del grupo. El mensaje de la portada es «Organiza el ahorro de tu grupo».
+La O reúne un punto dorado y dos curvas. El punto representa a la persona. Las dos curvas representan sus finanzas personales y las que comparte con un grupo. El mensaje de la portada es «Tus finanzas y las de tu grupo».
 
 - Para la ficha de Android, usar `google-play.png` (512 × 512, sin esquinas recortadas) y `portada.png` (1024 × 500).
 - Para un perfil circular de SOMA, usar `perfil.png` (1024 × 1024). La plataforma aplica el recorte.

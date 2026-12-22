@@ -7,9 +7,9 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
     return {
         id: '/',
-        name: 'SOMA · Caja de ahorro',
+        name: 'SOMA · Finanzas personales y en grupo',
         short_name: 'SOMA',
-        description: 'Tus grupos de ahorro, aportes y préstamos.',
+        description: 'Organiza tus ingresos, gastos y ahorros personales y gestiona tus grupos de ahorro.',
         lang: 'es-EC',
         start_url: '/login?origen=app',
         scope: '/',
