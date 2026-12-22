@@ -130,19 +130,58 @@ export async function readResults(
         AND NOT coalesce(interest_waived,false)),0)::text expected FROM payments`,
     [groupId],
   );
-  const activities = await db.query(
-    `
-    SELECT a.status, a.investment_cost::text cost,
-      (SELECT coalesce(sum(amount),0)::text FROM capital_fundings WHERE activity_id=a.id) funded,
-      ((SELECT coalesce(sum(coalesce(paid_amount,0)-coalesce(fine_amount,0)),0) FROM charges WHERE activity_id=a.id AND type='extra_activity')
-       + (SELECT coalesce(sum(amount),0) FROM extra_activity_sales WHERE activity_id=a.id AND reversed_at IS NULL))::text collected
-    FROM extra_activities a WHERE a.group_id=$1`,
-    [groupId],
-  );
+  const activities = await readActivityRows(db, groupId);
   return results(
     year,
     rowsOf<Event>(events),
     rowsOf<Loans>(loans)[0],
-    rowsOf<Activity>(activities),
+    activities,
   );
+}
+
+async function readActivityRows(db: Queryable, groupId: string) {
+  const data = await db.query(
+    `SELECT a.id, a.name, a.status, a.created_at, a.investment_cost::text cost,
+      (SELECT coalesce(sum(amount),0)::text FROM capital_fundings WHERE activity_id=a.id AND group_id=$1) funded,
+      (SELECT coalesce(sum(coalesce(paid_amount,0)-coalesce(fine_amount,0)),0)::text FROM charges
+       WHERE activity_id=a.id AND group_id=$1 AND type='extra_activity') payments,
+      (SELECT coalesce(sum(amount),0)::text FROM extra_activity_sales
+       WHERE activity_id=a.id AND group_id=$1 AND reversed_at IS NULL) sales
+     FROM extra_activities a WHERE a.group_id=$1 ORDER BY a.created_at DESC, a.id`,
+    [groupId],
+  );
+  return rowsOf<
+    Omit<Activity, 'collected'> & {
+      id: string;
+      name: string;
+      created_at: Date;
+      payments: string;
+      sales: string;
+    }
+  >(data).map((row) => ({
+    ...row,
+    collected: String(fromCents(toCents(row.payments) + toCents(row.sales))),
+  }));
+}
+
+export async function activityResults(db: Queryable, groupId: string) {
+  const rows = await readActivityRows(db, groupId);
+  return rows.map((row) => {
+    const cost = toCents(row.cost);
+    const { capitalCents, interestCents } = ventureReturns('activity', cost, {
+      totalCents: toCents(row.collected),
+    });
+    return {
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at,
+      archived: row.status === 'archived',
+      cost: fromCents(cost),
+      payments: fromCents(toCents(row.payments)),
+      sales: fromCents(toCents(row.sales)),
+      recovered: fromCents(capitalCents),
+      gain: fromCents(interestCents),
+      funded: fromCents(toCents(row.funded)),
+    };
+  });
 }

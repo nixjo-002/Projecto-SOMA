@@ -1,3 +1,4 @@
+import { activityResults } from '../capital/group-results';
 import { groupDueDate } from '../groups/group-config';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
@@ -118,6 +119,10 @@ export class ExtraActivitiesService {
             client.release();
         }
     }
+
+  getActivityResults(groupId: string) {
+    return activityResults(this.db, groupId);
+  }
 
     async getActivitiesByGroup(groupId: string) {
         const activitiesQuery = `

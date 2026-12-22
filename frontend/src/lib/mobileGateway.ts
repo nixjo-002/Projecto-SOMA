@@ -557,6 +557,17 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
+    if (parts.length === 4 && parts[0] === 'manage' && parts[1] === 'groups'
+        && parts[3] === 'activities' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const rows = await upstream('/extra-activities/group/' + encodeURIComponent(group.id) + '?view=results');
+      if (!Array.isArray(rows) || rows.some(row => !UUID.test(row.id) || typeof row.name !== 'string'
+          || typeof row.archived !== 'boolean' || ![row.cost, row.funded, row.payments, row.sales, row.recovered, row.gain].every(Number.isFinite))) {
+        return json({ message: 'Resultados de actividades no disponibles.' }, 502);
+      }
+      return json(rows.map(({ id, name, archived, cost, funded, payments, sales, recovered, gain }) =>
+        ({ id, name, archived, cost, funded, payments, sales, recovered, gain })));
+    }
     if ((parts.length === 4 || (parts.length === 5 && UUID.test(parts[4])))
         && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'movements'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {

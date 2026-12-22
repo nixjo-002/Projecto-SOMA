@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, ParseUUIDPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Query,
+  Param,
+  ParseUUIDPipe,
+} from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { RegisterExternalSaleDto, ReverseExternalSaleDto } from '../capital/dto/capital.dto';
@@ -26,12 +36,16 @@ export class ExtraActivitiesController {
     }
 
     // Solo admin: lista participantes y montos de todo el grupo (solo lo usa el panel).
-    @Roles('admin')
-    @GroupAdmin('read', groupParam('groupId'))
-    @Get('group/:groupId')
-    async getActivitiesByGroup(@Param('groupId') groupId: string) {
-        return this.service.getActivitiesByGroup(groupId);
-    }
+  @Roles('admin')
+  @GroupAdmin('read', groupParam('groupId'))
+  @Get('group/:groupId')
+  async getActivitiesByGroup(
+    @Param('groupId') groupId: string,
+    @Query('view') view?: string,
+  ) {
+    if (view === 'results') return this.service.getActivityResults(groupId);
+    return this.service.getActivitiesByGroup(groupId);
+  }
 
     // Ventas a personas de fuera del grupo (docs/ahorro-extra.md §2.8).
     @Roles('admin')

@@ -724,3 +724,14 @@ it('separa homónimos, limita las fichas al grupo y protege los datos bancarios 
     }
   }
 });
+
+it('limita los resultados al grupo autorizado y omite datos privados', async () => {
+  const path = 'manage/groups/group/activities';
+  const id = '10000000-0000-4000-8000-000000000001';
+  const row = { id, name: 'Feria', archived: false, cost: 20, funded: 20, payments: 15, sales: 10, recovered: 20, gain: 5 };
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group))
+    .mockResolvedValueOnce(Response.json([{ ...row, buyerNote: 'privado' }]));
+  const result = await mobileGateway(request(path), path.split('/'));
+  expect(fetchMock.mock.calls[2][0]).toBe('/extra-activities/group/group-1?view=results');
+  expect(await result.json()).toEqual([row]);
+});

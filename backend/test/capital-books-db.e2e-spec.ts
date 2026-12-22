@@ -136,6 +136,16 @@ describeDb('Bolsas de capital contra PostgreSQL real', () => {
             `SELECT id, amount::float AS amount FROM charges WHERE activity_id = $1 AND type = 'extra_activity'`, [activityId],
         ));
         expect(sales).toHaveLength(3);
+    expect(await activities.getActivityResults(groupId)).toMatchObject([
+      {
+        id: activityId,
+        cost: 200,
+        funded: 200,
+        recovered: 0,
+        gain: 0,
+        archived: false,
+      },
+    ]);
         for (const sale of sales) {
             await charges.processBatchPayment({ charges: [{ id: sale.id, amount: sale.amount }], notes: '', paidAt: '2027-05-10T15:00:00Z', groupId });
         }
@@ -155,8 +165,14 @@ describeDb('Bolsas de capital contra PostgreSQL real', () => {
         const { saleId } = await activities.registerExternalSale(activityId, { amount: 40, soldAt: '2027-05-11T15:00:00Z', buyerNote: 'Vecino' }, 'admin');
         expect((await loans.getLiquidity(groupId)).availableLiquidity).toBeCloseTo(before.availableLiquidity + 40, 2);
         expect((await capital.getVentureFundings({ activityId })).earned).toBe(140);
+    expect(await activities.getActivityResults(groupId)).toMatchObject([
+      { id: activityId, payments: 300, sales: 40, recovered: 200, gain: 140 },
+    ]);
         await activities.reverseExternalSale(activityId, saleId, 'Se registró dos veces', 'admin');
         expect((await capital.getVentureFundings({ activityId })).earned).toBe(100);
+    expect(await activities.getActivityResults(groupId)).toMatchObject([
+      { id: activityId, payments: 300, sales: 0, recovered: 200, gain: 100 },
+    ]);
         expect(await integrity()).toEqual([]);
     });
 
