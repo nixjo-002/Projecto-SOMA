@@ -16,6 +16,7 @@ import { namesOnlyOthers, resolveMultiUserAllocation, reviewOnly } from './multi
 import { buildFamilyResidualAllocation, familyReadings } from './multi-user-allocation';
 import { findMentionedDependents } from './dependent-mention';
 import { mentionsSelf } from './payment-text-hints';
+import { buildReceiptDashboard, DashboardIntakeRow, ReceiptDashboard } from './receipt-dashboard';
 import { roundCents } from '../charges/charges.service';
 import { looksLikeOwnDestination } from './payment-direction';
 import { diagnoseReceipt } from './receipt-diagnosis';
@@ -320,6 +321,30 @@ export class ReceiptReviewService {
             };
         };
         return { last24h: await windowCounts('1 day'), last7d: await windowCounts('7 days') };
+    }
+
+    /**
+     * Tablero de comprobantes (docs/tablero-de-comprobantes.md): una fila por comprobante de las
+     * últimas `weeks` semanas, con su desenlace, el último diagnóstico y su grupo. Solo lee.
+     */
+    async getDashboard(weeks = 12, now: Date = new Date()): Promise<ReceiptDashboard> {
+        const span = Math.max(1, Math.min(52, Math.floor(weeks) || 12));
+        const res = await this.db.query(
+            `SELECT i.received_at, i.voucher_id, v.source AS voucher_source, v.created_at AS voucher_created_at,
+                    v.amount AS voucher_amount, i.dismissed_at, i.dismissed_by, d.phone_match_count,
+                    g.id AS group_id, g.name AS group_name,
+                    d.diagnosis->>'category' AS diagnosis_category, d.diagnosis->>'code' AS diagnosis_code,
+                    d.diagnosis->>'summary' AS diagnosis_summary
+               FROM whatsapp_receipt_intakes i
+               LEFT JOIN LATERAL (
+                    SELECT * FROM shadow_voucher_decisions x WHERE x.intake_id = i.id ORDER BY x.decided_at DESC NULLS LAST LIMIT 1
+               ) d ON true
+               LEFT JOIN vouchers v ON v.id = i.voucher_id
+               LEFT JOIN savings_groups g ON g.id = COALESCE(v.group_id, i.chosen_group_id, d.matched_group_id)
+              WHERE i.received_at >= $1::timestamptz - make_interval(days => $2::int)`,
+            [now, span * 7 + 7],
+        );
+        return buildReceiptDashboard(res.rows as DashboardIntakeRow[], span, now);
     }
 
     // Calibración de la autonomía (ventana configurable, default 90 días). Responde dos
