@@ -1,3 +1,4 @@
+import { LoanFundingDetail } from "./LoanFundingDetail";
 import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useState } from "react";
@@ -44,10 +45,11 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
           <Text style={s.small}>El pago ya se retiró de los ingresos. No genera otra salida.</Text>
         </> : <>
           {entry.kind === "payment" && <MovementPayment id={entry.id} amount={entry.amount} context={context} />}
+          {entry.kind === "loan" && <LoanFundingDetail key={entry.id + ":" + entry.amount} id={entry.id.slice(2)} principal={-entry.amount} context={context} />}
           {entry.kind === "loan" && entry.memberId && (
             <OpenMember label="Ver préstamos del socio" onPress={() => context.onMember(entry.memberId!, "loans")} />
           )}
-          {!!entry.detail && <Text style={s.small}>{entry.detail}</Text>}
+          {entry.kind !== "loan" && !!entry.detail && <Text style={s.small}>{entry.detail}</Text>}
           <Row>
             <Text style={[s.text, { flex: 1 }]}>Saldo del grupo tras el movimiento</Text>
             <Text style={s.label}>{money(entry.balanceAfter)}</Text>
@@ -149,7 +151,7 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
                 filtered ? "Selección actual" : "Más recientes primero"}</Text>
             </View>}
             ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
-            renderItem={({ item }) => <MovementCard context={context} row={item} open={selected === item.id}
+            renderItem={({ item }) => <MovementCard key={version} context={context} row={item} open={selected === item.id}
               toggle={() => select(selected === item.id ? "" : item.id)} />} />
         }
         {children}
