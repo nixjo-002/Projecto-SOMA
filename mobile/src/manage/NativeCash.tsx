@@ -163,6 +163,12 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         slug={slug}
         row={open}
         refreshKey={refreshKey + reload}
+        onReversed={() => {
+          setOpen(null);
+          notify("Pago anulado");
+          refresh();
+          reloadQueue(v => v + 1);
+        }}
         onClose={() => setOpen(null)}
         onPay={(id) => {
           setOpen(null);
@@ -236,6 +242,7 @@ function MemberSheet({
   session,
   slug,
   row,
+  onReversed,
   refreshKey,
   onClose,
   onPay,
@@ -244,6 +251,7 @@ function MemberSheet({
   session: Session;
   slug: string;
   row: CashMemberRow | null;
+  onReversed: () => void;
   refreshKey: number;
   onClose: () => void;
   onPay: (id: string) => void;
@@ -292,7 +300,7 @@ function MemberSheet({
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={update} colors={[brand.forest]} />}>
               {!!error && <Text style={ui.fine}>{error}</Text>}
               {tab === "history" ? (
-                <MemberHistory key={refreshKey + ":" + version} session={session} today={view.today}
+                <MemberHistory onReversed={onReversed} key={refreshKey + ":" + version} session={session} today={view.today}
                   path={cashMemberRequest(slug, row.id).path + "/history"} onSessionEnd={onSessionEnd} />
               ) : tab === "loans" ? (
                 view.loans.length ? view.loans.map(loan => (

@@ -1,3 +1,4 @@
+import { ReversePayment } from "./ReversePayment";
 import { receiptImage } from "./receiptImage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
@@ -53,12 +54,13 @@ function Photo({ path, session }: { path: string; session: Session }) {
   );
 }
 
-export function MemberHistory({ path, session, today, onSessionEnd }: {
-  path: string; session: Session; today: string; onSessionEnd: () => void;
+export function MemberHistory({ path, session, today, onSessionEnd, onReversed }: {
+  path: string; session: Session; today: string; onReversed: () => void; onSessionEnd: () => void;
 }) {
   const [history, show] = useState<History>();
   const [message, fail] = useState("");
   const [selected, select] = useState("");
+  const [reversing, reverse] = useState(false);
   const [limit, more] = useState(10);
   useEffect(() => {
     let active = true;
@@ -85,7 +87,7 @@ export function MemberHistory({ path, session, today, onSessionEnd }: {
         return (
           <Card key={payment.id}>
             <Tap accessibilityRole="button" accessibilityState={{ expanded: open }}
-              onPress={() => select(open ? "" : payment.id)} style={s.row}>
+              onPress={() => { reverse(false); select(open ? "" : payment.id); }} style={s.row}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={s.label}>{longDay(payment.day, today)}</Text>
                 {shared && <Text style={[s.label, { color: brand.forest }]}>Pago compartido</Text>}
@@ -120,6 +122,15 @@ export function MemberHistory({ path, session, today, onSessionEnd }: {
                 </Row>
               </>}
               {payment.photo && <Photo path={path + "/" + payment.id} session={session} />}
+              {!(shared && !split) && <>
+                <Tap accessibilityRole="button" onPress={() => reverse(true)} style={[s.row, { minHeight: 44 }]}>
+                  <Ionicons name="arrow-undo-outline" size={18} color="#B42318" />
+                  <Text style={[s.label, { color: "#B42318" }]}>Anular pago completo</Text>
+                </Tap>
+                {reversing && <ReversePayment path={path + "/" + payment.id} session={session}
+                  date={longDay(payment.day, today)} onClose={() => reverse(false)}
+                  onDone={onReversed} onSessionEnd={onSessionEnd} />}
+              </>}
             </>}
           </Card>
         );
