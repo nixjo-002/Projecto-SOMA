@@ -15,6 +15,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CreateBulkChargesDto, BatchPayDto, DeleteVoucherReasonDto, UpdateDueDateByPeriodDto, SettleMemberSavingsDto, DeletePendingFeesDto, RecordCloseoutPayoutDto, CloseoutFundDebitDto, ReverseCloseoutPayoutDto, UploadCloseoutProofDto, CreateInterestSimulationAdjustmentDto, SetCloseoutAgasajoDto, SetCloseoutRewardsDto, SetCloseoutCoverageDto, SetFailedMonthsLimitDto, SetAdminFeePayoutDto, SetSomaFinesDto, ReverseAdminFeePayoutDto, RegisterVoluntarySavingsDto, PayWithSavingsDto } from './dto/charges.dto';
 import { VoluntarySavingsService } from './voluntary-savings.service';
 import { SomaFinesService } from './soma-fines.service';
+import { MemberStatementService } from './member-statement.service';
 import { DatabaseService } from '../database.service';
 import { assertCanReadMemberAccount, memberAccountId } from '../common/member-account';
 import { GroupAdmin, entityBody, entityParam, groupBody, groupParam } from '../common/group-admin/group-admin.decorator';
@@ -34,6 +35,7 @@ export class ChargesController {
         private readonly voluntarySavings: VoluntarySavingsService,
         private readonly somaFines: SomaFinesService,
         private readonly db: DatabaseService,
+        private readonly memberStatement: MemberStatementService,
     ) { }
 
     @Public()
@@ -198,6 +200,18 @@ export class ChargesController {
     @Get('closeout/mine/group/:group')
     async getMyCloseout(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
         return this.closeoutService.getMineBySlugOrId(await memberAccountId(this.db, user, account), group);
+    }
+
+    /**
+     * Estado de cuenta del socio en PDF (docs/estado-de-cuenta.md). El socio sale del JWT, o su
+     * cuenta adicional con `?cuenta=`; nunca otra persona.
+     */
+    @Roles('user')
+    @Header('Cache-Control', 'private, no-store')
+    @Get('statement/mine/group/:group')
+    async getMyStatement(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
+        const { file, filename } = await this.memberStatement.pdfFor(await memberAccountId(this.db, user, account), group);
+        return new StreamableFile(file, { type: 'application/pdf', disposition: `attachment; filename="${filename.replace(/[^\x20-\x7E]|["\\]/g, '_')}"` });
     }
 
     @Roles('admin')
