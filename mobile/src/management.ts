@@ -21,6 +21,12 @@ export const groupPanels = [
   { id: "reportes", label: "Reportes", icon: "stats-chart-outline" },
   { id: "config", label: "Configuración", icon: "settings-outline" },
 ] as const;
+export function paymentPath(slug: string, member: string, intake?: string) {
+  const query = new URLSearchParams({ tab: "pagos", pay: member });
+  if (intake) query.set("intake", intake);
+  return `/admin/groups/${encodeURIComponent(slug)}?${query}`;
+}
+
 export function validManagementPath(path: string) {
   return (
     /^\/admin(?:\?mobileAction=clock)?$/.test(path) ||
@@ -68,6 +74,17 @@ export function managementLocation(url: string, origin: string) {
   } catch {
     return null;
   }
+}
+
+export function managementBackPath(location: ReturnType<typeof managementLocation>, payFrom: string | null) {
+  if (location?.group) {
+    if (location.pay && payFrom) return payFrom;
+    const group = `/admin/groups/${location.group}`;
+    if (location.pay || location.review) return group + "?tab=pagos";
+    if (new URLSearchParams(location.path.split("?")[1]).has("profile")) return group + "?tab=overview";
+    return "/admin/groups";
+  }
+  return location?.path.startsWith("/admin/personal/") ? "/admin/personal" : null;
 }
 
 /** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */

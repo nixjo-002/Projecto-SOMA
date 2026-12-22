@@ -5,6 +5,7 @@ const disk = new Map<string, string>();
 const responses: { resolve: (value: unknown) => void; reject: (error: unknown) => void; path: string }[] = [];
 
 vi.mock("./files", () => ({
+  cashFiles: (id: string) => [...disk.keys()].filter(key => key.startsWith(id + "/")).map(key => key.slice(id.length + 1)),
   readText: async (userId: string, name: string) => disk.get(`${userId}/${name}`) ?? null,
   writeText: async (userId: string, name: string, value: string | null) => {
     if (value === null) disk.delete(`${userId}/${name}`);
@@ -211,4 +212,22 @@ describe("envíos de finanzas personales", () => {
     await last;
     expect(await loadQueue("c1")).toEqual([]);
   });
+});
+
+it("al revocar un grupo quita las fichas del disco y descarta respuestas tardías solo de su Caja", async () => {
+  const { forgetCash, saveCopy } = await import("./store");
+  const s = session("roles");
+  const key = "cash-sol-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+  disk.set("roles/" + key, "copia anterior");
+  await saveCopy("roles", "cash-sol", 1);
+  await saveCopy("roles", "cash-sol-dos", 2);
+  await saveCopy("otro", "cash-sol", 3);
+  const read = loadWithCopy("manage/groups/sol/cash", s, "cash-sol");
+  await forgetCash("roles", "sol");
+  responses.at(-1)!.resolve(4);
+  await expect(read).rejects.toMatchObject({ code: "READ_SUPERSEDED" });
+  expect(peekCopy("roles", "cash-sol")).toBeNull();
+  expect(disk.has("roles/" + key)).toBe(false);
+  expect(peekCopy("roles", "cash-sol-dos")?.data).toBe(2);
+  expect(peekCopy("otro", "cash-sol")?.data).toBe(3);
 });

@@ -2,7 +2,7 @@ import { ActivityResults } from "./ActivityResults";
 import { LoanFundingDetail } from "./LoanFundingDetail";
 import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../api";
@@ -11,7 +11,7 @@ import Tap from "../components/Tap";
 import { DateField, Field, GhostButton, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
 import { longDay, money, shortDay } from "../member/format";
 import { Card, Divider, Empty, Row, s } from "../member/ui";
-import { categories, filterMovements, movementRows, type Category, type Movement, type Statement } from "./cashMovements";
+import { categories, filterMovements, movementPosition, movementRows, type MovementSelection, type Category, type Movement, type Statement } from "./cashMovements";
 
 function MovementCard({ row, open, toggle, context }: { context: MovementContext; row: Movement; open: boolean; toggle: () => void }) {
   const { audit, entry } = row;
@@ -61,8 +61,12 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
   );
 }
 
-type Props = MovementContext & { today: string; onClose: () => void; children?: React.ReactNode };
-export function MovementHistory({ today, onClose, children, ...context }: Props) {
+type Props = MovementContext & {
+  initial?: MovementSelection;
+  message: React.ReactNode;
+  remember: (selection: MovementSelection) => void;
+  today: string; onClose: () => void; children?: React.ReactNode };
+export function MovementHistory({ initial, remember, message, today, onClose, children, ...context }: Props) {
   const { session, slug, onSessionEnd } = context;
   const insets = useSafeAreaInsets();
   const [data, show] = useState<Statement>();
@@ -70,10 +74,10 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
   const [refreshing, wait] = useState(true);
   const [version, reload] = useState(0);
   const [activities, setActivities] = useState(false);
-  const [query, search] = useState("");
-  const [category, choose] = useState<Category>("Todos");
-  const [selected, select] = useState("");
-  const [range, apply] = useState({ from: "", to: "" });
+  const [query, search] = useState(initial?.query ?? "");
+  const [category, choose] = useState<Category>(initial?.category ?? "Todos");
+  const [selected, select] = useState(initial?.selected ?? "");
+  const [range, apply] = useState(initial?.range ?? { from: "", to: "" });
   const [draft, edit] = useState<typeof range>();
   useEffect(() => {
     let active = true;
@@ -90,6 +94,21 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
   const { visible, income, outflow } = useMemo(
     () => filterMovements(rows, category, query, range.from, range.to), [category, query, range, rows],
   );
+  const list = useRef<FlatList<Movement>>(null);
+  const restore = useRef(!!initial?.selected);
+  const position = useMemo(() => movementPosition(visible, selected), [visible, selected]);
+  const restoreRow = () => {
+    if (!restore.current || !list.current) return;
+    restore.current = false;
+    if (position.index >= 0) list.current.scrollToIndex({ index: position.index, animated: false });
+  };
+  const detailContext: MovementContext = {
+    ...context,
+    onMember: (id, tab) => {
+      remember({ query, category, selected, range });
+      context.onMember(id, tab);
+    },
+  };
   const min = data?.year + "-01-01";
   const max = data?.year + "-12-31";
   const dated = !!(range.from || range.to);
@@ -106,6 +125,7 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
             <Text style={{ flex: 1, fontFamily: display, color: brand.ink, fontSize: 23 }}>Movimientos</Text>
             {data && <Text style={s.label}>{data.year}</Text>}
           </Row>
+          {message}
           {!!error && <Text style={s.fine}>{error}</Text>}
           {data && <>
             <Row>
@@ -138,10 +158,18 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
           </>}
         </View>
         {!data ? refreshing ? <ActivityIndicator /> : <GhostButton label="Reintentar" onPress={refresh} /> :
-          <FlatList data={visible} keyExtractor={row => row.id} refreshing={refreshing} onRefresh={refresh}
+          <FlatList ref={list} data={visible}
+            onContentSizeChange={restoreRow}
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            }}
+            keyExtractor={row => row.id} refreshing={refreshing} onRefresh={refresh}
             initialNumToRender={8} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
             contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
             ListHeaderComponent={<View style={{ gap: 10 }}>
+              {position.missing && <Text accessibilityRole="alert" style={s.fine}>
+                El movimiento seleccionado ya no aparece en estos resultados.
+              </Text>}
               {category !== "Anulaciones" && <View style={{ backgroundColor: brand.forestDeep, borderRadius: 20, padding: 16, gap: 10 }}>
                 <Text style={{ color: "white" }}>Saldo del ciclo · {money(data.balance)}</Text>
                 <Row>
@@ -157,10 +185,10 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
                 filtered ? "Selección actual" : "Más recientes primero"}</Text>
             </View>}
             ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
-            renderItem={({ item }) => <MovementCard key={version} context={context} row={item} open={selected === item.id}
+            renderItem={({ item }) => <MovementCard key={version} context={detailContext} row={item} open={selected === item.id}
               toggle={() => select(selected === item.id ? "" : item.id)} />} />
         }
-        {activities && data && <ActivityResults context={context} year={data.year} close={() => setActivities(false)} />}
+        {activities && data && <ActivityResults context={detailContext} year={data.year} close={() => setActivities(false)} />}
         {children}
         {draft && <Sheet visible title="Fechas del ciclo" subtitle={String(data?.year)} onClose={() => edit(undefined)}>
           <Field label="Desde"><DateField optional today={today} cycleStart={draft.from || rows[0]?.day || min} min={min} max={draft.to || max}

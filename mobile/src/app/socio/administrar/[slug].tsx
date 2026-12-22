@@ -1,12 +1,15 @@
 import { AdminResults } from "../../../member/GroupResults";
-import React, { useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { apiOrigin } from "../../../api";
-import { groupPanels, managementLocation } from "../../../management";
+import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAccess";
+import { forgetCash } from "../../../offline/store";
+import { invalidateRecentReads } from "../../../offline/freshness";
+import { api, ApiError, apiOrigin, type Group } from "../../../api";
+import { groupPanels, managementLocation, paymentPath } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, display } from "../../../brand";
@@ -26,7 +29,7 @@ export default function GroupAdminScreen() {
   const updates = useUpdates();
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
-  const [target] = useState(`/admin/groups/${safeSlug}?tab=pagos`);
+  const target = `/admin/groups/${safeSlug}?tab=pagos`;
   const [observed, setObserved] = useState(apiOrigin + target);
   const panel = useRef<ManagementHandle | null>(null);
   const location = managementLocation(observed, apiOrigin);
@@ -35,7 +38,44 @@ export default function GroupAdminScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
   // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView sigue viva detrás
   // para Miembros, Reportes, Configuración y para registrar cada pago.
-  const cash = useNativeCash(location);
+  const cash = useNativeCash(location, session?.sessionId);
+
+  const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable" }>();
+  const scope = JSON.stringify([session?.user.id, session?.sessionId, safeSlug]);
+  const [retry, setRetry] = useState(0);
+  const end = useCallback(() => void signOut("Vuelve a ingresar."), [signOut]);
+  useEffect(() => {
+    if (!session || session.offline || !safeSlug) return;
+    let active = true;
+    let generation = 0;
+    const deny = () => {
+      if (!active) return;
+      generation++;
+      setAccess({ scope, state: "denied" });
+      invalidateRecentReads();
+      void forgetCash(session.user.id, safeSlug).catch(() => undefined);
+    };
+    const check = async () => {
+      const id = ++generation;
+      try {
+        const groups = await api<Group[]>("groups", session);
+        if (!active || generation !== id) return;
+        if (!groups.some(group => group.slug === safeSlug && group.canManage === true)) deny();
+        else setAccess({ scope, state: "allowed" });
+      } catch (error) {
+        if (!active || generation !== id) return;
+        if (error instanceof ApiError && error.status === 401) end();
+        else if (error instanceof ApiError && error.status === 403) deny();
+        else setAccess({ scope, state: "unavailable" });
+      }
+    };
+    const unsubscribe = watchGroupDenials(session, safeSlug, deny);
+    const sub = AppState.addEventListener("change", state => {
+      if (state === "active") void check();
+    });
+    void check();
+    return () => { active = false; unsubscribe(); sub.remove(); };
+  }, [session, safeSlug, scope, retry, end]);
 
   if (!session || !safeSlug) return null;
   if (session.offline)
@@ -45,17 +85,32 @@ export default function GroupAdminScreen() {
         <Tap accessibilityRole="button" onPress={back} style={st.retry}><Text style={st.retryText}>Volver</Text></Tap>
       </View>
     );
+  const state = access?.scope === scope ? access.state : undefined;
+  if (state !== "allowed") {
+    return (
+      <View style={[st.fill, st.center, { paddingTop: insets.top }]}>
+        <Text accessibilityRole="alert" style={st.offline}>{state === "denied"
+          ? "Ya no tienes acceso a la administración de este grupo."
+          : state === "unavailable" ? "No se pudo verificar tu acceso." : "Verificando acceso al grupo…"}</Text>
+        {state === "unavailable" && <Tap accessibilityRole="button" style={st.retry}
+          onPress={() => { setAccess(undefined); setRetry(value => value + 1); }}><Text style={st.retryText}>Reintentar</Text></Tap>}
+        <Tap accessibilityRole="button" onPress={back} style={st.retry}><Text style={st.retryText}>Volver a mi panel</Text></Tap>
+      </View>
+    );
+  }
   function open(path: string) {
     setObserved(apiOrigin + path);
     panel.current?.go(path);
   }
   const go = (tab: string) => open(`/admin/groups/${safeSlug}?tab=${tab}`);
-  const pay = (memberId: string) => open(`/admin/groups/${safeSlug}?tab=pagos&pay=${memberId}`);
+  const returnToCash = location?.pay || location?.review;
+  const handleBack = returnToCash ? () => go("pagos") : back;
+  const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
   return (
     <View style={st.fill}>
       <StatusBar style="light" />
       <View style={[st.header, { paddingTop: insets.top, minHeight: 64 + insets.top }]}>
-        <Tap accessibilityRole="button" accessibilityLabel="Volver a mi panel" onPress={back} style={st.iconButton} hitSlop={6}>
+        <Tap accessibilityRole="button" accessibilityLabel={returnToCash ? "Volver a Caja" : "Volver a mi panel"} onPress={handleBack} style={st.iconButton} hitSlop={6}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </Tap>
         <View style={st.titleBox}>
@@ -64,7 +119,7 @@ export default function GroupAdminScreen() {
         </View>
       </View>
       {cash.visible ? (
-        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} onReview={(id) => open(`/admin/groups/${safeSlug}?tab=pagos&review=${encodeURIComponent(id)}`)} onPay={pay} onSessionEnd={() => void signOut("Vuelve a ingresar.")} />
+        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(`/admin/groups/${safeSlug}?tab=pagos&review=${encodeURIComponent(id)}`)} onPay={pay} onSessionEnd={end} />
       ) : null}
       {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
@@ -74,10 +129,11 @@ export default function GroupAdminScreen() {
           target={target}
           requestKey={`group-admin-${safeSlug}`}
           onNavigate={setObserved}
-          onSessionEnd={() => void signOut("Vuelve a ingresar.")}
+          onSessionEnd={end}
           // Atrás dentro del pago de un socio vuelve a la Caja nativa, no fuera del grupo.
-          onRootBack={location?.pay || location?.review ? () => go("pagos") : back}
+          onRootBack={handleBack}
           isKnownLocation={ownGroup}
+          onGroupDenied={() => notifyGroupDenial(session, `manage/groups/${safeSlug}`)}
           userAgentSuffix={appUserAgent(updates.version)}
           panelRef={panel}
         />

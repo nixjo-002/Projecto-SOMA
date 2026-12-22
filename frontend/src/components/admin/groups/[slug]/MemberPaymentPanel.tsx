@@ -1,7 +1,7 @@
 'use client';
 
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import ToExtraSavingsButton from './member-payment/ToExtraSavingsButton';
 import ToVoluntarySavingsButton, { showsVoluntarySavings } from './member-payment/ToVoluntarySavingsButton';
 import { Search } from 'lucide-react';
@@ -36,6 +36,7 @@ interface MemberPaymentPanelProps {
     // Al venir de "Revisar Pagos" el miembro ya está elegido -- salta la pantalla de
     // selección y dispara el auto-fetch de un comprobante de WhatsApp pendiente.
     initialMemberId?: string;
+    initialIntakeId?: string;
     // Mismo contador que dispara el refresco de VoucherHistory/el badge "Comprobante
     // detectado" en PagosTab -- si algo externo a este modal cambia el estado de un
     // comprobante (ej. se borra un voucher desde Historial mientras este panel sigue
@@ -56,6 +57,7 @@ export default function MemberPaymentPanel({
     groupId,
     loans = [],
     initialMemberId,
+    initialIntakeId,
     externalRefreshTrigger,
 }: MemberPaymentPanelProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -88,7 +90,9 @@ export default function MemberPaymentPanel({
     const [receiptImage, setReceiptImage] = useState<string | null>(null);
     const [intakeId, setIntakeId] = useState<string | null>(null);
     const [showReceiptModal, setShowReceiptModal] = useState(false);
-    const [isLoadingPendingReceipt, setIsLoadingPendingReceipt] = useState(false);
+    const [isLoadingPendingReceipt, setIsLoadingPendingReceipt] = useState(initialIntakeId !== undefined);
+    const requestNumber = useRef(0);
+    const [receiptFailure, setReceiptFailure] = useState(false);
     const [showImageLightbox, setShowImageLightbox] = useState(false);
     // Todos los comprobantes de WhatsApp sin resolver de este miembro (no solo el más
     // reciente) -- el "activo" (el que se está por confirmar) es el que llena
@@ -205,22 +209,33 @@ export default function MemberPaymentPanel({
     // pagar dos veces el mismo cargo).
     const loadPendingReceipts = useCallback(async (memberId: string): Promise<PendingReceiptDetail[]> => {
         if (!groupId) return [];
+        const request = ++requestNumber.current;
         setIsLoadingPendingReceipt(true);
+        setReceiptFailure(false);
         try {
             const res = await fetch(`/api/admin/receipt-review/pending-for-member?groupId=${groupId}&userId=${memberId}`, { cache: 'no-store' });
-            const data = res.ok ? await res.json() : [];
-            const list: PendingReceiptDetail[] = Array.isArray(data) ? data : [];
+            if (!res.ok) throw new Error();
+            const data: PendingReceiptDetail[] = await res.json();
+            if (!Array.isArray(data)) throw new Error();
+            if (request !== requestNumber.current) return [];
+            // Un enlace desde Caja solo puede preparar el comprobante que se revisó.
+            const list = initialIntakeId === undefined ? data
+                : data.filter(item => item.intakeId === initialIntakeId && memberId === initialMemberId);
             setPendingReceipts(list);
             if (list.length > 0) applyReceipt(list[0]);
             else clearActiveReceipt();
             return list;
         } catch {
-            setPendingReceipts([]);
+            if (request === requestNumber.current) {
+                setPendingReceipts([]);
+                setReceiptFailure(true);
+                if (initialIntakeId !== undefined) clearActiveReceipt();
+            }
             return [];
         } finally {
-            setIsLoadingPendingReceipt(false);
+            if (request === requestNumber.current) setIsLoadingPendingReceipt(false);
         }
-    }, [groupId, applyReceipt, clearActiveReceipt]);
+    }, [groupId, applyReceipt, clearActiveReceipt, initialIntakeId, initialMemberId]);
 
     // Al abrir con un miembro ya elegido (desde Pagos): saltar la pantalla de selección
     // y buscar si el sistema automático ya detectó comprobante(s) de WhatsApp para esa
@@ -229,11 +244,9 @@ export default function MemberPaymentPanel({
     useEffect(() => {
         if (!isOpen || !initialMemberId || !groupId) return;
         setSelectedMemberId(initialMemberId);
-        let cancelled = false;
-        loadPendingReceipts(initialMemberId).then(() => {
-            if (cancelled) return;
-        });
-        return () => { cancelled = true; };
+        void loadPendingReceipts(initialMemberId);
+        const requests = requestNumber;
+        return () => { requests.current++; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, initialMemberId, groupId]);
 
@@ -663,6 +676,7 @@ export default function MemberPaymentPanel({
     };
 
     const handleClose = () => {
+        requestNumber.current++;
         setSearchQuery('');
         setSelectedMemberId(null);
         setExpandedPeriods(new Set());
@@ -679,6 +693,21 @@ export default function MemberPaymentPanel({
     };
 
     if (!isOpen) return null;
+    if (initialIntakeId !== undefined && (isLoadingPendingReceipt || !initialIntakeId ||
+        intakeId !== initialIntakeId || selectedMemberId !== initialMemberId)) {
+        return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5">
+                <div role="dialog" aria-modal="true" aria-label="Revisar comprobante" className="w-full max-w-sm rounded-3xl bg-white p-6">
+                    <p role="status" className="font-semibold text-slate-800">
+                        {isLoadingPendingReceipt ? 'Verificando el comprobante seleccionado…'
+                            : receiptFailure ? 'No se pudo verificar el comprobante. Vuelve a abrirlo con conexión.'
+                            : 'Este comprobante ya no está pendiente para el socio. Actualiza la bandeja.'}
+                    </p>
+                    <button type="button" onClick={handleClose} className="mt-5 min-h-12 w-full rounded-xl bg-emerald-700 font-bold text-white">Volver</button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <>
@@ -702,7 +731,7 @@ export default function MemberPaymentPanel({
                   activeIntakeId={activeIntakeId}
                   activeReceiptColor={activeReceiptColor}
                   applyReceipt={applyReceipt}
-                  clearActiveReceipt={clearActiveReceipt}
+                  clearActiveReceipt={initialIntakeId ? handleClose : clearActiveReceipt}
                   handleClose={handleClose}
                   intakeId={intakeId}
                   isLoadingPendingReceipt={isLoadingPendingReceipt}

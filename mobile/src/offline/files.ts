@@ -11,7 +11,7 @@ const web = Platform.OS === "web";
 /** Nombre de carpeta seguro a partir del id de la cuenta (un UUID, o «admin»). */
 export const folderName = (userId: string) => userId.replace(/[^a-zA-Z0-9-]/g, "_").slice(0, 64) || "_";
 /** Nombre de archivo seguro: «personal-2026-12», «group-soma-2026»… */
-export const fileName = (name: string) => `${name.replace(/[^a-zA-Z0-9-]/g, "_").slice(0, 100)}.json`;
+export const fileName = (name: string) => `${name.replace(/[^a-zA-Z0-9-]/g, "_").slice(0, name.startsWith("cash-") ? 180 : 100)}.json`;
 
 function folder(userId: string) {
   const dir = new Directory(Paths.document, "soma-offline", folderName(userId));
@@ -44,6 +44,15 @@ export async function writeText(userId: string, name: string, value: string | nu
   }
   if (!file.exists) file.create({ intermediates: true });
   file.write(value);
+}
+
+/** Las fichas de Caja pueden estar en disco desde otra ejecución. */
+export function cashFiles(userId: string): string[] {
+  const prefix = `${folderName(userId)}/`;
+  const names = web
+    ? [...memory.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length))
+    : folder(userId).list().map(entry => entry.name);
+  return names.filter(name => name.startsWith("cash-") && name.endsWith(".json")).map(name => name.slice(0, -5));
 }
 
 /** Al desvincular la cuenta: se borra todo lo que el celular guardó de ella. */

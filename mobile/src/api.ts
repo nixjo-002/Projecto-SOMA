@@ -1,3 +1,4 @@
+import { notifyGroupDenial } from "./manage/groupAccess";
 import { invalidateRecentReads } from "./offline/freshness";
 export type Session = {
   token: string;
@@ -127,7 +128,11 @@ export async function api<T>(
       return check.previous.data;
     }
     if (check && response.ok) check.tag = response.headers.get("etag") ?? undefined;
-    const data = await response.json();
+    if (response.status === 403 && session) notifyGroupDenial(session, path);
+    const data = await response.json().catch((error: unknown) => {
+      if (response.ok) throw error;
+      return {};
+    });
     if (!response.ok) {
       const message = Array.isArray(data.message)
         ? data.message.join(" ")

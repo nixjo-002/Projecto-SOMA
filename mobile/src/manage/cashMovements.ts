@@ -44,3 +44,16 @@ export function filterMovements(rows: Movement[], category: Category, text: stri
   });
   return { visible, income: income / 100, outflow: outflow / 100 };
 }
+
+// Solo posición y filtros. Al regresar se consulta otra vez el libro del grupo.
+export type MovementSelection = {
+  category: Category;
+  query: string;
+  range: { from: string; to: string };
+  selected: string;
+};
+
+export function movementPosition(visible: Movement[], selected: string) {
+  const index = selected ? visible.findIndex(row => row.id === selected) : -1;
+  return { index, missing: !!selected && index === -1 };
+}

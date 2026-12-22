@@ -11,7 +11,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { apiOrigin, type Session } from "../api";
 import {
+  paymentPath,
   groupPanels,
+  managementBackPath,
   managementLocation,
   managementPanels,
   validManagementPath,
@@ -71,6 +73,7 @@ export default function AdminWorkspace({
       setPayFrom(null);
       setIgnoreWeb(url);
       setObserved(apiOrigin + payFrom);
+      router.setParams({ workspace: payFrom });
       return;
     }
     setObserved(url);
@@ -87,13 +90,11 @@ export default function AdminWorkspace({
   const nativeGroups = location?.path === "/admin/groups";
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
   // panel web de ese socio en la misma WebView y al cerrarlo se vuelve aquí.
-  const cash = useNativeCash(location);
+  const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const native = nativeGroups || cash.visible || nativeReceipts;
-  const backPath = location?.group
-    ? (new URL(apiOrigin + location.path).searchParams.has("profile") ? `/admin/groups/${location.group}?tab=overview` : "/admin/groups")
-    : location?.path.startsWith("/admin/personal/") ? "/admin/personal" : null;
+  const backPath = managementBackPath(location, payFrom);
   const tabs = location?.group ? groupPanels.map(item => ({...item, path: `/admin/groups/${location.group}?tab=${item.id}`})) : managementPanels;
   const activeTab = location?.group ? location.tab : location?.panel;
   const title = location?.group
@@ -133,11 +134,12 @@ export default function AdminWorkspace({
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       {cash.visible && location?.group ? (
         <NativeCash
+          key={session.sessionId + ':' + location.group}
           session={session}
           slug={location.group}
-          refreshKey={cash.refreshKey}
+          refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
           onReview={(id) => navigate(`/admin/groups/${location.group}?tab=pagos&review=${encodeURIComponent(id)}`)}
-          onPay={(memberId) => navigate(`/admin/groups/${location.group}?tab=pagos&pay=${memberId}`)}
+          onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}
           onSessionEnd={onSessionEnd}
         />
       ) : null}
@@ -145,8 +147,8 @@ export default function AdminWorkspace({
         <NativeReceipts
           session={session}
           refreshKey={0}
-          onPay={(slug, memberId) => {
-            navigate(`/admin/groups/${slug}?tab=pagos&pay=${memberId}`);
+          onPay={(slug, memberId, intake) => {
+            navigate(paymentPath(slug, memberId, intake));
             setPayFrom("/admin/receipt-review");
           }}
           onSessionEnd={onSessionEnd}
@@ -160,7 +162,7 @@ export default function AdminWorkspace({
           requestKey="panel"
           onNavigate={observeWeb}
           onSessionEnd={onSessionEnd}
-          onRootBack={() => navigate(location?.pay && payFrom ? payFrom : (location?.pay || location?.review) && location.group ? `/admin/groups/${location.group}?tab=pagos` : backPath || "/admin/groups")}
+          onRootBack={() => navigate(backPath || "/admin/groups")}
           userAgentSuffix={appUserAgent(updates.version)}
           active={!native}
           panelRef={panel}

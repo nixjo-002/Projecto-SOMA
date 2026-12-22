@@ -1,3 +1,4 @@
+import type { MovementSelection } from "./cashMovements";
 import { readText } from "../offline/files";
 import { paymentKey } from "./paymentAttempt";
 import { OfflineBanner } from "../member/parts";
@@ -28,18 +29,20 @@ import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDe
 type Props = {
   session: Session;
   slug: string;
+  returnTo?: MovementSelection;
+  remember: (selection?: MovementSelection) => void;
   /** Cambia cuando la lista debe pedirse de nuevo (al volver del panel de pago). */
   refreshKey: number;
   onReview: (id: string) => void;
-  onPay: (memberId: string) => void;
+  onPay: (memberId: string, intake?: string) => void;
   onSessionEnd: () => void;
 };
 type Filter = "all" | "overdue" | "clear";
 
-export default function NativeCash({ session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
+export default function NativeCash({ returnTo, remember, session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
   const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
-  const [movements, showMovements] = useState(false);
+  const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState("");
   const [notice, notify] = useState("");
   const [query, setQuery] = useState("");
@@ -63,6 +66,11 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
       </View>
     );
   const t = data.totals;
+  const message = notice ? (
+    <Tap accessibilityRole="button" onPress={() => notify("")} style={{ padding: 12, backgroundColor: brand.goldWash }}>
+      <Text style={ui.text}>{notice} · Cerrar</Text>
+    </Tap>
+  ) : null;
   const memberSheet = (
       <MemberSheet
         key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
@@ -71,7 +79,6 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         row={open}
         refreshKey={refreshKey + reload}
         onReversed={() => {
-          showMovements(false);
           setOpen(null);
           notify("Pago anulado");
           refresh();
@@ -79,7 +86,6 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         }}
         onClose={() => setOpen(null)}
         onPay={(id) => {
-          showMovements(false);
           setOpen(null);
           notify("");
           pay(id);
@@ -89,9 +95,12 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
   );
   return (
     <>
-      {movements && <MovementHistory today={data.today} session={session} slug={slug} onSessionEnd={onSessionEnd}
+      {movements && !payment && <MovementHistory key={reload} initial={returnTo} remember={remember} message={message}
+        today={data.today} session={session} slug={slug} onSessionEnd={onSessionEnd}
         onMember={(id, tab) => setOpen({ id, tab, name: data.members.find(m => m.id === id)?.name ?? "Ficha del socio" })}
-        onClose={() => showMovements(false)}>{memberSheet}</MovementHistory>}
+        onClose={() => { remember(undefined); showMovements(false); notify(""); }}>
+        {memberSheet}
+      </MovementHistory>}
       {!!payment && (
         <ManualPayment
           session={session}
@@ -99,7 +108,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => pay("")}
-          onAdvanced={() => { pay(""); onPay(payment); }}
+          onAdvanced={(intake) => { pay(""); onPay(payment, intake); }}
           onSavingsDone={amount => {
             pay("");
             notify(amount ? "Pago con ahorro registrado · " + money(amount) : "");
@@ -114,11 +123,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
           }}
         />
       )}
-      {!!notice && (
-        <Tap accessibilityRole="button" onPress={() => notify("")} style={{ padding: 12, backgroundColor: brand.goldWash }}>
-          <Text style={ui.text}>{notice} · Cerrar</Text>
-        </Tap>
-      )}
+      {!movements && message}
       <FlatList
         style={st.screen}
         contentContainerStyle={st.content}

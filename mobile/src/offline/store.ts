@@ -1,6 +1,7 @@
 import { currentRevision } from "./freshness";
 import { api, ApiError, type ReadValidation, type Session } from "../api";
-import { clearUser, readText, writeText } from "./files";
+import { isCashKey } from "../manage/groupAccess";
+import { cashFiles, clearUser, readText, writeText } from "./files";
 import { flushQueue, parseQueue, type QueuedMovement } from "./queue";
 
 // Copia de lo último que trajo el servidor, para abrir la app sin internet, y la cola de
@@ -171,6 +172,23 @@ export async function loadWithCopy<T>(
 export function prefetch(path: string, session: Session, key: string) {
   if (session.offline) return;
   void fetchShared(path, session, key).catch(() => undefined);
+}
+
+/** Retira solo la Caja del grupo revocado, incluso las lecturas que aún no terminan. */
+export async function forgetCash(userId: string, slug: string) {
+  const keys = new Set<string>();
+  const prefix = memoryKey(userId, "");
+  for (const map of [memory, recent, inflight, diskReads]) {
+    for (const id of map.keys()) {
+      if (!id.startsWith(prefix)) continue;
+      const key = id.slice(prefix.length);
+      if (!isCashKey(key, slug)) continue;
+      map.delete(id);
+      keys.add(key);
+    }
+  }
+  for (const key of cashFiles(userId)) if (isCashKey(key, slug)) keys.add(key);
+  await Promise.all([...keys].map(key => writeText(userId, key, null)));
 }
 
 // --- Cola ---

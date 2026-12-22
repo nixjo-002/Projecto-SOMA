@@ -19,8 +19,22 @@ El pago y la comprobación compiten por la misma clave única del grupo. El pago
 
 Las pruebas de integración en PostgreSQL cubren concurrencia, consulta repetida, socio incorrecto, llegada tardía, cambio de saldo y anulación. Las pruebas móviles verifican la cola y la coincidencia del importe en centavos. Falta realizar los recorridos en una instalación limpia y una actualización desde 0.7.0, anotando modelo, Android, red y compilación.
 
+## Segunda etapa local · 22 de diciembre de 2026
+
+Se verificaron tres recorridos en el emulador SOMA_Pixel7 con Android 15 (API 35), pantalla de 1080 × 2400 y cliente local de desarrollo 0.6.1 con el JavaScript actualizado por Metro. Los servicios y datos fueron simulados por conexión local. El panel web real de pagos se montó en una página de prueba. No se generó una APK ni se publicó en dev.
+
+| Hallazgo | Resultado observado |
+| --- | --- |
+| G01 | Con dos grupos y permiso de gestión en uno, se retiró el permiso durante la consulta de una ficha y también con la app en segundo plano. Ante el rechazo del servidor o al revalidar el acceso, se cerró la gestión y se eliminaron las copias de Caja y ficha del grupo. Se conservó la consulta como socio. |
+| C02 | Desde Caja y Comprobantes se abrió el segundo de dos comprobantes del mismo socio. El panel pidió la imagen de la referencia elegida. Si el comprobante ya estaba resuelto, se bloqueó el registro. Tanto Atrás de Android como la flecha superior devolvieron al administrador a Comprobantes. |
+| C04 | Tras registrar un pago simulado de $10 desde la ficha, el saldo del ciclo pasó de $10 a $20. Al regresar se conservaron la búsqueda «Vera», el filtro «Ingresos» y el movimiento abierto. |
+
+Pasaron 126 pruebas móviles y 615 de la web, la comprobación de tipos móvil, las exportaciones móvil para Android y web y la compilación de Next.js. El análisis estático de la web conserva 350 incidencias heredadas, sin incidencias nuevas.
+
+Queda repetir con el servidor integrado y en teléfono físico, incluyendo el origen desde el aviso (S02), el regreso después de anular y el cambio de permisos durante operaciones web. Agrupar la publicación en dev cuando se complete un avance mayor.
+
 ## Siguientes entregas
 
-1. **Permisos y continuidad.** Priorizar G01 con dos grupos, revocación y regreso seguro desde el detalle. En S02, C02 y C04 seguir el mismo comprobante desde el aviso hasta Caja y volver al origen. En C03 verificar el reparto por vínculo vigente, ambigüedad, ahorro y anulación. En G02–G04 probar reportes, actividades y PDF por rol.
+1. **Permisos y continuidad.** Completar las pruebas de integración de G01, C02 y C04 e incluir el aviso de S02. En C03 verificar el reparto por vínculo vigente, ambigüedad, ahorro y anulación. En G02–G04 probar reportes, actividades y PDF por rol.
 2. **Uso diario.** En F03–F06 comprobar fechas, transferencias, planes y origen de los saldos. En S01, S03 y S04 revisar vencimientos, simulaciones e historial. En T01–T02 y A03–A04 comprobar acceso, actualización, navegación y consultas heredadas. Conservar el cálculo anual aprobado.
 3. **Rendimiento y accesibilidad.** Medir R01 antes de modificar la precarga de A02. Para R02–R04 comparar 30 aperturas frías y calientes por pantalla en dos teléfonos, con p50 y p95, bytes, llamadas, memoria y cuadros lentos. Probar 100 y 1.000 socios y 10.000 movimientos. Verificar resultados por identificador, TalkBack, letra al 200 %, teclado y Atrás.

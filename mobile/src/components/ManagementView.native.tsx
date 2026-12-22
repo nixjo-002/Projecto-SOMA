@@ -21,6 +21,8 @@ export type ManagementViewProps = {
   onNavigate: (url: string) => void;
   onSessionEnd: () => void;
   onRootBack?: () => void;
+  /** Solo para la sesión de administración limitada a un grupo. */
+  onGroupDenied?: () => void;
   /** URLs that count as a known screen (default: admin panels). */
   isKnownLocation?: (url: string) => boolean;
   loadingLabel?: string;
@@ -52,6 +54,7 @@ export default function ManagementView({
   onNavigate,
   onSessionEnd,
   onRootBack,
+  onGroupDenied,
   isKnownLocation = (url) => managementLocation(url, apiOrigin) !== null,
   loadingLabel = "Abriendo gestión…",
   beforeContentScript,
@@ -134,12 +137,20 @@ export default function ManagementView({
       checking.current = false;
     }
   }
+  function outsideGroup(url: URL) {
+    return !!onGroupDenied && /^\/admin(?:\/|$)/.test(url.pathname) && !isKnownLocation(url.href);
+  }
   function navigation(url: string) {
     try {
       const parsed = new URL(url);
       if (parsed.origin !== new URL(apiOrigin).origin) return;
       if (parsed.pathname === "/login") {
         void verifySession();
+        return;
+      }
+      // También cubre cambios de ruta internos (pushState) sin recarga de página.
+      if (outsideGroup(parsed)) {
+        setFailed(true);
         return;
       }
       if (visible.current && isKnownLocation(url)) {
@@ -205,7 +216,7 @@ export default function ManagementView({
           if (request.url === "about:blank") return true;
           try {
             const url = new URL(request.url);
-            if (url.origin === new URL(apiOrigin).origin) return true;
+            if (url.origin === new URL(apiOrigin).origin) return !outsideGroup(url);
             if (
               ["https:", "mailto:", "tel:", "whatsapp:"].includes(url.protocol)
             )
@@ -218,6 +229,7 @@ export default function ManagementView({
         onOpenWindow={(event) => {
           try {
             const url = new URL(event.nativeEvent.targetUrl);
+            if (outsideGroup(url)) return;
             if (url.origin === new URL(apiOrigin).origin)
               web.current?.injectJavaScript(
                 `window.location.assign(${JSON.stringify(url.toString())});true;`,
@@ -230,7 +242,13 @@ export default function ManagementView({
         }}
         onError={() => setFailed(true)}
         onHttpError={(event) => {
-          if (event.nativeEvent.url === apiOrigin + "/api/mobile-session") {
+          const { url, statusCode } = event.nativeEvent;
+          if (statusCode === 403 && onGroupDenied &&
+              (url === apiOrigin + "/api/mobile-session" || isKnownLocation(url))) {
+            onGroupDenied();
+            return;
+          }
+          if (url === apiOrigin + "/api/mobile-session") {
             if (
               event.nativeEvent.statusCode === 401
             )

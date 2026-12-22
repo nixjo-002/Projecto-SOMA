@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { managementLocation, validManagementPath } from "./management";
+import { managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
+  it("returns to the inbox or the group cash board according to the payment origin", () => {
+    const cash = "/admin/groups/sol?tab=pagos";
+    const inbox = "/admin/receipt-review";
+    const at = (path: string) => managementLocation(origin + path, origin);
+    const payment = at(paymentPath("sol", "member", "receipt"));
+    expect(managementBackPath(payment, inbox)).toBe(inbox);
+    expect(managementBackPath(payment, null)).toBe(cash);
+    expect(managementBackPath(at(cash + "&review=loan"), null)).toBe(cash);
+    expect(managementBackPath(at(cash), null)).toBe("/admin/groups");
+  });
   it("keeps the correct section when a group member profile opens", () => {
     expect(
       managementLocation(
@@ -51,4 +61,11 @@ describe("management navigation", () => {
     expect(validManagementPath("/api/admin/users")).toBe(false);
     expect(validManagementPath("//other.example")).toBe(false);
   });
+});
+
+it("conserva el comprobante elegido al pasar al panel de pago", () => {
+  const url = new URL(paymentPath("sol", "ana", "segundo"), origin);
+  expect(managementLocation(url.href, origin)).toMatchObject({ group: "sol", tab: "pagos", pay: "ana" });
+  expect(url.searchParams.get("intake")).toBe("segundo");
+  expect(paymentPath("sol", "ana")).toBe("/admin/groups/sol?tab=pagos&pay=ana");
 });

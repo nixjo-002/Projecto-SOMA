@@ -52,7 +52,7 @@ export function ReviewSheet({
   session?: Session;
   slug?: string;
   onClose: () => void;
-  onManual: () => void;
+  onManual: (item: Receipt | Loan) => void;
   onDone: (id: string, message: string) => void;
   onSessionEnd?: () => void;
 }) {
@@ -166,9 +166,10 @@ export function ReviewSheet({
         slug={slug}
         member={item.member}
         initial={item.id}
+        onAdvanced={session ? () => onManual(item) : undefined}
         onClose={() => assign(false)}
         onSessionEnd={onSessionEnd}
-        onDone={() => onDone(item.id, (session ? "" : "Simulación · ") + "Pago registrado")}
+        onDone={(id) => onDone(id ?? item.id, (session ? "" : "Simulación · ") + "Pago registrado")}
         demo={
           session
             ? undefined
@@ -341,7 +342,7 @@ export function ReviewSheet({
               {preview && Number.isInteger(preview.maxTerm) ? (
                 <GhostButton label="Modificar condiciones" onPress={() => edit(true)} />
               ) : session && error ? (
-                <GhostButton label="Abrir revisión web" onPress={onManual} />
+                <GhostButton label="Abrir revisión web" onPress={() => onManual(item)} />
               ) : null}
               <GhostButton label={labels.reject} onPress={() => start("reject")} />
             </>

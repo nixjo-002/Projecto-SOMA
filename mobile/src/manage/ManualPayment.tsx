@@ -33,7 +33,7 @@ type Props = {
   onClose: () => void;
   onDone: (id?: string) => void;
   onSessionEnd?: () => void;
-  onAdvanced?: () => void;
+  onAdvanced?: (intake?: string) => void;
   onSavingsDone?: (amount?: number) => void;
 };
 export function ManualPayment(props: Props) {
@@ -320,7 +320,7 @@ export function ManualPayment(props: Props) {
                   .map((r, i) => (
                     <GhostButton
                       key={r.id}
-                      label={`${selected === r.id ? "✓ " : ""}${r.bank || "Comprobante " + (i + 1)} · ${r.amount === null ? "Verificar" : dollars(r.amount)}${r.reference ? " · " + r.reference : ""}`}
+                      label={`${selected === r.id ? "✓ " : ""}${r.bank || (initial ? "Comprobante elegido" : "Comprobante " + (i + 1))} · ${r.amount === null ? "Verificar" : dollars(r.amount)}${r.reference ? " · " + r.reference : ""}`}
                       onPress={() => choose(r.id)}
                     />
                   ))}
@@ -434,7 +434,7 @@ export function ManualPayment(props: Props) {
                 review(true);
               }}
             />
-            {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={props.onAdvanced} />}
+            {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={() => props.onAdvanced?.(selected)} />}
           </>
         ))}
     </Sheet>

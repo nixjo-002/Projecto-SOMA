@@ -145,6 +145,7 @@ export default function PagosTab({
     const navigation = useRouter();
     const review = searchParams.get('review');
     const payFor = searchParams.get('pay');
+    const intake = payFor ? searchParams.get('intake') : null;
     const [lastPayFor, setLastPayFor] = useState(payFor);
     if (lastPayFor !== payFor) {
         // Atrás en la app quita `pay` sin pasar por el botón cerrar: el panel también se cierra.
@@ -1020,6 +1021,8 @@ export default function PagosTab({
             )}
 
             <MemberPaymentPanel
+                key={JSON.stringify([groupId, payFor, intake])}
+                initialIntakeId={intake ?? undefined}
                 isOpen={!!selectedMemberId}
                 initialMemberId={selectedMemberId || undefined}
                 onClose={closePaymentPanel}

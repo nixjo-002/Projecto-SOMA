@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { filterMovements, movementRows, type Category } from "./cashMovements";
+import { filterMovements, movementPosition, movementRows, type Category } from "./cashMovements";
 const day = "2026-03-10";
 const rows = movementRows({
   year: 2026, balance: 10.1,
@@ -22,4 +22,12 @@ it("combina período inclusivo, nombres sin tildes y tipo de movimiento", () => 
   expect(query("Préstamos", "rios").visible.map(r => r.id)).toEqual(["c"]);
   expect(query("Salidas", "", day, day).outflow).toBe(1);
   expect(query("Ingresos", "", "2026-03-11").visible).toHaveLength(0);
+});
+
+it("conserva la selección por identidad después de agregar o anular un pago", () => {
+  const before = query("Ingresos", "ana", day, day);
+  expect(movementPosition(before.visible, "a")).toEqual({ index: 0, missing: false });
+  expect(movementPosition(rows, "a")).toEqual({ index: 2, missing: false });
+  expect(movementPosition(rows.filter(row => row.id !== "a"), "a")).toEqual({ index: -1, missing: true });
+  expect(movementPosition([], "")).toEqual({ index: -1, missing: false });
 });

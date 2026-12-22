@@ -13,7 +13,7 @@ type Queue = {
   receipts: { id: string; member: string; name: string; amount: number | null }[];
   loans: { id: string; name: string; amount: number; months: number }[];
 };
-type Actions = { onPay: (member: string) => void; onReview: (id: string) => void };
+type Actions = { onPay: (member: string, intake: string) => void; onReview: (id: string) => void };
 
 export function PendingQueue({
   session,
@@ -138,10 +138,9 @@ function QueueRows({
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => show([])}
-          onManual={() => {
-            const r = selected[0];
+          onManual={(r) => {
             show([]);
-            if ("member" in r) onPay?.(r.member);
+            if ("member" in r) onPay?.(r.member, r.id);
             else onReview?.(r.id);
           }}
           onDone={(id, text) => {

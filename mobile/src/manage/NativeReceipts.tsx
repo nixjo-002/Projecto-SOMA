@@ -19,7 +19,7 @@ import { DISMISS_REASONS, receiptsRequest, type MobileReceipt, type ReceiptsView
 // resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago,
 // reintentar la lectura o descartarlo. El servidor dice
 // qué se puede hacer con cada uno (lib/mobileReceiptsView.ts); la app no decide nada.
-type Props = { session: Session; onPay: (groupSlug: string, memberId: string) => void; onSessionEnd: () => void; refreshKey: number };
+type Props = { session: Session; onPay: (groupSlug: string, memberId: string, intake: string) => void; onSessionEnd: () => void; refreshKey: number };
 
 const TONE: Record<MobileReceipt["outcome"]["tone"], { color: string; wash: string }> = {
   green: { color: "#2E7D4F", wash: "#E6F2EA" },
@@ -104,7 +104,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
       {payment && (
         <ManualPayment session={session} slug={payment.slug} member={payment.member} initial={payment.id}
           onSessionEnd={onSessionEnd} onClose={() => pay(null)}
-          onAdvanced={() => { pay(null); onPay(payment.slug, payment.member); }}
+          onAdvanced={() => { pay(null); onPay(payment.slug, payment.member, payment.id); }}
           onDone={() => { pay(null); setBump(b => b + 1); }} />
       )}
       <ReceiptSheet

@@ -9,6 +9,8 @@ export type ManagementViewProps = {
   onNavigate: (url: string) => void;
   onSessionEnd: () => void;
   onRootBack?: () => void;
+  /** Solo para la sesión de administración limitada a un grupo. */
+  onGroupDenied?: () => void;
   isKnownLocation?: (url: string) => boolean;
   loadingLabel?: string;
   beforeContentScript?: string;

@@ -175,3 +175,24 @@ describe('native management session handoff', () => {
       expect(managementTarget(path)).toBe(true);
   });
 });
+
+describe('comprobante elegido en la app', () => {
+  const base = '/admin/groups/sol?tab=pagos';
+  const payment = base + '&pay=aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const intake = '&intake=bbbbbbbb-3333-4111-8111-bbbbbbbbbbbb';
+  it('conserva el socio y comprobante para el administrador general', async () => {
+    const response = await mobileSession(request(payment + intake));
+    expect(response.headers.get('location')).toBe(payment + intake);
+  });
+  it.each([true, false])('comprueba el permiso del grupo antes de transferir la sesión (%s)', async canManage => {
+    upstream.mockResolvedValueOnce(Response.json({ active: true, sessionId: 'session-1' }))
+      .mockResolvedValueOnce(Response.json([{ slug: 'sol', can_manage: canManage }, { slug: 'luna', can_manage: true }]));
+    const response = await mobileSession(request(payment + intake, token('user')));
+    expect(response.status).toBe(canManage ? 303 : 403);
+    expect(response.headers.get('location')).toBe(canManage ? payment + intake : null);
+  });
+  it('rechaza comprobantes sin socio, repetidos o mal formados', () => {
+    for (const path of [base + intake, payment + intake + intake, payment + '&intake=x', payment + intake + '&extra=1'])
+      expect(managementTarget(path)).toBe(false);
+  });
+});
