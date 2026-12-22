@@ -1,3 +1,5 @@
+import { lateItem as lateItemFn } from './failed-months';
+import { buildFailedMonthMessage } from './failed-months-message';
 import { failedMonths, failedMonthsLimit, recentlyFailed, summarizeFailures, type FailureCharge } from './failed-months';
 
 // Vencimientos como los genera SOMA: fin del día 15 en Ecuador (04:59:59.999Z del 16).
@@ -80,13 +82,11 @@ describe('meses fallados', () => {
 
 describe('cuota de diciembre cobrada en enero (part 1)', () => {
   it('su aviso de atraso la nombra «Cuota de diciembre»', () => {
-    const { lateItem } = require('./failed-months');
-    const { buildFailedMonthMessage } = require('./failed-months-message');
-    const item = lateItem({ type: 'fee', part: 1, period: '2027-01', amount: 20, status: 'pending', due_date: '2027-02-13T04:59:59.999Z' }, new Date('2027-02-14T15:00:00Z'));
-    expect(item.advance).toBe(true);
-    const text = buildFailedMonthMessage({ firstName: 'Ana', groupName: 'G', period: '2027-01', items: [item], count: 1, limit: 3 });
+    const item = lateItemFn({ type: 'fee', part: 1, period: '2027-01', amount: 20, status: 'pending', due_date: '2027-02-13T04:59:59.999Z' }, new Date('2027-02-14T15:00:00Z'));
+    expect(item!.advance).toBe(true);
+    const text = buildFailedMonthMessage({ firstName: 'Ana', groupName: 'G', period: '2027-01', items: [item!], count: 1, limit: 3 });
     expect(text).toContain('• Cuota de diciembre de $20.00: vencía el 12/02/2027');
-    const normal = lateItem({ type: 'fee', part: 0, period: '2027-01', amount: 20, status: 'pending', due_date: '2027-01-13T04:59:59.999Z' }, new Date('2027-01-14T15:00:00Z'));
-    expect(normal.advance).toBeUndefined();
+    const normal = lateItemFn({ type: 'fee', part: 0, period: '2027-01', amount: 20, status: 'pending', due_date: '2027-01-13T04:59:59.999Z' }, new Date('2027-01-14T15:00:00Z'));
+    expect(normal!.advance).toBeUndefined();
   });
 });
