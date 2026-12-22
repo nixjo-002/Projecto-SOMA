@@ -12,7 +12,7 @@ import { PhoneMatch, PhoneResolutionService } from './phone-resolution.service';
 import { ReceiptGroupChoiceService } from './receipt-group-choice.service';
 import { AllocationResult } from '../charges/allocation.service';
 import { getContextText } from './context-text';
-import { resolveMultiUserAllocation } from './multi-user-allocation';
+import { namesOnlyOthers, resolveMultiUserAllocation, reviewOnly } from './multi-user-allocation';
 import { buildFamilyResidualAllocation } from './multi-user-allocation';
 import { roundCents } from '../charges/charges.service';
 import { looksLikeOwnDestination } from './payment-direction';
@@ -615,7 +615,8 @@ export class ReceiptReviewService {
             }
         }
 
-        if (allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch) {
+        const onlyOthers = dependents.length > 0 && namesOnlyOthers(contextText, dependents);
+        if (allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch || onlyOthers) {
             if (dependents.length > 0) {
                 const outcome = await resolveMultiUserAllocation(
                     this.allocation, userId, groupId, parsed.amount, dependents, contextText,
@@ -626,6 +627,8 @@ export class ReceiptReviewService {
                     candidateUserIds = outcome.candidateUserIds;
                     typeFilterByUser = outcome.typeFilterByUser;
                     familyResidualDependentIds = outcome.familyResidualDependentIds;
+                } else if (onlyOthers) {
+                    allocationResult = reviewOnly(parsed.amount);
                 }
             }
         }

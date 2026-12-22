@@ -235,3 +235,15 @@ describe('cuenta para pagar y avisos de comprobante (decisiones del 2026-12-07)'
     });
 
 });
+
+describe('confirmación de un pago hecho para un familiar', () => {
+  it('lo nombra y habla de esa persona, no de quien lee', () => {
+    const { buildReceiptConfirmationMessage } = jest.requireActual<typeof import('./message-catalog')>('./message-catalog');
+    const partial = buildReceiptConfirmationMessage({ firstName: 'Carmen', amount: 20.5, people: [{ name: 'Lucía Mora', amount: 20.5 }], paidFor: 'Lucía Mora', pendingAmount: 20 });
+    expect(partial).toContain('Registramos un pago de *$20.50* para *Lucía Mora*.');
+    expect(partial).toContain('*A Lucía Mora todavía le queda por pagar hasta este mes: $20.00.*');
+    expect(partial).not.toContain('te queda');
+    const full = buildReceiptConfirmationMessage({ firstName: 'María', amount: 40.5, people: [{ name: 'Sofía Ruiz', amount: 40.5 }], paidFor: 'Sofía Ruiz', pendingAmount: 0, nextDue: { amount: 20.5, dueDate: '2027-02-13T04:59:59.999Z' } });
+    expect(full).toContain('✅ Sofía Ruiz queda al día. Su próximo pago es de $20.50 y vence el 12/02/2027.');
+  });
+});

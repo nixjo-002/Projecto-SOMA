@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { roundCents } from '../charges/charges.service';
 import { DependentMatch } from './phone-resolution.service';
 import { findMentionedDependents } from './dependent-mention';
-import { parsePaymentTextHints } from './payment-text-hints';
+import { mentionsSelf, parsePaymentTextHints } from './payment-text-hints';
 
 export interface MultiUserAllocationOutcome {
     allocationResult: AllocationResult;
@@ -48,6 +48,20 @@ export async function buildFamilyResidualAllocation(
         ambiguousExactMatch: false,
     };
 }
+
+/**
+ * El texto nombra a un familiar y nada del remitente («pago de Lucía»). Si esa persona no
+ * calza, el comprobante va a revisión: nunca se aplica al remitente, por más que su propio
+ * pago calce exacto o (en enero) deje parcial solo su cuota de diciembre.
+ */
+export function namesOnlyOthers(contextText: string, dependents: DependentMatch[]): boolean {
+    return findMentionedDependents(contextText, dependents).length > 0 && !mentionsSelf(contextText);
+}
+
+/** Resultado que manda el comprobante a revisión (ninguna asignación). */
+export const reviewOnly = (amount: number): AllocationResult => ({
+    allocations: [], leftoverAmount: roundCents(amount), fullyCoveredChargeIds: [], partiallyCoveredChargeId: null, strategy: 'none',
+});
 
 // Se llama cuando el pago propio del remitente NO calzó exacto y tiene dependientes a
 // su cargo (group_members.family_head_id) -- prueba, en orden de confianza
@@ -137,6 +151,17 @@ export async function resolveMultiUserAllocation(
             allocationResult: ownAllocation ?? await allocation.buildAllocation(senderUserId, groupId, amount,now),
             candidateUserIds: [senderUserId],
         };
+    }
+    // «Pago de Lucía» sin nada sobre el remitente: el dinero es de quien se nombra. Si lo
+    // nombrado calza exacto y sin dudas, se aplica solo a esa persona; si no, sigue la
+    // búsqueda conjunta (que con remitente y familiar debiendo lo mismo queda ambigua y va a
+    // revisión, nunca al remitente: antes ganaba el pago propio exacto del remitente).
+    if (!mentionsSelf(contextText)) {
+        const namedIds = mentioned.map((d) => d.userId);
+        const named = await allocation.buildAllocationForCandidates(namedIds, groupId, amount, now);
+        if (named.strategy === 'exact_match' && !named.ambiguousExactMatch) {
+            return { allocationResult: named, candidateUserIds: namedIds };
+        }
     }
     const dependentUserIds = (mentioned.length > 0 ? mentioned : dependents).map((d) => d.userId);
     const candidateUserIds = [senderUserId, ...dependentUserIds];

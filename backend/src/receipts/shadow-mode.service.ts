@@ -9,7 +9,7 @@ import { classifyReceipt, isUnverifiedDocument, parseReceiptText } from '../char
 import { PhoneResolutionService } from './phone-resolution.service';
 import { findMentionedDependents } from './dependent-mention';
 import { getContextText } from './context-text';
-import { resolveMultiUserAllocation } from './multi-user-allocation';
+import { namesOnlyOthers, resolveMultiUserAllocation, reviewOnly } from './multi-user-allocation';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
 import { HumanizationService } from '../humanization/humanization.service';
 import { AutoApplyService } from './auto-apply.service';
@@ -330,9 +330,11 @@ export class ShadowModeService implements OnApplicationBootstrap {
             let typeFilterByUser: Record<string, string[]> | undefined;
             let familyResidualDependentIds: string[] | undefined;
             const needsContext = dependents.length > 0 || allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch;
-            const contextText = !mobile && needsContext
-                ? await getContextText(this.db, intake.phone, intake.received_at, intake.caption)
-                : '';
+            // Desde la web o la app solo cuenta lo que la persona escribió con ESE comprobante
+            // («Mi parte y pago de Ana», sin la línea #grupo), no otros chats de WhatsApp.
+            const contextText = !needsContext ? ''
+                : mobile ? String(intake.caption || '').replace(/#grupo:[a-z0-9-]+/gi, '').trim()
+                    : await getContextText(this.db, intake.phone, intake.received_at, intake.caption);
 
             if (allocationResult.strategy !== 'exact_match' || allocationResult.ambiguousExactMatch) {
                 const ownIntent = await resolveOwnTypeHint(
@@ -360,6 +362,8 @@ export class ShadowModeService implements OnApplicationBootstrap {
                         candidateUserIds = outcome.candidateUserIds;
                         typeFilterByUser = outcome.typeFilterByUser;
                         familyResidualDependentIds = outcome.familyResidualDependentIds;
+                    } else if (namesOnlyOthers(contextText, dependents)) {
+                        allocationResult = reviewOnly(parsed.amount);
                     }
                 }
             }

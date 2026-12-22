@@ -505,7 +505,8 @@ export class AutoApplyService {
                     this.allocation, input.userId, input.familyResidualDependentIds,
                     input.groupId, input.amount, allocationDate, client,
                 )
-                : candidateUserIds.length > 1 || input.typeFilterByUser
+                // Solo familiares nombrados (sin el remitente): también por la vía de candidatos.
+                : candidateUserIds.length > 1 || candidateUserIds[0] !== input.userId || input.typeFilterByUser
                 ? await this.allocation.buildAllocationForCandidates(
                     candidateUserIds, input.groupId, input.amount, allocationDate, client, input.typeFilterByUser,
                 )

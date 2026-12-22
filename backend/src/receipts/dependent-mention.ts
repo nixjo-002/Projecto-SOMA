@@ -27,7 +27,8 @@ export function findMentionedDependents(text: string | null | undefined, depende
     const normalizedText = normalize(text);
 
     return dependents.filter((dep) => {
-        const name = normalize(dep.firstName || '');
+        // En la base hay nombres con espacios al final («Mateo »): sin trim, «pago de Mateo» no calzaba.
+        const name = normalize(dep.firstName || '').trim();
         if (!name) return false;
         if (name.length < MIN_LENGTH_FOR_SUBSTRING_MATCH) {
             const wordBoundary = new RegExp(`\\b${name}\\b`);

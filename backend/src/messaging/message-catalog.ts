@@ -243,6 +243,11 @@ export interface ReceiptConfirmationInput {
   fineAmount?: number;
   /** Reparto por persona; con una sola persona no se lista. */
   people: { name: string; amount: number }[];
+  /**
+   * Todo el pago fue de UNA persona que no es quien lee («pago de Lucía» enviado por su
+   * mamá): el mensaje la nombra y habla de ella en tercera persona, no «Quedas al día».
+   */
+  paidFor?: string;
   /** Lo que esas personas aún deben hasta el mes actual (sin cuotas futuras), multas incluidas. */
   pendingAmount: number;
   /** Parte de pendingAmount que son multas por atraso. */
@@ -296,6 +301,7 @@ export function buildReceiptConfirmationMessage(
     throw new Error('El importe aplicado es obligatorio');
   const several = input.people.length > 1;
   const names = input.people.map((p) => safeInline(p.name, 'socio'));
+  const forOther = !several && input.paidFor ? safeInline(input.paidFor, 'socio') : null;
   const settled = !(input.pendingAmount > 0.004);
   const extra = input.extraSavingsAmount && input.extraSavingsAmount > 0.004 ? input.extraSavingsAmount : 0;
   const onlyExtra = extra > 0 && Math.abs(extra - input.amount) < 0.005;
@@ -306,7 +312,7 @@ export function buildReceiptConfirmationMessage(
     hello(input.firstName),
     onlyExtra
       ? `Registramos tu depósito de ahorro extra de *${money(input.amount)}*.${reference} Desde el próximo préstamo o actividad del grupo empieza a ganar interés.`
-      : `Registramos un pago de *${money(input.amount)}*.${reference}`,
+      : `Registramos un pago de *${money(input.amount)}*${forOther ? ` para *${forOther}*` : ''}.${reference}`,
   ];
   if (extra > 0 && !onlyExtra) lines.push(`De ese monto, ${money(extra)} van a tu ahorro extra.`);
   if (several)
@@ -321,10 +327,10 @@ export function buildReceiptConfirmationMessage(
     // falta y cuánto por mes alcanza para terminar en diciembre (igual que el recordatorio
     // de los lunes, buildSuspendedDebtReminderMessage).
     const months = Math.max(1, input.suspendedMonthsLeft);
-    if (settled) lines.push(`✅ ${who ? `${who} terminaron` : 'Terminaste'} de pagar la deuda con el grupo. Gracias.`);
+    if (settled) lines.push(`✅ ${who ? `${who} terminaron` : forOther ? `${forOther} terminó` : 'Terminaste'} de pagar la deuda con el grupo. Gracias.`);
     else
       lines.push(
-        `*${who ? `Entre ${who} todavía falta` : 'Todavía te falta'} pagar ${money(input.pendingAmount)} en total.*` +
+        `*${who ? `Entre ${who} todavía falta` : forOther ? `A ${forOther} todavía le falta` : 'Todavía te falta'} pagar ${money(input.pendingAmount)} en total.*` +
           (input.pendingFineAmount && input.pendingFineAmount > 0.004
             ? ` Incluye ${money(input.pendingFineAmount)} de multa por atraso.`
             : ''),
@@ -338,17 +344,18 @@ export function buildReceiptConfirmationMessage(
   if (settled) {
     // Solo se habla del futuro con datos: el próximo vencimiento real o que ya no queda nada.
     const next = input.nextDue;
+    const stays = who ? `${who} quedan` : forOther ? `${forOther} queda` : 'Quedas';
     if (next === null)
-      lines.push(`✅ ${who ? `${who} ya no tienen` : 'Ya no tienes'} nada más por pagar en este grupo.`);
+      lines.push(`✅ ${who ? `${who} ya no tienen` : forOther ? `${forOther} ya no tiene` : 'Ya no tienes'} nada más por pagar en este grupo.`);
     else if (next && next.amount > 0.004)
       lines.push(
-        `✅ ${who ? `${who} quedan` : 'Quedas'} al día. ${who ? 'Su' : 'Tu'} próximo pago es de ${money(next.amount)} y vence el ${ecDate(next.dueDate)}.`,
+        `✅ ${stays} al día. ${who || forOther ? 'Su' : 'Tu'} próximo pago es de ${money(next.amount)} y vence el ${ecDate(next.dueDate)}.`,
       );
-    else lines.push(`✅ ${who ? `${who} quedan` : 'Quedas'} al día.`);
+    else lines.push(`✅ ${stays} al día.`);
   }
   else
     lines.push(
-      `*${who ? `Entre ${who} todavía queda` : 'Todavía te queda'} por pagar hasta este mes: ${money(input.pendingAmount)}.*` +
+      `*${who ? `Entre ${who} todavía queda` : forOther ? `A ${forOther} todavía le queda` : 'Todavía te queda'} por pagar hasta este mes: ${money(input.pendingAmount)}.*` +
         (input.pendingFineAmount && input.pendingFineAmount > 0.004
           ? ` Incluye ${money(input.pendingFineAmount)} de multa por atraso.`
           : ''),

@@ -150,7 +150,7 @@ it('«¿Por quién pagas?» agrega a la familia elegida al texto, como en WhatsA
   ]);
   await controller.send(user, group, { ...dto, forUserIds: [beto, ana, beto] });
   expect(findByPhone).toHaveBeenCalledWith('0900000001', undefined, { userId: user.sub, groupId: group });
-  expect(ingest.mock.calls[0][0].caption).toBe('#grupo:caja\nPago de Beto, Ana');
+  expect(ingest.mock.calls[0][0].caption).toBe('#grupo:caja\nMi parte y pago de Beto, Ana');
 });
 
 it('no acepta personas que no son de su familia en el grupo', async () => {
