@@ -21,8 +21,9 @@ import { greetingNameSql } from '../common/member-name';
 export const roundCents = roundMoney;
 
 export interface BatchPaymentInput {
-    charges: { id: string, amount: number, fine?: number, expectedBaseCents?: number, expectedFineCents?: number }[],
+    charges: { id: string, amount: number, fine?: number, expectedOwnerId?: string, expectedBaseCents?: number, expectedFineCents?: number }[],
     expectedMemberId?: string,
+    expectedFamilyHeadId?: string,
     manualPhoto?: string,
     voucherUrl?: string | null,
     notes: string,
@@ -769,6 +770,43 @@ export class ChargesService implements OnApplicationBootstrap {
         }
     }
 
+    private async lockFamilyPayment(client: PoolClient, dto: BatchPaymentInput, date: Date) {
+        const { groupId, expectedMemberId: sender, expectedFamilyHeadId: head, charges } = dto;
+        if (!groupId || !sender || !head || charges.some(item => !item.expectedOwnerId)) {
+            throw new BadRequestException('Falta identificar a los participantes del pago.');
+        }
+        const ids = new Set([head, sender, ...charges.map(item => item.expectedOwnerId!)]);
+        const links = await client.query<{ user_id: string; family_head_id: string | null }>(
+            `SELECT user_id, family_head_id FROM group_members
+             WHERE group_id = $1 AND user_id = ANY($2::uuid[]) ORDER BY user_id FOR SHARE`,
+            [groupId, [...ids]],
+        );
+        if (links.rows.length !== ids.size || links.rows.some(row =>
+            row.user_id === head ? row.family_head_id !== null : row.family_head_id !== head)) {
+            throw new ConflictException('La familia cambió. Vuelve a abrir el pago.');
+        }
+
+        // Bloquear también los cargos exigibles del remitente que se pudieran haber
+        // generado desde la revisión. Nunca completar por cuenta propia un anticipo.
+        const locked = await client.query<{ id: string; user_id: string; due_date: Date }>(
+            `SELECT id, user_id, due_date FROM charges
+             WHERE group_id = $1 AND status IN ('pending','partial')
+               AND (id = ANY($2::uuid[]) OR (user_id = $3 AND amount > COALESCE(paid_amount,0) - COALESCE(fine_amount,0)))
+             ORDER BY id FOR UPDATE`,
+            [groupId, charges.map(item => item.id), sender],
+        );
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' });
+        const today = day.format(date);
+        const items = new Map(charges.map(item => [item.id, item]));
+        for (const row of locked.rows) {
+            if (row.user_id !== sender || day.format(row.due_date) > today) continue;
+            const item = items.get(row.id);
+            if (!item || toCents(item.amount) !== (item.expectedBaseCents ?? 0) + (item.expectedFineCents ?? 0)) {
+                throw new ConflictException('Primero cubre los cargos vencidos y de hoy de quien envió el pago.');
+            }
+        }
+    }
+
     async processBatchPayment(dto: BatchPaymentInput) {
         if (dto.manualPhoto != null && (dto.intakeId || !dto.expectedMemberId || !dto.groupId)) {
             throw new BadRequestException('Selecciona un solo comprobante para el pago individual.');
@@ -859,9 +897,9 @@ export class ChargesService implements OnApplicationBootstrap {
         let source = 'admin_manual';
         let status = 'manual';
         if (dto.intakeId) {
-            const intakeRes = await client.query(
+            const intakeRes = await client.query<{ image_path: string | null; parsed_amount?: string | null }>(
                 dto.expectedMemberId
-                    ? `SELECT i.image_path FROM whatsapp_receipt_intakes i
+                    ? `SELECT i.image_path, d.parsed_amount FROM whatsapp_receipt_intakes i
                        JOIN shadow_voucher_decisions d ON d.intake_id = i.id
                        WHERE i.id = $1 AND i.voucher_id IS NULL AND i.dismissed_at IS NULL
                          AND d.matched_group_id = $2 AND d.matched_user_id = $3 AND d.phone_match_count = 1
@@ -873,10 +911,19 @@ export class ChargesService implements OnApplicationBootstrap {
                 throw new ConflictException('El comprobante ya no está disponible para este socio.');
             }
             if (intakeRes.rows.length > 0) {
+                const detected = Number(intakeRes.rows[0].parsed_amount);
+                if (dto.expectedFamilyHeadId && detected > 0 &&
+                    toCents(detected) !== dto.charges.reduce((sum, item) => sum + toCents(item.amount), 0)) {
+                    throw new ConflictException('El monto del comprobante cambió. Revisa el reparto.');
+                }
                 imageUrl = intakeRes.rows[0].image_path;
                 source = dto.autoApplied ? 'auto_applied' : 'whatsapp_auto';
                 status = dto.autoApplied ? 'auto_applied' : 'auto_matched';
             }
+        }
+
+        if (dto.expectedFamilyHeadId || dto.charges.some(item => item.expectedOwnerId)) {
+            await this.lockFamilyPayment(client, dto, voucherDate);
         }
 
         // Comprobante único: el mismo N° de comprobante (del mismo banco, para no
@@ -1008,7 +1055,7 @@ export class ChargesService implements OnApplicationBootstrap {
             const liveFineBeforePayment = fineAssessment?.outstanding || 0;
 
             if (dto.expectedMemberId && (
-                charge.user_id !== dto.expectedMemberId || !['pending', 'partial'].includes(charge.status)
+                charge.user_id !== (item.expectedOwnerId ?? dto.expectedMemberId) || !['pending', 'partial'].includes(charge.status)
                 || item.expectedBaseCents !== toCents(pendingBase)
                 || item.expectedFineCents !== toCents(liveFineBeforePayment)
             )) {

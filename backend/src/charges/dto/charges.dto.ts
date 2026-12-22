@@ -33,6 +33,10 @@ export class CreateBulkChargesDto {
 
 export class BatchPayChargeItemDto {
     @IsOptional()
+    @IsUUID()
+    expectedOwnerId?: string;
+
+    @IsOptional()
     @IsInt()
     @Min(0)
     expectedBaseCents?: number;
@@ -56,6 +60,10 @@ export class BatchPayChargeItemDto {
 }
 
 export class BatchPayDto {
+    @IsOptional()
+    @IsUUID()
+    expectedFamilyHeadId?: string;
+
     @IsOptional()
     @IsBase64()
     @MaxLength(819200)

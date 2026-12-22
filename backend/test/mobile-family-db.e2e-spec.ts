@@ -1,0 +1,65 @@
+import { randomUUID } from 'crypto';
+import { DatabaseService } from '../src/database.service';
+import { ChargesService } from '../src/charges/charges.service';
+import { rowsOf } from '../src/capital/group-cash';
+
+const describeDb = process.env.TEST_DATABASE_URL ? describe : describe.skip;
+
+describeDb('Pago familiar manual desde la APK', () => {
+  const db = new DatabaseService();
+  const service = new ChargesService(db, {} as never, {} as never);
+  const insert = async (sql: string, values: string[]) =>
+    rowsOf<{ id: string }>(await db.query(sql + ' RETURNING id', values))[0].id;
+
+  beforeAll(async () => { await db.onModuleInit(); });
+  afterAll(async () => { await db.getPool().end(); });
+
+  it('revalida vínculos y saldos, revierte todo y evita cobros concurrentes duplicados', async () => {
+    const groupId = await insert(
+      'INSERT INTO savings_groups(name,slug,cycle_year,capital_books,modules_config) VALUES ($1,$1,2026,false,$2)',
+      ['demo-' + randomUUID().slice(0, 8), JSON.stringify({ fees: { fineType: 'none' } })],
+    );
+    const member = async (head?: string) => {
+      const id = await insert(
+        "INSERT INTO users(first_name,second_name,cedula,email,password,is_active) VALUES ('Ana','Prueba',$1,$2,'x',true)",
+        [String(Math.floor(1e9 + Math.random() * 9e9)), randomUUID() + '@test.local'],
+      );
+      await db.query('INSERT INTO group_members(group_id,user_id,family_head_id) VALUES ($1,$2,$3)', [groupId, id, head ?? null]);
+      return id;
+    };
+    const charge = async (owner: string, day = '12') => ({
+      id: await insert(
+        "INSERT INTO charges(group_id,user_id,type,amount,due_date,period,status,paid_amount) VALUES ($1,$2,'fee',20,$3,$4,'pending',0)",
+        [groupId, owner, (day === '20' ? '2026-12-' : '2026-11-') + day + 'T12:00:00Z', day === '20' ? '2026-12' : '2026-11'],
+      ),
+      expectedOwnerId: owner, amount: 20, expectedBaseCents: 2000, expectedFineCents: 0,
+    });
+    const head = await member();
+    const child = await member(head);
+    const own = await charge(head);
+    const other = await charge(child);
+    await charge(await member(head));
+    await charge(head, '20');
+    const pay = (charges = [own, other]) => service.processBatchPayment({
+      groupId, expectedMemberId: head, expectedFamilyHeadId: head, charges, notes: '', paidAt: '2026-12-12T16:00:00Z',
+    });
+    const conflict = { status: 409 };
+    await expect(pay([other])).rejects.toMatchObject(conflict);
+    await expect(pay([{ ...own, amount: 19 }, other])).rejects.toMatchObject(conflict);
+    const link = (id: string | null) => db.query(
+      'UPDATE group_members SET family_head_id=$3 WHERE group_id=$1 AND user_id=$2', [groupId, child, id],
+    );
+    await link(null);
+    await expect(pay()).rejects.toMatchObject(conflict);
+    await link(head);
+    await expect(pay([own, { ...other, expectedBaseCents: 2100 }])).rejects.toMatchObject(conflict);
+    const balances = async () => rowsOf<{ id: string }>(await db.query(
+      "SELECT id FROM charges WHERE group_id=$1 AND status='paid'", [groupId],
+    )).map(row => row.id).sort();
+    expect(await balances()).toEqual([]);
+    const results = await Promise.allSettled([pay(), pay()]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await balances()).toEqual([own.id, other.id].sort());
+    expect(rowsOf(await db.query('SELECT amount::float8 FROM vouchers WHERE group_id=$1', [groupId]))).toEqual([{ amount: 40 }]);
+  });
+});

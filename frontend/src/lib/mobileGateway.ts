@@ -1,6 +1,6 @@
 import { mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
-import { paymentBatch, paymentLines, type PaymentReceipt } from './mobilePayment';
+import { paymentBatch, paymentFamily, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
 import { fromCents, toCents } from '../utils/money';
 import { buildLoanSchedule, maxLoanTermForCycle } from './loanSchedule';
@@ -22,7 +22,7 @@ class UpstreamError extends Error {
   constructor(public status: number, public data: unknown) { super('Mobile upstream failed'); }
 }
 
-type Member = MemberNameParts & { id: string; status: string };
+type Member = MemberNameParts & { id: string; status: string; family_head_id?: string | null };
 type Group = { id: string; name: string; slug: string; cycle_year: number; member_count: number; can_manage?: boolean; failed_months_limit?: number; members?: Member[]; modules_config?: Record<string, unknown> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -364,9 +364,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         }) : null,
       ]);
       const now = new Date(time.systemTime);
-      const lines = paymentLines(raw, loans, group.modules_config || {}, member.id, now);
+      const linesFor = (owner: string) => paymentLines(raw, loans, group.modules_config || {}, owner, now);
+      const lines = linesFor(member.id);
+      const family = paymentFamily(group.members ?? [], member.id, linesFor);
       if (request.method === 'GET') return json({
-        name: formatMemberName(member), today: ecuadorDay(now), lines,
+        name: formatMemberName(member), today: ecuadorDay(now), lines, family,
         savings: savings?.allowed === true ? {
           people: group.members?.map(m => ({ id: m.id, name: formatMemberName(m) })),
           ids: (raw as (RawCharge & { user_id: string })[]).filter(c => c.user_id === member.id
@@ -384,7 +386,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         if (response) return json(await response.json(), response.status);
         throw error;
       }
-      const batch = paymentBatch(body, lines, receipts, group.id, member.id, now);
+      const batch = paymentBatch(body, lines, receipts, group.id, member.id, now, family);
       if (!batch) return json({ message: 'El saldo o el comprobante cambió, o el reparto no cuadra. Vuelve a abrir el pago.' }, 409);
       const image = (body as { imageBase64?: unknown }).imageBase64;
       let manualPhoto: string | undefined;
@@ -675,7 +677,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const member = (group.members || []).find(m => m.id === parts[4]);
       if (!member) return json({ message: 'El socio no pertenece a este grupo.' }, 404);
       const own = (rows: Array<{ user_id?: string }>) => rows.filter(row => row.user_id === member.id);
+      const hasFamily = !!paymentFamily(group.members || [], member.id, owner =>
+        paymentLines(raw, loans, group.modules_config || {}, owner, now));
       return json({
+        hasFamily,
         member: { id: member.id, name: formatMemberName(member), status: member.status || 'active' },
         view: buildMemberGroupView({
           group: { ...info, memberCount: group.member_count },

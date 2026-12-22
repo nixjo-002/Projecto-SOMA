@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { paymentBatch, paymentLines } from './mobilePayment';
+import { paymentFamily, paymentBatch, paymentLines } from './mobilePayment';
 
 const now = new Date('2027-01-10T13:00:00Z');
 const line = { id: 'a', label: 'Cuota mensual', day: '2027-01-10', period: '2027-01', base: 2000, fine: 100 };
@@ -23,4 +23,27 @@ it('rechaza desfases, duplicados, comprobantes ajenos y cargos alterados', () =>
     { total: 2055, items: [item], intakeId: 'otro' }, { total: 1, items: [{ ...item, cents: 1 }], intakeId: 'r' },
     ...[{ id: 'otro' }, { fine: 0 }, { base: 3000 }, { cents: 2055.1 }].map(value => ({ total: 2055, items: [{ ...item, ...value }] })),
   ]) expect(batch(body)).toBeNull();
+});
+
+it('solo reparte entre vínculos vigentes y exige cubrir al remitente', () => {
+  const members = ['h', 'm', 's', 'otro'].map(id => ({
+    id, first_name: id, phone: '0999999999', family_head_id: ['m', 's'].includes(id) ? 'h' : null,
+  }));
+  const lines = (id: string) => [{ ...line, id }];
+  const family = paymentFamily(members, 'm', lines);
+  expect(family?.people.map(p => p.id)).toEqual(['h', 's']);
+  expect(paymentFamily(members.slice(1), 'm', lines)).toBeUndefined();
+  const own = { ...item, id: 'm', owner: 'm', cents: 2100 };
+  const other = { ...item, id: 's', owner: 's', cents: 1000 };
+  const pay = (items: typeof own[], head = 'h', intakeId?: string) =>
+    paymentBatch({ items, total: items.reduce((n, i) => n + i.cents, 0), familyHead: head, intakeId },
+      lines('m'), receipts, 'g', 'm', now, family);
+  expect(pay([own, other])).toMatchObject({ expectedFamilyHeadId: 'h',
+    charges: [{ expectedOwnerId: 'm' }, { expectedOwnerId: 's' }] });
+  expect(pay([other])).toBeNull();
+  expect(pay([{ ...own, cents: 2099 }, other])).toBeNull();
+  expect(pay([own, other], 'otro')).toBeNull();
+  expect(pay([own, other], 'h', 'r')).toBeNull();
+  expect(pay([own, { ...other, owner: 'h' }])).toBeNull();
+  expect(pay([own, other, other])).toBeNull();
 });

@@ -19,7 +19,7 @@ function makeClient(overrides: Partial<{ intakeRows: any[]; chargeRows: any[]; d
         if (sql.includes('SELECT DISTINCT group_id FROM charges')) {
             return Promise.resolve({ rows: [...new Set((chargeRows as Array<{ group_id: string }>).map((row) => row.group_id))].map((group_id) => ({ group_id })) });
         }
-        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes') || sql.includes('SELECT i.image_path FROM whatsapp_receipt_intakes')) {
+        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes') || sql.includes('SELECT i.image_path, d.parsed_amount FROM whatsapp_receipt_intakes')) {
             return Promise.resolve({ rows: intakeRows });
         }
         if (sql.includes('SELECT id, amount, date FROM vouchers')) {
@@ -789,6 +789,13 @@ describe('pago manual móvil', () => {
         }] });
         const service = mobileService(client);
         await expect(service.processBatchPayment(payment)).rejects.toThrow('saldo o la multa');
+        expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    });
+    it('rechaza un reparto si cambia el importe detectado bajo bloqueo', async () => {
+        const client = makeClient({ intakeRows: [{ image_path: 'demo', parsed_amount: '999.99' }] });
+        const service = mobileService(client);
+        await expect(service.processBatchPayment({ ...payment, intakeId: 'r', expectedFamilyHeadId: 'user-1' }))
+            .rejects.toThrow('monto del comprobante cambió');
         expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     });
     it('detiene un comprobante ya resuelto o reasignado', async () => {
