@@ -350,6 +350,13 @@ export class ChargesController {
 
     @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
+    @Get('group/:groupId/vouchers/:voucherId')
+    getMovementPayment(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('voucherId', ParseUUIDPipe) voucherId: string) {
+        return this.reportsService.movementPayment(groupId, voucherId);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId/vouchers')
     getVouchersByGroup(@Param('groupId') groupId: string, @Query('period') period?: string) {
         return this.reportsService.getVouchersByGroup(groupId, period);

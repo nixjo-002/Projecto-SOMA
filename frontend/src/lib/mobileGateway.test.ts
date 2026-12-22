@@ -702,3 +702,25 @@ it('consulta la caja del ciclo del grupo y separa anulaciones del saldo', async 
   expect(data).toMatchObject({ year: 2026, balance: 20, entries: [{ amount: 20 }], reversals: [{ total: 7 }] });
   expect(JSON.stringify(data)).not.toContain('privado');
 });
+
+it('separa homónimos, limita las fichas al grupo y protege los datos bancarios del reparto', async () => {
+  const id = '20000000-0000-4000-8000-000000000001';
+  const path = 'manage/groups/group/movements/' + id;
+  const lines = ['member-1', 'former', 'member-1'].map((member, index) => ({
+    member, id: String(index), name: 'Vera - Ana', type: 'fee', amount: 10, fine: 1, period: '2026-02',
+  }));
+  for (const total of [30.15, 29.99]) {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group))
+      .mockResolvedValueOnce(Response.json({ id, total, lines, photo: true, origin_account: 'privado' }));
+    const res = await mobileGateway(request(path), path.split('/'));
+    if (total < 30) expect(res.status).toBe(409);
+    else {
+      const data = await res.json();
+      expect(data).toMatchObject({ photoMember: 'member-1', unassigned: 0.15, people: [
+        { memberId: 'member-1', total: 20 }, { total: 10 },
+      ] });
+      expect(JSON.stringify(data)).not.toMatch(/former|privado/);
+      expect(fetchMock.mock.calls[2][0]).toBe('/charges/group/group-1/vouchers/' + id);
+    }
+  }
+});

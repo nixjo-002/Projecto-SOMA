@@ -1,5 +1,5 @@
 import type { CashStatementData } from './cashStatement';
-import { reversalHistory, historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
+import { cashPaymentDetail, reversalHistory, historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
 import { paymentBatch, paymentFamily, paymentLines, type PaymentReceipt } from './mobilePayment';
 import { ecuadorDay } from './memberPanel';
@@ -557,9 +557,16 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
-    if (parts.length === 4 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'movements'
+    if ((parts.length === 4 || (parts.length === 5 && UUID.test(parts[4])))
+        && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'movements'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
       const group: Group = await upstream('/groups/' + parts[2]);
+      const members = new Set((group.members ?? []).map(member => member.id));
+      if (parts.length === 5) {
+        const payment = await upstream(`/charges/group/${encodeURIComponent(group.id)}/vouchers/${parts[4]}`);
+        const detail = payment?.id === parts[4] ? cashPaymentDetail(payment, members) : null;
+        return detail ? json(detail) : json({ message: 'El pago requiere revisión en Caja.' }, 409);
+      }
       const year = group.cycle_year;
       if (!Number.isInteger(year)) return json({ message: 'El grupo no tiene un ciclo válido.' }, 409);
       const report: CashStatementData & Pick<MemberReport, 'reversals'> =
@@ -569,12 +576,13 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       return json({
         year, balance: report.balance,
-        entries: report.entries.map(({ id, day, kind, title, detail, amount, balanceAfter }) => ({
+        entries: report.entries.map(({ id, day, kind, title, detail, amount, balanceAfter, memberId }) => ({
+          memberId: memberId && members.has(memberId) ? memberId : undefined,
           id, day, kind, title, amount, balanceAfter,
           // Las notas de un comprobante sin conceptos pueden contener metadatos privados.
           detail: kind === 'payment' ? undefined : detail,
         })),
-        reversals: reversalHistory(report.reversals).filter(row => row.day?.startsWith(year + '-')),
+        reversals: reversalHistory(report.reversals, members).filter(row => row.day?.startsWith(year + '-')),
       });
     }
     if (parts[0] === 'member' && ['results', 'participation', 'history', 'projection', 'closing'].includes(parts[1])) {

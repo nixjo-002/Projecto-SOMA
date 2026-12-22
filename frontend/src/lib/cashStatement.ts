@@ -9,6 +9,7 @@ export type CashEntryKind = 'payment' | 'loan' | 'movement_in' | 'movement_out' 
 export interface CashEntry {
     id: string;
     kind: CashEntryKind;
+    memberId?: string;
     month: string;
     day: string;
     at: string;

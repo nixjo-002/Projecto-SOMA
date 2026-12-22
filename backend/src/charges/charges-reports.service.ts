@@ -3,7 +3,7 @@ import { roundMoney } from '../common/money';
 import { capitalCashFlows } from '../capital/group-cash';
 import { adminFeePayoutsOut, adminFeePayoutsReady } from '../capital/admin-fee-advances';
 import { somaFinesOut } from '../capital/soma-fines';
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { calculateInterestDistribution, InterestAttribution, InterestParticipant } from './interest-distribution-calculator';
 import { CapitalBooksService } from '../capital/capital-books.service';
@@ -1247,6 +1247,32 @@ export class ChargesReportsService {
     /** Historial individual de solo lectura. Las fechas de cobro salen del comprobante,
      * no del vencimiento ni de updated_at del cargo. Los traspasos internos se separan
      * para no contarlos como un nuevo ingreso de caja. */
+    async movementPayment(groupId: string, voucherId: string) {
+        // Los comprobantes antiguos sin grupo pueden abarcar varios grupos. Solo se expone
+        // la porción de esta caja, sin referencia ni imagen de un pago de alcance incierto.
+        const result = await this.db.query(
+            `SELECT v.id, CASE WHEN v.group_id IS NULL THEN SUM(va.amount) ELSE v.amount END AS total,
+                    CASE WHEN v.group_id = $1 THEN v.bank_name END AS bank,
+                    CASE WHEN v.group_id = $1 THEN v.transaction_id END AS reference,
+                    v.group_id = $1 AND (v.image_url ~ '/manual/[a-f0-9]{64}[.]jpg$' OR
+                        EXISTS (SELECT 1 FROM whatsapp_receipt_intakes i WHERE i.voucher_id = v.id)) AS photo,
+                    COALESCE(json_agg(json_build_object(
+                        'id', va.id, 'member', c.user_id, 'name', ${fullNameSql('u')},
+                        'type', c.type, 'part', c.part, 'period', c.period,
+                        'amount', va.amount, 'fine', COALESCE(va.fine_amount, 0)
+                    ) ORDER BY c.user_id, c.period, va.id) FILTER (WHERE c.id IS NOT NULL), '[]') AS lines
+             FROM vouchers v
+             LEFT JOIN voucher_allocations va ON va.voucher_id = v.id
+             LEFT JOIN charges c ON c.id = va.charge_id AND c.group_id = $1
+             LEFT JOIN users u ON u.id = c.user_id
+             WHERE v.id = $2 AND (v.group_id = $1 OR (v.group_id IS NULL AND c.id IS NOT NULL))
+             GROUP BY v.id`, [groupId, voucherId]);
+        const [payment] = result.rows as Array<{ id: string; total: string; bank: string | null;
+            reference: string | null; photo: boolean | null; lines: { member: string; amount: number }[] }>;
+        if (!payment) throw new NotFoundException('El pago ya no está disponible en esta caja.');
+        return payment;
+    }
+
     async memberPhotoPath(groupId: string, userId: string, voucherId: string) {
         const result = await this.db.query(
             `SELECT v.image_url FROM vouchers v

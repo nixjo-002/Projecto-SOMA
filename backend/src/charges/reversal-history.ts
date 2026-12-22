@@ -4,7 +4,7 @@ import { fullNameSql } from '../common/member-name';
 // Un registro por socio afectado. La ficha individual solo recibe sus comprobantes.
 export function reversalHistory(db: DatabaseService, groupId: string, userId: string | null) {
     return db.query(
-        `SELECT d.voucher_id, d.amount, d.reason, d.user_id = $2 AS own,
+        `SELECT d.voucher_id, d.user_id AS member_id, d.amount, d.reason, d.user_id = $2 AS own,
                 ${fullNameSql('u')} AS member_name,
                 CASE WHEN d.deleted_by = 'admin' THEN 'Administración SOMA'
                      ELSE ${fullNameSql('actor')} END AS actor_name,

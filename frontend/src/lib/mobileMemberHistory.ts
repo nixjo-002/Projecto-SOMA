@@ -10,10 +10,10 @@ type Payment = Allocation & {
 };
 type ReversalRow = {
   voucher_id: string; amount: string | number | null; own: boolean | null; member_name: string | null;
-  actor_name: string | null; reason: string; local_time: string | null;
+  member_id?: string; actor_name: string | null; reason: string; local_time: string | null;
 };
 
-export function reversalHistory(rows: ReversalRow[]) {
+export function reversalHistory(rows: ReversalRow[], members?: Set<string>) {
   const groups = new Map<string, ReversalRow[]>();
   for (const row of rows) {
     const items = groups.get(row.voucher_id) ?? [];
@@ -23,6 +23,7 @@ export function reversalHistory(rows: ReversalRow[]) {
   return Array.from(groups, ([id, items]) => {
     const first = items[0];
     const people = items.map(row => ({
+      memberId: row.member_id && members?.has(row.member_id) ? row.member_id : undefined,
       name: row.member_name || 'Socio sin identificar', own: row.own === true,
       amount: row.amount == null ? null : fromCents(toCents(row.amount)),
     }));
@@ -114,5 +115,38 @@ export function mobileMemberHistory(report: MemberReport, actions: Decision[], n
       id: a.id, day: day(a.performed_at), undone: a.undone_at ? day(a.undone_at) : null,
       label: decisions[a.snapshot?.kind ?? ''] ?? decisions[a.action_type] ?? 'Acción administrativa',
     })),
+  };
+}
+
+type PaymentLine = Charge & { member: string; name: string | null; amount: number; fine: number };
+type CashPayment = {
+  id: string; total: string; bank: string | null; reference: string | null; photo: boolean; lines: PaymentLine[];
+};
+
+export function cashPaymentDetail(payment: CashPayment, members: Set<string>) {
+  const grouped = new Map<string, PaymentLine[]>();
+  let remaining = toCents(payment.total);
+  for (const line of payment.lines) {
+    const amount = toCents(line.amount);
+    const fine = toCents(line.fine);
+    if (!(amount > 0 && fine >= 0 && fine <= amount)) return null;
+    remaining -= amount;
+    const rows = grouped.get(line.member) ?? [];
+    rows.push(line);
+    grouped.set(line.member, rows);
+  }
+  if (!Number.isSafeInteger(remaining) || remaining < 0) return null;
+  const people = Array.from(grouped, ([id, rows]) => ({
+    memberId: members.has(id) ? id : undefined, name: rows[0].name || 'Socio sin identificar',
+    total: fromCents(rows.reduce((sum, row) => sum + toCents(row.amount), 0)),
+    lines: rows.map(row => ({
+      id: row.id, label: historyConcept(row), period: row.period,
+      amount: fromCents(toCents(row.amount)), fine: fromCents(toCents(row.fine)),
+    })),
+  }));
+  return {
+    total: fromCents(toCents(payment.total)), bank: payment.bank, reference: payment.reference, people,
+    photoMember: payment.photo ? people.find(person => person.memberId)?.memberId : undefined,
+    unassigned: fromCents(remaining),
   };
 }

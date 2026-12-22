@@ -21,7 +21,7 @@ const displayName = (name: string) => name.toLocaleLowerCase('es').replace(/\p{L
     word => word[0].toLocaleUpperCase('es') + word.slice(1));
 
 interface PaymentRow { id: string; amount: string; month: string; day: string; at: string; members: string | null; types: string[] | null; notes: string | null }
-interface SimpleRow { id: string; amount: string; month: string; day: string; at: string; name: string | null; description?: string | null; type?: string; ref_id?: string | null }
+interface SimpleRow { user_id?: string; id: string; amount: string; month: string; day: string; at: string; name: string | null; description?: string | null; type?: string; ref_id?: string | null }
 
 /**
  * Estado de cuenta de la caja del grupo para un año (`cash-statement.ts` explica qué entra). Los
@@ -89,7 +89,7 @@ export class CashStatementService {
                         JOIN charges c ON c.id = va.charge_id JOIN users u ON u.id = c.user_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS members,
                     (SELECT array_agg(DISTINCT c.type) FROM voucher_allocations va JOIN charges c ON c.id = va.charge_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS types
                 FROM per_voucher pv`, [groupId, from, to]),
-            this.db.query(`SELECT l.id, l.amount, to_char(l.created_at, 'YYYY-MM') AS month, to_char(l.created_at, 'YYYY-MM-DD') AS day,
+            this.db.query(`SELECT l.id, l.user_id, l.amount, to_char(l.created_at, 'YYYY-MM') AS month, to_char(l.created_at, 'YYYY-MM-DD') AS day,
                     to_char(l.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, ${fullNameSql('u')} AS name
                 FROM loans l LEFT JOIN users u ON u.id = l.user_id
                 WHERE l.group_id = $1 AND l.created_at >= $2 AND l.created_at <= $3`, [groupId, from, to]),
@@ -119,7 +119,7 @@ export class CashStatementService {
                 title: p.members ? `Pago de ${displayName(p.members)}` : 'Pago sin asignar', detail: concepts || p.notes || null });
         }
         for (const l of rowsOf<SimpleRow>(loans)) {
-            entries.push({ id: `l:${l.id}`, kind: 'loan', month: l.month, day: l.day, at: l.at, amount: -Number(l.amount),
+            entries.push({ id: `l:${l.id}`, kind: 'loan', memberId: l.user_id, month: l.month, day: l.day, at: l.at, amount: -Number(l.amount),
                 title: l.name ? `Préstamo a ${displayName(l.name)}` : 'Préstamo entregado', detail: 'Salida para préstamo' });
         }
         for (const m of rowsOf<SimpleRow>(movements)) {

@@ -19,6 +19,7 @@ export type CashEntryKind = 'payment' | 'loan' | 'movement_in' | 'movement_out' 
 export interface CashEntryInput {
     id: string;
     kind: CashEntryKind;
+    memberId?: string;
     /** Mes al que la tarjeta del Resumen atribuye la entrada (AAAA-MM). */
     month: string;
     /** Día que se muestra (AAAA-MM-DD) y momento exacto, para ordenar dentro del mes. */

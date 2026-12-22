@@ -74,6 +74,11 @@ describeDb('Pago familiar manual desde la APK', () => {
     ), head, true)).shared).toEqual([]);
     expect(rowsOf(await db.query('SELECT amount::float8 FROM vouchers WHERE group_id=$1', [groupId]))).toEqual([{ amount: 40 }]);
     const voucher = rowsOf<{ id: string }>(await db.query('SELECT id FROM vouchers WHERE group_id=$1', [groupId]))[0].id;
+    const payment = await reports.movementPayment(groupId, voucher);
+    expect(Number(payment.total)).toBe(40);
+    expect(payment.lines.map(line => line.member).sort()).toEqual([head, child].sort());
+    expect(payment.lines.map(line => line.amount)).toEqual([20, 20]);
+    await expect(reports.movementPayment(randomUUID(), voucher)).rejects.toMatchObject({ status: 404 });
     const scope = { groupId, userId: head };
     await expect(service.previewReversal(voucher, { ...scope, userId: randomUUID() })).rejects.toMatchObject({ status: 404 });
     await expect(service.previewReversal(voucher, { ...scope, groupId: randomUUID() })).rejects.toMatchObject({ status: 404 });
@@ -104,6 +109,7 @@ describeDb('Pago familiar manual desde la APK', () => {
     expect(await balances()).toEqual([]);
     const audit = rowsOf(await db.query('SELECT amount::float8,reason FROM voucher_deletions WHERE voucher_id=$1', [voucher]));
     expect(audit).toEqual(Array(2).fill({ amount: 20, reason: 'Transferencia duplicada' }));
+    await expect(reports.movementPayment(groupId, voucher)).rejects.toMatchObject({ status: 404 });
     const historyAfter = await reports.getMemberReport(groupId, child, true);
     expect(historyAfter.reversals).toMatchObject([
       { own: true, actor_name: 'Prueba - Ana', reason: 'Transferencia duplicada', voucher_id: voucher },
