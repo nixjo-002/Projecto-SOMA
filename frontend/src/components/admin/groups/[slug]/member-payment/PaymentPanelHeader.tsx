@@ -7,6 +7,9 @@ import type { ExtractedReceiptData, PendingReceiptDetail, PaymentAllocation } fr
 
 export function PaymentPanelHeader({
   activeFamilyBreakdown,
+  readings,
+  chosenReading,
+  onChooseReading,
   activeIntakeId,
   activeReceiptColor,
   applyReceipt,
@@ -32,6 +35,10 @@ export function PaymentPanelHeader({
   setShowReceiptModal,
 }: {
   activeFamilyBreakdown: { leaderCurrent: number; familyCurrent: number; unassigned: number; } | undefined;
+  /** Las formas de repartir un pago de familia ambiguo (docs/revisar-pagos-lecturas.md). */
+  readings?: Array<Array<{ name: string; amount: number }>>;
+  chosenReading?: number | null;
+  onChooseReading?: (index: number) => void;
   activeIntakeId: string | null;
   activeReceiptColor: { dot: string; ring: string; border: string; bg: string; text: string; } | null;
   applyReceipt: (item: PendingReceiptDetail) => void;
@@ -235,6 +242,31 @@ export function PaymentPanelHeader({
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 {receiptDateWarning}
             </div>
+        )}
+        {selectedMemberId && readings && readings.length > 1 && onChooseReading && (
+            <section aria-label="Formas de repartir este pago" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:p-4">
+                <p className="text-sm font-black text-amber-900">Este pago se puede repartir de {readings.length} formas</p>
+                <p className="mt-0.5 text-xs text-amber-800">SOMA no adivina: elige la que corresponde y confirma el pago.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {readings.map((people, index) => (
+                        <button
+                            key={index}
+                            type="button"
+                            aria-pressed={chosenReading === index}
+                            onClick={() => onChooseReading(index)}
+                            className={`press min-h-11 rounded-xl border px-3 py-2 text-left transition-colors ${chosenReading === index ? 'border-emerald-500 bg-white ring-2 ring-emerald-500/30' : 'border-amber-200 bg-white hover:border-amber-400'}`}
+                        >
+                            <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500">Forma {index + 1}</span>
+                            {people.map((p) => (
+                                <span key={p.name} className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+                                    <span className="font-semibold text-slate-700">{p.name}</span>
+                                    <span className="shrink-0 font-black tabular-nums text-slate-900">${p.amount.toFixed(2)}</span>
+                                </span>
+                            ))}
+                        </button>
+                    ))}
+                </div>
+            </section>
         )}
         {selectedMemberId && activeFamilyBreakdown && (
             <section aria-label="Distribución familiar sugerida" className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">

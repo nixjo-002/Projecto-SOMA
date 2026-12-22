@@ -16,6 +16,44 @@ export interface MultiUserAllocationOutcome {
 // remitente (nunca sus meses futuros); solo el excedente se intenta encajar en
 // cargos vigentes de dependientes formalmente vinculados. Si la porción familiar
 // admite varias distribuciones, no autoriza autoaplicación.
+/**
+ * Las lecturas posibles de un pago de familia (docs/revisar-pagos-lecturas.md): primero lo del
+ * remitente y el resto a sus familiares, con y sin la cuota de diciembre adelantada del remitente.
+ * Solo las que calzan exacto y sin dudas, sin repetir. Con dos, el comprobante va a revisión y la
+ * administración elige una con un toque; nunca se aplica sola.
+ */
+export async function familyReadings(
+    allocation: AllocationService,
+    senderUserId: string,
+    dependentUserIds: string[],
+    groupId: string,
+    amount: number,
+    now: Date = new Date(),
+): Promise<MultiUserAllocationResult[]> {
+    if (dependentUserIds.length === 0) return [];
+    const readings: MultiUserAllocationResult[] = [];
+    const seen = new Set<string>();
+    for (const skipAdvanceFee of [false, true]) {
+        const own = await allocation.buildAllocation(senderUserId, groupId, amount, now, undefined, { skipAdvanceFee });
+        if (own.leftoverAmount <= 0.005 || own.partiallyCoveredChargeId) continue;
+        const family = await allocation.buildAllocationForCandidates(dependentUserIds, groupId, own.leftoverAmount, now);
+        if (family.strategy !== 'exact_match' || family.ambiguousExactMatch) continue;
+        const reading: MultiUserAllocationResult = {
+            allocations: [...own.allocations.map((item) => ({ ...item, userId: senderUserId })), ...family.allocations],
+            leftoverAmount: 0,
+            fullyCoveredChargeIds: [...own.fullyCoveredChargeIds, ...family.fullyCoveredChargeIds],
+            partiallyCoveredChargeId: null,
+            strategy: 'exact_match',
+            ambiguousExactMatch: false,
+        };
+        const key = reading.allocations.map((a) => `${a.chargeId}:${a.amount}`).sort().join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        readings.push(reading);
+    }
+    return readings;
+}
+
 export async function buildFamilyResidualAllocation(
     allocation: AllocationService,
     senderUserId: string,
