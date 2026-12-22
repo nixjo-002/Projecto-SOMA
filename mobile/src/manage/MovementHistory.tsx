@@ -1,8 +1,9 @@
+import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, ApiError, type Session } from "../api";
+import { api, ApiError } from "../api";
 import { brand, display } from "../brand";
 import Tap from "../components/Tap";
 import { DateField, Field, GhostButton, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
@@ -10,7 +11,7 @@ import { longDay, money, shortDay } from "../member/format";
 import { Card, Divider, Empty, Row, s } from "../member/ui";
 import { categories, filterMovements, movementRows, type Category, type Movement, type Statement } from "./cashMovements";
 
-function MovementCard({ row, open, toggle }: { row: Movement; open: boolean; toggle: () => void }) {
+function MovementCard({ row, open, toggle, context }: { context: MovementContext; row: Movement; open: boolean; toggle: () => void }) {
   const { audit, entry } = row;
   const value = audit ? audit.total : entry.amount;
   const label = audit ? "Pago anulado" : entry.kind === "loan" ? "Préstamo" : entry.amount > 0 ? "Ingreso" : "Salida";
@@ -31,14 +32,21 @@ function MovementCard({ row, open, toggle }: { row: Movement; open: boolean; tog
         {audit ? <>
           <Text style={s.small}>Anulado por {audit.actor} · {audit.time}</Text>
           <Text style={s.text}>{audit.reason}</Text>
-          {audit.people.length > 1 && audit.people.map((person, i) => (
+          {audit.people.map((person, i) => (
             <Row key={i}>
-              <Text style={[s.text, { flex: 1 }]}>{person.name}</Text>
+              <View style={{ flex: 1 }}>
+                {person.memberId ? <OpenMember label={person.name} onPress={() => context.onMember(person.memberId!, "history")} />
+                  : <Text style={s.text}>{person.name}</Text>}
+              </View>
               <Text style={s.label}>{person.amount == null ? "Sin importe" : money(person.amount)}</Text>
             </Row>
           ))}
           <Text style={s.small}>El pago ya se retiró de los ingresos. No genera otra salida.</Text>
         </> : <>
+          {entry.kind === "payment" && <MovementPayment id={entry.id} amount={entry.amount} context={context} />}
+          {entry.kind === "loan" && entry.memberId && (
+            <OpenMember label="Ver préstamos del socio" onPress={() => context.onMember(entry.memberId!, "loans")} />
+          )}
           {!!entry.detail && <Text style={s.small}>{entry.detail}</Text>}
           <Row>
             <Text style={[s.text, { flex: 1 }]}>Saldo del grupo tras el movimiento</Text>
@@ -50,8 +58,9 @@ function MovementCard({ row, open, toggle }: { row: Movement; open: boolean; tog
   );
 }
 
-type Props = { today: string; session: Session; slug: string; onClose: () => void; onSessionEnd: () => void };
-export function MovementHistory({ today, session, slug, onClose, onSessionEnd }: Props) {
+type Props = MovementContext & { today: string; onClose: () => void; children?: React.ReactNode };
+export function MovementHistory({ today, onClose, children, ...context }: Props) {
+  const { session, slug, onSessionEnd } = context;
   const insets = useSafeAreaInsets();
   const [data, show] = useState<Statement>();
   const [error, fail] = useState("");
@@ -140,9 +149,10 @@ export function MovementHistory({ today, session, slug, onClose, onSessionEnd }:
                 filtered ? "Selección actual" : "Más recientes primero"}</Text>
             </View>}
             ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
-            renderItem={({ item }) => <MovementCard row={item} open={selected === item.id}
+            renderItem={({ item }) => <MovementCard context={context} row={item} open={selected === item.id}
               toggle={() => select(selected === item.id ? "" : item.id)} />} />
         }
+        {children}
         {draft && <Sheet visible title="Fechas del ciclo" subtitle={String(data?.year)} onClose={() => edit(undefined)}>
           <Field label="Desde"><DateField optional today={today} cycleStart={draft.from || rows[0]?.day || min} min={min} max={draft.to || max}
             value={draft.from} onChange={from => edit({ ...draft, from })} /></Field>

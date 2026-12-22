@@ -9,7 +9,7 @@ import Tap from "../components/Tap";
 import { longDay, money, periodName } from "../member/format";
 import { Card, Divider, Empty, Eyebrow, Row, s } from "../member/ui";
 
-type Line = { id: string; label: string; period: string; amount: number; fine: number };
+export type Line = { id: string; label: string; period: string; amount: number; fine: number };
 type Shared = { unavailable: true } | { total: number; people: { name: string; total: number; lines: Line[] }[] };
 type Reversal = {
   id: string; day?: string; time?: string; actor: string; reason: string; total: number | null;
@@ -86,7 +86,7 @@ function Reversals({ rows, today, initial }: { rows: Reversal[]; today: string; 
   );
 }
 
-function Allocation({ line }: { line: Line }) {
+export function Allocation({ line }: { line: Line }) {
   return (
     <Row>
       <View style={{ flex: 1 }}>
@@ -100,7 +100,7 @@ function Allocation({ line }: { line: Line }) {
 }
 
 // No se guarda la foto en el almacén de copias. Solo se pide al abrir el comprobante.
-function Photo({ path, session }: { path: string; session: Session }) {
+export function Photo({ path, session }: { path: string; session: Session }) {
   const [state, set] = useState<"closed" | "open" | "error">("closed");
   if (state === "open") return (
     <View style={{ gap: 8 }}>

@@ -41,7 +41,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
   const [notice, notify] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<CashMemberRow | null>(null);
+  const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
   const rows = useMemo(() => (data ? filterCash(data.members, query, filter) : []), [data, query, filter]);
 
   if (!data)
@@ -60,10 +60,35 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
       </View>
     );
   const t = data.totals;
+  const memberSheet = (
+      <MemberSheet
+        key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
+        session={session}
+        slug={slug}
+        row={open}
+        refreshKey={refreshKey + reload}
+        onReversed={() => {
+          showMovements(false);
+          setOpen(null);
+          notify("Pago anulado");
+          refresh();
+          reloadQueue(v => v + 1);
+        }}
+        onClose={() => setOpen(null)}
+        onPay={(id) => {
+          showMovements(false);
+          setOpen(null);
+          notify("");
+          pay(id);
+        }}
+        onSessionEnd={onSessionEnd}
+      />
+  );
   return (
     <>
       {movements && <MovementHistory today={data.today} session={session} slug={slug} onSessionEnd={onSessionEnd}
-        onClose={() => showMovements(false)} />}
+        onMember={(id, tab) => setOpen({ id, tab, name: data.members.find(m => m.id === id)?.name ?? "Ficha del socio" })}
+        onClose={() => showMovements(false)}>{memberSheet}</MovementHistory>}
       {!!payment && (
         <ManualPayment
           session={session}
@@ -167,26 +192,7 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
         }
         renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
       />
-      <MemberSheet
-        key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
-        session={session}
-        slug={slug}
-        row={open}
-        refreshKey={refreshKey + reload}
-        onReversed={() => {
-          setOpen(null);
-          notify("Pago anulado");
-          refresh();
-          reloadQueue(v => v + 1);
-        }}
-        onClose={() => setOpen(null)}
-        onPay={(id) => {
-          setOpen(null);
-          notify("");
-          pay(id);
-        }}
-        onSessionEnd={onSessionEnd}
-      />
+      {!movements && memberSheet}
     </>
   );
 }
@@ -260,7 +266,7 @@ function MemberSheet({
 }: {
   session: Session;
   slug: string;
-  row: CashMemberRow | null;
+  row: (Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null;
   onReversed: () => void;
   refreshKey: number;
   onClose: () => void;
@@ -268,7 +274,7 @@ function MemberSheet({
   onSessionEnd: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [tab, choose] = useState<"due" | "history" | "loans">("due");
+  const [tab, choose] = useState<"due" | "history" | "loans">(row?.tab ?? "due");
   const [version, reload] = useState(0);
   const { data, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
   const view = data && data.member.id === row?.id ? data.view : null;

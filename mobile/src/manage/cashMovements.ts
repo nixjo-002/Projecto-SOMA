@@ -1,9 +1,9 @@
 export type Entry = {
-  id: string; kind: string; day: string; title: string; amount: number; balanceAfter: number; detail?: string;
+  id: string; kind: string; day: string; title: string; amount: number; balanceAfter: number; memberId?: string; detail?: string;
 };
 type Reversal = {
   id: string; day: string; time: string; reason: string; actor: string; total: number | null;
-  people: { name: string; amount: number | null }[];
+  people: { memberId?: string; name: string; amount: number | null }[];
 };
 export type Statement = { year: number; balance: number; entries: Entry[]; reversals: Reversal[] };
 export type Movement = { id: string; day: string; title: string; search: string } &
