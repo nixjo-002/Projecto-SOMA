@@ -17,11 +17,18 @@ Decisión del 2026-12-21. En **Pagos** (panel web del socio) la tarjeta «Estado
 
 Mirando una cuenta adicional (docs/cuenta-adicional.md) el PDF es de esa cuenta.
 
+**Desde la administración** (2026-12-21): en la ficha del socio (Miembros → socio) el botón
+«Estado de cuenta (PDF)» baja exactamente el mismo documento que el socio descarga, para
+mandárselo o revisarlo cuando pregunta. También lo tiene el administrador del grupo
+(docs/admin-de-grupo.md), solo de su grupo.
+
 ## Cómo está hecho
 
 - `GET /charges/statement/mine/group/:group` (`@Roles('user')`, el socio sale del JWT o su cuenta
   adicional con `?cuenta=`; quien no es del grupo recibe 403) → proxy
-  `/api/user/groups/[slug]/statement`.
+  `/api/user/groups/[slug]/statement`. La administración usa
+  `GET /charges/group/:groupId/member/:userId/statement` (`@Roles('admin')` + `@GroupAdmin('read')`,
+  403 si la persona no es del grupo) → `/api/admin/charges/group/[groupId]/member/[userId]/statement`.
 - `MemberStatementService` solo lee: cargos, `voucher_allocations` + `vouchers`,
   `internal_transfers` recibidas y préstamos del socio en ese grupo.
 - Los números los arma el puro `charges/member-statement.ts` (centavos, `money.ts`); los cargos
@@ -33,5 +40,5 @@ Mirando una cuenta adicional (docs/cuenta-adicional.md) el PDF es de esa cuenta.
 
 ## Límites
 
-- Solo el panel web; la app nativa no lo tiene todavía.
+- Solo el panel web (socio y administración); la app nativa no lo tiene todavía.
 - Lo que el ahorro del socio pagó a OTRAS personas (pagar con ahorro, avales) no se lista.

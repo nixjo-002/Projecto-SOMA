@@ -88,6 +88,16 @@ export class ChargesController {
         return this.reportsService.getChargesByGroup(groupId);
     }
 
+    /** El estado de cuenta en PDF de un socio, el mismo que él descarga (docs/estado-de-cuenta.md). */
+    @Roles('admin')
+    @GroupAdmin('read', groupParam('groupId'))
+    @Header('Cache-Control', 'private, no-store')
+    @Get('group/:groupId/member/:userId/statement')
+    async getMemberStatement(@Param('groupId', new ParseUUIDPipe()) groupId: string, @Param('userId', new ParseUUIDPipe()) userId: string) {
+        const { file, filename } = await this.memberStatement.pdfFor(userId, groupId);
+        return new StreamableFile(file, { type: 'application/pdf', disposition: `attachment; filename="${filename.replace(/[^\x20-\x7E]|["\\]/g, '_')}"` });
+    }
+
     @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId/member/:userId/report')
