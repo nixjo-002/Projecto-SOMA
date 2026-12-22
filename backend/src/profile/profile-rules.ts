@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
  * (seguridad, nunca TimeService).
  */
 
-/** Galería de avatares de SOMA (frontend/public/avatars/<id>.svg y mobile/assets/avatars/<id>.png). */
+/** Galería de avatares de SOMA (frontend/public/avatars/<id>.webp y mobile/assets/avatars/<id>.png). */
 export const AVATAR_IDS = [
     'frasco', 'semilla', 'sol', 'montana', 'buho', 'gato',
     'zorro', 'colibri', 'pez', 'cactus', 'luna', 'abeja',

@@ -13,7 +13,7 @@ export interface StoredUser {
     first_name: string;
     /** Apodo del perfil (docs/perfil.md): si existe, es el nombre del saludo. */
     nickname?: string | null;
-    /** Avatar elegido en el perfil (id de la galería, `public/avatars/<id>.svg`). */
+    /** Avatar elegido en el perfil (id de la galería, `public/avatars/<id>.webp`). */
     avatar?: string | null;
 }
 

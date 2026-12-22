@@ -37,9 +37,8 @@ búsqueda de comprobantes por nombre (`phone-resolution`) nunca usa el apodo.
 
 ## Avatares
 
-Doce dibujos de SOMA (`AVATAR_IDS` en `profile/profile-rules.ts`): `frontend/public/avatars/<id>.svg`
-y, como PNG de 192 px (React Native no dibuja SVG), `mobile/assets/avatars/<id>.png`
-(`rsvg-convert -w 192 -h 192`). Sin avatar se ven las iniciales en dorado. No se suben fotos.
+Doce dibujos de SOMA (`AVATAR_IDS` en `profile/profile-rules.ts`): `frontend/public/avatars/<id>.webp`
+y `mobile/assets/avatars/<id>.png` comparten ilustraciones circulares de 256 px. Sin avatar se ven las iniciales en dorado. No se suben fotos.
 
 ## Cambio de WhatsApp
 

@@ -49,10 +49,7 @@ export function AccessShell({ icon, avatar, title, subtitle, onBack, backLabel =
           ) : icon ? (
             <View style={k.heroIcon}><Ionicons name={icon} size={30} color={brand.gold} /></View>
           ) : (
-            <>
-              <Image source={require("../../../assets/soma.png")} style={k.logo} accessibilityIgnoresInvertColors />
-              <Text style={k.wordmark}>SOMA</Text>
-            </>
+            <Image source={require("../../../assets/soma-wordmark.png")} style={k.logo} accessibilityLabel="SOMA" accessibilityIgnoresInvertColors />
           )}
           {title ? <Text style={k.heroTitle} accessibilityRole="header">{title}</Text> : <Text style={k.tagline}>Tu caja de ahorro, en tu bolsillo.</Text>}
           {subtitle ? <Text style={k.heroText}>{subtitle}</Text> : null}
@@ -169,8 +166,7 @@ export const k = StyleSheet.create({
   },
   back: { position: "absolute", top: 14, left: 12, flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingRight: 8, zIndex: 2 },
   backText: { color: brand.paper, fontSize: 16, fontWeight: "700" },
-  logo: { width: 68, height: 68, borderRadius: 20, borderWidth: 2, borderColor: "rgba(201,162,74,0.55)" },
-  wordmark: { fontFamily: display, color: brand.paper, fontSize: 44, letterSpacing: 4, marginTop: 12 },
+  logo: { width: 220, height: 70 },
   tagline: { color: brand.goldSoft, fontSize: 16, marginTop: 4, textAlign: "center" },
   heroIcon: {
     width: 64, height: 64, borderRadius: 22, marginTop: 18, alignItems: "center", justifyContent: "center",

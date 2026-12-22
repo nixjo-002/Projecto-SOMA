@@ -15,7 +15,8 @@
       "versionCode": 18,
       "adaptiveIcon": {
         "foregroundImage": "./assets/soma-adaptive.png",
-        "backgroundColor": "#1E4D2B"
+        "monochromeImage": "./assets/soma-mono.png",
+        "backgroundColor": "#073F36"
       },
       "permissions": [],
       "blockedPermissions": [
@@ -40,7 +41,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#1E4D2B",
+          "backgroundColor": "#073F36",
           "image": "./assets/soma-splash.png",
           "imageWidth": 140,
           "resizeMode": "contain"

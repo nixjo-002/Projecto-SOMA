@@ -3,7 +3,7 @@ import { DELETION_EXPLAINER, deletionStatusView, type DeletionRequest } from './
 // Perfil del socio (docs/perfil.md): datos que la página y la app dibujan igual. El backend
 // valida todo de nuevo (backend/src/profile/profile-rules.ts).
 
-/** Galería de avatares: `public/avatars/<id>.svg` (web) y `mobile/assets/avatars/<id>.png`. */
+/** Galería de avatares: `public/avatars/<id>.webp` (web) y `mobile/assets/avatars/<id>.png`. */
 export const AVATARS = [
     { id: 'frasco', label: 'Frasco de ahorro' },
     { id: 'semilla', label: 'Semilla' },
@@ -24,7 +24,7 @@ export type AvatarId = (typeof AVATARS)[number]['id'];
 export const isAvatarId = (value: unknown): value is AvatarId =>
     typeof value === 'string' && AVATARS.some((avatar) => avatar.id === value);
 
-export const avatarSrc = (id: string) => `/avatars/${id}.svg`;
+export const avatarSrc = (id: string) => `/avatars/${id}.webp`;
 
 export type ProfileField = 'fecha_nacimiento' | 'sexo' | 'nombres' | 'cedula';
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
