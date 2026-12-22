@@ -110,9 +110,9 @@ export function Chips({ items, selected, onPick }: { items: { key: string; label
 const WEEK = ["L", "M", "M", "J", "V", "S", "D"];
 
 /** Fecha con calendario desplegable. `value` AAAA-MM-DD; `min`/`max` opcionales. */
-export function DateField({ value, onChange, today, min, max, optional }: { value: string; onChange: (day: string) => void; today: string; min?: string; max?: string; optional?: boolean }) {
+export function DateField({ value, onChange, today, min, max, optional, cycleStart }: { cycleStart?: string; value: string; onChange: (day: string) => void; today: string; min?: string; max?: string; optional?: boolean }) {
   const [open, setOpen] = useState(false);
-  const base = value || today;
+  const base = value || cycleStart || today;
   const [view, setView] = useState(() => ({ year: Number(base.slice(0, 4)), month: Number(base.slice(5, 7)) }));
   const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
   return (
@@ -125,13 +125,13 @@ export function DateField({ value, onChange, today, min, max, optional }: { valu
       {open ? (
         <View style={k.calendar}>
           <View style={k.calHead}>
-            <Tap accessibilityRole="button" accessibilityLabel="Mes anterior" hitSlop={8} onPress={() => setView(shiftMonth(view.year, view.month, -1))} style={k.calArrow}>
+            {cycleStart && view.month === 1 ? <View style={k.calArrow} /> : <Tap accessibilityRole="button" accessibilityLabel="Mes anterior" hitSlop={8} onPress={() => setView(shiftMonth(view.year, view.month, -1))} style={k.calArrow}>
               <Ionicons name="chevron-back" size={20} color={brand.forest} />
-            </Tap>
+            </Tap>}
             <Text style={k.calTitle}>{`${monthLong(view.month - 1)} ${view.year}`}</Text>
-            <Tap accessibilityRole="button" accessibilityLabel="Mes siguiente" hitSlop={8} onPress={() => setView(shiftMonth(view.year, view.month, 1))} style={k.calArrow}>
+            {cycleStart && view.month === 12 ? <View style={k.calArrow} /> : <Tap accessibilityRole="button" accessibilityLabel="Mes siguiente" hitSlop={8} onPress={() => setView(shiftMonth(view.year, view.month, 1))} style={k.calArrow}>
               <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-            </Tap>
+            </Tap>}
           </View>
           <View style={k.calRow}>
             {WEEK.map((d, i) => (

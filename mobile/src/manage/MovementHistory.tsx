@@ -1,0 +1,157 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Modal, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, ApiError, type Session } from "../api";
+import { brand, display } from "../brand";
+import Tap from "../components/Tap";
+import { DateField, Field, GhostButton, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
+import { longDay, money, shortDay } from "../member/format";
+import { Card, Divider, Empty, Row, s } from "../member/ui";
+import { categories, filterMovements, movementRows, type Category, type Movement, type Statement } from "./cashMovements";
+
+function MovementCard({ row, open, toggle }: { row: Movement; open: boolean; toggle: () => void }) {
+  const { audit, entry } = row;
+  const value = audit ? audit.total : entry.amount;
+  const label = audit ? "Pago anulado" : entry.kind === "loan" ? "Préstamo" : entry.amount > 0 ? "Ingreso" : "Salida";
+  return (
+    <Card>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} style={s.row}>
+        <View style={{ flex: 1, gap: 5 }}>
+          <Text style={s.small}>{shortDay(row.day)} · {label}</Text>
+          <Text style={s.label} numberOfLines={open ? undefined : 2}>{row.title}</Text>
+        </View>
+        <Text style={[s.amount, { color: audit ? brand.muted : entry.amount > 0 ? brand.forest : brand.ink }]}>
+          {entry && entry.amount > 0 ? "+" : ""}{value == null ? "Sin importe" : money(value)}
+        </Text>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={17} color={brand.muted} />
+      </Tap>
+      {open && <>
+        <Divider />
+        {audit ? <>
+          <Text style={s.small}>Anulado por {audit.actor} · {audit.time}</Text>
+          <Text style={s.text}>{audit.reason}</Text>
+          {audit.people.length > 1 && audit.people.map((person, i) => (
+            <Row key={i}>
+              <Text style={[s.text, { flex: 1 }]}>{person.name}</Text>
+              <Text style={s.label}>{person.amount == null ? "Sin importe" : money(person.amount)}</Text>
+            </Row>
+          ))}
+          <Text style={s.small}>El pago ya se retiró de los ingresos. No genera otra salida.</Text>
+        </> : <>
+          {!!entry.detail && <Text style={s.small}>{entry.detail}</Text>}
+          <Row>
+            <Text style={[s.text, { flex: 1 }]}>Saldo del grupo tras el movimiento</Text>
+            <Text style={s.label}>{money(entry.balanceAfter)}</Text>
+          </Row>
+        </>}
+      </>}
+    </Card>
+  );
+}
+
+type Props = { today: string; session: Session; slug: string; onClose: () => void; onSessionEnd: () => void };
+export function MovementHistory({ today, session, slug, onClose, onSessionEnd }: Props) {
+  const insets = useSafeAreaInsets();
+  const [data, show] = useState<Statement>();
+  const [error, fail] = useState("");
+  const [refreshing, wait] = useState(true);
+  const [version, reload] = useState(0);
+  const [query, search] = useState("");
+  const [category, choose] = useState<Category>("Todos");
+  const [selected, select] = useState("");
+  const [range, apply] = useState({ from: "", to: "" });
+  const [draft, edit] = useState<typeof range>();
+  useEffect(() => {
+    let active = true;
+    api<Statement>("manage/groups/" + encodeURIComponent(slug) + "/movements", session).then(result => {
+      if (active) { show(result); fail(""); }
+    }).catch(e => {
+      if (!active) return;
+      if (e instanceof ApiError && e.status === 401) onSessionEnd();
+      else fail(e instanceof Error ? e.message : "No se pudo consultar la caja.");
+    }).finally(() => { if (active) wait(false); });
+    return () => { active = false; };
+  }, [session, slug, version, onSessionEnd]);
+  const rows = useMemo(() => data ? movementRows(data) : [], [data]);
+  const { visible, income, outflow } = useMemo(
+    () => filterMovements(rows, category, query, range.from, range.to), [category, query, range, rows],
+  );
+  const min = data?.year + "-01-01";
+  const max = data?.year + "-12-31";
+  const dated = !!(range.from || range.to);
+  const filtered = !!query.trim() || dated || category !== "Todos";
+  const refresh = () => { wait(true); reload(v => v + 1); };
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: brand.paper, paddingTop: insets.top + 6 }}>
+        <View style={{ paddingHorizontal: 16, gap: 10 }}>
+          <Row>
+            <Tap accessibilityRole="button" accessibilityLabel="Volver a Caja" onPress={onClose} style={{ paddingVertical: 12, paddingRight: 10 }}>
+              <Ionicons name="arrow-back" size={24} color={brand.forest} />
+            </Tap>
+            <Text style={{ flex: 1, fontFamily: display, color: brand.ink, fontSize: 23 }}>Movimientos</Text>
+            {data && <Text style={s.label}>{data.year}</Text>}
+          </Row>
+          {!!error && <Text style={s.fine}>{error}</Text>}
+          {data && <>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <TextBox value={query} onChangeText={search} accessibilityLabel="Buscar socio o movimiento"
+                  autoCorrect={false} placeholder="Buscar socio o movimiento" returnKeyType="search" />
+              </View>
+              <Tap accessibilityRole="button" accessibilityLabel="Filtrar por fechas" onPress={() => edit(range)}
+                style={{ padding: 13, backgroundColor: dated ? brand.forest : "white", borderRadius: 14 }}>
+                <Ionicons name="calendar-outline" size={22} color={dated ? "white" : brand.forest} />
+              </Tap>
+            </Row>
+            {dated && <Tap accessibilityRole="button" onPress={() => apply({ from: "", to: "" })} style={s.row}>
+              <Text style={s.label}>{longDay(range.from || min)} – {longDay(range.to || max)}</Text>
+              <Ionicons name="close-circle" size={20} color={brand.muted} />
+            </Tap>}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+              {categories.map(type => (
+                <Tap key={type} accessibilityRole="button" accessibilityState={{ selected: category === type }}
+                  onPress={() => choose(type)} style={{ backgroundColor: category === type ? brand.forest : "white",
+                    borderRadius: 24, flexGrow: 1, width: "30%", alignItems: "center", paddingHorizontal: 5, paddingVertical: 12 }}>
+                  <Text style={[s.label, { color: category === type ? "white" : brand.forest }]}>{type}</Text>
+                </Tap>
+              ))}
+            </View>
+          </>}
+        </View>
+        {!data ? refreshing ? <ActivityIndicator /> : <GhostButton label="Reintentar" onPress={refresh} /> :
+          <FlatList data={visible} keyExtractor={row => row.id} refreshing={refreshing} onRefresh={refresh}
+            initialNumToRender={8} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+            contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
+            ListHeaderComponent={<View style={{ gap: 10 }}>
+              {category !== "Anulaciones" && <View style={{ backgroundColor: brand.forestDeep, borderRadius: 20, padding: 16, gap: 10 }}>
+                <Text style={{ color: "white" }}>Saldo del ciclo · {money(data.balance)}</Text>
+                <Row>
+                  {([["Ingresos", income], ["Salidas", outflow]] as const).map(([name, amount]) => (
+                    <View key={name} style={{ flex: 1, gap: 2 }}>
+                      <Text style={{ color: brand.goldSoft }}>{name}{filtered ? " del filtro" : ""}</Text>
+                      <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: display, fontSize: 22, color: "white" }}>{money(amount)}</Text>
+                    </View>
+                  ))}
+                </Row>
+              </View>}
+              <Text style={s.small}>{visible.length} {visible.length === 1 ? "registro" : "registros"} · {category === "Anulaciones" ? "Sin efecto adicional en caja" :
+                filtered ? "Selección actual" : "Más recientes primero"}</Text>
+            </View>}
+            ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
+            renderItem={({ item }) => <MovementCard row={item} open={selected === item.id}
+              toggle={() => select(selected === item.id ? "" : item.id)} />} />
+        }
+        {draft && <Sheet visible title="Fechas del ciclo" subtitle={String(data?.year)} onClose={() => edit(undefined)}>
+          <Field label="Desde"><DateField optional today={today} cycleStart={draft.from || rows[0]?.day || min} min={min} max={draft.to || max}
+            value={draft.from} onChange={from => edit({ ...draft, from })} /></Field>
+          <Field label="Hasta"><DateField optional today={today} cycleStart={draft.from || rows[0]?.day || min} min={draft.from || min} max={max}
+            value={draft.to} onChange={to => edit({ ...draft, to })} /></Field>
+          <PrimaryButton label="Aplicar fechas" onPress={() => { apply(draft); edit(undefined); }} />
+          <GhostButton label="Todo el ciclo" onPress={() => { apply({ from: "", to: "" }); edit(undefined); }} />
+        </Sheet>}
+      </View>
+    </Modal>
+  );
+}

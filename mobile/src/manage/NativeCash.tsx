@@ -1,3 +1,4 @@
+import { MovementHistory } from "./MovementHistory";
 import { MemberHistory } from "./MemberHistory";
 import { Segmented } from "../member/finance/kit";
 import { homeSummary } from "../member/homeSummary";
@@ -35,6 +36,7 @@ type Filter = "all" | "overdue" | "clear";
 export default function NativeCash({ session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
   const { data, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
+  const [movements, showMovements] = useState(false);
   const [payment, pay] = useState("");
   const [notice, notify] = useState("");
   const [query, setQuery] = useState("");
@@ -60,6 +62,8 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
   const t = data.totals;
   return (
     <>
+      {movements && <MovementHistory today={data.today} session={session} slug={slug} onSessionEnd={onSessionEnd}
+        onClose={() => showMovements(false)} />}
       {!!payment && (
         <ManualPayment
           session={session}
@@ -115,6 +119,12 @@ export default function NativeCash({ session, slug, refreshKey, onReview, onPay,
                 <Stat label="Al día" value={`${t.clearMembers} de ${t.members}`} />
               </View>
             </View>
+            <Tap accessibilityRole="button" onPress={() => showMovements(true)}
+              style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
+              <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
+              <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
+              <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+            </Tap>
             <View style={st.search}>
               <Ionicons name="search" size={20} color={brand.muted} />
               <TextInput
