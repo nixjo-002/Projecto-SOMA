@@ -9,7 +9,7 @@ function cents(amount: number) {
 }
 
 // El libro de capital ya atribuyó cada centavo. No volver a repartir por porcentajes redondeados.
-export function loanFunding(principal: number, shares: LoanShare[]) {
+export function loanFunding(principal: number, shares: LoanShare[], activity?: { recovered: number; gain: number }) {
   if (!shares.length) return { status: "missing" } as const;
   const sources = new Map<string, Source>();
   let funded = 0;
@@ -33,7 +33,7 @@ export function loanFunding(principal: number, shares: LoanShare[]) {
     returned += paid;
     interest += earned;
   }
-  if (funded !== cents(principal)) return { status: "mismatch" } as const;
+  if (funded !== cents(principal) || (activity && (returned !== cents(activity.recovered) || interest !== cents(activity.gain)))) return { status: "mismatch" } as const;
   return {
     status: "ready", funded, returned, remaining: funded - returned, interest,
     sources: [...sources.values()].sort((a, b) => b.funded - a.funded),

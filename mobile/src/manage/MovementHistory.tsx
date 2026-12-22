@@ -1,3 +1,4 @@
+import { ActivityResults } from "./ActivityResults";
 import { LoanFundingDetail } from "./LoanFundingDetail";
 import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -68,6 +69,7 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
   const [error, fail] = useState("");
   const [refreshing, wait] = useState(true);
   const [version, reload] = useState(0);
+  const [activities, setActivities] = useState(false);
   const [query, search] = useState("");
   const [category, choose] = useState<Category>("Todos");
   const [selected, select] = useState("");
@@ -128,6 +130,10 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
                   <Text style={[s.label, { color: category === type ? "white" : brand.forest }]}>{type}</Text>
                 </Tap>
               ))}
+              <Tap accessibilityRole="button" onPress={() => setActivities(true)}
+                style={{ flexGrow: 1, width: "30%", alignItems: "center", paddingVertical: 12, backgroundColor: "white", borderRadius: 24 }}>
+                <Text style={s.label}>Actividades</Text>
+              </Tap>
             </View>
           </>}
         </View>
@@ -154,6 +160,7 @@ export function MovementHistory({ today, onClose, children, ...context }: Props)
             renderItem={({ item }) => <MovementCard key={version} context={context} row={item} open={selected === item.id}
               toggle={() => select(selected === item.id ? "" : item.id)} />} />
         }
+        {activities && data && <ActivityResults context={context} year={data.year} close={() => setActivities(false)} />}
         {children}
         {draft && <Sheet visible title="Fechas del ciclo" subtitle={String(data?.year)} onClose={() => edit(undefined)}>
           <Field label="Desde"><DateField optional today={today} cycleStart={draft.from || rows[0]?.day || min} min={min} max={draft.to || max}

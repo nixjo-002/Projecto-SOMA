@@ -26,3 +26,11 @@ it("distingue préstamos antiguos de registros inconsistentes", () => {
     expect(loanFunding(3.33, [{ ...share, ...value }])).toEqual({ status: "mismatch" });
   }
 });
+
+it("oculta el reparto si cambió la recuperación o la ganancia de la actividad", () => {
+  const totals = { recovered: 3.33, gain: 0.01 };
+  const rows = [{ ...share, capitalReturned: 3.33 }];
+  expect(loanFunding(3.33, rows, totals).status).toBe("ready");
+  expect(loanFunding(3.33, rows, { ...totals, gain: 0 }).status).toBe("mismatch");
+  expect(loanFunding(3.33, rows, { ...totals, recovered: 3 }).status).toBe("mismatch");
+});

@@ -21,25 +21,25 @@ function Amount({ label, cents }: { label: string; cents: number }) {
   );
 }
 
-function FundingSummary({ data }: { data: Result }) {
+function FundingSummary({ data, activity }: { data: Result; activity?: ActivityTotals }) {
   const [expanded, expand] = useState("");
   const [limit, more] = useState(5);
   if (data.status !== "ready") return (
     <Text style={s.small}>{data.status === "missing"
-      ? "Este préstamo no tiene un reparto de financiación registrado."
-      : "El reparto no coincide con el préstamo. Actualiza los movimientos para revisarlo."}</Text>
+      ? "Sin reparto de financiación registrado."
+      : "El reparto no coincide con la operación. Actualiza los movimientos para revisarlo."}</Text>
   );
   const progress = 100 * data.returned / data.funded;
   return (
     <>
-      <View style={{ gap: 10, padding: 14, backgroundColor: brand.paper, borderRadius: 16 }}>
+      {!activity && <View style={{ gap: 10, padding: 14, backgroundColor: brand.paper, borderRadius: 16 }}>
         <Amount label="Capital recuperado" cents={data.returned} />
         <Bar pct={progress} color={brand.forest} track={brand.line} height={8} />
         <Amount label="Por recuperar" cents={data.remaining} />
         <Divider />
         <Amount label="Intereses cobrados" cents={data.interest} />
         <Text style={s.small}>Sin multas. Los intereses no reducen el capital pendiente.</Text>
-      </View>
+      </View>}
       <Eyebrow>Origen del dinero</Eyebrow>
       {data.sources.map(source => {
         const open = expanded === source.bucket;
@@ -54,8 +54,8 @@ function FundingSummary({ data }: { data: Result }) {
             </Tap>
             {open && <>
               <Amount label="Capital recuperado" cents={source.returned} />
-              <Amount label="Por recuperar" cents={source.funded - source.returned} />
-              <Amount label="Intereses cobrados" cents={source.interest} />
+              <Amount label={activity?.archived ? "Pérdida" : "Por recuperar"} cents={source.funded - source.returned} />
+              <Amount label={activity ? "Ganancia" : "Intereses cobrados"} cents={source.interest} />
               {source.bucket !== "soma" && <>
                 <Eyebrow>Aportes utilizados</Eyebrow>
                 {source.shares.slice(0, limit).map((share, i) => (
@@ -64,7 +64,7 @@ function FundingSummary({ data }: { data: Result }) {
                       <Text style={[s.label, { flex: 1 }]}>{share.name}</Text>
                       <Text style={s.label}>{money(share.funded)}</Text>
                     </Row>
-                    <Text style={s.small}>Recuperado {money(share.capitalReturned)} · Interés {money(share.earned)}</Text>
+                    <Text style={s.small}>Recuperado {money(share.capitalReturned)} · {activity ? "Ganancia" : "Interés"} {money(share.earned)}</Text>
                   </View>
                 ))}
                 {source.shares.length > limit && (
@@ -82,22 +82,24 @@ function FundingSummary({ data }: { data: Result }) {
   );
 }
 
-export function LoanFundingDetail({ id, principal, context }: { id: string; principal: number; context: MovementContext }) {
+type ActivityTotals = { archived: boolean; recovered: number; gain: number };
+
+export function LoanFundingDetail({ id, principal, context, activity }: { activity?: ActivityTotals; id: string; principal: number; context: MovementContext }) {
   const { session, onSessionEnd } = context;
   const [result, show] = useState<Result>();
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
-    api<LoanShare[]>("manage/fundings/loans/" + id, session).then(rows => {
-      if (active) show(loanFunding(principal, rows));
+    api<LoanShare[]>("manage/fundings/" + (activity ? "activities/" : "loans/") + id, session).then(rows => {
+      if (active) show(loanFunding(principal, rows, activity));
     }).catch(error => {
       if (!active) return;
       if (error instanceof ApiError && error.status === 401) onSessionEnd();
       else fail(true);
     });
     return () => { active = false; };
-  }, [session, id, principal, attempt, onSessionEnd]);
+  }, [session, id, principal, attempt, onSessionEnd, activity]);
 
   if (failed) return (
     <Tap accessibilityRole="button" onPress={() => { fail(false); retry(n => n + 1); }} style={{ paddingVertical: 12 }}>
@@ -105,6 +107,6 @@ export function LoanFundingDetail({ id, principal, context }: { id: string; prin
       <Text style={s.label}>Reintentar</Text>
     </Tap>
   );
-  return result ? <FundingSummary data={result} /> :
+  return result ? <FundingSummary data={result} activity={activity} /> :
     <ActivityIndicator accessibilityLabel="Consultando financiación" color={brand.forest} />;
 }
