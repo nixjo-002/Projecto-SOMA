@@ -1,5 +1,5 @@
 import { AllocationService } from '../charges/allocation.service';
-import { buildFamilyResidualAllocation, resolveMultiUserAllocation } from './multi-user-allocation';
+import { buildFamilyResidualAllocation, familyReadings, resolveMultiUserAllocation } from './multi-user-allocation';
 
 const now = new Date('2026-09-25T12:00:00Z');
 const charge = (id: string, userId: string, amount: number, dueDate: string) => ({
@@ -84,6 +84,17 @@ describe('enero 2027: la cuota de diciembre adelantada en comprobantes de famili
     it('$41 sin texto: puede ser $40.50 + $0.50 o $20.50 cada una, así que va a revisión', async () => {
         const result = await buildFamilyResidualAllocation(allocation(), 'madre', ['hija'], 'grupo', 41, jan);
         expect(result.strategy).toBe('none');
+    });
+
+    it('$41: las dos formas de repartir, para elegir una con un toque', async () => {
+        const readings = await familyReadings(allocation(), 'madre', ['hija'], 'grupo', 41, jan);
+        const byUser = readings.map((r) => ['madre', 'hija'].map((u) =>
+            r.allocations.filter((a) => a.userId === u).reduce((sum, a) => sum + a.amount, 0)));
+        expect(byUser).toEqual([[40.5, 0.5], [20.5, 20.5]]);
+    });
+
+    it('$81: una sola forma (no hay nada que elegir)', async () => {
+        expect(await familyReadings(allocation(), 'madre', ['hija'], 'grupo', 81, jan)).toHaveLength(1);
     });
 
     it('$81 sin texto: lo de las dos completo, se reparte solo', async () => {
