@@ -1,7 +1,5 @@
 [
-  "Comprueba si un pago manual quedó registrado cuando se corta la conexión.",
-  "Identifica los saldos guardados y vuelve a enviar movimientos personales pendientes.",
-  "Al abrir otras opciones de pago, se conserva el comprobante elegido.",
-  "Al regresar al historial de Caja, recupera la búsqueda y los filtros.",
-  "La app vuelve a comprobar los permisos de gestión de cada grupo."
+  "Reconoce SOMA en tu pantalla de inicio con la vasija y la moneda dorada renovadas.",
+  "Elige entre doce ilustraciones nuevas para tu perfil. Si ya tenías un avatar, conservas el mismo personaje.",
+  "El nuevo acceso presenta tus finanzas personales y las de tu grupo."
 ]
