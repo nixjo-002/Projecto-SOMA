@@ -76,3 +76,22 @@ cuota de enero sin ambigüedad (la de diciembre con el mismo monto se trata como
 prefiere la que vence antes). Un pago que cubre todo lo de enero y deja parcial solo la cuota de
 diciembre (p. ej. $30 → $9.50 a diciembre) es un reparto limpio (`partialIsAdvanceFee`) y se aplica
 solo; cualquier otro parcial sigue yendo a Revisar Pagos.
+
+## Comprobantes de familias (simulación del 21/12/2026)
+
+Con remitente y familiares en la copia local, por el camino real (`ShadowModeService`):
+
+- Sin texto, el total exacto de la familia ($81, $121.50) se reparte solo.
+- «Pago de Lucía» (sin nada del remitente: `mentionsSelf` en `payment-text-hints.ts` busca
+  «mi cuota», «lo mío», «también», «incluida»…) se prueba primero SOLO con la persona nombrada.
+  Antes, si remitente y familiar debían lo mismo, quedaba ambiguo y ganaba el pago propio exacto
+  del remitente: el dinero del familiar se registraba a quien envió la foto. Si lo nombrado no
+  calza (`namesOnlyOthers`), va a revisión, nunca al remitente.
+- Nombres guardados con espacio final («Mateo ») no se encontraban en «pago de Mateo»:
+  `findMentionedDependents` ahora recorta.
+- La confirmación de un pago que fue todo de otra persona la nombra en tercera persona
+  («Registramos un pago de $20.50 para Lucía…», «A Lucía todavía le queda…»), no «Quedas al día».
+- Los comprobantes subidos desde la web o la app usan su propio texto («Mi parte y pago de Ana», de
+  «¿También pagas por alguien?»); antes el texto se ignoraba y el reparto no veía a esas personas.
+- «Mi cuota y la de enero de Ana» ($61) y un parcial nombrado («pago de Mateo» $30) van a
+  revisión: hay más de una forma de repartirlos.
