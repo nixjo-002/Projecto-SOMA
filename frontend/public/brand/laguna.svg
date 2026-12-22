@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#98d7cc"/><stop offset=".51" stop-color="#fff1bf"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#88d7bc"/><stop offset="1" stop-color="#12645a"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-10 30h5l-11 23h8l-15 27h46L8 53h8L5 30h5Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h600v500H0z"/>
+  <circle fill="#ffce63" cx="389" cy="145" r="68"/>
+  <path fill="#fff7d9" d="M73 131q15-16 35-13c12-32 57-35 71-5q21-8 42 8l68 10zm356-18q23-13 38-11c12-20 35-24 51-8q24-8 49 19z"/>
+  <path fill="#80b79b" d="M0 226L164 154l55 14 52-22 117 60 141-77 71 43v125H0"/>
+  <path fill="#377e70" d="M0 136l73 35 75-61 44 44 21 6 100 77 82-31 69-42 51 19 85-64v175H0"/>
+  <path fill="#fff6d8" d="M100 149l48-39 44 44-27-12-6 9-16-16-15 14-4-8z"/>
+  <path fill="#579781" d="M148 110l44 44 21 6 100 77-76-31-66-39z"/>
+  <path fill="#165848" d="M0 164q60 12 124 46t160 42l-12 12H0zm600-1q-67 62-130 63t-134 34h264"/>
+  <path fill="url(#lake)" d="M0 258h600v242H0z"/>
+  <path fill="#ffe295" d="M292 259h188l-97 7 50 4-116 5 59 3-32 8 88-6-37-6 65-8z"/>
+  <path stroke="#def8d7" stroke-width="3" stroke-linecap="round" d="M109 273h106m33 14h36m111 11h79m-367 9h146m194 8h45m-163 10h53"/>
+  <path fill="none" stroke="#164d41" stroke-width="3" stroke-linecap="round" d="M259 99q10-2 15 6 2-10 13-13m8 25q6-1 10 4 2-7 9-9"/>
+  <path fill="#fff9df" d="M313 227l-29 63h29z"/><path fill="#f3ab46" d="M317 243v47h22z"/>
+  <path fill="#163e36" d="M278 294h67l-11 9h-44z"/>
+  <g fill="#0c483c">
+    <use href="#pine" transform="translate(47 166) scale(1.8)"/><use href="#pine" x="89" y="220"/>
+    <use href="#pine" transform="translate(565 140) scale(2)"/><use href="#pine" x="519" y="212"/>
+    <path d="M0 269l141 51 78 63 381-105v222H0"/>
+  </g>
+  <g fill="#092f29">
+    <use href="#pine" transform="translate(4 184) scale(2.5)"/><use href="#pine" transform="translate(594 194) scale(2.4)"/>
+    <path d="M0 333q300 126 600-9v176H0"/>
+  </g>
+</svg>
