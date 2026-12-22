@@ -628,8 +628,8 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (!group.members?.some(m => m.id === parts[4])) return json({ message: 'El socio no pertenece al grupo.' }, 404);
       const base = `/charges/group/${encodeURIComponent(group.id)}/member/${parts[4]}`;
       if (parts.length === 6) {
-        const [report, actions] = await Promise.all([upstream(base + '/report'), upstream(base + '/actions')]);
-        return json(mobileMemberHistory(report, actions));
+        const [report, actions] = await Promise.all([upstream(base + '/report?shared=1'), upstream(base + '/actions')]);
+        return json(mobileMemberHistory(report, actions, new Map(group.members.map(m => [m.id, formatMemberName(m)]))));
       }
       const report: MemberReport = await upstream(base + '/report');
       const row = report.payments.find(p => p.voucher_id === parts[6]);

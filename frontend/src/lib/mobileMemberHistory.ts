@@ -6,9 +6,10 @@ import { fromCents, toCents } from '../utils/money';
 type Charge = { id: string; period: string; type: string; part?: number };
 type Allocation = { id: string; charge_id: string; amount: number | string; fine_amount: number | string };
 type Payment = Allocation & {
-  voucher_id: string; paid_at: string; bank_name?: string; intake_id?: string; manual_photo?: boolean;
+  voucher_id: string; voucher_amount?: number | string; paid_at: string; bank_name?: string; intake_id?: string; manual_photo?: boolean;
 };
 export type MemberReport = {
+  shared?: (Charge & Omit<Allocation, 'charge_id'> & { voucher_id: string; user_id: string })[];
   charges: Charge[];
   payments: Payment[];
   transfers: (Allocation & { applied_at: string })[];
@@ -32,13 +33,37 @@ function concept(charge: Charge) {
   return key === 'fee' && charge.type !== 'fee' ? 'Otro cargo' : CONCEPTS[key].label;
 }
 
-export function mobileMemberHistory(report: MemberReport, actions: Decision[]) {
+export function mobileMemberHistory(report: MemberReport, actions: Decision[], names = new Map<string, string>()) {
   const charges = new Map(report.charges.map(c => [c.id, c]));
   function line(row: Allocation) {
     const charge = charges.get(row.charge_id);
     if (!charge) throw new Error('Falta el cargo de la asignación');
     return { id: row.id, label: concept(charge), period: charge.period,
       amount: fromCents(toCents(row.amount)), fine: fromCents(toCents(row.fine_amount)) };
+  }
+  const others = new Map<string, Map<string, NonNullable<MemberReport['shared']>>>();
+  for (const row of report.shared ?? []) {
+    const people = others.get(row.voucher_id) ?? new Map<string, NonNullable<MemberReport['shared']>>();
+    const items = people.get(row.user_id) ?? [];
+    items.push(row);
+    people.set(row.user_id, items);
+    others.set(row.voucher_id, people);
+  }
+  const sum = (rows: { amount: number | string }[]) => rows.reduce((n, r) => n + toCents(r.amount), 0);
+  function breakdown(id: string, rows: Payment[]) {
+    const people = others.get(id);
+    if (!people?.size) return;
+    const total = toCents(rows[0].voucher_amount ?? 0);
+    const allocated = sum(rows) + Array.from(people.values()).reduce((n, items) => n + sum(items), 0);
+    if (allocated !== total) return { unavailable: true };
+    return {
+      total: fromCents(total),
+      people: Array.from(people, ([user, items]) => ({
+        name: names.get(user) || 'Socio fuera del listado', total: fromCents(sum(items)),
+        lines: items.map(row => ({ id: row.id, label: concept(row), period: row.period,
+          amount: fromCents(toCents(row.amount)), fine: fromCents(toCents(row.fine_amount)) })),
+      })),
+    };
   }
   const vouchers = new Map<string, Payment[]>();
   for (const payment of report.payments) {
@@ -51,7 +76,7 @@ export function mobileMemberHistory(report: MemberReport, actions: Decision[]) {
       id, day: day(rows[0].paid_at), bank: rows[0].bank_name || null,
       photo: !!(rows[0].manual_photo || rows[0].intake_id),
       // Cada asignación ya incluye su multa. El total del voucher puede incluir a otros socios.
-      total: fromCents(rows.reduce((sum, row) => sum + toCents(row.amount), 0)),
+      total: fromCents(sum(rows)), shared: breakdown(id, rows),
       lines: rows.map(line),
     })),
     transfers: report.transfers.map(t => ({ ...line(t), day: day(t.applied_at) })),

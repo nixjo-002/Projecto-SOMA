@@ -1,3 +1,4 @@
+import { ChargesReportsService } from '../src/charges/charges-reports.service';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../src/database.service';
 import { ChargesService } from '../src/charges/charges.service';
@@ -60,6 +61,15 @@ describeDb('Pago familiar manual desde la APK', () => {
     const results = await Promise.allSettled([pay(), pay()]);
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
     expect(await balances()).toEqual([own.id, other.id].sort());
+    await link(null);
+    const reports = new ChargesReportsService(db);
+    expect((await reports.getMemberReport(groupId, head)).shared).toBeUndefined();
+    const history = await reports.getMemberReport(groupId, head, true);
+    expect(history.shared).toMatchObject([{ user_id: child, type: 'fee', period: '2026-11' }]);
+    expect((await reports.getMemberReport(groupId, child, true)).shared).toMatchObject([{ user_id: head }]);
+    expect((await reports.getMemberReport(await insert(
+      'INSERT INTO savings_groups(name,slug,cycle_year) VALUES ($1,$1,2026)', [randomUUID()],
+    ), head, true)).shared).toEqual([]);
     expect(rowsOf(await db.query('SELECT amount::float8 FROM vouchers WHERE group_id=$1', [groupId]))).toEqual([{ amount: 40 }]);
   });
 });

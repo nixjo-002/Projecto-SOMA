@@ -553,6 +553,23 @@ describe('historial de caja por socio', () => {
     expect(data.actions[0].label).toBe('Condonación de intereses');
     expect(JSON.stringify(data)).not.toContain('privado');
   });
+  it('conserva el abono individual y suma el reparto por persona solo si cuadra al centavo', async () => {
+    for (const amount of ['50.70', '50.69']) {
+      fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+        .mockResolvedValueOnce(Response.json({ ...group, members: [{ id: user }, { id: 'other', last_name: 'Vera', first_name: 'Ana' }] }))
+        .mockResolvedValueOnce(Response.json({ ...report, shared: ['29', amount].map((value, i) => ({
+          voucher_id: voucher, user_id: 'other', type: 'fee', period: '2027-02', amount: value,
+          fine_amount: i, id: String(i), origin_name: 'privado',
+        })) })).mockResolvedValueOnce(Response.json([]));
+      const data = await (await read()).json();
+      const payment = data.payments[0];
+      expect(payment.total).toBe(20.3);
+      expect(payment.shared).toEqual(amount === '50.70'
+        ? { total: 100, people: [{ name: 'Vera - Ana', total: 79.7, lines: [expect.anything(), expect.objectContaining({ fine: 1 })] }] }
+        : { unavailable: true });
+      expect(JSON.stringify(data)).not.toContain('privado');
+    }
+  });
   it('no consulta el informe de una persona ajena al grupo', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group));
     expect((await read()).status).toBe(404);

@@ -1257,9 +1257,9 @@ export class ChargesReportsService {
         return rows[0]?.image_url;
     }
 
-    async getMemberReport(groupId: string, userId: string) {
+    async getMemberReport(groupId: string, userId: string, includeShared = false) {
         const params = [groupId, userId];
-        const [charges, payments, transfers, loans] = await Promise.all([
+        const [charges, payments, transfers, loans, shared] = await Promise.all([
             this.db.query(
                 `SELECT c.id, c.type, c.part, c.amount, c.paid_amount, c.fine_amount, c.status, c.period,
                         c.due_date, c.paid_at, c.created_at, c.notes, c.loan_id, c.interest_waived,
@@ -1297,7 +1297,22 @@ export class ChargesReportsService {
                              THEN 'paid' ELSE l.status END AS effective_status
                  FROM loans l WHERE l.group_id = $1 AND l.user_id = $2
                  ORDER BY l.created_at DESC`, params),
+            // Solo para gestión. El vínculo vigente no determina quién recibió un abono histórico.
+            includeShared ? this.db.query(
+                `SELECT va.id, va.voucher_id, va.amount, COALESCE(va.fine_amount, 0) AS fine_amount,
+                        c.user_id, c.type, c.part, c.period
+                 FROM voucher_allocations va
+                 JOIN vouchers v ON v.id = va.voucher_id
+                 JOIN charges c ON c.id = va.charge_id
+                 WHERE v.group_id = $1 AND c.group_id = $1 AND c.user_id <> $2
+                   AND EXISTS (
+                     SELECT 1 FROM voucher_allocations mine
+                     JOIN charges own ON own.id = mine.charge_id
+                     WHERE mine.voucher_id = v.id AND own.group_id = $1 AND own.user_id = $2
+                   )
+                 ORDER BY c.user_id, c.period, va.id`, params) : undefined,
         ]);
-        return { charges: charges.rows, payments: payments.rows, transfers: transfers.rows, loans: loans.rows };
+        return { charges: charges.rows, payments: payments.rows, transfers: transfers.rows, loans: loans.rows,
+            ...(shared ? { shared: shared.rows } : {}) };
     }
 }

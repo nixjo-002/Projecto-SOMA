@@ -104,8 +104,8 @@ export class ChargesController {
     @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId/member/:userId/report')
-    getMemberReport(@Param('groupId') groupId: string, @Param('userId') userId: string) {
-        return this.reportsService.getMemberReport(groupId, userId);
+    getMemberReport(@Param('groupId') groupId: string, @Param('userId') userId: string, @Query('shared') shared?: string) {
+        return this.reportsService.getMemberReport(groupId, userId, shared === '1');
     }
 
     @Roles('admin')

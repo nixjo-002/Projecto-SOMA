@@ -9,8 +9,9 @@ import { longDay, money, periodName } from "../member/format";
 import { Card, Divider, Empty, Eyebrow, Row, s } from "../member/ui";
 
 type Line = { id: string; label: string; period: string; amount: number; fine: number };
+type Shared = { unavailable: true } | { total: number; people: { name: string; total: number; lines: Line[] }[] };
 type History = {
-  payments: { id: string; day: string; bank: string | null; photo: boolean; total: number; lines: Line[] }[];
+  payments: { id: string; day: string; bank: string | null; photo: boolean; shared?: Shared; total: number; lines: Line[] }[];
   transfers: (Line & { day: string })[];
   actions: { id: string; day: string; label: string; undone: string | null }[];
 };
@@ -79,12 +80,15 @@ export function MemberHistory({ path, session, today, onSessionEnd }: {
       {!history.payments.length && <Empty title="Sin abonos registrados" />}
       {history.payments.slice(0, limit).map(payment => {
         const open = selected === payment.id;
+        const shared = payment.shared;
+        const split = shared && "people" in shared ? shared : undefined;
         return (
           <Card key={payment.id}>
             <Tap accessibilityRole="button" accessibilityState={{ expanded: open }}
               onPress={() => select(open ? "" : payment.id)} style={s.row}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={s.label}>{longDay(payment.day, today)}</Text>
+                {shared && <Text style={[s.label, { color: brand.forest }]}>Pago compartido</Text>}
                 <Text style={s.small}>{payment.bank || "Abono registrado"}{payment.photo ? " · Con foto" : ""}</Text>
               </View>
               <Text style={s.amount}>{money(payment.total)}</Text>
@@ -92,7 +96,29 @@ export function MemberHistory({ path, session, today, onSessionEnd }: {
             </Tap>
             {open && <>
               <Divider />
+              {shared && <Eyebrow>Abono a este socio</Eyebrow>}
               {payment.lines.map(line => <Allocation key={line.id} line={line} />)}
+              {shared && !split && (
+                <Text style={s.small}>El reparto no coincide con el comprobante. Revisa el pago en Caja.</Text>
+              )}
+              {split && <>
+                <Divider />
+                <Eyebrow>Otros socios del mismo pago</Eyebrow>
+                {split.people.map(person => (
+                  <View key={person.lines[0].id} style={{ gap: 8 }}>
+                    <Row>
+                      <Text style={[s.label, { flex: 1 }]}>{person.name}</Text>
+                      <Text style={s.amount}>{money(person.total)}</Text>
+                    </Row>
+                    {person.lines.map(line => <Allocation key={line.id} line={line} />)}
+                  </View>
+                ))}
+                <Divider />
+                <Row>
+                  <Text style={[s.label, { flex: 1 }]}>Total del pago</Text>
+                  <Text style={[s.amount, { color: brand.forest }]}>{money(split.total)}</Text>
+                </Row>
+              </>}
               {payment.photo && <Photo path={path + "/" + payment.id} session={session} />}
             </>}
           </Card>
