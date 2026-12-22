@@ -1,8 +1,7 @@
 [
-  "Consulta tus grupos y saldos con menos esperas al volver a la app.",
-  "En Caja, busca movimientos del ciclo por fecha, socio o tipo y abre los comprobantes.",
-  "Revisa el historial de cada socio, sus cuotas y los pagos compartidos con su familia.",
-  "Distribuye una transferencia familiar o revisa cómo se aplicaría un pago con ahorros antes de confirmarlo.",
-  "Consulta las anulaciones y revisa el efecto de revertir un pago completo.",
-  "Descubre de dónde salió el dinero de cada préstamo o actividad y cuánto recuperó cada socio."
+  "Comprueba si un pago manual quedó registrado cuando se corta la conexión.",
+  "Identifica los saldos guardados y vuelve a enviar movimientos personales pendientes.",
+  "Al abrir otras opciones de pago, se conserva el comprobante elegido.",
+  "Al regresar al historial de Caja, recupera la búsqueda y los filtros.",
+  "La app vuelve a comprobar los permisos de gestión de cada grupo."
 ]
