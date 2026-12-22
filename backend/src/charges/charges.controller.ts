@@ -119,7 +119,8 @@ export class ChargesController {
     @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId/cash-statement/:year')
-    getCashStatement(@Param('groupId') groupId: string, @Param('year') year: string) {
+    getCashStatement(@Param('groupId') groupId: string, @Param('year') year: string, @Query('audit') audit?: string) {
+        if (audit === '1') return this.cashStatement.getWithReversals(groupId, Number(year));
         return this.cashStatement.getYear(groupId, Number(year));
     }
 

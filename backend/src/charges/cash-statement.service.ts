@@ -1,3 +1,4 @@
+import { reversalHistory } from './reversal-history';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { rowsOf } from '../capital/group-cash';
@@ -16,7 +17,8 @@ const CONCEPT: Record<string, string> = {
 };
 
 // Los nombres llegan con mayúsculas inconsistentes: se muestran "Rosa Chicaiza".
-const fullName = (alias: string) => `INITCAP(LOWER(${fullNameSql(alias)}))`;
+const displayName = (name: string) => name.toLocaleLowerCase('es').replace(/\p{L}+/gu,
+    word => word[0].toLocaleUpperCase('es') + word.slice(1));
 
 interface PaymentRow { id: string; amount: string; month: string; day: string; at: string; members: string | null; types: string[] | null; notes: string | null }
 interface SimpleRow { id: string; amount: string; month: string; day: string; at: string; name: string | null; description?: string | null; type?: string; ref_id?: string | null }
@@ -34,13 +36,22 @@ export class CashStatementService {
     private async adminFeePayouts(groupId: string, from: string, to: string) {
         if (!(await adminFeePayoutsReady(this.db))) return [];
         const res = await this.db.query(`SELECT p.id, p.period, p.total, p.paid_total AS paid, (p.covered_savings + p.covered_fund) AS covered,
-                ${fullName('u')} AS name,
+                ${fullNameSql('u')} AS name,
                 to_char(p.created_at, 'YYYY-MM') AS month, to_char(p.created_at, 'YYYY-MM-DD') AS day, to_char(p.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at,
                 to_char(p.reversed_at, 'YYYY-MM') AS r_month, to_char(p.reversed_at, 'YYYY-MM-DD') AS r_day, to_char(p.reversed_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS r_at
             FROM admin_fee_payouts p LEFT JOIN users u ON u.id = p.recipient_user_id
             WHERE p.group_id = $1 AND ((p.created_at >= $2 AND p.created_at <= $3) OR (p.reversed_at >= $2 AND p.reversed_at <= $3))`, [groupId, from, to]);
         return res.rows as Array<{ id: string; period: string; total: string; paid: string; covered: string; name: string | null;
             month: string; day: string; at: string; r_month: string | null; r_day: string | null; r_at: string | null }>;
+    }
+
+    async getWithReversals(groupId: string, year: number) {
+        const [statement, audit] = await Promise.all([
+            this.getYear(groupId, year),
+            reversalHistory(this.db, groupId, null),
+        ]);
+        // La anulación es un evento de auditoría, no otra salida de caja.
+        return { ...statement, reversals: audit.rows };
     }
 
     async getYear(groupId: string, year: number) {
@@ -74,12 +85,12 @@ export class CashStatementService {
                     GROUP BY v.id)
                 SELECT pv.id, pv.amount, to_char(pv.date, 'YYYY-MM') AS month, to_char(pv.date, 'YYYY-MM-DD') AS day,
                     to_char(pv.date, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, pv.notes,
-                    (SELECT string_agg(DISTINCT ${fullName('u')}, ', ') FROM voucher_allocations va
-                        JOIN charges c ON c.id = va.charge_id JOIN users u ON u.id = c.user_id WHERE va.voucher_id = pv.id) AS members,
-                    (SELECT array_agg(DISTINCT c.type) FROM voucher_allocations va JOIN charges c ON c.id = va.charge_id WHERE va.voucher_id = pv.id) AS types
+                    (SELECT string_agg(DISTINCT ${fullNameSql('u')}, ', ') FROM voucher_allocations va
+                        JOIN charges c ON c.id = va.charge_id JOIN users u ON u.id = c.user_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS members,
+                    (SELECT array_agg(DISTINCT c.type) FROM voucher_allocations va JOIN charges c ON c.id = va.charge_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS types
                 FROM per_voucher pv`, [groupId, from, to]),
             this.db.query(`SELECT l.id, l.amount, to_char(l.created_at, 'YYYY-MM') AS month, to_char(l.created_at, 'YYYY-MM-DD') AS day,
-                    to_char(l.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, ${fullName('u')} AS name
+                    to_char(l.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, ${fullNameSql('u')} AS name
                 FROM loans l LEFT JOIN users u ON u.id = l.user_id
                 WHERE l.group_id = $1 AND l.created_at >= $2 AND l.created_at <= $3`, [groupId, from, to]),
             // Movimientos no oficiales: cuentan en el mes de su PERÍODO (como la tarjeta), con su fecha para el orden.
@@ -94,7 +105,7 @@ export class CashStatementService {
                 WHERE m.group_id = $1 AND p.paid_at >= $2 AND p.paid_at <= $3
                   -- Pagado con el ahorro de un socio: no entra efectivo (se descuenta de su cierre).
                   AND p.savings_user_id IS NULL`, [groupId, from, to]),
-            this.db.query(`SELECT p.id, p.amount, p.paid_at, p.reversed_at, p.method, ${fullName('u')} AS name,
+            this.db.query(`SELECT p.id, p.amount, p.paid_at, p.reversed_at, p.method, ${fullNameSql('u')} AS name,
                     to_char(p.paid_at, 'YYYY-MM') AS month, to_char(p.paid_at, 'YYYY-MM-DD') AS day, to_char(p.paid_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at,
                     to_char(p.reversed_at, 'YYYY-MM') AS r_month, to_char(p.reversed_at, 'YYYY-MM-DD') AS r_day, to_char(p.reversed_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS r_at
                 FROM annual_closeout_payouts p LEFT JOIN users u ON u.id = p.user_id
@@ -105,11 +116,11 @@ export class CashStatementService {
         for (const p of rowsOf<PaymentRow>(payments)) {
             const concepts = [...new Set((p.types ?? []).map((t) => CONCEPT[t] ?? t))].join(', ');
             entries.push({ id: `v:${p.id}`, kind: 'payment', month: p.month, day: p.day, at: p.at, amount: p.amount,
-                title: p.members ? `Pago de ${p.members}` : 'Pago sin asignar', detail: concepts || p.notes || null });
+                title: p.members ? `Pago de ${displayName(p.members)}` : 'Pago sin asignar', detail: concepts || p.notes || null });
         }
         for (const l of rowsOf<SimpleRow>(loans)) {
             entries.push({ id: `l:${l.id}`, kind: 'loan', month: l.month, day: l.day, at: l.at, amount: -Number(l.amount),
-                title: l.name ? `Préstamo a ${l.name}` : 'Préstamo entregado', detail: 'Salida para préstamo' });
+                title: l.name ? `Préstamo a ${displayName(l.name)}` : 'Préstamo entregado', detail: 'Salida para préstamo' });
         }
         for (const m of rowsOf<SimpleRow>(movements)) {
             const inflow = m.type === 'in';
@@ -127,13 +138,13 @@ export class CashStatementService {
             // cierre y vuelve a entrar como el pago de esos valores (la fila «Pago de…» del mismo día).
             const fund = p.method === 'fund';
             if (inYear(p.month)) entries.push({ id: `c:${p.id}`, kind: 'closeout_payout', month: p.month, day: p.day, at: p.at, amount: -Number(p.amount),
-                title: fund ? (p.name ? `Descontado del fondo del cierre de ${p.name}` : 'Descontado del fondo del cierre') : p.name ? `Entrega del cierre a ${p.name}` : 'Entrega del cierre',
+                title: fund ? (p.name ? `Descontado del fondo del cierre de ${displayName(p.name)}` : 'Descontado del fondo del cierre') : p.name ? `Entrega del cierre a ${displayName(p.name)}` : 'Entrega del cierre',
                 detail: fund ? 'Paga valores pendientes: vuelve a entrar como pago' : 'Cierre del ciclo' });
             if (p.r_month && inYear(p.r_month)) entries.push({ id: `r:${p.id}`, kind: 'closeout_reversal', month: p.r_month, day: p.r_day!, at: p.r_at!, amount: p.amount,
-                title: p.name ? `Reversión de la entrega a ${p.name}` : 'Reversión de una entrega', detail: 'Cierre del ciclo' });
+                title: p.name ? `Reversión de la entrega a ${displayName(p.name)}` : 'Reversión de una entrega', detail: 'Cierre del ciclo' });
         }
         for (const p of await this.adminFeePayouts(groupId, from, to)) {
-            const label = `Gestión de ${periodLabel(p.period)} a ${p.name || 'la administración'}`;
+            const label = `Gestión de ${periodLabel(p.period)} a ${p.name ? displayName(p.name) : 'la administración'}`;
             const detail = Number(p.covered) > 0
                 ? `Pagada por los socios ${money(Number(p.paid))}; cubierta con ahorro o caja ${money(Number(p.covered))}`
                 : 'Pagada por los socios';

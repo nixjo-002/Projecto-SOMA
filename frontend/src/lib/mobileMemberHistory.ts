@@ -13,7 +13,7 @@ type ReversalRow = {
   actor_name: string | null; reason: string; local_time: string | null;
 };
 
-function reversalHistory(rows: ReversalRow[]) {
+export function reversalHistory(rows: ReversalRow[]) {
   const groups = new Map<string, ReversalRow[]>();
   for (const row of rows) {
     const items = groups.get(row.voucher_id) ?? [];

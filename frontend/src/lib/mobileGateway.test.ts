@@ -689,3 +689,16 @@ describe('anulación en Caja', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+it('consulta la caja del ciclo del grupo y separa anulaciones del saldo', async () => {
+  const path = 'manage/groups/group/movements';
+  const audit = { voucher_id: 'v', reason: 'Error', amount: 5, local_time: '2026-01-02 14:00' };
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group))
+    .mockResolvedValueOnce(Response.json({ year: 2026, balance: 20, entries: [
+      { id: 'v:1', kind: 'payment', title: 'Pago de Vera - Ana', amount: 20, balanceAfter: 20, detail: 'privado' },
+    ], reversals: [audit, { ...audit, amount: 2 }, { ...audit, voucher_id: 'otro', local_time: '2027-01-02 12:00' }] }));
+  const data = await (await mobileGateway(request(path), path.split('/'))).json();
+  expect(fetchMock.mock.calls[2][0]).toBe('/charges/group/group-1/cash-statement/2026?audit=1');
+  expect(data).toMatchObject({ year: 2026, balance: 20, entries: [{ amount: 20 }], reversals: [{ total: 7 }] });
+  expect(JSON.stringify(data)).not.toContain('privado');
+});

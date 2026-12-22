@@ -1,3 +1,4 @@
+import { CashStatementService } from '../src/charges/cash-statement.service';
 import { ChargesReportsService } from '../src/charges/charges-reports.service';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../src/database.service';
@@ -116,5 +117,11 @@ describeDb('Pago familiar manual desde la APK', () => {
     expect((await reports.getMemberReport(groupId, child, true)).reversals).toContainEqual(
       expect.objectContaining({ actor_name: 'Administración SOMA', local_time: '2026-01-01 22:30' }),
     );
+    const cash = new CashStatementService(db);
+    const year = await cash.getWithReversals(groupId, 2026);
+    expect(year.reversals).toHaveLength(3);
+    expect(year.balance).toBe(0);
+    expect(year.entries).toEqual([]);
+    expect(await cash.getYear(groupId, 2026)).not.toHaveProperty('reversals');
   });
 });
