@@ -69,6 +69,6 @@ describeDb('Gestión personal: movimiento con requestId (Postgres real)', () => 
             JOIN personal_obligation_payments p ON p.obligation_id=o.id JOIN personal_transactions t ON t.id=p.transaction_id
             WHERE o.id=$1`, [o.id]);
         expect(result.rows).toMatchObject([{ kind: 'income', next: '2026-02-28' }]);
-        await expect(service.voidTransaction(userId, result.rows[0].id, userId)).rejects.toThrow();
+        await expect(service.voidTransaction(userId, rowsOf<{ id: string }>(result)[0].id, userId)).rejects.toThrow();
     });
 });

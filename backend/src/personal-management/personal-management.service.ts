@@ -489,14 +489,14 @@ export class PersonalManagementService {
             if (!category.rowCount) throw new BadRequestException('La categoría no corresponde a este usuario o tipo de movimiento');
         }
         const result = await this.db.query(`INSERT INTO personal_obligations (user_id, category_id, kind, frequency, amount, description, due_on, day_of_month, day_of_week, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [userId, dto.categoryId || null, dto.kind, dto.frequency, dto.amount, dto.description.trim(), dto.dueOn, ['monthly', 'yearly'].includes(dto.frequency) ? dto.dayOfMonth : null, dto.frequency === 'weekly' ? dto.dayOfWeek : null, actor]);
-        return result.rows[0];
+        return rowsOf<{ id: string }>(result)[0];
     }
 
     async confirmObligation(userId: string, obligationId: string, expectedDueOn: string, actor: string) {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
-            const row = await client.query('SELECT * FROM personal_obligations WHERE id = $1 AND user_id = $2 AND is_active FOR UPDATE', [obligationId, userId]);
+            const row = await client.query<Recurring & { id: string; category_id: string | null }>('SELECT * FROM personal_obligations WHERE id = $1 AND user_id = $2 AND is_active FOR UPDATE', [obligationId, userId]);
             if (!row.rowCount) throw new NotFoundException('Pendiente no encontrado');
             const o = row.rows[0];
             const currentDueOn = o.due_on instanceof Date ? o.due_on.toISOString().slice(0, 10) : String(o.due_on).slice(0, 10);
