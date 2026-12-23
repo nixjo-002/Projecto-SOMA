@@ -1,0 +1,129 @@
+import { fromCents, toCents } from '../common/money';
+import { paymentOccurrences } from './personal-planning';
+
+type Flow = { kind: 'income' | 'expense'; description: string; amount: string };
+export type Recurring = Flow & {
+  due_on: string | Date;
+  frequency: string;
+  day_of_month?: number;
+};
+export type Collection = {
+  id: string;
+  name: string;
+  month: string;
+  concept: string;
+  amount: string;
+};
+type Goal = {
+  name: string;
+  plan: { remaining: number; perMonth: number | null; late: boolean };
+};
+const dateKey = (date: string | Date) =>
+  (typeof date === 'string' ? date : date.toISOString()).slice(0, 10);
+
+// Los planes se confirman en banco. La caja administrada y las reservas nunca
+// se convierten en ingresos personales. Los atrasos propios se arrastran una vez.
+export function forecast(
+  today: string,
+  balances: { bank: number; cash: number; managed: number; saved: number },
+  plans: (Flow & { planned_on: string | Date; status: string })[],
+  recurring: Recurring[],
+  goals: Goal[],
+  collections: Collection[],
+) {
+  const [year, month] = today.split('-').map(Number);
+  const until = new Date(Date.UTC(year, month + 11, 0))
+    .toISOString()
+    .slice(0, 10);
+  const entries = [
+    ...plans
+      .filter((p) => p.status === 'planned')
+      .map((p) => ({ ...p, date: dateKey(p.planned_on) })),
+    ...recurring.flatMap((p) =>
+      paymentOccurrences(
+        {
+          dueOn: dateKey(p.due_on),
+          frequency: p.frequency,
+          dayOfMonth: p.day_of_month,
+        },
+        today,
+        until,
+      ).map((date) => ({ ...p, date })),
+    ),
+  ].sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.kind === b.kind ? 0 : a.kind === 'income' ? -1 : 1),
+  );
+  let own = toCents(balances.bank);
+  let managed = toCents(balances.managed);
+  let reserved = toCents(balances.saved);
+  const remaining = goals.map((g) => toCents(g.plan.remaining));
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const key = new Date(Date.UTC(year, month - 1 + i, 1))
+      .toISOString()
+      .slice(0, 7);
+    const opening = own;
+    let income = 0,
+      expense = 0;
+    const movements = entries
+      .filter((e) => (e.date < today ? today : e.date).startsWith(key))
+      .map((e) => {
+        const cents = toCents(e.amount);
+        if (e.kind === 'income') income += cents;
+        else expense += cents;
+        own += e.kind === 'income' ? cents : -cents;
+        return {
+          date: e.date,
+          description: e.description,
+          amount: fromCents(e.kind === 'income' ? cents : -cents),
+          balance: fromCents(own),
+        };
+      });
+    const groups = new Map<
+      string,
+      {
+        name: string;
+        cents: number;
+        details: { concept: string; amount: number }[];
+      }
+    >();
+    for (const c of collections.filter((c) => c.month === key)) {
+      const group = groups.get(c.id) ?? { name: c.name, cents: 0, details: [] };
+      const amount = toCents(c.amount);
+      group.cents += amount;
+      managed += amount;
+      group.details.push({ concept: c.concept, amount: fromCents(amount) });
+      groups.set(c.id, group);
+    }
+    const savings = goals.flatMap(({ name, plan }, j) => {
+      if (plan.late || !plan.perMonth || !remaining[j]) return [];
+      const amount = Math.min(remaining[j], toCents(plan.perMonth));
+      remaining[j] -= amount;
+      reserved += amount;
+      return [{ name, amount: fromCents(amount) }];
+    });
+    return {
+      month: key,
+      opening: fromCents(opening),
+      income: fromCents(income),
+      expense: fromCents(expense),
+      movements,
+      groups: Array.from(groups, ([id, g]) => ({
+        id,
+        name: g.name,
+        amount: fromCents(g.cents),
+        details: g.details,
+      })),
+      savings,
+      reserved: fromCents(reserved),
+      ownBank: fromCents(own),
+      bank: fromCents(own + managed),
+      free: fromCents(own + toCents(balances.cash) - reserved),
+    };
+  });
+  return {
+    bank: fromCents(toCents(balances.bank) + toCents(balances.managed)),
+    months,
+  };
+}

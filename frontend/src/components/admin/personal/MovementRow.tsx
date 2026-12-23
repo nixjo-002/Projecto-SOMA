@@ -23,7 +23,7 @@ export function movementMeta(t: Transaction): MovementMeta {
   if (t.transfer_id) return { tone: "slate", icon: <ArrowLeftRight className={icon} />, label: t.account === "cash" ? (t.kind === "income" ? "Entró al efectivo" : "Salió del efectivo") : (t.kind === "income" ? "Entró al banco" : "Salió del banco"), signedKind: t.kind };
   if (t.loan_id) return { tone: "violet", icon: <HandCoins className={icon} />, label: "Préstamo entregado", signedKind: "expense" };
   if (t.repayment_loan_id) return { tone: "violet", icon: <HandCoins className={icon} />, label: "Abono recibido", signedKind: "income" };
-  if (t.obligation_id) return { tone: "amber", icon: <ReceiptText className={icon} />, label: "Pago confirmado", signedKind: "expense" };
+  if (t.obligation_id) return { tone: "amber", icon: <ReceiptText className={icon} />, label: t.kind === "income" ? "Ingreso confirmado" : "Pago confirmado", signedKind: t.kind };
   if (t.kind === "income") return { tone: "emerald", icon: <ArrowDownLeft className={icon} />, label: "Ingreso", signedKind: "income" };
   return { tone: "rose", icon: <ArrowUpRight className={icon} />, label: "Gasto", signedKind: "expense" };
 }

@@ -29,6 +29,7 @@ type Group = { id: string; name: string; slug: string; cycle_year: number; membe
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
   { method: 'POST', shape: ['transactions'] },
+  { method: 'POST', shape: ['transactions', null, 'void'] },
   { method: 'POST', shape: ['obligations'] },
   { method: 'POST', shape: ['obligations', null, 'confirm'] },
   { method: 'POST', shape: ['obligations', null, 'postpone'] },

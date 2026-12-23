@@ -128,6 +128,7 @@ describe('mobile gateway — Mis finanzas', () => {
     new Request(`https://bancasoma.online/api/mobile/${path}`, { method, body: JSON.stringify(body), headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' } });
   it('only maps the listed writes, always to the caller\'s own (me) personal routes', () => {
     expect(personalWriteRoute('POST', ['transactions'])).toBe('/personal-management/me/transactions');
+    expect(personalWriteRoute("POST", ["transactions", id, "void"])).toBe(`/personal-management/me/transactions/${id}/void`);
     expect(personalWriteRoute('POST', ['goals', id, 'movements'])).toBe(`/personal-management/me/goals/${id}/movements`);
     expect(personalWriteRoute('PUT', ['cash'])).toBe('/personal-management/me/cash');
     expect(personalWriteRoute('POST', ['cash', 'transfers'])).toBe('/personal-management/me/cash/transfers');
@@ -142,6 +143,7 @@ describe('mobile gateway — Mis finanzas', () => {
     expect(personalWriteRoute('POST', ['goals', '..', 'movements'])).toBeNull();
     expect(personalWriteRoute('POST', ['goals', 'other-user', 'movements'])).toBeNull();
     expect(personalWriteRoute('DELETE', ['transactions'])).toBeNull();
+    expect(personalWriteRoute("POST", ["transactions", "other", "void"])).toBeNull();
   });
   it('forwards a member\'s movement with its body and the native token', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ id: 'tx-1' }));

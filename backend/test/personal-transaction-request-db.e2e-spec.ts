@@ -49,4 +49,26 @@ describeDb('Gestión personal: movimiento con requestId (Postgres real)', () => 
         await service.createTransaction(userId, { kind: 'expense', amount: 1, occurredOn: '2026-03-04', description: 'Pan' }, 'prueba');
         expect(await count()).toBe(4);
     });
+
+    it('anula una sola vez, conserva la auditoría y el reenvío no revive el gasto', async () => {
+        const dto = { kind: 'expense' as const, amount: 6, occurredOn: '2026-03-05', description: 'Error', requestId: randomUUID() };
+        const { id } = await service.createTransaction(userId, dto, userId);
+        await expect(service.voidTransaction(randomUUID(), id, userId)).rejects.toThrow();
+        const results = await Promise.allSettled([1, 2].map(() => service.voidTransaction(userId, id, userId)));
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await service.createTransaction(userId, dto, userId)).toMatchObject({ id, voided_by: userId });
+    });
+
+    it('el cobro mensual acredita una sola vez y no se anula como registro manual', async () => {
+        const o = await service.createObligation(userId, {
+            kind: 'income', frequency: 'monthly', dayOfMonth: 31, amount: 120, dueOn: '2026-01-31', description: 'Ingreso',
+        }, userId);
+        await service.confirmObligation(userId, o.id, '2026-01-31', userId);
+        await expect(service.confirmObligation(userId, o.id, '2026-01-31', userId)).rejects.toThrow();
+        const result = await db.query(`SELECT t.id, t.kind, o.due_on::text AS next FROM personal_obligations o
+            JOIN personal_obligation_payments p ON p.obligation_id=o.id JOIN personal_transactions t ON t.id=p.transaction_id
+            WHERE o.id=$1`, [o.id]);
+        expect(result.rows).toMatchObject([{ kind: 'income', next: '2026-02-28' }]);
+        await expect(service.voidTransaction(userId, result.rows[0].id, userId)).rejects.toThrow();
+    });
 });

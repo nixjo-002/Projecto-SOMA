@@ -1,0 +1,91 @@
+import { forecast } from './personal-forecast';
+
+const balances = { bank: 100, cash: 20, managed: 300, saved: 15 };
+describe('Proyección mensual personal', () => {
+  it('separa banco administrado, efectivo y metas, mantiene centavos y arrastra saldos', () => {
+    const result = forecast(
+      '2026-12-22',
+      balances,
+      [
+        {
+          description: 'Retiro',
+          planned_on: '2026-12-21',
+          amount: '30.05',
+          status: 'planned',
+          kind: 'expense',
+        },
+        {
+          description: 'Cobrado',
+          planned_on: '2026-12-22',
+          amount: '50',
+          status: 'completed',
+          kind: 'income',
+        },
+      ],
+      [
+        {
+          kind: 'income',
+          frequency: 'monthly',
+          day_of_month: 31,
+          amount: '10.11',
+          description: 'Sueldo',
+          due_on: '2026-12-31',
+        },
+      ],
+      [
+        {
+          name: 'Meta',
+          plan: { late: false, remaining: 9.01, perMonth: 4.51 },
+        },
+      ],
+      ['10.11', '20.22'].map((amount, i) => ({
+        amount,
+        id: 'g',
+        name: 'Grupo',
+        concept: String(i),
+        month: '2027-01',
+      })),
+    );
+    expect(result.bank).toBe(400);
+    expect(result.months).toHaveLength(12);
+    const [dec, jan, feb] = result.months;
+    expect(dec).toMatchObject({
+      income: 10.11,
+      expense: 30.05,
+      free: 80.55,
+      ownBank: 80.06,
+      bank: 380.06,
+    });
+    expect(jan).toMatchObject({
+      opening: 80.06,
+      reserved: 24.01,
+      free: 86.16,
+      bank: 420.5,
+      groups: [{ amount: 30.33 }],
+    });
+    expect(jan.groups[0].details).toHaveLength(2);
+    expect(feb.movements[0].date).toBe('2027-02-28');
+    expect(feb.savings).toHaveLength(0);
+    expect(feb.bank).toBe(430.61);
+  });
+  it('mantiene visible un faltante aunque haya fondos ajenos', () => {
+    const { months } = forecast(
+      '2026-12-22',
+      balances,
+      [],
+      [
+        {
+          description: 'Arriendo',
+          amount: '200',
+          kind: 'expense',
+          due_on: '2026-12-23',
+          frequency: 'one_time',
+        },
+      ],
+      [],
+      [],
+    );
+    expect(months[0].free).toBe(-95);
+    expect(months[1].expense).toBe(0);
+  });
+});

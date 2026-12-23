@@ -259,7 +259,7 @@ export function buildMobilePersonalOverview(data: Dashboard, today: string): Mob
 
   const attention: MobilePersonalOverview['attention'] = [
     ...obligationExpenses
-      .filter((o) => o.due_on.slice(0, 10) <= today)
+      .filter((o) => o.reminder_due ?? (o.due_on.slice(0, 10) <= today))
       .map((o) => ({ id: o.id, kind: 'payment' as const, title: o.description, detail: o.due_on.slice(0, 10), amount: Number(o.amount) })),
     ...loans
       .filter((l) => l.reminder_due)

@@ -35,6 +35,8 @@ describeDb('Avisos de gastos planificados (Postgres real)', () => {
             `INSERT INTO personal_plans (user_id, kind, amount, planned_on, description, status) VALUES ($1, $2, $3, $4, $5, $6)`,
             [userId, kind, amount, on, description, status],
         );
+        await db.query(`INSERT INTO personal_obligations (user_id, kind, frequency, amount, due_on, description, day_of_month)
+            VALUES ($1,'income','monthly',620,'2027-01-15','Sueldo',15)`, [userId]);
         await plan('expense', 35.21, '2026-12-30', 'Zapatos');
         await plan('expense', 12, '2026-12-15', 'Cena de fin de año');
         await plan('expense', 80, '2027-01-20', 'Matrícula');
@@ -63,6 +65,8 @@ describeDb('Avisos de gastos planificados (Postgres real)', () => {
     it('el día 1 resume los del mes y los atrasados que siguen planificados', async () => {
         const [message] = await runOn('2027-01-01');
         expect(message).toContain('*Por pagar este mes*');
+        expect(message).toContain('*Ingresos previstos*');
+        expect(message).toContain('Sueldo · $620.00');
         expect(message).toContain('Zapatos: $35.21');
         expect(message).toContain('Cena de fin de año: $12.00');
         expect(message).toContain('Matrícula: $80.00 · planificado para el 20/1/2027');
