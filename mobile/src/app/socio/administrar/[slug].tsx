@@ -9,7 +9,7 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { groupPanels, managementLocation, paymentPath } from "../../../management";
+import { groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, display } from "../../../brand";
@@ -29,7 +29,7 @@ export default function GroupAdminScreen() {
   const updates = useUpdates();
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
-  const target = `/admin/groups/${safeSlug}?tab=pagos`;
+  const target = groupPath(safeSlug, "pagos");
   const [observed, setObserved] = useState(apiOrigin + target);
   const panel = useRef<ManagementHandle | null>(null);
   const location = managementLocation(observed, apiOrigin);
@@ -102,15 +102,15 @@ export default function GroupAdminScreen() {
     setObserved(apiOrigin + path);
     panel.current?.go(path);
   }
-  const go = (tab: string) => open(`/admin/groups/${safeSlug}?tab=${tab}`);
-  const returnToCash = location?.pay || location?.review;
-  const handleBack = returnToCash ? () => go("pagos") : back;
+  const parent = groupBackPath(location);
+  const handleBack = parent ? () => open(parent) : back;
+  const backLabel = !parent ? "Volver a mi panel" : location?.pay || location?.review ? "Volver a Caja" : "Volver a Miembros";
   const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
   return (
     <View style={st.fill}>
       <StatusBar style="light" />
       <View style={[st.header, { paddingTop: insets.top, minHeight: 64 + insets.top }]}>
-        <Tap accessibilityRole="button" accessibilityLabel={returnToCash ? "Volver a Caja" : "Volver a mi panel"} onPress={handleBack} style={st.iconButton} hitSlop={6}>
+        <Tap accessibilityRole="button" accessibilityLabel={backLabel} onPress={handleBack} style={st.iconButton} hitSlop={6}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </Tap>
         <View style={st.titleBox}>
@@ -119,7 +119,7 @@ export default function GroupAdminScreen() {
         </View>
       </View>
       {cash.visible ? (
-        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(`/admin/groups/${safeSlug}?tab=pagos&review=${encodeURIComponent(id)}`)} onPay={pay} onSessionEnd={end} />
+        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
       {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
@@ -142,7 +142,7 @@ export default function GroupAdminScreen() {
         {groupPanels.map((item) => {
           const selected = location?.tab === item.id;
           return (
-            <Tap key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected }} onPress={() => go(item.id)} style={st.bottomItem}>
+            <Tap key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected }} onPress={() => open(groupPath(safeSlug, item.id))} style={st.bottomItem}>
               <View style={[st.navIcon, selected && st.navSelected]}>
                 <Ionicons name={item.icon} size={22} color={selected ? brand.forest : "#6B776F"} />
               </View>

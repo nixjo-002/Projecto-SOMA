@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -68,4 +68,15 @@ it("conserva el comprobante elegido al pasar al panel de pago", () => {
   expect(managementLocation(url.href, origin)).toMatchObject({ group: "sol", tab: "pagos", pay: "ana" });
   expect(url.searchParams.get("intake")).toBe("segundo");
   expect(paymentPath("sol", "ana")).toBe("/admin/groups/sol?tab=pagos&pay=ana");
+});
+
+it("ambos roles vuelven a la pestaña de origen sin abrir el directorio global del socio", () => {
+  const at = (path: string) => managementLocation(origin + path, origin);
+  const review = at(groupPath("sol", "pagos", "a&tab=config"));
+  expect(review?.review).toBe("a&tab=config");
+  expect(groupBackPath(review)).toBe(groupPath("sol", "pagos"));
+  const profile = at(groupPath("sol", "overview") + "&profile=ana");
+  expect(groupBackPath(profile)).toBe(groupPath("sol", "overview"));
+  expect(managementBackPath(profile, null)).toBe(groupBackPath(profile));
+  expect(groupBackPath(at(groupPath("sol", "config")))).toBeNull();
 });

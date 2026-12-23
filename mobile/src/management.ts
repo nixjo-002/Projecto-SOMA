@@ -21,6 +21,12 @@ export const groupPanels = [
   { id: "reportes", label: "Reportes", icon: "stats-chart-outline" },
   { id: "config", label: "Configuración", icon: "settings-outline" },
 ] as const;
+export function groupPath(slug: string, tab: typeof groupPanels[number]["id"], review?: string) {
+  const query = new URLSearchParams({ tab });
+  if (review) query.set("review", review);
+  return `/admin/groups/${encodeURIComponent(slug)}?${query}`;
+}
+
 export function paymentPath(slug: string, member: string, intake?: string) {
   const query = new URLSearchParams({ tab: "pagos", pay: member });
   if (intake) query.set("intake", intake);
@@ -76,13 +82,17 @@ export function managementLocation(url: string, origin: string) {
   }
 }
 
+export function groupBackPath(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group) return null;
+  if (location.pay || location.review) return groupPath(location.group, "pagos");
+  if (new URLSearchParams(location.path.split("?")[1]).has("profile")) return groupPath(location.group, "overview");
+  return null;
+}
+
 export function managementBackPath(location: ReturnType<typeof managementLocation>, payFrom: string | null) {
   if (location?.group) {
     if (location.pay && payFrom) return payFrom;
-    const group = `/admin/groups/${location.group}`;
-    if (location.pay || location.review) return group + "?tab=pagos";
-    if (new URLSearchParams(location.path.split("?")[1]).has("profile")) return group + "?tab=overview";
-    return "/admin/groups";
+    return groupBackPath(location) ?? "/admin/groups";
   }
   return location?.path.startsWith("/admin/personal/") ? "/admin/personal" : null;
 }

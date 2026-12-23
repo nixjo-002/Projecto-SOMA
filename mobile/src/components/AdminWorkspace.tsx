@@ -13,6 +13,7 @@ import { apiOrigin, type Session } from "../api";
 import {
   paymentPath,
   groupPanels,
+  groupPath,
   managementBackPath,
   managementLocation,
   managementPanels,
@@ -95,7 +96,7 @@ export default function AdminWorkspace({
   const nativeReceipts = location?.panel === "receipts";
   const native = nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, payFrom);
-  const tabs = location?.group ? groupPanels.map(item => ({...item, path: `/admin/groups/${location.group}?tab=${item.id}`})) : managementPanels;
+  const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
   const activeTab = location?.group ? location.tab : location?.panel;
   const title = location?.group
     ? "Gestión del grupo"
@@ -138,7 +139,7 @@ export default function AdminWorkspace({
           session={session}
           slug={location.group}
           refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
-          onReview={(id) => navigate(`/admin/groups/${location.group}?tab=pagos&review=${encodeURIComponent(id)}`)}
+          onReview={(id) => navigate(groupPath(location.group!, "pagos", id))}
           onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}
           onSessionEnd={onSessionEnd}
         />
