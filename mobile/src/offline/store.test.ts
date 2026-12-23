@@ -231,3 +231,19 @@ it("al revocar un grupo quita las fichas del disco y descarta respuestas tardía
   expect(peekCopy("roles", "cash-sol-dos")?.data).toBe(2);
   expect(peekCopy("otro", "cash-sol")?.data).toBe(3);
 });
+
+it("al anular no recupera el saldo anterior si falla la nueva consulta de Caja", async () => {
+  const { forgetCash, saveCopy } = await import("./store");
+  const s = session("anulacion");
+  const path = "manage/groups/sol/cash";
+  await saveCopy(s.user.id, "cash-sol", { balance: 10 });
+  await forgetCash(s.user.id, "sol");
+  const old = vi.fn();
+  const update = loadWithCopy(path, s, "cash-sol", old);
+  responses.at(-1)!.reject(new ApiError("Sin red", 0));
+  await expect(update).rejects.toMatchObject({ status: 0 });
+  expect(old).not.toHaveBeenCalled();
+  const retry = loadWithCopy(path, s, "cash-sol");
+  responses.at(-1)!.resolve({ balance: 0 });
+  await expect(retry).resolves.toEqual({ data: { balance: 0 }, savedAt: null });
+});

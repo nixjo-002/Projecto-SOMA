@@ -1,3 +1,4 @@
+import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
 import { readText } from "../offline/files";
 import { paymentKey } from "./paymentAttempt";
@@ -40,7 +41,7 @@ type Props = {
 type Filter = "all" | "overdue" | "clear";
 
 export default function NativeCash({ returnTo, remember, session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
-  const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  const { data, savedAt, verified, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState("");
@@ -71,6 +72,12 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
       <Text style={ui.text}>{notice} · Cerrar</Text>
     </Tap>
   ) : null;
+  const reloadBalances = () => {
+    // Un pago familiar o una anulación pueden afectar a varias fichas.
+    void forgetCash(session.user.id, slug).catch(() => undefined);
+    refreshAfterWrite();
+    reloadQueue(v => v + 1);
+  };
   const memberSheet = (
       <MemberSheet
         key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
@@ -81,8 +88,7 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
         onReversed={() => {
           setOpen(null);
           notify("Pago anulado");
-          refresh();
-          reloadQueue(v => v + 1);
+          reloadBalances();
         }}
         onClose={() => setOpen(null)}
         onPay={(id) => {
@@ -112,14 +118,12 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
           onSavingsDone={amount => {
             pay("");
             notify(amount ? "Pago con ahorro registrado · " + money(amount) : "");
-            refresh();
-            reloadQueue(v => v + 1);
+            reloadBalances();
           }}
           onDone={() => {
             pay("");
             notify("Pago registrado");
-            refresh();
-            reloadQueue(v => v + 1);
+            reloadBalances();
           }}
         />
       )}
@@ -138,7 +142,7 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
           <View style={{ gap: 14, marginBottom: 12 }}>
             <OfflineBanner savedAt={savedAt} manual />
             {error ? <Text style={st.error}>{error}</Text> : null}
-            {verified && !query && <PendingQueue onRefresh={refresh} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+            {verified && !query && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
             <View style={st.hero}>
               <DotTexture />
               <Text style={st.heroEyebrow}>POR COBRAR HOY</Text>

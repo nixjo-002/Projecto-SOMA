@@ -56,6 +56,12 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     setRefreshing(true);
     void load();
   };
-  return { data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
+  const refreshAfterWrite = () => {
+    setValue(null);
+    setVerifiedAt(null);
+    setError("");
+    refresh();
+  };
+  return { refreshAfterWrite, data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
 }
 

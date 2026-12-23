@@ -1,3 +1,4 @@
+import { forgetCash } from "../offline/store";
 import { OfflineBanner } from "../member/parts";
 import { receiptImage } from "./receiptImage";
 import { ManualPayment } from "./ManualPayment";
@@ -105,7 +106,11 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         <ManualPayment session={session} slug={payment.slug} member={payment.member} initial={payment.id}
           onSessionEnd={onSessionEnd} onClose={() => pay(null)}
           onAdvanced={() => { pay(null); onPay(payment.slug, payment.member, payment.id); }}
-          onDone={() => { pay(null); setBump(b => b + 1); }} />
+          onDone={() => {
+            void forgetCash(session.user.id, payment.slug).catch(() => undefined);
+            pay(null);
+            setBump(b => b + 1);
+          }} />
       )}
       <ReceiptSheet
         session={session}
