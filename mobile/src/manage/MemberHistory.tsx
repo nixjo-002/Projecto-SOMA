@@ -200,6 +200,7 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed }
                   <Text style={[s.label, { color: "#B42318" }]}>Anular pago completo</Text>
                 </Tap>
                 {reversing && <ReversePayment path={path + "/" + payment.id} session={session}
+                  source={payment.bank || (payment.photo ? "Foto adjunta" : "Sin banco registrado")}
                   date={longDay(payment.day, today)} onClose={() => reverse(false)}
                   onDone={onReversed} onSessionEnd={onSessionEnd} />}
               </>}

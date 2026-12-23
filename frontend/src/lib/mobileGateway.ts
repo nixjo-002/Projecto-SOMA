@@ -350,7 +350,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ total: result.total, revision: result.revision, people: Array.from(people, ([id, lines]) => ({
         name: names.get(id) || 'Socio fuera del listado',
         amount: fromCents(lines.reduce((n, line) => n + toCents(line.amount), 0)),
-        lines: lines.map(line => ({ id: line.id, label: historyConcept(line), period: line.period,
+        lines: lines.map(line => ({ id: line.id, type: line.type, label: historyConcept(line), period: line.period,
           amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
       })) });
     }

@@ -33,3 +33,13 @@ it("deja el excedente sin asignar aunque dos familiares deban lo mismo", () => {
   expect(plan.items.map(i => i.owner)).toEqual(["h", "c", "d"]);
   expect(paymentDistribution({ ...info, lines: [] }, "h", 2100, { c: "21" }).valid).toBe(true);
 });
+
+it("bloquea repartos con vínculos incompletos o cargos duplicados", () => {
+  const person = { id: "c", name: "Luis", lines: [line] };
+  const split = (head: string, people: typeof person[]) => paymentDistribution(
+    { today, name: "Ana", lines: [], receipts: [], family: { head, people } }, "h",
+    2100 * people.length, { a: "21" });
+  expect(split("", [person]).valid).toBe(false);
+  expect(split("h", [{ ...person, id: "h" }]).valid).toBe(false);
+  expect(split("h", [person, { ...person, id: "d" }]).valid).toBe(false);
+});

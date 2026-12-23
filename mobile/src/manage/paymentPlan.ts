@@ -1,5 +1,5 @@
 import { parseAmount } from "../member/finance/input";
-export type Line = { id: string; label: string; day: string; period: string; base: number; fine: number };
+export type Line = { id: string; type?: string; label: string; day: string; period: string; base: number; fine: number };
 export type PaymentInfo = {
   groupId?: string;
   family?: { head: string; people: { id: string; name: string; lines: Line[] }[] };
@@ -61,7 +61,9 @@ export function paymentDistribution(info: PaymentInfo | undefined, sender: strin
     ...item, owner: shared ? section.id : undefined,
   })));
   const left = total - sections.reduce((sum, section) => sum + section.subtotal, 0);
-  const invalid = sections.some(section => section.invalid);
+  const invalid = sections.some(section => section.invalid) ||
+    new Set(items.map(item => item.id)).size !== items.length ||
+    (shared && (!info?.family?.head || new Set(people.map(person => person.id)).size !== people.length));
   return {
     sections, shared, priority, values, items, left, invalid,
     familyHead: shared ? info?.family?.head : undefined,

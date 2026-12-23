@@ -41,8 +41,15 @@ En Android 15 con el cliente local de desarrollo y servicios simulados se abrier
 
 Se ejecutó la consulta SQL por separado en PostgreSQL embebido (PGlite) con datos ficticios. Se comprobó el límite del historial, un envío anterior a los 31 más recientes, la exclusión de otro remitente, el reparto sin revelar cargos de familiares y la revocación de membresía. Falta repetir con los servicios integrados y un dispositivo físico. Sin migraciones ni cambios en los registros financieros.
 
+## C03 · Pagos familiares y anulaciones · 22 de diciembre de 2026
+
+Las tres revisiones comparten el desglose por concepto. Los pagos familiares muestran el remitente, el reparto y los saldos estimados. Los pagos con ahorro de cuota del grupo y las anulaciones comprueban que el detalle corresponda al total antes de habilitar la confirmación. Las cuotas de préstamo combinadas se mantienen como tales.
+
+- En Android con API simulada se revisó un comprobante de $11. Quedó $1 sin asignar hasta elegir al familiar. Se mostraron $9 de capital y $1 de multa para la remitente, y $0,90 de intereses y $0,10 de multa para el familiar. Cerrar conservó ambos comprobantes y no envió el pago.
+- En PostgreSQL local pasaron las 12 pruebas de mobile-family-db, mobile-payment-db y pay-with-savings-db. Pasaron también 134 pruebas móviles y 616 web, la comprobación de tipos, el lint móvil, la exportación web de Expo y la compilación de Next.js.
+
 ## Siguientes entregas
 
-1. **Permisos y continuidad.** Completar las pruebas de integración de G01, C02 y C04 y repetir S02 con los servicios integrados. En C03 verificar el reparto por vínculo vigente, ambigüedad, ahorro y anulación. En G02–G04 probar reportes, actividades y PDF por rol.
+1. **Permisos y continuidad.** Completar las pruebas de integración de G01, C02 y C04 y repetir S02 con los servicios integrados. En C03 repetir en Android con los servicios integrados el pago familiar, el pago con ahorro de cuota y la anulación completa. En G02–G04 probar reportes, actividades y PDF por rol.
 2. **Uso diario.** En F03–F06 comprobar fechas, transferencias, planes y origen de los saldos. En S01, S03 y S04 revisar vencimientos, simulaciones e historial. En T01–T02 y A03–A04 comprobar acceso, actualización, navegación y consultas heredadas. Conservar el cálculo anual aprobado.
 3. **Rendimiento y accesibilidad.** Medir R01 antes de modificar la precarga de A02. Para R02–R04 comparar 30 aperturas frías y calientes por pantalla en dos teléfonos, con p50 y p95, bytes, llamadas, memoria y cuadros lentos. Probar 100 y 1.000 socios y 10.000 movimientos. Verificar resultados por identificador, TalkBack, letra al 200 %, teclado y Atrás.

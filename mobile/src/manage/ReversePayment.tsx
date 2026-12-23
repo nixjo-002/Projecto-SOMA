@@ -1,3 +1,5 @@
+import { PaymentBreakdown } from "./PaymentBreakdown";
+import { asCents, reconciles, reversalEntries } from "./paymentSummary";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Text, View } from "react-native";
 import { api, ApiError, type Session } from "../api";
@@ -5,15 +7,15 @@ import { Field, FormError, GhostButton, Note, PrimaryButton, Sheet, TextBox } fr
 import { money, periodName } from "../member/format";
 import { Card, Row, s } from "../member/ui";
 
-type Line = { id: string; label: string; period: string; amount: number; fine: number; before: number; after: number };
+type Line = { id: string; type?: string; label: string; period: string; amount: number; fine: number; before: number; after: number };
 type Review = {
   revision: string;
   total: number;
   people: { name: string; amount: number; lines: Line[] }[];
 };
 
-export function ReversePayment({ path, date, session, onClose, onDone, onSessionEnd }: {
-  path: string; date: string; session: Session; onClose: () => void; onDone: () => void; onSessionEnd: () => void;
+export function ReversePayment({ path, source, date, session, onClose, onDone, onSessionEnd }: {
+  path: string; source: string; date: string; session: Session; onClose: () => void; onDone: () => void; onSessionEnd: () => void;
 }) {
   const [review, setReview] = useState<Review>();
   const [reason, edit] = useState("");
@@ -25,7 +27,14 @@ export function ReversePayment({ path, date, session, onClose, onDone, onSession
     if (review || error) return;
     let active = true;
     api<Review>(path + "/preview", session, {}).then(result => {
-      if (active) setReview(result);
+      if (!active) return;
+      const entries = result.people.flatMap(person => reversalEntries(person.lines));
+      if (!result.revision || !entries.length || !reconciles(asCents(result.total), entries) ||
+          result.people.some(p => !p.lines.length || !reconciles(asCents(p.amount), reversalEntries(p.lines)))) {
+        fail("El desglose no coincide con el pago. Actualiza el historial.");
+        return;
+      }
+      setReview(result);
     }).catch(e => {
       if (!active) return;
       if (e instanceof ApiError && e.status === 401) onSessionEnd();
@@ -59,6 +68,7 @@ export function ReversePayment({ path, date, session, onClose, onDone, onSession
           <Text style={s.label}>Ingreso que se anula</Text>
           <Text style={s.amount}>{money(review.total)}</Text>
         </Row>
+        <Text style={s.small}>{source}</Text>
         <Note>{review.people.length > 1
           ? "Se anulará el pago completo de los " + review.people.length + " socios. No puedes retirar solo una parte."
           : "Se anulará el pago completo."} Esta acción no devuelve dinero al banco.</Note>
@@ -68,6 +78,7 @@ export function ReversePayment({ path, date, session, onClose, onDone, onSession
               <Text style={[s.label, { flex: 1 }]}>{person.name}</Text>
               <Text style={s.amount}>{money(person.amount)}</Text>
             </Row>
+            <PaymentBreakdown entries={reversalEntries(person.lines)} />
             {person.lines.map(line => (
               <View key={line.id} style={{ gap: 4 }}>
                 <Text style={s.label}>{line.label} · {periodName(line.period)}</Text>

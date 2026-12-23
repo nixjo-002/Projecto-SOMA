@@ -685,7 +685,7 @@ describe('anulación en Caja', () => {
       { id: 'x', userId: user, amount: 20, type: 'fee', part: 0, period: '2026-01', fine: 1, before: 0, after: 19 },
     ] }));
     const result = await (await call('preview', { reason: 'borrar' })).json();
-    expect(result.people[0]).toMatchObject({ name: 'Vera - Ana', amount: 20, lines: [{ fine: 1, after: 19 }] });
+    expect(result.people[0]).toMatchObject({ name: 'Vera - Ana', amount: 20, lines: [{ type: 'fee', fine: 1, after: 19 }] });
     expect(fetchMock.mock.calls[2][0]).toContain('/reversal/' + voucher + '/preview');
     expect(fetchMock.mock.calls[2][1]?.body).toBe('{}');
     auth().mockResolvedValueOnce(Response.json({ success: true }));

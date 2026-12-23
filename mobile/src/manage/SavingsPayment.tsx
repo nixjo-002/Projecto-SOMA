@@ -1,3 +1,5 @@
+import { PaymentBreakdown } from "./PaymentBreakdown";
+import { asCents, reconciles } from "./paymentSummary";
 import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -15,9 +17,15 @@ type Review = {
   applied: number;
   remaining: number;
   after: number;
-  paid: { id: string; covered: number; fine: number }[];
+  paid: { id: string; type?: string; covered: number; fine: number }[];
   revision: string;
 };
+function savingsEntries(review: Review) {
+  return review.paid.map(row => ({
+    id: row.id, type: row.type, amount: asCents(row.covered), fine: asCents(row.fine),
+  }));
+}
+
 type Props = {
   session: Session;
   path: string;
@@ -56,7 +64,17 @@ export function SavingsPayment({ session, path, member, people, lines, today, ba
     try {
       const input = { source, ids: selected.map(line => line.id) };
       if (!review) {
-        show(await api<Review>(path + "/savings/preview", session, input));
+        const result = await api<Review>(path + "/savings/preview", session, input);
+        const applied = asCents(result.applied);
+        if (!result.revision || !reconciles(applied, savingsEntries(result)) ||
+            result.paid.some(row => !ids.includes(row.id)) ||
+            asCents(result.available) - applied !== asCents(result.after) ||
+            asCents(result.debt) - applied !== asCents(result.remaining)) {
+          fail("El desglose no coincide con los saldos. Actualiza Caja.");
+          block(true);
+          return;
+        }
+        show(result);
       } else {
         const result = await api<{ done: boolean; applied: number }>(path + "/savings/confirm", session, {
           ...input, revision: review.revision,
@@ -107,6 +125,7 @@ export function SavingsPayment({ session, path, member, people, lines, today, ba
           </Card>
           <Card>
             <Eyebrow>Cargos elegidos · {money(review.debt)}</Eyebrow>
+            {review.applied > 0 && <PaymentBreakdown entries={savingsEntries(review)} />}
             {selected.map(line => {
               const paid = review.paid.find(row => row.id === line.id);
               return (

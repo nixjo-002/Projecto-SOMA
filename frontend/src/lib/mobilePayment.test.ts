@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { paymentFamily, paymentBatch, paymentLines } from './mobilePayment';
 
 const now = new Date('2027-01-10T13:00:00Z');
-const line = { id: 'a', label: 'Cuota mensual', day: '2027-01-10', period: '2027-01', base: 2000, fine: 100 };
+const line = { id: 'a', type: 'fee', label: 'Cuota mensual', day: '2027-01-10', period: '2027-01', base: 2000, fine: 100 };
 const item = { id: 'a', cents: 2055, base: 2000, fine: 100 };
 const receipts = [{ intakeId: 'r', parsed: { bankName: 'Banco', transactionId: 'TR', amount: 20.55 } }];
 const batch = (body: unknown) => paymentBatch(body, [line, { ...line, id: 'b' }], receipts, 'g', 'm', now);

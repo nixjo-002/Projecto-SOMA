@@ -1,3 +1,4 @@
+import { PaymentBreakdown } from "./PaymentBreakdown";
 import { readText, writeText } from "../offline/files";
 import { requestId } from "../member/finance/input";
 import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
@@ -240,9 +241,13 @@ export function ManualPayment(props: Props) {
                 <Image source={{ uri: photo }} resizeMode="contain" style={{ width: "100%", height: 160 }} />
               )}
               <Text style={s.total}>{dollars(total)}</Text>
+              <Text style={s.caption}>Pago de {data.name}</Text>
               {sections.filter(section => section.items.length).map(section => (
                 <View key={section.id} style={{ gap: 10 }}>
                   {plan.shared && <Text style={s.name}>{section.name} · {dollars(section.subtotal)}</Text>}
+                  <PaymentBreakdown entries={section.items.map(l => ({
+                    id: l.id, type: l.type, amount: l.cents, fine: Math.max(0, l.cents - l.base),
+                  }))} />
                   {section.items.map((l) => (
                 <View key={l.id} style={s.line}>
                   <View style={{ flex: 1 }}>
