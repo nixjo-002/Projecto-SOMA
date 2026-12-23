@@ -47,6 +47,14 @@ export class ReceiptReviewController {
         return this.receiptReviewService.getDashboard(Number(weeks) || 12);
     }
 
+    /** Los comprobantes de un motivo del tablero (docs/tablero-de-comprobantes.md). */
+    @Roles('admin')
+    @Get('dashboard/cases')
+    async dashboardCases(@Query('code') code?: string, @Query('weeks') weeks?: string) {
+        if (!code || !/^[a-z0-9_]{1,80}$/.test(code)) throw new BadRequestException('Motivo inválido');
+        return this.receiptReviewService.getDashboardCases(code, Number(weeks) || 12);
+    }
+
     @Roles('admin')
     @Get('calibration')
     async calibration(@Query('days') days?: string) {
