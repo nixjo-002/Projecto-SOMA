@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../../brand";
-import { longDay, money, monthLong, plural, shortDay } from "../format";
+import { longDay, money, monthLong, plural } from "../format";
 import { BigMoney, Bar, Card, Empty, Eyebrow, Hero, Row, s as ui } from "../ui";
 import type { Dialog } from "./forms";
 import { MovementLine } from "./Movement";
@@ -14,96 +14,65 @@ import Tap from "../../components/Tap";
 // Aquí no se suma nada: anchos y alturas también llegan listos.
 
 export const COLOR = { income: "#2E7D4F", expense: "#C2412D", payable: "#B7791F", receivable: "#7C5CBF", interest: "#0F766E" };
-const PART_COLOR = { own: "#F6F5F0", groups: brand.gold, soma: "#9FD3AE" } as const;
-
 const monthTitle = (month: string) => `${monthLong(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
 const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
 
-// ------------------------------------------------------------------ héroe
-/** «Total bajo gestión» en tres partes (dinero propio, grupos y Fondos de SOMA) o «Tu saldo». */
-export function BalanceHero({ data, view, onSomaFund, actions }: { data: MyFinance; view?: OverviewView; onSomaFund: () => void; actions: React.ReactNode }) {
-  const hero = view?.hero;
-  const withGroups = !!hero?.withGroups;
+/** El banco incluye dinero administrado. El efectivo y las reservas son personales. */
+export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinance; onSomaFund: () => void; open: (dialog: Dialog) => void; actions: React.ReactNode }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const { summary, goals, cash_view: cash } = data;
+  const own = cash?.bank ?? summary.personal_balance;
+  const bank = data.outlook?.bank ?? (cash ? undefined : summary.balance);
+  const managed = data.linked_groups.length > 0;
+  const free = goals?.free ?? summary.personal_balance;
   return (
-    <Hero>
-      <Eyebrow light>{withGroups ? "Total bajo gestión" : "Tu saldo"}</Eyebrow>
-      <BigMoney value={hero ? hero.total : Number(data.summary.personal_balance) || 0} light size={44} />
-      <Text style={[ui.heroText, { fontSize: 14 }]}>
-        {withGroups ? "Tu dinero, la caja de los grupos que administras y los Fondos de SOMA." : "Lo que tienes hoy, según tus movimientos."}
-      </Text>
-      {hero && hero.history.length > 1 ? (
-        <View style={{ marginTop: 8, gap: 4 }}>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Text style={st.heroSmall}>{hero.historyLabel ?? (withGroups ? "Tu dinero personal" : "Tu saldo")} desde {hero.since ? shortDay(hero.since) : ""}</Text>
-            <Text style={[st.heroSmall, { fontWeight: "800", color: hero.change >= 0 ? "#9FD3AE" : "#F4B4BE" }]}>{signed(hero.change)}</Text>
-          </Row>
-          <View style={st.spark} accessibilityLabel={`${hero.historyLabel ?? "Tu saldo"}: pasó de ${money(hero.history[0].balance)} a ${money(hero.history[hero.history.length - 1].balance)}.`}>
-            {hero.history.map((point) => (
-              <View key={point.date} style={[st.sparkBar, { height: `${Math.round(point.height * 100)}%` }]} />
+    <>
+      <Hero dots={false} style={{ gap: 10 }}>
+        <View style={st.between}>
+          <View style={{ flex: 1 }}>
+            <Eyebrow light>{bank == null ? "Mi parte en banco" : "Total en banco"}</Eyebrow>
+            <BigMoney value={bank ?? own} light size={38} />
+          </View>
+          {managed ? (
+            <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={st.breakdown}>
+              <Text style={st.light}>{expanded ? "Ocultar" : "Desglose"}</Text>
+              <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={16} color="#fff" />
+            </Tap>
+          ) : null}
+        </View>
+        {managed && !expanded ? <Text style={st.light}>De ese saldo, {money(own)} son tuyos.</Text> : null}
+        {managed && expanded ? (
+          <View style={{ gap: 10 }}>
+            <View style={st.between}><Text style={st.light}>Mi parte</Text><Text style={st.light}>{money(own)}</Text></View>
+            {data.linked_groups.map(g => (
+              <View key={g.id} style={st.between}>
+                <Text style={[st.light, { flex: 1 }]}>{g.name}</Text><Text style={st.light}>{money(g.capital_available)}</Text>
+              </View>
             ))}
+            <Tap accessibilityRole="button" onPress={onSomaFund} style={st.between}>
+              <Text style={st.light}>Fondos de SOMA ›</Text><Text style={st.light}>{money(summary.soma_fund ?? 0)}</Text>
+            </Tap>
           </View>
+        ) : null}
+        {actions}
+      </Hero>
+      <Card style={{ gap: 10 }}>
+        <View style={st.between}>
+          <Eyebrow>{goals ? "Mi dinero libre" : "Mi dinero"}</Eyebrow>
+          <Text style={[st.free, free < 0 && { color: COLOR.expense }]}>{money(free)}</Text>
         </View>
-      ) : null}
-      {hero?.split && !withGroups ? (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }} accessibilityLabel={`En el banco ${money(hero.split.bank)}, en efectivo ${money(hero.split.cash)}`}>
-          {[
-            { icon: "business-outline" as const, label: "En el banco", value: hero.split.bank },
-            { icon: "cash-outline" as const, label: "En efectivo", value: hero.split.cash },
-          ].map((box) => (
-            <View key={box.label} style={st.splitBox}>
-              <Row style={{ gap: 6 }}>
-                <Ionicons name={box.icon} size={14} color="rgba(246,245,240,0.75)" />
-                <Text style={st.heroSmall}>{box.label}</Text>
-              </Row>
-              <Text style={st.partValue} numberOfLines={1} adjustsFontSizeToFit>{money(box.value)}</Text>
-            </View>
-          ))}
+        <View style={st.between}><Text style={ui.text}>Mi parte en banco</Text><Text style={ui.label}>{money(own)}</Text></View>
+        <Tap accessibilityRole="button" accessibilityLabel={cash ? "Efectivo, retirar o depositar" : "Configurar efectivo"} style={st.between} hitSlop={6}
+          onPress={() => open(cash ? { type: "cashTransfer" } : { type: "cashSetup" })}>
+          <Text style={st.link}>{cash ? "Efectivo" : "Agregar efectivo"} ›</Text>
+          <Text style={ui.label}>+ {money(cash?.cash ?? 0)}</Text>
+        </Tap>
+        {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>− {money(goals.totalSaved)}</Text></View> : null}
+        <View style={[st.between, st.divider]}>
+          <Text style={ui.small}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
         </View>
-      ) : null}
-      {withGroups && hero ? (
-        <View style={{ marginTop: 10, gap: 10 }}>
-          <View style={st.parts} accessibilityLabel={hero.parts.map((p) => `${p.label} ${money(p.value)}`).join(", ")}>
-            {hero.parts.map((part) => (
-              <View key={part.key} style={{ flex: part.share, backgroundColor: PART_COLOR[part.key] }} />
-            ))}
-          </View>
-          <View style={st.partList}>
-            {hero.parts.map((part) => {
-              const tappable = part.key === "soma" && part.value > 0;
-              const body = (
-                <>
-                  {/* La etiqueta ocupa siempre dos líneas: así los tres montos quedan en la misma fila. */}
-                  <View style={st.partLabel}>
-                    <View style={[st.partDot, { backgroundColor: PART_COLOR[part.key] }]} />
-                    <Text style={[st.heroSmall, { flex: 1 }]} numberOfLines={2}>
-                      {part.label}
-                    </Text>
-                  </View>
-                  <Text style={[st.partValue, tappable && { textDecorationLine: "underline" }]} numberOfLines={1} adjustsFontSizeToFit>
-                    {money(part.value)}
-                  </Text>
-                  {part.key === "own" && hero.split ? (
-                    <Text style={[st.heroSmall, { fontSize: 12 }]} numberOfLines={2}>
-                      {money(hero.split.bank)} banco · {money(hero.split.cash)} efectivo
-                    </Text>
-                  ) : null}
-                </>
-              );
-              return tappable ? (
-                <Tap key={part.key} accessibilityRole="button" accessibilityHint="Ver los Fondos de SOMA" onPress={onSomaFund} style={st.part}>
-                  {body}
-                </Tap>
-              ) : (
-                <View key={part.key} style={st.part}>
-                  {body}
-                </View>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-      {actions}
-    </Hero>
+      </Card>
+    </>
   );
 }
 
@@ -145,8 +114,11 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
   if (!view) return <Empty title="Resumen no disponible" text="Desliza hacia abajo para actualizar." />;
   const month = view.month;
   const goals = data.goals;
+  const duePlans = (data.plans ?? []).filter(p => p.status === "planned" && p.planned_on.slice(0, 10) <= today);
+  const dueIncome = data.obligations.filter(o => o.kind === "income" && o.reminder_due);
   return (
     <>
+      {view.recent ? <Recent recent={view.recent} onAll={() => onTab("movements")} /> : null}
       <Card>
         <Eyebrow>¿Cómo va tu mes?</Eyebrow>
         <Text style={[ui.small, { textTransform: "capitalize", marginTop: -6 }]}>{monthTitle(data.month)}</Text>
@@ -193,10 +165,28 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
 
       <Card>
         <Eyebrow>Requiere atención</Eyebrow>
-        {view.attention.length === 0 ? (
+        {duePlans.map(plan => (
+          <Row key={plan.id} style={{ justifyContent: "space-between" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.label}>{plan.description} · {money(Number(plan.amount))}</Text>
+              <Text style={ui.small}>{longDay(plan.planned_on.slice(0, 10), today)}</Text>
+            </View>
+            <Tiny label={plan.kind === "income" ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "completePlan", plan })} />
+          </Row>
+        ))}
+        {dueIncome.map(obligation => (
+          <Row key={obligation.id} style={{ justifyContent: "space-between" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.label}>{obligation.description} · {money(Number(obligation.amount))}</Text>
+              <Text style={ui.small}>Por recibir · {longDay(obligation.due_on.slice(0, 10), today)}</Text>
+            </View>
+            <Tiny label="Ya lo recibí" onPress={() => open({ type: "confirmObligation", obligation })} />
+          </Row>
+        ))}
+        {!duePlans.length && !dueIncome.length && view.attention.length === 0 ? (
           <Row>
             <Ionicons name="checkmark-circle" size={22} color={brand.forest} />
-            <Text style={[ui.text, { flex: 1 }]}>Todo al día: no tienes pagos vencidos ni cobros por recordar.</Text>
+            <Text style={[ui.text, { flex: 1 }]}>Sin recordatorios pendientes por ahora.</Text>
           </Row>
         ) : (
           view.attention.map((item) => {
@@ -222,7 +212,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
         )}
       </Card>
 
-      {view.recent ? <Recent recent={view.recent} onAll={() => onTab("movements")} /> : null}
+
 
       {goals && goals.goals.length ? (
         <Card>
@@ -506,16 +496,11 @@ export function SomaFundTab({ view, today }: { view?: SomaFundView; today: strin
 }
 
 const st = StyleSheet.create({
-  splitBox: { flex: 1, gap: 2, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: "rgba(255,255,255,0.1)" },
-  heroSmall: { fontSize: 13, color: "rgba(255,255,255,0.72)" },
-  spark: { height: 54, flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  sparkBar: { flex: 1, backgroundColor: "rgba(201,162,74,0.75)", borderTopLeftRadius: 2, borderTopRightRadius: 2 },
-  parts: { height: 8, borderRadius: 8, overflow: "hidden", flexDirection: "row", backgroundColor: "rgba(255,255,255,0.1)" },
-  partList: { flexDirection: "row", gap: 10 },
-  part: { flex: 1, minWidth: 0, gap: 4 },
-  partLabel: { flexDirection: "row", alignItems: "flex-start", gap: 6, minHeight: 36 },
-  partDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
-  partValue: { fontFamily: display, fontSize: 18, color: "#FFFFFF" },
+  between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  breakdown: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 16, paddingHorizontal: 10, minHeight: 44 },
+  light: { color: "#fff", fontSize: 14, fontWeight: "500", fontVariant: ["tabular-nums"] },
+  free: { fontFamily: display, color: brand.forest, fontSize: 24 },
+  divider: { borderTopWidth: 1, borderColor: brand.line, paddingTop: 10 },
   net: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   statIcon: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   statValue: { fontFamily: display, fontSize: 22 },

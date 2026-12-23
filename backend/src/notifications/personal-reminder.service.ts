@@ -11,6 +11,7 @@ type ReminderCandidate = {
   second_last_name: string | null;
   phone: string;
   source_type: 'obligation' | 'loan' | 'plan';
+  kind?: 'income' | 'expense';
   source_id: string;
   description: string;
   borrower_name?: string;
@@ -67,11 +68,11 @@ export class PersonalReminderService {
     const candidates = await this.db.query(`
       SELECT p.user_id, u.first_name, u.second_name, u.second_last_name, u.telefono AS phone,
              'obligation' AS source_type, o.id AS source_id, o.description, NULL::text AS borrower_name,
-             o.amount, o.due_on::text AS due_on
+             o.amount, o.due_on::text AS due_on, o.kind
       FROM personal_obligations o
       JOIN personal_profiles p ON p.user_id = o.user_id AND p.is_active
       JOIN users u ON u.id = p.user_id
-      WHERE o.is_active AND o.kind = 'expense'
+      WHERE o.is_active
         AND ((EXTRACT(DAY FROM $1::date) = 1
           AND o.due_on < (date_trunc('month', $1::date) + INTERVAL '1 month')::date)
           OR o.due_on = $1::date
@@ -82,7 +83,7 @@ export class PersonalReminderService {
       -- y el mismo día planificado). Al marcarlo cumplido o cancelarlo deja de avisar.
       SELECT p.user_id, u.first_name, u.second_name, u.second_last_name, u.telefono AS phone,
              'plan' AS source_type, pl.id AS source_id, pl.description, NULL::text AS borrower_name,
-             pl.amount, pl.planned_on::text AS due_on
+             pl.amount, pl.planned_on::text AS due_on, pl.kind
       FROM personal_plans pl
       JOIN personal_profiles p ON p.user_id = pl.user_id AND p.is_active
       JOIN users u ON u.id = p.user_id
@@ -96,7 +97,7 @@ export class PersonalReminderService {
              'loan' AS source_type, l.id AS source_id,
              COALESCE(NULLIF(TRIM(l.description), ''), 'Préstamo personal') AS description,
              l.borrower_name,
-             l.outstanding_amount AS amount, l.reminder_on::text AS due_on
+             l.outstanding_amount AS amount, l.reminder_on::text AS due_on, NULL AS kind
       FROM personal_loans l
       JOIN personal_profiles p ON p.user_id = l.user_id AND p.is_active
       JOIN users u ON u.id = p.user_id
@@ -133,7 +134,8 @@ export class PersonalReminderService {
         const ownerName = [first.first_name, first.second_name, first.second_last_name].filter(Boolean).join(' ');
         const loanItems = items.filter(item => item.row.source_type === 'loan');
         const obligationItems = items.filter(item => item.row.source_type === 'obligation');
-        const payableItems = items.filter(item => item.row.source_type !== 'loan');
+        const incomeItems = items.filter(item => item.row.kind === 'income');
+        const payableItems = items.filter(item => item.row.source_type !== 'loan' && item.row.kind !== 'income');
         const monthly = today.endsWith('-01');
         const message = buildPersonalReminderMessage({
           ownerName,
@@ -142,6 +144,11 @@ export class PersonalReminderService {
             borrowerName: row.borrower_name || 'persona registrada',
             description: row.description,
             amount: Number(row.amount),
+          })),
+          expected: incomeItems.map(({ row }) => ({
+            description: row.description,
+            amount: Number(row.amount),
+            dueDate: formatEcuadorDateOnly(row.due_on),
           })),
           payables: payableItems.map(({ row }) => ({
             description: row.description,
@@ -154,7 +161,7 @@ export class PersonalReminderService {
         const log = await this.db.query(`
           INSERT INTO notification_logs (user_id, member_name, phone, category, subtype, message, status)
           VALUES ($1, $2, $3, 'personal_reminder', $4, $5, 'queued') RETURNING id
-        `, [first.user_id, ownerName, first.phone, loanItems.length && payableItems.length ? 'combined_summary' : loanItems.length ? 'receivables_summary' : monthly ? 'payables_monthly' : 'payables_due', message]);
+        `, [first.user_id, ownerName, first.phone, (loanItems.length || incomeItems.length) && payableItems.length ? 'combined_summary' : loanItems.length || incomeItems.length ? 'receivables_summary' : monthly ? 'payables_monthly' : 'payables_due', message]);
         const logId = log.rows[0]?.id;
         if (!logId) throw new Error('No se pudo crear el registro de notificación personal');
         createdLogId = logId;

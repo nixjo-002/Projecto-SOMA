@@ -30,7 +30,7 @@ export interface PersonalPlanRow {
 }
 
 type PlannedFlowRow = { id: string; kind: 'income' | 'expense'; amount: string; planned_on: string; description: string };
-type PaymentRow = { id: string; amount: string; due_on: string; frequency: string; day_of_month: number | null; description: string };
+type PaymentRow = { kind: 'income' | 'expense'; id: string; amount: string; due_on: string; frequency: string; day_of_month: number | null; description: string };
 
 /** De dónde sale cada evento de la proyección: una planificación propia o un pago por realizar. */
 interface FlowMeta { source: 'plan' | 'payment'; refId: string; description: string; actionable: boolean; frequency?: string }
@@ -86,8 +86,8 @@ export class PersonalPlansService {
                 WHERE p.user_id = $1 GROUP BY p.opening_balance`, [userId, today]),
             this.db.query(`SELECT id, kind, amount, planned_on::text AS planned_on, description FROM personal_plans
                 WHERE user_id = $1 AND status = 'planned' ORDER BY planned_on, created_at`, [userId]),
-            this.db.query(`SELECT id, amount, due_on::text AS due_on, frequency, day_of_month, description FROM personal_obligations
-                WHERE user_id = $1 AND is_active AND kind = 'expense' ORDER BY due_on, created_at`, [userId]),
+            this.db.query(`SELECT id, kind, amount, due_on::text AS due_on, frequency, day_of_month, description FROM personal_obligations
+                WHERE user_id = $1 AND is_active ORDER BY due_on, created_at`, [userId]),
         ]);
         const personal = Number((balance.rows[0] as { balance?: string } | undefined)?.balance || 0);
         const plannedRows = planned.rows as PlannedFlowRow[];
@@ -109,7 +109,7 @@ export class PersonalPlansService {
         for (const row of paymentRows) {
             paymentOccurrences({ dueOn: row.due_on, frequency: row.frequency, dayOfMonth: row.day_of_month }, today, until).forEach((date, index) => {
                 const id = `payment:${row.id}:${date}`;
-                flows.push({ id, date, kind: 'expense', cents: toCents(row.amount) });
+                flows.push({ id, date, kind: row.kind, cents: toCents(row.amount) });
                 // Solo el vencimiento actual se confirma, pospone o elimina; los siguientes son previsión.
                 meta.set(id, { source: 'payment', refId: row.id, description: row.description, actionable: index === 0, frequency: row.frequency });
             });
@@ -186,7 +186,7 @@ export class PersonalPlansService {
               WHERE p.user_id = $1 AND p.status <> 'planned'
               ORDER BY COALESCE(p.completed_at, p.cancelled_at) DESC
               LIMIT 50)`, [userId]),
-            this.db.query(`SELECT op.id, 'payment' AS source, 'expense' AS kind, op.amount, op.due_on::text AS planned_on, o.description,
+            this.db.query(`SELECT op.id, 'payment' AS source, o.kind, op.amount, op.due_on::text AS planned_on, o.description,
                     'completed' AS status, op.transaction_id, op.paid_at AS resolved_at, t.amount AS actual_amount, t.occurred_on::text AS actual_on
                FROM personal_obligation_payments op
                JOIN personal_obligations o ON o.id = op.obligation_id

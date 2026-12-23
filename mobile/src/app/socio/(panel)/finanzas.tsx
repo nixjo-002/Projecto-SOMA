@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../../api";
+import Tap from "../../../components/Tap";
 import { brand, display } from "../../../brand";
 import { useSession } from "../../../sessionContext";
-import MemberFinanceView, { type FinanceTab } from "../../../member/MemberFinance";
+import { FinanceNav } from "../../../member/finance/FinanceNav";
+import MemberFinanceView, { ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
 import type { MyFinance } from "../../../member/finance/types";
@@ -28,6 +30,22 @@ export default function MemberFinance() {
   // Lo último que se vio de este mes aparece al instante.
   const [data, setData] = useState<MyFinance | null>(() => peekCopy<MyFinance>(session?.user.id, personalRequest(today.slice(0, 7)).key)?.data ?? null);
   const [tab, setTab] = useState<FinanceTab>("summary");
+  const scroll = useRef<ScrollView>(null);
+  const [account, setAccount] = useState<"bank" | "cash">("bank");
+  const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
+  const selectTab = useCallback((next: FinanceTab, filter = ALL_MOVES) => {
+    setMoves(filter);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    setTab(next);
+  }, []);
+  useFocusEffect(useCallback(() => {
+    if (tab === "summary") return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      selectTab("summary");
+      return true;
+    });
+    return () => listener.remove();
+  }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -38,6 +56,7 @@ export default function MemberFinance() {
     if (session?.user.id === id) setPending(items);
   }), [session]);
   const queued = useRef(false);
+  const savedMovement = useRef<QueuedMovement["body"] | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const generation = useRef(0);
@@ -98,6 +117,7 @@ export default function MemberFinance() {
       // Un gasto o ingreso nuevo lleva su requestId desde el primer intento: si la conexión se cae
       // a mitad de camino, la cola lo reenvía con la misma clave y el servidor no lo duplica.
       const movement = path === "transactions" && !method ? { ...(body as QueuedMovement["body"]), requestId: requestId() } : null;
+      savedMovement.current = movement;
       if (movement && session.offline) {
         await enqueueMovement(session.user.id, movement);
         queued.current = true;
@@ -137,16 +157,21 @@ export default function MemberFinance() {
     const wasQueued = queued.current;
     queued.current = false;
     setNotice(wasQueued ? "Sin internet: quedó guardado en el celular y se enviará solo al volver la conexión." : message);
+    const saved = savedMovement.current;
+    savedMovement.current = null;
+    if (saved) {
+      setAccount(saved.account ?? "bank");
+      selectTab("movements");
+    }
     if (wasQueued) {
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
       noticeTimer.current = setTimeout(() => setNotice(""), 5000);
-      setTab("movements");
       return;
     }
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(""), 3500);
-    // Lo nuevo se ve en el mes actual: si estaba mirando otro mes, vuelve al de hoy.
-    const current = today.slice(0, 7);
+    // Una corrección conserva el mes. Un registro manual abre la fecha elegida.
+    const current = saved?.occurredOn.slice(0, 7) ?? (dialog?.type === "void" ? month : today.slice(0, 7));
     if (month !== current) selectMonth(current);
     else void load(true);
   };
@@ -155,9 +180,19 @@ export default function MemberFinance() {
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 6 }]}>
-        <Text style={st.heading}>Mis finanzas</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text style={st.heading}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
+          {data && tab === "movements" ? (
+            <Tap accessibilityRole="button" accessibilityLabel="Registrar movimiento" onPress={() => setDialog({ type: "movement", kind: "expense", account })}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 }}>
+              <Ionicons name="add-circle-outline" color={brand.goldSoft} size={21} />
+              <Text style={{ color: brand.goldSoft, fontWeight: "700" }}>Registrar</Text>
+            </Tap>
+          ) : null}
+        </View>
       </View>
-      <Screen refreshing={refreshing} onRefresh={() => void load(true)}>
+      {data ? <FinanceNav data={data} tab={tab} select={selectTab} /> : null}
+      <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
         {error ? <ErrorBanner text={error} /> : null}
         <OfflineBanner savedAt={savedAt} />
         {!data && error && month !== today.slice(0, 7) ? (
@@ -170,7 +205,11 @@ export default function MemberFinance() {
             data={data}
             today={today}
             tab={tab}
-            onTab={setTab}
+            onTab={selectTab}
+            account={account}
+            onAccount={setAccount}
+            moves={moves}
+            onMoves={setMoves}
             open={setDialog}
             pending={pending}
             onSync={session?.offline ? undefined : syncNow}
@@ -190,7 +229,7 @@ export default function MemberFinance() {
         ) : null}
       </Screen>
       {notice ? (
-        <View style={[st.notice, { top: insets.top + 62 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <View pointerEvents="none" style={[st.notice, { bottom: 16 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
           <Ionicons name="checkmark-circle" size={20} color={brand.forest} />
           <Text style={st.noticeText}>{notice}</Text>
         </View>

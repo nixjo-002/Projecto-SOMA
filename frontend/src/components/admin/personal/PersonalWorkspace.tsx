@@ -120,7 +120,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
     try {
       if (confirm.type === "payment") {
         await api(`${personalApi(userId)}/obligations/${confirm.obligation.id}/confirm`, "POST", { dueOn: confirm.obligation.due_on.slice(0, 10) });
-        toast.success("Pago confirmado.");
+        toast.success(confirm.obligation.kind === "income" ? "Ingreso confirmado." : "Pago confirmado.");
       } else if (confirm.type === "deleteObligation") {
         await api(`${personalApi(userId)}/obligations/${confirm.obligation.id}/deactivate`, "POST", { dueOn: confirm.obligation.due_on.slice(0, 10) });
         toast.success("Pendiente eliminado.");
@@ -151,11 +151,15 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
     if (!confirm) return { title: "", message: "", text: "", type: "danger" as const };
     switch (confirm.type) {
       case "payment":
+        if (confirm.obligation.kind === "income") return {
+          type: "success" as const, title: "Confirmar ingreso", text: "Sí, ya lo recibí",
+          message: `${confirm.obligation.description} · se sumarán ${fmt(confirm.obligation.amount)} a tu banco.`,
+        };
         return { type: "success" as const, title: "Confirmar pago realizado", text: "Sí, ya pagué",
           message: `${confirm.obligation.description}: se descontarán ${fmt(confirm.obligation.amount)} del dinero personal y se registrará el pago. Confirma únicamente si ya lo realizaste.` };
       case "deleteObligation":
-        return { type: "danger" as const, title: "Eliminar pago pendiente", text: "Eliminar pendiente",
-          message: `Se retirará ${confirm.obligation.description} (${fmt(confirm.obligation.amount)}) de los pendientes y no se volverán a programar sus pagos. Los pagos ya confirmados y el saldo registrado se conservarán.` };
+        return { type: "danger" as const, title: confirm.obligation.kind === "income" ? "Eliminar ingreso pendiente" : "Eliminar pago pendiente", text: "Eliminar pendiente",
+          message: `Se retirará ${confirm.obligation.description} (${fmt(confirm.obligation.amount)}) de los pendientes y se detendrán sus repeticiones. Los movimientos ya confirmados y el saldo registrado se conservarán.` };
       case "cancelPlan":
         return { type: "danger" as const, title: "Cancelar planificación", text: "Cancelar planificación",
           message: `${confirm.plan.description} (${fmt(confirm.plan.amount)}) dejará de contarse en la planificación. No se registra ni se borra ningún movimiento real.` };

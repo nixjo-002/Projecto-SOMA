@@ -126,7 +126,7 @@ function EventRow({ event, plan, payment, actions }: { event: PlanningEvent; pla
         <p className={`truncate font-semibold ${forecast ? "text-slate-500" : "text-slate-900"}`}>{event.description}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
           {event.source === "payment" ? (
-            <Badge tone="amber"><Repeat className="h-3 w-3" />{event.frequency === "one_time" ? "Pago" : `Pago · ${(FREQUENCY_LABEL[event.frequency ?? ""] ?? "").toLowerCase()}`}</Badge>
+            <Badge tone="amber"><Repeat className="h-3 w-3" />{income ? "Ingreso" : event.frequency === "one_time" ? "Pago" : `Pago · ${(FREQUENCY_LABEL[event.frequency ?? ""] ?? "").toLowerCase()}`}</Badge>
           ) : (
             <Badge tone={income ? "emerald" : "rose"}>{income ? <ArrowDownLeft className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}{income ? "Ingreso" : "Gasto"}</Badge>
           )}
@@ -150,7 +150,7 @@ function EventRow({ event, plan, payment, actions }: { event: PlanningEvent; pla
       )}
       {payment && event.actionable && (
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => actions.confirmObligation(payment)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" /> Confirmar pago</button>
+          <button type="button" onClick={() => actions.confirmObligation(payment)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" /> {income ? "Confirmar ingreso" : "Confirmar pago"}</button>
           <button type="button" aria-label={`Posponer recordatorio de ${payment.description}`} onClick={() => actions.postponeObligation(payment)} className={`${btnTiny} text-slate-600 hover:bg-slate-100`}><Clock className="h-3.5 w-3.5" /></button>
           <button type="button" aria-label={`Eliminar pendiente ${payment.description}`} onClick={() => actions.deleteObligation(payment)} className={`${btnTiny} text-slate-400 hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" /></button>
         </div>
@@ -172,7 +172,7 @@ function HistoryRow({ plan }: { plan: Plan }) {
         <p className={`truncate text-sm font-semibold ${done ? "text-slate-900" : "text-slate-500 line-through"}`}>{plan.description}</p>
         <p className="text-xs text-slate-500">
           {done
-            ? `${plan.source === "payment" ? "Pago confirmado" : "Cumplido"} el ${formatDate(plan.actual_on)} · ${plan.source === "payment" ? "vencía" : "planificado para"} el ${formatDate(plan.planned_on)}`
+            ? `${plan.source === "payment" ? plan.kind === "income" ? "Ingreso confirmado" : "Pago confirmado" : "Cumplido"} el ${formatDate(plan.actual_on)} · ${plan.source === "payment" ? "vencía" : "planificado para"} el ${formatDate(plan.planned_on)}`
             : `Cancelado · era para el ${formatDate(plan.planned_on)}`}
         </p>
       </div>

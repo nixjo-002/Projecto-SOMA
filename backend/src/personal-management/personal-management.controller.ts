@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, ParseUUIDPipe, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -28,6 +28,10 @@ export class PersonalManagementController {
     myDashboard(@CurrentUser() actor: AuthUser, @Query('month') month?: string) { return this.service.getDashboard(actor.sub, month); }
     @Get(':userId/balance') @Roles('admin', 'user') balance(@PersonalOwner() userId: string) { return this.service.getBalance(userId); }
     @Get(':userId') @Roles('admin', 'user') dashboard(@PersonalOwner() userId: string, @Query('month') month?: string) { return this.service.getDashboard(userId, month); }
+    @Post(':userId/transactions/:id/void') @Roles('admin', 'user')
+    voidTransaction(@PersonalOwner() userId: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
+        return this.service.voidTransaction(userId, id, actor.sub);
+    }
     @Post(':userId/transactions') @Roles('admin', 'user') transaction(@PersonalOwner() userId: string, @Body() dto: CreateTransactionDto, @CurrentUser() actor: AuthUser) { return this.service.createTransaction(userId, dto, actor.sub); }
     @Put(':userId/cash') @Roles('admin', 'user') setCash(@PersonalOwner() userId: string, @Body() dto: SetCashDto) { return this.service.setCash(userId, dto); }
     @Post(':userId/cash/transfers') @Roles('admin', 'user') cashTransfer(@PersonalOwner() userId: string, @Body() dto: CashTransferDto, @CurrentUser() actor: AuthUser) { return this.service.cashTransfer(userId, dto, actor.sub); }

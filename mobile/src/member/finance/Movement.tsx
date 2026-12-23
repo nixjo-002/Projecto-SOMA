@@ -4,7 +4,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../../brand";
 import { money } from "../format";
 import { s as ui } from "../ui";
-import type { GroupCashKind, MovementItem } from "./types";
+import Tap from "../../components/Tap";
+import type { Dialog } from "./forms";
+import type { GroupCashKind, MovementItem, Transaction } from "./types";
 
 // Un movimiento del estado de cuenta, como MovementRow / GroupMovementRow de la web: lo propio, o
 // lo de la caja de un grupo vinculado (pago de un socio, préstamo, salida…) con la etiqueta del
@@ -29,6 +31,29 @@ const KIND: Record<GroupCashKind, { icon: React.ComponentProps<typeof Ionicons>[
 
 const signed = (amount: number) => `${amount >= 0 ? "+" : "−"}${money(Math.abs(amount))}`;
 
+export const ManualActions = React.createContext<{
+  manual: Map<string, Transaction>;
+  open: (dialog: Dialog) => void;
+} | null>(null);
+
+// Se usa el mismo identificador en el resumen, los filtros y ambas cuentas.
+export function ManualEntry({ id, children }: { id: string; children: React.ReactNode }) {
+  const actions = React.useContext(ManualActions);
+  const transaction = actions?.manual.get(id);
+  if (!actions || !transaction) return <>{children}</>;
+  return (
+    <Tap accessibilityRole="button" accessibilityLabel={`Eliminar ${transaction.description}, ${money(Number(transaction.amount))}`}
+      accessibilityHint="Abre la confirmación antes de modificar el saldo"
+      style={st.manual} onPress={() => actions.open({ type: "void", transaction })}>
+      <View style={{ flex: 1 }}>{children}</View>
+      <View style={st.remove}>
+        <Ionicons name="trash-outline" size={18} color={EXPENSE} />
+        <Text style={st.removeText}>Eliminar</Text>
+      </View>
+    </Tap>
+  );
+}
+
 export function MovementLine({ item }: { item: MovementItem }) {
   if (item.type === "personal") {
     const income = item.kind === "income";
@@ -37,14 +62,16 @@ export function MovementLine({ item }: { item: MovementItem }) {
     const where = item.account === "cash" ? "efectivo" : "banco";
     const subtitle = item.transfer ? `${income ? "Entró al" : "Salió del"} ${where}` : `${item.category ?? (income ? "Ingreso" : "Gasto")}${item.account === "cash" ? " · Efectivo" : ""}`;
     return (
-      <View style={st.row}>
-        <Icon name={item.transfer ? "swap-horizontal" : income ? "arrow-down" : "arrow-up"} color={color} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={ui.label}>{item.description}</Text>
-          <Text style={ui.small}>{subtitle}</Text>
+      <ManualEntry id={item.id}>
+        <View style={st.row}>
+          <Icon name={item.transfer ? "swap-horizontal" : income ? "arrow-down" : "arrow-up"} color={color} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={ui.label}>{item.description}</Text>
+            <Text style={ui.small}>{subtitle}</Text>
+          </View>
+          <Amount value={`${income ? "+" : "−"}${money(item.amount)}`} color={color} balance={item.balanceAfter} />
         </View>
-        <Amount value={`${income ? "+" : "−"}${money(item.amount)}`} color={color} balance={item.balanceAfter} />
-      </View>
+      </ManualEntry>
     );
   }
   const kind = KIND[item.kind] ?? KIND.payment;
@@ -84,14 +111,17 @@ function Icon({ name, color }: { name: React.ComponentProps<typeof Ionicons>["na
 
 function Amount({ value, color, balance }: { value: string; color: string; balance: number | null }) {
   return (
-    <View style={{ alignItems: "flex-end", marginLeft: 4 }}>
-      <Text style={[ui.amount, { color }]}>{value}</Text>
+    <View style={{ alignItems: "flex-end", maxWidth: "50%" }}>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[ui.amount, { color }]}>{value}</Text>
       {balance !== null ? <Text style={ui.small}>Saldo {money(balance)}</Text> : null}
     </View>
   );
 }
 
 const st = StyleSheet.create({
+  manual: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52 },
+  remove: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 48, gap: 2 },
+  removeText: { color: EXPENSE, fontSize: 11, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 6 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   chip: { alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: "rgba(201,162,74,0.16)" },

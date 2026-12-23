@@ -1,3 +1,4 @@
+import { forecast, type Collection, type Recurring } from './personal-forecast';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateProfileDto, CreateTransactionDto } from './dto/personal.dto';
@@ -15,6 +16,16 @@ import { CashStatementService } from '../charges/cash-statement.service';
 import { buildAccountStatement } from './account-statement';
 import { accountSql, bankOnlySql, cashEnabledSql, cashOpeningSql, notTransferSql, transferDescription, transferLegs, type TransferDirection } from './personal-cash';
 import { randomUUID } from 'crypto';
+
+// Misma condición al listar y anular. Cada operación vinculada tiene su propio ciclo.
+const manualTransaction = `
+    (to_jsonb(t)->>'transfer_id') IS NULL
+    AND NOT EXISTS (SELECT 1 FROM personal_loans WHERE loan_transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM personal_loan_payments WHERE transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM personal_interest_accruals WHERE transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM personal_obligation_payments WHERE transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM personal_plans WHERE transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM admin_fee_payouts WHERE personal_transaction_id = t.id)`;
 
 const DEFAULT_CATEGORIES = [
     ['income', 'Sueldo', '#059669'], ['income', 'Ingreso adicional', '#0284c7'],
@@ -159,7 +170,7 @@ export class PersonalManagementService {
                         + SUM(CASE WHEN kind = 'income' THEN amount ELSE -amount END)
                         OVER (PARTITION BY ${accountSql('x')} ORDER BY occurred_on, created_at, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_after
                     FROM personal_transactions x WHERE user_id = $1 AND voided_at IS NULL)
-                SELECT t.*, ${accountSql('t')} AS account, (to_jsonb(t) ->> 'transfer_id') AS transfer_id, r.balance_after, c.name AS category_name, c.color AS category_color, l.id AS loan_id, lp.loan_id AS repayment_loan_id, op.obligation_id, ia.id AS interest_accrual_id, ia.days AS interest_days, ia.base_balance AS interest_base, ia.bank_amount AS interest_bank_amount
+                SELECT t.*, (${manualTransaction}) AS can_void, ${accountSql('t')} AS account, (to_jsonb(t) ->> 'transfer_id') AS transfer_id, r.balance_after, c.name AS category_name, c.color AS category_color, l.id AS loan_id, lp.loan_id AS repayment_loan_id, op.obligation_id, ia.id AS interest_accrual_id, ia.days AS interest_days, ia.base_balance AS interest_base, ia.bank_amount AS interest_bank_amount
                 FROM personal_transactions t JOIN running r ON r.id = t.id LEFT JOIN personal_categories c ON c.id = t.category_id LEFT JOIN personal_loans l ON l.loan_transaction_id = t.id LEFT JOIN personal_loan_payments lp ON lp.transaction_id = t.id LEFT JOIN personal_obligation_payments op ON op.transaction_id = t.id LEFT JOIN personal_interest_accruals ia ON ia.transaction_id = t.id
                 WHERE t.user_id = $1 AND t.voided_at IS NULL AND to_char(t.occurred_on, 'YYYY-MM') = $2
                 ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC`, [userId, period, openingBalance, cashOpening]),
@@ -241,7 +252,23 @@ export class PersonalManagementService {
             try { goals = await this.goals.listForDashboard(userId, personalBalance); }
             catch (error) { console.error('[personal] No se pudieron cargar las metas:', (error as Error).message); }
         }
-        return { profile: profile.rows[0], month: period, interest, plans, goals, summary: { ...summary.rows[0], personal_balance: personalBalance, bank_balance: bankBalance, cash_balance: cashBalance, cash_enabled: cashEnabled, linked_capital: linkedCapital, soma_fund: somaFund, balance: personalBalance + linkedCapital + somaFund }, soma_fund_movements: somaFundMovements, account_statement: accountStatement, statement: { month_start: statementRow?.month_start ?? null, month_end: statementRow?.month_end ?? null }, cash_statement: cashEnabled ? { month_start: statementRow?.cash_month_start ?? null, month_end: statementRow?.cash_month_end ?? null } : null, balance_history: balanceHistory.rows, transactions: transactions.rows, categories: categories.rows, linked_groups: linkedGroups, recurrences: recurrences.rows, recurrence_history: recurrenceHistory.rows, obligations: obligations.rows, loans: loans.rows, descriptions: descriptions.rows.map(row => row.description), budgets: budgets.rows };
+        const today = `${currentPeriod}-${String(ec.day).padStart(2, '0')}`;
+        const collections = linkedGroups.length ? rowsOf<Collection>(await this.db.query(`
+            SELECT g.id, g.name, to_char(d.local_day, 'YYYY-MM') AS month, c.type AS concept,
+                   SUM(GREATEST(0, c.amount - COALESCE(c.paid_amount,0) + COALESCE(c.fine_amount,0))) AS amount
+            FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id
+            JOIN charges c ON c.group_id = g.id
+            JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = l.user_id AND gm.is_group_admin
+            -- due_date es timestamp sin zona. pg lo escribe con la zona del proceso.
+            CROSS JOIN LATERAL (SELECT (c.due_date AT TIME ZONE $3 AT TIME ZONE 'America/Guayaquil')::date AS local_day) d
+            WHERE l.user_id = $1 AND c.status IN ('pending','partial')
+              AND d.local_day >= $2::date AND d.local_day < date_trunc('month', $2::date) + interval '12 months'
+              AND EXTRACT(YEAR FROM d.local_day) = g.cycle_year
+            GROUP BY g.id, g.name, 3, c.type ORDER BY 3, g.name, c.type`, [userId, today, Intl.DateTimeFormat().resolvedOptions().timeZone])) : [];
+        const outlook = plans && goals ? forecast(today, {
+            bank: bankBalance, cash: cashBalance, managed: roundMoney(linkedCapital + somaFund), saved: goals.totalSaved,
+        }, plans, rowsOf<Recurring>(obligations), goals.goals, collections) : null;
+        return { outlook, profile: profile.rows[0], month: period, interest, plans, goals, summary: { ...summary.rows[0], personal_balance: personalBalance, bank_balance: bankBalance, cash_balance: cashBalance, cash_enabled: cashEnabled, linked_capital: linkedCapital, soma_fund: somaFund, balance: personalBalance + linkedCapital + somaFund }, soma_fund_movements: somaFundMovements, account_statement: accountStatement, statement: { month_start: statementRow?.month_start ?? null, month_end: statementRow?.month_end ?? null }, cash_statement: cashEnabled ? { month_start: statementRow?.cash_month_start ?? null, month_end: statementRow?.cash_month_end ?? null } : null, balance_history: balanceHistory.rows, transactions: transactions.rows, categories: categories.rows, linked_groups: linkedGroups, recurrences: recurrences.rows, recurrence_history: recurrenceHistory.rows, obligations: obligations.rows, loans: loans.rows, descriptions: descriptions.rows.map(row => row.description), budgets: budgets.rows };
     }
 
     async createTransaction(userId: string, dto: CreateTransactionDto, actor: string) {
@@ -275,6 +302,18 @@ export class PersonalManagementService {
         }
         const result = await this.db.query(`INSERT INTO personal_transactions (${columns.join(', ')}) VALUES (${placeholders(values)}) RETURNING *`, values);
         return rowsOf<Row>(result)[0];
+    }
+
+    async voidTransaction(userId: string, id: string, actor: string) {
+        const result = await this.db.query(`
+            UPDATE personal_transactions t
+            SET voided_at = NOW(), voided_by = $3, void_reason = 'Registro manual incorrecto', updated_at = NOW()
+            WHERE t.user_id = $1 AND t.id = $2 AND t.voided_at IS NULL
+              AND EXISTS (SELECT 1 FROM personal_profiles WHERE user_id = $1 AND is_active)
+              AND ${manualTransaction}
+            RETURNING t.id`, [userId, id, actor]);
+        if (!result.rowCount) throw new BadRequestException('El movimiento ya cambió o está vinculado a otra operación.');
+        return { success: true };
     }
 
     private cashColumnsReady = false;
@@ -442,7 +481,7 @@ export class PersonalManagementService {
     async createObligation(userId: string, dto: CreateObligationDto, actor: string) {
         const profile = await this.db.query('SELECT 1 FROM personal_profiles WHERE user_id = $1 AND is_active', [userId]);
         if (!profile.rowCount) throw new NotFoundException('La gestión personal no está habilitada para este usuario');
-        if (dto.kind !== 'expense') throw new BadRequestException('Un pendiente representa un valor por pagar');
+
         if (dto.frequency === 'weekly' && dto.dayOfWeek === undefined) throw new BadRequestException('Selecciona el día de la semana');
         if (['monthly', 'yearly'].includes(dto.frequency) && dto.dayOfMonth === undefined) throw new BadRequestException('Selecciona el día del mes');
         if (dto.categoryId) {
@@ -450,21 +489,21 @@ export class PersonalManagementService {
             if (!category.rowCount) throw new BadRequestException('La categoría no corresponde a este usuario o tipo de movimiento');
         }
         const result = await this.db.query(`INSERT INTO personal_obligations (user_id, category_id, kind, frequency, amount, description, due_on, day_of_month, day_of_week, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [userId, dto.categoryId || null, dto.kind, dto.frequency, dto.amount, dto.description.trim(), dto.dueOn, ['monthly', 'yearly'].includes(dto.frequency) ? dto.dayOfMonth : null, dto.frequency === 'weekly' ? dto.dayOfWeek : null, actor]);
-        return result.rows[0];
+        return rowsOf<{ id: string }>(result)[0];
     }
 
     async confirmObligation(userId: string, obligationId: string, expectedDueOn: string, actor: string) {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
-            const row = await client.query('SELECT * FROM personal_obligations WHERE id = $1 AND user_id = $2 AND is_active FOR UPDATE', [obligationId, userId]);
+            const row = await client.query<Recurring & { id: string; category_id: string | null }>('SELECT * FROM personal_obligations WHERE id = $1 AND user_id = $2 AND is_active FOR UPDATE', [obligationId, userId]);
             if (!row.rowCount) throw new NotFoundException('Pendiente no encontrado');
             const o = row.rows[0];
             const currentDueOn = o.due_on instanceof Date ? o.due_on.toISOString().slice(0, 10) : String(o.due_on).slice(0, 10);
             if (currentDueOn !== expectedDueOn.slice(0, 10)) {
                 throw new BadRequestException('Este vencimiento ya fue confirmado o cambió. Actualiza la página.');
             }
-            const tx = await client.query(`INSERT INTO personal_transactions (user_id, category_id, kind, amount, occurred_on, description, notes, created_by) VALUES ($1,$2,$3,$4,(CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date,$5,$6,$7) RETURNING id`, [userId, o.category_id, o.kind, o.amount, o.description, `Pago confirmado (${currentDueOn})`, actor]);
+            const tx = await client.query(`INSERT INTO personal_transactions (user_id, category_id, kind, amount, occurred_on, description, notes, created_by) VALUES ($1,$2,$3,$4,(CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date,$5,$6,$7) RETURNING id`, [userId, o.category_id, o.kind, o.amount, o.description, `${o.kind === 'income' ? 'Ingreso' : 'Pago'} confirmado (${currentDueOn})`, actor]);
             await client.query(`INSERT INTO personal_obligation_payments (obligation_id, transaction_id, due_on, amount) VALUES ($1,$2,$3,$4)`, [o.id, tx.rows[0].id, o.due_on, o.amount]);
             if (o.frequency === 'one_time') await client.query('UPDATE personal_obligations SET is_active = false, updated_at = NOW() WHERE id = $1', [o.id]);
             else await client.query('UPDATE personal_obligations SET due_on = $2::date, remind_after = NULL, updated_at = NOW() WHERE id = $1', [o.id, nextPersonalObligationDueDate(o.due_on, o.frequency, o.day_of_month)]);

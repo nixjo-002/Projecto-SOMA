@@ -3,6 +3,7 @@ import { money, safeInline, title } from '../messaging/message-catalog';
 export interface PersonalReminderInput {
   ownerName: string;
   monthly: boolean;
+  expected?: Array<{ description: string; amount: number; dueDate: string }>;
   receivables: Array<{
     borrowerName: string;
     description: string;
@@ -31,6 +32,13 @@ export function buildPersonalReminderMessage(
         `*Total por cobrar: ${money(total)}*`,
       ].join('\n'),
     );
+  }
+  if (input.expected?.length) {
+    blocks.push([
+      '*Ingresos previstos*',
+      ...input.expected.map(item => `• ${safeInline(item.description)} · ${money(item.amount)} · ${safeInline(item.dueDate)}`),
+      'Confirma cada ingreso cuando lo recibas.',
+    ].join('\n'));
   }
   if (input.payables.length) {
     const total = input.payables.reduce((sum, item) => sum + item.amount, 0);
