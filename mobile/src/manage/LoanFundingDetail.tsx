@@ -7,6 +7,7 @@ import Tap from "../components/Tap";
 import { money } from "../member/format";
 import { Bar, Divider, Eyebrow, Row, s } from "../member/ui";
 import type { Session } from "../api";
+import { notifyGroupDenial } from "./groupAccess";
 import { loanFunding, type LoanShare } from "./loanFunding";
 
 const dollars = (cents: number) => money(cents / 100);
@@ -86,9 +87,9 @@ type ActivityTotals = { archived: boolean; recovered: number; gain: number };
 
 export function LoanFundingDetail({ id, principal, context, activity, expected }: {
   activity?: ActivityTotals; expected?: { recovered: number; gain: number };
-  id: string; principal: number; context: { session: Session; onSessionEnd: () => void };
+  id: string; principal: number; context: { session: Session; slug: string; onSessionEnd: () => void };
 }) {
-  const { session, onSessionEnd } = context;
+  const { session, slug, onSessionEnd } = context;
   const section = activity ? "activities/" : "loans/";
   const { recovered, gain } = expected ?? activity ?? {};
   const [result, show] = useState<Result>();
@@ -101,10 +102,13 @@ export function LoanFundingDetail({ id, principal, context, activity, expected }
     }).catch(error => {
       if (!active) return;
       if (error instanceof ApiError && error.status === 401) onSessionEnd();
-      else fail(true);
+      else {
+        if (error instanceof ApiError && error.status === 403) notifyGroupDenial(session, "manage/groups/" + slug);
+        fail(true);
+      }
     });
     return () => { active = false; };
-  }, [session, id, principal, attempt, onSessionEnd, recovered, gain, section]);
+  }, [session, slug, id, principal, attempt, onSessionEnd, recovered, gain, section]);
 
   if (failed) return (
     <Tap accessibilityRole="button" onPress={() => { fail(false); retry(n => n + 1); }} style={{ paddingVertical: 12 }}>

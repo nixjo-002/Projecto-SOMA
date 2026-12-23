@@ -711,9 +711,9 @@ function Shares({ rows }: { rows: Share[] }) {
 }
 
 type ReportProps = { data: Summary } & (
-  { session: Session; example?: never } | { session?: never; example: Record<string, Share[]> }
+  { session: Session; slug: string; example?: never } | { session?: never; slug?: never; example: Record<string, Share[]> }
 );
-function Financing({ data, session, example }: ReportProps) {
+function Financing({ data, session, slug, example }: ReportProps) {
   const { signOut } = useSession();
   const onSessionEnd = useCallback(() => void signOut("Vuelve a ingresar."), [signOut]);
   const [kind, pick] = useState("");
@@ -771,7 +771,7 @@ function Financing({ data, session, example }: ReportProps) {
                     <LoanFundingDetail
                       id={v.id}
                       principal={v.principal}
-                      context={{ session, onSessionEnd }}
+                      context={{ session, slug, onSessionEnd }}
                       expected={{ recovered: v.capitalReturned, gain: v.earned }}
                       activity={v.kind === "activity" ? {
                         archived: v.archived === true, recovered: v.capitalReturned, gain: v.earned,
@@ -826,7 +826,7 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
       <Sheet fullHeight visible={open} title="Resultados del ciclo" onClose={() => set(false)}>
         {open && (
           <Read<Summary> key={slug} session={session} path={"manage/results/" + slug}>
-            {(d) => <AdminReport data={d} session={session} />}
+            {(d) => <AdminReport data={d} session={session} slug={slug} />}
           </Read>
         )}
       </Sheet>
