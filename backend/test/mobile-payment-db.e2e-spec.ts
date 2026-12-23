@@ -105,7 +105,7 @@ describeDb('Intentos de pago móvil (Postgres real)', () => {
         const body = { ...await payment('2026-07'), ...await receipt('12.35') };
         const access = (id: string, pay = false) => {
             const request = { user: { role: 'user', sub: ana }, params: { groupId: id }, body: { ...body, groupId: id } };
-            const route = pay ? ChargesController.prototype.batchPay : ChargesController.prototype.getMemberReport;
+            const route = Reflect.get(ChargesController.prototype, pay ? 'batchPay' : 'getMemberReport');
             return guard.canActivate(new ExecutionContextHost([request], ChargesController, route));
         };
         const grant = (enabled: boolean) => db.query(
