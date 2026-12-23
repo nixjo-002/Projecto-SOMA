@@ -137,6 +137,26 @@
   animation: soma-ring 900ms var(--ease-out) backwards 150ms;
 }
 
+/* Portada: tarjetas del hero que flotan suave y la moneda que cae en la vasija. Usan
+   `translate` (no `transform`) para no pisar la entrada que framer-motion hace con transform. */
+@keyframes soma-float {
+  50% { translate: 0 -6px; }
+}
+.hero-float {
+  animation: soma-float 5s ease-in-out 1.2s infinite;
+}
+.hero-float-slow {
+  animation: soma-float 6.5s ease-in-out 1.8s infinite;
+}
+@keyframes soma-coin-drop {
+  0% { translate: 0 -26px; opacity: 0; }
+  60% { translate: 0 2px; opacity: 1; }
+  100% { translate: 0 0; opacity: 1; }
+}
+.hero-coin {
+  animation: soma-coin-drop 900ms var(--ease-out) backwards 500ms;
+}
+
 /* Ancho que cambia (barra lateral al contraerse, components/ui/motion.tsx). Incluye
    transform y translate (Tailwind v4 mueve con `translate`) para no anular el
    deslizamiento del cajón en el celular. */

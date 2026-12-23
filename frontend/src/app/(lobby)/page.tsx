@@ -3,14 +3,37 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import {
-  Wallet, CalendarDays, Target,
-  Smartphone, ArrowRight, Menu, X, Users, MessageCircle, LogIn
-} from 'lucide-react';
+import { ArrowRight, Menu, X, MessageCircle, LogIn } from 'lucide-react';
 import { FeatureCard } from '@/components/lobby/FeatureCard';
-import { ContextualDashboard } from '@/components/lobby/ContextualDashboard';
+import { HeroShowcase } from '@/components/lobby/HeroShowcase';
+import {
+  IconGoal, IconJar, IconLoan, IconMembers, IconPhone, IconPlan, IconReceipt, IconReminder, IconShare, IconShield, IconWallet,
+} from '@/components/lobby/SomaIcons';
 
 import { LegalModal } from '@/components/lobby/LegalModal';
+
+// Lo que SOMA hace, dicho para quien nunca ha estado en un grupo de ahorro.
+const HERO_POINTS = [
+  { Icon: IconReminder, title: 'Recuerda por WhatsApp', text: 'Avisa a cada socio antes de que venza su cuota.' },
+  { Icon: IconReceipt, title: 'Registra los pagos', text: 'El socio envía la foto del comprobante y queda anotado.' },
+  { Icon: IconMembers, title: 'Cuentas claras', text: 'Cada socio ve su ahorro, sus cuotas y lo que le falta.' },
+  { Icon: IconWallet, title: 'Tus finanzas', text: 'Ingresos, gastos y metas de tu propio dinero.' },
+];
+
+const GROUP_FEATURES = [
+  { Icon: IconJar, title: 'Cuotas y aportes', text: 'Crea los valores del año y mira, mes a mes, quién ya pagó y quién no.' },
+  { Icon: IconReminder, title: 'Recordatorios automáticos', text: 'Cada socio recibe por WhatsApp lo que debe y cuándo vence, sin que nadie tenga que escribirle.' },
+  { Icon: IconReceipt, title: 'Comprobantes por WhatsApp', text: 'El socio envía la foto de su transferencia; SOMA la lee, la registra y le confirma.' },
+  { Icon: IconLoan, title: 'Préstamos entre socios', text: 'Anota cada préstamo que el grupo acuerda, con su calendario de cuotas.' },
+  { Icon: IconMembers, title: 'Panel para cada socio', text: 'Cada uno entra desde su celular y ve su ahorro, sus pagos y sus préstamos.' },
+  { Icon: IconShare, title: 'Cierre del año', text: 'Calcula cuánto le toca a cada socio al final del ciclo y deja registro de cada entrega.' },
+];
+
+const PERSONAL_FEATURES = [
+  { Icon: IconWallet, title: 'Ingresos y gastos', text: 'Registra lo que recibes y lo que gastas, y mira cuánto tienes disponible.' },
+  { Icon: IconGoal, title: 'Metas de ahorro', text: 'Define cuánto necesitas para cada meta y sigue cuánto llevas apartado.' },
+  { Icon: IconPlan, title: 'Planificación', text: 'Organiza tus próximos pagos y lleva la cuenta de lo que te deben.' },
+];
 
 export default function SomaLanding() {
   const [scrolled, setScrolled] = useState(false);
@@ -48,8 +71,8 @@ export default function SomaLanding() {
 
           {/* Desktop Nav */}
           <nav className="hidden md:flex items-center gap-1 bg-slate-50/50 p-1 rounded-full border border-slate-200/50 backdrop-blur-sm">
-            <a href="#caracteristicas" className="px-5 py-2 text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-white rounded-full transition-all">Ahorro personal</a>
-            <a href="#como-funciona" className="px-5 py-2 text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-white rounded-full transition-all">Grupos</a>
+            <a href="#como-funciona" className="px-5 py-2 text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-white rounded-full transition-all">Grupos de ahorro</a>
+            <a href="#caracteristicas" className="px-5 py-2 text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-white rounded-full transition-all">Mis finanzas</a>
             <a href="#faq" className="px-5 py-2 text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-white rounded-full transition-all">FAQ</a>
           </nav>
 
@@ -80,8 +103,8 @@ export default function SomaLanding() {
           className="fixed top-16 left-0 right-0 z-40 md:hidden bg-white shadow-xl border-b border-slate-100 p-6"
         >
           <nav className="flex flex-col gap-4 mb-6">
-            <a href="#caracteristicas" onClick={() => setMobileMenuOpen(false)} className="text-slate-700 font-medium hover:text-emerald-600 transition-colors py-2">Ahorro personal</a>
-            <a href="#como-funciona" onClick={() => setMobileMenuOpen(false)} className="text-slate-700 font-medium hover:text-emerald-600 transition-colors py-2">Grupos</a>
+            <a href="#como-funciona" onClick={() => setMobileMenuOpen(false)} className="text-slate-700 font-medium hover:text-emerald-600 transition-colors py-2">Grupos de ahorro</a>
+            <a href="#caracteristicas" onClick={() => setMobileMenuOpen(false)} className="text-slate-700 font-medium hover:text-emerald-600 transition-colors py-2">Mis finanzas</a>
             <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="text-slate-700 font-medium hover:text-emerald-600 transition-colors py-2">FAQ</a>
           </nav>
           <div className="flex flex-col gap-3 pt-4 border-t border-slate-100">
@@ -97,50 +120,76 @@ export default function SomaLanding() {
 
 
 
-      <section className="bg-[#f8f8ee] pb-14 pt-24 lg:py-36">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 sm:px-6 lg:grid-cols-2 lg:gap-14">
-          <div className="mx-auto max-w-xl text-[#143c2b]">
-            <h1 className="font-display text-[clamp(2.6rem,6vw,5.1rem)] leading-[1.02] font-extrabold tracking-[-0.05em]">
-              Tu ahorro personal <span className="block text-[#347450]">y en grupo.</span>
+      <section className="relative overflow-hidden bg-[#f8f8ee] pb-16 pt-24 lg:pb-28 lg:pt-36">
+        <div aria-hidden="true" className="absolute -left-40 top-10 h-96 w-96 rounded-full bg-[#e3efd9] blur-3xl" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
+          <div className="mx-auto max-w-xl text-[#143c2b] lg:mx-0">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#1e4d2b]/15 bg-white/70 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-[#1e4d2b]">
+              <img src="/brand/soma-iso.svg" alt="" className="h-7 w-7 rounded-full bg-[#faf1d7] p-0.5" />
+              Grupos de ahorro y finanzas personales
+            </p>
+            <h1 className="mt-5 font-display text-[clamp(2.4rem,5.2vw,4rem)] font-extrabold leading-[1.02] tracking-[-0.045em]">
+              Ahorrar en grupo, <span className="block text-[#347450]">ahora sin cuadernos.</span>
             </h1>
             <p className="mt-5 max-w-lg text-lg leading-relaxed text-[#40594b]">
-              Registra tus ingresos y gastos. Sigue el avance de tus metas. Si ahorras en grupo, consulta tus aportes, cuotas y préstamos en el mismo lugar.
+              SOMA lleva las cuentas de tu caja de ahorro: le recuerda a cada socio cuándo pagar, registra sus comprobantes y le muestra cuánto lleva ahorrado. Y también te ayuda a ordenar tu propio dinero.
             </p>
+
             <div className="mt-7 flex flex-wrap gap-3 font-semibold">
-              <Link href="/login" className="flex items-center gap-2 rounded-full bg-[#1e4d2b] px-6 py-4 text-white hover:bg-[#12371f]">
+              <Link href="/login" className="press flex min-h-12 items-center gap-2 rounded-full bg-[#1e4d2b] px-6 py-3.5 text-white shadow-lg shadow-green-900/20 hover:bg-[#12371f]">
                 Ingresar a mi cuenta <ArrowRight size={18} />
               </Link>
-              <Link href="/descargar" className="flex items-center gap-2 rounded-full border border-green-900/30 px-5 py-4 hover:bg-white">
-                <Smartphone size={18} /> Instalar SOMA
+              <Link href="/descargar" className="press flex min-h-12 items-center gap-2 rounded-full border border-green-900/25 bg-white/60 px-5 py-3.5 hover:bg-white">
+                <IconPhone size={22} /> Instalar SOMA
               </Link>
             </div>
             <p className="mt-5 text-sm text-[#40594b]">
               ¿Primera vez? <Link href="/registro" className="font-bold underline underline-offset-4">Crea tu cuenta</Link> o{' '}
               <a className="font-bold underline underline-offset-4" href="https://wa.me/593979400335?text=Hola,%20me%20interesa%20m%C3%A1s%20informaci%C3%B3n%20sobre%20SOMA">escríbenos por WhatsApp</a>.
             </p>
+            <ul className="mt-8 grid gap-3 sm:grid-cols-2" aria-label="Lo que hace SOMA">
+              {HERO_POINTS.map(({ Icon, title, text }) => (
+                <li key={title} className="flex gap-3 rounded-2xl bg-white/80 p-3.5 ring-1 ring-[#1e4d2b]/10">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#faf1d7] text-[#1e4d2b]"><Icon size={32} /></span>
+                  <span className="min-w-0">
+                    <span className="block font-bold leading-snug">{title}</span>
+                    <span className="mt-0.5 block text-sm leading-snug text-[#40594b]">{text}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-6 flex items-start gap-2.5 border-t border-[#1e4d2b]/10 pt-5 text-sm text-[#40594b]">
+              <IconShield size={22} className="mt-0.5 shrink-0 text-[#1e4d2b]" />
+              <span><b className="text-[#143c2b]">SOMA no guarda tu dinero ni presta.</b> Lleva el registro: el dinero sigue en la cuenta de tu grupo o en la tuya.</span>
+            </p>
           </div>
-          <ContextualDashboard />
+          <HeroShowcase />
         </div>
       </section>
 
-      <section id="caracteristicas" className="bg-white py-20">
+      <section id="como-funciona" className="bg-white py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-6">
-          <h2 className="mb-10 text-center font-display text-4xl font-bold text-[#143c2b]">Tu ahorro personal</h2>
-          <div className="grid gap-6 md:grid-cols-3">
-            <FeatureCard icon={<Wallet />} delay={0} title="Ingresos y gastos" description="Registra lo que recibes y lo que gastas para saber cuánto tienes disponible." />
-            <FeatureCard icon={<Target />} delay={0.1} title="Metas de ahorro" description="Define cuánto necesitas para cada meta y consulta cuánto llevas apartado." />
-            <FeatureCard icon={<CalendarDays />} delay={0.2} title="Planificación" description="Organiza tus próximos gastos y lleva la cuenta de lo que tienes por cobrar." />
+          <p className="text-center text-sm font-bold uppercase tracking-[0.14em] text-[#9a7a2c]">Para tu grupo de ahorro</p>
+          <h2 className="mx-auto mt-3 max-w-2xl text-center font-display text-4xl font-extrabold tracking-tight text-[#143c2b]">Todo el año del grupo, en un solo lugar</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-center text-lg text-[#40594b]">Desde la primera cuota hasta el reparto de diciembre: la administración trabaja tranquila y cada socio sabe cómo va.</p>
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {GROUP_FEATURES.map(({ Icon, title, text }, i) => (
+              <FeatureCard key={title} icon={<Icon size={38} />} delay={i * 0.06} title={title} description={text} />
+            ))}
           </div>
         </div>
       </section>
 
-      <section id="como-funciona" className="bg-slate-50 py-20">
+      <section id="caracteristicas" className="bg-[#f8f8ee] py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-6">
-          <h2 className="mb-10 text-center font-display text-4xl font-bold text-[#143c2b]">Tu grupo de ahorro</h2>
-          <div className="grid gap-6 md:grid-cols-3">
-            <FeatureCard icon={<Users />} delay={0} title="Aportes y cuotas" description="Consulta tus pagos, las cuotas pendientes y los vencimientos del grupo." />
-            <FeatureCard icon={<MessageCircle />} delay={0.1} title="Comprobantes por WhatsApp" description="Envía tu comprobante para que la administración pueda revisar y registrar el pago." />
-            <FeatureCard icon={<CalendarDays />} delay={0.2} title="Préstamos y reportes" description="Si administras el grupo, gestiona préstamos y revisa los saldos de cada socio." />
+          <p className="text-center text-sm font-bold uppercase tracking-[0.14em] text-[#9a7a2c]">Para ti</p>
+          <h2 className="mx-auto mt-3 max-w-2xl text-center font-display text-4xl font-extrabold tracking-tight text-[#143c2b]">Tus finanzas personales, claras</h2>
+          <p className="mx-auto mt-4 max-w-2xl text-center text-lg text-[#40594b]">Con «Mis finanzas» ves tu dinero propio junto a lo que ahorras en grupo.</p>
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
+            {PERSONAL_FEATURES.map(({ Icon, title, text }, i) => (
+              <FeatureCard key={title} icon={<Icon size={38} />} delay={i * 0.06} title={title} description={text} />
+            ))}
           </div>
         </div>
       </section>
@@ -151,6 +200,7 @@ export default function SomaLanding() {
           <h2 className="text-3xl font-bold text-slate-900 text-center mb-12">Preguntas Frecuentes</h2>
           <div className="space-y-4">
             {[
+              { q: "¿Qué es un grupo de ahorro?", a: "Un grupo de personas —familia, amigos o compañeros— que aporta una cuota cada mes durante el año. El grupo puede acordar préstamos entre sus socios y, al final del año, cada uno recibe lo que ahorró más lo que ganó el grupo. SOMA lleva todas esas cuentas." },
               { q: "¿Dónde encuentro Mis finanzas?", a: "Cuando tengas la función habilitada, verás Mis finanzas al ingresar a tu cuenta. Si aún no aparece, escríbenos por WhatsApp." },
               { q: "¿SOMA guarda el dinero?", a: "No. SOMA registra movimientos y saldos. Tú administras tu dinero y cada grupo administra sus fondos." },
               { q: "¿Necesito instalar la aplicación?", a: "Puedes usar SOMA desde el navegador o instalarla en tu celular." },
