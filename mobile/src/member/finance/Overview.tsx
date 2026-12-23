@@ -26,11 +26,24 @@ export function BalanceHero({ data, view, onSomaFund, actions }: { data: MyFinan
   const withGroups = !!hero?.withGroups;
   return (
     <Hero>
-      <Eyebrow light>{withGroups ? "Total bajo gestión" : "Tu saldo"}</Eyebrow>
-      <BigMoney value={hero ? hero.total : Number(data.summary.personal_balance) || 0} light size={44} />
-      <Text style={[ui.heroText, { fontSize: 14 }]}>
-        {withGroups ? "Tu dinero, la caja de los grupos que administras y los Fondos de SOMA." : "Lo que tienes hoy, según tus movimientos."}
-      </Text>
+      <Eyebrow light>{data.outlook ? "Total en banco · hoy" : withGroups ? "Total bajo gestión" : "Tu saldo"}</Eyebrow>
+      <BigMoney value={data.outlook?.bank ?? hero?.total ?? data.summary.personal_balance} light size={42} />
+      {data.outlook ? (
+        <>
+          <Text style={st.heroSmall}>{withGroups ? "Banco propio + grupos + fondos de SOMA" : "Saldo bancario según tus movimientos"}</Text>
+          {withGroups && hero ? hero.parts.map(part => (
+            <Tap key={part.key} disabled={part.key !== "soma" || !part.value} onPress={onSomaFund} style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
+              <Text style={st.heroSmall}>{part.key === "own" ? "Mi parte en banco" : part.label}{part.key === "soma" && part.value > 0 ? " ›" : ""}</Text>
+              <Text style={ui.heroText}>{money(part.key === "own" ? data.cash_view?.bank ?? data.summary.personal_balance : part.value)}</Text>
+            </Tap>
+          )) : null}
+          <Row style={{ gap: 8, marginTop: 10 }}>
+            <View style={st.splitBox}><Text style={st.heroSmall}>Efectivo aparte</Text><Text style={st.partValue}>{money(data.cash_view?.cash ?? 0)}</Text></View>
+            <View style={st.splitBox}><Text style={st.heroSmall}>Libre personal</Text><Text style={st.partValue}>{money(data.goals?.free ?? data.summary.personal_balance)}</Text></View>
+          </Row>
+          <Text style={[st.heroSmall, { marginTop: 6 }]}>Total con efectivo {money(data.summary.balance)} · propio {money(data.summary.personal_balance)}</Text>
+        </>
+      ) : null}
       {hero && hero.history.length > 1 ? (
         <View style={{ marginTop: 8, gap: 4 }}>
           <Row style={{ justifyContent: "space-between" }}>
@@ -38,13 +51,13 @@ export function BalanceHero({ data, view, onSomaFund, actions }: { data: MyFinan
             <Text style={[st.heroSmall, { fontWeight: "800", color: hero.change >= 0 ? "#9FD3AE" : "#F4B4BE" }]}>{signed(hero.change)}</Text>
           </Row>
           <View style={st.spark} accessibilityLabel={`${hero.historyLabel ?? "Tu saldo"}: pasó de ${money(hero.history[0].balance)} a ${money(hero.history[hero.history.length - 1].balance)}.`}>
-            {hero.history.map((point) => (
-              <View key={point.date} style={[st.sparkBar, { height: `${Math.round(point.height * 100)}%` }]} />
+            {hero.history.map((point, index) => (
+              <View key={`${point.date}-${index}`} style={[st.sparkBar, { height: `${Math.round(point.height * 100)}%` }]} />
             ))}
           </View>
         </View>
       ) : null}
-      {hero?.split && !withGroups ? (
+      {!data.outlook && hero?.split && !withGroups ? (
         <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }} accessibilityLabel={`En el banco ${money(hero.split.bank)}, en efectivo ${money(hero.split.cash)}`}>
           {[
             { icon: "business-outline" as const, label: "En el banco", value: hero.split.bank },
@@ -60,7 +73,7 @@ export function BalanceHero({ data, view, onSomaFund, actions }: { data: MyFinan
           ))}
         </View>
       ) : null}
-      {withGroups && hero ? (
+      {!data.outlook && withGroups && hero ? (
         <View style={{ marginTop: 10, gap: 10 }}>
           <View style={st.parts} accessibilityLabel={hero.parts.map((p) => `${p.label} ${money(p.value)}`).join(", ")}>
             {hero.parts.map((part) => (
@@ -145,6 +158,8 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
   if (!view) return <Empty title="Resumen no disponible" text="Desliza hacia abajo para actualizar." />;
   const month = view.month;
   const goals = data.goals;
+  const duePlans = (data.plans ?? []).filter(p => p.status === "planned" && p.planned_on.slice(0, 10) <= today);
+  const dueIncome = data.obligations.filter(o => o.kind === "income" && o.reminder_due);
   return (
     <>
       <Card>
@@ -193,10 +208,28 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
 
       <Card>
         <Eyebrow>Requiere atención</Eyebrow>
-        {view.attention.length === 0 ? (
+        {duePlans.map(plan => (
+          <Row key={plan.id} style={{ justifyContent: "space-between" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.label}>{plan.description} · {money(Number(plan.amount))}</Text>
+              <Text style={ui.small}>{longDay(plan.planned_on.slice(0, 10), today)}</Text>
+            </View>
+            <Tiny label={plan.kind === "income" ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "completePlan", plan })} />
+          </Row>
+        ))}
+        {dueIncome.map(obligation => (
+          <Row key={obligation.id} style={{ justifyContent: "space-between" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.label}>{obligation.description} · {money(Number(obligation.amount))}</Text>
+              <Text style={ui.small}>Por recibir · {longDay(obligation.due_on.slice(0, 10), today)}</Text>
+            </View>
+            <Tiny label="Ya lo recibí" onPress={() => open({ type: "confirmObligation", obligation })} />
+          </Row>
+        ))}
+        {!duePlans.length && !dueIncome.length && view.attention.length === 0 ? (
           <Row>
             <Ionicons name="checkmark-circle" size={22} color={brand.forest} />
-            <Text style={[ui.text, { flex: 1 }]}>Todo al día: no tienes pagos vencidos ni cobros por recordar.</Text>
+            <Text style={[ui.text, { flex: 1 }]}>Sin recordatorios pendientes por ahora.</Text>
           </Row>
         ) : (
           view.attention.map((item) => {

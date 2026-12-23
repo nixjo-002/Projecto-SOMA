@@ -10,7 +10,7 @@ import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overvi
 import { MovementLine } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { GhostButton } from "./finance/kit";
+import { GhostButton, Segmented } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -27,8 +27,7 @@ function tabsFor(data: MyFinance): { id: FinanceTab; label: string }[] {
   const tabs: { id: FinanceTab; label: string }[] = [
     { id: "summary", label: "Resumen" },
     { id: "movements", label: "Movimientos" },
-    { id: "plans", label: "Planes" },
-    { id: "goals", label: "Metas" },
+    { id: "plans", label: "Planificar" },
     { id: "loans", label: "Me deben" },
   ];
   if (data.overview_view?.interest) tabs.push({ id: "interest", label: "Interés" });
@@ -54,12 +53,12 @@ type Props = {
 
 export default function MemberFinance({ data, today, tab, onTab, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
   const tabs = tabsFor(data);
-  const current = tabs.some((item) => item.id === tab) ? tab : "summary";
+  const current = tab === "goals" ? "plans" : tabs.some((item) => item.id === tab) ? tab : "summary";
   // Filtro de Movimientos: se conserva al cambiar de mes; el Resumen lo abre en Gastos o Ingresos.
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   return (
     <>
-      <BalanceHero
+      {current === "summary" ? <BalanceHero
         data={data}
         view={data.overview_view}
         onSomaFund={() => onTab("somaFund")}
@@ -83,7 +82,7 @@ export default function MemberFinance({ data, today, tab, onTab, onMonth, open, 
             )}
           </>
         }
-      />
+      /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.tabs} style={st.tabsWrap} accessibilityRole="tablist">
         {tabs.map((item) => {
           const on = item.id === current;
@@ -122,9 +121,9 @@ export default function MemberFinance({ data, today, tab, onTab, onMonth, open, 
           }
         />
       ) : null}
+      {current === "movements" ? <Corrections data={data} open={open} /> : null}
       {current === "movements" ? <Movements data={data} today={today} onMonth={onMonth} moves={moves} onMoves={setMoves} /> : null}
-      {current === "plans" ? <Plans data={data} today={today} open={open} /> : null}
-      {current === "goals" ? <Goals data={data} today={today} open={open} /> : null}
+      {current === "plans" ? <Planner key={tab} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -327,7 +326,7 @@ function Movements(props: MovesProps) {
   const picker = cash ? (
     <View style={{ flexDirection: "row", gap: 10 }} accessibilityRole="tablist">
       {([
-        { id: "bank" as const, label: "Cuenta del banco", icon: "business-outline" as const, value: cash.bank },
+        { id: "bank" as const, label: data.outlook ? "Total en banco" : "Banco personal", icon: "business-outline" as const, value: data.outlook?.bank ?? cash.bank },
         { id: "cash" as const, label: "Efectivo", icon: "cash-outline" as const, value: cash.cash },
       ]).map((option) => {
         const on = account === option.id;
@@ -539,6 +538,110 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
 // ------------------------------------------------------------------ planes
 type Upcoming = { key: string; date: string; kind: "income" | "expense"; description: string; amount: number; repeats: boolean; plan?: Plan; obligation?: Obligation };
 
+const concepts: Record<string, string> = {
+  fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos",
+  loan_interest: "Interés de préstamos", activity: "Actividades",
+};
+
+function Planner({ data, open, today, goals }: Pick<Props, "data" | "today" | "open"> & { goals: boolean }) {
+  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : data.outlook ? "month" : "agenda");
+  const [index, setIndex] = useState(0);
+  const [expanded, expand] = useState("");
+  const m = data.outlook?.months[index];
+  return (
+    <>
+      <Segmented<"month" | "agenda" | "goals"> value={section} onChange={setSection} options={[
+        { value: "month", label: "Proyección" }, { value: "agenda", label: "Agenda" }, { value: "goals", label: "Metas" },
+      ]} />
+      {section === "goals" ? <Goals data={data} today={today} open={open} /> :
+        section === "agenda" ? <Plans data={data} today={today} open={open} /> :
+        !m ? <Empty title="Proyección no disponible" text="Actualiza el panel con conexión." /> : (
+          <>
+            <Row style={{ justifyContent: "space-between" }}>
+              <Tap accessibilityLabel="Mes anterior" accessibilityRole="button" disabled={!index} onPress={() => setIndex(index - 1)} style={[st.monthArrow, !index && { opacity: 0.3 }]}>
+                <Ionicons name="chevron-back" size={22} color={brand.ink} />
+              </Tap>
+              <Text style={st.monthTitle}>{monthTitle(m.month)}</Text>
+              <Tap accessibilityLabel="Mes siguiente" accessibilityRole="button" disabled={index === 11} onPress={() => setIndex(index + 1)} style={[st.monthArrow, index === 11 && { opacity: 0.3 }]}>
+                <Ionicons name="chevron-forward" size={22} color={brand.ink} />
+              </Tap>
+            </Row>
+            <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
+              <Text style={ui.heroText}>Libre personal al cierre</Text>
+              <Text accessibilityLiveRegion="polite" style={{ fontFamily: display, color: m.free < 0 ? "#FFC1B7" : "#FFFFFF", fontSize: 34 }}>{money(m.free)}</Text>
+              {[
+                ["Mi parte en banco", money(m.ownBank)],
+                ["Efectivo", money(data.cash_view?.cash ?? 0)],
+                ["Reservado para metas", "−" + money(m.reserved)],
+              ].map(([label, value]) => (
+                <Row key={label} style={{ justifyContent: "space-between" }}>
+                  <Text style={ui.heroText}>{label}</Text><Text style={ui.heroText}>{value}</Text>
+                </Row>
+              ))}
+              <Row style={{ justifyContent: "space-between", paddingTop: 10, borderTopWidth: 1, borderColor: "#ffffff40" }}>
+                <Text style={ui.heroText}>Banco con grupos y SOMA</Text>
+                <Text style={{ color: brand.gold, fontWeight: "800" }}>{money(m.bank)}</Text>
+              </Row>
+            </View>
+            <Row style={{ gap: 10 }}>
+              <ActionButton icon="arrow-up" label="Planear gasto" onPress={() => open({ type: "plan", kind: "expense", month: m.month })} />
+              <ActionButton icon="arrow-down" label="Planear ingreso" onPress={() => open({ type: "plan", kind: "income", month: m.month })} />
+            </Row>
+            <Card>
+              <Text style={ui.label}>Mi banco · desde {money(m.opening)}</Text>
+              {m.movements.some(v => v.balance < 0) ? <Text style={ui.fine}>Tu parte en banco queda en negativo durante el mes. Revisa las fechas de pago.</Text> : null}
+              <Row style={{ justifyContent: "space-between" }}>
+                <Text style={{ color: COLOR.income }}>Entra {money(m.income)}</Text>
+                <Text style={{ color: COLOR.expense }}>Sale {money(m.expense)}</Text>
+              </Row>
+              {m.movements.map((v,i) => <Line key={i} title={v.description} subtitle={`${longDay(v.date, today)} · saldo ${money(v.balance)}`} value={`${v.amount < 0 ? "−" : "+"}${money(Math.abs(v.amount))}`} color={v.amount < 0 ? COLOR.expense : COLOR.income} />)}
+              {m.savings.map((v,i) => <Line key={i} title={v.name} subtitle="Reserva sugerida para este mes" value={money(v.amount)} color={brand.gold} />)}
+              <GhostButton label="Confirmar o revisar pendientes" onPress={() => setSection("agenda")} />
+            </Card>
+            {data.linked_groups.length ? (
+              <Card>
+                <Text style={ui.label}>Cobros previstos de grupos</Text>
+                {m.groups.map(g => (
+                  <View key={g.id}>
+                    <Tap accessibilityRole="button" accessibilityState={{ expanded: expanded === g.id }} onPress={() => expand(expanded === g.id ? "" : g.id)}>
+                      <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose ⌃" : "Ver desglose ⌄"} color="#467FA3" value={`+${money(g.amount)}`} />
+                    </Tap>
+                    {expanded === g.id ? g.details.map(v => (
+                      <Row key={v.concept} style={{ justifyContent: "space-between", padding: 8 }}>
+                        <Text style={ui.small}>{concepts[v.concept] ?? v.concept}</Text><Text style={ui.label}>{money(v.amount)}</Text>
+                      </Row>
+                    )) : null}
+                  </View>
+                ))}
+                <Text style={ui.small}>{!m.groups.length ? "Sin cobros próximos registrados. " : ""}Solo cargos pendientes desde hoy. Sin multas futuras, atrasos ni salidas de caja. No se suman a tu dinero libre.</Text>
+              </Card>
+            ) : null}
+            <Text style={ui.small}>Estimación con los planes pendientes y el efectivo actual. Las metas con fecha reservan su aporte sugerido. No mueve dinero ni anticipa intereses.</Text>
+          </>
+        )}
+    </>
+  );
+}
+
+function Corrections({ data, open }: Pick<Props, "data" | "open">) {
+  const [shown, setShown] = useState(false);
+  const eligible = data.transactions.filter(t => t.can_void);
+  if (!eligible.length) return null;
+  return (
+    <>
+      <GhostButton label={shown ? "Cerrar correcciones" : `Anular movimiento · ${monthTitle(data.month)}`} onPress={() => setShown(!shown)} />
+      {shown ? <Card>
+        <Text style={ui.small}>Elige un registro manual. Los préstamos, planes confirmados, transferencias e intereses se gestionan por separado.</Text>
+        {eligible.map(t => (
+          <Tap key={t.id} accessibilityRole="button" onPress={() => open({ type: "void", transaction: t })}>
+            <Line title={t.description} subtitle={`${longDay(dateOnly(t.occurred_on))} · ${t.account === "cash" ? "Efectivo" : "Banco"} · Anular`} color={t.kind === "income" ? COLOR.income : COLOR.expense} value={money(Number(t.amount))} />
+          </Tap>
+        ))}
+      </Card> : null}
+    </>
+  );
+}
+
 function Plans({ data, today, open }: { data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
   const items: Upcoming[] = [
     ...data.obligations.map((o) => ({ key: `o${o.id}`, date: dateOnly(o.due_on), kind: o.kind, description: o.description, amount: Number(o.amount), repeats: o.frequency !== "one_time", obligation: o })),
@@ -551,7 +654,7 @@ function Plans({ data, today, open }: { data: MyFinance; today: string; open: (d
         <ActionButton icon="arrow-down" label="Por recibir" onPress={() => open({ type: "plan", kind: "income" })} />
       </Row>
       {items.length === 0 ? (
-        <Empty title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y te lo recordamos por WhatsApp." />
+        <Empty title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
       ) : (
         items.map((item) => {
           const late = item.date < today;
@@ -573,9 +676,9 @@ function Plans({ data, today, open }: { data: MyFinance; today: string; open: (d
               <Row style={{ gap: 8, flexWrap: "wrap" }}>
                 {item.obligation ? (
                   <>
-                    <SmallButton primary label="Ya pagué" onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
+                    <SmallButton primary label={income ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
                     <SmallButton label="Más tarde" onPress={() => open({ type: "postponeObligation", obligation: item.obligation! })} />
-                    <SmallButton label="Quitar" danger onPress={() => open({ type: "deleteObligation", obligation: item.obligation! })} />
+                    <SmallButton label={item.repeats ? "Detener serie" : "Quitar"} danger onPress={() => open({ type: "deleteObligation", obligation: item.obligation! })} />
                   </>
                 ) : (
                   <>

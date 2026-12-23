@@ -38,6 +38,7 @@ export default function MemberFinance() {
     if (session?.user.id === id) setPending(items);
   }), [session]);
   const queued = useRef(false);
+  const savedMonth = useRef<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const generation = useRef(0);
@@ -98,6 +99,7 @@ export default function MemberFinance() {
       // Un gasto o ingreso nuevo lleva su requestId desde el primer intento: si la conexión se cae
       // a mitad de camino, la cola lo reenvía con la misma clave y el servidor no lo duplica.
       const movement = path === "transactions" && !method ? { ...(body as QueuedMovement["body"]), requestId: requestId() } : null;
+      savedMonth.current = movement?.occurredOn.slice(0, 7) ?? null;
       if (movement && session.offline) {
         await enqueueMovement(session.user.id, movement);
         queued.current = true;
@@ -145,8 +147,8 @@ export default function MemberFinance() {
     }
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(""), 3500);
-    // Lo nuevo se ve en el mes actual: si estaba mirando otro mes, vuelve al de hoy.
-    const current = today.slice(0, 7);
+    // Una corrección conserva el mes. Un registro manual abre la fecha elegida.
+    const current = savedMonth.current ?? (dialog?.type === "void" ? month : today.slice(0, 7));
     if (month !== current) selectMonth(current);
     else void load(true);
   };

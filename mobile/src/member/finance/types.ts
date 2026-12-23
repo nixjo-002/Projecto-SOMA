@@ -5,6 +5,8 @@ export type Kind = "income" | "expense";
 export type Category = { id: string; kind: Kind; name: string };
 
 export type Transaction = {
+  can_void?: boolean;
+  account?: "bank" | "cash";
   id: string;
   kind: Kind;
   amount: string;
@@ -128,7 +130,16 @@ export type CashView = {
   statement: StatementView;
 };
 
+export type ForecastMonth = {
+  month: string; opening: number; income: number; expense: number;
+  bank: number; ownBank: number; free: number; reserved: number;
+  savings: { name: string; amount: number }[];
+  movements: { description: string; date: string; amount: number; balance: number }[];
+  groups: { id: string; name: string; amount: number; details: { concept: string; amount: number }[] }[];
+};
+
 export type MyFinance = {
+  outlook?: { bank: number; months: ForecastMonth[] } | null;
   month: string;
   profile: { first_name: string };
   summary: { income: string; expense: string; personal_balance: number; balance: number; linked_capital: number; soma_fund?: number };

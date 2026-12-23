@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { longDay, money } from "../format";
 import { dayParts, parseAmount, requestId } from "./input";
 import { Chips, DateField, Field, FormError, GhostButton, MoneyBox, Note, PrimaryButton, Segmented, Sheet, TextBox } from "./kit";
-import type { Goal, Kind, MyFinance, Obligation, PersonalLoan, Plan } from "./types";
+import type { Transaction, Goal, Kind, MyFinance, Obligation, PersonalLoan, Plan } from "./types";
 
 // Formularios de «Mis finanzas»: los mismos de la web del socio (frontend/.../personal/Forms.tsx),
 // con los mismos cuerpos hacia /personal-management/me. El servidor valida y calcula todo.
@@ -11,10 +11,11 @@ import type { Goal, Kind, MyFinance, Obligation, PersonalLoan, Plan } from "./ty
 export type Send = (path: string, body: object, method?: "POST" | "PUT") => Promise<unknown>;
 
 export type Dialog =
+  | { type: "void"; transaction: Transaction }
   | { type: "movement"; kind: Kind }
   | { type: "cashSetup" }
   | { type: "cashTransfer" }
-  | { type: "plan"; kind: Kind; plan?: Plan }
+  | { type: "plan"; kind: Kind; month?: string; plan?: Plan }
   | { type: "completePlan"; plan: Plan }
   | { type: "cancelPlan"; plan: Plan }
   | { type: "confirmObligation"; obligation: Obligation }
@@ -216,17 +217,18 @@ type Repeat = "one_time" | "weekly" | "monthly" | "yearly";
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
 /** Lo que se repite (arriendo, celular, cuotas) es un pago por realizar; lo de una vez, una planificación. */
-function PlanForm({ data, today, send, onClose, onDone, initialKind, plan }: Props & { initialKind: Kind; plan?: Plan }) {
+function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, plan }: Props & { initialKind: Kind; plan?: Plan }) {
   const [kind, setKind] = useState<Kind>(plan?.kind ?? initialKind);
   const [repeat, setRepeat] = useState<Repeat>("one_time");
   const [description, setDescription] = useState(plan?.description ?? "");
   const [amount, setAmount] = useState(plan ? String(Number(plan.amount)) : "");
-  const [plannedOn, setPlannedOn] = useState(plan ? dateOnly(plan.planned_on) : today);
+  const first = dialog.type === "plan" && dialog.month && dialog.month > today.slice(0, 7) ? dialog.month + "-01" : today;
+  const [plannedOn, setPlannedOn] = useState(plan ? dateOnly(plan.planned_on) : first);
   const [categoryId, setCategoryId] = useState(plan?.category_id ?? "");
   const [notes, setNotes] = useState(plan?.notes ?? "");
   const { saving, error, setError, run } = useSubmit(onDone);
   const income = kind === "income";
-  const recurring = !plan && !income && repeat !== "one_time";
+  const recurring = !plan && repeat !== "one_time";
   const { dayOfMonth, dayOfWeek } = dayParts(plannedOn);
   const repeatHint =
     repeat === "weekly" ? `Cada ${WEEKDAYS[dayOfWeek]}.` : repeat === "monthly" ? `El día ${dayOfMonth} de cada mes.` : repeat === "yearly" ? `Cada ${longDay(plannedOn).replace(/ de \d{4}$/, "")}.` : undefined;
@@ -236,8 +238,8 @@ function PlanForm({ data, today, send, onClose, onDone, initialKind, plan }: Pro
     if (value === null) return setError("Escribe un monto válido, por ejemplo 12.50.");
     if (recurring) {
       return void run(
-        () => send("obligations", { kind: "expense", frequency: repeat, description: description.trim(), amount: value, dueOn: plannedOn, dayOfMonth: repeat === "weekly" ? undefined : dayOfMonth, dayOfWeek: repeat === "weekly" ? dayOfWeek : undefined, categoryId: categoryId || undefined }),
-        "Pago agregado.",
+        () => send("obligations", { kind, frequency: repeat, description: description.trim(), amount: value, dueOn: plannedOn, dayOfMonth: repeat === "weekly" ? undefined : dayOfMonth, dayOfWeek: repeat === "weekly" ? dayOfWeek : undefined, categoryId: categoryId || undefined }),
+        income ? "Ingreso recurrente agregado." : "Pago agregado.",
       );
     }
     const body = { kind, description: description.trim(), amount: value, plannedOn, categoryId: categoryId || undefined, notes: notes.trim() || undefined };
@@ -262,8 +264,8 @@ function PlanForm({ data, today, send, onClose, onDone, initialKind, plan }: Pro
       <Field label={income ? "¿Cuándo llega?" : recurring ? "Primer pago" : "¿Cuándo pagas?"}>
         <DateField value={plannedOn} onChange={setPlannedOn} today={today} />
       </Field>
-      {!plan && !income ? (
-        <Field label="¿Se repite?" hint={recurring ? `${repeatHint} Confirmas un pago a la vez.` : undefined}>
+      {!plan ? (
+        <Field label="¿Se repite?" hint={recurring ? `${repeatHint} Confirmas cada fecha por separado.` : undefined}>
           <Chips
             items={[{ key: "one_time", label: "Una vez" }, { key: "weekly", label: "Cada semana" }, { key: "monthly", label: "Cada mes" }, { key: "yearly", label: "Cada año" }]}
             selected={repeat}
@@ -277,7 +279,7 @@ function PlanForm({ data, today, send, onClose, onDone, initialKind, plan }: Pro
           <TextBox value={notes} onChangeText={setNotes} multiline maxLength={2000} accessibilityLabel="Nota" />
         </Field>
       ) : null}
-      {!income ? <Note>Te avisamos por WhatsApp a las 9 de la mañana: el día 1 de ese mes y el mismo día del pago.</Note> : null}
+      <Note>{!income || recurring ? "Recordatorio por WhatsApp el primer día del mes y en la fecha prevista. " : ""}Al confirmar se registra en banco.</Note>
       <FormError text={error} />
       <PrimaryButton label={plan ? "Guardar cambios" : "Agregar a mis planes"} busy={saving} onPress={submit} />
     </Sheet>
@@ -524,12 +526,20 @@ function GroupsForm({ data, send, get, onClose, onDone, onSwitch }: Props) {
 function ConfirmForm({ dialog, send, onClose, onDone }: Props) {
   const { saving, error, run } = useSubmit(onDone);
   let copy: { title: string; text: string; button: string; danger?: boolean; go: () => Promise<unknown>; done: string };
-  if (dialog.type === "confirmObligation") {
+  if (dialog.type === "void") {
+    const t = dialog.transaction;
+    copy = {
+      title: "¿Anular movimiento?",
+      text: `${t.description} · ${longDay(dateOnly(t.occurred_on))}. Tu saldo en ${t.account === "cash" ? "efectivo" : "banco"} ${t.kind === "income" ? "bajará" : "subirá"} ${money(Number(t.amount))}. Se conserva el registro de la anulación.`,
+      button: "Sí, anular", danger: true, go: () => send(`transactions/${t.id}/void`, {}), done: "Movimiento anulado.",
+    };
+  } else if (dialog.type === "confirmObligation") {
     const o = dialog.obligation;
-    copy = { title: "¿Ya pagaste esto?", text: `${o.description} · ${money(Number(o.amount))}, del ${longDay(dateOnly(o.due_on))}. Se resta de tu saldo y queda en tus movimientos.`, button: "Sí, ya pagué", go: () => send(`obligations/${o.id}/confirm`, { dueOn: dateOnly(o.due_on) }), done: "Pago confirmado." };
+    const income = o.kind === "income";
+    copy = { title: income ? "¿Ya lo recibiste?" : "¿Ya pagaste esto?", text: `${o.description} · ${money(Number(o.amount))}, del ${longDay(dateOnly(o.due_on))}. Se ${income ? "suma a" : "resta de"} tu saldo bancario hoy.`, button: income ? "Sí, ya lo recibí" : "Sí, ya pagué", go: () => send(`obligations/${o.id}/confirm`, { dueOn: dateOnly(o.due_on) }), done: "Movimiento confirmado." };
   } else if (dialog.type === "deleteObligation") {
     const o = dialog.obligation;
-    copy = { title: "¿Quitar este pago?", text: o.frequency === "one_time" ? `${o.description} ya no aparecerá en tus planes.` : `Se quita el pago del ${longDay(dateOnly(o.due_on))} de ${o.description}.`, button: "Sí, quitarlo", danger: true, go: () => send(`obligations/${o.id}/deactivate`, { dueOn: dateOnly(o.due_on) }), done: "Pago quitado." };
+    copy = { title: o.frequency === "one_time" ? "¿Quitar pendiente?" : "¿Detener la serie?", text: `${o.description} · ${money(Number(o.amount))}. Se quita el vencimiento del ${longDay(dateOnly(o.due_on))} y todas sus repeticiones futuras. Se conserva el historial.`, button: "Sí, quitar", danger: true, go: () => send(`obligations/${o.id}/deactivate`, { dueOn: dateOnly(o.due_on) }), done: "Pendiente quitado." };
   } else if (dialog.type === "cancelPlan") {
     const p = dialog.plan;
     copy = { title: "¿Cancelar este plan?", text: `${p.description} · ${money(Number(p.amount))}. Tu saldo no cambia.`, button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
