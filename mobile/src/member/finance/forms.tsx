@@ -12,7 +12,7 @@ export type Send = (path: string, body: object, method?: "POST" | "PUT") => Prom
 
 export type Dialog =
   | { type: "void"; transaction: Transaction }
-  | { type: "movement"; kind: Kind }
+  | { type: "movement"; kind: Kind; account?: "bank" | "cash" }
   | { type: "cashSetup" }
   | { type: "cashTransfer" }
   | { type: "plan"; kind: Kind; month?: string; plan?: Plan }
@@ -104,14 +104,14 @@ export function FinanceDialog(props: Props) {
 }
 
 // ------------------------------------------------------------------ movimiento
-function MovementForm({ data, today, send, onClose, onDone, initialKind }: Props & { initialKind: Kind }) {
+function MovementForm({ dialog, data, today, send, onClose, onDone, initialKind }: Props & { initialKind: Kind }) {
   const [kind, setKind] = useState<Kind>(initialKind);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [occurredOn, setOccurredOn] = useState(today);
   const [categoryId, setCategoryId] = useState("");
   const [notes, setNotes] = useState("");
-  const [account, setAccount] = useState<"bank" | "cash">("bank");
+  const [account, setAccount] = useState<"bank" | "cash">(dialog.type === "movement" && data.cash_view ? dialog.account ?? "bank" : "bank");
   const { saving, error, setError, run } = useSubmit(onDone);
   const income = kind === "income";
   const withCash = !!data.cash_view;
@@ -529,9 +529,9 @@ function ConfirmForm({ dialog, send, onClose, onDone }: Props) {
   if (dialog.type === "void") {
     const t = dialog.transaction;
     copy = {
-      title: "¿Anular movimiento?",
+      title: "¿Eliminar movimiento?",
       text: `${t.description} · ${longDay(dateOnly(t.occurred_on))}. Tu saldo en ${t.account === "cash" ? "efectivo" : "banco"} ${t.kind === "income" ? "bajará" : "subirá"} ${money(Number(t.amount))}. Se conserva el registro de la anulación.`,
-      button: "Sí, anular", danger: true, go: () => send(`transactions/${t.id}/void`, {}), done: "Movimiento anulado.",
+      button: "Sí, eliminar", danger: true, go: () => send(`transactions/${t.id}/void`, {}), done: "Movimiento eliminado. Saldo actualizado.",
     };
   } else if (dialog.type === "confirmObligation") {
     const o = dialog.obligation;

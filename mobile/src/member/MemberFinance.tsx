@@ -7,7 +7,7 @@ import type { Dialog } from "./finance/forms";
 import type { AccountView, CashView, FlowBreakdown, FlowFields, Goal, MyFinance, Obligation, PersonalLoan, Plan, StatementRow } from "./finance/types";
 import { Bar, Card, Empty, Row, s as ui } from "./ui";
 import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overview";
-import { MovementLine } from "./finance/Movement";
+import { MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
 import { GhostButton, Segmented } from "./finance/kit";
@@ -22,19 +22,6 @@ export const COLOR = { income: "#2E7D4F", expense: "#C2412D", payable: "#B7791F"
 
 export type FinanceTab = "summary" | "movements" | "plans" | "goals" | "loans" | "interest" | "somaFund";
 
-/** Las mismas secciones de la web (PersonalWorkspace.tsx); Interés y Fondos de SOMA solo si aplican. */
-function tabsFor(data: MyFinance): { id: FinanceTab; label: string }[] {
-  const tabs: { id: FinanceTab; label: string }[] = [
-    { id: "summary", label: "Resumen" },
-    { id: "movements", label: "Movimientos" },
-    { id: "plans", label: "Planificar" },
-    { id: "loans", label: "Me deben" },
-  ];
-  if (data.overview_view?.interest) tabs.push({ id: "interest", label: "Interés" });
-  if ((data.soma_fund_view?.count ?? 0) > 0 || data.linked_groups.length > 0) tabs.push({ id: "somaFund", label: "Fondos de SOMA" });
-  return tabs;
-}
-
 const dateOnly = (value: string) => value.slice(0, 10);
 const monthTitle = (month: string) => `${monthLong(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
 
@@ -42,7 +29,11 @@ type Props = {
   data: MyFinance;
   today: string;
   tab: FinanceTab;
-  onTab: (tab: FinanceTab) => void;
+  onTab: (tab: FinanceTab, filter?: MoveFilter) => void;
+  account: "bank" | "cash";
+  onAccount: (account: "bank" | "cash") => void;
+  moves: MoveFilter;
+  onMoves: (filter: MoveFilter) => void;
   onMonth: (delta: number) => void;
   open: (dialog: Dialog) => void;
   /** Gastos e ingresos anotados sin internet que esperan ser enviados (docs/app-sin-internet.md). */
@@ -51,59 +42,24 @@ type Props = {
   onRemovePending?: (id: string) => void;
 };
 
-export default function MemberFinance({ data, today, tab, onTab, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
-  const tabs = tabsFor(data);
-  const current = tab === "goals" ? "plans" : tabs.some((item) => item.id === tab) ? tab : "summary";
-  // Filtro de Movimientos: se conserva al cambiar de mes; el Resumen lo abre en Gastos o Ingresos.
-  const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
+export default function MemberFinance({ data, today, tab, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
+
+  const current = tab === "goals" ? "plans" : tab;
+  const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
+  const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
   return (
-    <>
+    <ManualActions.Provider value={actions}>
       {current === "summary" ? <BalanceHero
         data={data}
-        view={data.overview_view}
+        open={open}
         onSomaFund={() => onTab("somaFund")}
         actions={
-          <>
-            <Row style={{ gap: 10, marginTop: 10 }}>
-              <HeroButton icon="remove" label="Gasto" onPress={() => open({ type: "movement", kind: "expense" })} />
-              <HeroButton icon="add" label="Ingreso" onPress={() => open({ type: "movement", kind: "income" })} gold />
-            </Row>
-            {/* Efectivo (docs/efectivo.md): opcional y discreto hasta que lo active. */}
-            {data.cash_view ? (
-              <Tap accessibilityRole="button" onPress={() => open({ type: "cashTransfer" })} style={st.heroLink} hitSlop={4}>
-                <Ionicons name="swap-horizontal" size={18} color="#FFFFFF" />
-                <Text style={st.heroLinkText}>Retirar o depositar</Text>
-              </Tap>
-            ) : (
-              <Tap accessibilityRole="button" onPress={() => open({ type: "cashSetup" })} style={st.heroLink} hitSlop={4}>
-                <Ionicons name="cash-outline" size={18} color="rgba(255,255,255,0.8)" />
-                <Text style={[st.heroLinkText, { fontWeight: "600", textDecorationLine: "underline", color: "rgba(255,255,255,0.8)" }]}>¿Tienes dinero en efectivo? Anótalo</Text>
-              </Tap>
-            )}
-          </>
+          <Row style={{ gap: 10, marginTop: 4 }}>
+            <HeroButton icon="remove" label="Gasto" onPress={() => open({ type: "movement", kind: "expense" })} />
+            <HeroButton icon="add" label="Ingreso" onPress={() => open({ type: "movement", kind: "income" })} gold />
+          </Row>
         }
       /> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.tabs} style={st.tabsWrap} accessibilityRole="tablist">
-        {tabs.map((item) => {
-          const on = item.id === current;
-          return (
-            <Tap
-              key={item.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => {
-                setMoves(ALL_MOVES);
-                onTab(item.id);
-              }}
-              style={[st.tab, on && st.tabOn]}
-            >
-              <Text style={[st.tabText, on && st.tabTextOn]} numberOfLines={1}>
-                {item.label}
-              </Text>
-            </Tap>
-          );
-        })}
-      </ScrollView>
       <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
       {current === "summary" ? (
         <Summary
@@ -114,21 +70,19 @@ export default function MemberFinance({ data, today, tab, onTab, onMonth, open, 
           onFlow={
             data.flows_view
               ? (kind, category) => {
-                  setMoves({ filter: kind, category: category ?? null });
-                  onTab("movements");
+                  onTab("movements", { filter: kind, category: category ?? null });
                 }
               : undefined
           }
         />
       ) : null}
-      {current === "movements" ? <Corrections data={data} open={open} /> : null}
-      {current === "movements" ? <Movements data={data} today={today} onMonth={onMonth} moves={moves} onMoves={setMoves} /> : null}
+      {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
       {current === "plans" ? <Planner key={tab} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
       {current === "interest" ? <Text style={[ui.small, { textAlign: "center", paddingHorizontal: 16 }]}>La tasa y la cuenta del interés se configuran en la web.</Text> : null}
-    </>
+    </ManualActions.Provider>
   );
 }
 
@@ -202,8 +156,8 @@ function PendingCard({ items, today, onRemove, onSync }: { onSync?: () => Promis
 // Filtros de Movimientos, como la web: Gastos e Ingresos muestran uno por uno con su total (y sus
 // categorías); el total y las categorías llegan calculados en `flows_view`, aquí solo se compara.
 type MoveKind = "all" | "income" | "expense" | "groups";
-type MoveFilter = { filter: MoveKind; category: string | null };
-const ALL_MOVES: MoveFilter = { filter: "all", category: null };
+export type MoveFilter = { filter: MoveKind; category: string | null };
+export const ALL_MOVES: MoveFilter = { filter: "all", category: null };
 
 function passes(row: FlowFields, moves: MoveFilter) {
   if (moves.filter === "all") return true;
@@ -219,16 +173,16 @@ function MoveChips({ moves, onMoves, groups, flows }: { moves: MoveFilter; onMov
   ];
   if (options.length < 2) return null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityRole="tablist">
+    <View style={{ flexDirection: "row", gap: 6 }} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.id === moves.filter;
         return (
           <Tap key={option.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onMoves({ filter: option.id, category: null })} style={[st.tab, on && st.tabOn]}>
-            <Text style={[st.tabText, on && st.tabTextOn]}>{option.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[st.tabText, on && st.tabTextOn]}>{option.label}</Text>
           </Tap>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -295,7 +249,7 @@ function rowSubtitle(row: StatementRow, account?: "bank" | "cash") {
 
 function StatementLine({ row, account }: { row: StatementRow; account?: "bank" | "cash" }) {
   const color = row.transfer ? brand.muted : row.kind === "income" ? COLOR.income : COLOR.expense;
-  return <Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} />;
+  return <ManualEntry id={row.id}><Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} /></ManualEntry>;
 }
 
 /** Gastos o Ingresos con efectivo: los de las dos cuentas, por día (llegan armados en `flows_view.days`). */
@@ -319,9 +273,8 @@ function FlowDays({ days, today }: { days: { day: string; rows: StatementRow[] }
 }
 
 /** Con efectivo, Movimientos tiene dos estados de cuenta: la cuenta del banco y el efectivo. */
-function Movements(props: MovesProps) {
-  const { data } = props;
-  const [account, setAccount] = useState<"bank" | "cash">("bank");
+function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
+  const { data, account, onAccount } = props;
   const cash = data.cash_view;
   const picker = cash ? (
     <View style={{ flexDirection: "row", gap: 10 }} accessibilityRole="tablist">
@@ -331,7 +284,7 @@ function Movements(props: MovesProps) {
       ]).map((option) => {
         const on = account === option.id;
         return (
-          <Tap key={option.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setAccount(option.id)} style={[st.accountCard, on && st.accountCardOn]}>
+          <Tap key={option.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { onAccount(option.id); props.onMoves(ALL_MOVES); }} style={[st.accountCard, on && st.accountCardOn]}>
             <Row style={{ gap: 6 }}>
               <Ionicons name={option.icon} size={15} color={on ? brand.gold : brand.muted} />
               <Text style={[ui.small, { fontWeight: "700" }, on && { color: brand.gold }]} numberOfLines={1}>{option.label}</Text>
@@ -361,24 +314,7 @@ function CashMovements({ data, today, onMonth, moves, onMoves, cash }: MovesProp
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      {cash.monthStart !== null && cash.monthEnd !== null ? (
-        <Card>
-          <Row style={{ alignItems: "flex-start", gap: 12 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={ui.small}>Efectivo al empezar</Text>
-              <Text style={[st.metricValue, { color: brand.ink }]} numberOfLines={1} adjustsFontSizeToFit>{money(cash.monthStart)}</Text>
-            </View>
-            <View style={{ flex: 1, gap: 2, alignItems: "flex-end" }}>
-              <Text style={ui.small}>{current ? "Efectivo hoy" : "Al cerrar"}</Text>
-              <Text style={[st.metricValue, { color: brand.forest }]} numberOfLines={1} adjustsFontSizeToFit>{money(cash.monthEnd)}</Text>
-            </View>
-          </Row>
-        </Card>
-      ) : null}
-      <Row style={{ gap: 12, alignItems: "stretch" }}>
-        <Metric icon="arrow-down" color={COLOR.income} label="Entró" value={cash.income} />
-        <Metric icon="arrow-up" color={COLOR.expense} label="Salió" value={cash.expense} />
-      </Row>
+      <MonthlyTotals income={cash.income} expense={cash.expense} start={cash.monthStart} end={cash.monthEnd} current={current} />
       <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
       {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {flowDays ? (
@@ -412,10 +348,7 @@ function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <Row style={{ gap: 12, alignItems: "stretch" }}>
-        <Metric icon="arrow-down" color={COLOR.income} label="Entró" value={Number(data.summary.income) || 0} />
-        <Metric icon="arrow-up" color={COLOR.expense} label="Salió" value={Number(data.summary.expense) || 0} />
-      </Row>
+      <MonthlyTotals income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
       <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
       {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {view?.interest && moves.filter === "all" ? <InterestLine interest={view.interest} /> : null}
@@ -488,29 +421,10 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <Card>
-        <Text style={ui.small}>Toda la cuenta: tu dinero, la caja de los grupos y los Fondos de SOMA.</Text>
-        <Row style={{ alignItems: "flex-start", gap: 12 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={ui.small}>Saldo al empezar</Text>
-            <Text style={[st.metricValue, { color: brand.ink }]} numberOfLines={1} adjustsFontSizeToFit>{money(view.monthStart)}</Text>
-          </View>
-          <View style={{ flex: 1, gap: 2, alignItems: "flex-end" }}>
-            <Text style={ui.small}>{current ? "Saldo hoy" : "Saldo al cerrar"}</Text>
-            <Text style={[st.metricValue, { color: brand.forest }]} numberOfLines={1} adjustsFontSizeToFit>{money(view.monthEnd)}</Text>
-          </View>
-        </Row>
-      </Card>
-      <Row style={{ gap: 12, alignItems: "stretch" }}>
-        <Metric icon="arrow-down" color={COLOR.income} label="Entró" value={view.income} />
-        <Metric icon="arrow-up" color={COLOR.expense} label="Salió" value={view.expense} />
-      </Row>
-      {view.groupsIncome > 0 || view.groupsExpense > 0 || view.somaFines > 0 ? (
-        <Text style={[ui.small, { paddingHorizontal: 4 }]}>
-          De los grupos: +{money(view.groupsIncome)} / −{money(view.groupsExpense)}
-          {view.somaFines > 0 ? ` · ${money(view.somaFines)} de multas pasaron al Fondo SOMA (no cambian el saldo)` : ""}
-        </Text>
-      ) : null}
+      <MonthlyTotals income={view.income} expense={view.expense} start={view.monthStart} end={view.monthEnd} current={current}>
+        <Text style={ui.small}>Incluye grupos y SOMA. Los registros de grupo se corrigen en su origen.</Text>
+        {view.somaFines > 0 ? <Text style={ui.small}>Multas a SOMA · {money(view.somaFines)} sin cambio de saldo</Text> : null}
+      </MonthlyTotals>
       {view.interest && filter === "all" ? <InterestLine interest={view.interest} /> : null}
       <MoveChips moves={moves} onMoves={onMoves} groups flows={!!flows} />
       {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
@@ -619,25 +533,6 @@ function Planner({ data, open, today, goals }: Pick<Props, "data" | "today" | "o
             <Text style={ui.small}>Estimación con los planes pendientes y el efectivo actual. Las metas con fecha reservan su aporte sugerido. No mueve dinero ni anticipa intereses.</Text>
           </>
         )}
-    </>
-  );
-}
-
-function Corrections({ data, open }: Pick<Props, "data" | "open">) {
-  const [shown, setShown] = useState(false);
-  const eligible = data.transactions.filter(t => t.can_void);
-  if (!eligible.length) return null;
-  return (
-    <>
-      <GhostButton label={shown ? "Cerrar correcciones" : `Anular movimiento · ${monthTitle(data.month)}`} onPress={() => setShown(!shown)} />
-      {shown ? <Card>
-        <Text style={ui.small}>Elige un registro manual. Los préstamos, planes confirmados, transferencias e intereses se gestionan por separado.</Text>
-        {eligible.map(t => (
-          <Tap key={t.id} accessibilityRole="button" onPress={() => open({ type: "void", transaction: t })}>
-            <Line title={t.description} subtitle={`${longDay(dateOnly(t.occurred_on))} · ${t.account === "cash" ? "Efectivo" : "Banco"} · Anular`} color={t.kind === "income" ? COLOR.income : COLOR.expense} value={money(Number(t.amount))} />
-          </Tap>
-        ))}
-      </Card> : null}
     </>
   );
 }
@@ -804,16 +699,33 @@ function LoanCard({ loan, today, open }: { loan: PersonalLoan; today: string; op
 }
 
 // ------------------------------------------------------------------ piezas
-function Metric({ icon, color, label, value }: { icon: React.ComponentProps<typeof Ionicons>["name"]; color: string; label: string; value: number }) {
+function MonthlyTotals({ income, expense, start, end, current, children }: {
+  income: number; expense: number; start?: number | null; end?: number | null;
+  current: boolean; children?: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const detail = start != null && end != null;
   return (
-    <Card style={{ flex: 1, padding: 16, gap: 6 }}>
-      <View style={[st.metricIcon, { backgroundColor: `${color}1A` }]}>
-        <Ionicons name={icon} size={18} color={color} />
-      </View>
-      <Text style={ui.small}>{label}</Text>
-      <Text style={[st.metricValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>
-        {money(value)}
-      </Text>
+    <Card style={{ gap: 10, paddingVertical: 12 }}>
+      <Tap accessibilityRole={detail ? "button" : undefined} accessibilityState={detail ? { expanded } : undefined}
+        accessibilityLabel={detail ? `Entró ${money(income)}, salió ${money(expense)}. Ver saldos del mes` : undefined}
+        disabled={!detail} onPress={() => setExpanded(!expanded)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        {([["Entró", income, COLOR.income], ["Salió", expense, COLOR.expense]] as const).map(([label, value, color]) => (
+          <View key={label} style={{ flex: 1 }}>
+            <Text style={ui.small}>{label}</Text>
+            <Text style={[st.metricValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>{money(value)}</Text>
+          </View>
+        ))}
+        {detail ? <Ionicons name={expanded ? "chevron-up" : "chevron-down"} color={brand.muted} size={18} /> : null}
+      </Tap>
+      {expanded && detail ? (
+        <>
+          <Row style={{ justifyContent: "space-between" }}>
+            <Text style={ui.small}>Inicio {money(start)}</Text><Text style={ui.small}>{current ? "Hoy" : "Cierre"} {money(end)}</Text>
+          </Row>
+          {children}
+        </>
+      ) : null}
     </Card>
   );
 }
@@ -849,8 +761,6 @@ function SmallButton({ label, onPress, primary, danger }: { label: string; onPre
 }
 
 const st = StyleSheet.create({
-  heroLink: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6, alignSelf: "flex-start" },
-  heroLinkText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
   accountCard: { flex: 1, minHeight: 64, gap: 4, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "rgba(19,37,26,0.08)" },
   accountCardOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   accountValue: { fontFamily: display, fontSize: 19, color: brand.ink },
@@ -869,17 +779,13 @@ const st = StyleSheet.create({
   pendingRemove: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   heroButton: { flex: 1, minHeight: 50, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.14)" },
   heroButtonText: { fontFamily: display, fontSize: 17, color: "#FFFFFF" },
-  // Siete secciones no caben a lo ancho: una fila que se desliza, como las pestañas de la web en el celular.
-  tabsWrap: { marginHorizontal: -16, flexGrow: 0 },
-  tabs: { paddingHorizontal: 16, gap: 8 },
-  tab: { minHeight: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, backgroundColor: "#EBE8DE" },
+  tab: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, backgroundColor: "#EBE8DE" },
   tabOn: { backgroundColor: brand.forest },
   tabText: { fontSize: 14, fontWeight: "700", color: brand.muted },
   tabTextOn: { color: "#FFFFFF" },
   monthNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   monthArrow: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
   monthTitle: { fontFamily: display, fontSize: 20, color: brand.ink, textTransform: "capitalize" },
-  metricIcon: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   metricValue: { fontFamily: display, fontSize: 22 },
   line: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3, minHeight: 36 },
