@@ -621,6 +621,21 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const id = parts[2];
       if (parts.length !== 3 || !UUID.test(id)) return json({ message: 'Grupo no válido.' }, 400);
       if (parts[1] === 'closing') return json(await upstream('/loan-suggestions/mine/closing/' + id));
+      if (parts[1] === 'participation' && new URL(request.url).searchParams.get('view') === 'own') {
+        const books = await upstream('/capital/mine/' + id + '/participation');
+        if (!books.enabled) return json({ enabled: false });
+        const own = (p: Record<string, number | boolean>) => ({
+          myFunded: p.myFunded, outstanding: p.outstanding, myCapitalReturned: p.myCapitalReturned,
+          myEarned: p.myEarned, recovered: p.recovered, recoveredPercent: p.recoveredPercent,
+        });
+        return json({
+          enabled: true, inUse: books.inUse, earned: books.earned, buckets: books.buckets,
+          ventures: books.ventures.map((v: typeof books.ventures[number]) => ({
+            kind: v.kind, date: v.date, title: v.kind === 'loan' ? 'Préstamo' : v.title, byBucket: v.byBucket,
+            ...own(v), positions: Object.fromEntries(Object.keys(v.positions).map(k => [k, own(v.positions[k])])),
+          })),
+        });
+      }
       if (parts[1] !== 'projection') return json(await upstream(`/capital/mine/${id}/${parts[1]}`));
       const { available, basis, thresholdPercent, member } = await upstream(`/loan-suggestions/mine/group/${id}`);
       if (!available || !member || member.excluded) return json({ available: false });
@@ -686,7 +701,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         const { today, january, savings, due } = view;
         const activity = (g.activity ?? []).slice(0, 6).map(({ id, kind, at }) => ({ id, kind, at }));
         return { ...group, activity, card: {
-          today, january, savings, due: { overdueTotal: due.overdueTotal, next: due.next },
+          today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next },
           loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
           closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
         } };

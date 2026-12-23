@@ -3,7 +3,7 @@ import type { Group } from "../api";
 import type { MemberGroupView } from "./types";
 
 export type PanelCard = Pick<MemberGroupView, "today" | "savings" | "january"> & {
-  due: Pick<MemberGroupView["due"], "overdueTotal" | "next">;
+  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null };
   closeout: Pick<NonNullable<MemberGroupView["closeout"]>, "entitlement" | "paid" | "remaining"> | null;
   loans: { remaining: number }[];
 };
@@ -21,12 +21,17 @@ export function groupSections(groups: Group[], summaries: Summaries) {
   return { open, closed };
 }
 
+export function compareDue(a: Group, b: Group, first?: string | null, second?: string | null) {
+  return (first || "9999-12-31").localeCompare(second || "9999-12-31") || a.id.localeCompare(b.id);
+}
+
 export function panelGroups(groups: Group[], summaries: Summaries, recent?: string) {
   const view = (group: Group) => summaries[group.id]?.data;
   const { open, closed } = groupSections(groups, summaries);
-  const overdue = groups.filter((group) => (view(group)?.due.overdueTotal ?? 0) > 0);
+  const overdue = groups.filter((group) => (view(group)?.due.overdueTotal ?? 0) > 0)
+    .sort((a, b) => compareDue(a, b, view(a)?.due.overdueSince, view(b)?.due.overdueSince));
   const upcoming = groups.filter((group) => view(group)?.due.next)
-    .sort((a, b) => view(a)!.due.next!.dueDay.localeCompare(view(b)!.due.next!.dueDay));
+    .sort((a, b) => compareDue(a, b, view(a)?.due.next?.dueDay, view(b)?.due.next?.dueDay));
   const featured = overdue[0] ?? upcoming[0] ?? open[0] ?? closed[0];
   const previous = groups.find((group) => group.id === recent && group !== featured);
   const payments = [...new Set([...overdue, ...upcoming])].filter((group) => group !== featured);

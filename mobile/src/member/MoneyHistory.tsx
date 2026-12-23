@@ -2,7 +2,7 @@ import { timeline, type MemberHistory } from "./moneyTimeline";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Card, Eyebrow, s } from "./ui";
-import { Chips, GhostButton } from "./finance/kit";
+import { Chips, GhostButton, Sheet } from "./finance/kit";
 import { longDay, money, periodName } from "./format";
 
 const actions = {
@@ -18,34 +18,49 @@ export function MoneyHistory({ data }: { data: MemberHistory }) {
   const [filter, select] = useState("");
   const [limit, show] = useState(10);
   const [operation, focus] = useState("");
-  const rows = timeline(
-    data.events.filter((e) =>
-      operation
-        ? e.operation === operation
-        : !filter || (filter === "operations" ? !!e.operation : !e.operation),
-    ),
-  );
+  const rows = timeline(data.events.filter(e => !filter || (filter === "operations" ? !!e.operation : !e.operation)));
+  const months = [...new Set(rows.map(row => row.day.slice(0, 7)))];
+  const [period, choose] = useState("");
+  const selected = months.includes(period) ? period : "";
+  const visible = selected ? rows.filter(row => row.day.slice(0, 7) === selected) : rows;
   return (
     <>
-      {operation ? (
-        <GhostButton label="Volver al historial" onPress={() => focus("")} />
-      ) : (
-        <Chips
-          selected={filter}
-          items={[
-            { key: "", label: "Todo" },
-            { key: "savings", label: "Ahorro" },
-            { key: "operations", label: "Operaciones" },
-          ]}
-          onPick={(key) => {
-            select(key);
-            show(10);
-          }}
-        />
-      )}
+      <Chips
+        selected={filter}
+        items={[
+          { key: "", label: "Todo" },
+          { key: "savings", label: "Ahorro" },
+          { key: "operations", label: "Operaciones" },
+        ]}
+        onPick={(key) => {
+          select(key);
+          choose("");
+          show(10);
+        }}
+      />
+      {months.length > 1 && <Chips selected={selected}
+        items={[{ key: "", label: "Todo el ciclo" }, ...months.map(key => ({ key, label: periodName(key) }))]}
+        onPick={key => { choose(key); show(10); }} />}
       {!!data.incomplete && (
         <Text style={s.text}>Historial parcial. Hay movimientos que no se pudieron conciliar por fecha.</Text>
       )}
+      <HistoryRows rows={visible} limit={limit} onFollow={focus} />
+      {visible.length > limit && <GhostButton label="Ver más" onPress={() => show(limit + 10)} />}
+      {!!operation && (
+        <Sheet visible title={operation} subtitle="Mis movimientos de la operación · Ciclo completo" onClose={() => focus("")}>
+          <HistoryRows rows={timeline(data.events.filter(e => e.operation === operation))} />
+          <GhostButton label="Volver al historial" onPress={() => focus("")} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function HistoryRows({ rows, limit, onFollow }: {
+  rows: ReturnType<typeof timeline>; limit?: number; onFollow?: (operation: string) => void;
+}) {
+  return (
+    <>
       {!rows.length && <Text style={s.text}>Sin movimientos registrados en esta vista.</Text>}
       {rows.slice(0, limit).map((e, i) => (
         <View key={i} style={{ gap: 8 }}>
@@ -81,19 +96,15 @@ export function MoneyHistory({ data }: { data: MemberHistory }) {
                   {item.earned ? " + " + money(item.earned) + " de ganancia" : ""}
                 </Text>
               ))}
-            {e.operation && !operation && rows.findIndex((r) => r.operation === e.operation) === i && (
+            {e.operation && onFollow && rows.findIndex((r) => r.operation === e.operation) === i && (
               <GhostButton
                 label="Seguir esta operación"
-                onPress={() => {
-                  focus(e.operation!);
-                  show(10);
-                }}
+                onPress={() => onFollow(e.operation!)}
               />
             )}
           </Card>
         </View>
       ))}
-      {rows.length > limit && <GhostButton label="Ver más" onPress={() => show(limit + 10)} />}
     </>
   );
 }

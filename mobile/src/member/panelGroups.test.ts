@@ -50,3 +50,19 @@ it("conserva orden y permisos de los 60 grupos al separar cierres y actualizar e
   expect(panelGroups(closed, cards).open).toHaveLength(0);
   expect(panelGroups(open, cards).closed).toHaveLength(0);
 });
+
+it("Inicio y campana ordenan atrasos por fecha e identificador incluso con copias antiguas", async () => {
+  const { activityFor } = await import("./activity");
+  const cards = [null, "2026-11-03", "2026-10-01", "2026-10-01"].map((overdueSince, i) => {
+    const card = summary(5).data;
+    card.due.overdueSince = overdueSince;
+    return { ...groups[i], card };
+  });
+  const data = Object.fromEntries(cards.map(g => [g.id, { data: g.card, savedAt: null }]));
+  for (const list of [cards, [...cards].reverse()]) {
+    const panel = panelGroups(list, data, "1");
+    expect([panel.featured, ...panel.payments].map(g => g.id)).toEqual(["2", "3", "1", "0"]);
+    expect(panel.previous?.id).toBe("1");
+    expect(activityFor(list).map(item => item.group.id)).toEqual(["2", "3", "1", "0"]);
+  }
+});

@@ -45,7 +45,7 @@ export type Summary = {
 };
 type Position = {
   myFunded: number;
-  myPercent: number;
+  myPercent?: number;
   myCapitalReturned: number;
   myEarned: number;
   outstanding: number;
@@ -57,7 +57,7 @@ export type Books = {
   inUse: number;
   earned: number;
   buckets: Record<string, Amounts>;
-  ventures: (Venture & Position & { kind: string; positions: Record<string, Position> })[];
+  ventures: (Omit<Venture, "principal"> & { principal?: number } & Position & { kind: string; positions: Record<string, Position> })[];
 };
 export type Share = {
   name: string;
@@ -469,8 +469,12 @@ function Sources({ v }: { v: Venture }) {
     </>
   );
 }
-export function Participation({ data, history }: { data: Books; history: React.ReactNode }) {
+export function Participation({ data, history, saved }: { data: Books; history: React.ReactNode; saved?: number }) {
   const [open, setOpen] = useState(false);
+  const aggregate = saved !== undefined && <Card>
+    <Eyebrow>Mi ahorro · Cuotas y agasajo</Eyebrow>
+    <BigMoney value={saved} size={30} />
+  </Card>;
   const link = (
     <>
       <GhostButton label="Ver todos mis movimientos" onPress={() => setOpen(true)} />
@@ -495,9 +499,10 @@ export function Participation({ data, history }: { data: Books; history: React.R
   if (!data.enabled)
     return (
       <>
+        {aggregate}
         {link}
         <Empty
-          title="Sin desglose individual"
+          title="Sin registro histórico"
           text="Este grupo no registra qué aportes financiaron cada operación."
         />
       </>
@@ -507,12 +512,14 @@ export function Participation({ data, history }: { data: Books; history: React.R
   const ventures = data.ventures.filter((v) => !filter || v.positions[filter]);
   return (
     <>
+      {aggregate}
       {data.ventures.length > 0 && (
         <>
           <Hero>
-            <Eyebrow light>{filter ? names[filter] : "Mi capital"} · En uso</Eyebrow>
-            <BigMoney light value={bucket?.lent ?? data.inUse} size={36} />
-            <Text style={s.heroText}>{money(bucket?.earned ?? data.earned)} de rendimiento atribuido</Text>
+            <Eyebrow light>Mi capital comprometido · Todas las bolsas</Eyebrow>
+            <BigMoney light value={data.inUse} size={36} />
+            <Text style={s.heroText}>{money(data.earned)} de rendimiento atribuido</Text>
+            {bucket && <Text style={s.heroText}>{names[filter]} · {money(bucket.lent)} comprometidos · {money(bucket.earned)} de rendimiento</Text>}
           </Hero>
           <Chips
             selected={filter}
@@ -533,11 +540,12 @@ export function Participation({ data, history }: { data: Books; history: React.R
             <Detail key={key} title={names[key]} value={b.contributed}>
               <Lines
                 values={{
-                  "En uso": b.lent,
-                  "Libre en la bolsa": b.free,
-                  "Financiado acumulado": b.funded,
+                  Aportado: b.contributed,
+                  Comprometido: b.lent,
                   "Capital recuperado": b.capitalReturned,
                   "Rendimiento atribuido": b.earned,
+                  "Libre en la bolsa": b.free,
+                  "Financiado acumulado": b.funded,
                 }}
               />
             </Detail>
@@ -562,10 +570,9 @@ export function Participation({ data, history }: { data: Books; history: React.R
               >
                 <Lines
                   values={{
-                    "Importe de la operación": v.principal,
-                    "Mi participación": part.myPercent + "%",
+                    Aportado: part.myFunded,
+                    Comprometido: part.outstanding,
                     "Capital recuperado": part.myCapitalReturned,
-                    "Por recuperar": part.outstanding,
                     "Rendimiento atribuido": part.myEarned,
                   }}
                 />
@@ -1102,9 +1109,10 @@ const ResultSection = React.memo(function ResultSection({
     );
   if (page === "participation")
     return (
-      <Read<Books> pages={pages} key={key} {...props}>
+      <Read<Books> pages={pages} key={key} {...props} path={path + "?view=own"}>
         {(d) => (
           <Participation
+            saved={data.savings.saved}
             data={d}
             history={
               <Read<MemberHistory> session={session} path={"member/history/" + g.id}>

@@ -1,5 +1,5 @@
 import { daysBetween, money, shortDay } from "./format";
-import type { PanelGroup } from "./panelGroups";
+import { compareDue, type PanelGroup } from "./panelGroups";
 
 const titles = {
   loan_pending: "Solicitud de préstamo en revisión",
@@ -50,7 +50,7 @@ export function activityFor(groups: PanelGroup[]) {
             key: id + "/overdue/" + due.overdueTotal,
             group,
             title: "Tienes pagos atrasados",
-            detail: money(due.overdueTotal) + " pendientes",
+            detail: money(due.overdueTotal) + (due.overdueSince ? " · Desde el " + shortDay(due.overdueSince) : " pendientes"),
             priority: true,
             target: "pagos",
             order: -1,
@@ -89,7 +89,10 @@ export function activityFor(groups: PanelGroup[]) {
       });
     }
   }
-  return items.sort((a, b) => Number(b.priority) - Number(a.priority) || a.order - b.order);
+  return items.sort((a, b) => Number(b.priority) - Number(a.priority) || a.order - b.order ||
+    (a.priority && a.order === -1
+      ? compareDue(a.group, b.group, a.group.card?.due.overdueSince, b.group.card?.due.overdueSince)
+      : a.group.id.localeCompare(b.group.id)));
 }
 
 // Una sola alarma por fecha y cuenta. Solo se usa el próximo vencimiento confirmado de cada grupo.

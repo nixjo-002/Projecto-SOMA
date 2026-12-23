@@ -71,6 +71,7 @@ export function LoanEditor({
           : "Puedes usar coma o punto decimal";
   return (
     <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 12 }}>
+      {draft.proposal && <Text style={s.small}>Propuesta válida hasta {new Date(draft.proposal.expiresAt).toLocaleString("es-EC")}</Text>}
       <View style={{ gap: 6 }}>
         <Field label="¿Cuánto necesitas?">
           <MoneyBox value={draft.amount} onChange={(amount) => update({ amount })} />

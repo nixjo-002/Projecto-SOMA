@@ -1,3 +1,4 @@
+import { LoanRequests } from "../../../member/LoanRequests";
 import { GroupResults } from "../../../member/GroupResults";
 import { Segmented } from "../../../member/finance/kit";
 import React from "react";
@@ -76,6 +77,7 @@ export default function MemberGroupInfo() {
             ]}
           />
           <GroupResults data={data} page={page} refresh={version} onPage={setPage} />
+          {page === "projection" && !data.closeout && <LoanRequests key={data.group.id} data={data} closing />}
         </>
       ) : (
         <>

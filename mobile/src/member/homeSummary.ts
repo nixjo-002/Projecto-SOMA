@@ -4,14 +4,14 @@ import type { MemberGroupView } from "./types";
 type Summary = {
   today: string;
   january?: MemberGroupView["january"];
-  due: Pick<MemberGroupView["due"], "overdueTotal" | "next">;
+  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null };
   closeout: Pick<NonNullable<MemberGroupView["closeout"]>, "remaining"> | null;
 };
 
 // El servidor ya agrupó las deudas y calculó el fondo. Aquí solo elegimos qué destacar.
 export function homeSummary({ due, closeout, today, january }: Summary) {
   if (due.overdueTotal > 0) {
-    return { label: "Pago atrasado", amount: due.overdueTotal, overdue: true };
+    return { label: due.overdueSince ? "Atraso desde el " + longDay(due.overdueSince, today) : "Pago atrasado", amount: due.overdueTotal, overdue: true };
   }
   if (january && january.pending > 0 && today.slice(0, 7) <= january.period) {
     return { label: "Pendiente de enero · incluye diciembre adelantado", amount: january.pending, overdue: false };

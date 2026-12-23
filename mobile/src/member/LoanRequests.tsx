@@ -1,5 +1,5 @@
 import { SuggestedLoans } from "./GroupResults";
-import type { LoanDraft } from "./loanDraft";
+import { sameLoanQuote, type LoanDraft, type LoanQuote as Quote } from "./loanDraft";
 import { LoanEditor } from "./LoanEditor";
 import { useEffect, useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
@@ -34,7 +34,7 @@ type Requests = {
     detail: string | null;
   }[];
 };
-type Quote = { total: number; totalInterest: number; rows: { period: string; total: number }[] };
+
 
 function ClosingImpact({
   path,
@@ -86,9 +86,10 @@ function ClosingImpact({
   );
 }
 
-export function LoanRequests({ data }: { data: MemberGroupView }) {
+export function LoanRequests({ data, closing = false }: { data: MemberGroupView; closing?: boolean }) {
   const { session } = useSession();
   const previousPending = useRef<string | undefined>(undefined);
+  const submitting = useRef(false);
   const [info, setInfo] = useState<Requests>();
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [suggestions, showSuggestions] = useState(false);
@@ -124,7 +125,8 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
   );
   const rules = info?.eligibility;
   async function submit(action: "preview" | "create" | "cancel", id?: string, request = draft) {
-    if (!session || busy) return;
+    if (!session || session.offline || submitting.current) return;
+    submitting.current = true;
     Keyboard.dismiss();
     setError("");
     setBusy(true);
@@ -140,8 +142,15 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
         setQuote(await api<Quote>(path + "/preview", session, body));
         return;
       }
-      if (action === "create") await api(path, session, body);
-      else await api(`member/requests/${id}/cancel`, session, {});
+      if (action === "create") {
+        const current = await api<Quote>(path + "/preview", session, body);
+        if (!quote || !sameLoanQuote(quote, current)) {
+          setQuote(current);
+          setError("El plan de pagos cambió. Revisa las nuevas cuotas antes de enviar.");
+          return;
+        }
+        await api(path, session, body);
+      } else await api(`member/requests/${id}/cancel`, session, {});
       setNotice(action === "create" ? "Solicitud enviada a la administración." : "Solicitud cancelada.");
       setOpen(false);
       setQuote(undefined);
@@ -150,18 +159,20 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
   return (
     <Card>
-      <Eyebrow>Solicitudes de préstamo</Eyebrow>
+      <Eyebrow>{closing ? "Simular el efecto de un préstamo" : "Solicitudes de préstamo"}</Eyebrow>
+      {closing && <Text style={s.small}>La simulación no mueve dinero. Solo se enviará una solicitud si la confirmas.</Text>}
       {session?.offline ? (
         <Text style={s.text}>Conéctate para consultar tus solicitudes.</Text>
       ) : rules?.canRequest ? (
         <PrimaryButton
-          label="Solicitar préstamo"
+          label={closing ? "Simular cuotas y cierre" : "Solicitar préstamo"}
           onPress={() => {
             setNotice("");
             setError("");
@@ -205,7 +216,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
           )}
         </>
       )}
-      {data.loans.some((l) => l.remaining > 0) && (
+      {!closing && data.loans.some((l) => l.remaining > 0) && (
         <GhostButton
           label="Enviar comprobante de pago"
           onPress={() => router.navigate(`/socio/${data.group.slug}/pagos`)}
@@ -222,10 +233,10 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
           <GhostButton label="Actualizar solicitudes" onPress={load} />
         </>
       )}
-      {info?.requests.some((r) => r.pending) && (
+      {!closing && info?.requests.some((r) => r.pending) && (
         <GhostButton label="Actualizar estado" disabled={busy || session?.offline} onPress={load} />
       )}
-      {info?.requests.map((r) => (
+      {!closing && info?.requests.map((r) => (
         <View key={r.id} style={{ gap: 6 }}>
           <View style={s.divider} />
           <Text style={s.small}>
@@ -257,7 +268,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
       {open && rules && (
         <Sheet
           visible
-          title={quote ? "Revisa tu préstamo" : "Solicitar préstamo"}
+          title={quote ? "Revisa tu préstamo" : closing ? "Simular préstamo" : "Solicitar préstamo"}
           subtitle={data.group.name}
           busy={busy}
           onClose={() => {
@@ -267,6 +278,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
             setError("");
           }}
         >
+          {draft.proposal && quote && <Text style={s.small}>Propuesta válida hasta {new Date(draft.proposal.expiresAt).toLocaleString("es-EC")}</Text>}
           {quote ? (
             <>
               <Hero style={st.summary}>
@@ -315,6 +327,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
               </View>
               {!data.closeout && (
                 <ClosingImpact
+                  key={JSON.stringify(quote.rows)}
                   path={path}
                   amount={parseAmount(amount)!}
                   termMonths={term}
@@ -325,6 +338,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
               <Text style={s.small}>
                 La administración revisará tu solicitud y podrá ajustar el monto o el plazo.
               </Text>
+              {!!error && <FormError text={error} />}
               <PrimaryButton label="Enviar solicitud" busy={busy} onPress={() => submit("create")} />
             </>
           ) : (
@@ -336,7 +350,7 @@ export function LoanRequests({ data }: { data: MemberGroupView }) {
               onPreview={(value) => submit("preview", undefined, value)}
             />
           )}
-          {!!error && <FormError text={error} />}
+          {!!error && !quote && <FormError text={error} />}
         </Sheet>
       )}
     </Card>

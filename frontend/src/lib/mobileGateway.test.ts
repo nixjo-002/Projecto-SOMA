@@ -330,6 +330,7 @@ describe('panel compacto de socios', () => {
       expect(body[i].card.savings).toEqual(full.savings);
       expect(body[i].card.due.next.total).toBe(20+i);
       expect(body[i].card.due.next).toEqual(full.due.next);
+      expect(body[i].card.due.overdueSince).toEqual(full.due.overdueSince);
       expect(body[i].card).not.toHaveProperty('months');
       expect(body[i].card).not.toHaveProperty('roster');
     }
@@ -757,4 +758,20 @@ it('comprueba el intento solo en el grupo autorizado y sin reenviar cargos', asy
   expect((await check()).status).toBe(404);
   expect(await (await check()).json()).toEqual({ status: 'applied', voucherId: 'v', total: 1235 });
   expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/member/' + member + '/payment-attempt/' + attempt + '/check');
+});
+
+it('limita la participación móvil al aporte propio sin revelar el principal ni el porcentaje sobre la deuda', async () => {
+  const path = 'member/participation/11111111-1111-4111-8111-111111111111';
+  const position = { myFunded: 20, myPercent: 10, myEarned: 1, outstanding: 15, myCapitalReturned: 5 };
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({
+    enabled: true, inUse: 15, earned: 1, buckets: {}, ventures: [
+      { kind: 'loan', principal: 200, title: 'Nombre privado', ...position, positions: { fee: position } },
+    ],
+  }));
+  const response = await mobileGateway(request(path + '?view=own'), path.split('/'));
+  const [item] = (await response.json()).ventures;
+  expect(item).toMatchObject({ title: 'Préstamo', myFunded: 20, positions: { fee: { outstanding: 15 } } });
+  expect(item).not.toHaveProperty('principal');
+  expect(item).not.toHaveProperty('myPercent');
+  expect(item.positions.fee).not.toHaveProperty('myPercent');
 });

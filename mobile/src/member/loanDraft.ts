@@ -19,3 +19,11 @@ export function validateLoanAmount(text: string, max: number) {
   if (!value) return text.trim() ? "invalid" : "empty";
   return max > 0 && value > max ? "above" : "valid";
 }
+
+export type LoanQuote = { total: number; totalInterest: number; rows: { period: string; total: number }[] };
+
+export function sameLoanQuote(previous: LoanQuote, current: LoanQuote) {
+  return previous.total === current.total && previous.totalInterest === current.totalInterest &&
+    previous.rows.length === current.rows.length && previous.rows.every((row, index) =>
+      row.period === current.rows[index].period && row.total === current.rows[index].total);
+}
