@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import StatementDownload, { statementFilename } from './StatementDownload';
+import StatementDownload, { sendStatementToApp, statementFilename } from './StatementDownload';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,4 +31,17 @@ describe('descargar el estado de cuenta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
+});
+
+it('entrega el archivo sin URL ni credenciales solo a una app que admite PDF', async () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('ReactNativeWebView', { postMessage });
+  const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+  expect(await sendStatementToApp(pdf)).toBe(false);
+  vi.stubGlobal('__somaStatement', true);
+  await expect(sendStatementToApp(new Blob([]))).rejects.toThrow();
+  await expect(sendStatementToApp(new Blob([new Uint8Array(6 * 1024 * 1024 + 1)]))).rejects.toThrow();
+  expect(await sendStatementToApp(pdf)).toBe(true);
+  expect(postMessage).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(postMessage.mock.calls[0][0])).toEqual({ type: 'soma.statement', pdf: btoa('%PDF-1.4') });
 });

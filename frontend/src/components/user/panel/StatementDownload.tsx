@@ -4,6 +4,20 @@ import { useState } from 'react';
 import { FileDown, Loader2 } from 'lucide-react';
 import { accountQuery } from '@/lib/memberAccount';
 
+export async function sendStatementToApp(blob: Blob) {
+    const app = window as Window & { __somaStatement?: boolean; ReactNativeWebView?: { postMessage: (text: string) => void } };
+    if (!app.__somaStatement || !app.ReactNativeWebView) return false;
+    if (!blob.size || blob.size > 6 * 1024 * 1024) throw new Error('PDF no disponible');
+    const pdf = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reader.onabort = () => reject(new Error('PDF no disponible'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.readAsDataURL(blob);
+    });
+    app.ReactNativeWebView.postMessage(JSON.stringify({ type: 'soma.statement', pdf }));
+    return true;
+}
+
 /** El archivo que propone el servidor («estado-de-cuenta-<grupo>-<día>.pdf»). */
 export function statementFilename(disposition: string | null): string {
     const match = /filename="([^"]+)"/.exec(disposition ?? '');
@@ -24,7 +38,9 @@ export function useStatementDownload(url: string) {
         try {
             const res = await fetch(url, { cache: 'no-store' });
             if (!res.ok || !(res.headers.get('Content-Type') || '').includes('pdf')) throw new Error(String(res.status));
-            const objectUrl = URL.createObjectURL(await res.blob());
+            const blob = await res.blob();
+            if (url.startsWith('/api/admin/') && await sendStatementToApp(blob)) return;
+            const objectUrl = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = objectUrl;
             link.download = statementFilename(res.headers.get('Content-Disposition'));

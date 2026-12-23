@@ -7,6 +7,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { StatementSheet } from "../manage/StatementSheet.native";
+import { statementPdf } from "../manage/statementPdf";
 import WebView from "react-native-webview";
 import { apiOrigin, type Session } from "../api";
 import { managementSessionStatus } from "../managementSession";
@@ -102,6 +104,10 @@ export default function ManagementView({
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  const currentPage = useRef("");
+  const [statement, setStatement] = useState<{ scope: string; pdf: string | null }>();
+  const scope = JSON.stringify([requestKey, session.sessionId, session.user.id]);
+  if (statement && (!active || statement.scope !== scope)) setStatement(undefined);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const source = useMemo(
@@ -143,6 +149,7 @@ export default function ManagementView({
   function navigation(url: string) {
     try {
       const parsed = new URL(url);
+      currentPage.current = url;
       if (parsed.origin !== new URL(apiOrigin).origin) return;
       if (parsed.pathname === "/login") {
         void verifySession();
@@ -193,10 +200,18 @@ export default function ManagementView({
             <Text style={s.muted}>{loadingLabel}</Text>
           </View>
         )}
-        injectedJavaScript={navigationScript}
+        injectedJavaScript={`if(location.origin===${JSON.stringify(new URL(apiOrigin).origin)})window.__somaStatement=true;` + navigationScript}
         onMessage={(event) => {
           try {
             const message = JSON.parse(event.nativeEvent.data);
+            if (message.type === "soma.statement" && visible.current && statement === undefined) {
+              // Android entrega solo el origen del mensaje, no la ruta del documento.
+              const url = currentPage.current;
+              if (new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&
+                  isKnownLocation(url) && managementLocation(url, apiOrigin)?.group)
+                setStatement({ scope, pdf: statementPdf(message.pdf) });
+              return;
+            }
             if (
               message.type === "soma.navigation" &&
               typeof message.url === "string" &&
@@ -272,6 +287,7 @@ export default function ManagementView({
           if (next) jump(next);
         }}
       />
+      {active && statement?.scope === scope && <StatementSheet pdf={statement.pdf} close={() => setStatement(undefined)} />}
       {failed && (
         <View style={s.failure}>
           <Text style={s.title}>No se pudo abrir el panel</Text>
