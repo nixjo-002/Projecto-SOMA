@@ -1,3 +1,4 @@
+import { reviewedReceipt } from './reviewed-receipt';
 import { inspectReversal, type ReversalScope } from './voucher-reversal';
 import { attachManualPhoto, decodeManualPhoto } from './manual-photo';
 import { fromCents, roundMoney, toCents } from '../common/money';
@@ -959,9 +960,11 @@ export class ChargesService implements OnApplicationBootstrap {
         let source = 'admin_manual';
         let status = 'manual';
         if (dto.intakeId) {
-            const intakeRes = await client.query<{ image_path: string | null; parsed_amount?: string | null }>(
+            const intakeRes = await client.query<{ image_path: string | null; parsed_amount?: string | null; raw_ocr_text?: string | null; second_reading?: unknown }>(
                 dto.expectedMemberId
-                    ? `SELECT i.image_path, d.parsed_amount FROM whatsapp_receipt_intakes i
+                    ? `SELECT i.image_path, d.parsed_amount, d.raw_ocr_text,
+                              d.diagnosis->'evidence'->'amountSecondReading' AS second_reading
+                       FROM whatsapp_receipt_intakes i
                        JOIN shadow_voucher_decisions d ON d.intake_id = i.id
                        WHERE i.id = $1 AND i.voucher_id IS NULL AND i.dismissed_at IS NULL
                          AND d.matched_group_id = $2 AND d.matched_user_id = $3 AND d.phone_match_count = 1
@@ -973,10 +976,19 @@ export class ChargesService implements OnApplicationBootstrap {
                 throw new ConflictException('El comprobante ya no está disponible para este socio.');
             }
             if (intakeRes.rows.length > 0) {
-                const detected = Number(intakeRes.rows[0].parsed_amount);
-                if (dto.expectedFamilyHeadId && detected > 0 &&
-                    toCents(detected) !== dto.charges.reduce((sum, item) => sum + toCents(item.amount), 0)) {
-                    throw new ConflictException('El monto del comprobante cambió. Revisa el reparto.');
+                if (dto.expectedMemberId) {
+                    const row = intakeRes.rows[0];
+                    const { parsed } = reviewedReceipt(row.raw_ocr_text ?? null, row.second_reading);
+                    const total = dto.charges.reduce((sum, item) => sum + toCents(item.amount), 0);
+                    const detected = Number(row.parsed_amount);
+                    if ((parsed.amount !== undefined && toCents(parsed.amount) !== total) ||
+                        (dto.expectedFamilyHeadId && detected > 0 && toCents(detected) !== total)) {
+                        throw new ConflictException('El monto del comprobante cambió. Revisa el reparto.');
+                    }
+                    if ((parsed.transactionId || '') !== (dto.transactionId || '') ||
+                        (parsed.bankName || '') !== (dto.bankName || '')) {
+                        throw new ConflictException('Cambió la referencia o el banco. Revisa el comprobante.');
+                    }
                 }
                 imageUrl = intakeRes.rows[0].image_path;
                 source = dto.autoApplied ? 'auto_applied' : 'whatsapp_auto';

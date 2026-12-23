@@ -19,7 +19,7 @@ function makeClient(overrides: Partial<{ intakeRows: any[]; chargeRows: any[]; d
         if (sql.includes('SELECT DISTINCT group_id FROM charges')) {
             return Promise.resolve({ rows: [...new Set((chargeRows as Array<{ group_id: string }>).map((row) => row.group_id))].map((group_id) => ({ group_id })) });
         }
-        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes') || sql.includes('SELECT i.image_path, d.parsed_amount FROM whatsapp_receipt_intakes')) {
+        if (sql.includes('SELECT image_path FROM whatsapp_receipt_intakes') || sql.includes('SELECT i.image_path, d.parsed_amount')) {
             return Promise.resolve({ rows: intakeRows });
         }
         if (sql.includes('SELECT id, amount, date FROM vouchers')) {

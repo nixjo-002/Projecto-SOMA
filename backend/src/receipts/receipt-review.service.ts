@@ -1,3 +1,4 @@
+import { reviewedReceipt } from '../charges/reviewed-receipt';
 import { plausibleReceiptDate, receiptAllocationDate } from '../charges/payment-date';
 import { amountConfirmedByOcr } from '../charges/ocr.service';
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
@@ -150,15 +151,8 @@ export class ReceiptReviewService {
         // Se re-parsea el texto crudo en vez de confiar en las columnas ya guardadas en
         // shadow_voucher_decisions -- esas solo tienen un subconjunto de campos (no
         // origin/destination name/account), y así se evita duplicar el almacenamiento.
-        const parsed = parseReceiptText(row.raw_ocr_text || '');
+        const { parsed, amountReadings } = reviewedReceipt(row.raw_ocr_text, row.amount_second_reading);
         if (row.received_at) parsed.date = plausibleReceiptDate(parsed.date, new Date(row.received_at));
-        // Las dos lecturas del monto no coincidieron (docs/ocr-banco-de-pruebas.md): no se
-        // precarga ninguno ni se propone un reparto; el panel muestra los dos para mirar la imagen.
-        const secondReading: unknown = row.amount_second_reading;
-        const amountReadings = parsed.amount !== undefined && typeof secondReading === 'number'
-            && !amountConfirmedByOcr(parsed.amount, secondReading)
-            ? [parsed.amount, secondReading] : undefined;
-        if (amountReadings) parsed.amount = undefined;
 
         const allocationDate = receiptAllocationDate(parsed.date, row.received_at ? new Date(row.received_at) : new Date());
         const ownAllocation = parsed.amount !== undefined
