@@ -1,0 +1,17 @@
+# Preparación de la ficha de Google Play
+
+Borrador para el titular. Confirmar el texto y las respuestas en Play Console con la configuración efectiva de producción antes del envío.
+
+## Funciones financieras
+
+SOMA registra ingresos, gastos, metas y ahorros personales. Los grupos son cerrados. Sus integrantes aportan los fondos y la administración del grupo decide las solicitudes de préstamo. El socio puede simular, enviar y seguir una solicitud. La administración puede ajustar el monto o el plazo. SOMA registra aportes, comprobantes, cuotas, multas, intereses y pagos. El operador de SOMA no aporta el dinero, no determina la aprobación, no conecta al usuario con prestamistas externos ni cobra por tramitar la solicitud.
+
+En la [declaración de funciones financieras](https://support.google.com/googleplay/android-developer/answer/13849271?hl=es), revisar «Otro» para la gestión contable personal y de grupos. Describir también el flujo de solicitudes. No marcar ausencia de funciones financieras. No basta el nombre comercial para descartar que Google aplique reglas sobre préstamos o servicios auxiliares. Si la consola no permite describir estos grupos, consultar a soporte con el flujo anterior, los países de distribución y capturas antes de confirmar la clasificación. Revisar la [política de servicios financieros](https://support.google.com/googleplay/android-developer/answer/9876821?hl=es).
+
+## Datos y acceso
+
+- Contrastar el formulario con la [política de privacidad](https://bancasoma.online/privacidad) y la [solicitud de eliminación](https://bancasoma.online/eliminar-cuenta). Comprobar que la política describa también la captura de comprobantes desde Android, imágenes y PDF, además del envío por WhatsApp.
+- Validar identificación, datos de contacto, datos financieros, archivos de comprobantes, mensajes, identificadores de cuenta y dispositivo, notificaciones y uso de proveedores. Revisar finalidad, obligatoriedad, conservación y transferencias por categoría. Diferenciar lo procesado localmente, como la biometría, de lo recibido por el servidor. No deducir las respuestas solo de los permisos Android.
+- Preparar acceso de revisión con datos ficticios que no dependa de un código WhatsApp personal. La demostración del cliente de desarrollo no está incluida en producción. Probar el recorrido con una instalación limpia y aportar las instrucciones solo en el espacio privado de Play Console.
+- Añadir capturas reales de finanzas personales y del grupo con datos ficticios. El icono y la portada no sustituyen las capturas. Revisar los [requisitos de recursos gráficos](https://support.google.com/googleplay/android-developer/answer/9866151?hl=es).
+- Confirmar países, público objetivo, anuncios y clasificación de contenido. Revisar las declaraciones de titularidad y los términos aceptados antes del envío.

@@ -31,3 +31,17 @@ Desde 0.1.1, SOMA consulta el manifiesto público al iniciar y al volver al prim
 Desde 0.2.2 la descarga ocurre dentro de SOMA (módulo `soma-updater`), que verifica tamaño, SHA-256, paquete, versión y que el certificado sea idéntico al de la app instalada antes de abrir el instalador de Android. SOMA no instala aplicaciones silenciosamente. Conservar el mismo paquete y firma permite actualizar la aplicación instalada; por el cambio de clave de 0.3.3, el actualizador de 0.3.2 o anterior no puede instalarla (además, apunta al dominio viejo).
 
 La configuración y los datos servidos por la API se actualizan sin reinstalar la APK. Los cambios incluidos en el binario móvil requieren publicar otra versión. CI comprueba el código móvil, pero no construye ni publica automáticamente APKs.
+
+## Canal Google Play
+
+La descarga de la web conserva su propio instalador. Para Play usar `npm run build:play` desde `mobile/`. El comando prepara una copia temporal con el mismo identificador y versión. Sustituye la consulta de actualizaciones por un enlace a la tienda y compila únicamente los módulos nativos de comprobantes y recordatorios. No modifica el proyecto Android de la descarga directa.
+
+Se requiere el entorno de firma descrito en [README.md](README.md), Node 22, JDK 21, Android SDK y `unzip`. Añadir el directorio bin del JDK al PATH. Definir `BUNDLETOOL_JAR` con la ruta absoluta de [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) verificado. El SHA-256 de bundletool-all-1.18.3.jar es `a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29`. Mantener las credenciales fuera del repositorio. Quitar `SOMA_VARIANT` y `EXPO_PUBLIC_API_URL` antes de compilar.
+
+El AAB y el manifiesto resultante quedan en `mobile/release/play/`. Revisar los resultados de la ejecución antes de tomar un archivo de esa carpeta. El script no publica en la tienda ni en la web. Incrementar el código de versión respecto a ambos canales en cada entrega nueva.
+
+### Firma y actualización
+
+Al configurar [Play App Signing](https://developer.android.com/studio/publish/app-signing?hl=es), aportar la clave de firma existente siguiendo el flujo cifrado oficial de la consola para conservar la compatibilidad de las instalaciones directas. Comparar la huella del certificado de firma de aplicación con la que figura arriba. La clave de subida puede ser distinta. Si se registra una clave de subida separada, actualizar la verificación del certificado del AAB en el script antes de usarla.
+
+Antes de promover una versión, probar en una pista de Play la actualización de una instalación anterior y comprobar que se conservan los datos y que «Buscar actualizaciones» abre Google Play. Una instalación local no verifica la firma aplicada por Google ni la entrega desde la tienda.

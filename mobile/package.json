@@ -1,6 +1,6 @@
 {
   "name": "soma-mobile",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -47,6 +47,7 @@
     "test": "vitest run",
     "export:web": "expo export --platform web",
     "build:android": "node scripts/build-android.mjs",
+    "build:play": "node scripts/build-play.mjs",
     "lint": "expo lint"
   },
   "private": true

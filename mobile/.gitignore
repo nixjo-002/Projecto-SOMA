@@ -43,3 +43,4 @@ yarn-error.*
 # Signed release artifacts are deployed to persistent storage, never Git.
 /release/
 *.apk
+*.aab
