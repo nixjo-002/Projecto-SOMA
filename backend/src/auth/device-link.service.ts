@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomInt, randomUUID } from 'crypto';
+import { storeReviewCode } from './store-review';
 import { DatabaseService } from '../database.service';
 import { MessageQueueService } from '../humanization/message-queue.service';
 import { buildAccessMessage } from '../messaging/message-catalog';
@@ -70,7 +71,9 @@ export class DeviceLinkService {
         const phone = checked.role === 'admin'
             ? (process.env.ADMIN_WHATSAPP_PHONE || '').trim()
             : (typeof checked.user.telefono === 'string' ? checked.user.telefono : '').trim();
-        if (!phone) {
+        const review = checked.role === 'user' && !phone && input.identifier === '0000000020'
+            ? await storeReviewCode(this.db, checked.subject) : '';
+        if (!phone && !review) {
             throw new BadRequestException('Tu cuenta no tiene un WhatsApp registrado. Pide a la administración que lo agregue.');
         }
         const subject = checked.subject;
@@ -96,7 +99,7 @@ export class DeviceLinkService {
         }
 
         const id = randomUUID();
-        const code = randomInt(100000, 1000000).toString();
+        const code = review || randomInt(100000, 1000000).toString();
         // Un código nuevo invalida los anteriores de la cuenta: solo sirve el último que llegó.
         await this.db.query(
             `UPDATE auth_link_challenges SET expires_at = NOW()
@@ -107,15 +110,15 @@ export class DeviceLinkService {
             `INSERT INTO auth_link_challenges (id, subject, device_id, device_name, code_hash, expires_at)
              VALUES ($1, $2, $3, $4, $5, NOW() + make_interval(mins => $6::int))
              RETURNING expires_at`,
-            [id, subject, input.deviceId, cleanDeviceName(input.deviceName), hashLinkCode(id, code), LINK_CODE_MINUTES],
+            [id, subject, input.deviceId, cleanDeviceName(input.deviceName), (review ? 'review:' : '') + hashLinkCode(id, code), LINK_CODE_MINUTES],
         )).rows[0] as { expires_at: Date };
 
         const firstName = checked.role === 'admin' ? '' : greetingName(checked.user);
-        await this.messages.enqueue(phone, buildAccessMessage('device_link', { firstName, otp: code }));
+        if (!review) await this.messages.enqueue(phone, buildAccessMessage('device_link', { firstName, otp: code }));
 
         return {
             challengeId: id,
-            phoneHint: phoneHint(phone),
+            phoneHint: review ? '00' : phoneHint(phone),
             expiresAt: new Date(inserted.expires_at).toISOString(),
             resendAfter: LINK_RESEND_SECONDS,
         };
@@ -136,6 +139,13 @@ export class DeviceLinkService {
             )).rows[0] as ChallengeRow | undefined;
             if (!challenge || challenge.device_id !== input.deviceId || challenge.consumed_at || challenge.expired || challenge.attempts >= LINK_CODE_ATTEMPTS) {
                 throw new BadRequestException({ code: 'LINK_CODE_EXPIRED', message: 'Este código ya no sirve. Pide uno nuevo.' });
+            }
+            if (challenge.code_hash.startsWith('review:')) {
+                const current = await storeReviewCode(client, challenge.subject);
+                if (!current || !linkCodeMatches(challenge.id, challenge.code_hash.slice(7), current)) {
+                    throw new BadRequestException('Acceso de revisión inactivo.');
+                }
+                challenge.code_hash = challenge.code_hash.slice(7);
             }
             if (!linkCodeMatches(challenge.id, challenge.code_hash, input.code)) {
                 const attempts = challenge.attempts + 1;

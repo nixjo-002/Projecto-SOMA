@@ -1,3 +1,4 @@
+import { storeReviewCode } from './store-review';
 import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
@@ -146,5 +147,33 @@ describe('Vincular la app (PostgreSQL)', () => {
         }
         await expect(auth.login({ identifier: luis.cedula, password })).rejects.toThrow(/incorrecta/);
         expect((await links.deviceLogin(ref(link))).user).toMatchObject({ id: luis.id });
+    });
+
+    it('limita la credencial de Play al grupo ficticio y revalida al vincular', async () => {
+        const reviewer = await user('Demo');
+        const identifier = '0000000020';
+        await pg.exec(`
+            ALTER TABLE users ADD COLUMN email text;
+            CREATE TABLE savings_groups (id text, slug text);
+            CREATE TABLE group_members (user_id text, group_id text, is_group_admin boolean);
+            CREATE TABLE store_review_access (user_id text, group_id text, nonce text);
+            INSERT INTO savings_groups VALUES ('demo','soma-demo');
+        `);
+        await pg.query("UPDATE users SET telefono=NULL, email='play-review@soma.invalid', cedula=$1 WHERE id=$2", [identifier, reviewer.id]);
+        await pg.query("INSERT INTO group_members VALUES ($1,'demo',true)", [reviewer.id]);
+        const input = { identifier, password, deviceId: device };
+        await expect(links.start(input)).rejects.toThrow(/WhatsApp/);
+        await pg.query("INSERT INTO store_review_access VALUES ($1,'demo','test')", [reviewer.id]);
+        const count = sent.length;
+        const { challengeId } = await links.start(input);
+        expect(sent).toHaveLength(count);
+        const code = await storeReviewCode(db, reviewer.id);
+        expect(code).toMatch(/^\d{6}$/);
+        await pg.query("INSERT INTO group_members VALUES ($1,'other',false)", [reviewer.id]);
+        const verify = () => links.verify({ challengeId, code, deviceId: device });
+        await expect(verify()).rejects.toThrow(/inactivo/);
+        await pg.exec("DELETE FROM group_members WHERE group_id='other'");
+        await expect(verify()).resolves.toMatchObject({ role: 'user' });
+        await expect(verify()).rejects.toThrow(/ya no sirve/);
     });
 });
