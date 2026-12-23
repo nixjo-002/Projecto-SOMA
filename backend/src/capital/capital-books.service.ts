@@ -29,7 +29,7 @@ import { Queryable, loadGroupCash, rowsOf } from './group-cash';
 import { adminFeeAdvancesByUser } from './admin-fee-advances';
 import { fullNameSql } from '../common/member-name';
 
-interface VentureLabelRow { kind: 'loan' | 'activity'; id: string; created_at: string | Date | null; user_id?: string | null; name: string | null }
+interface VentureLabelRow { archived?: boolean; kind: 'loan' | 'activity'; id: string; created_at: string | Date | null; user_id?: string | null; name: string | null }
 
 export type VentureRef = { loanId: string; activityId?: undefined } | { activityId: string; loanId?: undefined };
 
@@ -260,10 +260,10 @@ export class CapitalBooksService {
             this.memberNames(groupId),
             this.usersWithOpenWithdrawal(this.db, groupId),
             this.db.query(
-                `SELECT 'loan' AS kind, l.id, l.created_at, l.user_id, NULL::text AS name FROM loans l
+                `SELECT 'loan' AS kind, l.id, l.created_at, l.user_id, NULL::text AS name, false AS archived FROM loans l
                    WHERE l.group_id = $1 AND EXISTS (SELECT 1 FROM capital_fundings f WHERE f.loan_id = l.id)
                  UNION ALL
-                 SELECT 'activity', ea.id, ea.created_at, NULL, ea.name FROM extra_activities ea
+                 SELECT 'activity', ea.id, ea.created_at, NULL, ea.name, ea.status = 'archived' FROM extra_activities ea
                    WHERE ea.group_id = $1 AND EXISTS (SELECT 1 FROM capital_fundings f WHERE f.activity_id = ea.id)`,
                 [groupId],
             ),
@@ -323,6 +323,7 @@ export class CapitalBooksService {
                     kind: v.kind,
                     id: v.id,
                     date: label?.created_at ?? null,
+                    ...(v.kind === 'activity' ? { archived: label?.archived } : {}),
                     title: v.kind === 'activity' ? label?.name ?? 'Actividad' : `Préstamo a ${names.get(label?.user_id ?? '') ?? 'socio'}`,
                     principal: fromCents(v.principalCents),
                     capitalReturned: fromCents(v.capitalReturnedCents),

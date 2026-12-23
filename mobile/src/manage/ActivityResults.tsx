@@ -75,7 +75,7 @@ export function ActivityResults({ context, year, close }: { context: MovementCon
       </> : !rows ? <ActivityIndicator /> : !rows.length ?
         <Empty title="Sin actividades" text="El grupo aún no registra actividades en este ciclo." /> :
         <>
-          <Text style={s.small}>Los cobros recuperan primero la inversión. Solo el excedente cuenta como ganancia.</Text>
+          <Text style={s.small}>El filtro de fechas de Caja no se aplica aquí. Los cobros recuperan primero la inversión. Solo el excedente cuenta como ganancia.</Text>
           {rows.map(item => <ActivityCard key={item.id} item={item} context={context} />)}
         </>}
     </Sheet>

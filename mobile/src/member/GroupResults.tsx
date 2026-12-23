@@ -1,3 +1,4 @@
+import { LoanFundingDetail } from "../manage/LoanFundingDetail";
 import { GroupSections, SectionActive } from "./GroupSections";
 import { groupPages } from "./groupPages";
 import { MoneyHistory } from "./MoneyHistory";
@@ -40,7 +41,7 @@ export type Summary = {
     cash: Amounts;
     capitalDifference: number;
   };
-  ventures?: (Venture & { kind: string; id: string; earned: number; capitalReturned: number })[];
+  ventures?: (Venture & { archived?: boolean; kind: string; id: string; earned: number; capitalReturned: number })[];
 };
 type Position = {
   myFunded: number;
@@ -713,6 +714,8 @@ type ReportProps = { data: Summary } & (
   { session: Session; example?: never } | { session?: never; example: Record<string, Share[]> }
 );
 function Financing({ data, session, example }: ReportProps) {
+  const { signOut } = useSession();
+  const onSessionEnd = useCallback(() => void signOut("Vuelve a ingresar."), [signOut]);
   const [kind, pick] = useState("");
   const [limit, show] = useState(6);
   const rows = (data.ventures ?? []).filter((v) => !kind || kind === v.kind);
@@ -758,19 +761,22 @@ function Financing({ data, session, example }: ReportProps) {
                 <Sources v={v} />
                 <Lines
                   values={{
-                    Recuperado: v.capitalReturned,
-                    "Capital sin recuperar": Math.max(0, v.principal - v.capitalReturned),
-                    Rendimiento: v.earned,
+                    "Capital recuperado": v.capitalReturned,
+                    [v.archived ? "Pérdida" : "Por recuperar"]: Math.max(0, Math.round(v.principal * 100) - Math.round(v.capitalReturned * 100)) / 100,
+                    [v.kind === "activity" ? "Ganancia" : "Intereses cobrados"]: v.earned,
                   }}
                 />
                 <Detail title="Ver financiadores">
                   {session ? (
-                    <Read<Share[]>
-                      session={session}
-                      path={"manage/fundings/" + (v.kind === "loan" ? "loans" : "activities") + "/" + v.id}
-                    >
-                      {(shares) => <Shares rows={shares} />}
-                    </Read>
+                    <LoanFundingDetail
+                      id={v.id}
+                      principal={v.principal}
+                      context={{ session, onSessionEnd }}
+                      expected={{ recovered: v.capitalReturned, gain: v.earned }}
+                      activity={v.kind === "activity" ? {
+                        archived: v.archived === true, recovered: v.capitalReturned, gain: v.earned,
+                      } : undefined}
+                    />
                   ) : (
                     <Shares rows={example[v.id] ?? []} />
                   )}

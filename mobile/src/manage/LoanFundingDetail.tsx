@@ -6,7 +6,7 @@ import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { money } from "../member/format";
 import { Bar, Divider, Eyebrow, Row, s } from "../member/ui";
-import type { MovementContext } from "./MovementPayment";
+import type { Session } from "../api";
 import { loanFunding, type LoanShare } from "./loanFunding";
 
 const dollars = (cents: number) => money(cents / 100);
@@ -27,7 +27,7 @@ function FundingSummary({ data, activity }: { data: Result; activity?: ActivityT
   if (data.status !== "ready") return (
     <Text style={s.small}>{data.status === "missing"
       ? "Sin reparto de financiación registrado."
-      : "El reparto no coincide con la operación. Actualiza los movimientos para revisarlo."}</Text>
+      : "El reparto no coincide con la operación. Actualiza la vista para revisarlo."}</Text>
   );
   const progress = 100 * data.returned / data.funded;
   return (
@@ -84,22 +84,27 @@ function FundingSummary({ data, activity }: { data: Result; activity?: ActivityT
 
 type ActivityTotals = { archived: boolean; recovered: number; gain: number };
 
-export function LoanFundingDetail({ id, principal, context, activity }: { activity?: ActivityTotals; id: string; principal: number; context: MovementContext }) {
+export function LoanFundingDetail({ id, principal, context, activity, expected }: {
+  activity?: ActivityTotals; expected?: { recovered: number; gain: number };
+  id: string; principal: number; context: { session: Session; onSessionEnd: () => void };
+}) {
   const { session, onSessionEnd } = context;
+  const section = activity ? "activities/" : "loans/";
+  const { recovered, gain } = expected ?? activity ?? {};
   const [result, show] = useState<Result>();
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
-    api<LoanShare[]>("manage/fundings/" + (activity ? "activities/" : "loans/") + id, session).then(rows => {
-      if (active) show(loanFunding(principal, rows, activity));
+    api<LoanShare[]>("manage/fundings/" + section + id, session).then(rows => {
+      if (active) show(loanFunding(principal, rows, recovered === undefined || gain === undefined ? undefined : { recovered, gain }));
     }).catch(error => {
       if (!active) return;
       if (error instanceof ApiError && error.status === 401) onSessionEnd();
       else fail(true);
     });
     return () => { active = false; };
-  }, [session, id, principal, attempt, onSessionEnd, activity]);
+  }, [session, id, principal, attempt, onSessionEnd, recovered, gain, section]);
 
   if (failed) return (
     <Tap accessibilityRole="button" onPress={() => { fail(false); retry(n => n + 1); }} style={{ paddingVertical: 12 }}>
