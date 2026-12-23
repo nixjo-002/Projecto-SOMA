@@ -222,6 +222,17 @@ describe('operaciones de socio móvil', () => {
     const req = new Request(request(route, token('user', role)), { method: 'POST', body: JSON.stringify(body) });
     return mobileGateway(req, route.split('/'));
   }
+  it('consulta el envío del aviso sin reenviar otra identidad ni aceptar filtros ambiguos', async () => {
+    const receipt = '10000000-0000-4000-8000-000000000002';
+    const path = 'member/receipts/' + id;
+    const get = (query: string) => mobileGateway(request(path + '?' + query), path.split('/'));
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json([]));
+    expect((await get('receipt=' + receipt + '&userId=otro')).status).toBe(200);
+    expect(fetchMock.mock.calls[1][0]).toBe('/member-receipts/' + id + '?receipt=' + receipt);
+    fetchMock.mockImplementation(async () => Response.json({}));
+    expect((await get('receipt=otro')).status).toBe(400);
+    expect((await get('receipt=' + receipt + '&receipt=' + id)).status).toBe(400);
+  });
   it('descarta campos de identidad del comprobante', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ duplicate: false }));
     const result = await send('member/receipts/' + id, { imageBase64: 'YWJj', phone: 'otro', userId: 'otro' });

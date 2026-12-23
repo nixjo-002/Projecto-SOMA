@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { matchingGroups, receiptChanges, receiptStatus, type Receipt } from "./receiptStatus";
+import { matchingGroups, matchingReceipt, receiptChanges, receiptStatus, type Receipt } from "./receiptStatus";
 
 const receipt: Receipt = { id: "one", received_at: "2027-02-15T15:00:00Z", status: "processing" };
 
@@ -19,7 +19,7 @@ it("actualiza el saldo aunque el primer cambio sea una revisión", () => {
 it("distingue registro, monto detectado y abono propio", () => {
   const paid: Receipt = { ...receipt, status: "applied", detected: 42, personal: 0 };
   expect(receiptStatus(paid)[0]).toBe("Comprobante registrado");
-  expect(receiptStatus({ ...paid, personal: 25 })[0]).toBe("Pago registrado");
+  expect(receiptStatus({ ...paid, personal: 25 })[0]).toBe("Pago aplicado");
   expect(receiptChanges([paid], [paid]).refresh).toBe(false);
   expect(receiptChanges([paid], [{ ...paid, personal: 25 }]).refresh).toBe(true);
   expect(receiptChanges([paid], [receipt]).refresh).toBe(true);
@@ -44,7 +44,17 @@ it("permite diferenciar grupos con el mismo nombre y distintos ciclos", () => {
 it("no infiere dinero sin asignar restando el abono propio a una transferencia familiar", () => {
   const family: Receipt = { ...receipt, status: "applied", detected: 50, personal: 25 };
   const pending = { ...family, unassigned: 25 };
-  expect(receiptStatus(family)[0]).toBe("Pago registrado");
+  expect(receiptStatus(family)[0]).toBe("Pago aplicado");
   expect(receiptStatus(pending)[0]).toBe("Pendiente de asignación");
   expect(receiptChanges([pending], [family]).refresh).toBe(true);
+});
+
+it("selecciona únicamente el envío pedido aunque haya otro más nuevo o del mismo importe", () => {
+  const older = { ...receipt, id: "two", detected: 10 };
+  const history = [{ ...receipt, detected: 10 }, older];
+  expect(matchingReceipt(history, older.id)).toEqual([older]);
+  expect(matchingReceipt(history, "missing")).toEqual([]);
+  expect(matchingReceipt(history)).toEqual(history);
+  expect(receiptStatus(receipt)[0]).toBe("Recibido");
+  expect(receiptStatus({ ...older, status: "applied" })[0]).toBe("Comprobante registrado");
 });

@@ -12,7 +12,7 @@ export type Receipt = {
 export function receiptStatus(r: Receipt) {
   switch (r.status) {
     case "processing":
-      return ["Procesando", "Recibimos tu archivo. Espera el resultado antes de volver a enviarlo."];
+      return ["Recibido", "Estamos procesando el archivo. Aún no se confirmó el abono. Espera antes de reenviarlo."];
     case "review":
       return [
         "En revisión",
@@ -26,12 +26,12 @@ export function receiptStatus(r: Receipt) {
           "Pendiente de asignación",
           "La administración debe revisar la parte sin asignar. No vuelvas a transferir ese importe.",
         ];
-      return r.personal === 0
+      return !(r.personal && r.personal > 0)
         ? [
             "Comprobante registrado",
             "No hay un abono a tus cargos en este grupo. Consulta a la administración.",
           ]
-        : ["Pago registrado", "Revisa el saldo que queda en Por pagar."];
+        : ["Pago aplicado", "Revisa el saldo que queda en Por pagar."];
     case "dismissed":
       if (r.reason === "duplicate")
         return ["Comprobante duplicado", "Este envío no generó otro abono. Revisa tus pagos anteriores."];
@@ -44,6 +44,11 @@ export function receiptStatus(r: Receipt) {
         "Consulta el motivo con la administración antes de volver a enviar el archivo.",
       ];
   }
+}
+
+// Un servidor anterior puede ignorar el filtro y devolver la lista completa.
+export function matchingReceipt(history: Receipt[], requested?: string) {
+  return requested ? history.filter(row => row.id === requested) : history;
 }
 
 export function receiptChanges(before: Receipt[], after: Receipt[]) {

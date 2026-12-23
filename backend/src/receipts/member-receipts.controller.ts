@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBase64, IsOptional, IsUUID, MaxLength } from 'class-validator';
 import { randomUUID } from 'crypto';
@@ -85,12 +86,14 @@ export class MemberReceiptsController {
   async history(
     @CurrentUser() user: AuthUser,
     @Param('group', ParseUUIDPipe) group: string,
+    @Query('receipt', new ParseUUIDPipe({ optional: true })) receipt?: string,
   ) {
     await this.member(user.sub, group);
     const result = await this.db.query(memberReceiptQuery, [
       `mobile:${user.sub}:${group}:%`,
       user.sub,
       group,
+      receipt ?? null,
     ]);
     return result.rows.map(memberReceipt);
   }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activityFor, parseRead, reminderTimes } from "./activity";
+import { activityFor, activityPath, parseRead, reminderTimes } from "./activity";
 import { demoActivity } from "./demoActivity";
 import type { PanelGroup } from "./panelGroups";
 
@@ -55,4 +55,13 @@ it("agrupa diez grupos en una alarma a las nueve de Ecuador y cancela al quedar 
     String(Date.parse("2027-07-01T14:00:00Z")),
   ]);
   expect(reminderTimes([], 0)).toEqual([]);
+});
+
+it("lleva al envío del aviso en su grupo y deja intactos los demás destinos", () => {
+  const items = activityFor(demoActivity);
+  expect(items.filter(i => i.receiptId).map(activityPath)).toEqual([
+    "/socio/los-cedros/pagos?receipt=r1",
+    "/socio/los-cedros/pagos?receipt=r2",
+  ]);
+  expect(items.filter(i => !i.receiptId).every(i => !activityPath(i).includes("?"))).toBe(true);
 });

@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { readText, writeText } from "../offline/files";
-import { activityFor, parseRead, type Activity } from "./activity";
+import { activityFor, activityPath, parseRead, type Activity } from "./activity";
 import { canSchedule, hasReminders, toggleReminders } from "./reminders";
 import type { PanelGroup } from "./panelGroups";
 import { Card, Eyebrow, Row, s } from "./ui";
@@ -176,7 +176,7 @@ export function ActivityBell({
       return;
     }
     set(false);
-    router.push(`/socio/${item.group.slug}/${item.target}`);
+    router.push(activityPath(item));
   }
   return (
     <>

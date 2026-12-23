@@ -6,7 +6,7 @@ const titles = {
   loan_approved: "Préstamo aprobado",
   loan_rejected: "Solicitud de préstamo rechazada",
   loan_cancelled: "Solicitud cancelada",
-  receipt_processing: "Procesando comprobante",
+  receipt_processing: "Comprobante recibido",
   receipt_registered: "Comprobante registrado",
   receipt_review: "Comprobante en revisión",
   receipt_dismissed: "Comprobante descartado",
@@ -19,8 +19,14 @@ export type Activity = {
   detail: string;
   priority: boolean;
   target: "pagos" | "prestamo" | "grupo";
+  receiptId?: string;
   order: number;
 };
+
+export function activityPath(item: Activity) {
+  const path = `/socio/${item.group.slug}/${item.target}`;
+  return item.receiptId ? path + "?receipt=" + encodeURIComponent(item.receiptId) : path;
+}
 
 export function activityFor(groups: PanelGroup[]) {
   const items: Activity[] = [];
@@ -78,6 +84,7 @@ export function activityFor(groups: PanelGroup[]) {
         detail: shortDay(date) + " " + date.slice(0, 4),
         priority: false,
         target: loan ? "prestamo" : "pagos",
+        receiptId: loan ? undefined : event.id,
         order: -time,
       });
     }

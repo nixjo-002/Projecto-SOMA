@@ -1,8 +1,8 @@
-import { ReceiptList } from "./PaymentDetails";
-import { matchingGroups, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
+import { ReceiptList, ReceiptRow } from "./PaymentDetails";
+import { matchingGroups, matchingReceipt, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Image, Linking, Platform, Text, Keyboard } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
@@ -203,6 +203,16 @@ export function IncomingReceipt() {
 
 export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refresh: () => void }) {
   const { session } = useSession();
+  const { receipt } = useLocalSearchParams<{ receipt?: string }>();
+  return <ReceiptPanel key={JSON.stringify([session?.sessionId, data.group.id, receipt])}
+    data={data} refresh={refresh} requested={receipt} />;
+}
+
+function ReceiptPanel({ data, refresh, requested }: {
+  data: MemberGroupView; refresh: () => void; requested?: string;
+}) {
+  const { session } = useSession();
+  const [loaded, setLoaded] = useState(false);
   const [uri, setUri] = useState("");
   const [select, setSelect] = useState(false);
   const [message, setMessage] = useState("");
@@ -216,16 +226,18 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
   const [error, setError] = useState("");
   const generation = useRef(0);
   const [bank, setBank] = useState(false);
-  const path = "member/receipts/" + data.group.id;
+  const path = "member/receipts/" + data.group.id +
+    (requested ? "?receipt=" + encodeURIComponent(requested) : "");
   const load = useCallback(async () => {
     if (!session || session.offline) return;
     const id = ++generation.current;
     try {
-      const next = await api<Receipt[]>(path, session);
+      const next = matchingReceipt(await api<Receipt[]>(path, session), requested);
       if (id !== generation.current) return;
       const changes = receiptChanges(previous.current, next);
       previous.current = next;
       setHistory(next);
+      setLoaded(true);
       setError("");
       if (changes.notice) setMessage(receiptStatus(changes.notice)[0]);
       if (changes.refresh) refreshGroup.current();
@@ -237,7 +249,7 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
       }
       setError("No se pudo actualizar el estado de los comprobantes.");
     }
-  }, [path, session]);
+  }, [path, requested, session]);
   useFocusEffect(
     useCallback(() => {
       checks.current = 0;
@@ -289,6 +301,22 @@ export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refre
     } catch {
       setMessage("No se pudo abrir el comprobante.");
     }
+  }
+  if (requested) {
+    const close = () => router.setParams({ receipt: "" });
+    return (
+      <Sheet visible title="Comprobante del aviso" subtitle={data.group.name + " · " + data.group.cycleYear} onClose={close}>
+        {session?.offline ? <Text style={s.text}>Conéctate para consultar este envío.</Text>
+          : error ? <FormError text={error} />
+          : !loaded ? <Text style={s.text}>Consultando el comprobante…</Text>
+          : history[0] ? <ReceiptRow receipt={history[0]} expanded />
+          : <Text style={s.text}>Este comprobante ya no está disponible en este grupo.</Text>}
+        {!session?.offline && (loaded || !!error) && (
+          <GhostButton label="Actualizar estado" onPress={() => { void load(); refresh(); }} />
+        )}
+        <PrimaryButton label="Volver a Pagos" onPress={close} />
+      </Sheet>
+    );
   }
   return (
     <Card>

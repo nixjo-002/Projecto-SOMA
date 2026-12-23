@@ -56,17 +56,17 @@ export function PaymentDue({
   );
 }
 
-function ReceiptRow({ receipt: r }: { receipt: Receipt }) {
-  const [open, toggle] = useState(false);
+export function ReceiptRow({ receipt: r, expanded = false }: { receipt: Receipt; expanded?: boolean }) {
+  const [open, toggle] = useState(expanded);
   const [label, note] = receiptStatus(r);
   const color =
-    r.status === "applied" && r.personal !== 0 && !r.unassigned
+    r.status === "applied" && (r.personal ?? 0) > 0 && !r.unassigned
       ? brand.forest
       : r.status === "dismissed"
         ? "#9B3B21"
         : "#815711";
   const icon =
-    r.status === "applied" && r.personal !== 0 && !r.unassigned
+    r.status === "applied" && (r.personal ?? 0) > 0 && !r.unassigned
       ? "checkmark-circle-outline"
       : r.status === "dismissed"
         ? "alert-circle-outline"

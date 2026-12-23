@@ -226,8 +226,15 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           throw error;
         }
       }
-      if (receipt) return json(await upstream('/member-receipts/' + id, post
-        ? { method: 'POST', body: JSON.stringify({ imageBase64: body.imageBase64 }) } : {}));
+      if (receipt) {
+        const requested = new URL(request.url).searchParams.getAll('receipt');
+        if (requested.length && (post || requested.length !== 1 || !UUID.test(requested[0]))) {
+          return json({ message: 'Comprobante no válido.' }, 400);
+        }
+        const suffix = requested.length ? '?receipt=' + requested[0] : '';
+        return json(await upstream('/member-receipts/' + id + suffix, post
+          ? { method: 'POST', body: JSON.stringify({ imageBase64: body.imageBase64 }) } : {}));
+      }
       if (action === 'cancel') return json(await upstream('/loan-requests/' + id + '/cancel', { method: 'POST' }));
       const proposed = body.proposal;
       let offeredInterest: number | undefined;

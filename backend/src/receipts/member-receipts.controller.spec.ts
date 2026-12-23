@@ -87,6 +87,7 @@ it('limita el historial al socio y grupo sin publicar notas internas', async () 
     'mobile:' + user.sub + ':' + group + ':%',
     user.sub,
     group,
+    null,
   ]);
   expect(history[0]).toMatchObject({
     reason: 'manual',
@@ -96,6 +97,17 @@ it('limita el historial al socio y grupo sin publicar notas internas', async () 
   });
   expect(JSON.stringify(history)).not.toContain('privado');
 });
+it('filtra el aviso por envío sin abandonar la cuenta ni el grupo', async () => {
+  const { controller, query } = setup([]);
+  const receipt = '10000000-0000-4000-8000-000000000011';
+  query.mockResolvedValueOnce({ rows: [{ slug: 'sol' }] });
+  query.mockResolvedValueOnce({ rows: [] });
+  expect(await controller.history(user, group, receipt)).toEqual([]);
+  expect(query).toHaveBeenNthCalledWith(2, expect.stringContaining('id = $4::uuid'), [
+    `mobile:${user.sub}:${group}:%`, user.sub, group, receipt,
+  ]);
+});
+
 it('no consulta los comprobantes de un grupo ajeno', async () => {
   const { controller, query } = setup([]);
   await expect(controller.history(user, group)).rejects.toThrow(

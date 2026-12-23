@@ -33,8 +33,16 @@ Pasaron 126 pruebas móviles y 615 de la web, la comprobación de tipos móvil, 
 
 Queda repetir con el servidor integrado y en teléfono físico, incluyendo el origen desde el aviso (S02), el regreso después de anular y el cambio de permisos durante operaciones web. Agrupar la publicación en dev cuando se complete un avance mayor.
 
+## S02 · Del aviso al comprobante · Validación local
+
+El aviso abre Pagos con el grupo y el identificador del envío. El servidor verifica la membresía, limita la consulta a los envíos de la cuenta y filtra por identificador antes de aplicar el límite de 30. El cliente comprueba la coincidencia incluso si un servidor anterior devuelve todo el historial. Si falta el envío, se indica que no está disponible. Al cerrar el detalle se recupera el listado habitual.
+
+En Android 15 con el cliente local de desarrollo y servicios simulados se abrieron dos avisos de $40 del mismo grupo. El del 19 de diciembre mostró $25 de abono propio, incluida una multa de $1, y $5 sin asignar. Al retirar el envío y actualizar, se mostró el estado de indisponibilidad. Atrás volvió a Pagos. El aviso del 20 abrió el envío en revisión sin presentar el monto detectado como un pago.
+
+Se ejecutó la consulta SQL por separado en PostgreSQL embebido (PGlite) con datos ficticios. Se comprobó el límite del historial, un envío anterior a los 31 más recientes, la exclusión de otro remitente, el reparto sin revelar cargos de familiares y la revocación de membresía. Falta repetir con los servicios integrados y un dispositivo físico. Sin migraciones ni cambios en los registros financieros.
+
 ## Siguientes entregas
 
-1. **Permisos y continuidad.** Completar las pruebas de integración de G01, C02 y C04 e incluir el aviso de S02. En C03 verificar el reparto por vínculo vigente, ambigüedad, ahorro y anulación. En G02–G04 probar reportes, actividades y PDF por rol.
+1. **Permisos y continuidad.** Completar las pruebas de integración de G01, C02 y C04 y repetir S02 con los servicios integrados. En C03 verificar el reparto por vínculo vigente, ambigüedad, ahorro y anulación. En G02–G04 probar reportes, actividades y PDF por rol.
 2. **Uso diario.** En F03–F06 comprobar fechas, transferencias, planes y origen de los saldos. En S01, S03 y S04 revisar vencimientos, simulaciones e historial. En T01–T02 y A03–A04 comprobar acceso, actualización, navegación y consultas heredadas. Conservar el cálculo anual aprobado.
 3. **Rendimiento y accesibilidad.** Medir R01 antes de modificar la precarga de A02. Para R02–R04 comparar 30 aperturas frías y calientes por pantalla en dos teléfonos, con p50 y p95, bytes, llamadas, memoria y cuadros lentos. Probar 100 y 1.000 socios y 10.000 movimientos. Verificar resultados por identificador, TalkBack, letra al 200 %, teclado y Atrás.
