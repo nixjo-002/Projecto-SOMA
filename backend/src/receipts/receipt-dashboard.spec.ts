@@ -1,4 +1,4 @@
-import { buildReceiptDashboard, DashboardIntakeRow, outcomeOf, weekStart } from './receipt-dashboard';
+import { buildReasonCases, buildReceiptDashboard, DashboardIntakeRow, outcomeOf, reasonOf, weekStart } from './receipt-dashboard';
 
 const now = new Date('2027-01-20T17:00:00Z'); // miércoles 20/01 en Ecuador
 const row = (over: Partial<DashboardIntakeRow>): DashboardIntakeRow => ({
@@ -49,5 +49,33 @@ describe('tablero de comprobantes', () => {
         const d = buildReceiptDashboard([], 4, now);
         expect(d.totals).toMatchObject({ received: 0, autoShare: null });
         expect(d.timing).toEqual({ autoMinutes: null, manualMinutes: null, oldestPendingHours: null });
+    });
+
+    it('da el motivo con el mismo criterio que las barras', () => {
+        expect(reasonOf(row({ voucher_id: 'v', voucher_source: 'auto_applied' }))).toBeNull();
+        expect(reasonOf(row({ dismissed_at: '2027-01-18T16:00:00Z' }))).toBeNull();
+        expect(reasonOf(row({ phone_match_count: 0 }))?.code).toBe('phone_not_matched');
+        expect(reasonOf(row({}))).toEqual({ code: 'legacy', label: 'Sin motivo guardado (comprobantes antiguos)' });
+        expect(reasonOf(row({ diagnosis_code: 'amount_unconfirmed', diagnosis_summary: 'Dos lecturas distintas' }))).toEqual({ code: 'amount_unconfirmed', label: 'Dos lecturas distintas' });
+    });
+
+    it('lista los comprobantes de un motivo: los que esperan primero, el más viejo arriba', () => {
+        const base = { diagnosis_code: 'allocation_requires_review', member_name: 'Pérez Gómez - Ana Lucía', matched_user_id: 'u1', group_slug: 'grupo-2027', parsed_amount: '41' };
+        const cases = buildReasonCases([
+            row({ ...base, intake_id: 'hecho', voucher_id: 'v', voucher_source: 'manual', voucher_amount: '40.5', received_at: '2027-01-19T15:00:00Z' }),
+            row({ ...base, intake_id: 'nuevo', received_at: '2027-01-19T17:00:00Z' }),
+            row({ ...base, intake_id: 'viejo', received_at: '2027-01-12T17:00:00Z' }),
+            row({ ...base, intake_id: 'otro', diagnosis_code: 'amount_unconfirmed' }),
+            row({ ...base, intake_id: 'fuera', received_at: '2026-01-01T15:00:00Z' }),
+            row({ ...base, intake_id: 'solo', voucher_id: 'w', voucher_source: 'auto_applied' }),
+        ], 'allocation_requires_review', 12, now);
+        expect(cases.map((c) => c.intakeId)).toEqual(['viejo', 'nuevo', 'hecho']);
+        expect(cases[2]).toMatchObject({ outcome: 'manual', amount: 40.5, memberName: 'Pérez Gómez - Ana Lucía', userId: 'u1', groupSlug: 'grupo-2027' });
+        expect(cases[0]).toMatchObject({ outcome: 'pending', amount: 41 });
+    });
+
+    it('un número sin socio no muestra a nadie aunque la lectura sugiriera uno', () => {
+        const [c] = buildReasonCases([row({ intake_id: 'x', phone_match_count: 2, member_name: 'Alguien', matched_user_id: 'u9' })], 'phone_not_matched', 4, now);
+        expect(c).toMatchObject({ outcome: 'unidentified', memberName: null, userId: null });
     });
 });

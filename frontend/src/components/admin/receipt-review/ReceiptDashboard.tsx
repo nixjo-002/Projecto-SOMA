@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { fmtMoney2 } from '@/lib/memberFinance';
+import { lazyComponent } from '@/components/ui/lazyComponent';
 import {
     durationWords, percent, shortDay, WEEK_SERIES, weekScale, weekSegments,
     type ReceiptDashboardData,
 } from '@/lib/receiptDashboard';
+
+const ReasonCasesSheet = lazyComponent(() => import('./ReasonCasesSheet'));
 
 const FOREST = '#1E4D2B';
 const GOLD = '#C9A24A';
@@ -27,6 +32,7 @@ export default function ReceiptDashboard({ data }: { data: ReceiptDashboardData 
     const waiting = t.pending + t.unidentified;
     const scale = weekScale(data.byWeek);
     const reasonMax = Math.max(1, ...data.reasons.map((r) => r.manual + r.pending));
+    const [openReason, setOpenReason] = useState<{ code: string; label: string } | null>(null);
 
     return (
         <div className="space-y-4">
@@ -97,22 +103,31 @@ export default function ReceiptDashboard({ data }: { data: ReceiptDashboardData 
             </Panel>
 
             <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-stretch">
-                <Panel title="Por qué no se registraron solos" subtitle="Los que hubo que registrar a mano y los que siguen esperando.">
+                <Panel title="Por qué no se registraron solos" subtitle="Los que hubo que registrar a mano y los que siguen esperando. Toca un motivo para ver sus comprobantes.">
                     {data.reasons.length === 0 ? (
                         <p className="text-sm font-semibold" style={{ color: FOREST }}>Todos los pagos de este periodo se registraron solos.</p>
                     ) : (
                         <ul className="space-y-3">
                             {data.reasons.map((r) => (
                                 <li key={r.code}>
-                                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                                        <span className="font-semibold text-[#13251A]">{r.label}</span>
-                                        <span className="shrink-0 font-display font-extrabold tabular-nums text-[#13251A]">{r.manual + r.pending}</span>
-                                    </div>
-                                    <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-[#F1EFE8]" aria-hidden="true">
-                                        <span className="grow-in" style={{ width: `${(r.manual / reasonMax) * 100}%`, background: GOLD }} />
-                                        <span className="grow-in" style={{ width: `${(r.pending / reasonMax) * 100}%`, background: WAIT }} />
-                                    </div>
-                                    {r.pending > 0 && <p className="mt-0.5 text-[12px] font-semibold" style={{ color: WAIT }}>{r.pending} {r.pending === 1 ? 'sigue esperando' : 'siguen esperando'}</p>}
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenReason({ code: r.code, label: r.label })}
+                                        className="press -mx-2 block w-[calc(100%+1rem)] rounded-2xl px-2 py-1.5 text-left transition-colors hover:bg-[#F6F5F0]"
+                                    >
+                                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                                            <span className="font-semibold text-[#13251A]">{r.label}</span>
+                                            <span className="flex shrink-0 items-center gap-1 font-display font-extrabold tabular-nums text-[#13251A]">
+                                                {r.manual + r.pending}
+                                                <ChevronRight className="h-4 w-4 text-[#6B7A70]" aria-hidden="true" />
+                                            </span>
+                                        </div>
+                                        <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-[#F1EFE8]" aria-hidden="true">
+                                            <span className="grow-in" style={{ width: `${(r.manual / reasonMax) * 100}%`, background: GOLD }} />
+                                            <span className="grow-in" style={{ width: `${(r.pending / reasonMax) * 100}%`, background: WAIT }} />
+                                        </div>
+                                        {r.pending > 0 && <p className="mt-0.5 text-[12px] font-semibold" style={{ color: WAIT }}>{r.pending} {r.pending === 1 ? 'sigue esperando' : 'siguen esperando'}</p>}
+                                    </button>
                                 </li>
                             ))}
                         </ul>
@@ -163,6 +178,7 @@ export default function ReceiptDashboard({ data }: { data: ReceiptDashboardData 
                     </ul>
                 </Panel>
             )}
+            {openReason && <ReasonCasesSheet reason={openReason} weeks={data.weeks} onClose={() => setOpenReason(null)} />}
         </div>
     );
 }

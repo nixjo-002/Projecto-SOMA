@@ -51,3 +51,38 @@ export function durationWords(minutes: number | null): string {
 export function percent(part: number, total: number): number {
     return total > 0 ? Math.round((part / total) * 100) : 0;
 }
+
+/** Un comprobante de un motivo del tablero (backend `buildReasonCases`). */
+export interface ReasonCase {
+    intakeId: string;
+    receivedAt: string;
+    outcome: 'manual' | 'pending' | 'unidentified';
+    amount: number | null;
+    memberName: string | null;
+    userId: string | null;
+    groupName: string | null;
+    groupSlug: string | null;
+}
+
+/**
+ * A dónde lleva un comprobante que sigue esperando: el panel de pago del socio con ese
+ * comprobante ya cargado (Caja, `?pay=&intake=`), o Revisar comprobantes si no se sabe de quién es.
+ */
+export function caseLink(c: ReasonCase): { href: string; label: string } | null {
+    if (c.outcome === 'manual') return null;
+    if (c.outcome === 'pending' && c.userId && c.groupSlug) {
+        return {
+            href: `/admin/groups/${encodeURIComponent(c.groupSlug)}?tab=pagos&pay=${encodeURIComponent(c.userId)}&intake=${encodeURIComponent(c.intakeId)}`,
+            label: 'Registrar pago',
+        };
+    }
+    return { href: '/admin/receipt-review', label: 'Ver en Revisar comprobantes' };
+}
+
+const RECEIVED = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** «18 ene, 10:05» en hora de Ecuador. */
+export function receivedWords(iso: string): string {
+    const parts = Object.fromEntries(RECEIVED.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+    return `${parts.day} ${String(parts.month).replace('.', '')}, ${parts.hour}:${parts.minute}`;
+}

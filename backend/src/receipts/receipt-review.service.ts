@@ -17,7 +17,7 @@ import { namesOnlyOthers, resolveMultiUserAllocation, reviewOnly } from './multi
 import { buildFamilyResidualAllocation, familyReadings } from './multi-user-allocation';
 import { findMentionedDependents } from './dependent-mention';
 import { mentionsSelf } from './payment-text-hints';
-import { buildReceiptDashboard, DashboardIntakeRow, ReceiptDashboard } from './receipt-dashboard';
+import { buildReasonCases, buildReceiptDashboard, DashboardIntakeRow, ReasonCase, ReceiptDashboard } from './receipt-dashboard';
 import { roundCents } from '../charges/charges.service';
 import { looksLikeOwnDestination } from './payment-direction';
 import { diagnoseReceipt } from './receipt-diagnosis';
@@ -67,6 +67,11 @@ export interface PendingReceiptDetail {
 // puramente informativa (nada de esto se aplica solo, ver ShadowModeService), pensada
 // para que el admin compare contra lo que termina registrando a mano en Pagos y así se
 // pueda calibrar el umbral de confianza antes de activar la autonomía real (Fase 8).
+/** Semanas del tablero: entre 1 y 52 (12 si no llega un número). */
+function dashboardSpan(weeks: number): number {
+    return Math.max(1, Math.min(52, Math.floor(weeks) || 12));
+}
+
 @Injectable()
 export class ReceiptReviewService {
     private readonly logger = new Logger(ReceiptReviewService.name);
@@ -322,23 +327,36 @@ export class ReceiptReviewService {
      * últimas `weeks` semanas, con su desenlace, el último diagnóstico y su grupo. Solo lee.
      */
     async getDashboard(weeks = 12, now: Date = new Date()): Promise<ReceiptDashboard> {
-        const span = Math.max(1, Math.min(52, Math.floor(weeks) || 12));
+        const span = dashboardSpan(weeks);
+        return buildReceiptDashboard(await this.dashboardRows(span, now), span, now);
+    }
+
+    /** Los comprobantes de un motivo del tablero (al tocarlo). */
+    async getDashboardCases(code: string, weeks = 12, now: Date = new Date()): Promise<ReasonCase[]> {
+        const span = dashboardSpan(weeks);
+        return buildReasonCases(await this.dashboardRows(span, now), code, span, now);
+    }
+
+    private async dashboardRows(span: number, now: Date): Promise<DashboardIntakeRow[]> {
         const res = await this.db.query(
-            `SELECT i.received_at, i.voucher_id, v.source AS voucher_source, v.created_at AS voucher_created_at,
+            `SELECT i.id AS intake_id, i.received_at, i.voucher_id, v.source AS voucher_source, v.created_at AS voucher_created_at,
                     v.amount AS voucher_amount, i.dismissed_at, i.dismissed_by, d.phone_match_count,
-                    g.id AS group_id, g.name AS group_name,
+                    g.id AS group_id, g.name AS group_name, g.slug AS group_slug,
                     d.diagnosis->>'category' AS diagnosis_category, d.diagnosis->>'code' AS diagnosis_code,
-                    d.diagnosis->>'summary' AS diagnosis_summary
+                    d.diagnosis->>'summary' AS diagnosis_summary,
+                    d.matched_user_id, d.parsed_amount,
+                    CASE WHEN u.id IS NULL THEN NULL ELSE ${fullNameSql('u')} END AS member_name
                FROM whatsapp_receipt_intakes i
                LEFT JOIN LATERAL (
                     SELECT * FROM shadow_voucher_decisions x WHERE x.intake_id = i.id ORDER BY x.decided_at DESC NULLS LAST LIMIT 1
                ) d ON true
                LEFT JOIN vouchers v ON v.id = i.voucher_id
                LEFT JOIN savings_groups g ON g.id = COALESCE(v.group_id, i.chosen_group_id, d.matched_group_id)
+               LEFT JOIN users u ON u.id = d.matched_user_id
               WHERE i.received_at >= $1::timestamptz - make_interval(days => $2::int)`,
             [now, span * 7 + 7],
         );
-        return buildReceiptDashboard(res.rows as DashboardIntakeRow[], span, now);
+        return res.rows as DashboardIntakeRow[];
     }
 
     // Calibración de la autonomía (ventana configurable, default 90 días). Responde dos
