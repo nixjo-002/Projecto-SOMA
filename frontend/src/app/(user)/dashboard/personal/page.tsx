@@ -9,7 +9,7 @@ import { OWN_PERSONAL } from '@/components/admin/personal/usePersonal';
  */
 export default function MyPersonalManagement() {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 pb-12 sm:px-8 sm:py-8">
+    <main className="mx-auto max-w-3xl px-4 py-6 pb-12 sm:px-8 sm:py-8">
       <PersonalWorkspace userId={OWN_PERSONAL} member />
     </main>
   );

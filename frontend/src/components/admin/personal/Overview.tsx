@@ -112,7 +112,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" onClick={actions.newMovement} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
+          <button type="button" onClick={() => actions.newMovement()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
             <Wallet className="h-4 w-4" /> Registrar movimiento
           </button>
           <button type="button" onClick={() => actions.goTo("movements")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/15">
@@ -205,7 +205,7 @@ function MonthFlow({ data, actions, income, expense, interestMonth }: { data: Da
       ) : (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-200 px-4 py-3">
           <p className="text-sm text-slate-500">Aún no hay gastos este mes.</p>
-          <button type="button" className={btnSecondary} onClick={actions.newMovement}>Registrar gasto</button>
+          <button type="button" className={btnSecondary} onClick={() => actions.newMovement()}>Registrar gasto</button>
         </div>
       )}
     </Panel>

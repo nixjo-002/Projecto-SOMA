@@ -418,10 +418,15 @@ describe("gestión personal del propio usuario", () => {
     // El socio ve un saludo con su primer nombre, no su nombre completo como el admin.
     await screen.findByText("Hola, Nixon");
   };
+  // Como en la app: Interés y «Me deben» están dentro de «Más»; Planificar reúne planes y metas.
+  const openMore = (label: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^Más/ }));
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}`) }));
+  };
 
   it("usa solo sus rutas (/api/user/personal), nunca las del admin", async () => {
     await openMine();
-    goTo("Interés");
+    openMore("Interés");
     await screen.findByText("Feriados bancarios");
     const urls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
     await waitFor(() => expect(urls().some((url) => url.startsWith("/api/user/personal/interest/projection"))).toBe(true));
@@ -431,7 +436,7 @@ describe("gestión personal del propio usuario", () => {
 
   it("maneja sus pagos como el admin, con la misma confirmación", async () => {
     await openMine();
-    goTo("Planificación");
+    goTo("Planificar");
     fireEvent.click(await screen.findByRole("button", { name: /Confirmar pago/ }));
     fireEvent.click(screen.getByRole("button", { name: "Sí, ya pagué" }));
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(
@@ -444,7 +449,7 @@ describe("gestión personal del propio usuario", () => {
     await openMine();
     expect(screen.queryByText("Eliminar gestión personal")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Inicio$/ })).toHaveAttribute("href", "/dashboard");
-    goTo("Interés");
+    openMore("Interés");
     expect(await screen.findByText(/los carga el administrador/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Eliminar el feriado/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Agregar" })).not.toBeInTheDocument();

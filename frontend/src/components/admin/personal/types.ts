@@ -222,6 +222,8 @@ export interface AccountStatement {
 }
 
 export interface Dashboard {
+  /** Pronóstico del backend; `bank` = lo que hay en la cuenta del banco (propio + caja de los grupos). */
+  outlook?: { bank: number } | null;
   profile: {
     first_name: string;
     middle_name?: string;
@@ -315,7 +317,8 @@ export interface PageActions {
   goTo: (tab: Tab) => void;
   /** Abre Movimientos filtrado en gastos o ingresos, con su total (desde «¿Cómo va tu mes?»). */
   showFlow: (kind: MovementKind, category?: string | null) => void;
-  newMovement: () => void;
+  /** Abre «Registrar movimiento», ya en gasto o en ingreso si se indica (botones de la app). */
+  newMovement: (kind?: MovementKind) => void;
   /** Efectivo (docs/efectivo.md): activarlo, o retirar/depositar. */
   setupCash: () => void;
   cashTransfer: () => void;

@@ -15,6 +15,8 @@ import { MonthNav } from "./MonthNav";
 import { SomaFundPanel } from "./SomaFundPanel";
 import { MovementsPanel } from "./MovementsPanel";
 import { Overview } from "./Overview";
+import { MemberOverview } from "./MemberOverview";
+import { MemberTabs, PlanSwitch } from "./MemberTabs";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";
 import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab } from "./types";
@@ -23,7 +25,7 @@ import { btnPrimary, Eyebrow } from "./ui";
 
 type Dialog =
   | null
-  | { type: "movement" }
+  | { type: "movement"; kind?: MovementKind }
   | { type: "cashSetup" }
   | { type: "cashTransfer" }
   | { type: "loan" }
@@ -89,7 +91,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
         setFlowPreset({ kind, category });
         setTab("movements");
       },
-      newMovement: () => setDialog({ type: "movement" }),
+      newMovement: (kind) => setDialog({ type: "movement", kind }),
       setupCash: () => setDialog({ type: "cashSetup" }),
       cashTransfer: () => setDialog({ type: "cashTransfer" }),
       newLoan: () => setDialog({ type: "loan" }),
@@ -202,7 +204,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
           </div>
         ) : (
           <>
-            <header className="flex flex-wrap items-end justify-between gap-4">
+            <header className={`${member ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-4`}>
               <div>
                 <Eyebrow className="!text-[#8A6A1F]">{member ? "Mis finanzas" : "Economía personal"}</Eyebrow>
                 <h1 className="mt-1.5 font-display text-3xl font-semibold tracking-tight text-[#13251A]">{member ? `Hola, ${firstName(data.profile.first_name)}` : formatMemberName(data.profile)}</h1>
@@ -222,6 +224,13 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
               </div>
             </header>
 
+            {member ? (
+              <>
+                <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={(data.soma_fund_movements?.length ?? 0) > 0} />
+                {tab === "movements" && <div className="flex justify-center lg:hidden"><MonthNav month={month} onChange={setMonth} /></div>}
+                {(tab === "planning" || tab === "goals") && <PlanSwitch tab={tab} onTab={actions.goTo} />}
+              </>
+            ) : (
             <nav aria-label="Secciones de gestión personal" className="sticky top-14 z-30 -mx-1 flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1.5 shadow-sm lg:static lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {/* «Fondos de SOMA» solo aparece cuando algún grupo vinculado manda sus multas al fondo. */}
               {TABS.filter(({ id }) => id !== "somaFund" || (data.soma_fund_movements?.length ?? 0) > 0).map(({ id, label }) => (
@@ -237,8 +246,9 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                 </button>
               ))}
             </nav>
+            )}
 
-            {tab === "summary" && <Overview data={data} actions={actions} />}
+            {tab === "summary" && (member ? <MemberOverview data={data} actions={actions} /> : <Overview data={data} actions={actions} />)}
             {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
             {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
             {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
@@ -249,7 +259,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
         )}
       </div>
 
-      {data && dialog?.type === "movement" && <MovementForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
+      {data && dialog?.type === "movement" && <MovementForm userId={userId} data={data} initialKind={dialog.kind} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "cashSetup" && <CashSetupForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "cashTransfer" && <CashTransferForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
       {dialog?.type === "loan" && <LoanForm userId={userId} onClose={closeDialog} onSaved={load} />}

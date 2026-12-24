@@ -135,7 +135,7 @@ function PersonalMovementsPanel({ data, actions, preset, account }: { data: Dash
             <h2 className="mt-1 font-display text-xl font-semibold tracking-tight">{monthLabel(data.month)}</h2>
             {isCash && <button type="button" onClick={actions.setupCash} className="mt-1 min-h-9 text-xs text-white/70 underline decoration-white/30 underline-offset-4 hover:text-white">Ajustar el efectivo inicial</button>}
           </div>
-          <button type="button" onClick={isCash ? actions.cashTransfer : actions.newMovement} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
+          <button type="button" onClick={() => (isCash ? actions.cashTransfer() : actions.newMovement())} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
             {isCash ? <><ArrowLeftRight className="h-4 w-4" /> Retirar o depositar</> : <><Plus className="h-4 w-4" /> Registrar</>}
           </button>
         </div>
@@ -255,7 +255,7 @@ function AccountMovementsPanel({ data, actions, preset }: { data: Dashboard; act
             <h2 className="mt-1 font-display text-xl font-semibold tracking-tight">{monthLabel(data.month)}</h2>
             <p className="mt-0.5 text-xs text-white/65">Toda la cuenta: tu dinero, la caja de los grupos y los Fondos de SOMA.</p>
           </div>
-          <button type="button" onClick={actions.newMovement} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
+          <button type="button" onClick={() => actions.newMovement()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
             <Plus className="h-4 w-4" /> Registrar
           </button>
         </div>

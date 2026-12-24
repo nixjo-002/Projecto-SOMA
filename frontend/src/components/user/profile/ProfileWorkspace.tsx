@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Cake, ChevronRight, IdCard, KeyRound, LogOut, Mail, Pencil, Phone, ShieldCheck, UserRound, UserX, VenusAndMars } from 'lucide-react';
+import { Cake, ChevronRight, IdCard, KeyRound, LogOut, Mail, Pencil, Phone, ShieldCheck, Smile, UserRound, UserX, VenusAndMars } from 'lucide-react';
 import { Card, Eyebrow, Hero, PanelError, PanelLoading, Sheet } from '@/components/user/panel/ui';
 import { logout } from '@/lib/logout';
 import { storedUserFrom } from '@/lib/loginResponse';
@@ -36,7 +36,7 @@ async function send(path: string, method: string, body?: unknown): Promise<Membe
     return response.json();
 }
 
-type Dialog = { kind: 'avatar' } | { kind: 'email' } | { kind: 'phone' } | { kind: 'password' } | { kind: 'delete' } | { kind: 'request'; field: ProfileField } | null;
+type Dialog = { kind: 'avatar' } | { kind: 'nickname' } | { kind: 'email' } | { kind: 'phone' } | { kind: 'password' } | { kind: 'delete' } | { kind: 'request'; field: ProfileField } | null;
 
 /**
  * Perfil del socio (docs/perfil.md): su avatar, su apodo y todos sus datos. Apodo, avatar y
@@ -88,7 +88,7 @@ export function ProfileWorkspace() {
                 </div>
             </Hero>
 
-            <NicknameCard profile={profile} onSaved={apply} />
+            <NicknameCard profile={profile} onEdit={() => setDialog({ kind: 'nickname' })} />
 
             <Card>
                 <Eyebrow>Tus datos</Eyebrow>
@@ -138,6 +138,7 @@ export function ProfileWorkspace() {
 
             {dialog?.kind === 'delete' && <DeleteAccountSheet onClose={close} onSaved={apply} />}
             {dialog?.kind === 'avatar' && <AvatarSheet profile={profile} initials={initials} onClose={close} onSaved={apply} />}
+            {dialog?.kind === 'nickname' && <NicknameSheet profile={profile} onClose={close} onSaved={apply} />}
             {dialog?.kind === 'email' && <EmailSheet profile={profile} onClose={close} onSaved={apply} />}
             {dialog?.kind === 'phone' && <PhoneSheet profile={profile} onClose={close} onSaved={apply} />}
             {dialog?.kind === 'password' && <PasswordSheet profile={profile} onClose={close} />}
@@ -146,7 +147,24 @@ export function ProfileWorkspace() {
     );
 }
 
-function NicknameCard({ profile, onSaved }: { profile: MemberProfile; onSaved: (p: MemberProfile) => void }) {
+/** Como en la app: una fila con el apodo; tocarla abre la hoja para cambiarlo. */
+function NicknameCard({ profile, onEdit }: { profile: MemberProfile; onEdit: () => void }) {
+    return (
+        <Card>
+            <Eyebrow>¿Cómo quieres que te llamemos?</Eyebrow>
+            <button type="button" onClick={onEdit} className="press mt-2 flex min-h-14 w-full items-center gap-3 text-left">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F6F5F0] text-[#1E4D2B]" aria-hidden="true"><Smile className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                    <span className="block font-bold text-[#13251A]">{profile.nickname || 'Sin apodo'}</span>
+                    <span className="block text-sm text-[#4B5A50]">Así te saludamos: Hola, {profile.nickname || profile.names.first_name}</span>
+                </span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-[#1E4D2B]" aria-hidden="true" />
+            </button>
+        </Card>
+    );
+}
+
+function NicknameSheet({ profile, onClose, onSaved }: { profile: MemberProfile; onClose: () => void; onSaved: (p: MemberProfile) => void }) {
     const [value, setValue] = useState(profile.nickname ?? '');
     const [saving, setSaving] = useState(false);
     const problem = nicknameProblem(value);
@@ -158,34 +176,22 @@ function NicknameCard({ profile, onSaved }: { profile: MemberProfile; onSaved: (
         try {
             onSaved(await send('', 'PUT', { nickname: clean || null }));
             toast.success(clean ? `Listo: te llamaremos ${clean}.` : `Listo: te llamaremos ${profile.names.first_name}.`);
+            onClose();
         } catch (e) {
             toast.error(e instanceof Error ? e.message : 'No se pudo guardar.');
         } finally { setSaving(false); }
     };
     return (
-        <Card>
-            <Eyebrow>¿Cómo quieres que te llamemos?</Eyebrow>
-            <p className="mt-1 text-sm text-[#4B5A50]">Tu apodo aparece en tus saludos de la página, la app y los WhatsApp de SOMA. En las listas del grupo sigue tu nombre completo.</p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <label className="sr-only" htmlFor="nickname">Apodo</label>
-                <input
-                    id="nickname"
-                    value={value}
-                    maxLength={40}
-                    onChange={(event) => setValue(event.target.value)}
-                    placeholder={`Tu apodo (si no, ${profile.names.first_name})`}
-                    className="min-h-12 flex-1 rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B] focus:bg-white"
-                />
-                <button type="button" disabled={!changed || !!problem || saving} onClick={() => { void save(); }} className="press min-h-12 rounded-2xl bg-[#1E4D2B] px-5 text-sm font-extrabold text-white disabled:opacity-40">
-                    {saving ? 'Guardando…' : 'Guardar'}
-                </button>
-            </div>
-            {problem ? (
-                <p className="mt-2 text-sm font-bold text-[#C2412D]">{problem}</p>
-            ) : (
-                <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#E7EFE6] px-3 py-1 text-sm text-[#1E4D2B]">Así te saludamos: <strong>Hola, {shown}</strong></p>
-            )}
-        </Card>
+        <Sheet title="Tu apodo" onClose={onClose}>
+            <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+                <p className="mb-3 text-sm text-[#4B5A50]">Aparece en tus saludos de la página, la app y los WhatsApp de SOMA. En las listas del grupo sigue tu nombre completo.</p>
+                <Field label="Apodo">
+                    <input value={value} maxLength={40} onChange={(event) => setValue(event.target.value)} placeholder={`Tu apodo (si no, ${profile.names.first_name})`} className={inputClass} />
+                </Field>
+                <p className={`mt-2 text-sm ${problem ? 'font-bold text-[#C2412D]' : 'text-[#4B5A50]'}`}>{problem ?? `Así te saludamos: Hola, ${shown}`}</p>
+                <SubmitButton busy={saving} disabled={!changed || !!problem}>Guardar apodo</SubmitButton>
+            </form>
+        </Sheet>
     );
 }
 
