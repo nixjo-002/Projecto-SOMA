@@ -11,8 +11,8 @@ Dos cargos `fee` del período `2027-01` por socio, distinguidos por `charges.par
 
 | part | monto | vence | qué es |
 |---|---|---|---|
-| 0 | $20 | 12/01 | la cuota de enero |
-| 1 | $20 | 12/02 | la de diciembre adelantada: se paga por partes, multa solo desde el 13/02 sobre lo que falte |
+| 0 | $20 | 15/01 | la cuota de enero |
+| 1 | $20 | 15/02 | la de diciembre adelantada: se paga por partes, multa solo desde el 16/02 sobre lo que falte |
 
 Todo cargo anterior es `part = 0`, así que los `ON CONFLICT (group_id, user_id, period, type, part)`
 se comportan como antes. Un cargo con `part = 1` lo crea solo un script de datos (no hay botón).
@@ -25,7 +25,7 @@ La ficha y el reglamento NO dicen que la parte de diciembre se puede pagar por p
 - Recordatorios, «pendientes», cierre y bolsas de capital van por tipo y período: es una cuota de enero.
 - La bienvenida lo nombra «Cuota de diciembre (adelantada)» (una `fee` que vence después de su mes,
   `group-welcome.ts`) dentro de los $40.50 de enero, sin nota de plazo. La app y los recordatorios sí
-  muestran su vencimiento real (12/02) cuando lo listan.
+  muestran su vencimiento real (15/02) cuando lo listan.
 - Mes con atraso: si cualquiera de las dos se paga tarde, enero cuenta como un mes con atraso.
 
 ## Pantallas de administración
@@ -41,8 +41,8 @@ vencimiento de un mes («Editar fecha») no mueve la cuota de diciembre (`part =
 
 `enrichAll` (`memberFinance.ts`) le pone `shownLabel` «Cuota de diciembre» y, mientras no pase el
 vencimiento de la cuota de su mes, `shownDue` = ese vencimiento: Inicio y Pagos muestran «12 de
-enero: $40.50» (cuota, cuota de diciembre, gestión), como dice el comunicado. Si al 12/01 falta
-algo de ella, pasa sin multa al grupo del 12/02. La multa usa siempre `due_date`. La app nativa y
+enero: $40.50» (cuota, cuota de diciembre, gestión), como dice el comunicado. Si al 15/01 falta
+algo de ella, pasa sin multa al grupo del 15/02. La multa usa siempre `due_date`. La app nativa y
 la Caja nativa usan las mismas funciones.
 
 ## WhatsApp (revisado con la simulación de enero, 2026-12-21)
@@ -50,22 +50,22 @@ la Caja nativa usan las mismas funciones.
 Se corrió del 31/12 al 15/02 con el código real sobre una copia local de producción (cola de
 WhatsApp falsa, nada enviado):
 
-- 1/01: bienvenida + PDF una vez por teléfono (25 teléfonos, 34 socios), con «$40.50» al 12/01;
-  ese día no sale el recordatorio. Ningún mensaje de enero menciona febrero ni el 12/02.
+- 1/01: bienvenida + PDF una vez por teléfono (25 teléfonos, 34 socios), con «$40.50» al 15/01;
+  ese día no sale el recordatorio. Ningún mensaje de enero menciona febrero ni el 15/02.
 - Recordatorio diario (`advanceFeeDisplay` en `notification-automation.service.ts`): la parte de
   diciembre va en su propia línea «Cuota de diciembre» y, durante enero, con la fecha límite de
   enero; desde febrero muestra la suya. Antes salía sumada a la de enero («Cuota mensual $40.00,
-  Fechas límite: Ene 13/02 · Ene 13/01»), anunciando el plazo.
-- Multa: desde el 13/01 solo sobre la cuota de enero; la de diciembre (también un saldo parcial de
-  $10.50 tras pagar $30) no tiene multa hasta el 13/02.
-- «Mes con atraso»: la parte de diciembre impaga al 12/02 cuenta para enero y se nombra
-  «Cuota de diciembre» (antes «Cuota mensual … vencía el 12/02»).
+  Fechas límite: Ene 16/02 · Ene 16/01»), anunciando el plazo.
+- Multa: desde el 16/01 solo sobre la cuota de enero; la de diciembre (también un saldo parcial de
+  $10.50 tras pagar $30) no tiene multa hasta el 16/02.
+- «Mes con atraso»: la parte de diciembre impaga al 15/02 cuenta para enero y se nombra
+  «Cuota de diciembre» (antes «Cuota mensual … vencía el 15/02»).
 
 ## Socio que entra tarde
 
 «Cuotas del socio nuevo» (`groups/member-charges.ts`) copia la cuota de enero con su parte de
 diciembre: la plantilla agrupa por `part` y la parte 1 va dentro del mes (`extraParts`, el modal
-muestra «Ene lleva además la cuota de diciembre: $20.00, vence el 12/02»); asignar enero crea las
+muestra «Ene lleva además la cuota de diciembre: $20.00, vence el 15/02»); asignar enero crea las
 dos filas, cada una con su vencimiento.
 
 ## Comprobantes por WhatsApp

@@ -16,7 +16,7 @@ Reloj **real** de Ecuador (nunca el reloj simulado), entre las 8:00 y las 20:00,
 | Mensaje | Cuándo | Qué dice |
 |---|---|---|
 | **Inicio de mes** | Día 1 de cada mes del ciclo, desde las 9:30 | Un saludo para empezar el mes. En **enero**, la bienvenida al ciclo («espero que todo vaya bien»). Si ese día salieron los mensajes privados, dice que cada uno ya recibió lo que tiene pendiente (y en enero, las reglas del grupo si la bienvenida llevaba el PDF) |
-| **Resumen de la caja** | El **día siguiente al vencimiento** (`fees.paymentDayOfMonth` + 1; con el 12, el 13), desde las 9:30 | Lo recaudado desde el resumen anterior, por concepto y **sin gestión**; los préstamos entregados en ese período (nombre y monto); el dinero disponible en la caja; y quién **no pagó a tiempo ese mes**, con sus meses con atraso del ciclo («2 meses con atraso de 3 permitidos»), más un párrafo sobre por qué importa pagar a tiempo. Si todos pagaron, los felicita |
+| **Resumen de la caja** | El **día siguiente al vencimiento** (`fees.paymentDayOfMonth` + 1; con el 15, el 16), desde las 9:30 | Lo recaudado desde el resumen anterior, por concepto y **sin gestión**; los préstamos entregados en ese período (nombre y monto); el dinero disponible en la caja; y quién **no pagó a tiempo ese mes**, con sus meses con atraso del ciclo («2 meses con atraso de 3 permitidos»), más un párrafo sobre por qué importa pagar a tiempo. Si todos pagaron, los felicita |
 | **Préstamo nuevo** | Cuando se crea, en la siguiente revisión | Nombre, monto y lo que queda disponible. Varios a la vez van en un solo mensaje |
 | **Actividad nueva** | Cuando se crea una actividad con costo (dinero tomado de la caja) | Nombre, cuánto se tomó y lo que queda disponible |
 

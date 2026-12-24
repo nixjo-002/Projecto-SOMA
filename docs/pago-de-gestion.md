@@ -4,7 +4,7 @@ La cuota de gestión (`charges.type = 'adminFee'`) cubre los gastos del grupo y 
 
 ## Qué pasa el día del corte
 
-El corte es el **día siguiente al vencimiento** de la gestión (con vencimiento el 12, el corte es el 13). Corre desde las 8:00 de Ecuador, con el reloj real y nunca con el simulado. El cron `admin-fee-payouts` revisa cada 10 minutos entre las 8:00 y las 20:00.
+El corte es el **día siguiente al vencimiento** de la gestión (con vencimiento el 15, el corte es el 16). Corre desde las 8:00 de Ecuador, con el reloj real y nunca con el simulado. El cron `admin-fee-payouts` revisa cada 10 minutos entre las 8:00 y las 20:00.
 
 En cada grupo con el pago encendido, SOMA toma todos los cargos de gestión ya vencidos, desde el mes elegido y sin liquidar todavía, y los reúne en una **liquidación** (`admin_fee_payouts`, una por grupo y mes):
 

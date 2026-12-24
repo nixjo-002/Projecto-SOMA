@@ -336,7 +336,24 @@ Revisada en producción el 6 dic (noche).
 - [x] Avisos reales encendidos (sin «Solo vista previa»), junto con el chat del grupo y las propuestas de préstamo: hecho el 8 dic
 - [ ] Las 20 personas con la cuenta pendiente, activadas en `/activar`
 
-## Aviso del cambio al día 12 en la bienvenida (2026-12-06)
+## Vuelta al día 15: decisión final (2026-12-24)
+
+El usuario decidió como disposición final que los pagos del ciclo 2027 vencen el **día 15** de cada mes,
+como en 2026, y no el 12. Hecho en producción el 24 dic (en una transacción, auditada en
+`group_configuration_history`):
+
+- `modules_config`: `paymentDayOfMonth` = 15 en cuota, préstamos, agasajo y gestión.
+- Los 840 cargos del grupo (cuotas, gestión y la cuota de diciembre que se paga en enero), todos sin
+  dinero, pasaron a vencer el 15 a las 23:59 de Ecuador: enero el 15/01, y la cuota de diciembre el 15/02.
+- Días de recordatorio de los avisos: 1 y 15.
+- La ficha y el reglamento (`docs/socios/`) se regeneraron y el PDF de la bienvenida se reemplazó.
+
+Como el ciclo 2026 también vencía el 15, la bienvenida del 1 de enero **ya no lleva** la línea de
+«Cambio importante» de la sección siguiente: sale sola cuando el día cambia respecto del ciclo anterior.
+Todo lo demás (resumen de la caja, corte de la gestión, retiros del ahorro extra) toma el día de la
+configuración y pasa al 16 por sí solo. Donde esta guía dice «12» o «13», ahora es 15 y 16.
+
+## Aviso del cambio al día 12 en la bienvenida (2026-12-06, reemplazado el 24 dic)
 
 La bienvenida del 1 de enero agrega una línea destacada, justo después del saludo, a quien estuvo en el ciclo 2026:
 

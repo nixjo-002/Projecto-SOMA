@@ -13,7 +13,7 @@ su panel. SOMA solo contesta: el socio escribió primero (regla de siempre).
   (`ChargesService.liveFineForCharge`, la misma del pago) y «la multa sube cada día».
 - **Próximo pago**: lo que vence en la fecha más cercana todavía por llegar. La cuota de diciembre
   adelantada se anuncia con la fecha de enero mientras no pase (`advanceFeeDisplay`, igual que el
-  recordatorio); después, con la suya (12/02).
+  recordatorio); después, con la suya (15/02).
 - Un socio **suspendido** no tiene calendario: se le dice todo lo que le falta.
 - La **cuenta para pagar** del grupo, solo si debe algo.
 
