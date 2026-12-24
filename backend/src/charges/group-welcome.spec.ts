@@ -145,6 +145,18 @@ describe('bienvenida al ciclo', () => {
         expect(welcomeWindowOpen(2027, new Date('2027-03-10T15:00:00Z'))).toBe(true);
     });
 
+    it('con sendFrom sale desde ese día de diciembre del año anterior, en el mismo horario', () => {
+        expect(welcomeWindowOpen(2027, new Date('2026-12-24T22:00:00Z'))).toBe(false); // el calendario espera
+        expect(welcomeWindowOpen(2027, new Date('2026-12-24T22:00:00Z'), '2026-12-24')).toBe(true); // 17:00 del 24/12
+        expect(welcomeWindowOpen(2027, new Date('2026-12-23T22:00:00Z'), '2026-12-24')).toBe(false); // un día antes
+        expect(welcomeWindowOpen(2027, new Date('2026-12-25T02:00:00Z'), '2026-12-24')).toBe(false); // 21:00
+        expect(welcomeWindowOpen(2027, new Date('2026-11-30T15:00:00Z'), '2026-11-30')).toBe(false); // noviembre no
+        expect(welcomeWindowOpen(2027, new Date('2026-12-24T15:00:00Z'), '2025-12-24')).toBe(false); // otro año
+        expect(welcomeWindowOpen(2027, new Date('2027-01-05T15:00:00Z'), '2026-12-24')).toBe(true);
+        expect(welcomeConfig({ welcome: { enabled: true, sendFrom: '2026-12-24' } })).toEqual({ enabled: true, sendFrom: '2026-12-24' });
+        expect(welcomeConfig({ welcome: { enabled: true, sendFrom: 'mañana' } }).sendFrom).toBeNull();
+    });
+
     it('está apagada salvo que se encienda', () => {
         expect(welcomeConfig({}).enabled).toBe(false);
         expect(welcomeConfig({ welcome: { enabled: 'true' } }).enabled).toBe(false);

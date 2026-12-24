@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Info, PartyPopper, Upload } from 'lucide-react';
+import { FileText, Info, PartyPopper, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/apiPayloads';
 import { DotTexture, heroClass, panelClass } from '@/components/capital/visuals';
@@ -17,9 +17,23 @@ interface WelcomeStatus {
     waiting: number;
     withoutCharges: number;
     preview: string | null;
+    /** Bienvenida adelantada a ese día (AAAA-MM-DD), si la administración lo pidió. */
+    sendFrom?: string | null;
     document: { fileName: string; size: number; uploadedAt: string } | null;
     documentCaption: string;
 }
+
+/** Un WhatsApp de la bienvenida: un teléfono, por una o varias personas (GET .../welcome/recipients). */
+interface WelcomeRecipient {
+    phone: string;
+    recipientName: string;
+    people: { userId: string; name: string; own: boolean; total: number }[];
+    text: string;
+    sent: boolean;
+}
+interface WelcomeRecipients { sendFrom: string | null; hasDocument: boolean; messages: WelcomeRecipient[] }
+
+const lastDigits = (phone: string) => `•••• ${phone.replace(/\D/g, '').slice(-4)}`;
 
 const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
@@ -33,12 +47,19 @@ export default function WelcomeMessageSetting({ groupId }: { groupId: string }) 
     const [busy, setBusy] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
     const [open, setOpen] = useState(false);
+    const [recipients, setRecipients] = useState<WelcomeRecipients | null>(null);
+    const [openText, setOpenText] = useState<string | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const load = useCallback(async () => {
         const res = await fetch(`/api/admin/groups/${encodeURIComponent(groupId)}/welcome`, { cache: 'no-store' });
         if (res.ok) setStatus(await res.json() as WelcomeStatus);
     }, [groupId]);
     useEffect(() => { void load(); }, [load]);
+    const loadRecipients = useCallback(async () => {
+        const res = await fetch(`/api/admin/groups/${encodeURIComponent(groupId)}/welcome/recipients`, { cache: 'no-store' });
+        if (res.ok) setRecipients(await res.json() as WelcomeRecipients);
+        else toast.error('No se pudo cargar la lista');
+    }, [groupId]);
 
     async function toggle() {
         if (!status || busy) return;
@@ -121,6 +142,7 @@ export default function WelcomeMessageSetting({ groupId }: { groupId: string }) 
                             <h2 id="welcome-title" className="font-display text-xl font-extrabold text-[#F6F5F0]">Bienvenida por WhatsApp</h2>
                             <p className="text-sm text-[#D9E5DC]">
                                 {status === null ? 'Consultando…'
+                                    : status.enabled && status.sendFrom ? `Adelantada: sale desde el ${status.sendFrom.split('-').reverse().join('/')} y a cada socio nuevo`
                                     : status.enabled ? `Sale el 1 de enero de ${year} a las 8:30 y a cada socio nuevo`
                                         : 'Apagada'}
                             </p>
@@ -177,6 +199,52 @@ export default function WelcomeMessageSetting({ groupId }: { groupId: string }) 
                         Cada socio recibe 2 mensajes: la bienvenida y, unos segundos después, este PDF. Salen de a uno por la cola de
                         WhatsApp, separados entre sí, nunca todos a la vez. Ese día no reciben además el recordatorio.
                     </p>
+                </div>
+            )}
+
+            {status?.enabled && (
+                <div className={`${panelClass} flex flex-col gap-3 p-4`}>
+                    <button type="button" onClick={() => (recipients ? setRecipients(null) : void loadRecipients())} className="flex min-h-11 items-center justify-between text-left">
+                        <span className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.06em] text-[#4B5A50]"><Users size={16} aria-hidden="true" /> A quién le llega</span>
+                        <span className="text-sm font-bold text-[#1E4D2B]">{recipients ? 'Ocultar' : 'Ver lista'}</span>
+                    </button>
+                    {recipients && (
+                        <>
+                            <p className="text-[13px] leading-snug text-[#4B5A50]">
+                                {recipients.messages.length} {recipients.messages.length === 1 ? 'número' : 'números'} de WhatsApp por{' '}
+                                {recipients.messages.reduce((sum, m) => sum + m.people.length, 0)} personas. Quien responde por su familia recibe un solo mensaje con lo de todos.
+                            </p>
+                            <ul className="flex flex-col divide-y divide-[#EEF0EC]">
+                                {recipients.messages.map((m) => (
+                                    <li key={m.phone} className="flex flex-col gap-1.5 py-2.5">
+                                        <div className="flex items-start gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-sm font-bold capitalize">{m.recipientName.toLowerCase()}</p>
+                                                <p className="text-xs text-[#4B5A50]">WhatsApp {lastDigits(m.phone)}{m.people.length > 1 ? ` · por ${m.people.length} personas` : ''}</p>
+                                            </div>
+                                            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${m.sent ? 'bg-[#E7F0E9] text-[#1E4D2B]' : 'bg-[#F5ECD6] text-[#7A5A12]'}`}>{m.sent ? 'Enviada' : 'Por enviar'}</span>
+                                        </div>
+                                        {m.people.length > 1 && (
+                                            <ul className="flex flex-col gap-0.5 pl-3 text-[13px] text-[#13251A]">
+                                                {m.people.map((p) => (
+                                                    <li key={p.userId} className="flex justify-between gap-3">
+                                                        <span className="capitalize">{p.name.toLowerCase()}{p.own ? ' (su número)' : ''}</span>
+                                                        <span className="font-semibold tabular-nums">${p.total.toFixed(2)}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                        <button type="button" onClick={() => setOpenText((v) => (v === m.phone ? null : m.phone))} className="min-h-11 self-start text-sm font-bold text-[#1E4D2B] sm:min-h-0">
+                                            {openText === m.phone ? 'Ocultar mensaje' : 'Ver mensaje'}
+                                        </button>
+                                        {openText === m.phone && (
+                                            <WhatsAppMessagePreview message={m.text} className="rounded-2xl bg-[#E7F3E4] p-4 text-sm leading-relaxed text-[#13251A]" />
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
                 </div>
             )}
 

@@ -6,16 +6,29 @@ import { fromCents, toCents } from '../common/money';
 import { ecuadorYMD } from '../notifications/fine-utils';
 import { joinNames, noticeRoutes } from '../messaging/recipients';
 
-/** Lo que guarda `modules_config.welcome`. Apagado salvo que la administración lo encienda. */
-export function welcomeConfig(modulesConfig: unknown): { enabled: boolean } {
+/**
+ * Lo que guarda `modules_config.welcome`. Apagado salvo que la administración lo encienda.
+ * `sendFrom` (AAAA-MM-DD, opcional): la administración adelanta la bienvenida a ese día, desde
+ * diciembre del año anterior (docs/arranque-ciclo-2027.md → «Bienvenida adelantada»).
+ */
+export function welcomeConfig(modulesConfig: unknown): { enabled: boolean; sendFrom: string | null } {
     const config = (modulesConfig ?? {}) as Record<string, Record<string, unknown> | undefined>;
-    return { enabled: config.welcome?.enabled === true };
+    const sendFrom = config.welcome?.sendFrom;
+    return {
+        enabled: config.welcome?.enabled === true,
+        sendFrom: typeof sendFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sendFrom) ? sendFrom : null,
+    };
 }
 
-/** La bienvenida sale desde el 1 de enero del ciclo, de 8:30 a 20:00 de Ecuador (reloj real). */
-export function welcomeWindowOpen(cycleYear: number, now: Date): boolean {
-    const { y } = ecuadorYMD(now);
-    if (y !== cycleYear) return false;
+/**
+ * La bienvenida sale desde el 1 de enero del ciclo, de 8:30 a 20:00 de Ecuador (reloj real).
+ * Con `sendFrom`, también desde ese día de diciembre del año anterior.
+ */
+export function welcomeWindowOpen(cycleYear: number, now: Date, sendFrom: string | null = null): boolean {
+    const { y, m, day } = ecuadorYMD(now);
+    const today = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const early = !!sendFrom && sendFrom.startsWith(`${cycleYear - 1}-12-`) && today >= sendFrom && y === cycleYear - 1;
+    if (y !== cycleYear && !early) return false;
     const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(now);
