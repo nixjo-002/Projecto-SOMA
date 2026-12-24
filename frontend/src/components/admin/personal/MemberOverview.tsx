@@ -1,26 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, ArrowDown, ArrowLeftRight, ArrowUp, Banknote, BellRing, Briefcase, Building2, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Gift, HandCoins, Link2, Minus, Plus, Receipt, Sprout, Undo2, Users } from "lucide-react";
+import { AlertCircle, Banknote, BellRing, Building2, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, HandCoins, Link2, Minus, Plus, Receipt, Sprout, Users } from "lucide-react";
 import { BigMoney, Card, Eyebrow } from "@/components/user/panel/ui";
-import { buildMobilePersonalOverview, type MobileMovementItem, type MobilePersonalOverview } from "@/lib/mobilePersonalView";
-import { ecuadorToday, formatDayShort, monthLabel } from "./format";
-import type { Dashboard, GroupCashKind, PageActions } from "./types";
+import { buildMobilePersonalOverview, type MobilePersonalOverview } from "@/lib/mobilePersonalView";
+import { COLOR, Icon, link, money, monthTitle, MovementLine, plural } from "./memberKit";
+import { ecuadorToday, formatDayShort } from "./format";
+import type { Dashboard, PageActions } from "./types";
 
 // El Resumen de «Mis finanzas» del socio, en el orden y con las tarjetas de la app
 // (mobile/src/member/finance/Overview.tsx): saldo con «Gasto» e «Ingreso», dinero libre, últimos
 // movimientos, el mes, por pagar y por cobrar, lo que pide atención, metas, interés y grupos.
 // Las cifras salen del mismo modelo que usa la app (`buildMobilePersonalOverview`): aquí no se suma.
-
-const COLOR = { income: "#2E7D4F", expense: "#C2412D", payable: "#B7791F", receivable: "#7C5CBF", interest: "#0F766E" };
-/** Como `money` de la app: «$1,896.45», «-$35.00». */
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const money = (value: number | string | null | undefined) => currency.format(Number(value ?? 0) || 0);
-const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
-/** «Diciembre 2026», como en la app. */
-const monthTitle = (month: string) => { const label = monthLabel(month).replace(" de ", " "); return label.charAt(0).toLocaleUpperCase("es-EC") + label.slice(1); };
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const link = "min-h-11 text-sm font-bold text-[#1E4D2B] hover:underline";
 
 /** El banco incluye la caja de los grupos que administra; el efectivo y lo apartado son propios. */
 function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions }) {
@@ -91,75 +82,6 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
   );
 }
 
-const KIND: Record<GroupCashKind, { icon: typeof ArrowDown; color: string }> = {
-  payment: { icon: ArrowDown, color: COLOR.income },
-  loan: { icon: Banknote, color: "#2F5FA8" },
-  movement_in: { icon: Plus, color: "#0F766E" },
-  movement_out: { icon: ArrowUp, color: COLOR.expense },
-  movement_recovery: { icon: Undo2, color: COLOR.income },
-  closeout_payout: { icon: Gift, color: "#8A6A1F" },
-  closeout_reversal: { icon: Undo2, color: "#8A6A1F" },
-  admin_fee_payout: { icon: Briefcase, color: "#0F8FA6" },
-  admin_fee_reversal: { icon: Undo2, color: "#0F8FA6" },
-  soma_fines: { icon: ArrowLeftRight, color: "#1E4D2B" },
-};
-
-function Icon({ icon: Glyph, color }: { icon: typeof ArrowDown; color: string }) {
-  return <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}1A`, color }}><Glyph className="h-[18px] w-[18px]" aria-hidden /></span>;
-}
-
-function Amount({ value, color, balance }: { value: string; color: string; balance: number | null }) {
-  return (
-    <div className="max-w-[50%] shrink-0 text-right">
-      <p className="font-bold tabular-nums" style={{ color }}>{value}</p>
-      {balance !== null && <p className="text-sm tabular-nums text-[#4B5A50]">Saldo {money(balance)}</p>}
-    </div>
-  );
-}
-
-/** Una línea como MovementLine de la app: lo propio, o lo de la caja de un grupo con su multa debajo. */
-function RecentLine({ item }: { item: MobileMovementItem }) {
-  if (item.type === "personal") {
-    const income = item.kind === "income";
-    const color = item.transfer ? "#4B5A50" : income ? COLOR.income : COLOR.expense;
-    const where = item.account === "cash" ? "efectivo" : "banco";
-    const subtitle = item.transfer ? `${income ? "Entró al" : "Salió del"} ${where}` : `${item.category ?? (income ? "Ingreso" : "Gasto")}${item.account === "cash" ? " · Efectivo" : ""}`;
-    return (
-      <li className="flex items-start gap-3 py-2.5">
-        <Icon icon={item.transfer ? ArrowLeftRight : income ? ArrowDown : ArrowUp} color={color} />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold">{item.description}</p>
-          <p className="text-sm text-[#4B5A50]">{subtitle}</p>
-        </div>
-        <Amount value={`${income ? "+" : "−"}${money(item.amount)}`} color={color} balance={item.balanceAfter} />
-      </li>
-    );
-  }
-  const kind = KIND[item.kind] ?? KIND.payment;
-  return (
-    <li className="py-2.5">
-      <div className="flex items-start gap-3">
-        <Icon icon={kind.icon} color={kind.color} />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold">{item.title}</p>
-          <span className="mt-1 inline-block rounded-full bg-[#C9A24A]/15 px-2 py-0.5 text-xs font-bold text-[#7A5E1F]">{item.group}</span>
-          {item.transfer ? <p className="text-sm text-[#4B5A50]">Traspaso de la caja al Fondo SOMA</p> : item.detail ? <p className="line-clamp-2 text-sm text-[#4B5A50]">{item.detail}</p> : null}
-        </div>
-        <Amount value={item.transfer ? money(Math.abs(item.amount)) : signed(item.amount)} color={item.transfer ? "#1E4D2B" : item.amount >= 0 ? COLOR.income : COLOR.expense} balance={item.balanceAfter} />
-      </div>
-      {item.fines.map((fine) => (
-        <div key={fine.id} className="ml-[17px] mt-1.5 flex items-start gap-2 border-l-2 border-[#C9A24A]/60 py-1 pl-6">
-          <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1E4D2B]" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-[#1E4D2B]">De este pago, {money(fine.amount)} de multa → Fondos de SOMA</p>
-            {fine.detail && <p className="text-sm text-[#4B5A50]">{fine.detail}</p>}
-          </div>
-        </div>
-      ))}
-    </li>
-  );
-}
-
 function Recent({ recent, actions }: { recent: MobilePersonalOverview["recent"]; actions: PageActions }) {
   return (
     <Card>
@@ -172,7 +94,7 @@ function Recent({ recent, actions }: { recent: MobilePersonalOverview["recent"];
         <p className="mt-3 text-[15px] text-[#4B5A50]">Aún no hay movimientos este mes.</p>
       ) : (
         <ul className="mt-2 divide-y divide-[#EEEBE2]">
-          {recent.items.map((item) => <RecentLine key={item.id} item={item} />)}
+          {recent.items.map((item) => <MovementLine key={item.id} item={item} />)}
           {recent.interest && (
             <li className="flex items-center gap-3 py-2.5">
               <Icon icon={Sprout} color={COLOR.interest} />

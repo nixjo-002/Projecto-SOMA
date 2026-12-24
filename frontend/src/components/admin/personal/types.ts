@@ -221,9 +221,19 @@ export interface AccountStatement {
   history?: { date: string; balance: number }[];
 }
 
+/** Un mes de la proyección de Planificar, como la entrega el backend (`forecast`). */
+export interface ForecastMonth {
+  month: string; opening: number; income: number; expense: number;
+  bank: number; ownBank: number; free: number; reserved: number;
+  savings: { name: string; amount: number }[];
+  movements: { description: string; date: string; amount: number; balance: number }[];
+  groups: { id: string; name: string; amount: number; details: { concept: string; amount: number }[] }[];
+}
+
 export interface Dashboard {
-  /** Pronóstico del backend; `bank` = lo que hay en la cuenta del banco (propio + caja de los grupos). */
-  outlook?: { bank: number } | null;
+  /** Pronóstico del backend; `bank` = lo que hay en la cuenta del banco (propio + caja de los grupos),
+   *  y `months` la proyección mes a mes de Planificar (`forecast` en el backend). */
+  outlook?: { bank: number; months?: ForecastMonth[] } | null;
   profile: {
     first_name: string;
     middle_name?: string;

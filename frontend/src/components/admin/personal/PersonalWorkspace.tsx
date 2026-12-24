@@ -6,7 +6,7 @@ import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmationModal from "@/components/ui/ConfirmationModal";
 import { formatMemberName } from "@/lib/memberName";
-import { fmt } from "./format";
+import { fmt, shiftMonthKey } from "./format";
 import { GroupsDialog } from "./GroupsDialog";
 import { InterestPanel } from "./InterestPanel";
 import { CompletePlanForm, GoalForm, GoalMoveForm, LoanForm, LoanPaymentForm, MovementForm, CashSetupForm, CashTransferForm, PlanForm, PostponeForm } from "./Forms";
@@ -16,7 +16,8 @@ import { SomaFundPanel } from "./SomaFundPanel";
 import { MovementsPanel } from "./MovementsPanel";
 import { Overview } from "./Overview";
 import { MemberOverview } from "./MemberOverview";
-import { MemberTabs, PlanSwitch } from "./MemberTabs";
+import { MemberTabs } from "./MemberTabs";
+import { MemberInterest, MemberMovements, MemberPlanner, MemberReceivables, MemberSomaFund } from "./MemberPanels";
 import { usePhoneView } from "@/components/user/PhoneOrDesktop";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";
@@ -231,8 +232,6 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
             {app ? (
               <>
                 <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={(data.soma_fund_movements?.length ?? 0) > 0} />
-                {tab === "movements" && <div className="flex justify-center"><MonthNav month={month} onChange={setMonth} /></div>}
-                {(tab === "planning" || tab === "goals") && <PlanSwitch tab={tab} onTab={actions.goTo} />}
               </>
             ) : (
             <nav aria-label="Secciones de gestión personal" className="sticky top-14 z-30 -mx-1 flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1.5 shadow-sm lg:static lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -253,12 +252,24 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
             )}
 
             {tab === "summary" && (app ? <MemberOverview data={data} actions={actions} /> : <Overview data={data} actions={actions} />)}
-            {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
-            {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
-            {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
-            {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
-            {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
-            {tab === "somaFund" && <SomaFundPanel data={data} />}
+            {app ? (
+              <>
+                {(tab === "planning" || tab === "goals") && <MemberPlanner data={data} actions={actions} goals={tab === "goals"} />}
+                {tab === "interest" && <MemberInterest userId={userId} data={data} onChanged={load} />}
+                {tab === "receivables" && <MemberReceivables data={data} actions={actions} />}
+                {tab === "movements" && <MemberMovements key={`${flowPreset?.kind ?? "all"}:${flowPreset?.category ?? ""}`} data={data} month={month} onMonth={(delta) => setMonth(shiftMonthKey(month, delta))} preset={flowPreset} />}
+                {tab === "somaFund" && <MemberSomaFund data={data} />}
+              </>
+            ) : (
+              <>
+                {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
+                {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
+                {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
+                {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
+                {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
+                {tab === "somaFund" && <SomaFundPanel data={data} />}
+              </>
+            )}
           </>
         )}
       </div>
