@@ -1,5 +1,6 @@
 "use client";
 
+import LoginDesktop from '@/components/user/classic/LoginPage';
 import React, { useState, useEffect } from 'react';
 import { DotTexture } from '@/components/capital/visuals';
 import { ArrowRight, AlertCircle, Loader2, Eye, EyeOff, KeyRound, UserPlus } from 'lucide-react';
@@ -22,7 +23,7 @@ const SESSION_END_MESSAGES: Record<string, string> = {
 // la URL con useSearchParams dentro de <Suspense fallback={null}>: eso deja el HTML estático
 // vacío y en un celular lento el formulario aparecía recién al hidratar (~1 s más tarde).
 // Los parámetros (`cedula`, `reason`) se leen al montar.
-export default function LoginPage() {
+function LoginPhone() {
     const router = useRouter();
     const [formData, setFormData] = useState({ identifier: '', password: '' });
     const [error, setError] = useState('');
@@ -200,5 +201,18 @@ export default function LoginPage() {
                 <Link href="/" className="flex min-h-11 items-center px-3">Conoce SOMA</Link>
             </footer>
         </div>
+    );
+}
+
+/**
+ * En el celular, como la app; en la PC, el ingreso de escritorio de siempre. Aquí se elige con
+ * CSS y no con PhoneOrDesktop: es una página pública y su HTML estático no puede quedar vacío.
+ */
+export default function LoginPage() {
+    return (
+        <>
+            <div className="lg:hidden"><LoginPhone /></div>
+            <div className="hidden lg:block"><LoginDesktop /></div>
+        </>
     );
 }

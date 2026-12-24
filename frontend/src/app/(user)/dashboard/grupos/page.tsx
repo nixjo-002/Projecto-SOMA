@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import DashboardPageDesktop from '@/components/user/classic/DashboardPage';
 import { useState } from 'react';
 import { PanelLoading } from '@/components/user/panel/ui';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
@@ -8,7 +10,7 @@ import { groupSections } from '@/lib/memberHome';
 
 // «Mis grupos», como en la app (mobile/src/app/socio/(panel)/grupos.tsx): los grupos abiertos y
 // después los de cierre aprobado; cada uno dice su estado y, si lo administra, «Administrar grupo».
-export default function MyGroups() {
+function MyGroupsPhone() {
     const [user] = useState(() => {
         try { return JSON.parse(localStorage.getItem('soma_user') || 'null'); } catch { return null; }
     });
@@ -28,4 +30,9 @@ export default function MyGroups() {
             {closed.map((group) => <GroupCard key={group.id} group={group} onOpen={() => setRecent(group.slug)} />)}
         </div>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function MyGroups() {
+    return <PhoneOrDesktop phone={<MyGroupsPhone />} desktop={<DashboardPageDesktop />} />;
 }

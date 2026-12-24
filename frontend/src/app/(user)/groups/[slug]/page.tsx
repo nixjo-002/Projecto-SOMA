@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import GroupHomePageDesktop from '@/components/user/classic/GroupHomePage';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import Link from 'next/link';
 import { HandCoins, ChevronRight, Sprout } from 'lucide-react';
@@ -21,7 +23,7 @@ import { ecShortDateTime } from '@/lib/loanSuggestions';
 // el ahorro, el próximo pago (o «Estás al día») y el préstamo. Después, lo que solo tiene la
 // web: los meses fallados y la invitación a pedir un préstamo.
 // Capital, movimientos y cierre estimado viven en Grupo → «Mi dinero» y «Mi cierre», como en la app.
-export default function MemberHomePage() {
+function MemberHomePagePhone() {
     const { slug, loading, error, savedAt, updateFailed, group, groupConfig, today, kpis, due, loanViews, goal, fineGrowth, extraAccount } = useMemberFinance();
     // Mirando su cuenta adicional (docs/cuenta-adicional.md): mismos datos de esa cuenta, sin
     // pedir préstamos ni retiros desde aquí (los registra el administrador).
@@ -102,4 +104,9 @@ export default function MemberHomePage() {
 
         </div>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function MemberHomePage() {
+    return <PhoneOrDesktop phone={<MemberHomePagePhone />} desktop={<GroupHomePageDesktop />} />;
 }

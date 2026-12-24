@@ -17,6 +17,7 @@ import { MovementsPanel } from "./MovementsPanel";
 import { Overview } from "./Overview";
 import { MemberOverview } from "./MemberOverview";
 import { MemberTabs, PlanSwitch } from "./MemberTabs";
+import { usePhoneView } from "@/components/user/PhoneOrDesktop";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";
 import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab } from "./types";
@@ -76,6 +77,9 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [saving, setSaving] = useState(false);
   const { data, month, setMonth, loadError, load } = usePersonalDashboard(userId);
+  // El socio en el celular ve «Mis finanzas» como en la app; en la PC, el panel de siempre.
+  const phone = usePhoneView();
+  const app = member && phone === true;
 
   useEffect(() => {
     if (data) onTitle?.(formatMemberName(data.profile));
@@ -185,16 +189,16 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
     <>
       <div className="space-y-6">
         {/* En el celular el socio ya tiene las pestañas de abajo (como en la app): el enlace sobra. */}
-        <Link href={member ? "/dashboard" : "/admin/personal"} className={`${member ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800`}>
+        <Link href={member ? "/dashboard" : "/admin/personal"} className={`${app ? "hidden" : "inline-flex"} min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800`}>
           <ArrowLeft className="h-4 w-4" />
-          {member ? "Inicio" : "Gestión personal"}
+          {member ? "Mis grupos" : "Gestión personal"}
         </Link>
 
         {loadError ? (
-          <div className={member ? "rounded-[26px] bg-[#E9F1EA] px-6 py-8 text-center" : "rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]"}>
-            {member && <p className="font-display text-[19px] font-extrabold text-[#1E4D2B]">Mis finanzas</p>}
-            <p className={member ? "mt-1 text-sm text-[#4B5A50]" : "text-slate-600"}>{loadError}</p>
-            <button type="button" onClick={load} className={member ? "press mt-4 min-h-12 rounded-2xl bg-[#1E4D2B] px-6 font-extrabold text-white" : `${btnPrimary} mt-4`}>Reintentar</button>
+          <div className={app ? "rounded-[26px] bg-[#E9F1EA] px-6 py-8 text-center" : "rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]"}>
+            {app && <p className="font-display text-[19px] font-extrabold text-[#1E4D2B]">Mis finanzas</p>}
+            <p className={app ? "mt-1 text-sm text-[#4B5A50]" : "text-slate-600"}>{loadError}</p>
+            <button type="button" onClick={load} className={app ? "press mt-4 min-h-12 rounded-2xl bg-[#1E4D2B] px-6 font-extrabold text-white" : `${btnPrimary} mt-4`}>Reintentar</button>
           </div>
         ) : !data ? (
           <div className="animate-pulse space-y-5" aria-label="Cargando gestión personal">
@@ -204,7 +208,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
           </div>
         ) : (
           <>
-            <header className={`${member ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-4`}>
+            <header className={`${app ? "hidden" : "flex"} flex-wrap items-end justify-between gap-4`}>
               <div>
                 <Eyebrow className="!text-[#8A6A1F]">{member ? "Mis finanzas" : "Economía personal"}</Eyebrow>
                 <h1 className="mt-1.5 font-display text-3xl font-semibold tracking-tight text-[#13251A]">{member ? `Hola, ${firstName(data.profile.first_name)}` : formatMemberName(data.profile)}</h1>
@@ -224,10 +228,10 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
               </div>
             </header>
 
-            {member ? (
+            {app ? (
               <>
                 <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={(data.soma_fund_movements?.length ?? 0) > 0} />
-                {tab === "movements" && <div className="flex justify-center lg:hidden"><MonthNav month={month} onChange={setMonth} /></div>}
+                {tab === "movements" && <div className="flex justify-center"><MonthNav month={month} onChange={setMonth} /></div>}
                 {(tab === "planning" || tab === "goals") && <PlanSwitch tab={tab} onTab={actions.goTo} />}
               </>
             ) : (
@@ -248,7 +252,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
             </nav>
             )}
 
-            {tab === "summary" && (member ? <MemberOverview data={data} actions={actions} /> : <Overview data={data} actions={actions} />)}
+            {tab === "summary" && (app ? <MemberOverview data={data} actions={actions} /> : <Overview data={data} actions={actions} />)}
             {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
             {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
             {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}

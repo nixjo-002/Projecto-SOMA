@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import DashboardPageDesktop from '@/components/user/classic/DashboardPage';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import ActivityBell from '@/components/user/ActivityBell';
@@ -15,7 +17,7 @@ import { ecuadorToday } from '@/components/admin/personal/format';
 // Inicio del socio, el mismo de la app (mobile/src/app/socio/(panel)/index.tsx): el saludo con
 // la campana, el grupo que más importa hoy (el atraso más antiguo o el pago más próximo), los
 // otros pagos, los grupos con préstamo y el último grupo que abrió.
-export default function MemberHome() {
+function MemberHomePhone() {
     // El layout del socio solo dibuja esto después de confirmar `soma_user`: aquí ya existe.
     const [user] = useState(() => {
         try { return JSON.parse(localStorage.getItem('soma_user') || 'null'); } catch { return null; }
@@ -69,4 +71,9 @@ export default function MemberHome() {
             <InstallBanner />
         </div>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function MemberHome() {
+    return <PhoneOrDesktop phone={<MemberHomePhone />} desktop={<DashboardPageDesktop />} />;
 }

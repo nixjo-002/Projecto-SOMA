@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import LoanPageDesktop from '@/components/user/classic/LoanPage';
 import { useMemberFinance } from '../useMemberFinance';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import { useLoanRequests } from '../useLoanRequests';
@@ -12,7 +14,7 @@ import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 
 // Préstamo del socio, en el orden de la app (mobile/src/app/socio/[slug]/prestamo.tsx): primero
 // pedir uno (o por qué hoy no se puede: lo decide el backend), luego cada préstamo, el activo arriba.
-export default function MemberLoanPage() {
+function MemberLoanPagePhone() {
     const { slug, loading, error, savedAt, updateFailed, group, groupConfig, currentTime, today, loans, loanViews, extraAccount } = useMemberFinance();
     const loansEnabled = Boolean(groupConfig?.loans?.enabled);
     // Pedir un préstamo es de la cuenta propia: el de una cuenta adicional lo registra el
@@ -82,4 +84,9 @@ export default function MemberLoanPage() {
             )}
         </div>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function MemberLoanPage() {
+    return <PhoneOrDesktop phone={<MemberLoanPagePhone />} desktop={<LoanPageDesktop />} />;
 }

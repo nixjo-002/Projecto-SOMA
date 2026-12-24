@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import MembersPageDesktop from '@/components/user/classic/MembersPage';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { BookOpen, ChevronDown, ListTree, Search, Users } from 'lucide-react';
@@ -60,7 +62,7 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 // Grupo, como en la app (mobile/src/app/socio/[slug]/grupo.tsx): «Resumen» del ciclo, «Mi dinero»
 // (su ahorro y sus movimientos), «Mi cierre» (lo que recibiría en diciembre) y la «Ficha» con las
 // reglas en palabras simples y los integrantes (sin datos personales).
-export default function UserGroupMembersPage() {
+function UserGroupMembersPagePhone() {
     const params = useParams();
     const [page, setPage] = useState<Page>('results');
     // Caché en memoria (lib/memoryCache.ts): volver a Grupo no vuelve a mostrar la carga.
@@ -271,4 +273,9 @@ function GroupInfo({ group, config, overdueDays }: { group: GroupDetails; config
             </Section>
         </>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function UserGroupMembersPage() {
+    return <PhoneOrDesktop phone={<UserGroupMembersPagePhone />} desktop={<MembersPageDesktop />} />;
 }

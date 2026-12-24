@@ -1,5 +1,7 @@
 "use client";
 
+import PhoneOrDesktop from '@/components/user/PhoneOrDesktop';
+import PaymentsPageDesktop from '@/components/user/classic/PaymentsPage';
 import { useState } from 'react';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import { useMemberFinance } from '../useMemberFinance';
@@ -20,7 +22,7 @@ function destinationOf(config: unknown): { account: string; name: string } | und
 
 // Pagos del socio, en el orden de la app (mobile/src/app/socio/[slug]/pagos.tsx): lo que toca
 // pagar primero, subir el comprobante, el calendario del año (plegado), y Por pagar / Pagados.
-export default function MemberPaymentsPage() {
+function MemberPaymentsPagePhone() {
     const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
     const [tab, setTab] = useState<Tab>('porPagar');
     const [howToPay, setHowToPay] = useState(false);
@@ -93,4 +95,9 @@ export default function MemberPaymentsPage() {
             {howToPay && <HowToPay onClose={() => setHowToPay(false)} />}
         </div>
     );
+}
+
+/** En el celular, como la app; en la PC, el diseño de escritorio de siempre. */
+export default function MemberPaymentsPage() {
+    return <PhoneOrDesktop phone={<MemberPaymentsPagePhone />} desktop={<PaymentsPageDesktop />} />;
 }

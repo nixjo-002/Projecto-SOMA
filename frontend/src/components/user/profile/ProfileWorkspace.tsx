@@ -14,6 +14,7 @@ import {
     pendingRequest, phoneText, requestValueText, sexoText, type MemberProfile, type ProfileField, type ProfileRequest,
 } from '@/lib/profile';
 import { MemberAvatar, rememberProfile, STORED_USER_EVENT } from './MemberAvatar';
+import { usePhoneView } from '@/components/user/PhoneOrDesktop';
 
 const SINCE = new Intl.DateTimeFormat('es-EC', { month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' });
 
@@ -47,6 +48,8 @@ export function ProfileWorkspace() {
     const [profile, setProfile] = useState<MemberProfile | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [dialog, setDialog] = useState<Dialog>(null);
+    // El apodo como en la app (fila que abre su hoja) solo en el celular.
+    const phone = usePhoneView() === true;
 
     const load = useCallback(async () => {
         try {
@@ -88,7 +91,7 @@ export function ProfileWorkspace() {
                 </div>
             </Hero>
 
-            <NicknameCard profile={profile} onEdit={() => setDialog({ kind: 'nickname' })} />
+            {phone ? <NicknameCard profile={profile} onEdit={() => setDialog({ kind: 'nickname' })} /> : <NicknameInline profile={profile} onSaved={apply} />}
 
             <Card>
                 <Eyebrow>Tus datos</Eyebrow>
@@ -192,6 +195,50 @@ function NicknameSheet({ profile, onClose, onSaved }: { profile: MemberProfile; 
                 <SubmitButton busy={saving} disabled={!changed || !!problem}>Guardar apodo</SubmitButton>
             </form>
         </Sheet>
+    );
+}
+
+/** En la PC: el campo y «Guardar» a la vista, como siempre. */
+function NicknameInline({ profile, onSaved }: { profile: MemberProfile; onSaved: (p: MemberProfile) => void }) {
+    const [value, setValue] = useState(profile.nickname ?? '');
+    const [saving, setSaving] = useState(false);
+    const problem = nicknameProblem(value);
+    const clean = value.replace(/\s+/g, ' ').trim();
+    const changed = clean !== (profile.nickname ?? '');
+    const shown = clean || profile.names.first_name;
+    const save = async () => {
+        setSaving(true);
+        try {
+            onSaved(await send('', 'PUT', { nickname: clean || null }));
+            toast.success(clean ? `Listo: te llamaremos ${clean}.` : `Listo: te llamaremos ${profile.names.first_name}.`);
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'No se pudo guardar.');
+        } finally { setSaving(false); }
+    };
+    return (
+        <Card>
+            <Eyebrow>¿Cómo quieres que te llamemos?</Eyebrow>
+            <p className="mt-1 text-sm text-[#4B5A50]">Tu apodo aparece en tus saludos de la página, la app y los WhatsApp de SOMA. En las listas del grupo sigue tu nombre completo.</p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <label className="sr-only" htmlFor="nickname">Apodo</label>
+                <input
+                    id="nickname"
+                    value={value}
+                    maxLength={40}
+                    onChange={(event) => setValue(event.target.value)}
+                    placeholder={`Tu apodo (si no, ${profile.names.first_name})`}
+                    className="min-h-12 flex-1 rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B] focus:bg-white"
+                />
+                <button type="button" disabled={!changed || !!problem || saving} onClick={() => { void save(); }} className="press min-h-12 rounded-2xl bg-[#1E4D2B] px-5 text-sm font-extrabold text-white disabled:opacity-40">
+                    {saving ? 'Guardando…' : 'Guardar'}
+                </button>
+            </div>
+            {problem ? (
+                <p className="mt-2 text-sm font-bold text-[#C2412D]">{problem}</p>
+            ) : (
+                <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#E7EFE6] px-3 py-1 text-sm text-[#1E4D2B]">Así te saludamos: <strong>Hola, {shown}</strong></p>
+            )}
+        </Card>
     );
 }
 
