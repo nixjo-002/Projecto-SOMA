@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { motion } from '@/components/ui/motion';
-import { User, Lock, ArrowRight, AlertCircle, Loader2, Shield, ChevronLeft, Eye, EyeOff } from 'lucide-react';
+import { DotTexture } from '@/components/capital/visuals';
+import { ArrowRight, AlertCircle, Loader2, Eye, EyeOff, KeyRound, UserPlus } from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { storedUserFrom } from '@/lib/loginResponse';
 import { claimCopies } from '@/lib/savedCopy';
@@ -85,27 +87,26 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex font-sans bg-white">
-            {/* LEFT SIDE: Login Form (Matches Registration Form Side) */}
-            <div className="w-full lg:w-1/2 flex items-center justify-center p-8 lg:p-16 bg-white animate-fade-in relative z-10">
-                <div className="w-full max-w-md">
+        // Igual que el ingreso de la app (mobile/src/components/access/kit.tsx): encabezado verde
+        // con el logo y una tarjeta blanca que lo monta. Una sola columna también en computadora.
+        <div className="min-h-dvh bg-[#F6F5F0] pb-6 font-sans text-[#13251A]">
+            <header className="relative overflow-hidden rounded-b-[34px] bg-[#1E4D2B] px-7 pb-16 pt-[calc(2.25rem+env(safe-area-inset-top))] text-center">
+                <span className="absolute left-2 top-10 h-16 w-24"><DotTexture opacity={0.55} /></span>
+                <span className="absolute right-2 top-10 h-16 w-24"><DotTexture opacity={0.55} /></span>
+                <Link href="/" aria-label="SOMA, ir a la página principal" className="relative inline-block">
+                    <Image src="/brand/soma-logo-oscuro.svg" alt="SOMA" width={220} height={69} priority className="mx-auto h-[69px] w-[220px]" />
+                </Link>
+                <p className="relative mt-1 text-base text-[#E9D9AE]">Tus finanzas y las de tu grupo.</p>
+            </header>
 
-                    <a href="/" className="inline-flex items-center text-slate-400 hover:text-emerald-600 mb-8 transition-colors text-sm font-medium">
-                        <ChevronLeft className="w-4 h-4 mr-1" />
-                        Volver al Inicio
-                    </a>
+            <main className="relative mx-auto -mt-[38px] w-[92%] max-w-[480px] rounded-[26px] bg-white p-[22px] shadow-[0_10px_18px_-4px_rgba(19,37,26,0.18)]">
+                <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-tight">{mustCreate ? 'Crea tu contraseña' : 'Entra a SOMA'}</h1>
+                <p className="mt-1.5 text-[15px] leading-snug text-[#4B5A50]">{mustCreate
+                    ? 'Entraste con tu cédula. Por seguridad, elige ahora una contraseña que solo tú sepas.'
+                    : 'Con tu cédula y tu contraseña.'}</p>
 
-                    <div className="mb-8">
-                        <div className="flex items-center gap-3 mb-6">
-                            <span className="text-xl font-bold tracking-widest uppercase text-slate-900">SOMA</span>
-                        </div>
-                        <h2 className="text-4xl font-extrabold text-slate-900 tracking-tight mb-3">{mustCreate ? 'Crea tu contraseña' : 'Bienvenido'}</h2>
-                        <p className="text-slate-500">{mustCreate
-                            ? 'Entraste con tu cédula. Por seguridad, elige ahora una contraseña que solo tú sepas.'
-                            : 'Ingresa tus credenciales para acceder a tu cuenta.'}</p>
-                    </div>
-
-                    {mustCreate ? (
+                {mustCreate ? (
+                    <div className="mt-5">
                         <CreatePasswordForm
                             cedula={formData.identifier}
                             currentPassword={formData.password}
@@ -116,149 +117,88 @@ export default function LoginPage() {
                                 await signIn(next);
                             }}
                         />
-                    ) : (
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold text-slate-700 tracking-wider uppercase ml-1">
-                                Usuario o Cédula
-                            </label>
-                            <div className="relative group">
-                                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-600 transition-colors h-5 w-5" />
-                                <input
-                                    type="text"
-                                    required
-                                    value={formData.identifier}
-                                    onChange={(e) => {
-                                        // Cédula (dígitos) o usuario de administración: solo letras y
-                                        // números. Antes solo aceptaba dígitos o un prefijo del usuario
-                                        // del admin, que quedaba escrito en el código del navegador.
-                                        setFormData({ ...formData, identifier: e.target.value.replace(/[^A-Za-z0-9]/g, '') });
-                                    }}
-                                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all text-slate-900 placeholder-slate-400 font-medium"
-                                    placeholder="Tu número de cédula"
-                                />
-                            </div>
-                        </div>
+                    </div>
+                ) : (
+                    <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                        <label className="block">
+                            <span className="mb-2 block text-[15px] font-bold">Cédula</span>
+                            <input
+                                type="text"
+                                inputMode="text"
+                                autoComplete="username"
+                                required
+                                value={formData.identifier}
+                                onChange={(e) => {
+                                    // Cédula (dígitos) o usuario de administración: solo letras y
+                                    // números. Antes solo aceptaba dígitos o un prefijo del usuario
+                                    // del admin, que quedaba escrito en el código del navegador.
+                                    setFormData({ ...formData, identifier: e.target.value.replace(/[^A-Za-z0-9]/g, '') });
+                                }}
+                                className="h-[52px] w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base outline-none transition placeholder:text-[#7C877F] focus:border-[#1E4D2B] focus:bg-white focus:ring-2 focus:ring-[#1E4D2B]/15"
+                                placeholder="Tu número de cédula"
+                            />
+                        </label>
 
-                        <div className="space-y-2">
-                            <div className="flex justify-between items-center ml-1">
-                                <label className="text-xs font-bold text-slate-700 tracking-wider uppercase">
-                                    Contraseña
-                                </label>
-                            </div>
-                            <div className="relative group">
-                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-600 transition-colors h-5 w-5" />
+                        <label className="block">
+                            <span className="mb-2 block text-[15px] font-bold">Contraseña</span>
+                            <span className="relative block">
                                 <input
-                                    type={showPassword ? "text" : "password"}
+                                    type={showPassword ? 'text' : 'password'}
+                                    autoComplete="current-password"
                                     required
                                     value={formData.password}
                                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                    className="w-full pl-12 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all text-slate-900 placeholder-slate-400 font-medium"
-                                    placeholder="••••••••"
+                                    className="h-[52px] w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] pl-4 pr-14 text-base outline-none transition placeholder:text-[#7C877F] focus:border-[#1E4D2B] focus:bg-white focus:ring-2 focus:ring-[#1E4D2B]/15"
+                                    placeholder="Tu contraseña"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                                    className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-[#4B5A50] hover:text-[#13251A]"
                                 >
-                                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                                    {showPassword ? <EyeOff className="h-[22px] w-[22px]" /> : <Eye className="h-[22px] w-[22px]" />}
                                 </button>
-                            </div>
-                        </div>
+                            </span>
+                        </label>
 
                         {error && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                className="bg-red-50 text-red-700 p-4 rounded-xl text-sm font-medium flex items-center gap-3 border border-red-100"
-                            >
-                                <AlertCircle className="w-5 h-5 shrink-0 text-red-500" />
+                            <p role="alert" className="animate-in fade-in flex items-start gap-2 rounded-[14px] bg-[#FBEAE6] p-3 text-sm leading-5 text-[#8E2A1A]">
+                                <AlertCircle className="mt-px h-[18px] w-[18px] shrink-0 fill-[#B4321F] text-white" aria-hidden="true" />
                                 {error}
-                            </motion.div>
+                            </p>
                         )}
 
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-lg transition-all shadow-lg hover:shadow-emerald-600/30 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed group"
+                            className="press mt-2 flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-[18px] bg-[#1E4D2B] px-4 font-display text-lg font-extrabold text-[#F6F5F0] transition disabled:opacity-60"
                         >
-                            {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : (
-                                <>
-                                    Iniciar Sesión
-                                    <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                                </>
+                            {loading ? <Loader2 className="h-6 w-6 animate-spin" aria-label="Entrando" /> : (
+                                <>Entrar <ArrowRight className="h-5 w-5 text-[#C9A24A]" aria-hidden="true" /></>
                             )}
                         </button>
                     </form>
-                    )}
+                )}
 
-                    <div className="mt-8 text-center">
-                        <p className="text-slate-600 text-sm mb-2">
-                            ¿Primera vez en SOMA? Entra con tu <b>cédula</b> como usuario y como contraseña.
-                        </p>
-                        <p className="text-slate-500 text-sm mb-2">
-                            ¿Olvidaste tu contraseña? <a href={`/recuperar${/^\d{10}$/.test(formData.identifier) ? `?cedula=${formData.identifier}` : ''}`} className="text-emerald-600 font-bold hover:underline">Recupérala por WhatsApp</a>
-                        </p>
-                        <p className="text-slate-500 text-sm">
-                            ¿No tienes cuenta? <a href="/registro" className="text-emerald-600 font-bold hover:underline">Regístrate aquí</a>
-                        </p>
-                        <a href="/descargar" className="mt-5 inline-flex rounded-xl border border-emerald-200 px-5 py-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50">Instalar SOMA en tu celular</a>
-                    </div>
-                </div>
-            </div>
+                <p className="mt-4 text-center text-[15px] leading-snug text-[#4B5A50]">
+                    ¿Primera vez en SOMA? Usa tu <b className="text-[#1E4D2B]">cédula</b> como usuario y como contraseña.
+                </p>
+                <Link
+                    href={`/recuperar${/^\d{10}$/.test(formData.identifier) ? `?cedula=${formData.identifier}` : ''}`}
+                    className="mt-2 flex min-h-11 items-center justify-center gap-1.5 text-[15px] font-bold text-[#1E4D2B]"
+                >
+                    <KeyRound className="h-[18px] w-[18px]" aria-hidden="true" /> ¿Olvidaste tu contraseña?
+                </Link>
+                <Link href="/registro" className="flex min-h-11 items-center justify-center gap-1.5 text-[15px] font-bold text-[#1E4D2B]">
+                    <UserPlus className="h-[18px] w-[18px]" aria-hidden="true" /> Crear una cuenta
+                </Link>
+            </main>
 
-            {/* RIGHT SIDE: Visual Panel (Matches Registration Visual Side) */}
-            <div className="hidden lg:flex w-1/2 bg-[#047857] relative overflow-hidden items-center justify-center p-16 text-white text-center">
-                {/* Background Pattern */}
-                <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]"></div>
-
-                {/* Visual Content */}
-                <div className="relative z-10 max-w-md space-y-8">
-                    <motion.div
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ delay: 0.2 }}
-                        className="w-24 h-24 bg-white/10 rounded-3xl flex items-center justify-center mx-auto backdrop-blur-sm border border-white/20"
-                    >
-                        <Shield className="w-12 h-12 text-white" />
-                    </motion.div>
-
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.4 }}
-                    >
-                        <h1 className="text-5xl font-extrabold leading-tight tracking-tight">
-                            Accede a tu banca digital.
-                        </h1>
-                    </motion.div>
-
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.6 }}
-                    >
-                        <p className="text-emerald-100 text-lg leading-relaxed max-w-sm mx-auto">
-                            Tus finanzas seguras, transparentes y siempre disponibles. Únete a la revolución financiera comunitaria.
-                        </p>
-                    </motion.div>
-
-                    {/* Security Badge */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.8 }}
-                        className="inline-flex items-center gap-3 bg-emerald-800/30 px-6 py-3 rounded-2xl backdrop-blur-md border border-emerald-500/30"
-                    >
-                        <Shield className="w-5 h-5 text-emerald-300" />
-                        <div className="text-left">
-                            <div className="text-xs font-bold text-emerald-200">DATOS PROTEGIDOS</div>
-                            <div className="text-[10px] text-emerald-100/70">Encriptación de grado bancario</div>
-                        </div>
-                    </motion.div>
-                </div>
-            </div>
-
+            <footer className="mt-4 flex flex-col items-center gap-1 text-[13px] text-[#4B5A50]">
+                <Link href="/descargar" className="flex min-h-11 items-center px-3 font-semibold">Instalar SOMA en tu celular</Link>
+                <Link href="/" className="flex min-h-11 items-center px-3">Conoce SOMA</Link>
+            </footer>
         </div>
     );
 }

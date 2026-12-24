@@ -182,15 +182,17 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   return (
     <>
       <div className="space-y-6">
-        <Link href={member ? "/dashboard" : "/admin/personal"} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+        {/* En el celular el socio ya tiene las pestañas de abajo (como en la app): el enlace sobra. */}
+        <Link href={member ? "/dashboard" : "/admin/personal"} className={`${member ? "hidden lg:inline-flex" : "inline-flex"} min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800`}>
           <ArrowLeft className="h-4 w-4" />
-          {member ? "Mis grupos" : "Gestión personal"}
+          {member ? "Inicio" : "Gestión personal"}
         </Link>
 
         {loadError ? (
-          <div className="rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]">
-            <p className="text-slate-600">{loadError}</p>
-            <button type="button" onClick={load} className={`${btnPrimary} mt-4`}>Reintentar</button>
+          <div className={member ? "rounded-[26px] bg-[#E9F1EA] px-6 py-8 text-center" : "rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]"}>
+            {member && <p className="font-display text-[19px] font-extrabold text-[#1E4D2B]">Mis finanzas</p>}
+            <p className={member ? "mt-1 text-sm text-[#4B5A50]" : "text-slate-600"}>{loadError}</p>
+            <button type="button" onClick={load} className={member ? "press mt-4 min-h-12 rounded-2xl bg-[#1E4D2B] px-6 font-extrabold text-white" : `${btnPrimary} mt-4`}>Reintentar</button>
           </div>
         ) : !data ? (
           <div className="animate-pulse space-y-5" aria-label="Cargando gestión personal">

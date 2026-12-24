@@ -1,4 +1,4 @@
-import { Home, Wallet, Landmark, Users, type LucideIcon } from 'lucide-react';
+import { Home, Wallet, Landmark, Users, UserRound, type LucideIcon } from 'lucide-react';
 
 export interface MemberSection {
     key: 'inicio' | 'pagos' | 'prestamo' | 'grupo';
@@ -20,4 +20,25 @@ export function memberSections(slug: string): MemberSection[] {
 
 export function isSectionActive(section: MemberSection, pathname: string): boolean {
     return section.key === 'inicio' ? pathname === section.path : pathname === section.path || pathname.startsWith(`${section.path}/`);
+}
+
+export interface PanelSection {
+    key: 'inicio' | 'grupos' | 'finanzas' | 'perfil';
+    name: string;
+    /** Título de la barra superior en el celular, como en la app. */
+    title: string;
+    path: string;
+    icon: LucideIcon;
+}
+
+/** Las 4 pestañas del panel fuera de un grupo, las mismas de la app: Inicio · Grupos · Finanzas · Perfil. */
+export const PANEL_SECTIONS: PanelSection[] = [
+    { key: 'inicio', name: 'Inicio', title: 'SOMA', path: '/dashboard', icon: Home },
+    { key: 'grupos', name: 'Grupos', title: 'Mis grupos', path: '/dashboard/grupos', icon: Users },
+    { key: 'finanzas', name: 'Finanzas', title: 'Mis finanzas', path: '/dashboard/personal', icon: Wallet },
+    { key: 'perfil', name: 'Perfil', title: 'Mi perfil', path: '/dashboard/perfil', icon: UserRound },
+];
+
+export function activePanelSection(pathname: string): PanelSection | null {
+    return PANEL_SECTIONS.find((s) => s.key === 'inicio' ? pathname === s.path : pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
 }

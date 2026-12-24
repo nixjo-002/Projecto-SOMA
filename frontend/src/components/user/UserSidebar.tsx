@@ -8,7 +8,7 @@ import { LogOut, LayoutDashboard, Wallet } from 'lucide-react';
 import { MemberAvatar, storedInitials, useStoredUser } from './profile/MemberAvatar';
 import { greetingOf } from '@/lib/loginResponse';
 import ActivityBell from './ActivityBell';
-import { memberSections } from './memberNav';
+import { memberSections, PANEL_SECTIONS } from './memberNav';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { useCachedResource } from '@/lib/memoryCache';
 import { fetchPersonalBalance, personalBalanceKey } from '@/lib/memberSummary';
@@ -51,15 +51,11 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
         // "Mis Grupos" ya está en el pie de la barra.
         navItems.push(...memberSections(groupSlug).map(({ name, path, icon }) => ({ name, path, icon })));
     } else {
-        // Outside group (Dashboard)
-        navItems.push({
-            name: 'Mis Grupos',
-            path: '/dashboard',
-            icon: LayoutDashboard
-        });
+        // Fuera de un grupo: las mismas pestañas del celular y de la app (Perfil va en el pie).
+        navItems.push(...PANEL_SECTIONS.filter((s) => s.key === 'inicio' || s.key === 'grupos').map(({ name, path, icon }) => ({ name: name === 'Grupos' ? 'Mis grupos' : name, path, icon })));
     }
     if (hasPersonal) {
-        navItems.push({ name: 'Mi gestión personal', path: '/dashboard/personal', icon: Wallet });
+        navItems.push({ name: 'Mis finanzas', path: '/dashboard/personal', icon: Wallet });
     }
 
     const sidebarClass = `fixed left-0 top-0 h-screen bg-[#1E4D2B] text-[#F6F5F0] z-50 flex flex-col transition-all duration-300 ${collapsed ? 'w-[80px]' : 'w-[280px]'}`;
@@ -157,7 +153,7 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
                         className={`flex items-center gap-3 w-full px-4 py-3.5 rounded-2xl text-emerald-100/60 hover:bg-white/5 hover:text-white transition-all ${collapsed ? 'justify-center px-0' : ''}`}
                     >
                         <LayoutDashboard className="w-5 h-5 shrink-0" />
-                        {!collapsed && <span className="font-bold text-sm">Mis Grupos</span>}
+                        {!collapsed && <span className="font-bold text-sm">Volver al inicio</span>}
                     </Link>
                 )}
 
