@@ -10,8 +10,8 @@ import LoanRequestsCard from '@/components/user/resumen/LoanRequestsCard';
 import { Card, PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 
-// Préstamo del socio: avance y cuotas de cada préstamo, y pedir uno nuevo (o por qué hoy no
-// se puede: la elegibilidad la decide el backend y trae su motivo).
+// Préstamo del socio, en el orden de la app (mobile/src/app/socio/[slug]/prestamo.tsx): primero
+// pedir uno (o por qué hoy no se puede: lo decide el backend), luego cada préstamo, el activo arriba.
 export default function MemberLoanPage() {
     const { slug, loading, error, savedAt, updateFailed, group, groupConfig, currentTime, today, loans, loanViews, extraAccount } = useMemberFinance();
     const loansEnabled = Boolean(groupConfig?.loans?.enabled);
@@ -40,22 +40,6 @@ export default function MemberLoanPage() {
 
             <AccountSwitcher slug={slug} />
 
-            {!loansEnabled && sorted.length === 0 && (
-                <Card><p className="text-sm text-[#4B5A50]">Este grupo no ofrece préstamos.</p></Card>
-            )}
-
-            {sorted.map((loan) => (
-                <LoanDetail key={loan.id} loan={loan} today={today} createdAt={loans.find((l) => l.id === loan.id)?.created_at} />
-            ))}
-
-            {loansEnabled && sorted.length === 0 && (
-                <Card><p className="text-sm text-[#4B5A50]">{extraAccount ? `Tu ${extraAccount.label.toLowerCase()} no tiene préstamos en este grupo.` : 'No tienes préstamos en este grupo.'}</p></Card>
-            )}
-
-            {loansEnabled && extraAccount && (
-                <Card><p className="text-sm text-[#4B5A50]">Para pedir un préstamo para tu {extraAccount.label.toLowerCase()}, escríbele al administrador.</p></Card>
-            )}
-
             {loansEnabled && ownAccount && suggestion.data && (
                 <LoanSuggestionCard
                     view={suggestion.data}
@@ -79,6 +63,22 @@ export default function MemberLoanPage() {
                     onCancel={loanRequests.cancel}
                     closingGroupId={closingGroupId}
                 />
+            )}
+
+            {!loansEnabled && sorted.length === 0 && (
+                <Card><p className="text-sm text-[#4B5A50]">Este grupo no ofrece préstamos.</p></Card>
+            )}
+
+            {sorted.map((loan) => (
+                <LoanDetail key={loan.id} loan={loan} today={today} createdAt={loans.find((l) => l.id === loan.id)?.created_at} />
+            ))}
+
+            {loansEnabled && sorted.length === 0 && (
+                <Card><p className="text-sm text-[#4B5A50]">{extraAccount ? `Tu ${extraAccount.label.toLowerCase()} no tiene préstamos en este grupo.` : 'No tienes préstamos en este grupo.'}</p></Card>
+            )}
+
+            {loansEnabled && extraAccount && (
+                <Card><p className="text-sm text-[#4B5A50]">Para pedir un préstamo para tu {extraAccount.label.toLowerCase()}, escríbele al administrador.</p></Card>
             )}
         </div>
     );

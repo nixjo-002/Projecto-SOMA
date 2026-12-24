@@ -3,10 +3,9 @@
 import { useState } from 'react';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import { useMemberFinance } from '../useMemberFinance';
-import { DueList, PaidList, YearClock } from '@/components/user/panel/PaymentLists';
+import { DueList, PaidList, PaymentDue, YearCalendar } from '@/components/user/panel/PaymentLists';
 import HowToPay from '@/components/user/panel/HowToPay';
 import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
-import { fmtMoney2 } from '@/lib/memberFinance';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 import MemberReceipts from '@/components/user/panel/MemberReceipts';
 import StatementDownload from '@/components/user/panel/StatementDownload';
@@ -19,8 +18,8 @@ function destinationOf(config: unknown): { account: string; name: string } | und
     return receipts?.destinationAccount ? { account: receipts.destinationAccount, name: receipts.destinationName || '' } : undefined;
 }
 
-// Pagos del socio: lo que debe (atrasado y por fecha), lo que ya pagó (con fecha) y su año
-// mes a mes. Reemplaza "Lo que debo", "Próximos vencimientos" y la matriz anual del Resumen.
+// Pagos del socio, en el orden de la app (mobile/src/app/socio/[slug]/pagos.tsx): lo que toca
+// pagar primero, subir el comprobante, el calendario del año (plegado), y Por pagar / Pagados.
 export default function MemberPaymentsPage() {
     const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
     const [tab, setTab] = useState<Tab>('porPagar');
@@ -38,13 +37,26 @@ export default function MemberPaymentsPage() {
 
             <AccountSwitcher slug={slug} />
 
-            <YearClock months={months} year={year} />
+            <PaymentDue due={due} today={today} />
 
-            <div className="relative grid grid-cols-2 gap-1 rounded-2xl bg-[#EAE7DD] p-1" role="tablist" aria-label="Pagos">
+            {/* Subir el comprobante desde la web, como en la app. Se envía con la cuenta de la
+                sesión, así que no aparece mirando una cuenta adicional. */}
+            {group?.id && !extraAccount && (
+                <MemberReceipts
+                    groupId={group.id}
+                    groupName={group.name}
+                    destination={destinationOf(groupConfig)}
+                    onApplied={() => { void refresh(); }}
+                />
+            )}
+
+            <YearCalendar months={months} year={year} />
+
+            <div className="relative grid grid-cols-2 gap-1 rounded-[18px] bg-[#E8E5DA] p-1" role="tablist" aria-label="Pagos">
                 {/* Fondo blanco que se desliza a la pestaña elegida (solo transform). */}
                 <span
                     aria-hidden="true"
-                    className="absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-xl bg-white shadow-[0_1px_3px_rgba(19,37,26,0.12)] transition-transform duration-[var(--duration-base)] ease-out"
+                    className="absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[14px] bg-white shadow-[0_1px_3px_rgba(19,37,26,0.12)] transition-transform duration-[var(--duration-base)] ease-out"
                     style={{ transform: tab === 'pagados' ? 'translateX(calc(100% + 4px))' : 'none' }}
                 />
                 {tabs.map((t) => (
@@ -54,9 +66,9 @@ export default function MemberPaymentsPage() {
                         role="tab"
                         aria-selected={tab === t.key}
                         onClick={() => setTab(t.key)}
-                        className={`press relative min-h-11 rounded-xl text-sm font-extrabold ${tab === t.key ? 'text-[#13251A]' : 'text-[#4B5A50]'}`}
+                        className={`press relative min-h-[46px] rounded-[14px] text-base font-bold ${tab === t.key ? 'text-[#13251A]' : 'text-[#4B5A50]'}`}
                     >
-                        {t.label}{t.key === 'porPagar' && due.total > 0 ? ` · ${fmtMoney2(due.total)}` : ''}
+                        {t.label}
                     </button>
                 ))}
             </div>
@@ -77,17 +89,6 @@ export default function MemberPaymentsPage() {
             </div>
 
             <StatementDownload slug={slug} account={extraAccount?.id} />
-
-            {/* Subir el comprobante desde la web, como en la app. Se envía con la cuenta de la
-                sesión, así que no aparece mirando una cuenta adicional. */}
-            {group?.id && !extraAccount && (
-                <MemberReceipts
-                    groupId={group.id}
-                    groupName={group.name}
-                    destination={destinationOf(groupConfig)}
-                    onApplied={() => { void refresh(); }}
-                />
-            )}
 
             {howToPay && <HowToPay onClose={() => setHowToPay(false)} />}
         </div>

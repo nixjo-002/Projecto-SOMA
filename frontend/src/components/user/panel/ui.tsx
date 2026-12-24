@@ -43,6 +43,26 @@ export function BigMoney({ value, className = '' }: { value: number; className?:
     return <span className={`font-display font-extrabold leading-none tracking-tight ${className}`}>${Number(whole).toLocaleString('en-US')}<span className="text-[0.5em] opacity-70">.{cents}</span></span>;
 }
 
+/** Selector de vistas, como el de la app: fondo gris y la opción elegida en blanco. */
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
+    return (
+        <div role="tablist" aria-label={label} className="flex gap-1 rounded-[18px] bg-[#E8E5DA] p-1">
+            {options.map((o) => (
+                <button
+                    key={o.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={value === o.value}
+                    onClick={() => onChange(o.value)}
+                    className={`press min-h-[46px] flex-1 rounded-[14px] px-2 text-[15px] font-bold transition-colors ${value === o.value ? 'bg-white text-[#13251A] shadow-[0_1px_3px_rgba(19,37,26,0.12)]' : 'text-[#4B5A50]'}`}
+                >
+                    {o.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 /** Encabezado de una sección de pantalla (solo en escritorio aparece grande). */
 export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
     return (

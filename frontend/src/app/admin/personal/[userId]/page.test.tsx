@@ -440,10 +440,10 @@ describe("gestión personal del propio usuario", () => {
     ));
   });
 
-  it("no puede quitar la gestión ni editar los feriados, y vuelve a Mis grupos", async () => {
+  it("no puede quitar la gestión ni editar los feriados, y vuelve al Inicio", async () => {
     await openMine();
     expect(screen.queryByText("Eliminar gestión personal")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Mis grupos/ })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: /^Inicio$/ })).toHaveAttribute("href", "/dashboard");
     goTo("Interés");
     expect(await screen.findByText(/los carga el administrador/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Eliminar el feriado/ })).not.toBeInTheDocument();

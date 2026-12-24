@@ -1,56 +1,44 @@
 "use client";
 
-import { useState } from 'react';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import Link from 'next/link';
-import { HandCoins, ChevronRight, Sprout, ListTree } from 'lucide-react';
+import { HandCoins, ChevronRight, Sprout } from 'lucide-react';
 import { useMemberFinance } from './useMemberFinance';
 import { useLoanRequests } from './useLoanRequests';
 import { useLoanSuggestion } from './useLoanSuggestion';
-import { useMemberCapital } from './useMemberCapital';
-import MemberCapitalCard from '@/components/user/panel/MemberCapitalCard';
 import MemberCloseoutCard from '@/components/user/panel/MemberCloseoutCard';
 import { useMemberCloseout } from './useMemberCloseout';
 import { useMemberFailures } from './useMemberFailures';
-import { useMemberClosing } from './useMemberClosing';
-import MemberClosingCard from '@/components/user/panel/MemberClosingCard';
-import MoneyHistorySheet from '@/components/user/panel/MoneyHistorySheet';
 import FailedMonthsCard from '@/components/user/panel/FailedMonthsCard';
-import { DueCard, NextPayment, SavingsHero, LoanBrief } from '@/components/user/panel/HomeCards';
-import HowToPay from '@/components/user/panel/HowToPay';
+import { GroupHeading, LoanBrief, NextPayment, OverdueCard, SavingsHero, UpToDate } from '@/components/user/panel/HomeCards';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 import { Card, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { monthsLabel } from '@/lib/loanRequests';
 import { fmtMoney2 } from '@/lib/memberFinance';
 import { ecShortDateTime } from '@/lib/loanSuggestions';
 
-// Inicio del socio: responde, en este orden, "¿cuánto debo y para cuándo?",
-// "¿cuánto llevo ahorrado?" y "¿cómo va mi préstamo?". El detalle de cada respuesta vive
-// en su sección (Pagos, Préstamo); aquí cada número aparece una sola vez.
+// Inicio del grupo, en el orden de la app (mobile/src/app/socio/[slug]/index.tsx): lo atrasado,
+// el ahorro, el próximo pago (o «Estás al día») y el préstamo. Después, lo que solo tiene la
+// web: los meses fallados y la invitación a pedir un préstamo.
+// Capital, movimientos y cierre estimado viven en Grupo → «Mi dinero» y «Mi cierre», como en la app.
 export default function MemberHomePage() {
-    const { slug, firstName, loading, error, savedAt, updateFailed, group, groupConfig, today, kpis, due, loanViews, months, goal, fineGrowth, extraAccount } = useMemberFinance();
+    const { slug, loading, error, savedAt, updateFailed, group, groupConfig, today, kpis, due, loanViews, goal, fineGrowth, extraAccount } = useMemberFinance();
     // Mirando su cuenta adicional (docs/cuenta-adicional.md): mismos datos de esa cuenta, sin
     // pedir préstamos ni retiros desde aquí (los registra el administrador).
     const account = extraAccount?.id ?? null;
     const loanRequests = useLoanRequests(groupConfig?.loans?.enabled && !account ? slug : undefined);
-    // Grupos con bolsas de capital y ahorro extra (docs/ahorro-extra.md).
-    const capital = useMemberCapital(group?.capital_books ? slug : undefined, account);
     // Cierre del año (solo con el cierre aprobado): lo que le toca en diciembre.
-    const closeout = useMemberCloseout(slug, account);
+    const closeoutData = useMemberCloseout(slug, account);
+    // Solo un cierre aprobado y con algo por recibir cambia el orden (igual que MemberCloseoutCard).
+    const closeout = closeoutData?.status === 'frozen' && (closeoutData.member?.entitlement ?? 0) > 0.004 ? closeoutData : null;
     const failures = useMemberFailures(slug, account);
     // Camino al 65 % (docs/sugerencias-de-prestamo.md): solo una línea aquí, el detalle en Préstamo.
     const suggestion = useLoanSuggestion(group?.capital_books && groupConfig?.loans?.enabled && !account ? slug : undefined);
-    // Cierre estimado (como «Mi cierre» de la app): solo en grupos con bolsas de capital, con la
-    // cuenta propia y mientras el cierre no esté aprobado (ahí manda «Tu cierre del año»).
-    const closing = useMemberClosing(group?.capital_books && !account && closeout?.status !== 'frozen' ? group?.id : null);
-    const [howToPay, setHowToPay] = useState(false);
-    const [history, setHistory] = useState(false);
 
     if (loading) return <PanelLoading label="Cargando tu resumen…" />;
     if (error) return <PanelError message={error} />;
 
     const base = `/groups/${slug}`;
-    const activeLoans = loanViews.filter((loan) => loan.installments.some((i) => i.status !== 'paid'));
     const eligibility = loanRequests.data?.eligibility;
     const pendingRequest = loanRequests.data?.requests.find((r) => r.status === 'pending');
     const interestGoal = suggestion.data?.available ? suggestion.data.member : null;
@@ -58,40 +46,25 @@ export default function MemberHomePage() {
         && !['closed', 'suspended', 'no_rate', 'active_loan'].includes(interestGoal.excluded ?? '');
 
     return (
-        <div className="screen-enter mx-auto max-w-3xl space-y-3 p-4 md:space-y-4 md:p-8">
+        <div className="screen-enter mx-auto max-w-3xl space-y-3.5 p-4 md:space-y-4 md:p-8">
             <AccountSwitcher slug={slug} />
             <SavedCopyNotice savedAt={savedAt} failed={updateFailed} />
 
-            {closeout && <MemberCloseoutCard data={closeout} />}
+            <GroupHeading eyebrow={`Ciclo ${group?.cycle_year ?? ''}${extraAccount ? ` · ${extraAccount.label}` : ''}`} title={group?.name ?? ''} />
 
-            <SavingsHero firstName={firstName} accountLabel={extraAccount?.label} groupName={group?.name} goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} months={months} />
+            <OverdueCard due={due} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} />
 
-            <DueCard due={due} today={today} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} />
+            {/* Con el cierre aprobado manda lo que le toca; el ahorro del ciclo pasa al final. */}
+            {closeout ? <MemberCloseoutCard data={closeout} /> : <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} />}
 
-            <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} showHowToPay={due.overdueTotal <= 0} />
+            {due.next ? <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} />
+                : due.overdueTotal <= 0 && !closeout ? <UpToDate pagosHref={`${base}/pagos`} /> : null}
+
+            <LoanBrief loans={loanViews} href={`${base}/prestamo`} />
+
+            {closeout && <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} label="Ahorro del ciclo" />}
 
             {failures && <FailedMonthsCard data={failures} />}
-
-            {/* Mi capital trabajando: bolsas, historia del dinero y retiros (grupos con bolsas) */}
-            {capital.data?.books?.enabled && (
-                <MemberCapitalCard data={capital.data} readOnly={!!account} onRequestWithdrawal={capital.requestWithdrawal} onCancelWithdrawal={capital.cancelWithdrawal} />
-            )}
-            {/* Día a día: cada aporte, lo que salió a préstamos o actividades y lo que volvió. */}
-            {capital.data?.books?.enabled && !account && group?.id && (
-                <button type="button" onClick={() => setHistory(true)} className="press block w-full rounded-[26px] text-left">
-                    <Card className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E7EFE6] text-[#1E4D2B]"><ListTree className="h-5 w-5" aria-hidden="true" /></span>
-                        <div className="min-w-0 flex-1">
-                            <p className="font-display font-extrabold text-[#13251A]">Mis movimientos</p>
-                            <p className="text-sm text-[#4B5A50]">Cada aporte, a qué operación salió y lo que volvió con su ganancia.</p>
-                        </div>
-                        <ChevronRight className="h-5 w-5 text-[#4B5A50]" aria-hidden="true" />
-                    </Card>
-                </button>
-            )}
-            {closing && <MemberClosingCard data={closing} year={Number(group?.cycle_year) || new Date().getFullYear()} hasAgasajo={groupConfig?.agasajo?.enabled !== false} />}
-
-            {activeLoans.map((loan) => <LoanBrief key={loan.id} loan={loan} href={`${base}/prestamo`} />)}
 
             {pendingRequest ? (
                 <Link href={`${base}/prestamo`} className="press block rounded-[26px]">
@@ -127,8 +100,6 @@ export default function MemberHomePage() {
                 </Link>
             )}
 
-            {howToPay && <HowToPay onClose={() => setHowToPay(false)} />}
-            {history && group?.id && <MoneyHistorySheet groupId={String(group.id)} onClose={() => setHistory(false)} />}
         </div>
     );
 }
