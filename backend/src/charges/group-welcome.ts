@@ -188,7 +188,7 @@ const firstMonthDate = (summary: WelcomeSummary) => summary.firstDue ?? summary.
 /** El día máximo de pago cambió respecto del ciclo anterior del socio (p. ej. del 15 al 12). */
 export interface DueDayChange { from: number; to: number }
 
-/** Aviso destacado del cambio de día de pago (decisión 2026-12-05: todo vence el día 12). */
+/** Aviso destacado del cambio de día de pago (solo sale si el ciclo anterior vencía otro día; el 2027 vence el 15, igual que el 2026). */
 export const dueDayChangeLine = (change: DueDayChange): string =>
     `*Cambio importante:* desde este ciclo, todos los pagos se hacen hasta el *día ${change.to}* de cada mes (antes era hasta el ${change.from}). Si pagas después de ese día, se cobra multa.`;
 
