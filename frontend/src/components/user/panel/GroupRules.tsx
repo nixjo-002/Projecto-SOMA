@@ -14,13 +14,11 @@ const RULE_COLOR: Record<string, string> = {
 };
 
 /** Grupo: las reglas que generan cada cargo y cada multa, en lenguaje simple. */
-export default function GroupRules({ config, cycleYear, failedMonthsLimit }: { config: unknown; cycleYear?: number | string; failedMonthsLimit?: number }) {
+export default function GroupRules({ config, cycleYear, failedMonthsLimit, bare = false }: { config: unknown; cycleYear?: number | string; failedMonthsLimit?: number; bare?: boolean }) {
     const rules = buildGroupRules(config, failedMonthsLimit);
     if (rules.length === 0) return null;
-    return (
-        <Card>
-            <Eyebrow>Reglas del grupo{cycleYear ? ` · ciclo ${cycleYear}` : ''}</Eyebrow>
-            <ul className="mt-3 space-y-4">
+    const list = (
+            <ul className={`${bare ? '' : 'mt-3 '}space-y-4`}>
                 {rules.map((rule) => {
                     const color = RULE_COLOR[rule.key] ?? '#1E4D2B';
                     return (
@@ -34,7 +32,15 @@ export default function GroupRules({ config, cycleYear, failedMonthsLimit }: { c
                     );
                 })}
             </ul>
-            <p className="mt-4 text-sm text-[#4B5A50]">El ciclo va de enero a diciembre. Al cierre, el grupo devuelve el ahorro y reparte el interés ganado.</p>
+    );
+    const note = <p className="mt-4 text-sm text-[#4B5A50]">El ciclo va de enero a diciembre. Al cierre, el grupo devuelve el ahorro y reparte el interés ganado.</p>;
+    // Sin tarjeta: para ir dentro de la «Ficha» del grupo, que ya pone el título.
+    if (bare) return <div>{list}{note}</div>;
+    return (
+        <Card>
+            <Eyebrow>Reglas del grupo{cycleYear ? ` · ciclo ${cycleYear}` : ''}</Eyebrow>
+            {list}
+            {note}
         </Card>
     );
 }

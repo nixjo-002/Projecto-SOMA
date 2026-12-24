@@ -51,8 +51,8 @@ const Form = ({ onSubmit, children }: { onSubmit: (event: FormEvent) => void; ch
 );
 
 // ------------------------------------------------------------------------ movimiento
-export function MovementForm({ userId, data, onClose, onSaved }: FormProps & { data: Dashboard }) {
-  const [kind, setKind] = useState<MovementKind>("expense");
+export function MovementForm({ userId, data, initialKind = "expense", onClose, onSaved }: FormProps & { data: Dashboard; initialKind?: MovementKind }) {
+  const [kind, setKind] = useState<MovementKind>(initialKind);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [occurredOn, setOccurredOn] = useState(ecuadorToday());

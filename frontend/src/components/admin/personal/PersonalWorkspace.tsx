@@ -6,7 +6,7 @@ import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmationModal from "@/components/ui/ConfirmationModal";
 import { formatMemberName } from "@/lib/memberName";
-import { fmt } from "./format";
+import { fmt, shiftMonthKey } from "./format";
 import { GroupsDialog } from "./GroupsDialog";
 import { InterestPanel } from "./InterestPanel";
 import { CompletePlanForm, GoalForm, GoalMoveForm, LoanForm, LoanPaymentForm, MovementForm, CashSetupForm, CashTransferForm, PlanForm, PostponeForm } from "./Forms";
@@ -15,6 +15,21 @@ import { MonthNav } from "./MonthNav";
 import { SomaFundPanel } from "./SomaFundPanel";
 import { MovementsPanel } from "./MovementsPanel";
 import { Overview } from "./Overview";
+import { lazyComponent } from "@/components/ui/lazyComponent";
+
+// La vista del socio en el celular (como la app) se descarga solo en el celular: el admin y la PC
+// no la necesitan y el presupuesto de JavaScript de estas páginas no la admite (budgets.json).
+const panels = () => import("./MemberPanels");
+type Props<K extends string, M> = M extends Record<K, (props: infer P) => unknown> ? P : never;
+type Panels = typeof import("./MemberPanels");
+const MemberOverview = lazyComponent<Props<"MemberOverview", typeof import("./MemberOverview")>>(() => import("./MemberOverview").then((m) => ({ default: m.MemberOverview })));
+const MemberTabs = lazyComponent<Props<"MemberTabs", typeof import("./MemberTabs")>>(() => import("./MemberTabs").then((m) => ({ default: m.MemberTabs })));
+const MemberMovements = lazyComponent<Props<"MemberMovements", Panels>>(() => panels().then((m) => ({ default: m.MemberMovements })));
+const MemberPlanner = lazyComponent<Props<"MemberPlanner", Panels>>(() => panels().then((m) => ({ default: m.MemberPlanner })));
+const MemberReceivables = lazyComponent<Props<"MemberReceivables", Panels>>(() => panels().then((m) => ({ default: m.MemberReceivables })));
+const MemberInterest = lazyComponent<Props<"MemberInterest", Panels>>(() => panels().then((m) => ({ default: m.MemberInterest })));
+const MemberSomaFund = lazyComponent<Props<"MemberSomaFund", Panels>>(() => panels().then((m) => ({ default: m.MemberSomaFund })));
+import { usePhoneView } from "@/components/user/PhoneOrDesktop";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";
 import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab } from "./types";
@@ -23,7 +38,7 @@ import { btnPrimary, Eyebrow } from "./ui";
 
 type Dialog =
   | null
-  | { type: "movement" }
+  | { type: "movement"; kind?: MovementKind }
   | { type: "cashSetup" }
   | { type: "cashTransfer" }
   | { type: "loan" }
@@ -74,6 +89,9 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [saving, setSaving] = useState(false);
   const { data, month, setMonth, loadError, load } = usePersonalDashboard(userId);
+  // El socio en el celular ve «Mis finanzas» como en la app; en la PC, el panel de siempre.
+  const phone = usePhoneView();
+  const app = member && phone === true;
 
   useEffect(() => {
     if (data) onTitle?.(formatMemberName(data.profile));
@@ -89,7 +107,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
         setFlowPreset({ kind, category });
         setTab("movements");
       },
-      newMovement: () => setDialog({ type: "movement" }),
+      newMovement: (kind) => setDialog({ type: "movement", kind }),
       setupCash: () => setDialog({ type: "cashSetup" }),
       cashTransfer: () => setDialog({ type: "cashTransfer" }),
       newLoan: () => setDialog({ type: "loan" }),
@@ -182,15 +200,17 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   return (
     <>
       <div className="space-y-6">
-        <Link href={member ? "/dashboard" : "/admin/personal"} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+        {/* En el celular el socio ya tiene las pestañas de abajo (como en la app): el enlace sobra. */}
+        <Link href={member ? "/dashboard" : "/admin/personal"} className={`${app ? "hidden" : "inline-flex"} min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800`}>
           <ArrowLeft className="h-4 w-4" />
           {member ? "Mis grupos" : "Gestión personal"}
         </Link>
 
         {loadError ? (
-          <div className="rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]">
-            <p className="text-slate-600">{loadError}</p>
-            <button type="button" onClick={load} className={`${btnPrimary} mt-4`}>Reintentar</button>
+          <div className={app ? "rounded-[26px] bg-[#E9F1EA] px-6 py-8 text-center" : "rounded-3xl bg-white p-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]"}>
+            {app && <p className="font-display text-[19px] font-extrabold text-[#1E4D2B]">Mis finanzas</p>}
+            <p className={app ? "mt-1 text-sm text-[#4B5A50]" : "text-slate-600"}>{loadError}</p>
+            <button type="button" onClick={load} className={app ? "press mt-4 min-h-12 rounded-2xl bg-[#1E4D2B] px-6 font-extrabold text-white" : `${btnPrimary} mt-4`}>Reintentar</button>
           </div>
         ) : !data ? (
           <div className="animate-pulse space-y-5" aria-label="Cargando gestión personal">
@@ -200,7 +220,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
           </div>
         ) : (
           <>
-            <header className="flex flex-wrap items-end justify-between gap-4">
+            <header className={`${app ? "hidden" : "flex"} flex-wrap items-end justify-between gap-4`}>
               <div>
                 <Eyebrow className="!text-[#8A6A1F]">{member ? "Mis finanzas" : "Economía personal"}</Eyebrow>
                 <h1 className="mt-1.5 font-display text-3xl font-semibold tracking-tight text-[#13251A]">{member ? `Hola, ${firstName(data.profile.first_name)}` : formatMemberName(data.profile)}</h1>
@@ -220,6 +240,11 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
               </div>
             </header>
 
+            {app ? (
+              <>
+                <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={(data.soma_fund_movements?.length ?? 0) > 0} />
+              </>
+            ) : (
             <nav aria-label="Secciones de gestión personal" className="sticky top-14 z-30 -mx-1 flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1.5 shadow-sm lg:static lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {/* «Fondos de SOMA» solo aparece cuando algún grupo vinculado manda sus multas al fondo. */}
               {TABS.filter(({ id }) => id !== "somaFund" || (data.soma_fund_movements?.length ?? 0) > 0).map(({ id, label }) => (
@@ -235,19 +260,32 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                 </button>
               ))}
             </nav>
+            )}
 
-            {tab === "summary" && <Overview data={data} actions={actions} />}
-            {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
-            {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
-            {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
-            {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
-            {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
-            {tab === "somaFund" && <SomaFundPanel data={data} />}
+            {tab === "summary" && (app ? <MemberOverview data={data} actions={actions} /> : <Overview data={data} actions={actions} />)}
+            {app ? (
+              <>
+                {(tab === "planning" || tab === "goals") && <MemberPlanner data={data} actions={actions} goals={tab === "goals"} />}
+                {tab === "interest" && <MemberInterest userId={userId} data={data} onChanged={load} />}
+                {tab === "receivables" && <MemberReceivables data={data} actions={actions} />}
+                {tab === "movements" && <MemberMovements key={`${flowPreset?.kind ?? "all"}:${flowPreset?.category ?? ""}`} data={data} month={month} onMonth={(delta) => setMonth(shiftMonthKey(month, delta))} preset={flowPreset} />}
+                {tab === "somaFund" && <MemberSomaFund data={data} />}
+              </>
+            ) : (
+              <>
+                {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
+                {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
+                {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
+                {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
+                {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
+                {tab === "somaFund" && <SomaFundPanel data={data} />}
+              </>
+            )}
           </>
         )}
       </div>
 
-      {data && dialog?.type === "movement" && <MovementForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
+      {data && dialog?.type === "movement" && <MovementForm userId={userId} data={data} initialKind={dialog.kind} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "cashSetup" && <CashSetupForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "cashTransfer" && <CashTransferForm userId={userId} data={data} onClose={closeDialog} onSaved={load} />}
       {dialog?.type === "loan" && <LoanForm userId={userId} onClose={closeDialog} onSaved={load} />}

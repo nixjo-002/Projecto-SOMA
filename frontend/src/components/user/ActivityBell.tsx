@@ -13,7 +13,9 @@ const ActivitySheet = lazyComponent(() => import('./ActivitySheet'));
 // recuerda en este navegador. Se dibuja en la barra del celular y en la barra lateral.
 const READ_EVENT = 'soma-activity-read';
 
-async function fetchActivity(): Promise<PanelGroup[]> {
+export const activityKey = (userId: string) => `activity:${userId}`;
+
+export async function fetchActivity(): Promise<PanelGroup[]> {
     const res = await fetch('/api/user/activity', { cache: 'no-store' });
     if (!res.ok) throw new Error('No se pudo consultar la actividad.');
     const data = await res.json();
@@ -40,8 +42,8 @@ function useReadKeys(userId: string | null) {
     return { keys, remember };
 }
 
-export default function ActivityBell({ userId, variant, collapsed = false }: { userId: string | null; variant: 'bar' | 'sidebar'; collapsed?: boolean }) {
-    const resource = useCachedResource(userId ? `activity:${userId}` : null, fetchActivity);
+export default function ActivityBell({ userId, variant, collapsed = false }: { userId: string | null; variant: 'bar' | 'sidebar' | 'home'; collapsed?: boolean }) {
+    const resource = useCachedResource(userId ? activityKey(userId) : null, fetchActivity);
     const items = useMemo(() => activityFor(resource.data ?? []), [resource.data]);
     const { keys, remember } = useReadKeys(userId);
     const read = useMemo(() => new Set(keys ?? []), [keys]);
@@ -51,7 +53,14 @@ export default function ActivityBell({ userId, variant, collapsed = false }: { u
     const badge = unread.length > 99 ? '99+' : String(unread.length);
     const label = `Actividad, ${unread.length} sin leer`;
 
-    const button = variant === 'bar' ? (
+    const button = variant === 'home' ? (
+        // Inicio, como en la app: círculo blanco junto al saludo, con el número en dorado.
+        <button type="button" aria-label={label} onClick={() => setOpen(true)}
+            className="press relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#1E4D2B] shadow-[0_6px_14px_-6px_rgba(16,48,27,0.25)]">
+            <Bell className="h-[22px] w-[22px]" aria-hidden="true" />
+            {unread.length > 0 && <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-[#F6F5F0] bg-[#1E4D2B] px-1 text-xs font-black text-white">{badge}</span>}
+        </button>
+    ) : variant === 'bar' ? (
         <button type="button" aria-label={label} onClick={() => setOpen(true)}
             className="press relative flex h-11 w-11 items-center justify-center rounded-xl text-[#CFE0D2] transition-colors hover:text-white active:bg-white/10">
             <Bell className="h-5 w-5" aria-hidden="true" />

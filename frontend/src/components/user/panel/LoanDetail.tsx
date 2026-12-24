@@ -1,9 +1,9 @@
 "use client";
 
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { fmtMoney2, type LoanView } from '@/lib/memberFinance';
 import { daysUntil, longDay, ecuadorDay, summarizeLoan } from '@/lib/memberPanel';
-import { BigMoney, Card, Hero } from './ui';
+import { BigMoney, Card } from './ui';
 import { ProgressRing } from './HomeCards';
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -13,101 +13,93 @@ const short = (period: string) => cap(monthOf(period).slice(0, 3));
 
 type Installment = LoanView['installments'][number];
 
-/** El camino de cuotas: pagadas con check, la atrasada en rojo, las que vienen vacías. */
-function InstallmentPath({ installments }: { installments: Installment[] }) {
-    const n = installments.length;
-    const dense = n > 7;
-    const doneUpTo = installments.reduce((last, inst, i) => (inst.status === 'paid' ? i : last), -1);
-    const firstOpen = installments.findIndex((i) => i.status !== 'paid');
-    const fill = n > 1 ? Math.max(0, doneUpTo + (firstOpen > doneUpTo ? 1 : 0)) / (n - 1) : 0;
+const STATUS: Record<string, { color: string; icon: React.ReactNode }> = {
+    paid: { color: '#2E7D4F', icon: <Check className="h-3.5 w-3.5" strokeWidth={3} /> },
+    partial: { color: '#C9A24A', icon: <Minus className="h-3.5 w-3.5" strokeWidth={3} /> },
+    overdue: { color: '#C2412D', icon: <span className="text-sm font-black leading-none">!</span> },
+    pending: { color: '#CFC9B8', icon: <span className="h-2 w-2 rounded-full bg-white" /> },
+};
+
+/** Las cuotas como un camino vertical, como en la app: estado, capital, interés y lo que falta. */
+function InstallmentPath({ installments, today }: { installments: Installment[]; today: string }) {
     return (
-        <div className="relative mt-3" aria-hidden="true">
-            <div className="absolute inset-x-3.5 top-3.5 h-1 -translate-y-1/2 rounded-full bg-[#E4E1D6]">
-                <div className="grow-in h-full rounded-full bg-[#1E4D2B]" style={{ width: `${fill * 100}%` }} />
-            </div>
-            <ol className="relative flex justify-between">
-                {installments.map((inst, i) => {
-                    const paid = inst.status === 'paid';
-                    const overdue = inst.status === 'overdue';
-                    const showLabel = !dense || i === 0 || i === n - 1 || i === firstOpen;
-                    return (
-                        <li key={inst.period} className="flex w-7 flex-col items-center">
-                            <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${paid ? 'bg-[#1E4D2B] text-[#F6F5F0]' : overdue ? 'bg-[#C2412D] text-white' : 'border-[2.5px] border-[#C9C3B2] bg-white text-[#4B5A50]'}`}>
-                                {paid ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : overdue ? '!' : i + 1}
-                            </span>
-                            <span className={`mt-1.5 whitespace-nowrap text-xs ${overdue ? 'font-bold text-[#8E2A1B]' : 'text-[#4B5A50]'} ${showLabel ? '' : 'invisible'}`}>{short(inst.period)}</span>
-                        </li>
-                    );
-                })}
-            </ol>
-        </div>
+        <ol aria-label="Cuotas del préstamo">
+            {installments.map((inst, index) => {
+                const status = STATUS[inst.status] ?? STATUS.pending;
+                const last = index === installments.length - 1;
+                const fine = [inst.capital, inst.interest, inst.combined].reduce((sum, c) => sum + (c?.fine || 0), 0);
+                const dueDay = ecuadorDay(inst.due_date);
+                const days = inst.status === 'overdue' ? Math.max(0, -daysUntil(dueDay, today)) : 0;
+                const open = inst.status !== 'paid' && inst.totalPending > 0;
+                return (
+                    <li key={inst.period} className="flex gap-3">
+                        <span className="flex w-[26px] shrink-0 flex-col items-center" aria-hidden="true">
+                            <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full text-white" style={{ background: status.color }}>{status.icon}</span>
+                            {!last && <span className="my-0.5 w-[3px] flex-1 rounded-full bg-[#E4E1D6]" />}
+                        </span>
+                        <div className={`min-w-0 flex-1 ${last ? '' : 'pb-3.5'}`}>
+                            <p className="flex items-baseline justify-between gap-2">
+                                <span className="text-base font-semibold text-[#13251A]">{short(inst.period)} {inst.period.slice(0, 4)}</span>
+                                <b className="font-display text-base font-extrabold text-[#13251A]">{fmtMoney2(inst.totalAmt)}</b>
+                            </p>
+                            <p className="text-[13px] leading-snug text-[#4B5A50]">
+                                Capital {fmtMoney2(inst.capitalAmt)} · Interés {fmtMoney2(inst.interestAmt)}
+                                {open ? ` · falta ${fmtMoney2(inst.totalPending)}` : ''}
+                            </p>
+                            {inst.status === 'overdue'
+                                ? <p className="text-[13px] font-bold text-[#C2412D]">Atrasada {days} {days === 1 ? 'día' : 'días'}{fine > 0 ? ` · incluye ${fmtMoney2(fine)} de multa` : ''}</p>
+                                : open && <p className="text-[13px] text-[#4B5A50]">Vence el {longDay(dueDay, today)}</p>}
+                        </div>
+                    </li>
+                );
+            })}
+        </ol>
     );
 }
 
-/** Préstamo: anillo de capital devuelto, el camino de cuotas y las que faltan. */
+/** Préstamo, como en la app: anillo y monto pedido, lo que falta y el camino de cuotas. */
 export default function LoanDetail({ loan, today, createdAt }: { loan: LoanView; today: string; createdAt?: string }) {
     const s = summarizeLoan(loan);
-    const first = loan.installments[0];
-    const perInstallment = first ? first.totalAmt : 0;
-    const open = loan.installments.filter((i) => i.status !== 'paid');
-    const paidCount = loan.installments.length - open.length;
+    const done = s.installmentsLeft === 0;
+    const paidCount = loan.installments.filter((i) => i.status === 'paid').length;
+    const progress = Math.max(0, Math.min(100, loan.progress));
     return (
-        <div className="space-y-3">
-            <Hero>
+        <div className="space-y-3.5">
+            <section className="rounded-[26px] bg-[#1E4D2B] p-5 text-[#F6F5F0]">
                 <div className="flex items-center gap-4">
-                    <ProgressRing pct={loan.progress} size={124} stroke={13} track="rgba(246,245,240,0.16)" color="#C9A24A">
-                        <span className="block font-display text-[28px] font-extrabold leading-none text-[#F6F5F0]">{Math.round(loan.progress)}%</span>
-                        <span className="mt-1 block text-[11px] text-[#CFE0D2]">devuelto</span>
+                    <ProgressRing pct={loan.progress} size={104} stroke={10} track="rgba(246,245,240,0.14)" color="#C9A24A">
+                        <span className="block font-display text-2xl font-extrabold leading-none text-white">{Math.round(loan.progress)}%</span>
+                        <span className="mt-1 block text-xs text-white/80">devuelto</span>
                     </ProgressRing>
-                    <div className="min-w-0">
-                        <p className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#C9A24A]">{createdAt ? `Préstamo de ${monthOf(ecuadorDay(createdAt).slice(0, 7))}` : 'Préstamo'}</p>
-                        <p className="mt-1.5"><BigMoney value={loan.original} className="text-[34px]" /></p>
-                        <p className="mt-1.5 text-[13px] leading-snug text-[#CFE0D2]">
-                            {s.installmentsLeft === 0
-                                ? <>Ya lo devolviste completo.</>
-                                : <>Te falta <b className="text-[#F6F5F0]">{fmtMoney2(s.capitalLeft)}</b> de capital{s.interestLeft > 0 && <><br />+ {fmtMoney2(s.interestLeft)} de interés</>}</>}
-                        </p>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-extrabold uppercase tracking-[0.12em] text-[#C9A24A]">{createdAt ? `Préstamo de ${monthOf(ecuadorDay(createdAt).slice(0, 7))}` : 'Préstamo'}</p>
+                        <p className="mt-1"><BigMoney value={loan.original} className="text-[36px]" /></p>
+                        <p className="mt-1 text-[15px] text-white/85">{done ? 'Ya lo devolviste completo.' : 'Lo que pediste prestado.'}</p>
                     </div>
                 </div>
-                <p className="mt-3 border-t border-white/10 pt-3 text-[13px] text-[#CFE0D2]">
-                    {loan.rate} % de interés al mes · {loan.term} {loan.term === 1 ? 'cuota' : 'cuotas'}{perInstallment > 0 ? ` de ${fmtMoney2(perInstallment)}` : ''}
+                <span className="mt-3 block h-2 overflow-hidden rounded-full bg-white/20" aria-hidden="true">
+                    <span className="grow-in block h-full rounded-full bg-[#C9A24A]" style={{ width: `${progress}%` }} />
+                </span>
+                <p className="mt-2 text-[13px] text-white/85">
+                    {String(loan.rate).replace('.', ',')} % de interés al mes · {loan.term} {loan.term === 1 ? 'cuota' : 'cuotas'}
                     {loan.notes ? ` · ${loan.notes}` : ''}
                 </p>
-            </Hero>
+            </section>
 
-            <Card>
+            {!done && (
+                <Card className="space-y-2">
+                    <p className="flex justify-between gap-2 text-[15px]"><span className="text-[#4B5A50]">Capital por devolver</span><b className="font-display font-extrabold text-[#13251A]">{fmtMoney2(s.capitalLeft)}</b></p>
+                    <p className="flex justify-between gap-2 text-[15px]"><span className="text-[#4B5A50]">Interés por pagar</span><b className="font-display font-extrabold text-[#13251A]">{fmtMoney2(s.interestLeft)}</b></p>
+                    {s.overdueInstallments > 0 && <p className="text-sm font-bold text-[#C2412D]">{s.overdueInstallments} {s.overdueInstallments === 1 ? 'cuota atrasada' : 'cuotas atrasadas'}</p>}
+                </Card>
+            )}
+
+            <Card className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-display text-lg font-extrabold text-[#13251A]">Tus {loan.installments.length} {loan.installments.length === 1 ? 'cuota' : 'cuotas'}</p>
-                    <span className="text-[13px] text-[#4B5A50]">{paidCount} pagada{paidCount === 1 ? '' : 's'}</span>
+                    <p className="font-display text-[22px] font-extrabold text-[#13251A]">Tus {loan.installments.length} {loan.installments.length === 1 ? 'cuota' : 'cuotas'}</p>
+                    <span className="text-[13px] text-[#4B5A50]">{paidCount} {paidCount === 1 ? 'pagada' : 'pagadas'}</span>
                 </div>
-                <InstallmentPath installments={loan.installments} />
-
-                {open.length === 0 ? (
-                    <p className="mt-4 rounded-2xl bg-[#E7EFE6] px-3 py-2.5 text-sm font-bold text-[#1E4D2B]">Pagaste todas las cuotas.</p>
-                ) : (
-                    <ul className="mt-4 space-y-2" aria-label="Cuotas que faltan">
-                        {open.map((inst) => {
-                            const overdue = inst.status === 'overdue';
-                            const fine = [inst.capital, inst.interest, inst.combined].reduce((sum, c) => sum + (c?.fine || 0), 0);
-                            const dueDay = ecuadorDay(inst.due_date);
-                            const days = overdue ? Math.max(0, -daysUntil(dueDay, today)) : 0;
-                            let detail: string;
-                            if (overdue) detail = `atrasada ${days} ${days === 1 ? 'día' : 'días'}${fine > 0 ? ` · incluye ${fmtMoney2(fine)} de multa` : ''}`;
-                            else if (inst.status === 'partial') detail = `ya abonaste una parte de ${fmtMoney2(inst.totalAmt)} · vence el ${longDay(dueDay, today)}`;
-                            else detail = `vence el ${longDay(dueDay, today)}`;
-                            return (
-                                <li key={inst.period} className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 ${overdue ? 'bg-[#FBF1EE]' : 'border border-dashed border-[#D9D5C7]'}`}>
-                                    <div className="min-w-0">
-                                        <p className={`font-bold ${overdue ? 'text-[#7A2618]' : 'text-[#13251A]'}`}>Cuota de {monthOf(inst.period)}</p>
-                                        <p className={`text-[13px] ${overdue ? 'font-bold text-[#C2412D]' : 'text-[#4B5A50]'}`}>{detail}</p>
-                                        {inst.capitalAmt > 0 && inst.interestAmt > 0 && <p className="text-[13px] text-[#4B5A50]">Capital {fmtMoney2(inst.capitalAmt)} + interés {fmtMoney2(inst.interestAmt)}</p>}
-                                    </div>
-                                    <b className={`shrink-0 font-display text-lg font-extrabold ${overdue ? 'text-[#7A2618]' : 'text-[#13251A]'}`}>{fmtMoney2(inst.totalPending)}</b>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
+                <InstallmentPath installments={loan.installments} today={today} />
             </Card>
         </div>
     );
