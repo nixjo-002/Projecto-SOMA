@@ -25,7 +25,7 @@ import { greetingFields, groupByPhone, loadNoticeRecipients, type NoticeRecipien
 import { payToFromConfig, type PayTo } from '../messaging/message-catalog';
 
 interface GroupRow { id: string; name: string; cycle_year: number; modules_config: GroupConfig | null; capital_books: boolean }
-interface WelcomeCommon { groupName: string; skipsDecember: boolean; extraSavingsMin: number | null; hasDocument: boolean; payTo: PayTo | null }
+interface WelcomeCommon { groupName: string; skipsDecember: boolean; extraSavingsMin: number | null; hasDocument: boolean; payTo: PayTo | null; notice: string | null }
 interface WelcomePart { key: string; userId: string; memberName: string; reader: NoticeRecipient; summary: WelcomeSummary; dueDayChange: DueDayChange | null }
 
 /** Día máximo de pago de la cuota según la configuración del grupo (null si no cobra cuota). */
@@ -154,7 +154,8 @@ export class GroupWelcomeService {
             await client.query("SELECT set_config('soma.actor_id', $1, true)", [auditActorId(actor)]);
             const res = await client.query(
                 `UPDATE savings_groups
-                    SET modules_config = jsonb_set(COALESCE(modules_config, '{}'::jsonb), '{welcome}', $2::jsonb)
+                    SET modules_config = jsonb_set(COALESCE(modules_config, '{}'::jsonb), '{welcome}',
+                        COALESCE(modules_config->'welcome', '{}'::jsonb) || $2::jsonb)
                   WHERE id::text = $1 OR slug = $1 RETURNING id`,
                 [groupId, JSON.stringify({ enabled })]);
             if (!res.rows.length) throw new NotFoundException('Grupo no encontrado');
@@ -245,6 +246,7 @@ export class GroupWelcomeService {
             // Con PDF, el mensaje no repite los valores del año (ya van en la ficha).
             hasDocument: !!(await this.document(group.id, false)),
             payTo: payToFromConfig(group.modules_config),
+            notice: welcomeConfig(config).notice,
         };
         const contacts = await loadNoticeRecipients(this.db, group.id, onlyUserId ? [onlyUserId] : undefined);
         const previousDay = await this.previousDueDays(group, membersRes.rows.map((r) => (r as { user_id: string }).user_id));
