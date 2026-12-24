@@ -15,9 +15,20 @@ import { MonthNav } from "./MonthNav";
 import { SomaFundPanel } from "./SomaFundPanel";
 import { MovementsPanel } from "./MovementsPanel";
 import { Overview } from "./Overview";
-import { MemberOverview } from "./MemberOverview";
-import { MemberTabs } from "./MemberTabs";
-import { MemberInterest, MemberMovements, MemberPlanner, MemberReceivables, MemberSomaFund } from "./MemberPanels";
+import { lazyComponent } from "@/components/ui/lazyComponent";
+
+// La vista del socio en el celular (como la app) se descarga solo en el celular: el admin y la PC
+// no la necesitan y el presupuesto de JavaScript de estas páginas no la admite (budgets.json).
+const panels = () => import("./MemberPanels");
+type Props<K extends string, M> = M extends Record<K, (props: infer P) => unknown> ? P : never;
+type Panels = typeof import("./MemberPanels");
+const MemberOverview = lazyComponent<Props<"MemberOverview", typeof import("./MemberOverview")>>(() => import("./MemberOverview").then((m) => ({ default: m.MemberOverview })));
+const MemberTabs = lazyComponent<Props<"MemberTabs", typeof import("./MemberTabs")>>(() => import("./MemberTabs").then((m) => ({ default: m.MemberTabs })));
+const MemberMovements = lazyComponent<Props<"MemberMovements", Panels>>(() => panels().then((m) => ({ default: m.MemberMovements })));
+const MemberPlanner = lazyComponent<Props<"MemberPlanner", Panels>>(() => panels().then((m) => ({ default: m.MemberPlanner })));
+const MemberReceivables = lazyComponent<Props<"MemberReceivables", Panels>>(() => panels().then((m) => ({ default: m.MemberReceivables })));
+const MemberInterest = lazyComponent<Props<"MemberInterest", Panels>>(() => panels().then((m) => ({ default: m.MemberInterest })));
+const MemberSomaFund = lazyComponent<Props<"MemberSomaFund", Panels>>(() => panels().then((m) => ({ default: m.MemberSomaFund })));
 import { usePhoneView } from "@/components/user/PhoneOrDesktop";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";

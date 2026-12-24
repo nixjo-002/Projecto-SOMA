@@ -1,0 +1,98 @@
+"use client";
+
+// Vista del celular, como la app. En la PC se usa `components/user/classic`; ver `PhoneOrDesktop.tsx`.
+
+import { useState } from 'react';
+import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
+import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
+import { DueList, PaidList, PaymentDue, YearCalendar } from '@/components/user/panel/PaymentLists';
+import HowToPay from '@/components/user/panel/HowToPay';
+import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
+import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import MemberReceipts from '@/components/user/panel/MemberReceipts';
+import StatementDownload from '@/components/user/panel/StatementDownload';
+
+type Tab = 'porPagar' | 'pagados';
+
+/** La cuenta que recibe los pagos del grupo («Cuenta que recibe los pagos» en Configuración). */
+function destinationOf(config: unknown): { account: string; name: string } | undefined {
+    const receipts = (config as { receipts?: { destinationAccount?: string; destinationName?: string } } | null)?.receipts;
+    return receipts?.destinationAccount ? { account: receipts.destinationAccount, name: receipts.destinationName || '' } : undefined;
+}
+
+// Pagos del socio, en el orden de la app (mobile/src/app/socio/[slug]/pagos.tsx): lo que toca
+// pagar primero, subir el comprobante, el calendario del año (plegado), y Por pagar / Pagados.
+export default function MemberPaymentsPagePhone() {
+    const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
+    const [tab, setTab] = useState<Tab>('porPagar');
+    const [howToPay, setHowToPay] = useState(false);
+
+    if (loading) return <PanelLoading label="Cargando tus pagos…" />;
+    if (error) return <PanelError message={error} />;
+
+    const tabs: { key: Tab; label: string }[] = [{ key: 'porPagar', label: 'Por pagar' }, { key: 'pagados', label: 'Pagados' }];
+
+    return (
+        <div className="screen-enter mx-auto max-w-3xl space-y-3 p-4 md:space-y-4 md:p-8">
+            <div className="hidden md:block"><PageTitle title="Pagos" subtitle="Lo que debes, lo que ya pagaste y tu año mes a mes." /></div>
+            <SavedCopyNotice savedAt={savedAt} failed={updateFailed} />
+
+            <AccountSwitcher slug={slug} />
+
+            <PaymentDue due={due} today={today} />
+
+            {/* Subir el comprobante desde la web, como en la app. Se envía con la cuenta de la
+                sesión, así que no aparece mirando una cuenta adicional. */}
+            {group?.id && !extraAccount && (
+                <MemberReceipts
+                    groupId={group.id}
+                    groupName={group.name}
+                    destination={destinationOf(groupConfig)}
+                    onApplied={() => { void refresh(); }}
+                />
+            )}
+
+            <YearCalendar months={months} year={year} />
+
+            <div className="relative grid grid-cols-2 gap-1 rounded-[18px] bg-[#E8E5DA] p-1" role="tablist" aria-label="Pagos">
+                {/* Fondo blanco que se desliza a la pestaña elegida (solo transform). */}
+                <span
+                    aria-hidden="true"
+                    className="absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[14px] bg-white shadow-[0_1px_3px_rgba(19,37,26,0.12)] transition-transform duration-[var(--duration-base)] ease-out"
+                    style={{ transform: tab === 'pagados' ? 'translateX(calc(100% + 4px))' : 'none' }}
+                />
+                {tabs.map((t) => (
+                    <button
+                        key={t.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === t.key}
+                        onClick={() => setTab(t.key)}
+                        className={`press relative min-h-[46px] rounded-[14px] text-base font-bold ${tab === t.key ? 'text-[#13251A]' : 'text-[#4B5A50]'}`}
+                    >
+                        {t.label}
+                    </button>
+                ))}
+            </div>
+
+            <div key={tab} className="tab-enter space-y-4">
+                {tab === 'porPagar' ? (
+                    <>
+                        <DueList due={due} today={today} />
+                        {due.total > 0 && (
+                            <button type="button" onClick={() => setHowToPay(true)} className="press min-h-12 w-full rounded-2xl bg-[#EFEDE6] text-sm font-extrabold text-[#13251A]">
+                                Cómo pagar
+                            </button>
+                        )}
+                    </>
+                ) : (
+                    <PaidList history={paidHistory} today={today} />
+                )}
+            </div>
+
+            <StatementDownload slug={slug} account={extraAccount?.id} />
+
+            {howToPay && <HowToPay onClose={() => setHowToPay(false)} />}
+        </div>
+    );
+}

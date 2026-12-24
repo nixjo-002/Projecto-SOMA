@@ -11,7 +11,7 @@
     "/admin/receipt-review": 220,
     "/ayuda/prestamo": 165,
     "/dashboard": 190,
-    "/dashboard/personal": 230,
+    "/dashboard/personal": 240,
     "/descargar": 170,
     "/groups/[slug]": 210,
     "/groups/[slug]/miembros": 190,

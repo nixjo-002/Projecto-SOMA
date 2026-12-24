@@ -1,15 +1,30 @@
 "use client";
 
-import LoginDesktop from '@/components/user/classic/LoginPage';
+import { lazyComponent } from '@/components/ui/lazyComponent';
+import { usePhoneView } from '@/components/user/PhoneOrDesktop';
+
+// El ingreso de la PC se descarga solo en la PC (presupuesto de JavaScript de /login), y se pide
+// apenas se evalúa la página.
+const LoginDesktop = lazyComponent(() => import('@/components/user/classic/LoginPage'));
+if (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches) LoginDesktop.preload().catch(() => {});
 import React, { useState, useEffect } from 'react';
-import { DotTexture } from '@/components/capital/visuals';
 import { ArrowRight, AlertCircle, Loader2, Eye, EyeOff, KeyRound, UserPlus } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { storedUserFrom } from '@/lib/loginResponse';
 import { claimCopies } from '@/lib/savedCopy';
 import { CreatePasswordForm } from '@/components/auth/CreatePasswordForm';
+
+/** Textura de puntos dorados de la marca (como `DotTexture` de capital/visuals, que aquí no se
+ *  importa: arrastra el cálculo de las bolsas de capital al JavaScript del ingreso). */
+function Dots() {
+    return (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" style={{ opacity: 0.55 }}>
+            <defs><pattern id="login-dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#C9A24A" /></pattern></defs>
+            <rect width="100%" height="100%" fill="url(#login-dots)" />
+        </svg>
+    );
+}
 
 const SESSION_END_MESSAGES: Record<string, string> = {
     timeout: 'Tu sesión se cerró por inactividad. Vuelve a ingresar.',
@@ -80,7 +95,7 @@ function LoginPhone() {
             } else {
                 setError(data.message || 'Error al iniciar sesión');
             }
-        } catch (err) {
+        } catch {
             setError('Error de conexión con el servidor');
         } finally {
             setLoading(false);
@@ -92,10 +107,10 @@ function LoginPhone() {
         // con el logo y una tarjeta blanca que lo monta. Una sola columna también en computadora.
         <div className="min-h-dvh bg-[#F6F5F0] pb-6 font-sans text-[#13251A]">
             <header className="relative overflow-hidden rounded-b-[34px] bg-[#1E4D2B] px-7 pb-16 pt-[calc(2.25rem+env(safe-area-inset-top))] text-center">
-                <span className="absolute left-2 top-10 h-16 w-24"><DotTexture opacity={0.55} /></span>
-                <span className="absolute right-2 top-10 h-16 w-24"><DotTexture opacity={0.55} /></span>
+                <span className="absolute left-2 top-10 h-16 w-24"><Dots /></span>
+                <span className="absolute right-2 top-10 h-16 w-24"><Dots /></span>
                 <Link href="/" aria-label="SOMA, ir a la página principal" className="relative inline-block">
-                    <Image src="/brand/soma-logo-oscuro.svg" alt="SOMA" width={220} height={69} priority className="mx-auto h-[69px] w-[220px]" />
+                    <span role="img" aria-label="SOMA" className="mx-auto block h-[69px] w-[220px] bg-[url(/brand/soma-logo-oscuro.svg)] bg-contain bg-center bg-no-repeat" />
                 </Link>
                 <p className="relative mt-1 text-base text-[#E9D9AE]">Tus finanzas y las de tu grupo.</p>
             </header>
@@ -205,14 +220,16 @@ function LoginPhone() {
 }
 
 /**
- * En el celular, como la app; en la PC, el ingreso de escritorio de siempre. Aquí se elige con
- * CSS y no con PhoneOrDesktop: es una página pública y su HTML estático no puede quedar vacío.
+ * En el celular, como la app; en la PC, el ingreso de escritorio de siempre. El HTML estático
+ * trae la versión del celular (un celular lento la pinta sin esperar al JavaScript); la de la PC
+ * llega a pedido.
  */
 export default function LoginPage() {
+    const phone = usePhoneView();
     return (
         <>
             <div className="lg:hidden"><LoginPhone /></div>
-            <div className="hidden lg:block"><LoginDesktop /></div>
+            {phone === false && <div className="hidden lg:block"><LoginDesktop /></div>}
         </>
     );
 }
