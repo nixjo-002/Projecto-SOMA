@@ -179,6 +179,13 @@ export class GroupsController {
         return this.groupWelcome.setEnabled(groupId, body.enabled, user?.sub);
     }
 
+    // A quién le llega cada WhatsApp de la bienvenida (agrupado por teléfono), sin enviar nada.
+    @Roles('admin')
+    @Get(':id/welcome/recipients')
+    getWelcomeRecipients(@Param('id') groupId: string) {
+        return this.groupWelcome.getRecipients(groupId);
+    }
+
     // El PDF del ciclo (ficha y reglamento) que sale con la bienvenida, justo después del texto.
     @Roles('admin')
     @Put(':id/welcome/document')

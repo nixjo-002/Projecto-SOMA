@@ -336,6 +336,22 @@ Revisada en producción el 6 dic (noche).
 - [x] Avisos reales encendidos (sin «Solo vista previa»), junto con el chat del grupo y las propuestas de préstamo: hecho el 8 dic
 - [ ] Las 20 personas con la cuenta pendiente, activadas en `/activar`
 
+## Bienvenida adelantada y «A quién le llega» (2026-12-24)
+
+El usuario quiere mandar la bienvenida y el PDF antes del 1 de enero, **solo cuando lo pida**:
+no hay botón de envío (decisión del usuario).
+
+- **A quién le llega**: en la tarjeta «Bienvenida por WhatsApp», «Ver lista» (`GET /groups/:id/welcome/recipients`,
+  solo administración) muestra cada WhatsApp que saldría, uno por teléfono: quién lo lee, por qué personas
+  (familia o SOMA), cuánto le toca a cada una, si ya salió y el texto exacto. Usa el mismo `compose` y el
+  mismo agrupado que el envío, así que es lo que de verdad sale. Al 24 dic: 26 números por 36 personas.
+- **Adelantarla**: `modules_config.welcome.sendFrom` = `AAAA-MM-DD` (un día de diciembre del año
+  anterior). Desde ese día la tarea de cada 10 minutos (8:30–20:00, prioridad `scheduled`) la envía
+  como lo haría el 1 de enero, una sola vez por socio. Se pone con un `UPDATE` de
+  `modules_config` cuando el usuario lo pide (queda en `group_configuration_history`). Apagar y
+  encender la bienvenida borra `sendFrom`.
+- El 1 de enero sale igual el recordatorio del día 1 (días de aviso 1 y 15): la bienvenida adelantada no lo reemplaza.
+
 ## Vuelta al día 15: decisión final (2026-12-24)
 
 El usuario decidió como disposición final que los pagos del ciclo 2027 vencen el **día 15** de cada mes,

@@ -4,6 +4,7 @@ import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../database.service';
 import { NotificationQueueService } from '../notifications/notification-queue.service';
 import { auditActorId } from '../common/audit-actor';
+import { fullNameSql } from '../common/member-name';
 import { skipsDecemberFee, type GroupConfig } from '../groups/group-config';
 import { extraSavingsConfig } from '../capital/extra-savings.service';
 import { usesCapitalBooks } from '../capital/capital-funding';
@@ -66,7 +67,8 @@ export class GroupWelcomeService {
     /** Envía la bienvenida a quien todavía no la recibió (o solo a `onlyUserId`). */
     async sendForGroup(groupId: string, now = new Date(), onlyUserId?: string): Promise<{ sent: number }> {
         const group = await this.group(groupId);
-        if (!welcomeConfig(group.modules_config).enabled || !welcomeWindowOpen(group.cycle_year, now)) return { sent: 0 };
+        const config = welcomeConfig(group.modules_config);
+        if (!config.enabled || !welcomeWindowOpen(group.cycle_year, now, config.sendFrom)) return { sent: 0 };
         const document = await this.document(group.id, true);
         let sent = 0;
         const { parts, common } = await this.compose(group, onlyUserId);
@@ -83,6 +85,41 @@ export class GroupWelcomeService {
         return { sent };
     }
 
+    /**
+     * Cada WhatsApp que sale (uno por teléfono): quién lo lee, por quiénes, el texto y si ya
+     * salió. Es exactamente lo que envía `sendForGroup` (mismo compose y mismo agrupado).
+     */
+    async getRecipients(groupId: string) {
+        const group = await this.group(groupId);
+        const { parts, common } = await this.compose(group);
+        const pending = await this.pendingKeys(group.id, parts.map((p) => p.key));
+        const ids = [...new Set(parts.flatMap((p) => [p.userId, p.reader.recipientUserId]))];
+        const namesRes = ids.length
+            ? await this.db.query(`SELECT u.id, ${fullNameSql('u')} AS name FROM users u WHERE u.id = ANY($1::uuid[])`, [ids])
+            : { rows: [] };
+        const names = new Map((namesRes.rows as { id: string; name: string }[]).map((r) => [r.id, r.name]));
+        const messages = this.messages(parts, common).map((m) => {
+            const reader = m.parts[0].reader;
+            return {
+                phone: m.phone,
+                recipientName: names.get(reader.recipientUserId) ?? reader.recipientFirstName,
+                people: m.parts.map((p) => ({
+                    userId: p.userId,
+                    name: p.reader.isSoma ? 'SOMA' : names.get(p.userId) ?? p.memberName,
+                    own: p.reader.route === 'own' && !p.reader.isSoma,
+                    total: p.summary.firstDueTotal + p.summary.flexibleItems.reduce((s, i) => s + i.amount, 0),
+                })),
+                text: m.text,
+                sent: m.parts.every((p) => !pending.has(p.key)),
+            };
+        });
+        return {
+            sendFrom: welcomeConfig(group.modules_config).sendFrom,
+            hasDocument: common.hasDocument,
+            messages,
+        };
+    }
+
     /** Estado para la tarjeta de Configuración, con el mensaje de un socio real como muestra. */
     async getStatus(groupId: string) {
         const group = await this.group(groupId);
@@ -97,6 +134,7 @@ export class GroupWelcomeService {
         const pending = await this.pendingKeys(group.id, parts.map((p) => p.key));
         return {
             enabled: welcomeConfig(group.modules_config).enabled,
+            sendFrom: welcomeConfig(group.modules_config).sendFrom,
             cycleYear: group.cycle_year,
             sent: (sentRes.rows[0] as { n: number }).n,
             waiting: new Set(parts.filter((p) => pending.has(p.key)).map((p) => p.userId)).size,
