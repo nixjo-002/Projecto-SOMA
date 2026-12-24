@@ -349,7 +349,11 @@ no hay botón de envío (decisión del usuario).
   anterior). Desde ese día la tarea de cada 10 minutos (8:30–20:00, prioridad `scheduled`) la envía
   como lo haría el 1 de enero, una sola vez por socio. Se pone con un `UPDATE` de
   `modules_config` cuando el usuario lo pide (queda en `group_configuration_history`). Apagar y
-  encender la bienvenida borra `sendFrom`.
+  encender la bienvenida conserva `sendFrom` y `notice`.
+- **Aviso** (`modules_config.welcome.notice`, hasta 500 caracteres, pedido del usuario el 24 dic): una
+  línea «*Aviso:* …» justo después del saludo, en el mensaje individual y en el familiar. Para 2027:
+  «luego de una evaluación detallada, se decidió que los valores se pagarán hasta el *día 15* de cada
+  mes, para asegurar la comodidad de todos los miembros.»
 - El 1 de enero sale igual el recordatorio del día 1 (días de aviso 1 y 15): la bienvenida adelantada no lo reemplaza.
 
 ## Vuelta al día 15: decisión final (2026-12-24)

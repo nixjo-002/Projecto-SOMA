@@ -153,8 +153,23 @@ describe('bienvenida al ciclo', () => {
         expect(welcomeWindowOpen(2027, new Date('2026-11-30T15:00:00Z'), '2026-11-30')).toBe(false); // noviembre no
         expect(welcomeWindowOpen(2027, new Date('2026-12-24T15:00:00Z'), '2025-12-24')).toBe(false); // otro año
         expect(welcomeWindowOpen(2027, new Date('2027-01-05T15:00:00Z'), '2026-12-24')).toBe(true);
-        expect(welcomeConfig({ welcome: { enabled: true, sendFrom: '2026-12-24' } })).toEqual({ enabled: true, sendFrom: '2026-12-24' });
+        expect(welcomeConfig({ welcome: { enabled: true, sendFrom: '2026-12-24' } })).toEqual({ enabled: true, sendFrom: '2026-12-24', notice: null });
         expect(welcomeConfig({ welcome: { enabled: true, sendFrom: 'mañana' } }).sendFrom).toBeNull();
+    });
+
+    it('el aviso de la administración va después del saludo, en el mensaje individual y en el familiar', () => {
+        const notice = welcomeConfig({ welcome: { enabled: true, notice: '  los valores se pagarán hasta el *día 15* de cada mes.  ' } }).notice;
+        expect(notice).toBe('los valores se pagarán hasta el *día 15* de cada mes.');
+        expect(welcomeConfig({ welcome: { notice: 'x'.repeat(501) } }).notice).toBeNull();
+        const summary = summarizeWelcomeCharges(year);
+        const single = buildGroupWelcomeMessage({ firstName: 'Ana', groupName: 'Grupo 2027', summary, notice });
+        const blocks = single.split('\n\n');
+        expect(blocks[3]).toBe('*Aviso:* los valores se pagarán hasta el *día 15* de cada mes.');
+        expect(blocks[2]).toContain('Hola, Ana.');
+        const family = buildGroupWelcomeFamilyMessage({ recipientName: 'Ana', groupName: 'Grupo 2027', notice,
+            people: [{ firstName: 'Ana', own: true, summary }, { firstName: 'Eva', own: false, summary }] });
+        expect(family.split('\n\n')[3]).toBe('*Aviso:* los valores se pagarán hasta el *día 15* de cada mes.');
+        expect(buildGroupWelcomeMessage({ firstName: 'Ana', groupName: 'Grupo 2027', summary })).not.toContain('*Aviso:*');
     });
 
     it('está apagada salvo que se encienda', () => {

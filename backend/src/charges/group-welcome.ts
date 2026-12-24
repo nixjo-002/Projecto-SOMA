@@ -11,14 +11,20 @@ import { joinNames, noticeRoutes } from '../messaging/recipients';
  * `sendFrom` (AAAA-MM-DD, opcional): la administración adelanta la bienvenida a ese día, desde
  * diciembre del año anterior (docs/arranque-ciclo-2027.md → «Bienvenida adelantada»).
  */
-export function welcomeConfig(modulesConfig: unknown): { enabled: boolean; sendFrom: string | null } {
+export function welcomeConfig(modulesConfig: unknown): { enabled: boolean; sendFrom: string | null; notice: string | null } {
     const config = (modulesConfig ?? {}) as Record<string, Record<string, unknown> | undefined>;
     const sendFrom = config.welcome?.sendFrom;
+    const notice = typeof config.welcome?.notice === 'string' ? config.welcome.notice.trim() : '';
     return {
         enabled: config.welcome?.enabled === true,
         sendFrom: typeof sendFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sendFrom) ? sendFrom : null,
+        // Aviso de la administración, justo después del saludo (lo escribe la administración, no un socio).
+        notice: notice && notice.length <= 500 ? notice : null,
     };
 }
+
+/** Aviso destacado que la administración agrega a la bienvenida (`modules_config.welcome.notice`). */
+export const welcomeNoticeLine = (notice: string): string => `*Aviso:* ${notice}`;
 
 /**
  * La bienvenida sale desde el 1 de enero del ciclo, de 8:30 a 20:00 de Ecuador (reloj real).
@@ -217,6 +223,8 @@ export function buildGroupWelcomeMessage(input: {
     extraSavingsMin?: number | null;
     /** Solo a quien estuvo en el ciclo anterior con otro día de pago. */
     dueDayChange?: DueDayChange | null;
+    /** Aviso de la administración (`welcome.notice`), a todos. */
+    notice?: string | null;
     /** Va seguido del PDF del ciclo: entonces no repite los valores del año. */
     hasDocument?: boolean;
     /** Cuenta del grupo para pagar, si está registrada. */
@@ -233,6 +241,7 @@ export function buildGroupWelcomeMessage(input: {
             : `Hola, ${safeInline(input.firstName, 'socio')}. Te damos la bienvenida al nuevo ciclo de ahorro.`;
     const parts = [title('Bienvenida al grupo'), `Grupo: ${safeInline(input.groupName)}`, greeting];
     if (input.dueDayChange) parts.push(dueDayChangeLine(input.dueDayChange));
+    if (input.notice) parts.push(welcomeNoticeLine(input.notice));
 
     const date = firstMonthDate(summary);
     if (date) {
@@ -285,6 +294,7 @@ export function buildGroupWelcomeFamilyMessage(input: {
     skipsDecember?: boolean;
     extraSavingsMin?: number | null;
     dueDayChange?: DueDayChange | null;
+    notice?: string | null;
     hasDocument?: boolean;
     payTo?: PayTo | null;
 }): string {
@@ -297,6 +307,7 @@ export function buildGroupWelcomeFamilyMessage(input: {
         : `Hola, ${name}. Te escribimos por ${joinNames(others)}, que ${others.length === 1 ? 'empieza' : 'empiezan'} el ciclo en el grupo.`;
     const parts = [title('Bienvenida al grupo'), `Grupo: ${safeInline(input.groupName)}`, greeting];
     if (input.dueDayChange) parts.push(dueDayChangeLine(input.dueDayChange));
+    if (input.notice) parts.push(welcomeNoticeLine(input.notice));
 
     // El primer mes de todos en un solo bloque: cada persona con su total y de qué se compone
     // (el agasajo incluido), y una nota de hasta cuándo se puede pagar el agasajo.
