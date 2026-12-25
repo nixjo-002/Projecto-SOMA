@@ -191,3 +191,12 @@ it('lista a quién puede pagar, con nombre completo y sin incluirse', async () =
     { id: beto, name: 'Ruiz Vera - Beto' },
   ]);
 });
+
+it('mantiene la consulta en ciclos aprobados y detiene el envío antes de la ingesta', async () => {
+  const member = { telefono: '0900000001', whatsapp_verified: true, slug: 'caja', frozen: true };
+  const { controller, ingest, query } = setup([member]);
+  query.mockResolvedValueOnce({ rows: [member] }).mockResolvedValueOnce({ rows: [] });
+  await expect(controller.history(user, group)).resolves.toEqual([]);
+  await expect(controller.send(user, group, dto)).rejects.toThrow('ciclo ya está cerrado');
+  expect(ingest).not.toHaveBeenCalled();
+});
