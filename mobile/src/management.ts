@@ -105,3 +105,8 @@ export function managementBackPath(location: ReturnType<typeof managementLocatio
 export function showsNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null) {
   return !!location?.group && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }
+
+// Solo el detalle de una solicitud válida necesita pasar primero por Caja.
+export function managementHandoff(target: string) {
+  return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=pagos)&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
+}

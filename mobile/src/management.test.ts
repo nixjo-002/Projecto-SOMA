@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -83,4 +83,11 @@ it("ambos roles vuelven a la pestaña de origen sin abrir el directorio global d
   expect(groupBackPath(profile)).toBe(groupPath("sol", "overview"));
   expect(managementBackPath(profile, null)).toBe(groupBackPath(profile));
   expect(groupBackPath(at(groupPath("sol", "config")))).toBeNull();
+});
+
+it("abre la revisión desde Caja sin alterar las rutas de pago o informes", () => {
+  const id = "e4d652b1-b87d-44e3-8db5-cdfab13db50e";
+  expect(managementHandoff(groupPath("sol", "pagos", id))).toBe(groupPath("sol", "pagos"));
+  for (const path of [paymentPath("sol", id, id), groupPath("sol", "reportes"), "/admin", "/admin/groups/sol?tab=pagos&review=bad"])
+    expect(managementHandoff(path)).toBe(path);
 });
