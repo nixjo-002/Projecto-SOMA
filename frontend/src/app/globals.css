@@ -183,6 +183,14 @@
 }
 
 /* Si el teléfono pide reducir el movimiento, todo pasa a ser inmediato. */
+/* La mascota SOMA da un saltito al aparecer (como en la app). */
+@keyframes soma-hop {
+  0% { transform: translateY(0); }
+  43% { transform: translateY(-5px); }
+  100% { transform: translateY(0); }
+}
+.soma-hop { animation: soma-hop 370ms var(--ease-out); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 1ms !important;

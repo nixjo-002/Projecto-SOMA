@@ -5,6 +5,7 @@ import { Bell } from 'lucide-react';
 import { lazyComponent } from '@/components/ui/lazyComponent';
 import { useCachedResource } from '@/lib/memoryCache';
 import { activityFor, parseRead, readKey, type PanelGroup } from '@/lib/memberActivity';
+import { useManaged } from '@/lib/memberManaged';
 
 const ActivitySheet = lazyComponent(() => import('./ActivitySheet'));
 
@@ -44,7 +45,9 @@ function useReadKeys(userId: string | null) {
 
 export default function ActivityBell({ userId, variant, collapsed = false }: { userId: string | null; variant: 'bar' | 'sidebar' | 'home'; collapsed?: boolean }) {
     const resource = useCachedResource(userId ? activityKey(userId) : null, fetchActivity);
-    const items = useMemo(() => activityFor(resource.data ?? []), [resource.data]);
+    // Más las cuentas «A mi cargo» cuyos avisos le llegan (como en la app).
+    const managed = useManaged(userId);
+    const items = useMemo(() => activityFor([...(resource.data ?? []), ...(managed.data ?? [])]), [resource.data, managed.data]);
     const { keys, remember } = useReadKeys(userId);
     const read = useMemo(() => new Set(keys ?? []), [keys]);
     const unread = keys ? items.filter((i) => !read.has(i.key)) : [];

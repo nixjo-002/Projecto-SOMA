@@ -386,6 +386,25 @@ export class GroupsService {
         }
     }
 
+    async responsibilities(userId: string, groupId?: string) {
+        const events = memberActivitySql.replaceAll('$1', 'd.user_id');
+        const result = await this.db.query(
+            `SELECT g.id, g.name, g.slug, g.cycle_year, g.modules_config,
+                    d.user_id AS account, CASE WHEN u.is_soma THEN 'SOMA' ELSE ${fullNameSql('u')} END AS label,
+                    d.notification_mode IN ('both','head_only') AS notify,
+                    ${groupId ? 'NULL' : `(${events} SELECT entries FROM activity WHERE club=g.id::text)`} AS activity,
+                    EXISTS (SELECT 1 FROM annual_closeouts ac WHERE ac.group_id=g.id
+                        AND ac.year=g.cycle_year AND ac.status='frozen') AS frozen
+             FROM group_members d JOIN users u ON u.id=d.user_id
+             JOIN savings_groups g ON g.id=d.group_id
+             JOIN group_members h ON h.group_id=g.id AND h.user_id=d.family_head_id
+             WHERE h.user_id=$1 AND COALESCE(h.status,'active')='active' AND d.user_id<>h.user_id
+               AND ($2::uuid IS NULL OR g.id=$2)
+             ORDER BY g.cycle_year DESC, label`, [userId, groupId ?? null],
+        );
+        return result.rows as {account: string; label: string}[];
+    }
+
     /** Las cuentas adicionales de `ownerId` en el grupo, para que las vea en su panel. */
     async listOwnExtraAccounts(slugOrId: string, ownerId: string): Promise<Array<{ id: string; label: string; fullName: string }>> {
         const res = await this.db.query(

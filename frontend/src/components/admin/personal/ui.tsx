@@ -10,8 +10,12 @@
 //   Números      siempre `tabular-nums` para que las columnas alineen.
 //   Etiquetas    micro-etiquetas en mayúsculas con espaciado; el dato es lo grande.
 
-import { ReactNode, useEffect, useRef } from "react";
+import { createContext, ReactNode, useContext, useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { SomaMascot, type MascotPose } from "@/components/ui/SomaMascot";
+
+/** «Mis finanzas» del propio socio: los vacíos llevan a SOMA (como la app); el admin no. */
+export const MemberMascot = createContext(false);
 
 export type Tone = "emerald" | "rose" | "amber" | "violet" | "teal" | "slate" | "sky";
 
@@ -84,10 +88,12 @@ export function Badge({ tone = "slate", children, className = "" }: { tone?: Ton
   );
 }
 
-export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
+export function Empty({ icon, title, text, action, pose }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode; pose?: MascotPose }) {
+  const mascot = useContext(MemberMascot) && pose;
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
-      {icon && <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">{icon}</span>}
+      {mascot && <SomaMascot pose={mascot} size={104} className="mb-2" fallback={icon && <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">{icon}</span>} />}
+      {!mascot && icon && <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">{icon}</span>}
       <p className="font-semibold text-slate-700">{title}</p>
       {text && <p className="mt-1 max-w-sm text-sm text-slate-500">{text}</p>}
       {action && <div className="mt-4">{action}</div>}

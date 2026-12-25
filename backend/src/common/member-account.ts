@@ -34,3 +34,27 @@ export async function memberAccountId(db: Queryable, currentUser: AuthUser, acco
     await assertCanReadMemberAccount(db, currentUser, account);
     return account;
 }
+
+// Una responsabilidad pertenece exclusivamente a un grupo. Nunca habilita escrituras.
+export async function groupReaderId(db: Queryable, user: AuthUser, group: string, account?: string | null) {
+    if (!account || account === user.sub) return user.sub;
+    if (UUID.test(account) && UUID.test(user.sub) && UUID.test(group)) {
+        const result = await db.query(
+            `SELECT 1 FROM group_members dependent
+             JOIN group_members head ON head.group_id = dependent.group_id AND head.user_id = dependent.family_head_id
+             WHERE dependent.group_id = $1 AND dependent.user_id = $2 AND head.user_id = $3
+               AND COALESCE(head.status, 'active') = 'active'`,
+            [group, account, user.sub],
+        );
+        if (result.rows.length) return account;
+    }
+    return memberAccountId(db, user, account);
+}
+
+// Igual que groupReaderId, para rutas que reciben el grupo por slug o id (panel web).
+export async function groupReaderIdBySlug(db: Queryable, user: AuthUser, slugOrId: string, account?: string | null) {
+    if (!account || account === user.sub) return user.sub;
+    const group = await db.query(`SELECT id FROM savings_groups WHERE id::text = $1 OR slug = $1 LIMIT 1`, [slugOrId]);
+    const id = (group.rows[0] as { id?: string } | undefined)?.id;
+    return groupReaderId(db, user, id ?? slugOrId, account);
+}

@@ -9,10 +9,12 @@ import {
   type MobileMovementItem, type MobileStatementRow,
 } from "@/lib/mobilePersonalView";
 import type { FlowBreakdown } from "./statement";
-import { COLOR, Icon, money, monthTitle, MovementLine, plural } from "./memberKit";
+import { COLOR, Icon, money, monthTitle, MovementLine, plural, RemoveButton } from "./memberKit";
+import { CONCEPT_LABEL } from "./planner";
 import { ecuadorToday } from "./format";
 import { InterestPanel } from "./InterestPanel";
 import type { Dashboard, FlowPreset, Goal, Obligation, PageActions, PersonalLoan, Plan } from "./types";
+import { SomaMascot, type MascotPose } from "@/components/ui/SomaMascot";
 
 // Las pestañas de «Mis finanzas» del socio en el celular, como la app
 // (mobile/src/member/MemberFinance.tsx y finance/Overview.tsx): Movimientos, Planificar (proyección,
@@ -34,9 +36,10 @@ function MonthNav({ month, current, onMonth }: { month: string; current: boolean
   );
 }
 
-function Empty({ title, text }: { title: string; text: string }) {
+function Empty({ title, text, pose }: { title: string; text: string; pose?: MascotPose }) {
   return (
     <div className="rounded-[26px] bg-[#E9F1EA] px-6 py-8 text-center">
+      {pose && <SomaMascot pose={pose} size={112} className="mx-auto mb-1" />}
       <p className="font-display text-[19px] font-extrabold text-[#1E4D2B]">{title}</p>
       <p className="mt-1 text-sm text-[#4B5A50]">{text}</p>
     </div>
@@ -61,7 +64,7 @@ function SmallButton({ label, onClick, primary, danger }: { label: string; onCli
 }
 
 /** Franja de color + título + detalle + monto, como `Line` de la app. */
-function Line({ color, title, subtitle, value, valueColor }: { color: string; title: string; subtitle: string; value: string; valueColor?: string }) {
+function Line({ color, title, subtitle, value, valueColor, after }: { color: string; title: string; subtitle: string; value: string; valueColor?: string; after?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 py-1.5">
       <span className="w-1.5 self-stretch rounded-full" style={{ backgroundColor: color, minHeight: 36 }} aria-hidden />
@@ -70,6 +73,7 @@ function Line({ color, title, subtitle, value, valueColor }: { color: string; ti
         <p className={muted}>{subtitle}</p>
       </div>
       <p className="shrink-0 font-bold tabular-nums" style={valueColor ? { color: valueColor } : undefined}>{value}</p>
+      {after}
     </div>
   );
 }
@@ -192,7 +196,8 @@ function rowSubtitle(row: MobileStatementRow, account: "bank" | "cash" | null) {
 
 function StatementLine({ row, account }: { row: MobileStatementRow; account: "bank" | "cash" | null }) {
   const color = row.transfer ? "#4B5A50" : row.kind === "income" ? COLOR.income : COLOR.expense;
-  return <Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} />;
+  return <Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color}
+    after={<RemoveButton id={row.id} label={`${row.description}, ${money(row.amount)}`} />} />;
 }
 
 function DayCard({ day, today, right, children }: { day: string; today: string; right?: string | null; children: ReactNode }) {
@@ -222,7 +227,7 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
   const flowDays = cash && breakdown ? flows.days.map((d) => ({ ...d, rows: d.rows.filter((r) => passes(r, moves)) })).filter((d) => d.rows.length > 0) : null;
   const flowCard = breakdown && <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => setMoves({ ...moves, category })} />;
   const flowList = flowDays && (flowDays.length === 0
-    ? <Empty title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />
+    ? <Empty pose="notebook" title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />
     : flowDays.map((d) => <DayCard key={d.day} day={d.day} today={today}>{d.rows.map((r) => <StatementLine key={r.id} row={r} account={null} />)}</DayCard>));
   const pick = (next: "bank" | "cash") => { setAccount(next); setMoves(ALL); };
 
@@ -235,7 +240,7 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
         <MoveChips moves={moves} onMoves={setMoves} groups={false} />
         {flowCard}
         {flowList ?? (days.length === 0
-          ? <Empty title="Sin movimientos en efectivo" text="Al anotar un gasto o un ingreso, elige «Efectivo»." />
+          ? <Empty pose="notebook" title="Sin movimientos en efectivo" text="Al anotar un gasto o un ingreso, elige «Efectivo»." />
           : days.map((d) => <DayCard key={d.day} day={d.day} today={today} right={d.closing !== null ? `Quedó ${money(d.closing)}` : null}>{d.rows.map((r) => <StatementLine key={r.id} row={r} account="cash" />)}</DayCard>))}
       </>
     );
@@ -253,7 +258,7 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
         <MoveChips moves={moves} onMoves={setMoves} groups />
         {flowCard}
         {flowList ?? (days.length === 0
-          ? <Empty title="Sin movimientos" text={whole.days.length ? "Ningún movimiento coincide con el filtro." : "Este mes no tiene movimientos."} />
+          ? <Empty pose="notebook" title="Sin movimientos" text={whole.days.length ? "Ningún movimiento coincide con el filtro." : "Este mes no tiene movimientos."} />
           : days.map((d) => <DayCard key={d.day} day={d.day} today={today} right={`Saldo ${money(d.closing)}`}><ul className="divide-y divide-[#EEEBE2]">{d.items.map((item) => <MovementLine key={item.id} item={item} />)}</ul></DayCard>))}
       </>
     );
@@ -266,7 +271,7 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
         {flowCard}
         {own.interest && moves.filter === "all" && <InterestLine interest={own.interest} />}
         {flowList ?? (days.length === 0
-          ? <Empty title="Sin movimientos" text={own.days.length ? "Ningún movimiento coincide con el filtro." : current ? "Usa los botones Gasto e Ingreso para anotar lo que pasa con tu dinero." : "Este mes no tiene movimientos."} />
+          ? <Empty pose="notebook" title="Sin movimientos" text={own.days.length ? "Ningún movimiento coincide con el filtro." : current ? "Usa los botones Gasto e Ingreso para anotar lo que pasa con tu dinero." : "Este mes no tiene movimientos."} />
           : days.map((d) => <DayCard key={d.day} day={d.day} today={today} right={d.closing !== null ? `Saldo ${money(d.closing)}` : null}>{d.rows.map((r) => <StatementLine key={r.id} row={r} account="bank" />)}</DayCard>))}
       </>
     );
@@ -298,9 +303,6 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
 }
 
 // ------------------------------------------------------------------ planificar
-const CONCEPTS: Record<string, string> = {
-  fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos", loan_interest: "Interés de préstamos", activity: "Actividades",
-};
 
 type Section = "month" | "agenda" | "goals";
 
@@ -344,8 +346,8 @@ function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: Pag
         </dl>
       </section>
       <div className="flex gap-2.5">
-        <ActionButton icon={<ArrowUp className="h-[19px] w-[19px]" aria-hidden />} label="Planear gasto" onClick={() => actions.newPlan("expense")} />
-        <ActionButton icon={<ArrowDown className="h-[19px] w-[19px]" aria-hidden />} label="Planear ingreso" onClick={() => actions.newPlan("income")} />
+        <ActionButton icon={<ArrowUp className="h-[19px] w-[19px]" aria-hidden />} label="Planear gasto" onClick={() => actions.newPlan("expense", m.month)} />
+        <ActionButton icon={<ArrowDown className="h-[19px] w-[19px]" aria-hidden />} label="Planear ingreso" onClick={() => actions.newPlan("income", m.month)} />
       </div>
       <Card>
         <p className="font-bold">Mi banco · desde {money(m.opening)}</p>
@@ -369,7 +371,7 @@ function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: Pag
                 <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose ⌃" : "Ver desglose ⌄"} color="#467FA3" value={`+${money(g.amount)}`} />
               </button>
               {expanded === g.id && g.details.map((v) => (
-                <div key={v.concept} className="flex justify-between p-2"><span className={muted}>{CONCEPTS[v.concept] ?? v.concept}</span><span className="font-bold tabular-nums">{money(v.amount)}</span></div>
+                <div key={v.concept} className="flex justify-between p-2"><span className={muted}>{CONCEPT_LABEL[v.concept] ?? v.concept}</span><span className="font-bold tabular-nums">{money(v.amount)}</span></div>
               ))}
             </div>
           ))}
@@ -396,7 +398,7 @@ function Agenda({ data, actions }: { data: Dashboard; actions: PageActions }) {
         <ActionButton icon={<ArrowDown className="h-[19px] w-[19px]" aria-hidden />} label="Por recibir" onClick={() => actions.newPlan("income")} />
       </div>
       {items.length === 0 ? (
-        <Empty title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
+        <Empty pose="calendar" title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
       ) : items.map((item) => {
         const late = item.date < today;
         const income = item.kind === "income";
@@ -446,7 +448,7 @@ function Goals({ data, actions }: { data: Dashboard; actions: PageActions }) {
       </Card>
       <ActionButton icon={<Flag className="h-[19px] w-[19px]" aria-hidden />} label="Nueva meta" onClick={actions.newGoal} />
       {block.goals.length === 0
-        ? <Empty title="Sin metas todavía" text="Aparta dinero para algo (Navidad, útiles, emergencias) sin sacarlo de tu cuenta." />
+        ? <Empty pose="saving" title="Sin metas todavía" text="Aparta dinero para algo (Navidad, útiles, emergencias) sin sacarlo de tu cuenta." />
         : block.goals.map((goal) => <GoalCard key={goal.id} goal={goal} actions={actions} />)}
     </>
   );

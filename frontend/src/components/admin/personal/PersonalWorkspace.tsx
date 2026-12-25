@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { SomaMascot } from "@/components/ui/SomaMascot";
 import ConfirmationModal from "@/components/ui/ConfirmationModal";
 import { formatMemberName } from "@/lib/memberName";
-import { fmt, shiftMonthKey } from "./format";
+import { fmt, formatDate, shiftMonthKey } from "./format";
 import { GroupsDialog } from "./GroupsDialog";
 import { InterestPanel } from "./InterestPanel";
 import { CompletePlanForm, GoalForm, GoalMoveForm, LoanForm, LoanPaymentForm, MovementForm, CashSetupForm, CashTransferForm, PlanForm, PostponeForm } from "./Forms";
-import { GoalsPanel } from "./GoalsPanel";
 import { MonthNav } from "./MonthNav";
 import { SomaFundPanel } from "./SomaFundPanel";
 import { MovementsPanel } from "./MovementsPanel";
@@ -32,9 +32,10 @@ const MemberSomaFund = lazyComponent<Props<"MemberSomaFund", Panels>>(() => pane
 import { usePhoneView } from "@/components/user/PhoneOrDesktop";
 import { PlanningPanel } from "./PlanningPanel";
 import { ReceivablesPanel } from "./ReceivablesPanel";
-import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab } from "./types";
+import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab, Transaction } from "./types";
+import { Voidable } from "./voidable";
 import { api, personalApi, usePersonalDashboard } from "./usePersonal";
-import { btnPrimary, Eyebrow } from "./ui";
+import { btnPrimary, Eyebrow, MemberMascot } from "./ui";
 
 type Dialog =
   | null
@@ -46,7 +47,7 @@ type Dialog =
   | { type: "loanPayment"; loan: PersonalLoan }
   | { type: "postponeLoan"; loan: PersonalLoan }
   | { type: "postponeObligation"; obligation: Obligation }
-  | { type: "plan"; kind: MovementKind; plan?: Plan }
+  | { type: "plan"; kind: MovementKind; plan?: Plan; month?: string }
   | { type: "completePlan"; plan: Plan }
   | { type: "goal"; goal?: Goal }
   | { type: "goalMove"; goal: Goal; kind: "deposit" | "withdrawal" };
@@ -58,6 +59,7 @@ type Confirm =
   | { type: "unlink"; group: LinkedGroup }
   | { type: "cancelPlan"; plan: Plan }
   | { type: "archiveGoal"; goal: Goal }
+  | { type: "void"; transaction: Transaction }
   | { type: "remove" };
 
 /** "rosa elena" → "Rosa": el saludo usa solo el primer nombre, con mayúscula inicial. */
@@ -66,13 +68,13 @@ const firstName = (name?: string) => {
   return first ? first.charAt(0).toLocaleUpperCase("es-EC") + first.slice(1).toLocaleLowerCase("es-EC") : "";
 };
 
+// Las mismas secciones que la app, en su orden: las metas viven dentro de Planificar.
 const TABS: { id: Tab; label: string }[] = [
   { id: "summary", label: "Resumen" },
-  { id: "goals", label: "Metas" },
-  { id: "planning", label: "Planificación" },
-  { id: "interest", label: "Interés" },
-  { id: "receivables", label: "Por cobrar" },
   { id: "movements", label: "Movimientos" },
+  { id: "planning", label: "Planificar" },
+  { id: "receivables", label: "Me deben" },
+  { id: "interest", label: "Interés" },
   { id: "somaFund", label: "Fondos de SOMA" },
 ];
 
@@ -97,6 +99,22 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
     if (data) onTitle?.(formatMemberName(data.profile));
   }, [data, onTitle]);
 
+  // Un abono que completa una meta: SOMA lo celebra (como en la app). Solo el socio.
+  const celebrateGoal = useRef<string | null>(null);
+  useEffect(() => {
+    const id = celebrateGoal.current;
+    if (!id || !data) return;
+    celebrateGoal.current = null;
+    const goal = data.goals?.goals.find((g) => g.id === id);
+    if (!goal?.plan.achieved) return;
+    toast(
+      <span className="flex items-center gap-3">
+        <SomaMascot pose="success" size={60} />
+        <span><b className="block font-display text-base text-[#1E4D2B]">¡Meta cumplida!</b>{goal.name}</span>
+      </span>,
+    );
+  }, [data]);
+
   const actions: PageActions = useMemo(
     () => ({
       goTo: (next) => {
@@ -117,7 +135,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       loanPayment: (loan) => setDialog({ type: "loanPayment", loan }),
       postponeLoan: (loan) => setDialog({ type: "postponeLoan", loan }),
       manageGroups: () => setDialog({ type: "groups" }),
-      newPlan: (kind) => setDialog({ type: "plan", kind }),
+      newPlan: (kind, month) => setDialog({ type: "plan", kind, month }),
       editPlan: (plan) => setDialog({ type: "plan", kind: plan.kind, plan }),
       completePlan: (plan) => setDialog({ type: "completePlan", plan }),
       cancelPlan: (plan) => setConfirm({ type: "cancelPlan", plan }),
@@ -125,8 +143,15 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       editGoal: (goal) => setDialog({ type: "goal", goal }),
       moveGoal: (goal, kind) => setDialog({ type: "goalMove", goal, kind }),
       archiveGoal: (goal) => setConfirm({ type: "archiveGoal", goal }),
+      voidTransaction: (transaction) => setConfirm({ type: "void", transaction }),
     }),
     [],
+  );
+
+  // Lo anotado a mano se puede eliminar desde cualquier lista de movimientos.
+  const voidable = useMemo(
+    () => (data ? { manual: new Map((data.transactions ?? []).filter((t) => t.can_void).map((t) => [t.id, t])), onVoid: actions.voidTransaction } : null),
+    [data, actions],
   );
 
   const closeDialog = () => setDialog(null);
@@ -148,6 +173,9 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       } else if (confirm.type === "archiveGoal") {
         await api(`${personalApi(userId)}/goals/${confirm.goal.id}/archive`, "POST");
         toast.success("Meta archivada.");
+      } else if (confirm.type === "void") {
+        await api(`${personalApi(userId)}/transactions/${confirm.transaction.id}/void`, "POST");
+        toast.success("Movimiento eliminado. Saldo actualizado.");
       } else if (confirm.type === "unlink") {
         await api(`${personalApi(userId)}/groups/${confirm.group.id}/unlink`, "POST");
         toast.success("Grupo desvinculado.");
@@ -186,6 +214,11 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
           message: confirm.goal.plan.saved > 0
             ? `${confirm.goal.name} se quitará de tus metas y sus ${fmt(confirm.goal.plan.saved)} apartados quedarán libres. Tu saldo no cambia.`
             : `${confirm.goal.name} se quitará de tus metas. Tu saldo no cambia.` };
+      case "void": {
+        const t = confirm.transaction;
+        return { type: "danger" as const, title: "¿Eliminar movimiento?", text: "Sí, eliminar",
+          message: `${t.description} · ${formatDate(t.occurred_on)}. Tu saldo en ${t.account === "cash" ? "efectivo" : "banco"} ${t.kind === "income" ? "bajará" : "subirá"} ${fmt(t.amount)}. Se conserva el registro de la anulación.` };
+      }
       case "unlink":
         return { type: "danger" as const, title: "Desvincular grupo", text: "Desvincular",
           message: `El capital de ${confirm.group.name} dejará de formar parte de los valores personales.` };
@@ -198,7 +231,8 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   const showMonth = tab === "summary" || tab === "movements";
 
   return (
-    <>
+    <MemberMascot.Provider value={member}>
+    <Voidable.Provider value={voidable}>
       <div className="space-y-6">
         {/* En el celular el socio ya tiene las pestañas de abajo (como en la app): el enlace sobra. */}
         <Link href={member ? "/dashboard" : "/admin/personal"} className={`${app ? "hidden" : "inline-flex"} min-h-11 items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800`}>
@@ -252,8 +286,8 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                   key={id}
                   type="button"
                   onClick={() => actions.goTo(id)}
-                  aria-current={tab === id ? "page" : undefined}
-                  className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition ${tab === id ? "bg-white text-[#1E4D2B] shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                  aria-current={tab === id || (id === "planning" && tab === "goals") ? "page" : undefined}
+                  className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition ${tab === id || (id === "planning" && tab === "goals") ? "bg-white text-[#1E4D2B] shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
                 >
                   {label}
                   {id === "interest" && data.interest?.settings.enabled && <span aria-hidden className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-teal-500 align-middle" />}
@@ -273,8 +307,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
               </>
             ) : (
               <>
-                {tab === "goals" && <GoalsPanel data={data} actions={actions} />}
-                {tab === "planning" && <PlanningPanel userId={userId} data={data} actions={actions} />}
+                {(tab === "planning" || tab === "goals") && <PlanningPanel data={data} actions={actions} goals={tab === "goals"} />}
                 {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
                 {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
                 {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
@@ -296,9 +329,10 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       {dialog?.type === "postponeObligation" && (
         <PostponeForm title="Posponer recordatorio de pago" subtitle={dialog.obligation.description} url={`${personalApi(userId)}/obligations/${dialog.obligation.id}/postpone`} onClose={closeDialog} onSaved={load} />
       )}
-      {data && dialog?.type === "plan" && <PlanForm key={dialog.plan?.id ?? dialog.kind} userId={userId} data={data} plan={dialog.plan} initialKind={dialog.kind} onClose={closeDialog} onSaved={load} />}
+      {data && dialog?.type === "plan" && <PlanForm key={dialog.plan?.id ?? `${dialog.kind}${dialog.month ?? ""}`} userId={userId} data={data} plan={dialog.plan} initialKind={dialog.kind} month={dialog.month} onClose={closeDialog} onSaved={load} />}
       {dialog?.type === "goal" && <GoalForm key={dialog.goal?.id ?? "new"} userId={userId} goal={dialog.goal} onClose={closeDialog} onSaved={load} />}
-      {data && dialog?.type === "goalMove" && <GoalMoveForm userId={userId} goal={dialog.goal} kind={dialog.kind} free={data.goals?.free ?? 0} onClose={closeDialog} onSaved={load} />}
+      {data && dialog?.type === "goalMove" && <GoalMoveForm userId={userId} goal={dialog.goal} kind={dialog.kind} free={data.goals?.free ?? 0} onClose={closeDialog}
+        onSaved={() => { if (member && dialog.kind === "deposit" && !dialog.goal.plan.achieved) celebrateGoal.current = dialog.goal.id; return load(); }} />}
       {dialog?.type === "completePlan" && <CompletePlanForm userId={userId} plan={dialog.plan} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "groups" && (
         <GroupsDialog userId={userId} data={data} onClose={closeDialog} onSaved={load} onUnlink={(group) => { closeDialog(); setConfirm({ type: "unlink", group }); }} />
@@ -314,6 +348,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
         message={confirmCopy.message}
         confirmText={confirmCopy.text}
       />
-    </>
+    </Voidable.Provider>
+    </MemberMascot.Provider>
   );
 }

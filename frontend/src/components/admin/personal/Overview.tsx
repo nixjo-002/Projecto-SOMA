@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeftRight, Banknote, BellRing, ChevronRight, Target, Check, HandCoins, Landmark, ListOrdered, Receipt, Sprout, Wallet } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, Banknote, BellRing, CalendarCheck, ChevronRight, Target, Check, HandCoins, Landmark, ListOrdered, Minus, Plus, Receipt, Sprout, Wallet } from "lucide-react";
 import { BalanceChart } from "./BalanceChart";
 import { goalSentence } from "./GoalsPanel";
 import { balanceHistory, expensesByCategory, recentWithoutInterest } from "./statement";
@@ -112,8 +112,12 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" onClick={() => actions.newMovement()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
-            <Wallet className="h-4 w-4" /> Registrar movimiento
+          {/* Gasto e Ingreso directos, como en la app. */}
+          <button type="button" onClick={() => actions.newMovement("expense")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-bold text-white ring-1 ring-white/20 transition hover:bg-white/15">
+            <Minus className="h-4 w-4" aria-hidden /> Gasto
+          </button>
+          <button type="button" onClick={() => actions.newMovement("income")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
+            <Plus className="h-4 w-4" aria-hidden /> Ingreso
           </button>
           <button type="button" onClick={() => actions.goTo("movements")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/15">
             <ListOrdered className="h-4 w-4" /> Estado de cuenta
@@ -124,11 +128,6 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
             </button>
           )}
         </div>
-        {!cashEnabled && (
-          <button type="button" onClick={actions.setupCash} className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm text-white/75 underline decoration-white/30 underline-offset-4 hover:text-white">
-            <Banknote className="h-4 w-4" aria-hidden /> ¿Tienes dinero en efectivo? Anótalo también
-          </button>
-        )}
       </div>
     </div>
   );
@@ -248,10 +247,39 @@ function GoalsSnapshot({ data, actions }: { data: Dashboard; actions: PageAction
           </li>
         ))}
       </ul>
-      <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
-        Libre para gastar: <strong className="tabular-nums text-[#1E4D2B]">{fmtBalance(block.free)}</strong>
-        <span className="text-slate-400"> · apartado {fmt(block.totalSaved)}</span>
-      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------- dinero libre
+/**
+ * «Mi dinero libre», como en la app (BalanceHero de mobile/src/member/finance/Overview.tsx): tu parte
+ * en el banco más el efectivo, menos lo apartado en metas. Todas las cifras llegan del servidor.
+ */
+function FreeMoney({ data, actions }: { data: Dashboard; actions: PageActions }) {
+  const summary = data.summary;
+  const goals = data.goals;
+  const cash = Boolean(summary.cash_enabled);
+  const own = summary.bank_balance ?? summary.personal_balance;
+  const free = goals?.free ?? summary.personal_balance;
+  return (
+    <div className="rounded-3xl bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06] sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <Eyebrow>{goals ? "Mi dinero libre" : "Mi dinero"}</Eyebrow>
+        <p className={`font-display text-2xl font-semibold tabular-nums ${free < 0 ? "text-rose-700" : "text-[#1E4D2B]"}`}>{fmtBalance(free)}</p>
+      </div>
+      <dl className="mt-3 space-y-2 text-sm">
+        <div className="flex justify-between gap-3"><dt className="text-slate-600">Mi parte en banco</dt><dd className="font-semibold tabular-nums text-slate-900">{fmtBalance(own)}</dd></div>
+        <div className="flex items-center justify-between gap-3">
+          <dt>
+            <button type="button" onClick={cash ? actions.cashTransfer : actions.setupCash} className="-my-2 inline-flex min-h-11 items-center gap-1 font-semibold text-[#1E4D2B] hover:underline">
+              {cash ? "Efectivo" : "Agregar efectivo"} <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </dt>
+          <dd className="font-semibold tabular-nums text-slate-900">+ {fmtBalance(summary.cash_balance ?? 0)}</dd>
+        </div>
+        {goals && <div className="flex justify-between gap-3"><dt className="text-slate-600">Apartado en metas</dt><dd className="font-semibold tabular-nums text-slate-900">− {fmtBalance(goals.totalSaved)}</dd></div>}
+      </dl>
     </div>
   );
 }
@@ -316,9 +344,12 @@ function Attention({ data, actions }: { data: Dashboard; actions: PageActions })
   const today = ecuadorToday();
   const due = data.obligations.filter((o) => o.kind === "expense" && o.due_on.slice(0, 10) <= today);
   const loans = data.loans.filter((l) => l.reminder_due);
-  const nothing = due.length === 0 && loans.length === 0;
+  // Como en la app: también los planes cuya fecha llegó y los ingresos por recibir.
+  const duePlans = (data.plans ?? []).filter((p) => p.status === "planned" && p.planned_on.slice(0, 10) <= today);
+  const dueIncome = data.obligations.filter((o) => o.kind === "income" && o.reminder_due);
+  const nothing = due.length === 0 && loans.length === 0 && duePlans.length === 0 && dueIncome.length === 0;
   return (
-    <Panel title="Requiere atención" description="Pagos vencidos y cobros por recordar." flush>
+    <Panel title="Requiere atención" description="Pagos vencidos, planes de hoy, ingresos por recibir y cobros por recordar." flush>
       {nothing ? (
         <Empty icon={<Check className="h-6 w-6" />} title="Todo al día" text="No tienes pagos vencidos ni cobros pendientes de recordar." />
       ) : (
@@ -331,7 +362,29 @@ function Attention({ data, actions }: { data: Dashboard; actions: PageActions })
                 <p className="text-xs text-slate-500">Vence {formatDayShort(o.due_on)}</p>
               </div>
               <p className="text-sm font-semibold tabular-nums text-slate-900">{fmt(o.amount)}</p>
-              <button type="button" className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => actions.confirmObligation(o)}>Confirmar pago</button>
+              <button type="button" className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => actions.confirmObligation(o)}>Ya pagué</button>
+            </li>
+          ))}
+          {duePlans.map((p) => (
+            <li key={`p${p.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:px-6">
+              <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${p.kind === "income" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><CalendarCheck className="h-4 w-4" aria-hidden /></span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-900">{p.description}</p>
+                <p className="text-xs text-slate-500">{p.kind === "income" ? "Ingreso planificado" : "Gasto planificado"} · {formatDayShort(p.planned_on)}</p>
+              </div>
+              <p className="text-sm font-semibold tabular-nums text-slate-900">{fmt(p.amount)}</p>
+              <button type="button" className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => actions.completePlan(p)}>{p.kind === "income" ? "Ya lo recibí" : "Ya pagué"}</button>
+            </li>
+          ))}
+          {dueIncome.map((o) => (
+            <li key={`i${o.id}`} className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:px-6">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><ArrowDownLeft className="h-4 w-4" aria-hidden /></span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-900">{o.description}</p>
+                <p className="text-xs text-slate-500">Por recibir · {formatDayShort(o.due_on)}</p>
+              </div>
+              <p className="text-sm font-semibold tabular-nums text-emerald-700">{fmt(o.amount)}</p>
+              <button type="button" className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => actions.confirmObligation(o)}>Ya lo recibí</button>
             </li>
           ))}
           {loans.map((l) => (
@@ -375,6 +428,7 @@ export function Overview({ data, actions }: { data: Dashboard; actions: PageActi
       <div className="grid gap-6 lg:grid-cols-5 [&>*]:min-w-0">
         <div className="lg:col-span-3"><BalanceHero data={data} actions={actions} /></div>
         <div className="space-y-6 lg:col-span-2">
+          <FreeMoney data={data} actions={actions} />
           <GoalsSnapshot data={data} actions={actions} />
           <InterestSnapshot data={data} actions={actions} />
         </div>

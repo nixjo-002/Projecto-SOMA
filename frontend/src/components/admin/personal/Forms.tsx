@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useContext, useState } from "react";
 import { toast } from "sonner";
 import { ecuadorToday, fmt, FREQUENCY_LABEL } from "./format";
 import { api, personalApi } from "./usePersonal";
-import { btnGhost, btnPrimary, Field, inputClass, Modal, Segmented } from "./ui";
+import { btnGhost, btnPrimary, Field, inputClass, MemberMascot, Modal, Segmented } from "./ui";
+import { SomaMascot } from "@/components/ui/SomaMascot";
 import type { CashAccount, Dashboard, Goal, MovementKind, PersonalLoan, Plan } from "./types";
 
 interface FormProps {
@@ -35,9 +36,16 @@ function useSubmit(onSaved: () => Promise<void> | void, onClose: () => void) {
 }
 
 function Footer({ saving, error, label, onClose }: { saving: boolean; error: string; label: string; onClose: () => void }) {
+  // En «Mis finanzas» del socio el error lleva a SOMA revisando (como la app).
+  const member = useContext(MemberMascot);
   return (
     <>
-      {error && <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{error}</p>}
+      {error && (
+        <p role="alert" className="flex items-center gap-3 rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+          {member && <SomaMascot pose="review" size={42} />}
+          <span className="min-w-0 flex-1">{error}</span>
+        </p>
+      )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose} disabled={saving} className={btnGhost}>Cancelar</button>
         <button type="submit" disabled={saving} className={btnPrimary}>{saving ? "Guardando…" : label}</button>
@@ -173,31 +181,36 @@ export function PostponeForm({ title, subtitle, url, onClose, onSaved }: Omit<Fo
 type Repeat = "one_time" | "weekly" | "monthly" | "yearly";
 
 /**
- * Crea o edita lo planificado. Un gasto que se REPITE (arriendo, plan de celular, cuotas) se guarda
- * como pago por realizar recurrente (`/obligations`): la proyección lo cuenta en cada vencimiento y se
- * confirma uno a la vez. Lo que ocurre una sola vez, gasto o ingreso, es una planificación (`/plans`).
- * Nada de esto mueve el saldo real hasta que se marca como cumplido.
+ * Crea o edita lo planificado. Lo que se REPITE (arriendo, plan de celular, sueldo) se guarda como
+ * pendiente recurrente (`/obligations`), gasto o ingreso: la proyección lo cuenta en cada fecha y se
+ * confirma uno a la vez. Lo que ocurre una sola vez es una planificación (`/plans`). Nada de esto
+ * mueve el saldo real hasta que se marca como cumplido. `month` (desde la proyección) arranca la
+ * fecha en ese mes, como en la app.
  */
-export function PlanForm({ userId, data, plan, initialKind = "expense", onClose, onSaved }: FormProps & { data: Dashboard; plan?: Plan; initialKind?: MovementKind }) {
+export function PlanForm({ userId, data, plan, initialKind = "expense", month, onClose, onSaved }: FormProps & { data: Dashboard; plan?: Plan; initialKind?: MovementKind; month?: string }) {
   const [kind, setKind] = useState<MovementKind>(plan?.kind ?? initialKind);
   const [repeat, setRepeat] = useState<Repeat>("one_time");
   const [description, setDescription] = useState(plan?.description ?? "");
   const [amount, setAmount] = useState(plan ? String(Number(plan.amount)) : "");
-  const [plannedOn, setPlannedOn] = useState(plan?.planned_on.slice(0, 10) ?? ecuadorToday());
+  const [plannedOn, setPlannedOn] = useState(() => {
+    if (plan) return plan.planned_on.slice(0, 10);
+    const today = ecuadorToday();
+    return month && month > today.slice(0, 7) ? `${month}-01` : today;
+  });
   const [categoryId, setCategoryId] = useState(plan?.category_id ?? "");
   const [notes, setNotes] = useState(plan?.notes ?? "");
   const { saving, error, run } = useSubmit(onSaved, onClose);
   const categories = data.categories.filter((c) => c.kind === kind && c.name !== "Intereses");
   const income = kind === "income";
-  // Solo los gastos nuevos pueden repetirse (los pagos por realizar son gastos).
-  const recurring = !plan && !income && repeat !== "one_time";
+  // Gastos e ingresos nuevos pueden repetirse (arriendo, sueldo).
+  const recurring = !plan && repeat !== "one_time";
   const date = new Date(`${plannedOn}T12:00:00`);
   const weekday = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][date.getDay()];
 
   const submit = () => {
     if (recurring) {
       return api(`${personalApi(userId)}/obligations`, "POST", {
-        kind: "expense", frequency: repeat, description, amount: Number(amount), dueOn: plannedOn,
+        kind, frequency: repeat, description, amount: Number(amount), dueOn: plannedOn,
         dayOfMonth: repeat === "weekly" ? undefined : date.getDate(),
         dayOfWeek: repeat === "weekly" ? date.getDay() : undefined,
         categoryId: categoryId || undefined,
@@ -222,13 +235,13 @@ export function PlanForm({ userId, data, plan, initialKind = "expense", onClose,
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Monto (USD)"><input required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
-          <Field label={income ? "¿Cuándo llega?" : recurring ? "Primer pago" : "¿Cuándo pagas?"}><input required type="date" value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} className={inputClass} /></Field>
+          <Field label={recurring ? (income ? "Primera vez" : "Primer pago") : income ? "¿Cuándo llega?" : "¿Cuándo pagas?"}><input required type="date" value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} className={inputClass} /></Field>
         </div>
-        {!plan && !income && (
+        {!plan && (
           <Field
             label="Repetir"
             hint={recurring
-              ? repeat === "weekly" ? `Cada ${weekday}. Se confirma un pago a la vez.` : repeat === "monthly" ? `El día ${date.getDate()} de cada mes. Se confirma un pago a la vez.` : `Cada ${date.getDate()} de ${date.toLocaleDateString("es-EC", { month: "long" })}. Se confirma un pago a la vez.`
+              ? `${repeat === "weekly" ? `Cada ${weekday}.` : repeat === "monthly" ? `El día ${date.getDate()} de cada mes.` : `Cada ${date.getDate()} de ${date.toLocaleDateString("es-EC", { month: "long" })}.`} Confirmas cada fecha por separado.`
               : undefined}
           >
             <select value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)} className={inputClass}>
@@ -245,7 +258,7 @@ export function PlanForm({ userId, data, plan, initialKind = "expense", onClose,
           </Field>
         )}
         {!recurring && <Field label="Nota (opcional)"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={2000} className={inputClass} /></Field>}
-        {!income && <p className="text-sm text-slate-500">Te avisamos por WhatsApp a las 9 de la mañana, el día 1 de ese mes y el mismo día del pago.</p>}
+        {(!income || recurring) && <p className="text-sm text-slate-500">Te avisamos por WhatsApp a las 9 de la mañana, el día 1 de ese mes y el mismo día{income ? "" : " del pago"}.</p>}
         <Footer saving={saving} error={error} label={plan ? "Guardar cambios" : "Agregar a la planificación"} onClose={onClose} />
       </Form>
     </Modal>

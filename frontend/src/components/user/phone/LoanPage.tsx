@@ -11,6 +11,10 @@ import LoanDetail from '@/components/user/panel/LoanDetail';
 import LoanRequestsCard from '@/components/user/resumen/LoanRequestsCard';
 import { Card, PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import { accountPhrase } from '@/lib/memberAccount';
+import { SomaMascot } from '@/components/ui/SomaMascot';
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // Préstamo del socio, en el orden de la app (mobile/src/app/socio/[slug]/prestamo.tsx): primero
 // pedir uno (o por qué hoy no se puede: lo decide el backend), luego cada préstamo, el activo arriba.
@@ -76,11 +80,11 @@ export default function MemberLoanPagePhone() {
             ))}
 
             {loansEnabled && sorted.length === 0 && (
-                <Card><p className="text-sm text-[#4B5A50]">{extraAccount ? `Tu ${extraAccount.label.toLowerCase()} no tiene préstamos en este grupo.` : 'No tienes préstamos en este grupo.'}</p></Card>
+                <Card className="text-center"><SomaMascot pose="rest" size={112} className="mx-auto mb-1" /><p className="text-sm text-[#4B5A50]">{extraAccount ? `${capitalize(accountPhrase(extraAccount))} no tiene préstamos en este grupo.` : 'No tienes préstamos en este grupo.'}</p></Card>
             )}
 
             {loansEnabled && extraAccount && (
-                <Card><p className="text-sm text-[#4B5A50]">Para pedir un préstamo para tu {extraAccount.label.toLowerCase()}, escríbele al administrador.</p></Card>
+                <Card><p className="text-sm text-[#4B5A50]">Para pedir un préstamo para {accountPhrase(extraAccount)}, escríbele al administrador.</p></Card>
             )}
         </div>
     );

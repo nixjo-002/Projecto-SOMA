@@ -12,6 +12,8 @@ export interface Category {
 
 export interface Transaction {
   id: string;
+  /** Anotado a mano (no viene de un préstamo, interés, pago o traspaso): se puede eliminar. */
+  can_void?: boolean;
   kind: MovementKind;
   amount: string;
   occurred_on: string;
@@ -339,7 +341,7 @@ export interface PageActions {
   loanPayment: (loan: PersonalLoan) => void;
   postponeLoan: (loan: PersonalLoan) => void;
   manageGroups: () => void;
-  newPlan: (kind: MovementKind) => void;
+  newPlan: (kind: MovementKind, month?: string) => void;
   editPlan: (plan: Plan) => void;
   completePlan: (plan: Plan) => void;
   cancelPlan: (plan: Plan) => void;
@@ -347,6 +349,7 @@ export interface PageActions {
   editGoal: (goal: Goal) => void;
   moveGoal: (goal: Goal, kind: "deposit" | "withdrawal") => void;
   archiveGoal: (goal: Goal) => void;
+  voidTransaction: (transaction: Transaction) => void;
 }
 
 export interface ProjectionMonth {

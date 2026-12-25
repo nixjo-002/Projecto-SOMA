@@ -22,6 +22,9 @@ import FailedMonthsCard from '@/components/user/panel/FailedMonthsCard';
 import { DueCard, NextPayment, SavingsHero, LoanBrief } from './HomeCards';
 import HowToPay from '@/components/user/panel/HowToPay';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
+import { useMemberAccount } from '@/lib/memberAccount';
+import { accountPhrase } from '@/lib/memberAccount';
 import { Card, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { monthsLabel } from '@/lib/loanRequests';
 import { fmtMoney2 } from '@/lib/memberFinance';
@@ -35,6 +38,9 @@ export default function MemberHomePage() {
     // Mirando su cuenta adicional (docs/cuenta-adicional.md): mismos datos de esa cuenta, sin
     // pedir préstamos ni retiros desde aquí (los registra el administrador).
     const account = extraAccount?.id ?? null;
+    const accounts = useMemberAccount(slug);
+    // Su id, para las tarjetas «A mi cargo» de este grupo (al tocarlas cambia la cuenta).
+    const [ownId] = useState<string | null>(() => { try { return JSON.parse(localStorage.getItem('soma_user') || 'null')?.id ?? null; } catch { return null; } });
     const loanRequests = useLoanRequests(groupConfig?.loans?.enabled && !account ? slug : undefined);
     // Grupos con bolsas de capital y ahorro extra (docs/ahorro-extra.md).
     const capital = useMemberCapital(group?.capital_books ? slug : undefined, account);
@@ -67,7 +73,7 @@ export default function MemberHomePage() {
 
             {closeout && <MemberCloseoutCard data={closeout} />}
 
-            <SavingsHero firstName={firstName} accountLabel={extraAccount?.label} groupName={group?.name} goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} months={months} />
+            <SavingsHero firstName={firstName} accountLabel={extraAccount ? accountPhrase(extraAccount) : undefined} groupName={group?.name} goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} months={months} />
 
             <DueCard due={due} today={today} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} />
 
@@ -95,6 +101,8 @@ export default function MemberHomePage() {
             {closing && <MemberClosingCard data={closing} year={Number(group?.cycle_year) || new Date().getFullYear()} hasAgasajo={groupConfig?.agasajo?.enabled !== false} />}
 
             {activeLoans.map((loan) => <LoanBrief key={loan.id} loan={loan} href={`${base}/prestamo`} />)}
+
+            {!account && accounts.accounts.some((a) => a.managed) && <ManagedAccounts userId={ownId} groupId={group?.id} onChoose={accounts.select} />}
 
             {pendingRequest ? (
                 <Link href={`${base}/prestamo`} className="press block rounded-[26px]">

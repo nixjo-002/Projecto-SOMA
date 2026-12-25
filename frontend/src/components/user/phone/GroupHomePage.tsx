@@ -4,6 +4,7 @@
 
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import Link from 'next/link';
+import { useState } from 'react';
 import { HandCoins, ChevronRight, Sprout } from 'lucide-react';
 import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
 import { useLoanRequests } from '@/app/(user)/groups/[slug]/useLoanRequests';
@@ -14,6 +15,8 @@ import { useMemberFailures } from '@/app/(user)/groups/[slug]/useMemberFailures'
 import FailedMonthsCard from '@/components/user/panel/FailedMonthsCard';
 import { GroupHeading, LoanBrief, NextPayment, OverdueCard, SavingsHero, UpToDate } from '@/components/user/panel/HomeCards';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
+import { useMemberAccount } from '@/lib/memberAccount';
 import { Card, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { monthsLabel } from '@/lib/loanRequests';
 import { fmtMoney2 } from '@/lib/memberFinance';
@@ -28,6 +31,11 @@ export default function MemberHomePagePhone() {
     // Mirando su cuenta adicional (docs/cuenta-adicional.md): mismos datos de esa cuenta, sin
     // pedir préstamos ni retiros desde aquí (los registra el administrador).
     const account = extraAccount?.id ?? null;
+    // Alguien a su cargo (no una cuenta suya): «Su ahorro», no «Tu ahorro».
+    const managed = Boolean(extraAccount?.managed);
+    const accounts = useMemberAccount(slug);
+    // Su id, para las tarjetas «A mi cargo» de este grupo (al tocarlas cambia la cuenta).
+    const [ownId] = useState<string | null>(() => { try { return JSON.parse(localStorage.getItem('soma_user') || 'null')?.id ?? null; } catch { return null; } });
     const loanRequests = useLoanRequests(groupConfig?.loans?.enabled && !account ? slug : undefined);
     // Cierre del año (solo con el cierre aprobado): lo que le toca en diciembre.
     const closeoutData = useMemberCloseout(slug, account);
@@ -57,12 +65,14 @@ export default function MemberHomePagePhone() {
             <OverdueCard due={due} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} />
 
             {/* Con el cierre aprobado manda lo que le toca; el ahorro del ciclo pasa al final. */}
-            {closeout ? <MemberCloseoutCard data={closeout} /> : <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} />}
+            {closeout ? <MemberCloseoutCard data={closeout} /> : <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} label={managed ? 'Su ahorro' : undefined} />}
 
-            {due.next ? <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} />
+            {due.next ? <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} label={managed ? 'Su próximo pago' : undefined} />
                 : due.overdueTotal <= 0 && !closeout ? <UpToDate pagosHref={`${base}/pagos`} /> : null}
 
             <LoanBrief loans={loanViews} href={`${base}/prestamo`} />
+
+            {!account && accounts.accounts.some((a) => a.managed) && <ManagedAccounts userId={ownId} groupId={group?.id} onChoose={accounts.select} />}
 
             {closeout && <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} label="Ahorro del ciclo" />}
 

@@ -25,6 +25,17 @@ describe('campana de actividad del socio', () => {
         expect(closed.map((i) => [i.title, i.detail])).toEqual([['Cierre del grupo aprobado', '$200.00 por recibir']]);
     });
 
+    it('una cuenta a su cargo avisa con su nombre y abre esa cuenta, solo si sus avisos le llegan', () => {
+        const card = { today: '2027-01-11', due: { overdueTotal: 10, next: null }, closeout: null };
+        const managed = { ...group(card), account: { id: 'h1', label: 'Pérez Mora - Mateo José' } };
+        expect(activityFor([{ ...managed, notify: false }])).toEqual([]);
+        const [item] = activityFor([group(card), { ...managed, notify: true }]).filter((i) => i.key.startsWith('g/h1/'));
+        expect(item).toMatchObject({
+            title: 'Pagos atrasados', groupName: 'Pérez Mora - Mateo José · Grupo 2027',
+            href: '/groups/grupo-2027/pagos?cuenta=h1', key: 'g/h1/overdue/10',
+        });
+    });
+
     it('lee las claves guardadas sin romperse con basura', () => {
         expect(parseRead('["a",1,"b"]')).toEqual(['a', 'b']);
         expect(parseRead('{')).toEqual([]);
