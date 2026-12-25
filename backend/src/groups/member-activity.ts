@@ -15,7 +15,7 @@ WITH events AS (
               ELSE 'receipt_processing' END,
          coalesce(dismissed_at,processed_at,received_at) AT TIME ZONE 'UTC'
     FROM whatsapp_receipt_intakes
-   WHERE message_id LIKE 'mobile:' || $1::uuid::text || ':%'
+   WHERE NOT false_positive AND message_id LIKE 'mobile:' || $1::uuid::text || ':%'
 ), ranked AS (
   SELECT *,row_number() OVER (PARTITION BY club ORDER BY happened DESC,id DESC) AS pos
     FROM events

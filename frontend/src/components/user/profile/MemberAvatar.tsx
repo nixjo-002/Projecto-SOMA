@@ -47,3 +47,19 @@ export function rememberProfile(patch: { nickname?: string | null; avatar?: stri
 
 /** Iniciales a partir de lo guardado (apodo o primer nombre). */
 export const storedInitials = (user: StoredUser | null) => ((user?.nickname || user?.first_name || 'S').trim()[0] || 'S').toUpperCase();
+
+type GroupPerson = {
+    avatar?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    is_soma?: boolean;
+};
+
+export function GroupAvatar({ member, size = 40 }: { member?: GroupPerson; size?: number }) {
+    if (member?.is_soma) {
+        // eslint-disable-next-line @next/next/no-img-element
+        return <img alt="" src="/brand/soma-iso.svg" width={size} height={size} className="shrink-0 rounded-full bg-[#F6F5F0] p-1" />;
+    }
+    const initials = [member?.last_name, member?.first_name].map(part => part?.trim()[0]).join('').toUpperCase();
+    return <MemberAvatar avatar={member?.avatar} initials={initials || '·'} size={size} />;
+}

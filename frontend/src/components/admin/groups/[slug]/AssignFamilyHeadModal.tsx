@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState, useMemo } from 'react';
 import { Member } from '@/app/admin/groups/[slug]/types';
 import { X, Search, UserCheck, Users, UserPlus, ArrowRight, Trash2 } from 'lucide-react';
@@ -102,12 +103,10 @@ export default function FamilyManagerModal({
                 {/* Header */}
                 <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className={`w-12 h-12 rounded-2xl border-2 border-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm bg-emerald-100 text-emerald-600`}>
-                            {currentMember.first_name[0]}{currentMember.last_name[0]}
-                        </div>
+                        <GroupAvatar member={currentMember} size={48} />
                         <div>
                             <h3 className="text-xl font-black text-slate-900 tracking-tighter">Familia de {currentMember.first_name.toLowerCase().replace(/\b\w/g, s => s.toUpperCase())}</h3>
-                            <div className="text-slate-500 font-medium text-xs">{currentMember.cedula}</div>
+
                         </div>
                     </div>
                     <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors p-1.5 rounded-full hover:bg-slate-100">
@@ -128,9 +127,7 @@ export default function FamilyManagerModal({
                             {head ? (
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center font-black text-sm shadow-sm">
-                                            {head.first_name[0]}{head.last_name[0]}
-                                        </div>
+                                        <GroupAvatar member={head} size={40} />
                                         <div>
                                             <div className="font-bold text-slate-800 text-sm">{formatMemberName(head)}</div>
                                             <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Representante</div>
@@ -163,9 +160,7 @@ export default function FamilyManagerModal({
                                             <div className="max-h-40 overflow-y-auto space-y-1">
                                                 {filteredCandidates.map(c => (
                                                     <button key={c.id} onClick={() => handleSetHead(c.id)} className="w-full flex items-center gap-2 p-2 hover:bg-white rounded-lg transition-colors text-left text-sm group">
-                                                        <div className="w-6 h-6 rounded-full bg-slate-200 text-[10px] flex items-center justify-center font-bold text-slate-500">
-                                                            {c.first_name[0]}{c.last_name[0]}
-                                                        </div>
+                                                        <GroupAvatar member={c} size={24} />
                                                         <span className="truncate flex-1 font-medium text-slate-700">{formatMemberName(c)}</span>
                                                     </button>
                                                 ))}
@@ -212,12 +207,10 @@ export default function FamilyManagerModal({
                             {dependents.map(dep => (
                                 <div key={dep.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-150 hover:border-slate-300 transition-colors group">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black text-xs shadow-sm">
-                                            {dep.first_name[0]}{dep.last_name[0]}
-                                        </div>
+                                        <GroupAvatar member={dep} size={36} />
                                         <div>
                                             <div className="font-bold text-slate-700 text-sm">{formatMemberName(dep)}</div>
-                                            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{dep.cedula}</div>
+
                                         </div>
                                     </div>
                                     <button
@@ -248,9 +241,7 @@ export default function FamilyManagerModal({
                                     <div className="max-h-40 overflow-y-auto space-y-1">
                                         {filteredCandidates.map(c => (
                                             <button key={c.id} onClick={() => handleAddDependent(c.id)} className="w-full flex items-center gap-2 p-2 hover:bg-white rounded-lg transition-colors text-left text-sm group">
-                                                <div className="w-6 h-6 rounded-full bg-slate-200 text-[10px] flex items-center justify-center font-bold text-slate-500 group-hover:bg-emerald-100 group-hover:text-emerald-600 transition-colors">
-                                                    {c.first_name[0]}{c.last_name[0]}
-                                                </div>
+                                                <GroupAvatar member={c} size={24} />
                                                 <span className="truncate flex-1 font-medium text-slate-700">{formatMemberName(c)}</span>
                                                 <UserPlus className="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-500" />
                                             </button>

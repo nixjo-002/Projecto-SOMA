@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState, useMemo } from 'react';
 import FundingPreview from '@/components/capital/FundingPreview';
 import { PartyPopper, Search, Wallet, Calendar, Package, DollarSign, CheckCircle2, Ticket, ShoppingBag, XCircle, AlertTriangle } from 'lucide-react';
@@ -11,7 +12,6 @@ export default function CreateActivityModal({
     members,
     currentTime,
     capitalDisponible,
-    getAvatarColor,
     onClose,
     onCreate,
     saving,
@@ -40,10 +40,6 @@ export default function CreateActivityModal({
     const [bulkQuantity, setBulkQuantity] = useState('');
     const [bulkPrice, setBulkPrice] = useState('');
 
-    const getMemberInitials = (member: any) => {
-        if (!member) return '??';
-        return `${(member.last_name || '?')[0]}${(member.first_name || '?')[0]}`.toUpperCase();
-    };
 
     const normalize = (str: string) => str.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -271,7 +267,7 @@ export default function CreateActivityModal({
                                                     </td>
                                                     <td className="py-4 px-6">
                                                         <div className="flex items-center gap-4">
-                                                            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm shadow-sm border-2 border-white shrink-0 ${getAvatarColor(member.first_name || '', member.last_name || '')}`}>{getMemberInitials(member)}</div>
+                                                            <GroupAvatar member={member} size={40} />
                                                             <div className="font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
                                                                 {formatMemberName(member)}
                                                             </div>

@@ -442,11 +442,11 @@ export class ReceiptReviewService {
     // borra la fila, solo se marca para que deje de aparecer como "pendiente" en
     // cualquier vista. Si el intake ya estaba resuelto (voucher_id) o ya descartado, no
     // hace nada (WHERE con guardas) para no pisar un estado ya definitivo.
-    async dismissIntake(intakeId: string, adminUserId: string, reason: string): Promise<boolean> {
+    async dismissIntake(intakeId: string, adminUserId: string, reason: string, falsePositive = false): Promise<boolean> {
         const res = await this.db.query(
             `WITH updated AS (
                 UPDATE whatsapp_receipt_intakes
-                SET dismissed_at = NOW(), dismissed_by = $2, dismissed_reason = $3
+                SET dismissed_at = NOW(), dismissed_by = $2, dismissed_reason = $3, false_positive = $4
                 WHERE id = $1 AND dismissed_at IS NULL AND voucher_id IS NULL
                 RETURNING id
              )
@@ -454,10 +454,10 @@ export class ReceiptReviewService {
              SELECT id, 'human_resolution', 'dismissed', 'manual_dismissal',
                     jsonb_build_object('reviewedBy', $2, 'note', $3)
              FROM updated RETURNING id`,
-            [intakeId, adminUserId, reason],
+            [intakeId, adminUserId, reason, falsePositive],
         );
         const dismissed = (res.rowCount ?? 0) > 0;
-        if (dismissed) {
+        if (dismissed && !falsePositive) {
             this.notifyDismissal(intakeId, reason).catch((err) =>
                 this.logger.error(`No se pudo avisar el descarte del comprobante ${intakeId}`, err as Error));
         }

@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowDownRight, FileDown, Loader2, ArrowLeft, ArrowUpRight, Banknote, CalendarDays, CheckCircle2, ChevronDown, CreditCard, FileText, Gift, Landmark, Mail, Phone, PiggyBank, ReceiptText, Scale, ShieldCheck, Sparkles, UserRound, Wallet, type LucideIcon } from 'lucide-react';
@@ -159,7 +160,7 @@ export default function MemberReportPanel({ groupId, member, cycleYear, groupCon
             <div className="relative p-6 sm:p-8 lg:p-10">
                 {onBack && <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition-colors hover:bg-white/20"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Volver a Miembros</button>}
                 <div className="flex flex-wrap items-start gap-5 sm:gap-6">
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-xl font-black shadow-inner sm:h-20 sm:w-20 sm:text-2xl" aria-hidden="true">{member.first_name?.[0]}{member.last_name?.[0]}</div>
+                    <GroupAvatar member={member} size={64} />
                     <div className="min-w-0 flex-1">
                         <p className="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-[0.18em] text-emerald-100"><Sparkles className="h-4 w-4" aria-hidden="true" /> Perfil de socio</p>
                         <h1 className="break-words text-2xl font-black tracking-tight sm:text-4xl">{formatMemberName(member)}</h1>

@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { Users, ChevronRight, ChevronDown, CheckCircle2, Search, Calendar, Check, Pencil } from 'lucide-react';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
 import type { Dispatch, SetStateAction } from 'react';
@@ -17,7 +18,7 @@ export function PaymentPanelBody({
   formatPeriodLabel,
   getFamilyInfo,
   getMemberFullName,
-  getMemberInitials,
+
   getMemberShortName,
   getTypeLabel,
   loadPendingReceipts,
@@ -46,7 +47,7 @@ export function PaymentPanelBody({
   formatPeriodLabel: (period: string) => string;
   getFamilyInfo: (member: Member) => { isHead: boolean; dependents: Member[]; head: Member | null | undefined; hasFamily: boolean; };
   getMemberFullName: (member: Member | undefined) => string;
-  getMemberInitials: (member: Member | undefined) => string;
+
   getMemberShortName: (member: Member | undefined) => string;
   getTypeLabel: (type: string, fee?: { type?: string; part?: number | string | null }) => string;
   loadPendingReceipts: (memberId: string) => Promise<PendingReceiptDetail[]>;
@@ -92,9 +93,7 @@ export function PaymentPanelBody({
                                 className="w-full px-6 py-4 flex items-center gap-4 hover:bg-emerald-50/40 transition-all text-left group"
                             >
                                 <div className="relative flex-shrink-0">
-                                    <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-sm font-black text-slate-500 group-hover:bg-emerald-100 group-hover:text-emerald-700 transition-colors">
-                                        {getMemberInitials(member)}
-                                    </div>
+                                    <GroupAvatar member={member} size={44} />
                                     {hasFamily && (
                                         <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center">
                                             <Users className="w-2.5 h-2.5 text-white" />
@@ -135,9 +134,7 @@ export function PaymentPanelBody({
                         <div className="flex flex-wrap gap-2">
                             {selectedData.familyMembers.map(m => (
                                 <div key={m.id} className="flex items-center gap-2 bg-white rounded-lg px-3 py-1.5 border border-blue-100">
-                                    <div className="w-6 h-6 rounded bg-blue-100 flex items-center justify-center text-[9px] font-black text-blue-600">
-                                        {getMemberInitials(m)}
-                                    </div>
+                                    <GroupAvatar member={m} size={24} />
                                     <span className="text-sm font-bold text-blue-800">{getMemberShortName(m)}</span>
                                 </div>
                             ))}

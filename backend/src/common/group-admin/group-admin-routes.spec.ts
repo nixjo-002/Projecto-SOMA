@@ -12,6 +12,8 @@ import { GROUP_ADMIN_KEY, GroupAdminRule } from './group-admin.decorator';
  * WhatsApp a mano y NO gestiona socios.
  */
 const EXPECTED: string[] = [
+    'read GET /loan-changes/manage/:groupId',
+    'write POST /loan-changes/manage/:groupId',
     'read GET /capital/activities/:activityId/fundings',
     'read GET /capital/group/:groupId',
     'read GET /capital/group/:groupId/funding-preview',
@@ -84,6 +86,7 @@ const EXPECTED: string[] = [
     'write PATCH /extra-activities/:id',
     'write PATCH /loans/:id/restructure',
     'write PATCH /receipt-review/:intakeId/dismiss',
+    'write PATCH /receipt-review/:intakeId/mistake',
     'write POST /charges/batch-pay',
     'write POST /charges/group/:groupId/closeout/:year/freeze',
     'write POST /charges/group/:groupId/closeout/:year/fund/debits',

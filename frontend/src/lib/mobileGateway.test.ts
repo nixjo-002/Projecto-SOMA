@@ -485,6 +485,16 @@ describe('revisión nativa de pendientes', () => {
     expect(await (await review('apply', { member: 'ana', amount: 40 })).json()).toEqual({ done: false });
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/receipt-review/' + id + '/reprocess');
   });
+  it('retira un falso positivo sin invocar el rechazo ni el registro de pagos', async () => {
+    mock([receipt], { success: true });
+    expect(await (await review('mistake', { member: 'ana', amount: 40 })).json()).toEqual({ done: true });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/receipt-review/' + id + '/mistake');
+  });
+  it('no retira una detección cuyo importe cambió', async () => {
+    mock([receipt]);
+    expect((await review('mistake', { member: 'ana', amount: 20 })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
   it.each(['reject', 'dismiss'])('requiere motivo para %s', async action => {
     expect((await review(action, { reason: '  ' })).status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -776,4 +786,68 @@ it('limita la participación móvil al aporte propio sin revelar el principal ni
   expect(item).not.toHaveProperty('principal');
   expect(item).not.toHaveProperty('myPercent');
   expect(item.positions.fee).not.toHaveProperty('myPercent');
+});
+
+describe('cuentas adicionales del socio', () => {
+  const id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const load = () => mobileGateway(request('member/groups/group?cuenta=' + id), ['member', 'groups', 'group']);
+
+  it('no pide saldos si la cuenta no pertenece al socio en este grupo', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group));
+    expect((await load()).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('usa la misma adicional en cargos, préstamos y cierre', async () => {
+    const extraAccounts = [{ id, label: 'Cuenta 2' }];
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+      .mockResolvedValueOnce(Response.json({ ...group, extraAccounts }))
+      .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json([]))
+      .mockResolvedValueOnce(Response.json({ systemTime: '2026-12-01T12:00:00Z' }))
+      .mockResolvedValueOnce(Response.json({ status: 'pending' }));
+    expect(await (await load()).json()).toMatchObject({ selectedAccount: id, extraAccounts, closeout: null });
+    expect(fetchMock.mock.calls.slice(2).map(call => call[0])).toEqual([
+      '/charges/user/' + id + '/group/group-1', '/loans/user/' + id + '/group/group-1',
+      '/time', '/charges/closeout/mine/group/group?cuenta=' + id,
+    ]);
+  });
+});
+
+it.each(['participation', 'history'])('envía la cuenta adicional al consultar %s', async section => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const account = '10000000-0000-4000-8000-000000000002';
+  const path = 'member/' + section + '/' + id;
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ enabled: false }));
+  expect((await mobileGateway(request(path + '?view=own&cuenta=' + account), path.split('/'))).status).toBe(200);
+  expect(fetchMock.mock.calls[1][0]).toBe('/capital/mine/' + id + '/' + section + '?cuenta=' + account);
+});
+
+it('presenta el ahorro a cargo por separado sin avisos exclusivos del titular', async () => {
+  const account = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  fetchMock.mockResolvedValueOnce(Response.json({ active: true }))
+    .mockResolvedValueOnce(Response.json([{ ...group, account, label: 'SOMA', notify: false, activity: [{id:'private'}] }]))
+    .mockResolvedValueOnce(Response.json({ systemTime: '2026-12-01T12:00:00Z' }))
+    .mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json([]));
+  const path = 'member/responsibilities';
+  const result = await mobileGateway(request(path), path.split('/'));
+  expect(await result.json()).toMatchObject([{ account: { id: account, label: 'SOMA' }, activity: [], card: { savings: {saved: 0} } }]);
+});
+
+it.each(['member/panel', 'member/responsibilities'])('entrega en %s las multas incluidas y el cálculo por concepto', async path => {
+  const club = { ...group, account: 'account', label: 'SOMA', modules_config: {
+    fees: { fineType: 'step_cumulative', fineInitialPercentage: 12.5, fineDailyPercentageStep: 2.5 },
+    loans: { fineType: 'step_cumulative', fineInitialPercentage: 50, fineDailyPercentageStep: 5 },
+  } };
+  const charges = ['fee', 'loan_interest', 'loan_capital'].map((type, i) => ({
+    id: type, group_id: club.id, type, period: '2026-09', amount: i === 2 ? 100 : 20,
+    status: 'pending', paid_amount: 0, due_date: i ? '2026-09-16T04:59:59Z' : '2026-09-13T04:59:59Z',
+  }));
+  const time = { systemTime: '2026-10-15T15:00:00Z' };
+  const responses = path === 'member/panel' ? [charges, [], time] : [time, charges, []];
+  for (const value of [{ active: true }, [club], ...responses]) fetchMock.mockResolvedValueOnce(Response.json(value));
+  const [result] = await (await mobileGateway(request(path), path.split('/'))).json();
+  expect(result.card.due).toMatchObject({ overdueTotal: 197.5, overdueFines: 57.5, fineLines: [
+    { id: 'fee', fine: 18.5, breakdown: [{ amount: 2.5 }, { amount: 16 }] },
+    { id: 'loan_interest', fine: 39, breakdown: [{ amount: 10 }, { amount: 29 }] },
+  ] });
 });

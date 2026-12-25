@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState } from 'react';
 import { CheckCircle2, XCircle, Inbox, Clock, AlertTriangle } from 'lucide-react';
 import { formatMemberName } from '@/lib/memberName';
@@ -13,7 +14,7 @@ interface Props {
     liquidity: { availableLiquidity: number };
     currentTime: Date;
     cycleYear?: number;
-    getAvatarColor: (first: string, last: string) => string;
+    members: import('@/app/admin/groups/[slug]/types').Member[];
     onApprove: (request: AdminLoanRequest, form: { amount: number; termMonths: number; note: string }) => Promise<boolean>;
     onReject: (request: AdminLoanRequest, reason: string) => Promise<boolean>;
 }
@@ -23,16 +24,12 @@ const money = (n: number | null) => `$${(Number(n) || 0).toFixed(2)}`;
 
 // Bandeja de solicitudes de préstamo (Caja → Préstamos → Solicitudes): primero las
 // pendientes, con aprobar/rechazar; debajo el historial completo (LoanRequestsHistory).
-export default function LoanRequestsInbox({ groupId, requests, groupConfig, liquidity, currentTime, cycleYear, getAvatarColor, onApprove, onReject }: Props) {
+export default function LoanRequestsInbox({ groupId, requests, groupConfig, liquidity, currentTime, cycleYear, members, onApprove, onReject }: Props) {
     const [approving, setApproving] = useState<AdminLoanRequest | null>(null);
     const [rejecting, setRejecting] = useState<AdminLoanRequest | null>(null);
     const pending = requests.filter((r) => r.status === 'pending');
 
-    const avatar = (r: AdminLoanRequest) => (
-        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-black ${getAvatarColor(r.first_name || '', r.last_name || '')}`}>
-            {`${(r.last_name || '?')[0]}${(r.first_name || '?')[0]}`.toUpperCase()}
-        </div>
-    );
+
 
     return (
         <div className="space-y-6">
@@ -51,7 +48,7 @@ export default function LoanRequestsInbox({ groupId, requests, groupConfig, liqu
                             return (
                                 <article key={r.id} className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
                                     <div className="flex items-start gap-3">
-                                        {avatar(r)}
+                                        <GroupAvatar member={members.find(m => m.id === r.user_id) ?? r} size={40} />
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate font-black capitalize text-slate-800">{formatMemberName(r).toLowerCase()}</p>
                                             <p className="flex items-center gap-1 text-xs font-bold text-slate-400"><Clock className="h-3 w-3" /> {ecShortDate(r.created_at)}</p>

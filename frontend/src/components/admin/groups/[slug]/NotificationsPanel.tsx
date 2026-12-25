@@ -1,5 +1,6 @@
 'use client';
 
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import ModuleCard from '@/components/admin/ModuleCard';
 import { ChevronLeft, ChevronRight, Clock, Loader2, Search, Shield, UserCheck, Users, X, Zap, BellRing } from 'lucide-react';
@@ -414,7 +415,7 @@ const NOTIFICATION_MODES: { value: 'own' | 'head_only' | 'both'; label: string; 
     { value: 'both', label: 'Ambos', hint: 'Jefe y dependiente reciben' },
 ];
 
-export function RecipientsModal({ allMembers, initialMember, onSetNotificationMode, onSetGroupAdmin, onClose, getAvatarColor, onOpenSuspensionDetails }: {
+export function RecipientsModal({ allMembers, initialMember, onSetNotificationMode, onSetGroupAdmin, onClose, onOpenSuspensionDetails }: {
     allMembers: Member[];
     initialMember?: Member;
     onSetNotificationMode: (memberId: string, mode: 'own' | 'head_only' | 'both') => Promise<unknown>;
@@ -537,9 +538,7 @@ export function RecipientsModal({ allMembers, initialMember, onSetNotificationMo
                         return (
                             <div key={headId} className="rounded-2xl border border-slate-200 overflow-hidden">
                                 <div className="flex items-center gap-3 p-3 bg-slate-50/70">
-                                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shadow-sm border-2 border-white shrink-0 ${getAvatarColor(head.first_name || '', head.last_name || '')}`}>
-                                        {head.first_name?.[0]}{head.last_name?.[0]}
-                                    </div>
+                                    <GroupAvatar member={head} size={36} />
                                     <div className="min-w-0 flex-1">
                                         <div className="font-bold text-slate-800 text-sm truncate capitalize">{fullName(head)}</div>
                                         {head.status === 'suspended' && <MemberStatusBadge status={head.status} isActive={head.is_active} />}
@@ -560,9 +559,7 @@ export function RecipientsModal({ allMembers, initialMember, onSetNotificationMo
                                             return (
                                                 <div key={depId} className="p-3 pl-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
                                                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] shadow-sm border-2 border-white shrink-0 ${getAvatarColor(dep.first_name || '', dep.last_name || '')}`}>
-                                                            {dep.first_name?.[0]}{dep.last_name?.[0]}
-                                                        </div>
+                                                        <GroupAvatar member={dep} size={28} />
                                                         <span className="text-[13px] font-semibold text-slate-700 truncate capitalize">{fullName(dep)}</span>
                                                         {dep.status === 'suspended' && <MemberStatusBadge status={dep.status} isActive={dep.is_active} />}
                                                         {dep.status === 'suspended' && onOpenSuspensionDetails && <button type="button" onClick={() => onOpenSuspensionDetails(depId)} className="rounded-lg py-1 text-xs font-bold text-rose-800 underline underline-offset-2 hover:text-rose-950">Ver detalle de suspensión</button>}

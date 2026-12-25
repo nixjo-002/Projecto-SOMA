@@ -67,14 +67,13 @@ export default function SomaMemberCard({ groupId, members, onChanged }: {
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#F6F5F0]">
                             <Image src="/brand/soma-iso.svg" alt="SOMA" width={36} height={36} className="h-9 w-9" />
                         </div>
-                        <div className="flex flex-col items-center gap-1 text-[#C9A24A]" aria-hidden="true">
+                        <div className="hidden shrink-0 flex-col items-center gap-1 whitespace-nowrap text-[#C9A24A] sm:flex" aria-hidden="true">
                             <span className="flex items-center gap-1 text-[11px] font-bold"><Bell className="h-3.5 w-3.5" /> avisos <ArrowRight className="h-3.5 w-3.5" /></span>
                             <span className="flex items-center gap-1 text-[11px] font-bold"><ArrowRight className="h-3.5 w-3.5 rotate-180" /> pagos <Receipt className="h-3.5 w-3.5" /></span>
                         </div>
                         <div className="min-w-0 rounded-2xl bg-white/10 px-4 py-2.5 ring-1 ring-white/15">
                             <p className="text-[11px] font-bold uppercase tracking-wider text-[#C9A24A]">Responsable</p>
-                            <p className="truncate font-bold capitalize">{responsible.toLowerCase()}</p>
-                            <p className="text-xs text-[#D9E5DC]">{soma.family_head_phone || 'Sin WhatsApp'}</p>
+                            <p className="break-words font-bold capitalize">{responsible.toLowerCase()}</p>
                         </div>
                     </div>
 

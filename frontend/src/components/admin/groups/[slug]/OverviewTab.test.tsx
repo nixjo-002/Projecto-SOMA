@@ -11,9 +11,10 @@ vi.mock('./NotificationsPanel', () => ({ RecipientsModal: () => null }));
 vi.mock('@/components/ui/SomaDialog', () => ({ somaConfirm: vi.fn(() => Promise.resolve(true)) }));
 
 describe('group participant status', () => {
-  it('shows membership suspension even when the account is active', () => {
+  it('shows status, avatar and recent logins without exposing contact details in the list', async () => {
     const member = {
       id: 'member-1', first_name: 'Daniel', last_name: 'Caicedo', cedula: '1234567890',
+      avatar: 'buho', telefono: '0999999999', login_times: [new Date(Date.now() - 3 * 60000).toISOString()],
       email: 'daniel@example.com', created_at: '2026-01-01', status: 'suspended', is_active: true,
     } as Member;
     const group = {
@@ -27,6 +28,10 @@ describe('group participant status', () => {
       onManageMemberStatus={vi.fn()} onOpenMemberReport={vi.fn()} onSetNotificationMode={vi.fn()} onSetGroupAdmin={vi.fn()}
       notificationsEnabled />);
 
+    await userEvent.click(screen.getByRole('button', { name: /Gestionar a Caicedo/ }));
+    expect(document.querySelectorAll('img[src="/avatars/buho.webp"]')).toHaveLength(2);
+    expect(screen.getAllByText('Último ingreso hace 3 min')).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/1234567890|0999999999|daniel@example/);
     // Chip de la vista de celular + insignia del encabezado de escritorio (jsdom no aplica CSS).
     expect(screen.getAllByText('1 suspendido')).toHaveLength(2);
     expect(screen.getAllByText('Suspendido')).toHaveLength(2);

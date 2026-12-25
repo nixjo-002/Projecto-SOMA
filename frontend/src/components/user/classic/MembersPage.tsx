@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupAvatar } from "@/components/user/profile/MemberAvatar";
 // Vista de escritorio (PC): el diseño que tenía la web antes de igualar el celular a la app.
 // En el celular se usa la vista nueva; ver `components/user/PhoneOrDesktop.tsx`.
 
@@ -8,13 +9,14 @@ import { Users } from 'lucide-react';
 import { formatMemberName } from '@/lib/memberName';
 import MemberStatusBadge from '@/components/groups/MemberStatusBadge';
 import GroupRules, { FineCurveCard } from '@/components/user/panel/GroupRules';
-import { Card, Eyebrow, Hero, PanelLoading, textOn } from '@/components/user/panel/ui';
+import { Card, Eyebrow, Hero, PanelLoading } from '@/components/user/panel/ui';
 import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
 import { useCachedResource } from '@/lib/memoryCache';
 import GroupResultsCard from '@/components/user/panel/GroupResultsCard';
 import type { GroupResults } from '@/lib/groupResults';
 
 interface Member {
+    avatar?: string | null;
     id: string;
     first_name: string;
     middle_name?: string;
@@ -35,15 +37,7 @@ interface GroupDetails {
     modules_config?: unknown;
 }
 
-// Avatares con la paleta de conceptos (determinista por persona).
-const AVATAR = ['#2E7D4F', '#9A6FC0', '#2F5FA8', '#B8892B', '#0F8FA6', '#A3466E'];
-const avatarColor = (firstName: string, lastName: string) => {
-    const name = `${firstName || ''}${lastName || ''}`;
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    return AVATAR[Math.abs(hash) % AVATAR.length];
-};
-const initials = (m: Member) => `${m.last_name?.[0] ?? ''}${m.first_name?.[0] ?? ''}`.toUpperCase();
+
 const DATE = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function UserGroupMembersPage() {
@@ -80,11 +74,9 @@ export default function UserGroupMembersPage() {
                 <h1 className="mt-1.5 font-display text-[26px] font-extrabold leading-tight tracking-tight md:text-3xl">{group.name}</h1>
                 <div className="mt-3.5 flex items-center">
                     {shown.map((m, i) => {
-                        const color = avatarColor(m.first_name, m.last_name);
+
                         return (
-                            <span key={m.id} aria-hidden="true" className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#1E4D2B] text-[11px] font-extrabold ${i ? '-ml-2' : ''}`} style={{ background: color, color: textOn(color) }}>
-                                {initials(m)}
-                            </span>
+                            <span key={m.id} className={i ? '-ml-2' : ''}><GroupAvatar member={m} size={36} /></span>
                         );
                     })}
                     {rest > 0 && <span aria-hidden="true" className="-ml-2 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#1E4D2B] bg-[#F6F5F0] text-[11px] font-extrabold text-[#1E4D2B]">+{rest}</span>}
@@ -106,10 +98,10 @@ export default function UserGroupMembersPage() {
                 </div>
                 <ul className="divide-y divide-[#EFEDE6]">
                     {group.members.map((m) => {
-                        const color = avatarColor(m.first_name, m.last_name);
+
                         return (
                             <li key={m.id} className="flex items-center gap-3 py-3">
-                                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-extrabold" style={{ background: color, color: textOn(color) }}>{initials(m)}</span>
+                                <GroupAvatar member={m} size={40} />
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[14.5px] font-semibold capitalize text-[#13251A]">{formatMemberName(m).toLowerCase()}</p>
                                     <p className="text-xs text-[#4B5A50]">Desde el {DATE.format(new Date(m.created_at))}</p>

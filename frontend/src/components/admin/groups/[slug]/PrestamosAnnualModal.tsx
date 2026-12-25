@@ -126,7 +126,7 @@ export default function PrestamosAnnualModal({
                         liquidity={liquidity}
                         currentTime={currentTime}
                         cycleYear={cycleYear}
-                        getAvatarColor={getAvatarColor}
+                        members={members}
                         onApprove={handleApproveLoanRequest}
                         onReject={handleRejectLoanRequest}
                     />

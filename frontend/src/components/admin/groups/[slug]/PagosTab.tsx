@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -22,7 +23,7 @@ import { toast } from 'sonner';
 import type { AdminLoanRequest } from '@/lib/loanRequests';
 import { buildReviewQueue } from '@/lib/reviewQueue';
 import ReviewQueueCard from './ReviewQueueCard';
-import { extraAccountOwner, extraAccountShortName, nestUnderOwner, shortNameInitials } from '@/lib/extraAccountOrder';
+import { extraAccountOwner, extraAccountShortName, nestUnderOwner } from '@/lib/extraAccountOrder';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 
 interface PendingReceiptSummary {
@@ -172,11 +173,11 @@ export default function PagosTab({
     // otro grupo) -- nunca se borra el registro, solo deja de aparecer como pendiente.
     const [dismissTargetIntakeId, setDismissTargetIntakeId] = useState<string | null>(null);
     const [dismissing, setDismissing] = useState(false);
-    const handleDismissReceipt = async (reason: string) => {
+    const handleDismissReceipt = async (reason: string, mistake = false) => {
         if (!dismissTargetIntakeId) return;
         setDismissing(true);
         try {
-            const res = await fetch(`/api/admin/receipt-review/${dismissTargetIntakeId}/dismiss`, {
+            const res = await fetch(`/api/admin/receipt-review/${dismissTargetIntakeId}/${mistake ? 'mistake' : 'dismiss'}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ reason }),
@@ -461,14 +462,11 @@ export default function PagosTab({
             .map((m) => m.user_id || m.id));
     }, [groupedByMember, members]);
     // Debajo de su dueño, la cuenta adicional muestra solo su nombre («Mateo Ruiz»).
+    const roster = useMemo(() => new Map(members.map(m => [m.user_id || m.id, m])), [members]);
     const shortNames = useMemo(() => new Map(members
         .filter((m) => nestedIds.has(m.user_id || m.id))
         .map((m) => [m.user_id || m.id, extraAccountShortName(m.first_name)] as const)), [members, nestedIds]);
     const shownName = (g: { memberId: string; memberName: string }) => shortNames.get(g.memberId) ?? g.memberName;
-    const shownInitials = (g: { memberId: string; firstName: string; lastName: string }) => {
-        const short = shortNames.get(g.memberId);
-        return short ? shortNameInitials(short) : `${g.firstName[0] ?? ''}${g.lastName[0] ?? ''}`;
-    };
     const suspendedIds = new Set((rosterMembers || []).filter(member => member.status === 'suspended').map(member => member.user_id || member.id));
 
     // Fetch monthly collections from voucher data (real payment dates)
@@ -791,7 +789,7 @@ export default function PagosTab({
                                 const memberOverdue = group.rows.some(row => row.daysOverdue > 0 || row.status === 'overdue');
                                 return (
                                     <button onClick={() => setSelectedMemberId(group.memberId)} className="press flex min-h-12 w-full items-center gap-3 text-left" aria-label={`Cobrar a ${group.memberName}`}>
-                                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-black ${getAvatarColor(group.firstName, group.lastName)}`}>{shownInitials(group)}</span>
+                                        <GroupAvatar member={roster.get(group.memberId)} size={44} />
                                         <span className="min-w-0 flex-1">
                                             <span className="block break-words font-bold leading-snug text-slate-900">{shownName(group)}</span>
                                             {group.rows.length === 0
@@ -831,16 +829,14 @@ export default function PagosTab({
                                 </tr>
                             ) : (
                                 groupedByMember.map((group) => {
-                                    const avatarColor = getAvatarColor(group.firstName, group.lastName);
+
                                     const memberCell = (rowSpan: number) => (
                                         <td className={`py-6 px-8 ${nestedIds.has(group.memberId) ? 'pl-16 bg-[#FBF7EC]/50' : ''}`} rowSpan={rowSpan}>
                                             <button
                                                 onClick={() => setSelectedMemberId(group.memberId)}
                                                 className={`flex items-center gap-4 text-left w-full group/name ${nestedIds.has(group.memberId) ? 'relative before:absolute before:-left-7 before:-top-10 before:h-16 before:w-5 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-[#C9A24A]/60' : ''}`}
                                             >
-                                                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shadow-sm border-2 border-white shrink-0 ${avatarColor}`}>
-                                                    {shownInitials(group)}
-                                                </div>
+                                                <GroupAvatar member={roster.get(group.memberId)} size={48} />
                                                 <div>
                                                     <div className="font-bold text-slate-900 group-hover/name:text-emerald-600 transition-colors">
                                                         {shownName(group)}

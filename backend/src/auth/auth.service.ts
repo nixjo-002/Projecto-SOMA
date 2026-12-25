@@ -383,7 +383,7 @@ export class AuthService {
 
     async getAllUsers() {
         const result = await this.db.query(`
-            SELECT u.id, u.first_name, u.middle_name, u.second_name as last_name, u.second_last_name, u.cedula, u.email, u.telefono, u.whatsapp_verified, u.is_active, u.fecha_nacimiento, to_jsonb(u)->>'sexo' AS sexo, u.created_at,
+            SELECT u.id, u.avatar, u.first_name, u.middle_name, u.second_name as last_name, u.second_last_name, u.cedula, u.email, u.telefono, u.whatsapp_verified, u.is_active, u.fecha_nacimiento, to_jsonb(u)->>'sexo' AS sexo, u.created_at,
             array_remove(array_agg(DISTINCT sg.name), NULL) as group_names
             FROM users u
             LEFT JOIN group_members gm ON u.id = gm.user_id

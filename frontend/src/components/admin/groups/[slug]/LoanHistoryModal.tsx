@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useMemo } from 'react';
 import { Banknote, XCircle, CheckCircle2, Clock, TrendingUp, RefreshCw, Trash2, Calendar, History as HistoryIcon } from 'lucide-react';
 import { computeLoanSplit } from '@/utils/financialUtils';
@@ -17,11 +18,7 @@ interface LoanHistoryModalProps {
 
 // Extraído de LoansTab (History Modal). Lista los préstamos (activos y finalizados) con
 // su progreso y acciones de reestructurar/eliminar (delegadas al padre vía callbacks).
-export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members, getAvatarColor, onRestructure, onDelete }: LoanHistoryModalProps) {
-    const getMemberInitials = (member: any) => {
-        if (!member) return '??';
-        return `${(member.last_name || '?')[0]}${(member.first_name || '?')[0]}`.toUpperCase();
-    };
+export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members, onRestructure, onDelete }: LoanHistoryModalProps) {
 
     const sortedLoans = useMemo(() => {
         const statusOrder: Record<string, number> = { active: 0, approved: 1, pending: 2, paid: 3, rejected: 4 };
@@ -52,8 +49,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
 
     const renderLoanCard = (loan: any, isActive: boolean) => {
         const member = members.find(m => m.id === loan.user_id);
-        const memberInitials = member ? getMemberInitials(member) : '??';
-        const avatarColor = member ? getAvatarColor(member.first_name || '', member.last_name || '') : 'bg-slate-100 text-slate-600';
+
         const amount = Number(loan.amount);
         const rate = Number(loan.interest_rate);
         const term = loan.term_months;
@@ -75,9 +71,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
             >
                 <div className="p-3 sm:p-5">
                     <div className="flex items-start gap-3 sm:gap-4">
-                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 shadow-sm border-2 border-white ${avatarColor}`}>
-                            {memberInitials}
-                        </div>
+                        <GroupAvatar member={member} size={44} />
                         <div className="flex-1 min-w-0">
                             <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                                 <div className="min-w-0">

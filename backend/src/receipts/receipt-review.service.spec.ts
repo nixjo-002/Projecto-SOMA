@@ -269,7 +269,7 @@ describe('ReceiptReviewService', () => {
             expect(result).toBe(true);
             expect(db.query).toHaveBeenCalledWith(
                 expect.stringContaining('dismissed_at = NOW()'),
-                ['intake-1', 'admin', 'Duplicado'],
+                ['intake-1', 'admin', 'Duplicado', false],
             );
         });
 
@@ -528,6 +528,14 @@ describe('ReceiptReviewService.dismissIntake — aviso al socio', () => {
         return { query, queue, service };
     };
     const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('retira un falso positivo sin avisar aunque se hubiera prometido respuesta', async () => {
+        const { service, queue, query } = setup(true);
+        expect(await service.dismissIntake('intake-1', 'admin', 'No es un comprobante', true)).toBe(true);
+        await flush();
+        expect(queue.enqueue).not.toHaveBeenCalled();
+        expect(query).toHaveBeenCalledTimes(1);
+    });
 
     it('si al socio se le prometió una respuesta, le avisa con el motivo', async () => {
         const { service, queue, query } = setup(true);

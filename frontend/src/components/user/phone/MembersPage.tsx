@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupAvatar } from "@/components/user/profile/MemberAvatar";
 // Vista del celular, como la app. En la PC se usa `components/user/classic`; ver `PhoneOrDesktop.tsx`.
 
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { BookOpen, ChevronDown, ListTree, Search, Users } from 'lucide-react';
 import { formatMemberName } from '@/lib/memberName';
 import MemberStatusBadge from '@/components/groups/MemberStatusBadge';
 import GroupRules, { FineCurveCard } from '@/components/user/panel/GroupRules';
-import { BigMoney, Card, Eyebrow, PanelLoading, Segmented, textOn } from '@/components/user/panel/ui';
+import { BigMoney, Card, Eyebrow, PanelLoading, Segmented } from '@/components/user/panel/ui';
 import { GroupHeading } from '@/components/user/panel/HomeCards';
 import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
 import { useMemberCapital } from '@/app/(user)/groups/[slug]/useMemberCapital';
@@ -25,6 +26,7 @@ import { fmtMoney2 } from '@/lib/memberFinance';
 import type { GroupResults } from '@/lib/groupResults';
 
 interface Member {
+    avatar?: string | null;
     id: string;
     first_name: string;
     middle_name?: string;
@@ -48,14 +50,6 @@ interface GroupDetails {
 type Page = 'results' | 'participation' | 'projection' | 'info';
 
 // Avatares con la paleta de conceptos (determinista por persona).
-const AVATAR = ['#2E7D4F', '#9A6FC0', '#2F5FA8', '#B8892B', '#0F8FA6', '#A3466E'];
-const avatarColor = (firstName: string, lastName: string) => {
-    const name = `${firstName || ''}${lastName || ''}`;
-    let hash = 0;
-    for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-    return AVATAR[Math.abs(hash) % AVATAR.length];
-};
-const initials = (m: Member) => `${m.last_name?.[0] ?? ''}${m.first_name?.[0] ?? ''}`.toUpperCase();
 const DATE = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', year: 'numeric' });
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -257,10 +251,9 @@ function GroupInfo({ group, config, overdueDays }: { group: GroupDetails; config
                 {members.length === 0 && <p className="mt-3 text-[15px] text-[#4B5A50]">Sin coincidencias</p>}
                 <ul className="mt-1 divide-y divide-[#EFEDE6]">
                     {members.map((m) => {
-                        const color = avatarColor(m.first_name, m.last_name);
                         return (
                             <li key={m.id} className="flex items-center gap-3 py-3">
-                                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-extrabold" style={{ background: color, color: textOn(color) }}>{initials(m)}</span>
+                                <GroupAvatar member={m} size={40} />
                                 <div className="min-w-0 flex-1">
                                     <p className="text-base font-semibold capitalize text-[#13251A]">{formatMemberName(m).toLowerCase()}</p>
                                     <p className="text-xs text-[#4B5A50]">Desde el {DATE.format(new Date(m.created_at))}</p>

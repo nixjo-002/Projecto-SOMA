@@ -122,6 +122,7 @@ export class GroupsService {
                     json_agg(
                         json_build_object(
                             'id', u.id,
+                            'avatar', u.avatar,
                             'first_name', u.first_name,
                             'last_name', u.second_name
                         )
@@ -168,6 +169,8 @@ export class GroupsService {
                     json_agg(
                         json_build_object(
                             'id', u.id,
+                            'login_times', (SELECT json_agg(e.signed_in_at ORDER BY e.signed_in_at DESC) FROM member_login_events e WHERE e.user_id = u.id),
+                            'avatar', u.avatar,
                             'first_name', u.first_name,
                             'middle_name', u.middle_name,
                             'last_name', u.second_name,
@@ -226,6 +229,7 @@ export class GroupsService {
                     json_agg(
                         json_build_object(
                             'id', u.id,
+                            'avatar', u.avatar,
                             'first_name', u.first_name,
                             'middle_name', u.middle_name,
                             'last_name', u.second_name,

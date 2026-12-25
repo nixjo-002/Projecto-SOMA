@@ -1,3 +1,6 @@
+import {LoanChangesController} from './loan-changes.controller';
+import {LoanChangesService} from './loan-changes.service';
+import {ChargesModule} from '../charges/charges.module';
 import { Module } from '@nestjs/common';
 import { LoansController } from './loans.controller';
 import { LoansService } from './loans.service';
@@ -8,9 +11,9 @@ import { TimeModule } from '../time/time.module';
 import { CapitalModule } from '../capital/capital.module';
 
 @Module({
-    imports: [NotificationsModule, TimeModule, CapitalModule],
-    controllers: [LoansController, LoanRequestsController],
-    providers: [LoansService, LoanRequestsService],
+    imports: [ChargesModule, NotificationsModule, TimeModule, CapitalModule],
+    controllers: [LoanChangesController, LoansController, LoanRequestsController],
+    providers: [LoanChangesService, LoansService, LoanRequestsService],
     exports: [LoansService, LoanRequestsService],
 })
 export class LoansModule { }

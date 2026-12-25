@@ -33,6 +33,13 @@ const charges = [
 describe('buildCashView', () => {
   const view = buildCashView({ group, config, members, charges, loans: [], now });
 
+  it('mantiene el avatar de cada socio al ordenar los cobros', () => {
+    const roster = members.map(m => ({ ...m, avatar: m.id === 'a' ? 'buho' : null }));
+    const cash = buildCashView({ group, config, members: roster, charges, loans: [], now });
+    expect(cash.members.find(m => m.id === 'a')?.avatar).toBe('buho');
+    expect(cash.members.find(m => m.id === 'b')?.avatar).toBeUndefined();
+  });
+
   it('gives each member exactly what their own panel shows', () => {
     for (const row of view.members) {
       const own = buildDueSummary(enrichAll(charges.filter((c) => c.user_id === row.id), config, now));

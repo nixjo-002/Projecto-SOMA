@@ -21,7 +21,7 @@ WITH mine AS (
          processed_at, processing_error IS NOT NULL AND processing_attempts >= 5
          AND processing_lease_until IS NULL AS stalled
   FROM whatsapp_receipt_intakes
-  WHERE message_id LIKE $1
+  WHERE NOT false_positive AND message_id LIKE $1
     AND ($4::uuid IS NULL OR id = $4::uuid)
     AND EXISTS (SELECT 1 FROM group_members WHERE user_id=$2 AND group_id=$3)
   ORDER BY received_at DESC, id DESC LIMIT 30

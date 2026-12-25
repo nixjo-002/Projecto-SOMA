@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import React, { useState } from 'react';
 import {
@@ -11,6 +12,7 @@ import { useTime } from '@/context/TimeContext';
 import { formatMemberName } from '@/lib/memberName';
 
 interface UserData {
+    avatar?: string | null;
     id: string;
     first_name: string;
     middle_name?: string;
@@ -202,9 +204,9 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                         <article key={user.id} className="px-4 py-3 sm:p-5">
                             <div className="flex items-start gap-3">
                                 <button aria-label={`Seleccionar a ${formatMemberName(user)}`} onClick={() => toggleSelect(user.id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-emerald-700">{selected.has(user.id) ? <CheckSquare className="h-5 w-5" /> : <Square className="h-5 w-5" />}</button>
-                                <div className="min-w-0 flex-1"><h3 className="break-words font-bold text-slate-900">{formatMemberName(user)}</h3><p className="mt-1 text-xs text-slate-500">Cédula {user.cedula} · {user.is_active ? 'Activo' : 'Pendiente'}</p></div>
+                                <GroupAvatar member={user} /><div className="min-w-0 flex-1"><h3 className="break-words font-bold text-slate-900">{formatMemberName(user)}</h3><p className="mt-1 text-xs text-slate-500">{user.is_active ? 'Activo' : 'Pendiente'}</p></div>
                             </div>
-                            <div className="mt-3"><MobileDisclosure title="Contacto y acciones"><div className="space-y-1 text-sm text-slate-600 sm:mt-3 sm:pl-14"><p className="break-all">{user.email}</p><p>{user.telefono || 'Sin teléfono'}</p>{user.group_names?.length ? <p className="break-words text-xs text-slate-500">Grupos: {user.group_names.join(', ')}</p> : null}</div><div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 sm:mt-4 sm:border-0 sm:pt-0">
+                            <div className="mt-3"><MobileDisclosure title="Grupos y acciones"><div className="space-y-1 text-sm text-slate-600 sm:mt-3 sm:pl-14">{user.group_names?.length ? <p className="break-words text-xs text-slate-500">Grupos: {user.group_names.join(', ')}</p> : null}</div><div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 sm:mt-4 sm:border-0 sm:pt-0">
                                 <button onClick={() => onEdit(user)} className="min-h-11 rounded-xl bg-emerald-50 px-4 text-sm font-bold text-emerald-800">Editar</button>
                                 <button onClick={() => user.is_active ? onSuspend([user.id]) : onApprove([user.id])} className="min-h-11 rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-700">{user.is_active ? 'Suspender' : 'Aprobar'}</button>
                                 {!user.whatsapp_verified && onVerifyWhatsapp && <button onClick={() => onVerifyWhatsapp(user)} className="min-h-11 rounded-xl bg-amber-50 px-4 text-sm font-bold text-amber-800">Verificar WhatsApp</button>}
@@ -225,9 +227,9 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                     </button>
                                 </th>
                                 <th onClick={() => handleSort('last_name')} className="p-4 text-sm font-semibold text-slate-600 cursor-pointer hover:bg-slate-50 transition-colors select-none">Usuario (Alfabético)</th>
-                                <th onClick={() => handleSort('cedula')} className="p-4 text-sm font-semibold text-slate-600 cursor-pointer hover:bg-slate-50 transition-colors select-none">Identificación</th>
+
                                 <th onClick={() => handleSort('fecha_nacimiento')} className="p-4 text-sm font-semibold text-slate-600 cursor-pointer hover:bg-slate-50 transition-colors select-none">Edad</th>
-                                <th onClick={() => handleSort('email')} className="p-4 text-sm font-semibold text-slate-600 cursor-pointer hover:bg-slate-50 transition-colors select-none">Contacto</th>
+
                                 <th className="p-4 text-sm font-semibold text-slate-600">Estado</th>
                                 <th className="p-4 text-right text-sm font-semibold text-slate-600">Acciones</th>
                             </tr>
@@ -248,31 +250,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                         </td>
                                         <td className="p-4">
                                             <div className="flex items-center gap-3">
-                                                {/* Colorful Avatar */}
-                                                {(() => {
-                                                    const name = `${user.first_name || ''}${user.last_name || ''}`;
-                                                    const colors = [
-                                                        'bg-emerald-100 text-emerald-700 border-emerald-200',
-                                                        'bg-blue-100 text-blue-700 border-blue-200',
-                                                        'bg-violet-100 text-violet-700 border-violet-200',
-                                                        'bg-amber-100 text-amber-700 border-amber-200',
-                                                        'bg-rose-100 text-rose-700 border-rose-200',
-                                                        'bg-cyan-100 text-cyan-700 border-cyan-200',
-                                                        'bg-indigo-100 text-indigo-700 border-indigo-200',
-                                                        'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200'
-                                                    ];
-                                                    let hash = 0;
-                                                    for (let i = 0; i < name.length; i++) {
-                                                        hash = name.charCodeAt(i) + ((hash << 5) - hash);
-                                                    }
-                                                    const colorClass = colors[Math.abs(hash) % colors.length];
-
-                                                    return (
-                                                        <div className={`w-10 h-10 rounded-full border flex items-center justify-center font-bold text-sm shrink-0 shadow-sm ${colorClass}`}>
-                                                            {user.first_name?.[0]}{user.last_name?.[0]}
-                                                        </div>
-                                                    );
-                                                })()}
+                                                <GroupAvatar member={user} size={40} />
 
                                                 <div>
                                                     <div className="font-semibold text-slate-900">
@@ -301,7 +279,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="p-4 font-mono text-sm font-medium text-slate-600">{user.cedula}</td>
+
                                         <td className="p-4">
                                             {age !== null ? (
                                                 <div>
@@ -312,10 +290,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                                 <span className="text-slate-400 text-sm">-</span>
                                             )}
                                         </td>
-                                        <td className="p-4">
-                                            <div className="text-sm font-medium text-slate-900">{user.email}</div>
-                                            <div className="text-xs text-slate-500 mt-0.5">{user.telefono || 'Sin teléfono'}</div>
-                                        </td>
+
                                         <td className="p-4">
                                             <div className="flex flex-wrap gap-2">
                                                 {user.whatsapp_verified ?
@@ -360,7 +335,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                             })}
                             {filteredAndSorted.length === 0 && (
                                 <tr>
-                                    <td colSpan={7} className="p-12 text-center text-slate-400">
+                                    <td colSpan={5} className="p-12 text-center text-slate-400">
                                         No se encontraron usuarios.
                                     </td>
                                 </tr>

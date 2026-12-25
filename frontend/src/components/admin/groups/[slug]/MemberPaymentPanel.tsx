@@ -263,11 +263,11 @@ export default function MemberPaymentPanel({
 
     const [dismissTargetIntakeId, setDismissTargetIntakeId] = useState<string | null>(null);
     const [dismissingReceipt, setDismissingReceipt] = useState(false);
-    const handleDismissReceipt = async (reason: string) => {
+    const handleDismissReceipt = async (reason: string, mistake = false) => {
         if (!dismissTargetIntakeId || !selectedMemberId) return;
         setDismissingReceipt(true);
         try {
-            const res = await fetch(`/api/admin/receipt-review/${dismissTargetIntakeId}/dismiss`, {
+            const res = await fetch(`/api/admin/receipt-review/${dismissTargetIntakeId}/${mistake ? 'mistake' : 'dismiss'}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ reason }),
@@ -315,11 +315,6 @@ export default function MemberPaymentPanel({
     const getMemberShortName = (member: Member | undefined) => {
         if (!member) return '??';
         return formatMemberName(member);
-    };
-
-    const getMemberInitials = (member: Member | undefined) => {
-        if (!member) return '??';
-        return `${(member.last_name || '?')[0]}${(member.first_name || '?')[0]}`.toUpperCase();
     };
 
     const getTypeLabel = (type: string, fee?: { type?: string; part?: number | string | null }) => {
@@ -834,7 +829,6 @@ export default function MemberPaymentPanel({
                   formatPeriodLabel={formatPeriodLabel}
                   getFamilyInfo={getFamilyInfo}
                   getMemberFullName={getMemberFullName}
-                  getMemberInitials={getMemberInitials}
                   getMemberShortName={getMemberShortName}
                   getTypeLabel={getTypeLabel}
                   loadPendingReceipts={loadPendingReceipts}

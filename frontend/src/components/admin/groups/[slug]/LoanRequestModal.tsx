@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { buildLoanSchedule, maxLoanTermForCycle } from '@/lib/loanSchedule';
 import FundingPreview from '@/components/capital/FundingPreview';
 import React, { useState, useMemo } from 'react';
@@ -30,10 +31,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
     const [showLiquidityConfirm, setShowLiquidityConfirm] = useState(false);
     const [pendingLoanData, setPendingLoanData] = useState<any>(null);
 
-    const getMemberInitials = (member: any) => {
-        if (!member) return '??';
-        return `${(member.last_name || '?')[0]}${(member.first_name || '?')[0]}`.toUpperCase();
-    };
+
 
     const getMemberShortName = (member: any) => {
         if (!member) return '??';
@@ -166,9 +164,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                             onClick={() => setRequestData({ ...requestData, userId: member.id })}
                                             className="w-full px-4 py-3 flex items-center gap-4 hover:bg-slate-50 rounded-xl transition-all text-left group border border-transparent hover:border-slate-200"
                                         >
-                                            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-sm font-black text-slate-500 group-hover:bg-white group-hover:text-emerald-600 group-hover:shadow-sm transition-all border border-slate-200/50">
-                                                {getMemberInitials(member)}
-                                            </div>
+                                            <GroupAvatar member={member} size={40} />
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-base font-bold text-slate-700 group-hover:text-slate-900 transition-colors capitalize">
                                                     {formatMemberName(member)}

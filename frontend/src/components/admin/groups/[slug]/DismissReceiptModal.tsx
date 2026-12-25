@@ -7,7 +7,7 @@ import { DISMISS_REASON_OPTIONS } from '@/lib/receiptOutcome';
 interface DismissReceiptModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (reason: string) => void;
+    onConfirm: (reason: string, mistake: boolean) => void;
     submitting?: boolean;
 }
 
@@ -20,11 +20,15 @@ export default function DismissReceiptModal({ isOpen, onClose, onConfirm, submit
     const [reasonOption, setReasonOption] = useState(DISMISS_REASON_OPTIONS[0]);
     const [customReason, setCustomReason] = useState('');
 
+    const silent = 'No es un comprobante';
+    const mistake = reasonOption === silent;
     if (!isOpen) return null;
 
     const handleConfirm = () => {
         const reason = reasonOption === 'Otro motivo' ? (customReason.trim() || 'Otro motivo') : reasonOption;
-        onConfirm(reason);
+        onConfirm(reason, mistake);
+        setReasonOption(DISMISS_REASON_OPTIONS[0]);
+        setCustomReason('');
     };
 
     const handleClose = () => {
@@ -49,12 +53,12 @@ export default function DismissReceiptModal({ isOpen, onClose, onConfirm, submit
                 </div>
 
                 <h3 className="text-xl font-black text-slate-900 mb-2">Descartar comprobante</h3>
-                <p className="mb-6 text-sm text-slate-500">Se quitará de pendientes. Los pagos registrados permanecen. Si el socio estaba esperando la revisión, recibirá este motivo por WhatsApp.</p>
+                <p className="mb-6 text-sm text-slate-500">{mistake ? 'Se retirará de pendientes sin registrar dinero ni enviar avisos.' : 'Se quitará de pendientes. Los pagos registrados permanecen. Si el socio estaba esperando la revisión, recibirá este motivo por WhatsApp.'}</p>
 
                 <div className="mb-6 text-left">
                     <label className="block text-xs font-black text-slate-500 uppercase tracking-wider mb-2">Motivo</label>
                     <div className="grid grid-cols-2 gap-2 mb-2">
-                        {DISMISS_REASON_OPTIONS.map((opt) => (
+                        {[...DISMISS_REASON_OPTIONS, silent].map((opt) => (
                             <button
                                 key={opt}
                                 type="button"
@@ -94,7 +98,7 @@ export default function DismissReceiptModal({ isOpen, onClose, onConfirm, submit
                     >
                         {submitting ? (
                             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        ) : 'DESCARTAR'}
+                        ) : mistake ? 'Retirar sin notificar' : 'DESCARTAR'}
                     </button>
                 </div>
             </div>

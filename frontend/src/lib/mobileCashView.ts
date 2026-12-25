@@ -12,6 +12,7 @@ import { formatMemberName, type MemberNameParts } from './memberName';
 export type CashMemberState = 'overdue' | 'due' | 'clear';
 
 export interface CashMemberRow {
+    avatar?: string | null;
     id: string;
     name: string;
     /** active / suspended / settled (group_members.status). */
@@ -45,7 +46,7 @@ export interface CashView {
     members: CashMemberRow[];
 }
 
-export type CashMember = MemberNameParts & { id: string; status?: string | null; is_soma?: boolean; is_extra_account?: boolean };
+export type CashMember = MemberNameParts & { avatar?: string | null; id: string; status?: string | null; is_soma?: boolean; is_extra_account?: boolean };
 
 const LOAN_TYPES = new Set(['loan_capital', 'loan_interest', 'loan_payment']);
 const STATE_RANK: Record<CashMemberState, number> = { overdue: 0, due: 1, clear: 2 };
@@ -81,6 +82,7 @@ export function buildCashView(input: {
         return {
             id: member.id,
             name: formatMemberName(member),
+            ...(member.avatar ? { avatar: member.avatar } : {}),
             status: member.status || 'active',
             isSoma: member.is_soma === true,
             isExtra: member.is_extra_account === true,

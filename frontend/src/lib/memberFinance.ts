@@ -58,6 +58,7 @@ export interface EnrichedCharge extends RawCharge {
     liveStatus: LiveStatus;
     conceptKey: ConceptKey;
     daysOverdue: number;
+    fineBase?: number;
     /**
      * Cuota de diciembre adelantada: el socio la ve junto con la cuota de su mes (vence lo mismo
      * a la vista) hasta que ese vencimiento pasa; después, con el suyo. La multa usa siempre el
@@ -130,6 +131,7 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
     // Multa viva: solo si sigue pendiente/parcial y el tipo genera mora.
     // checkOverdue ya excluye adminFee / fine / loan_capital.
     let fine = 0;
+    let fineBase: number | undefined;
     let daysOverdue = 0;
     const isOpen = c.status === 'pending' || c.status === 'partial';
     if (isOpen && pendingBase > 0) {
@@ -137,7 +139,7 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
         daysOverdue = calculateDaysOverdue(due, currentTime);
         if (checkOverdue(c as any, currentTime)) {
             const loan = loans.find(l => l.id === c.loan_id || (!c.loan_id && c.notes?.includes(l.id)));
-            const fineBase = c.type === 'loan_payment' && loan
+            fineBase = c.type === 'loan_payment' && loan
                 ? Number(loan.amount) * Number(loan.interest_rate) / 100
                 : pendingBase;
             fine = round2(calculateFine(fineBase, due, String(c.type), c.rules_config ?? groupConfig, currentTime));
@@ -162,6 +164,7 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
         liveStatus,
         conceptKey: conceptKeyForCharge(String(c.type)),
         daysOverdue,
+        fineBase,
     };
 }
 

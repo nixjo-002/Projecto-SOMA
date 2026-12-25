@@ -209,10 +209,10 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input aria-label="Buscar en el estado de cuenta" placeholder="Buscar socio o concepto" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-xl py-2.5 pl-10 pr-3.5 text-base ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:text-sm" />
                 </div>
-                <div role="group" aria-label="Tipo de movimiento" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+                <div role="group" aria-label="Tipo de movimiento" className="flex flex-wrap gap-1.5">
                     {CASH_FILTERS.map((option) => (
                         <button key={option.value} type="button" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}
-                            className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold transition sm:min-h-9 ${filter === option.value ? 'bg-[#1E4D2B] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                            className={`min-h-11 rounded-full px-3 text-sm font-semibold transition sm:min-h-9 ${filter === option.value ? 'bg-[#1E4D2B] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                             {option.label}
                         </button>
                     ))}

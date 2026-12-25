@@ -89,6 +89,16 @@ export class ReceiptReviewController {
 
     @Roles('admin')
     @GroupAdmin('write', entityParam('intake', 'intakeId'))
+    @Patch(':intakeId/mistake')
+    async mistake(@Param('intakeId') intakeId: string, @CurrentUser() currentUser: AuthUser) {
+        if (!await this.receiptReviewService.dismissIntake(intakeId, currentUser.sub, 'No es un comprobante', true)) {
+            throw new BadRequestException('El comprobante ya fue procesado o descartado');
+        }
+        return { success: true };
+    }
+
+    @Roles('admin')
+    @GroupAdmin('write', entityParam('intake', 'intakeId'))
     @Patch(':intakeId/dismiss')
     async dismiss(
         @Param('intakeId') intakeId: string,

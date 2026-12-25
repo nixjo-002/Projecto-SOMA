@@ -8,6 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 import AdminSidebar from '@/components/admin/Sidebar';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { useState } from 'react';
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import GroupHeader from '@/components/admin/groups/[slug]/GroupHeader';
 import { useGroupPageLogic } from './useGroupPageLogic';
 import { MODULES } from './constants';
@@ -82,6 +83,7 @@ function usePrefetchTabs(openTab: string, ready: boolean) {
 }
 
 export default function GroupDetailPage() {
+    const embedded = useMobileAdminShell();
     const [initialConfigModule, setInitialConfigModule] = useState('fees');
     // Socios recién agregados a los que se les ofrecen las cuotas de los demás.
     const [newMemberIds, setNewMemberIds] = useState<string[]>([]);
@@ -205,18 +207,18 @@ export default function GroupDetailPage() {
             <div data-management-content className={`min-w-0 flex-1 pt-14 pb-[calc(4.5rem+env(safe-area-inset-bottom))] transition-all duration-300 lg:pt-0 lg:pb-0 ${collapsed ? 'lg:ml-[80px]' : 'lg:ml-[280px]'}`}>
                 <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 py-4 sm:px-6 lg:py-6 lg:px-8 2xl:px-12">
 
-                    <GroupHeader savingConfig={savingConfig} cycleYear={group.cycle_year} />
+                    {!focusedMemberId && !profileMemberId && <GroupHeader savingConfig={savingConfig} cycleYear={group.cycle_year} />}
 
                     {/* Content */}
                     {/* Cada pestaña entra con un fundido corto (sin transform al terminar: ver globals.css). */}
                     <div key={`${activeTab}:${focusedMemberId ?? ""}:${profileMemberId ?? ""}`} className="tab-enter">
                     {activeTab === 'overview' && profileMemberId ? (
                         <div>
-                            {profileMember ? <MemberReportPanel key={profileMember.id} groupId={group.id} member={profileMember} cycleYear={group.cycle_year} groupConfig={group.modules_config} onBack={() => router.push(`${groupPath}?tab=overview`)} /> : <div className="rounded-xl bg-white p-6 text-slate-600"><p>Este socio no pertenece al grupo.</p><button type="button" onClick={() => router.push(`${groupPath}?tab=overview`)} className="mt-3 font-bold text-emerald-700 hover:underline">Volver a Miembros</button></div>}
+                            {profileMember ? <MemberReportPanel key={profileMember.id} groupId={group.id} member={profileMember} cycleYear={group.cycle_year} groupConfig={group.modules_config} onBack={embedded ? undefined : () => router.push(`${groupPath}?tab=overview`)} /> : <div className="rounded-xl bg-white p-6 text-slate-600"><p>Este socio no pertenece al grupo.</p><button type="button" onClick={() => router.push(`${groupPath}?tab=overview`)} className="mt-3 font-bold text-emerald-700 hover:underline">Volver a Miembros</button></div>}
                         </div>
                     ) : focusedMemberId && (activeTab === 'overview' || activeTab === 'reportes' || showCash) ? (
                         <div className="space-y-5">
-                            <button type="button" onClick={() => router.push(detailReturnPath)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /> Volver a {detailReturnLabel}</button>
+                            {!embedded && <button type="button" onClick={() => router.push(detailReturnPath)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /> Volver a {detailReturnLabel}</button>}
                             <div><h1 className="text-2xl font-black text-slate-900">Estado y suspensión</h1><p className="text-sm text-slate-600">Revisa el estado, los compromisos y el historial de este socio.</p></div>
                             {renderSuspension(focusedMemberId)}
                         </div>

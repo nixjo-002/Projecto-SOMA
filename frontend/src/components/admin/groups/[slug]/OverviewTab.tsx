@@ -1,5 +1,6 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState } from 'react';
-import { ChevronDown, CopyPlus, PiggyBank, Calendar, Users, UserPlus, Trash2, ShieldCheck, UserCog, Edit2, Phone, Activity, Settings, UserMinus, Bell, Search, Shield, Loader2 } from 'lucide-react';
+import { ChevronDown, CopyPlus, PiggyBank, Calendar, Users, UserPlus, Trash2, UserCog, Edit2, Activity, Settings, UserMinus, Bell, Search, Shield, Loader2 } from 'lucide-react';
 import { GroupDetails, Member } from '@/app/admin/groups/[slug]/types';
 import { ICON_MAP } from '@/app/admin/groups/[slug]/constants';
 import AssignFamilyHeadModal from './AssignFamilyHeadModal';
@@ -11,7 +12,7 @@ import SomaMemberCard from './SomaMemberCard';
 import GroupAdminBanner from './GroupAdminBanner';
 import ExtraAccountNameDialog from './ExtraAccountNameDialog';
 import { useAdminAccess } from '@/context/AdminAccessContext';
-import { extraAccountOwner, extraAccountShortName, nestUnderOwner, shortNameInitials } from '@/lib/extraAccountOrder';
+import { extraAccountOwner, extraAccountShortName, nestUnderOwner } from '@/lib/extraAccountOrder';
 import { toast } from 'sonner';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { apiErrorMessage } from '@/lib/apiPayloads';
@@ -56,6 +57,11 @@ export default function OverviewTab({
     const [assigningMember, setAssigningMember] = useState<Member | null>(null);
     const [editingMember, setEditingMember] = useState<Member | null>(null);
     const [notificationMember, setNotificationMember] = useState<Member | null>(null);
+    const [now, setNow] = useState(Date.now);
+    React.useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 60000);
+        return () => window.clearInterval(timer);
+    }, []);
     const [showSuspendedOnly, setShowSuspendedOnly] = useState(false);
     const [search, setSearch] = useState('');
     const [openMemberId, setOpenMemberId] = useState<string | null>(null);
@@ -119,7 +125,7 @@ export default function OverviewTab({
     const ownerVisible = (member: Member) => !!member.is_extra_account && visibleMembers.some((m) => m.id === member.family_head_id);
     // Debajo de su dueño, la cuenta adicional muestra solo su nombre: la línea que la une ya dice de quién es.
     const displayName = (member: Member) => (ownerVisible(member) ? extraAccountShortName(member.first_name) : formatMemberName(member));
-    const initials = (member: Member) => (ownerVisible(member) ? shortNameInitials(extraAccountShortName(member.first_name)) : `${member.first_name[0]}${member.last_name[0]}`);
+
 
     return (
         <>
@@ -194,27 +200,23 @@ export default function OverviewTab({
                     {visibleMembers.map(member => (
                         <article key={member.id} className={`border-l-4 px-4 py-3 sm:p-5 ${member.status === 'suspended' ? 'border-rose-500 bg-rose-50/40' : 'border-transparent'} ${ownerVisible(member) ? '!border-t-0 bg-[#FBF7EC]/50 pl-10 sm:pl-14 relative before:absolute before:left-6 before:top-0 before:h-7 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-[#C9A24A]/60 sm:before:left-9' : ''}`}>
                             <div className="flex min-w-0 items-center gap-3">
-                                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-black text-white ${getAvatarColor(member.first_name, member.last_name)}`}>{initials(member)}</div>
-                                <div className="min-w-0 flex-1"><button type="button" onClick={() => onOpenMemberReport(member.id)} className="block min-h-11 w-full break-words text-left text-base font-bold leading-snug text-slate-900 hover:text-emerald-700 hover:underline">{displayName(member)}</button><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-xs text-slate-500">{member.is_soma ? 'Socio ahorrador' : member.is_extra_account ? 'Cuenta adicional' : `Cédula ${member.cedula}`}</p><MemberStatusBadge status={member.status} isActive={member.is_active} /><AdminChip member={member} /></div>{member.family_head_id && !ownerVisible(member) && <p className="mt-1 text-xs text-slate-500">{member.is_soma ? 'Responsable' : member.is_extra_account ? 'Dueño' : 'Familia'}: {member.family_head_name}</p>}</div>
+                                <GroupAvatar member={member} size={44} />
+                                <div className="min-w-0 flex-1"><button type="button" onClick={() => onOpenMemberReport(member.id)} className="block min-h-11 w-full break-words text-left text-base font-bold leading-snug text-slate-900 hover:text-emerald-700 hover:underline">{displayName(member)}</button><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-xs text-slate-500">{member.is_soma ? 'Socio ahorrador' : member.is_extra_account ? 'Cuenta adicional' : null}</p><MemberStatusBadge status={member.status} isActive={member.is_active} /><AdminChip member={member} /></div>{member.family_head_id && !ownerVisible(member) && <p className="mt-1 text-xs text-slate-500">{member.is_soma ? 'Responsable' : member.is_extra_account ? 'Dueño' : 'Familia'}: {member.family_head_name}</p>}</div>
                                 <button type="button" onClick={() => setOpenMemberId(id => id === member.id ? null : member.id)} aria-expanded={openMemberId === member.id} aria-controls={`member-tools-${member.id}`} aria-label={`Gestionar a ${formatMemberName(member)}`} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${openMemberId === member.id ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-500'}`}>
                                     <ChevronDown className={`h-5 w-5 transition-transform ${openMemberId === member.id ? 'rotate-180' : ''}`} aria-hidden="true" />
                                 </button>
                             </div>
                             {openMemberId === member.id && <div id={`member-tools-${member.id}`} className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
-                            {member.is_soma
-                                ? <p className="text-sm text-slate-600">Sus avisos le llegan a {member.family_head_name} ({member.family_head_phone || 'sin WhatsApp'}). El responsable se cambia en la tarjeta de SOMA.</p>
-                                : member.is_extra_account
-                                ? <p className="text-sm text-slate-600">Cuenta adicional de {member.family_head_name}: sus avisos le llegan a su WhatsApp ({member.family_head_phone || 'sin WhatsApp'}) y la ve desde su panel.</p>
-                                : <div className="grid gap-1 text-sm text-slate-600"><p className="break-all">{member.email}</p><p>{member.telefono || 'Sin teléfono'}</p></div>}
+                            {regular(member) && <LoginHistory member={member} now={now} />}
                             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-3">
-                                {canManage && regular(member) && <button onClick={() => setEditingMember(member)} className="min-h-11 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-800">Editar</button>}
-                                {canManage && regular(member) && <button onClick={() => setAssigningMember(member)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">Familia</button>}
+                                {canManage && regular(member) && <button onClick={() => setEditingMember(member)} className="min-h-11 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-800"><Edit2 aria-hidden="true" className="mr-2 inline-block h-4 w-4" />Editar</button>}
+                                {canManage && regular(member) && <button onClick={() => setAssigningMember(member)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200"><Users aria-hidden="true" className="mr-2 inline-block h-4 w-4" />Familia</button>}
                                 {canManage && member.is_extra_account && <button disabled={creatingExtra !== null} onClick={() => renameExtraAccount(member)} className="col-span-2 min-h-11 rounded-xl bg-[#FBF7EC] px-3 text-sm font-bold text-[#7A5B12] ring-1 ring-[#C9A24A]/40 disabled:opacity-60">Cambiar nombre</button>}
-                                {canManage && regular(member) && <button disabled={creatingExtra !== null} onClick={() => createExtraAccount(member)} className="col-span-2 min-h-11 rounded-xl bg-[#FBF7EC] px-3 text-sm font-bold text-[#7A5B12] ring-1 ring-[#C9A24A]/40 disabled:opacity-60">{creatingExtra === member.id ? 'Abriendo cuenta…' : 'Cuenta adicional'}</button>}
+                                {canManage && regular(member) && <button disabled={creatingExtra !== null} onClick={() => createExtraAccount(member)} className="col-span-2 min-h-11 rounded-xl bg-[#FBF7EC] px-3 text-sm font-bold text-[#7A5B12] ring-1 ring-[#C9A24A]/40 disabled:opacity-60"><CopyPlus aria-hidden="true" className="mr-2 inline-block h-4 w-4" />{creatingExtra === member.id ? 'Abriendo cuenta…' : 'Cuenta adicional'}</button>}
                                 {canManage && regular(member) && <button disabled={savingAdminId === (member.user_id || member.id)} onClick={() => toggleGroupAdmin(member)} className={`col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold disabled:opacity-60 ${member.is_group_admin ? 'bg-[#1E4D2B] text-[#F3E6C4]' : 'bg-white text-[#1E4D2B] ring-1 ring-[#1E4D2B]/25'}`}>{savingAdminId === (member.user_id || member.id) ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Shield className="h-4 w-4" aria-hidden="true" />}{member.is_group_admin ? 'Quitar de administrador' : 'Hacer administrador del grupo'}</button>}
-                                <button onClick={() => onManageMemberStatus(member.id)} className="col-span-2 min-h-11 rounded-xl bg-rose-50 px-3 text-sm font-bold text-rose-700">Estado y suspensión</button>
-                                {notificationsEnabled && canManage && regular(member) && <button onClick={() => setNotificationMember(member)} className="min-h-11 rounded-xl bg-violet-50 px-3 text-sm font-bold text-violet-700">Avisos</button>}
-                                {canManage && <button onClick={() => setMemberToRemove(member)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-rose-700 ring-1 ring-rose-200">Quitar</button>}
+                                <button onClick={() => onManageMemberStatus(member.id)} className="col-span-2 min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200"><Activity aria-hidden="true" className="mr-2 inline-block h-4 w-4" />Estado y suspensión</button>
+                                {notificationsEnabled && canManage && regular(member) && <button onClick={() => setNotificationMember(member)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200"><Bell aria-hidden="true" className="mr-2 inline-block h-4 w-4" />Avisos</button>}
+                                {canManage && <button onClick={() => setMemberToRemove(member)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-rose-700 ring-1 ring-rose-200"><UserMinus aria-hidden="true" className="mr-2 inline-block h-4 w-4" />Quitar</button>}
                             </div>
                             </div>}
                         </article>
@@ -229,24 +231,14 @@ export default function OverviewTab({
                                     Usuario
                                 </div>
                             </th>
-                            <th className="py-5 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest">
-                                <div className="flex items-center gap-2">
-                                    <ShieldCheck className="w-3.5 h-3.5" />
-                                    Identificación
-                                </div>
-                            </th>
+                            <th className="p-5 text-xs text-slate-500">Último ingreso</th>
                             <th className="py-5 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center">
                                 <div className="flex items-center justify-center gap-2">
                                     <Calendar className="w-3.5 h-3.5" />
                                     Edad
                                 </div>
                             </th>
-                            <th className="py-5 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center">
-                                <div className="flex items-center justify-center gap-2">
-                                    <Phone className="w-3.5 h-3.5" />
-                                    Contacto
-                                </div>
-                            </th>
+
                             <th className="py-5 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center">
                                 <div className="flex items-center justify-center gap-2">
                                     <Activity className="w-3.5 h-3.5" />
@@ -264,7 +256,7 @@ export default function OverviewTab({
                     <tbody className="divide-y divide-slate-100">
                         {visibleMembers.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className="p-8 text-center text-slate-400">
+                                <td colSpan={5} className="p-8 text-center text-slate-400">
                                     No hay miembros para mostrar.
                                 </td>
                             </tr>
@@ -279,9 +271,7 @@ export default function OverviewTab({
                                     <tr key={member.id} className={`transition-colors group ${member.status === 'suspended' ? 'bg-rose-50/40 hover:bg-rose-50/70' : ownerVisible(member) ? 'bg-[#FBF7EC]/50 hover:bg-[#FBF7EC]' : 'hover:bg-slate-50'}`}>
                                         <td className={`py-6 px-6 ${ownerVisible(member) ? 'pl-16' : ''}`}>
                                             <div className={`flex items-center gap-4 ${ownerVisible(member) ? 'relative before:absolute before:-left-7 before:-top-10 before:h-16 before:w-5 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-[#C9A24A]/60' : ''}`}>
-                                                <div className={`w-12 h-12 rounded-2xl border-2 border-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm ${getAvatarColor(member.first_name, member.last_name)} text-white`}>
-                                                    {initials(member)}
-                                                </div>
+                                                <GroupAvatar member={member} size={48} />
                                                 <div>
                                                     <button type="button" onClick={() => onOpenMemberReport(member.id)} className="block whitespace-nowrap text-left font-bold text-slate-900 transition-colors hover:text-emerald-700 hover:underline">
                                                         {displayName(member)}
@@ -301,7 +291,7 @@ export default function OverviewTab({
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="py-6 px-6 text-slate-400 font-mono text-sm font-bold">{member.is_soma ? <span className="rounded-full bg-[#FBF7EC] px-2.5 py-1 font-sans text-xs text-[#8a6a22] ring-1 ring-[#C9A24A]/40">Socio ahorrador</span> : member.is_extra_account ? <span className="rounded-full bg-[#FBF7EC] px-2.5 py-1 font-sans text-xs text-[#8a6a22] ring-1 ring-[#C9A24A]/40">Cuenta adicional</span> : member.cedula}</td>
+                                        <td className="px-5">{regular(member) && <LoginHistory member={member} now={now} />}</td>
                                         <td className="py-6 px-8 text-center">
                                             {age !== null ? (
                                                 <div className="inline-flex flex-col items-center">
@@ -312,15 +302,7 @@ export default function OverviewTab({
                                                 <span className="text-slate-300">-</span>
                                             )}
                                         </td>
-                                        <td className="py-6 px-6 text-center">
-                                            {member.is_soma || member.is_extra_account ? <>
-                                                <div className="text-sm font-bold text-slate-900">Avisos a {member.family_head_name}</div>
-                                                <div className="text-xs font-bold text-slate-400 mt-1">{member.family_head_phone || 'Sin WhatsApp'}</div>
-                                            </> : <>
-                                                <div className="text-sm font-bold text-slate-900">{member.email}</div>
-                                                <div className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-tighter">{member.telefono || 'Sin teléfono'}</div>
-                                            </>}
-                                        </td>
+
                                         <td className="py-6 px-6 text-center">
                                             <MemberStatusBadge status={member.status} isActive={member.is_active} />
                                         </td>
@@ -433,5 +415,21 @@ export default function OverviewTab({
                 onOpenSuspensionDetails={onManageMemberStatus}
             />}
         </>
+    );
+}
+
+function LoginHistory({ member, now }: { member: Member; now: number }) {
+    const times = member.login_times;
+    if (!times?.length) return <p className="text-xs text-slate-500">Sin ingresos registrados</p>;
+    const minutes = Math.max(0, Math.floor((now - Date.parse(times[0])) / 60000));
+    const elapsed = minutes < 1 ? 'hace menos de un minuto' : minutes < 60 ? `hace ${minutes} min`
+        : minutes < 1440 ? `hace ${Math.floor(minutes / 60)} h` : `hace ${Math.floor(minutes / 1440)} d`;
+    return (
+        <details className="text-sm text-slate-600">
+            <summary className="cursor-pointer font-semibold">Último ingreso {elapsed}</summary>
+            <ul className="mt-2 space-y-1 text-xs">
+                {times.map(time => <li key={time}><time dateTime={time}>{new Date(time).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil' })}</time></li>)}
+            </ul>
+        </details>
     );
 }

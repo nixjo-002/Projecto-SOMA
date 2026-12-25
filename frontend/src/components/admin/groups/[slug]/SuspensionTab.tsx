@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { useEffect, useMemo, useState } from 'react';
 import { UserMinus, Search, ChevronRight, Wallet, Gift, Briefcase, Landmark, Percent, AlertTriangle, PiggyBank, ArrowLeftRight, History, Undo2, CheckCircle2, X, MessageCircle } from 'lucide-react';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
@@ -49,7 +50,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export default function SuspensionTab({
-    focusedMemberId, groupId, members, fees, loans, groupConfig, currentTime, getAvatarColor, handleSetMemberSuspension, handleDeletePendingFees, handleWaiveLoanInterest, handleConsolidateLoanCapital, handleSettleMemberSavings, handleUndoMemberAction, handleSendClosureReport, onRefresh
+    focusedMemberId, groupId, members, fees, loans, groupConfig, currentTime, handleSetMemberSuspension, handleDeletePendingFees, handleWaiveLoanInterest, handleConsolidateLoanCapital, handleSettleMemberSavings, handleUndoMemberAction, handleSendClosureReport, onRefresh
 }: SuspensionTabProps) {
     const { sendWhatsApp } = useAdminAccess();
     const [search, setSearch] = useState('');
@@ -297,9 +298,7 @@ export default function SuspensionTab({
                                     onClick={() => setSelectedId(m.id)}
                                     className={`w-full px-3 py-2.5 flex items-center gap-3 rounded-xl transition-all text-left border ${selectedId === m.id ? 'bg-emerald-50 border-emerald-200' : 'border-transparent hover:bg-slate-50 hover:border-slate-200'}`}
                                 >
-                                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center text-xs font-black border ${getAvatarColor(m.first_name, m.last_name)}`}>
-                                        {(m.first_name?.[0] || '').toUpperCase()}{(m.last_name?.[0] || '').toUpperCase()}
-                                    </div>
+                                    <GroupAvatar member={m} size={36} />
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-bold leading-snug text-slate-700 capitalize">{displayName(m)}</p>
                                         <MemberStatusBadge status={m.status} isActive={m.is_active} />
@@ -324,11 +323,9 @@ export default function SuspensionTab({
                     </div>
                 ) : (
                     <div className="space-y-5">
-                        <div className={`rounded-3xl border shadow-sm p-5 flex items-center justify-between ${isSuspended ? 'bg-rose-50/60 border-rose-200' : 'bg-white border-slate-200'}`}>
+                        <div className={`rounded-3xl border shadow-sm p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${isSuspended ? 'bg-rose-50/60 border-rose-200' : 'bg-white border-slate-200'}`}>
                             <div className="flex items-center gap-4">
-                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-sm font-black border ${getAvatarColor(selectedMember.first_name, selectedMember.last_name)}`}>
-                                    {(selectedMember.first_name?.[0] || '').toUpperCase()}{(selectedMember.last_name?.[0] || '').toUpperCase()}
-                                </div>
+                                <GroupAvatar member={selectedMember} size={48} />
                                 <div>
                                     <p className="text-lg font-black text-slate-800 capitalize tracking-tight">{displayName(selectedMember)}</p>
                                     <div className="mt-1"><MemberStatusBadge status={selectedMember.status} isActive={selectedMember.is_active} /></div>
@@ -385,9 +382,7 @@ export default function SuspensionTab({
                                         <div
                                             key={m.id}
                                             title={displayName(m)}
-                                            className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black border-2 border-white ${getAvatarColor(m.first_name, m.last_name)}`}
-                                        >
-                                            {(m.first_name?.[0] || '').toUpperCase()}{(m.last_name?.[0] || '').toUpperCase()}
+                                            className="rounded-full ring-2 ring-white"> <GroupAvatar member={m} size={32} />
                                         </div>
                                     ))}
                                 </div>
@@ -451,9 +446,7 @@ export default function SuspensionTab({
                                                 }}
                                                 className="w-full flex items-center gap-3 py-2 text-left hover:bg-slate-50 rounded-lg px-1"
                                             >
-                                                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black ${getAvatarColor(m.first_name, m.last_name)}`}>
-                                                    {(m.first_name?.[0] || '').toUpperCase()}{(m.last_name?.[0] || '').toUpperCase()}
-                                                </div>
+                                                <GroupAvatar member={m} size={28} />
                                                 <span className="text-sm font-semibold text-slate-700 capitalize">{displayName(m)}</span>
                                             </button>
                                         ))}

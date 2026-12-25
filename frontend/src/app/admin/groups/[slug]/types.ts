@@ -1,5 +1,7 @@
 
 export interface Member {
+    avatar?: string | null;
+    login_times?: string[] | null;
     id: string; // Add back id
     user_id: string;
     first_name: string;

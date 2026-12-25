@@ -189,6 +189,23 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts.length === 3 && ['member', 'manage'].includes(parts[0]) && parts[1] === 'loan-changes' && UUID.test(parts[2])) {
+      const target = `/loan-changes/${parts[0]}/${parts[2]}`;
+      if (request.method === 'GET') return json(await upstream(target));
+      if (request.method !== 'POST') return json({ message: 'Método inválido.' }, 405);
+      let body: unknown;
+      try {
+        body = await readJsonLimited(request);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+      const allowed = parts[0] === 'member' ? ['months', 'total', 'interest', 'waived'] : ['id', 'action', 'received'];
+      const fields = Object.fromEntries(Object.entries(body).filter(([key]) => allowed.includes(key)));
+      return json(await upstream(target, { method: 'POST', body: JSON.stringify(fields) }));
+    }
     if (request.method === 'GET' && path === 'auth/session') return json({ active: true });
     if (request.method === 'POST' && path === 'auth/logout') return json(await upstream('/auth/logout', { method: 'POST' }));
     // Elegir huella, PIN o nada para el celular recién vinculado (con la sesión abierta).
@@ -464,7 +481,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       const [, , slug, , id, action] = parts;
       const read = request.method === 'GET';
-      if (!(read ? ['image', 'loan'] : request.method === 'POST' ? ['simulate', 'approve', 'reject', 'apply', 'dismiss'] : []).includes(action))
+      if (!(read ? ['image', 'loan'] : request.method === 'POST' ? ['simulate', 'approve', 'reject', 'apply', 'dismiss', 'mistake'] : []).includes(action))
         return json({ message: 'Operación no disponible.' }, 405);
       const group: Group = await upstream('/groups/' + slug);
       const groupId = encodeURIComponent(group.id);
@@ -484,7 +501,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (['dismiss', 'reject'].includes(action) && (reason.length < 3 || reason.length > 255))
         return json({ message: 'Escribe un motivo de 3 a 255 caracteres.' }, 400);
       const changed = () => json({ message: 'Los datos cambiaron. Actualiza la bandeja y vuelve a revisar.' }, 409);
-      if (['image', 'apply', 'dismiss'].includes(action)) {
+      if (['image', 'apply', 'dismiss', 'mistake'].includes(action)) {
         const rows: { intakeId: string; userId: string; parsedAmount: number | null }[] =
           await upstream('/receipt-review/pending-for-group/' + groupId);
         const row = rows.find(r => r.intakeId === id);
@@ -497,6 +514,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           return new Response(response.body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
         }
         if (body.member !== row.userId || body.amount !== row.parsedAmount) return changed();
+        if (action === 'mistake') {
+          const result = await upstream('/receipt-review/' + id + '/mistake', { method: 'PATCH', body: '{}' });
+          return json({ done: result.success === true });
+        }
         if (action === 'dismiss') {
           const result = await upstream('/receipt-review/' + id + '/dismiss', { method: 'PATCH', body: JSON.stringify({ reason }) });
           return json({ done: result.success === true });
@@ -563,6 +584,9 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (request.method === 'POST' && parts[3] === 'retry') {
         return json(await upstream(`/receipt-review/${intake}/retry-processing`, { method: 'POST' }));
       }
+      if (request.method === 'POST' && parts[3] === 'mistake') {
+        return json(await upstream(`/receipt-review/${intake}/mistake`, { method: 'PATCH', body: '{}' }));
+      }
       if (request.method === 'POST' && parts[3] === 'dismiss') {
         let body: { reason?: unknown };
         try {
@@ -621,9 +645,15 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const id = parts[2];
       if (parts.length !== 3 || !UUID.test(id)) return json({ message: 'Grupo no válido.' }, 400);
+      const query = new URL(request.url).searchParams;
+      const account = query.get('cuenta');
+      if (account !== null && (!UUID.test(account) || !['participation', 'history'].includes(parts[1]))) {
+        return json({ message: 'Consulta de cuenta no disponible.' }, 400);
+      }
+      const suffix = account ? '?cuenta=' + account : '';
       if (parts[1] === 'closing') return json(await upstream('/loan-suggestions/mine/closing/' + id));
-      if (parts[1] === 'participation' && new URL(request.url).searchParams.get('view') === 'own') {
-        const books = await upstream('/capital/mine/' + id + '/participation');
+      if (parts[1] === 'participation' && query.get('view') === 'own') {
+        const books = await upstream('/capital/mine/' + id + '/participation' + suffix);
         if (!books.enabled) return json({ enabled: false });
         const own = (p: Record<string, number | boolean>) => ({
           myFunded: p.myFunded, outstanding: p.outstanding, myCapitalReturned: p.myCapitalReturned,
@@ -637,7 +667,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           })),
         });
       }
-      if (parts[1] !== 'projection') return json(await upstream(`/capital/mine/${id}/${parts[1]}`));
+      if (parts[1] !== 'projection') return json(await upstream(`/capital/mine/${id}/${parts[1]}${suffix}`));
       const { available, basis, thresholdPercent, member } = await upstream(`/loan-suggestions/mine/group/${id}`);
       if (!available || !member || member.excluded) return json({ available: false });
       const { attributed, ownPaid, ownPending, goal, gap, payoutIfReach, payoutIfNot, offer, options } = member;
@@ -690,7 +720,9 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         const { today, january, savings, due } = view;
         return { ...group, account: {id: g.account, label: g.label}, notify: g.notify,
           activity: g.notify ? g.activity ?? [] : [], card: {
-            today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next },
+            today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next,
+              overdueFines: due.overdueFines,
+              fineLines: due.groups.find(g => g.overdue)?.lines.filter(l => l.fine > 0 || l.concept === 'fine') ?? [] },
             loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
             closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
           } };
@@ -725,7 +757,9 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         const { today, january, savings, due } = view;
         const activity = (g.activity ?? []).slice(0, 6).map(({ id, kind, at }) => ({ id, kind, at }));
         return { ...group, activity, card: {
-          today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next },
+          today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next,
+              overdueFines: due.overdueFines,
+              fineLines: due.groups.find(g => g.overdue)?.lines.filter(l => l.fine > 0 || l.concept === 'fine') ?? [] },
           loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
           closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
         } };
@@ -740,22 +774,31 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const slug = parts[2];
       const group: Group = await upstream(`/groups/${encodeURIComponent(slug)}/member-view`);
+      const extraAccounts = (group.extraAccounts ?? []).map(({ id, label }) => ({ id, label }));
+      const managed = (group.managed ?? []).filter(a => !extraAccounts.some(e => e.id === a.id));
+      const choices = [...extraAccounts, ...managed.map(({id, label}) => ({id, label, managed: true}))];
+      const account = new URL(request.url).searchParams.get('cuenta');
+      if (account !== null && (!UUID.test(account) || !choices.some(item => item.id === account))) {
+        return json({ message: 'Esta cuenta no está disponible en el grupo.' }, 403);
+      }
+      const target = account ?? claims.sub;
       const [raw, loans, time, closeout] = await Promise.all([
-        upstream(`/charges/user/${encodeURIComponent(claims.sub)}/group/${encodeURIComponent(group.id)}`),
-        upstream(`/loans/user/${encodeURIComponent(claims.sub)}/group/${encodeURIComponent(group.id)}`),
+        upstream(`/charges/user/${encodeURIComponent(target)}/group/${encodeURIComponent(group.id)}`),
+        upstream(`/loans/user/${encodeURIComponent(target)}/group/${encodeURIComponent(group.id)}`),
         upstream('/time'),
-        upstream(`/charges/closeout/mine/group/${encodeURIComponent(slug)}`).catch(() => null),
+        upstream(`/charges/closeout/mine/group/${encodeURIComponent(managed.some(a => a.id === account) ? group.id : slug)}${account ? `?cuenta=${account}` : ''}`).catch(() => null),
       ]);
-      return json(buildMemberGroupView({
+      const view = buildMemberGroupView({
         group: groupLabel(group),
         config: group.modules_config || {},
         failedMonthsLimit: Number(group.failed_months_limit) || 0,
         raw: raw as RawCharge[],
         loans,
         now: new Date(time.systemTime),
-        roster: (group.members || []).map(member => ({ id: member.id, name: formatMemberName(member), status: member.status })),
+        roster: (group.members || []).map(member => ({ id: member.id, avatar: member.avatar, name: formatMemberName(member), status: member.status })),
         closeout: closeout as MemberCloseout | null,
-      }));
+      });
+      return json({ ...view, extraAccounts: choices, selectedAccount: account });
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'members' && parts[5] === 'history'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])
@@ -790,13 +833,14 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           upstream(`/receipt-review/pending-for-group/${encodeURIComponent(group.id)}`),
           upstream(`/loan-requests/group/${encodeURIComponent(group.id)}`),
         ]);
+        const avatars = new Map(group.members?.map(m => [m.id, m.avatar]));
         const names = new Map(group.members?.map(m => [m.id, formatMemberName(m)]));
         return json({
           receipts: receipts.map(r => ({
-            id: r.intakeId, member: r.userId, name: names.get(r.userId) || 'Socio por verificar', amount: r.parsedAmount,
+            id: r.intakeId, avatar: avatars.get(r.userId), member: r.userId, name: names.get(r.userId) || 'Socio por verificar', amount: r.parsedAmount,
           })),
           loans: requests.filter(r => r.status === 'pending').map(r => ({
-            id: r.id, name: formatMemberName(r), amount: r.amount, months: r.term_months,
+            id: r.id, avatar: avatars.get(r.user_id), name: formatMemberName(r), amount: r.amount, months: r.term_months,
           })),
         });
       }
@@ -817,7 +861,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         paymentLines(raw, loans, group.modules_config || {}, owner, now));
       return json({
         hasFamily,
-        member: { id: member.id, name: formatMemberName(member), status: member.status || 'active' },
+        member: { id: member.id, avatar: member.avatar, name: formatMemberName(member), status: member.status || 'active' },
         view: buildMemberGroupView({
           group: { ...info, memberCount: group.member_count },
           config: group.modules_config || {},
@@ -835,7 +879,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const requestedMember = new URL(request.url).searchParams.get('member');
       if (requestedMember && claims.role !== 'admin' && requestedMember !== claims.sub) return json({ message: 'No puedes consultar los registros de otra persona.' }, 403);
       const memberId = claims.role === 'admin' ? requestedMember : claims.sub;
-      if (!memberId) return json({ group: groupLabel(group), members: (group.members || []).map(member => ({ id: member.id, name: formatMemberName(member), status: member.status })) });
+      if (!memberId) return json({ group: groupLabel(group), members: (group.members || []).map(member => ({ id: member.id, avatar: member.avatar, name: formatMemberName(member), status: member.status })) });
       const member = group.members?.find(member => member.id === memberId);
       if (!member) return json({ message: 'El socio no pertenece a este grupo.' }, 403);
       const [raw, loans, time] = await Promise.all([
@@ -845,7 +889,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       ]);
       const now = new Date(time.systemTime);
       const charges = enrichAll(raw as RawCharge[], group.modules_config || {}, now, loans);
-      return json({ group: groupLabel(group), member: { id: member.id, name: formatMemberName(member), status: member.status }, asOf: now.toISOString(), kpis: computeKpis(charges, now), charges, loans: buildLoanViews(loans, charges) });
+      return json({ group: groupLabel(group), member: { id: member.id, avatar: member.avatar, name: formatMemberName(member), status: member.status }, asOf: now.toISOString(), kpis: computeKpis(charges, now), charges, loans: buildLoanViews(loans, charges) });
     }
     return json({ message: 'Ruta no disponible.' }, 404);
   } catch (error) {

@@ -1,3 +1,4 @@
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { roundMoney } from '@/utils/money';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronRight, Search, Users } from 'lucide-react';
@@ -82,7 +83,6 @@ export default function AnnualMatrix({
     groupConfig,
     currentTime,
     loans = [],
-    getAvatarColor,
     onSelectMember,
     conceptLabel = 'Concepto',
     loanColoring = false,
@@ -231,7 +231,7 @@ export default function AnnualMatrix({
                 const totalPending = cells.reduce((s, c) => s + c.pending + c.fineLive, 0) + (span ? span.pending + span.fineLive : 0);
                 const totalFine = cells.reduce((s, c) => s + c.finePaid, 0) + (span?.finePaid ?? 0);
                 const name = formatMemberName(m);
-                return { id, first: m.first_name || '', last: m.last_name || '', name, cells, span, totalPaid, totalPending, totalFine };
+                return { id, member: m, first: m.first_name || '', last: m.last_name || '', name, cells, span, totalPaid, totalPending, totalFine };
             })
             .filter((r) => !q || r.name.toLowerCase().includes(q))
             .sort((a, b) => a.name.localeCompare(b.name));
@@ -388,9 +388,7 @@ export default function AnnualMatrix({
                                             onClick={() => onSelectMember?.(r.id)}
                                             className="flex items-center gap-3 text-left w-full group/name"
                                         >
-                                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-[11px] shadow-sm border border-white shrink-0 ${getAvatarColor(r.first, r.last)}`}>
-                                                {r.first[0]}{r.last[0]}
-                                            </div>
+                                            <GroupAvatar member={r.member} size={32} />
                                             <span className="font-bold text-slate-800 text-xs capitalize group-hover/name:text-emerald-600 transition-colors line-clamp-2 max-w-[190px] leading-snug">
                                                 {r.name.toLowerCase()}
                                             </span>
