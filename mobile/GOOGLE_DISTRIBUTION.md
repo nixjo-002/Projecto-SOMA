@@ -34,7 +34,7 @@ La configuración y los datos servidos por la API se actualizan sin reinstalar l
 
 ## Canal Google Play
 
-La descarga de la web conserva su propio instalador. Para Play usar `npm run build:play` desde `mobile/`. El comando prepara una copia temporal con el mismo identificador y versión. Sustituye la consulta de actualizaciones por un enlace a la tienda y compila únicamente los módulos nativos de comprobantes y recordatorios. No modifica el proyecto Android de la descarga directa.
+La descarga de la web conserva su propio instalador. Para Play usar `npm run build:play` desde `mobile/`. El comando prepara una copia temporal con el mismo identificador y versión. Sustituye la consulta de actualizaciones por un enlace a la tienda y compila los módulos nativos de comprobantes, recordatorios, saludo y sonidos. No modifica el proyecto Android de la descarga directa.
 
 Se requiere el entorno de firma descrito en [README.md](README.md), Node 22, JDK 21, Android SDK y `unzip`. Añadir el directorio bin del JDK al PATH. Definir `BUNDLETOOL_JAR` con la ruta absoluta de [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) verificado. El SHA-256 de bundletool-all-1.18.3.jar es `a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29`. Mantener las credenciales fuera del repositorio. Quitar `SOMA_VARIANT` y `EXPO_PUBLIC_API_URL` antes de compilar.
 

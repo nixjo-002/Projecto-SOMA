@@ -32,7 +32,8 @@ try {
     "assets", "plugins", "src", "play"]) copy(item);
   const moduleDir = "modules/soma-updater";
   const kotlin = moduleDir + "/android/src/main/java/site/bancasoma/updater/";
-  for (const file of ["ReceiptFileModule.kt", "SomaRemindersModule.kt"]) copy(kotlin + file);
+  for (const file of ["ReceiptFileModule.kt", "SomaRemindersModule.kt", "SomaFeedbackModule.kt", "SomaGreetingView.kt"]) copy(kotlin + file);
+  for (const dir of ["drawable-nodpi", "raw"]) copy(moduleDir + "/android/src/main/res/" + dir);
   for (const file of ["package.json", "android/build.gradle"]) copy(moduleDir + "/" + file);
   copy("play/AndroidManifest.xml", moduleDir + "/android/src/main/AndroidManifest.xml");
   const registry = moduleDir + "/expo-module.config.json";
