@@ -23,8 +23,8 @@ class UpstreamError extends Error {
   constructor(public status: number, public data: unknown) { super('Mobile upstream failed'); }
 }
 
-type Member = MemberNameParts & { id: string; status: string; family_head_id?: string | null };
-type Group = { id: string; name: string; slug: string; cycle_year: number; member_count: number; can_manage?: boolean; failed_months_limit?: number; members?: Member[]; modules_config?: Record<string, unknown> };
+type Member = MemberNameParts & { id: string; avatar?: string | null; status: string; family_head_id?: string | null };
+type Group = { managed?: { id: string; label: string }[]; extraAccounts?: { id: string; label: string }[]; id: string; name: string; slug: string; cycle_year: number; member_count: number; can_manage?: boolean; failed_months_limit?: number; members?: Member[]; modules_config?: Record<string, unknown> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
@@ -673,6 +673,29 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       });
     }
     if (path === 'personal/groups') return json(await upstream('/personal-management/me/groups'));
+    if (path === 'member/responsibilities') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const accounts: (Group & { account: string; label: string; notify: boolean; frozen: boolean;
+        activity?: {id: string; kind: string; at: string}[] })[] = await upstream('/groups/mine/responsibilities');
+      if (!accounts.length) return json([]);
+      const now = new Date((await upstream('/time')).systemTime);
+      return json(await Promise.all(accounts.map(async g => {
+        const group = groupLabel(g);
+        const [raw, loans, closeout] = await Promise.all([
+          upstream(`/charges/user/${g.account}/group/${g.id}`),
+          upstream(`/loans/user/${g.account}/group/${g.id}`),
+          g.frozen ? upstream(`/charges/closeout/mine/group/${g.id}?cuenta=${g.account}`) : null,
+        ]);
+        const view = buildMemberGroupView({ group, config: g.modules_config ?? {}, roster: [], now, closeout, raw, loans });
+        const { today, january, savings, due } = view;
+        return { ...group, account: {id: g.account, label: g.label}, notify: g.notify,
+          activity: g.notify ? g.activity ?? [] : [], card: {
+            today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next },
+            loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
+            closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
+          } };
+      })));
+    }
     if (path === 'member/panel') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const groups: (Group & { frozen: boolean; activity?: { id: string; kind: string; at: string }[] })[] = await upstream('/groups/mine/panel');

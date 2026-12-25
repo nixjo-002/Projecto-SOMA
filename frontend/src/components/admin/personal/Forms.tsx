@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useContext, useState } from "react";
 import { toast } from "sonner";
 import { ecuadorToday, fmt, FREQUENCY_LABEL } from "./format";
 import { api, personalApi } from "./usePersonal";
-import { btnGhost, btnPrimary, Field, inputClass, Modal, Segmented } from "./ui";
+import { btnGhost, btnPrimary, Field, inputClass, MemberMascot, Modal, Segmented } from "./ui";
+import { SomaMascot } from "@/components/ui/SomaMascot";
 import type { CashAccount, Dashboard, Goal, MovementKind, PersonalLoan, Plan } from "./types";
 
 interface FormProps {
@@ -35,9 +36,16 @@ function useSubmit(onSaved: () => Promise<void> | void, onClose: () => void) {
 }
 
 function Footer({ saving, error, label, onClose }: { saving: boolean; error: string; label: string; onClose: () => void }) {
+  // En «Mis finanzas» del socio el error lleva a SOMA revisando (como la app).
+  const member = useContext(MemberMascot);
   return (
     <>
-      {error && <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{error}</p>}
+      {error && (
+        <p role="alert" className="flex items-center gap-3 rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+          {member && <SomaMascot pose="review" size={42} />}
+          <span className="min-w-0 flex-1">{error}</span>
+        </p>
+      )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose} disabled={saving} className={btnGhost}>Cancelar</button>
         <button type="submit" disabled={saving} className={btnPrimary}>{saving ? "Guardando…" : label}</button>

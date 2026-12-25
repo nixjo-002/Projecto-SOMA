@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeSummary, panelGroups, type HomeCard, type HomeGroup } from './memberHome';
+import { homeSummary, panelGroups, summaryPose, type HomeCard, type HomeGroup } from './memberHome';
 
 // Los mismos casos que la app (mobile/src/member/homeSummary.test.ts y panelGroups.test.ts).
 const today = '2026-12-19';
@@ -59,5 +59,14 @@ describe('panelGroups', () => {
         expect(panelGroups([a, b], 'a').previous).toBeUndefined();
         expect(panelGroups([a, b], 'b').previous).toBe(b);
         expect(panelGroups([a, b]).loans).toEqual([a]);
+    });
+});
+
+describe('summaryPose', () => {
+    it('sin mascota con atraso; cierre, próximo pago o ahorro según el caso', () => {
+        expect(summaryPose(card({ due: { overdueTotal: 5, next } }))).toBeNull();
+        expect(summaryPose(card({ closeout: { entitlement: 100, paid: 0, remaining: 100 } }))).toBe('success');
+        expect(summaryPose(card())).toBe('calendar');
+        expect(summaryPose(card({ due: { overdueTotal: 0, next: null } }))).toBe('saving');
     });
 });

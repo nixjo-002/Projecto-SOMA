@@ -4,7 +4,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { DatabaseService } from '../database.service';
-import { assertCanReadMemberAccount } from '../common/member-account';
+import { groupReaderId } from '../common/member-account';
 import { CreateLoanDto, UpdateLoanStatusDto, RestructureLoanDto, WaiveInterestDto, ConsolidateLoanCapitalDto, NotifyLoanPlansThisMonthDto } from './dto/loans.dto';
 import { GroupAdmin, entityParam, groupBody, groupParam } from '../common/group-admin/group-admin.decorator';
 
@@ -43,7 +43,7 @@ export class LoansController {
         @CurrentUser() currentUser: AuthUser,
     ) {
         // El dueño de una cuenta adicional también ve sus préstamos (docs/cuenta-adicional.md).
-        await assertCanReadMemberAccount(this.db, currentUser, userId);
+        await groupReaderId(this.db, currentUser, groupId, userId);
         return this.loansService.getLoansByUserInGroup(userId, groupId);
     }
 

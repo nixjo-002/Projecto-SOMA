@@ -71,6 +71,12 @@ export class GroupsController {
         return this.groupsService.getUserGroups(userId);
     }
 
+    @Roles('user')
+    @Get('mine/responsibilities')
+    responsibilities(@CurrentUser() user: AuthUser) {
+        return this.groupsService.responsibilities(user.sub);
+    }
+
     // Vista de grupo acotada al miembro: roster saneado (sin PII de terceros) + config.
     // Solo miembros del grupo (o admin) pueden consultarlo.
     @Roles('admin', 'user')
@@ -84,7 +90,8 @@ export class GroupsController {
         if (!group) throw new ForbiddenException('Grupo no encontrado');
         // Sus cuentas adicionales en este grupo (docs/cuenta-adicional.md): las ve desde su panel.
         const extraAccounts = currentUser.role === 'admin' ? [] : await this.groupsService.listOwnExtraAccounts(id, currentUser.sub);
-        return { ...group, extraAccounts };
+        const managed = currentUser.role === 'admin' ? [] : await this.groupsService.responsibilities(currentUser.sub, group.id);
+        return { ...group, extraAccounts, managed: managed.map(({ account, label }) => ({ id: account, label })) };
     }
 
     @Roles('admin')

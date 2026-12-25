@@ -8,6 +8,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { CONCEPTS, fmtMoney2, periodLabel, type EnrichedCharge } from '@/lib/memberFinance';
 import { adminFeeCoverNote, longDay, monthName, shortDay, yearLegend, type DueLine, type DueSummary, type MonthCell, type MonthState, type PaidGroup } from '@/lib/memberPanel';
 import { Card, ChargeRow, Eyebrow, Sheet } from '@/components/user/panel/ui';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -21,7 +22,7 @@ export function DueList({ due, today }: { due: DueSummary; today: string }) {
     if (due.groups.length === 0) {
         return (
             <Card tone="soft" className="text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-[#1E4D2B]" aria-hidden="true" />
+                <SomaMascot pose="ok" size={112} className="mx-auto" fallback={<CheckCircle2 className="mx-auto h-10 w-10 text-[#1E4D2B]" aria-hidden="true" />} />
                 <p className="mt-2 font-display text-lg font-extrabold text-[#13251A]">No tienes nada por pagar</p>
                 <p className="text-sm text-[#4B5A50]">Cuando se genere tu próxima cuota aparecerá aquí.</p>
             </Card>
@@ -75,7 +76,12 @@ function paidDetail(partial: boolean, period: string, day: string | null): strin
 
 /** Pagos → Pagados: lo que ya pagué, agrupado por el día en que quedó pagado. */
 export function PaidList({ history, today }: { history: PaidGroup[]; today: string }) {
-    if (history.length === 0) return <Card className="text-center text-sm text-[#4B5A50]">Todavía no hay pagos registrados.</Card>;
+    if (history.length === 0) return (
+        <Card className="text-center text-sm text-[#4B5A50]">
+            <SomaMascot pose="notebook" size={112} className="mx-auto mb-1" />
+            Todavía no hay pagos registrados.
+        </Card>
+    );
     return (
         <div className="space-y-3">
             {history.map((group) => (

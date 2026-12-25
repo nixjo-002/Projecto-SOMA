@@ -13,6 +13,7 @@ import { MemberAvatar } from '@/components/user/profile/MemberAvatar';
 import { useCachedResource } from '@/lib/memoryCache';
 import { fetchMemberGroups, fetchPersonalBalance, memberGroupsKey, personalBalanceKey, prefetchMemberSummaries } from '@/lib/memberSummary';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
+import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
 
 const ICON_MAP: Record<string, LucideIcon> = {
     PiggyBank, Wallet, Vault, Banknote, Home, Car, Building2, Landmark, Briefcase, TrendingUp, PieChart, Target, Diamond, Crown, Award, ShieldCheck,
@@ -142,6 +143,8 @@ export default function UserDashboard() {
                     </div>
                 )}
             </section>
+
+            <ManagedAccounts userId={userId} />
         </div>
     );
 }

@@ -15,6 +15,7 @@ import {
 } from '@/lib/profile';
 import { MemberAvatar, rememberProfile, STORED_USER_EVENT } from './MemberAvatar';
 import { usePhoneView } from '@/components/user/PhoneOrDesktop';
+import { MASCOT_SETTINGS, SomaMascot, setMascotSetting, useMascotSetting, type MascotSetting } from '@/components/ui/SomaMascot';
 
 const SINCE = new Intl.DateTimeFormat('es-EC', { month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' });
 
@@ -90,6 +91,8 @@ export function ProfileWorkspace() {
                     </div>
                 </div>
             </Hero>
+
+            <MascotOptions />
 
             {phone ? <NicknameCard profile={profile} onEdit={() => setDialog({ kind: 'nickname' })} /> : <NicknameInline profile={profile} onSaved={apply} />}
 
@@ -563,5 +566,39 @@ function DeleteAccountSheet({ onClose, onSaved }: { onClose: () => void; onSaved
                 </button>
             </form>
         </Sheet>
+    );
+}
+
+/** «SOMA en este navegador»: mostrar a la mascota y sus animaciones (como el perfil de la app). */
+function MascotOptions() {
+    const show = useMascotSetting('show');
+    return (
+        <Card>
+            <div className="flex items-center gap-3">
+                <SomaMascot pose="hello" size={64} fallback={<Smile className="h-8 w-8 text-[#1E4D2B]" aria-hidden="true" />} />
+                <div className="min-w-0 flex-1">
+                    <Eyebrow>SOMA en este navegador</Eyebrow>
+                    <p className="mt-0.5 text-sm text-[#4B5A50]">{show ? 'Te acompaña en los avisos y las pantallas vacías.' : 'Oculta. Puedes volver a mostrarla cuando quieras.'}</p>
+                </div>
+            </div>
+            <div className="mt-2 divide-y divide-[#EFEDE6]">
+                {(Object.keys(MASCOT_SETTINGS) as MascotSetting[]).map((key) => <MascotSwitch key={key} setting={key} disabled={key === 'motion' && !show} />)}
+            </div>
+        </Card>
+    );
+}
+
+function MascotSwitch({ setting, disabled }: { setting: MascotSetting; disabled: boolean }) {
+    const enabled = useMascotSetting(setting);
+    const label = MASCOT_SETTINGS[setting];
+    return (
+        <label className={`flex min-h-12 items-center gap-3 py-1.5 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
+            <span className="flex-1 text-[15px] font-semibold text-[#13251A]">{label}</span>
+            <button type="button" role="switch" aria-checked={enabled} aria-label={label} disabled={disabled}
+                onClick={() => setMascotSetting(setting, !enabled)}
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${enabled ? 'bg-[#1E4D2B]' : 'bg-[#CBD2CC]'}`}>
+                <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} style={{ left: 0 }} />
+            </button>
+        </label>
     );
 }

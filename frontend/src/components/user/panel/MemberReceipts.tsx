@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Clock3, Copy, ImageUp, TriangleAlert, XCircle } from 'lucide-react';
 import { Card, Eyebrow, Sheet } from './ui';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 import { fmtMoney2 } from '@/lib/memberFinance';
 import {
     fitWithin, needsReencode, receiptChanges, receiptItems, receiptStatus, stillProcessing,
@@ -219,7 +220,12 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
             <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
             <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
 
-            {message && <p role="status" className="mt-3 rounded-2xl bg-[#E7EFE6] px-4 py-3 text-sm font-semibold text-[#1E4D2B]">{message}</p>}
+            {message && (
+                <p role="status" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#E7EFE6] px-4 py-3 text-sm font-semibold text-[#1E4D2B]">
+                    {message.startsWith('Recibido en ') && <SomaMascot pose="review" size={64} />}
+                    <span className="min-w-0 flex-1">{message}</span>
+                </p>
+            )}
             {error && <p className="mt-3 text-sm font-semibold text-[#C2412D]">{error}</p>}
 
             {history.length > 0 && (

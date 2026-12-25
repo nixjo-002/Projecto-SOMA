@@ -9,6 +9,7 @@ import { InstallBanner } from '@/components/pwa/InstallApp';
 import { PanelLoading } from '@/components/user/panel/ui';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import { Eyebrow, GroupRow, GroupSummary, useHomeGroups } from '@/components/user/home/PanelHome';
+import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
 import { greetingOf } from '@/lib/loginResponse';
 import { panelGroups, weekdayLong } from '@/lib/memberHome';
 import { prefetchMemberSummaries } from '@/lib/memberSummary';
@@ -51,6 +52,8 @@ export default function MemberHomePhone() {
             {data && groups.length === 0 ? <p className="text-[15px] text-[#4B5A50]">Todavía no estás en ningún grupo.</p> : null}
 
             {featured && <GroupSummary group={featured} onOpen={() => setRecent(featured.slug)} />}
+
+            <ManagedAccounts userId={userId} />
 
             {payments.length > 0 && <Eyebrow>Otros pagos · {payments.length}</Eyebrow>}
             {payments.slice(0, 2).map((group) => <GroupRow key={group.id} group={group} mode="payment" onOpen={() => setRecent(group.slug)} />)}

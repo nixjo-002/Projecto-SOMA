@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CalendarClock, ChevronRight, HandCoins, ReceiptText, Users } from 'lucide-react';
 import { Sheet } from '@/components/user/panel/ui';
 import type { Activity } from '@/lib/memberActivity';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 
 // Lista de la campana. Se descarga recién al abrirla (ActivityBell la carga a pedido), así la
 // barra de cada página del socio solo lleva el botón y el contador.
@@ -41,8 +42,9 @@ export default function ActivitySheet({ items, read, unreadCount, loading, error
             {error && <p role="alert" className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{error}</p>}
             {loading && <p className="text-sm text-[#4B5A50]">Consultando tu actividad…</p>}
             {!loading && !error && !rows.length && (
-                <div className="rounded-2xl bg-[#F6F5F0] p-4">
-                    <p className="font-display text-base font-extrabold text-[#13251A]">{onlyNew ? 'Estás al día' : 'Sin avisos recientes'}</p>
+                <div className="rounded-2xl bg-[#F6F5F0] p-4 text-center">
+                    <SomaMascot pose="coffee" size={104} className="mx-auto mb-1" />
+                    <p className="font-display text-base font-extrabold text-[#13251A]">{onlyNew ? 'Sin avisos por leer' : 'Sin avisos recientes'}</p>
                     <p className="mt-1 text-sm text-[#4B5A50]">Aquí verás vencimientos, comprobantes y solicitudes de préstamo.</p>
                 </div>
             )}

@@ -211,7 +211,7 @@ function PersonalMovementsPanel({ data, actions, preset, account }: { data: Dash
           </p>
         </>
       ) : (
-        <Empty icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text={accountTx.length ? "Ningún movimiento coincide con el filtro." : isCash ? "No anotaste efectivo este mes. Al registrar un gasto elige «Efectivo»." : "No hay movimientos en este mes."} />
+        <Empty pose="notebook" icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text={accountTx.length ? "Ningún movimiento coincide con el filtro." : isCash ? "No anotaste efectivo este mes. Al registrar un gasto elige «Efectivo»." : "No hay movimientos en este mes."} />
       )}
     </section>
   );
@@ -324,7 +324,7 @@ function AccountMovementsPanel({ data, actions, preset }: { data: Dashboard; act
             <p className="bg-[#F6F5F0] px-5 py-2 text-xs font-semibold capitalize text-[#13251A]/70 sm:px-6">{formatDayShort(d.day)}</p>
             <ul className="divide-y divide-slate-100">{d.rows.map((t) => <MovementRow key={t.id} transaction={t} />)}</ul>
           </div>
-        )) : <Empty icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />
+        )) : <Empty pose="notebook" icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />
       ) : days.length ? (
         <>
           {days.map((d) => (
@@ -343,7 +343,7 @@ function AccountMovementsPanel({ data, actions, preset }: { data: Dashboard; act
           </p>
         </>
       ) : (
-        <Empty icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text={items.length ? "Ningún movimiento coincide con el filtro." : "No hay movimientos en este mes."} />
+        <Empty pose="notebook" icon={<Wallet className="h-6 w-6" />} title="Sin movimientos" text={items.length ? "Ningún movimiento coincide con el filtro." : "No hay movimientos en este mes."} />
       )}
     </section>
   );

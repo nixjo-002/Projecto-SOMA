@@ -83,4 +83,11 @@ export function homeSummary({ due, closeout, today, january }: HomeCard): HomeLi
 }
 
 /** Último grupo que abrió en este navegador, para «Último grupo consultado». */
+/** La pose de SOMA en la tarjeta del grupo (como la app): ninguna con atraso. Puro. */
+export function summaryPose(card: HomeCard): 'success' | 'calendar' | 'saving' | null {
+    if (card.due.overdueTotal > 0) return null;
+    if (card.closeout) return 'success';
+    return homeSummary(card).amount !== null ? 'calendar' : 'saving';
+}
+
 export const recentGroupKey = (userId: string) => `soma-recent-group:${userId}`;

@@ -18,7 +18,7 @@ import { VoluntarySavingsService } from './voluntary-savings.service';
 import { SomaFinesService } from './soma-fines.service';
 import { MemberStatementService } from './member-statement.service';
 import { DatabaseService } from '../database.service';
-import { assertCanReadMemberAccount, memberAccountId } from '../common/member-account';
+import { groupReaderId, groupReaderIdBySlug } from '../common/member-account';
 import { GroupAdmin, entityBody, entityParam, groupBody, groupParam } from '../common/group-admin/group-admin.decorator';
 
 @Controller('charges')
@@ -214,7 +214,7 @@ export class ChargesController {
     @Roles('user')
     @Get('failed-months/mine/group/:group')
     async getMyFailedMonths(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
-        return this.failedMonths.getMine(await memberAccountId(this.db, user, account), group);
+        return this.failedMonths.getMine(await groupReaderIdBySlug(this.db, user, group, account), group);
     }
 
     /** Meses fallados de todos los socios del grupo: quién llegó al límite (para suspender). */
@@ -236,7 +236,7 @@ export class ChargesController {
     @Roles('user')
     @Get('closeout/mine/group/:group')
     async getMyCloseout(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
-        return this.closeoutService.getMineBySlugOrId(await memberAccountId(this.db, user, account), group);
+        return this.closeoutService.getMineBySlugOrId(await groupReaderIdBySlug(this.db, user, group, account), group);
     }
 
     /**
@@ -247,7 +247,7 @@ export class ChargesController {
     @Header('Cache-Control', 'private, no-store')
     @Get('statement/mine/group/:group')
     async getMyStatement(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
-        const { file, filename } = await this.memberStatement.pdfFor(await memberAccountId(this.db, user, account), group);
+        const { file, filename } = await this.memberStatement.pdfFor(await groupReaderIdBySlug(this.db, user, group, account), group);
         return new StreamableFile(file, { type: 'application/pdf', disposition: `attachment; filename="${filename.replace(/[^\x20-\x7E]|["\\]/g, '_')}"` });
     }
 
@@ -414,7 +414,7 @@ export class ChargesController {
     @Get('user/:userId/group/:groupId')
     async getChargesByUserInGroup(@Param('userId') userId: string, @Param('groupId') groupId: string, @CurrentUser() currentUser: AuthUser) {
         // El dueño de una cuenta adicional también la ve (docs/cuenta-adicional.md).
-        await assertCanReadMemberAccount(this.db, currentUser, userId);
+        await groupReaderId(this.db, currentUser, groupId, userId);
         return this.reportsService.getChargesByUserInGroup(userId, groupId);
     }
 

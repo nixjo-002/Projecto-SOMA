@@ -26,7 +26,13 @@ export type PanelCard = {
     due: { overdueTotal: number; next: { dueDay: string; total: number } | null };
     closeout: { entitlement: number; paid: number; remaining: number } | null;
 };
-export type PanelGroup = { id: string; name: string; slug: string; activity?: ActivityEvent[]; card?: PanelCard };
+export type PanelGroup = {
+    id: string; name: string; slug: string; activity?: ActivityEvent[]; card?: PanelCard;
+    /** «A mi cargo» (`member/responsibilities`): la persona de la que es responsable en ese grupo. */
+    account?: { id: string; label: string };
+    /** Sus avisos le llegan al responsable (`notification_mode` both o head_only). */
+    notify?: boolean;
+};
 
 export type Activity = {
     key: string;
@@ -44,14 +50,21 @@ const money = (n: number) => `${n < 0 ? '-' : ''}$${MONEY.format(Math.abs(Number
 
 export function activityFor(groups: PanelGroup[]): Activity[] {
     const items: Activity[] = [];
-    for (const group of groups) {
+    for (const source of groups) {
+        // Una cuenta a su cargo solo avisa si sus avisos le llegan; abre el grupo en esa cuenta.
+        if (source.account && !source.notify) continue;
+        const account = source.account;
+        const group = account
+            ? { ...source, id: `${source.id}/${account.id}`, name: `${account.label} · ${source.name}` }
+            : source;
+        const suffix = account ? `?cuenta=${encodeURIComponent(account.id)}` : '';
         const base = `/groups/${group.slug}`;
         const card = group.card;
         if (card) {
             if (card.closeout) {
                 items.push({
                     key: `${group.id}/close/${card.closeout.paid}/${card.closeout.remaining}`,
-                    groupName: group.name, href: base, kind: 'group', priority: false, order: 0,
+                    groupName: group.name, href: base + suffix, kind: 'group', priority: false, order: 0,
                     title: 'Cierre del grupo aprobado',
                     detail: card.closeout.remaining > 0 ? `${money(card.closeout.remaining)} por recibir` : 'Entrega completada',
                 });
@@ -59,8 +72,8 @@ export function activityFor(groups: PanelGroup[]): Activity[] {
                 if (card.due.overdueTotal > 0) {
                     items.push({
                         key: `${group.id}/overdue/${card.due.overdueTotal}`,
-                        groupName: group.name, href: `${base}/pagos`, kind: 'pay', priority: true, order: -1,
-                        title: 'Tienes pagos atrasados',
+                        groupName: group.name, href: `${base}/pagos${suffix}`, kind: 'pay', priority: true, order: -1,
+                        title: account ? 'Pagos atrasados' : 'Tienes pagos atrasados',
                         detail: `${money(card.due.overdueTotal)} pendientes`,
                     });
                 }
@@ -70,8 +83,8 @@ export function activityFor(groups: PanelGroup[]): Activity[] {
                     if (days >= 0 && days <= 7) {
                         items.push({
                             key: [group.id, next.dueDay, next.total, days <= 1 ? days : 'week'].join('/'),
-                            groupName: group.name, href: `${base}/pagos`, kind: 'pay', priority: true, order: days,
-                            title: days === 0 ? 'Tu pago vence hoy' : days === 1 ? 'Tu pago vence mañana' : 'Pago próximo',
+                            groupName: group.name, href: `${base}/pagos${suffix}`, kind: 'pay', priority: true, order: days,
+                            title: days === 0 ? (account ? 'Pago que vence hoy' : 'Tu pago vence hoy') : days === 1 ? (account ? 'Pago que vence mañana' : 'Tu pago vence mañana') : 'Pago próximo',
                             detail: `${money(next.total)} · ${shortDay(next.dueDay)}`,
                         });
                     }
@@ -86,7 +99,7 @@ export function activityFor(groups: PanelGroup[]): Activity[] {
             const loan = event.kind.startsWith('loan_');
             items.push({
                 key: [group.id, event.id, event.kind].join('/'),
-                groupName: group.name, href: `${base}/${loan ? 'prestamo' : 'pagos'}`,
+                groupName: group.name, href: `${base}/${loan ? 'prestamo' : 'pagos'}${suffix}`,
                 kind: loan ? 'loan' : 'receipt', priority: false, order: -time,
                 title: TITLES[event.kind as keyof typeof TITLES],
                 detail: `${shortDay(day)} ${day.slice(0, 4)}`,

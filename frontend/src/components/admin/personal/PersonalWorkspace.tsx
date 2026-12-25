@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { SomaMascot } from "@/components/ui/SomaMascot";
 import ConfirmationModal from "@/components/ui/ConfirmationModal";
 import { formatMemberName } from "@/lib/memberName";
 import { fmt, formatDate, shiftMonthKey } from "./format";
@@ -34,7 +35,7 @@ import { ReceivablesPanel } from "./ReceivablesPanel";
 import type { FlowPreset, Goal, LinkedGroup, MovementKind, Obligation, PageActions, PersonalLoan, Plan, Tab, Transaction } from "./types";
 import { Voidable } from "./voidable";
 import { api, personalApi, usePersonalDashboard } from "./usePersonal";
-import { btnPrimary, Eyebrow } from "./ui";
+import { btnPrimary, Eyebrow, MemberMascot } from "./ui";
 
 type Dialog =
   | null
@@ -97,6 +98,22 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   useEffect(() => {
     if (data) onTitle?.(formatMemberName(data.profile));
   }, [data, onTitle]);
+
+  // Un abono que completa una meta: SOMA lo celebra (como en la app). Solo el socio.
+  const celebrateGoal = useRef<string | null>(null);
+  useEffect(() => {
+    const id = celebrateGoal.current;
+    if (!id || !data) return;
+    celebrateGoal.current = null;
+    const goal = data.goals?.goals.find((g) => g.id === id);
+    if (!goal?.plan.achieved) return;
+    toast(
+      <span className="flex items-center gap-3">
+        <SomaMascot pose="success" size={60} />
+        <span><b className="block font-display text-base text-[#1E4D2B]">¡Meta cumplida!</b>{goal.name}</span>
+      </span>,
+    );
+  }, [data]);
 
   const actions: PageActions = useMemo(
     () => ({
@@ -214,6 +231,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
   const showMonth = tab === "summary" || tab === "movements";
 
   return (
+    <MemberMascot.Provider value={member}>
     <Voidable.Provider value={voidable}>
       <div className="space-y-6">
         {/* En el celular el socio ya tiene las pestañas de abajo (como en la app): el enlace sobra. */}
@@ -313,7 +331,8 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       )}
       {data && dialog?.type === "plan" && <PlanForm key={dialog.plan?.id ?? `${dialog.kind}${dialog.month ?? ""}`} userId={userId} data={data} plan={dialog.plan} initialKind={dialog.kind} month={dialog.month} onClose={closeDialog} onSaved={load} />}
       {dialog?.type === "goal" && <GoalForm key={dialog.goal?.id ?? "new"} userId={userId} goal={dialog.goal} onClose={closeDialog} onSaved={load} />}
-      {data && dialog?.type === "goalMove" && <GoalMoveForm userId={userId} goal={dialog.goal} kind={dialog.kind} free={data.goals?.free ?? 0} onClose={closeDialog} onSaved={load} />}
+      {data && dialog?.type === "goalMove" && <GoalMoveForm userId={userId} goal={dialog.goal} kind={dialog.kind} free={data.goals?.free ?? 0} onClose={closeDialog}
+        onSaved={() => { if (member && dialog.kind === "deposit" && !dialog.goal.plan.achieved) celebrateGoal.current = dialog.goal.id; return load(); }} />}
       {dialog?.type === "completePlan" && <CompletePlanForm userId={userId} plan={dialog.plan} onClose={closeDialog} onSaved={load} />}
       {data && dialog?.type === "groups" && (
         <GroupsDialog userId={userId} data={data} onClose={closeDialog} onSaved={load} onUnlink={(group) => { closeDialog(); setConfirm({ type: "unlink", group }); }} />
@@ -330,5 +349,6 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
         confirmText={confirmCopy.text}
       />
     </Voidable.Provider>
+    </MemberMascot.Provider>
   );
 }

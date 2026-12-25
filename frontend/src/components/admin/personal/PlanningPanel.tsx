@@ -277,7 +277,7 @@ function Agenda({ data, actions }: { data: Dashboard; actions: PageActions }) {
           history.length ? <ul className="divide-y divide-slate-100">{history.map((plan) => <HistoryRow key={plan.id} plan={plan} />)}</ul>
             : <Empty icon={<Check className="h-6 w-6" />} title="Sin historial todavía" text="Lo que marques como cumplido o canceles aparecerá aquí." />
         ) : months.length === 0 ? (
-          <Empty icon={<CalendarRange className="h-6 w-6" />} title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas aquí."
+          <Empty pose="calendar" icon={<CalendarRange className="h-6 w-6" />} title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas aquí."
             action={<div className="flex flex-wrap justify-center gap-2">{buttons}</div>} />
         ) : months.map(({ month, items }) => (
           <section key={month} aria-label={monthLabel(month)}>

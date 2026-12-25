@@ -11,6 +11,7 @@ import { JAR_PATH } from '@/components/capital/visuals';
 import { fmtMoney2, type LoanView } from '@/lib/memberFinance';
 import { conceptsInWords, daysUntil, dueComposition, longDay, monthName, summarizeLoan, type DueSummary, type MonthCell, type SavingsGoal } from '@/lib/memberPanel';
 import { BigMoney, Card, Eyebrow, Hero } from '@/components/user/panel/ui';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const MONTH_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -64,7 +65,7 @@ export function SavingsHero({ firstName, goal, cuotas, agasajo, months, groupNam
         <Hero>
             <div className="flex items-end gap-3">
                 <div className="min-w-0 flex-1">
-                    <p className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#C9A24A]">{accountLabel ? `Tu ${accountLabel.toLowerCase()}` : firstName ? `Hola, ${firstName}` : 'Mi ahorro'}</p>
+                    <p className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#C9A24A]">{accountLabel ? accountLabel : firstName ? `Hola, ${firstName}` : 'Mi ahorro'}</p>
                     {groupName && <p className="mt-0.5 truncate text-sm text-[#CFE0D2]">{groupName}</p>}
                     <p className="mt-2"><BigMoney value={goal.saved} className="text-[44px] sm:text-5xl" /></p>
                     <p className="mt-2 text-[13px] text-[#CFE0D2]">
@@ -123,7 +124,7 @@ export function DueCard({ due, today, fineGrowth, pagosHref, onHowToPay }: {
     if (!overdueGroup || due.overdueTotal <= 0) {
         return (
             <Card className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E7EFE6] text-[#1E4D2B]"><CheckCircle2 className="h-6 w-6" aria-hidden="true" /></span>
+                <SomaMascot pose="ok" size={64} fallback={<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E7EFE6] text-[#1E4D2B]"><CheckCircle2 className="h-6 w-6" aria-hidden="true" /></span>} />
                 <div className="min-w-0">
                     <p className="font-display text-lg font-extrabold text-[#13251A]">Estás al día</p>
                     <p className="text-sm text-[#4B5A50]">{due.next ? 'No tienes pagos atrasados.' : 'No tienes pagos pendientes en este ciclo.'}</p>

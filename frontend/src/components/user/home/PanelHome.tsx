@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, ShieldCheck } from 'lucide-react';
 import { BigMoney } from '@/components/user/panel/ui';
-import { homeSummary, recentGroupKey, type HomeGroup } from '@/lib/memberHome';
+import { homeSummary, recentGroupKey, summaryPose, type HomeGroup } from '@/lib/memberHome';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 import { useCachedResource } from '@/lib/memoryCache';
 import { activityKey, fetchActivity } from '@/components/user/ActivityBell';
 
@@ -28,6 +29,7 @@ export function GroupSummary({ group, onOpen }: { group: HomeGroup; onOpen: () =
     const card = group.card;
     const line = card && homeSummary(card);
     const closeout = card?.closeout;
+    const pose = card ? summaryPose(card) : null;
     return (
         <section className={`overflow-hidden rounded-[26px] bg-white ${SHADOW}`}>
             <Link href={path} onClick={onOpen} className="press block bg-[#1E4D2B] p-5 text-white">
@@ -38,8 +40,13 @@ export function GroupSummary({ group, onOpen }: { group: HomeGroup; onOpen: () =
                 <span className="mt-1.5 block font-display text-[26px] font-extrabold leading-tight">{group.name}</span>
                 {card ? (
                     <>
-                        <span className="mt-1.5 block text-[15px] text-white/85">{closeout ? 'Por recibir del cierre' : 'Tu ahorro acumulado'}</span>
-                        <BigMoney value={closeout ? closeout.remaining : card.savings.saved} className="mt-1 block text-[38px]" />
+                        <span className="flex items-end gap-3">
+                            <span className="min-w-0 flex-1">
+                                <span className="mt-1.5 block text-[15px] text-white/85">{closeout ? 'Por recibir del cierre' : 'Tu ahorro acumulado'}</span>
+                                <BigMoney value={closeout ? closeout.remaining : card.savings.saved} className="mt-1 block text-[38px]" />
+                            </span>
+                            {pose && <SomaMascot pose={pose} size={76} className="-mb-1" />}
+                        </span>
                         {closeout ? (
                             <span className="mt-1.5 block text-[15px] text-white/85">Entregado {money(closeout.paid)} de {money(closeout.entitlement)}</span>
                         ) : card.savings.target > 0 ? (

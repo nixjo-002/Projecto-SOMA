@@ -5,6 +5,7 @@ import { AlertCircle, CalendarDays, CheckCircle2, ChevronDown } from 'lucide-rea
 import { CONCEPTS, fmtMoney2, periodLabel } from '@/lib/memberFinance';
 import { adminFeeCoverNote, dueComposition, longDay, monthName, shortDay, yearLegend, type DueLine, type DueSummary, type MonthCell, type MonthState, type PaidGroup } from '@/lib/memberPanel';
 import { BigMoney, Card, ChargeRow, Eyebrow } from './ui';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** «diciembre 2026», como lo escribe la app bajo cada cargo. */
@@ -20,7 +21,7 @@ export function DueList({ due, today }: { due: DueSummary; today: string }) {
     if (due.groups.length === 0) {
         return (
             <Card tone="soft" className="text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-[#1E4D2B]" aria-hidden="true" />
+                <SomaMascot pose="ok" size={112} className="mx-auto" fallback={<CheckCircle2 className="mx-auto h-10 w-10 text-[#1E4D2B]" aria-hidden="true" />} />
                 <p className="mt-2 font-display text-lg font-extrabold text-[#13251A]">No tienes nada por pagar</p>
                 <p className="text-sm text-[#4B5A50]">Cuando se genere tu próxima cuota aparecerá aquí.</p>
             </Card>
@@ -71,7 +72,12 @@ function paidDetail(partial: boolean, period: string, day: string | null): strin
 
 /** Pagos → Pagados: lo que ya pagué, agrupado por el día en que quedó pagado. */
 export function PaidList({ history, today }: { history: PaidGroup[]; today: string }) {
-    if (history.length === 0) return <Card className="text-center text-sm text-[#4B5A50]">Todavía no hay pagos registrados.</Card>;
+    if (history.length === 0) return (
+        <Card className="text-center text-sm text-[#4B5A50]">
+            <SomaMascot pose="notebook" size={112} className="mx-auto mb-1" />
+            Todavía no hay pagos registrados.
+        </Card>
+    );
     return (
         <div className="space-y-3">
             {history.map((group) => (
@@ -118,7 +124,10 @@ export function PaymentDue({ due, today }: { due: DueSummary; today: string }) {
     return (
         <Card className="space-y-2.5">
             <Eyebrow>{group.overdue ? 'Pagos atrasados' : group.dueDay === today ? 'Vence hoy' : `Vence el ${longDay(group.dueDay!, today)}`}</Eyebrow>
-            <p className="text-[#13251A]"><BigMoney value={group.total} className="text-[36px]" /></p>
+            <div className="flex items-center justify-between gap-3">
+                <p className="text-[#13251A]"><BigMoney value={group.total} className="text-[36px]" /></p>
+                {!group.overdue && group.dueDay && <SomaMascot pose="calendar" size={62} />}
+            </div>
             {parts.map((p) => (
                 <p key={p.key} className="flex items-center gap-2.5 text-[15px]">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden="true" />

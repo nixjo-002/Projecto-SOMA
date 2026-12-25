@@ -6,7 +6,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CapitalBooksService } from './capital-books.service';
 import { ExtraSavingsService } from './extra-savings.service';
 import { DatabaseService } from '../database.service';
-import { memberAccountId } from '../common/member-account';
+import { groupReaderId, groupReaderIdBySlug } from '../common/member-account';
 import {
     ApproveExtraSavingsWithdrawalDto,
     DeliverExtraSavingsWithdrawalDto,
@@ -19,21 +19,21 @@ import {
 import { GroupAdmin, entityBody, entityParam, groupParam } from '../common/group-admin/group-admin.decorator';
 
 // Bolsas de capital (docs/ahorro-extra.md §4.2). Las rutas de administración son @Roles('admin');
-// las del socio usan SIEMPRE el `sub` del JWT y el servicio comprueba que pertenece al grupo.
+// Las lecturas del socio admiten su propia cuenta o una adicional de su propiedad en el grupo.
 @Controller('capital')
 export class CapitalController {
-    constructor(private readonly books: CapitalBooksService, private readonly results: GroupResultsService) { }
+    constructor(private readonly books: CapitalBooksService, private readonly results: GroupResultsService, private readonly db: DatabaseService) { }
 
     @Roles('user')
     @Get('mine/:groupId/history')
-    history(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
-        return this.books.memberHistory(id, user.sub);
+    async history(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
+        return this.books.memberHistory(id, await groupReaderId(this.db, user, id, account));
     }
 
     @Roles('user')
     @Get('mine/:groupId/participation')
-    participation(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
-        return this.books.getMemberBooks(id, user.sub);
+    async participation(@Param('groupId', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
+        return this.books.getMemberBooks(id, await groupReaderId(this.db, user, id, account));
     }
 
     @Roles('user')
@@ -82,7 +82,7 @@ export class ExtraSavingsController {
     @Get('mine/group/:group')
     async getMine(@Param('group') group: string, @CurrentUser() user: AuthUser, @Query('cuenta') account?: string) {
         // `cuenta`: el dueño viendo su cuenta adicional (docs/cuenta-adicional.md).
-        return this.extraSavings.getMineBySlugOrId(await memberAccountId(this.db, user, account), group);
+        return this.extraSavings.getMineBySlugOrId(await groupReaderIdBySlug(this.db, user, group, account), group);
     }
 
     @Roles('user')

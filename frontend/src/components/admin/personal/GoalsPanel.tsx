@@ -3,6 +3,11 @@
 import { AlertTriangle, MoreHorizontal, PartyPopper, Plus, Target } from "lucide-react";
 import { fmt, fmtBalance, formatDate } from "./format";
 import type { Dashboard, Goal, GoalsBlock, PageActions } from "./types";
+import { useContext } from "react";
+import { MemberMascot } from "./ui";
+import { SomaMascot } from "@/components/ui/SomaMascot";
+
+const GoalIcon = () => <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#C9A24A] text-[#13251A]"><Target className="h-7 w-7" /></span>;
 
 // Metas de ahorro con la paleta de marca: verde bosque = tu dinero libre, dorado = lo apartado
 // para una meta. El avance de cada meta es un anillo dorado (un solo dato, un solo tono).
@@ -131,6 +136,7 @@ function GoalCard({ goal, actions }: { goal: Goal; actions: PageActions }) {
 
 /** Pestaña Metas: cuánto de tu saldo está apartado y el avance de cada meta. */
 export function GoalsPanel({ data, actions }: { data: Dashboard; actions: PageActions }) {
+  const member = useContext(MemberMascot);
   const block = data.goals;
   if (!block) {
     return <p className="rounded-3xl bg-white p-8 text-center text-sm text-slate-500 ring-1 ring-slate-900/[0.06]">Las metas no están disponibles por ahora. Intenta más tarde.</p>;
@@ -156,7 +162,7 @@ export function GoalsPanel({ data, actions }: { data: Dashboard; actions: PageAc
         </ul>
       ) : (
         <section className="flex flex-col items-center rounded-3xl bg-[#F6F5F0] px-6 py-12 text-center ring-1 ring-[#1E4D2B]/10">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#C9A24A] text-[#13251A]"><Target className="h-7 w-7" /></span>
+          {member ? <SomaMascot pose="saving" size={112} fallback={<GoalIcon />} /> : <GoalIcon />}
           <p className="mt-4 font-display text-lg font-semibold text-[#13251A]">¿Para qué quieres ahorrar?</p>
           <p className="mt-1 max-w-sm text-sm text-slate-600">Ponle nombre, monto y fecha, y SOMA te dice cuánto apartar cada mes para llegar.</p>
           <button type="button" onClick={actions.newGoal} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#1E4D2B] px-5 text-sm font-semibold text-white hover:bg-[#245A33]">

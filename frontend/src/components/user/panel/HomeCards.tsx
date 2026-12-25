@@ -8,6 +8,7 @@ import { JAR_PATH } from '@/components/capital/visuals';
 import { fmtMoney2, type LoanView } from '@/lib/memberFinance';
 import { daysUntil, dueComposition, longDay, summarizeLoan, type DueSummary, type SavingsGoal } from '@/lib/memberPanel';
 import { BigMoney, Card, Eyebrow } from './ui';
+import { SomaMascot } from '@/components/ui/SomaMascot';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const MONTH_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -145,7 +146,7 @@ export function SavingsHero({ goal, cuotas, agasajo, label = 'Tu ahorro' }: {
 }
 
 /** El próximo vencimiento como una hoja de calendario, con cuánto falta para la fecha. */
-export function NextPayment({ due, today, pagosHref }: { due: DueSummary; today: string; pagosHref: string }) {
+export function NextPayment({ due, today, pagosHref, label = 'Tu próximo pago' }: { due: DueSummary; today: string; pagosHref: string; label?: string }) {
     const next = due.next;
     if (!next) return null;
     const days = daysUntil(next.dueDay, today);
@@ -154,7 +155,7 @@ export function NextPayment({ due, today, pagosHref }: { due: DueSummary; today:
     return (
         <Link href={pagosHref} className="press block rounded-[26px]">
             <Card className="space-y-2.5">
-                <Eyebrow>Tu próximo pago</Eyebrow>
+                <Eyebrow>{label}</Eyebrow>
                 <div className="flex items-center gap-4">
                     <span className="w-[72px] shrink-0 overflow-hidden rounded-[18px] border border-[#E4E1D6] text-center">
                         <span className="block bg-[#1E4D2B] py-1 text-[13px] font-extrabold uppercase text-white">{MONTH_SHORT[month]}</span>
@@ -183,7 +184,7 @@ export function UpToDate({ pagosHref }: { pagosHref: string }) {
     return (
         <Link href={pagosHref} className="press block rounded-[26px]">
             <Card tone="soft" className="flex items-center gap-3">
-                <CheckCircle2 className="h-[26px] w-[26px] shrink-0 text-[#1E4D2B]" aria-hidden="true" />
+                <SomaMascot pose="ok" size={56} fallback={<CheckCircle2 className="h-[26px] w-[26px] shrink-0 text-[#1E4D2B]" aria-hidden="true" />} />
                 <span className="min-w-0 flex-1">
                     <span className="block text-base font-semibold text-[#13251A]">Estás al día</span>
                     <span className="block text-[15px] text-[#4B5A50]">Sin pagos pendientes</span>
