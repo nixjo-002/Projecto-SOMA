@@ -1,0 +1,95 @@
+# SOMA · Mi negocio
+
+Propuesta local del 25 de diciembre de 2026. [Abrir la maqueta](maquetas/mi-negocio.html) en el navegador. Los datos son ficticios. La maqueta explora tres momentos del flujo y descarta los cambios al recargar.
+
+## La decisión que debe resolver SOMA
+
+«Me piden 13 brownies para dentro de dos horas. ¿Qué precio doy y cuándo puedo entregar?»
+
+En Casa Miel cada tanda produce 12 unidades. Cuesta $10 antes de empacar, incluidos $3 por media hora de trabajo. Horno y enfriado suman 40 minutos. Se empaca cada unidad vendida por $0,20. El ejemplo supone tandas enteras en serie, sin ventas futuras garantizadas, comisiones ni reparto.
+
+| Pedido a $1,50 | Tiempo | Costo | Venta | Resultado estimado | Precio para 30 % de margen |
+|---|---:|---:|---:|---:|---:|
+| 12 | 70 min | $12,40 | $18,00 | +$5,60 | $1,48 |
+| 13 | 140 min | $22,60 | $19,50 | −$3,10 | $2,49 |
+| 24 | 140 min | $24,80 | $36,00 | +$11,20 | $1,48 |
+
+La pantalla debe ofrecer alternativas concretas. Entregar 12 a tiempo, cotizar 13 a $2,49 con 20 minutos adicionales o reunir pedidos compatibles para aprovechar la segunda tanda. Subir el precio solo resuelve el margen. Antes de combinar pedidos se comprueban receta, alérgenos, frescura y plazos. Un sobrante aprovechable puede registrarse como existencia al producir. Nunca se presupone vendido.
+
+## Qué hay hoy
+
+- La rama de esta revisión y la referencia local de origin/dev coinciden en f2d0a5e, Android 0.9.0 (21). El trabajo local Revision llega a fb89a98, Android 0.9.1 (22). Usar esa línea como base al implementar, previa conciliación con los cambios que entren después. No se mezclaron ramas.
+- Los cuatro cambios adicionales protegen comprobantes de cierres aprobados, aíslan paneles de gestión, revisan navegación y comprobantes e incorporan actualización obligatoria con sincronización previa. Cualquier cola comercial deberá integrarse en esa comprobación.
+- En código, nombres de archivos históricos y las 77 tablas públicas de soma_local no se identificó una implementación de recetas, proveedores, productos o pedidos comerciales. store_review_access corresponde al acceso de revisión de la app. Los conceptos de gestión personal y actividades de grupos tienen otra finalidad.
+- Se revisaron GUIA_DE_TRABAJO.md, docs/copia-local.md, el inventario del vault y los archivos locales de firma. Se comprobó el manifiesto y la firma del APK local, con el prefijo de certificado documentado. Esto no acredita publicación en Play ni ejecución en dispositivo.
+
+## Entrada desde la APK
+
+Activación voluntaria en Perfil → Mi negocio. Una vez activado, Inicio muestra una tarjeta compacta debajo del resumen de grupo con la próxima entrega y «Nuevo pedido». Se mantienen Inicio, Grupos, Finanzas y Perfil. Salir del negocio devuelve al origen. Si hay varios negocios se elige el activo y se muestra siempre el nombre. El acceso depende de la cuenta autenticada, nunca de «A mi cargo».
+
+Dentro del negocio, un ejemplo de la primera pantalla sería
+
+> **Casa Miel · Hoy**<br>
+> 14:50 · Empezar brownies para retirar a las 16:00<br>
+> 12 unidades · Anticipo $6 · Falta cobrar $12<br>
+> **Ver preparación**　 **Nuevo pedido**
+> El chocolate subió. Revisar 3 productos antes de volver a cotizar.
+
+| Espacio | Lo que hace el dueño |
+|---|---|
+| Hoy | Revisa qué empezar, qué comprar, entregas y cobros pendientes. El importe vendido, el cobrado y el resultado se muestran por separado. |
+| Pedidos | Cotiza desde un producto o encargo libre, consulta calendario y registra anticipos, producción, entrega y saldo. |
+| Productos | Crea una ficha con foto, variantes, presentación y precio. Vincula una receta ahora o después, o registra costo de reventa. |
+| Taller | Mantiene recetas, insumos, proveedores, compras y tiempos. Convierte un ensayo en producto sin volver a escribirlo. |
+
+La vitrina parte de Productos. La configuración del negocio reúne moneda, zona horaria, valor del trabajo, recursos, horarios y permisos. El alta permite empezar por una receta o un producto sin crear proveedor ni página web. Mostrar «Costo incompleto» ante datos faltantes. Reservar el cero para un valor explícito.
+
+Reutilizar mobile/src/brand.ts, member/PanelScreen.tsx, member/ui.tsx y el patrón de hojas de member/finance/kit.tsx. Títulos Bricolage, fondo papel, verde bosque y dorado para selección. Acciones con texto, importes legibles y confirmaciones con detalle. El menú de la maqueta sirve para recorrer el ejemplo.
+
+## Del proveedor al precio
+
+1. **Insumo.** Chocolate es una identidad con unidad base en gramos. Registrar ofertas por proveedor, presentación, precio, fecha, flete, descuentos, compra mínima y plazo. Separar cotización de compra efectiva. Comparar costo por unidad útil. $8/kg frente a $4,50/500 g equivale a $8 frente a $9 por kg. Para 300 g la diferencia es $0,30. Si falta efectivo, mostrar también el desembolso mínimo.
+2. **Receta versionada.** Ingredientes, subrecetas sin ciclos, pasos, fotos internas, rendimiento vendible, recursos y duración activa o de espera. Permitir cantidad proporcional, tanda entera o media tanda validada. Convertir kg/g y L/ml. Exigir equivalencia específica para pasar de volumen a peso o de piezas a gramos. Registrar merma del insumo y rendimiento final sin descontar dos veces la misma pérdida.
+3. **Producto.** Una receta puede generar unidades, cajas de seis y presentaciones con decoración. Cada variante define consumo, empaque, precio y disponibilidad. Una caja consume seis porciones y su propio empaque. Un producto combinado puede usar varias recetas. Conservar la versión que sirvió para cada cálculo.
+4. **Viabilidad.** Mostrar costo de materiales, trabajo, energía, indirectos asignados, empaque, reparto y comisión. Separar reposición estimada para cotizar del costo real de los lotes consumidos. Informar precios antiguos, faltantes y margen por hora activa. Para valorar un lanzamiento, calcular unidades mensuales de equilibrio con gastos fijos divididos por contribución unitaria positiva, sin volver a descontar esos gastos. Contrastar con capacidad y demanda estimada.
+5. **Cambio de precio.** Una nueva oferta genera una simulación de impacto sobre las variantes afectadas. El dueño revisa y aprueba qué cambiar, con vigencia. Mantener las cotizaciones emitidas hasta su vencimiento, los pedidos aceptados y las publicaciones anteriores.
+
+Para un pedido uniforme con costo total C antes de comisión, cantidad q, comisión proporcional f y margen objetivo m sobre venta, el precio mínimo por unidad es C / [q × (1 − f − m)], redondeado hacia arriba al centavo. Si f + m alcanza 1, mostrar meta imposible. Calcular con precisión decimal, conservar costos fraccionarios y conciliar al centavo en el total. Un margen de 30 % sobre venta requiere dividir por 0,70. Con precios de venta mixtos se evalúa el pedido completo.
+
+## De la cotización a la entrega
+
+- **Borrador → enviado → aceptado o vencido.** Guardar cliente mínimo, canal, detalle, cantidades, retiro o entrega, fecha, precio y condiciones. Congelar el desglose al emitir. Antes de aceptar, recalcular disponibilidad y reservar capacidad e insumos en una sola transacción. Mostrar cualquier diferencia y pedir decisión explícita.
+- **Confirmado → en preparación → listo → entregado.** Programar hacia atrás desde la entrega, con limpieza y traslado. Separar ocupación de persona y horno para permitir solapes seguros. Al iniciar, consumir reservas. Al terminar, anotar rendimiento real, desperdicio, minutos y sobrantes. Comparar lo estimado con lo ocurrido.
+- **Cobro independiente.** Pendiente, parcial, pagado o reembolsado. Anticipos y devoluciones son movimientos trazables. Un pedido de $18 con $6 recibidos deja $12 por cobrar. Al cancelar se liberan reservas disponibles y se documentan consumos y devoluciones. Nunca borrar cobros ni crear ingresos personales automáticos.
+- **Aprendizaje.** Tras varias tandas, mostrar qué productos dejan más por hora, cuáles pierden margen y dónde se desvía el rendimiento. Proponer ajustes al dueño con una muestra visible. El historial queda intacto.
+
+## Fotos y páginas web
+
+Desde la APK se elige portada, galería, texto, precios visibles, horarios y productos. Separar fotos de proceso, referencias privadas del cliente y material aprobado para publicar. Validar formato y tamaño, quitar metadatos de ubicación y crear miniaturas. Una foto de un pedido nunca pasa automáticamente a la vitrina.
+
+| Plantilla | Experiencia del visitante |
+|---|---|
+| Pastelería por encargo | Galería, tamaños, sabores, fecha deseada y solicitud de presupuesto |
+| Menú del día | Disponibilidad, hora de corte, porciones y franja de retiro |
+| Catálogo de productos | Categorías, variantes, precio y lista de interés |
+
+Next.js presenta una versión publicada con campos públicos permitidos y una vista previa privada. El visitante genera una solicitud pendiente. El dueño revisa precio y capacidad antes de confirmar. Evitar HTML arbitrario. Permitir retirar una ficha y volver a una versión anterior. Durante el piloto solo se verá en localhost y se simularán las solicitudes.
+
+## Implementación propuesta y límites
+
+- **Dominio independiente.** Módulo NestJS en backend/src/businesses con DTO, permisos por negocio y PostgreSQL. Reutilizar identidad y sesión. El propietario puede invitar a producción y ventas con permisos distintos. El administrador del grupo carece de acceso implícito. Un negocio puede cruzar diciembre sin heredar cycle_year.
+- **Datos.** Primera entrega con negocios y miembros, insumos y ofertas históricas, recetas y versiones, componentes, pasos, productos y variantes, cotizaciones y líneas congeladas. Añadir pedidos, reservas, lotes, movimientos, fotos y publicaciones por etapas. Claves compuestas con business_id impiden referencias cruzadas. Migraciones aditivas, sin alterar cargos, pagos, intereses o cierres.
+- **Contrato.** La app pide una simulación al backend y recibe desglose, versiones, advertencias y alternativas. Guardar la cotización conserva esas referencias. Si cambiaron antes de guardar, pedir revisión. Para confirmar, usar clave de idempotencia, bloqueo de recursos y control de versión. La web privada usa backendFetch. Compartir casos de prueba para que los cálculos coincidan entre clientes.
+- **Sin conexión.** Consultar fichas cacheadas y guardar borradores por usuario y negocio. Marcar precios con fecha y estado de sincronización. Reservas, publicación y cobros definitivos requieren validación del servidor. Probar reintentos, cambio de cuenta y actualización con pendientes siguiendo mobile/src/offline/queue.ts y updateAccess.tsx. Nunca enviar una operación bajo otra sesión.
+- **Pruebas locales.** Crear una base desechable soma_negocios_test con datos sintéticos en el Postgres portátil de 127.0.0.1:5433. Verificar destino antes de migrar. Mantener intacta soma_local. Usar API 3011, web 3010, Metro 8081 y SOMA local en SOMA_Pixel7 conforme a docs/copia-local.md. Bloquear integraciones externas y comprobar la URL efectiva. Evitar reset, real, firma de distribución y publicación.
+
+## Orden de entrega
+
+| Etapa | Prueba para darla por terminada |
+|---|---|
+| 1 · Costear y cotizar en Android | Crear Casa Miel desde cero, comparar dos ofertas, guardar receta y foto, crear una caja y una unidad, probar 12 y 13, cambiar proveedor y reabrir la cotización con su costo original. |
+| 2 · Cumplir pedidos | Dos solicitudes concurrentes no reservan el mismo horno. Cancelar libera capacidad. Un anticipo reenviado se registra una sola vez. |
+| 3 · Medir producción | Comprar, consumir, registrar merma y vender sobrantes sin duplicar el costo. Explicar la diferencia entre resultado previsto y real. |
+| 4 · Abrir la vitrina local | Cambiar plantilla desde Android, previsualizar como visitante, recibir una solicitud y retirar el producto. Verificar que la respuesta pública excluya costos, clientes y fotos privadas. |
+
+En cada etapa probar dos negocios y dos cuentas, pérdida de red y regresión de los flujos de ahorro. El primer piloto debe permitir que alguien cotice con sus propios tiempos y explique por qué acepta o renegocia un pedido antes de ampliar el alcance.
