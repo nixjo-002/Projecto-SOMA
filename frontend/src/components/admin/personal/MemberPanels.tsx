@@ -9,7 +9,8 @@ import {
   type MobileMovementItem, type MobileStatementRow,
 } from "@/lib/mobilePersonalView";
 import type { FlowBreakdown } from "./statement";
-import { COLOR, Icon, money, monthTitle, MovementLine, plural } from "./memberKit";
+import { COLOR, Icon, money, monthTitle, MovementLine, plural, RemoveButton } from "./memberKit";
+import { CONCEPT_LABEL } from "./planner";
 import { ecuadorToday } from "./format";
 import { InterestPanel } from "./InterestPanel";
 import type { Dashboard, FlowPreset, Goal, Obligation, PageActions, PersonalLoan, Plan } from "./types";
@@ -61,7 +62,7 @@ function SmallButton({ label, onClick, primary, danger }: { label: string; onCli
 }
 
 /** Franja de color + título + detalle + monto, como `Line` de la app. */
-function Line({ color, title, subtitle, value, valueColor }: { color: string; title: string; subtitle: string; value: string; valueColor?: string }) {
+function Line({ color, title, subtitle, value, valueColor, after }: { color: string; title: string; subtitle: string; value: string; valueColor?: string; after?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 py-1.5">
       <span className="w-1.5 self-stretch rounded-full" style={{ backgroundColor: color, minHeight: 36 }} aria-hidden />
@@ -70,6 +71,7 @@ function Line({ color, title, subtitle, value, valueColor }: { color: string; ti
         <p className={muted}>{subtitle}</p>
       </div>
       <p className="shrink-0 font-bold tabular-nums" style={valueColor ? { color: valueColor } : undefined}>{value}</p>
+      {after}
     </div>
   );
 }
@@ -192,7 +194,8 @@ function rowSubtitle(row: MobileStatementRow, account: "bank" | "cash" | null) {
 
 function StatementLine({ row, account }: { row: MobileStatementRow; account: "bank" | "cash" | null }) {
   const color = row.transfer ? "#4B5A50" : row.kind === "income" ? COLOR.income : COLOR.expense;
-  return <Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} />;
+  return <Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color}
+    after={<RemoveButton id={row.id} label={`${row.description}, ${money(row.amount)}`} />} />;
 }
 
 function DayCard({ day, today, right, children }: { day: string; today: string; right?: string | null; children: ReactNode }) {
@@ -298,9 +301,6 @@ export function MemberMovements({ data, month, onMonth, preset }: { data: Dashbo
 }
 
 // ------------------------------------------------------------------ planificar
-const CONCEPTS: Record<string, string> = {
-  fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos", loan_interest: "Interés de préstamos", activity: "Actividades",
-};
 
 type Section = "month" | "agenda" | "goals";
 
@@ -344,8 +344,8 @@ function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: Pag
         </dl>
       </section>
       <div className="flex gap-2.5">
-        <ActionButton icon={<ArrowUp className="h-[19px] w-[19px]" aria-hidden />} label="Planear gasto" onClick={() => actions.newPlan("expense")} />
-        <ActionButton icon={<ArrowDown className="h-[19px] w-[19px]" aria-hidden />} label="Planear ingreso" onClick={() => actions.newPlan("income")} />
+        <ActionButton icon={<ArrowUp className="h-[19px] w-[19px]" aria-hidden />} label="Planear gasto" onClick={() => actions.newPlan("expense", m.month)} />
+        <ActionButton icon={<ArrowDown className="h-[19px] w-[19px]" aria-hidden />} label="Planear ingreso" onClick={() => actions.newPlan("income", m.month)} />
       </div>
       <Card>
         <p className="font-bold">Mi banco · desde {money(m.opening)}</p>
@@ -369,7 +369,7 @@ function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: Pag
                 <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose ⌃" : "Ver desglose ⌄"} color="#467FA3" value={`+${money(g.amount)}`} />
               </button>
               {expanded === g.id && g.details.map((v) => (
-                <div key={v.concept} className="flex justify-between p-2"><span className={muted}>{CONCEPTS[v.concept] ?? v.concept}</span><span className="font-bold tabular-nums">{money(v.amount)}</span></div>
+                <div key={v.concept} className="flex justify-between p-2"><span className={muted}>{CONCEPT_LABEL[v.concept] ?? v.concept}</span><span className="font-bold tabular-nums">{money(v.amount)}</span></div>
               ))}
             </div>
           ))}

@@ -1,10 +1,11 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, HandCoins, ReceiptText, Sprout } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, HandCoins, ReceiptText, Sprout, Trash2 } from "lucide-react";
 import { daysLabel, fmt, fmtBalance, formatDayShort } from "./format";
 import { Badge, TONES, Tone } from "./ui";
 import type { Transaction } from "./types";
+import { useVoid } from "./voidable";
 
 export interface MovementMeta {
   tone: Tone;
@@ -35,6 +36,7 @@ export function movementMeta(t: Transaction): MovementMeta {
  */
 export function MovementRow({ transaction: t, compact = false, showBalance = false }: { transaction: Transaction; compact?: boolean; showBalance?: boolean }) {
   const meta = movementMeta(t);
+  const remove = useVoid(t.id);
   const tone = TONES[meta.tone];
   const income = meta.signedKind === "income";
   const balance = showBalance && t.balance_after != null ? fmtBalance(t.balance_after) : null;
@@ -84,6 +86,11 @@ export function MovementRow({ transaction: t, compact = false, showBalance = fal
         </p>
         {balance && <p className="mt-0.5 text-xs tabular-nums text-slate-500">Saldo {balance}</p>}
       </div>
+      {remove && (
+        <button type="button" onClick={remove} aria-label={`Eliminar ${t.description}, ${fmt(t.amount)}`} title="Eliminar movimiento" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-700">
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </button>
+      )}
     </li>
   );
 }

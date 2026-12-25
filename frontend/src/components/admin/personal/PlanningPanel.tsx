@@ -1,92 +1,111 @@
 "use client";
 
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, BellRing, ArrowUpRight, CalendarRange, Check, CheckCircle2, Clock, Pencil, Repeat, Sprout, Trash2, X } from "lucide-react";
-import { ecuadorToday, fmtBalance, FREQUENCY_LABEL, formatDate, formatDayShort, formatRatePct, monthLabel } from "./format";
-import { PlanningChart } from "./PlanningChart";
-import { api, personalApi } from "./usePersonal";
-import { Badge, btnPrimary, btnSecondary, btnTiny, Empty, Eyebrow, Panel, Segmented, Switch } from "./ui";
-import type { Dashboard, Obligation, PageActions, Plan, PlanningEvent, PlanningProjection } from "./types";
+import { useState } from "react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, BellRing, CalendarRange, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Pencil, PiggyBank, Repeat, Trash2, X } from "lucide-react";
+import { ecuadorToday, fmtBalance, formatDate, formatDayShort, FREQUENCY_LABEL, monthLabel } from "./format";
+import { GoalsPanel } from "./GoalsPanel";
+import { agendaMonths, CONCEPT_LABEL, outlookBars, outlookStatus, type AgendaItem } from "./planner";
+import { Badge, btnPrimary, btnSecondary, btnTiny, Empty, Panel, Segmented } from "./ui";
+import type { Dashboard, ForecastMonth, PageActions, Plan } from "./types";
 
-type Horizon = "auto" | "3" | "6" | "12" | "year";
+// «Planificar» de la PC con la lógica de la app (mobile/src/member/MemberFinance.tsx `Planner`):
+// Proyección (mes a mes, con lo que apartan las metas), Agenda (pagos, ingresos y planes en una sola
+// lista) y Metas. La proyección llega calculada del servidor (`outlook.months`); aquí solo se dibuja.
 
-const HORIZONS: { value: Horizon; label: string }[] = [
-  { value: "auto", label: "Hasta lo último planificado" },
-  { value: "3", label: "3 meses" },
-  { value: "6", label: "6 meses" },
-  { value: "12", label: "1 año" },
-  { value: "year", label: "Hasta fin de año" },
-];
+type Section = "month" | "agenda" | "goals";
 
-/** Último día del mes que está `months` meses después del actual. */
-function endOfMonthAhead(today: string, months: number) {
-  const [y, m] = today.split("-").map(Number);
-  return new Date(Date.UTC(y, m + months, 0)).toISOString().slice(0, 10);
-}
+const shortMonth = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("es-EC", { month: "short" }).replace(/\./g, "");
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase("es-EC") + text.slice(1);
+/** «abril de 2027», para usar dentro de una frase. */
+const inSentence = (month: string) => monthLabel(month).toLocaleLowerCase("es-EC");
 
-function untilFor(horizon: Horizon, today: string): string | undefined {
-  if (horizon === "auto") return undefined;
-  if (horizon === "year") return `${today.slice(0, 4)}-12-31`;
-  return endOfMonthAhead(today, Number(horizon));
-}
-
-// ------------------------------------------------------------------------ ecuación del dinero
-function Term({ op, label, value, tone, hint, strong = false }: { op?: string; label: string; value: number; tone?: "rose" | "emerald" | "teal"; hint?: ReactNode; strong?: boolean }) {
-  const color = strong ? (value < 0 ? "text-rose-700" : "text-slate-900") : tone === "rose" ? "text-rose-700" : tone === "emerald" ? "text-emerald-700" : tone === "teal" ? "text-teal-700" : "text-slate-900";
+export function PlanningPanel({ data, actions, goals }: { data: Dashboard; actions: PageActions; goals: boolean }) {
+  const months = data.outlook?.months ?? [];
+  const pending = agendaMonths(data.obligations, data.plans, ecuadorToday()).reduce((n, m) => n + m.items.length, 0);
+  const [section, setSection] = useState<Section>(goals ? "goals" : months.length ? "month" : "agenda");
+  const pick = (next: Section) => {
+    setSection(next);
+    actions.goTo(next === "goals" ? "goals" : "planning");
+  };
   return (
-    <div className={`flex min-w-0 items-start gap-3 ${strong ? "rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-900/[0.06] sm:p-4" : "p-3 sm:p-4"}`}>
-      {op && <span aria-hidden className="mt-6 w-4 shrink-0 text-center text-lg font-semibold text-slate-300">{op}</span>}
-      <div className="min-w-0">
-        <Eyebrow>{label}</Eyebrow>
-        <p className={`mt-1.5 truncate tabular-nums tracking-tight ${strong ? "text-2xl font-semibold sm:text-3xl" : "text-xl font-semibold"} ${color}`}>{fmtBalance(value)}</p>
-        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-xl">
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[#13251A]">Planificar</h2>
+          <p className="mt-1 text-sm text-slate-500">Lo que viene, mes a mes, y para qué estás ahorrando. Nada de esto mueve tu saldo hasta que lo marques como cumplido.</p>
+        </div>
+        <Segmented<Section> label="Planificar" value={section} onChange={pick} options={[
+          { value: "month", label: "Proyección" },
+          { value: "agenda", label: pending ? `Agenda (${pending})` : "Agenda" },
+          { value: "goals", label: data.goals?.goals.length ? `Metas (${data.goals.goals.length})` : "Metas" },
+        ]} />
       </div>
+      {section === "goals" ? <GoalsPanel data={data} actions={actions} /> : section === "agenda" ? <Agenda data={data} actions={actions} /> : <Projection data={data} actions={actions} onAgenda={() => pick("agenda")} />}
     </div>
   );
 }
 
-function MoneyEquation({ projection, count }: { projection: PlanningProjection; count: { expense: number; income: number } }) {
-  const p = projection;
+// ------------------------------------------------------------------------------ proyección
+function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: PageActions; onAgenda: () => void }) {
+  const months = data.outlook?.months ?? [];
+  const [index, setIndex] = useState(0);
+  const m = months[index];
+  if (!m) {
+    return (
+      <Panel>
+        <Empty icon={<CalendarRange className="h-6 w-6" />} title="Proyección no disponible" text="Vuelve a cargar la página para verla." />
+      </Panel>
+    );
+  }
+  const status = outlookStatus(months);
+  const arrow = "flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#13251A] ring-1 ring-slate-900/[0.08] transition hover:bg-slate-50 disabled:opacity-30";
   return (
-    <div className="rounded-3xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-slate-900/[0.06]">
-      <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
-        <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">Tu dinero planificado</h2>
-        <p className="mt-0.5 text-sm text-slate-500">Solo tu dinero personal. El capital de los grupos no se reserva ni se gasta aquí.</p>
-      </div>
-      <div className="space-y-1 p-2 sm:p-3">
-        <p className="px-3 pt-2 text-xs font-semibold text-slate-400 sm:px-4">Hoy, si apartas todo lo que vas a gastar</p>
-        <div className="grid gap-1 sm:grid-cols-3">
-          <Term label="Saldo real" value={p.personalBalance} hint="Lo que tienes hoy" />
-          <Term op="−" label="Gastos planificados" value={p.plannedExpense} tone="rose" hint={`${count.expense} ${count.expense === 1 ? "gasto" : "gastos"} reservados`} />
-          <Term op="=" label="Dinero disponible" value={p.available} strong hint={p.available < 0 ? `Te faltan ${fmtBalance(-p.available)} sin contar ingresos` : "Libre para usar sin tocar lo reservado"} />
+    <>
+      {status && <StatusBanner status={status} onMonth={(month) => setIndex(Math.max(0, months.findIndex((x) => x.month === month)))} />}
+      <FreeChart months={months} index={index} onPick={setIndex} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button type="button" aria-label="Mes anterior" disabled={!index} onClick={() => setIndex(index - 1)} className={arrow}><ChevronLeft className="h-5 w-5" aria-hidden /></button>
+            <p className="font-display text-xl font-semibold text-[#13251A]">{capital(monthLabel(m.month))}</p>
+            <button type="button" aria-label="Mes siguiente" disabled={index >= months.length - 1} onClick={() => setIndex(index + 1)} className={arrow}><ChevronRight className="h-5 w-5" aria-hidden /></button>
+          </div>
+          <MonthHero data={data} m={m} />
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => actions.newPlan("expense", m.month)} className={btnSecondary}><ArrowUpRight className="h-4 w-4" aria-hidden /> Planear gasto</button>
+            <button type="button" onClick={() => actions.newPlan("income", m.month)} className={btnSecondary}><ArrowDownLeft className="h-4 w-4" aria-hidden /> Planear ingreso</button>
+          </div>
+          <p className="text-xs text-slate-500">Estimación con los planes pendientes y el efectivo de hoy. Las metas con fecha apartan su aporte sugerido cada mes. No mueve dinero ni anticipa intereses.</p>
         </div>
-        <p className="px-3 pt-3 text-xs font-semibold text-slate-400 sm:px-4">Al {formatDate(p.until)}, si llega lo que esperas</p>
-        <div className={`grid gap-1 ${p.interest.included ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-          <Term label="Dinero disponible" value={p.available} />
-          <Term op="+" label="Ingresos planificados" value={p.plannedIncome} tone="emerald" hint={`${count.income} ${count.income === 1 ? "ingreso" : "ingresos"} esperados`} />
-          {p.interest.included && <Term op="+" label="Interés proyectado" value={p.interest.total} tone="teal" hint={p.interest.effectiveRate ? `${formatRatePct(p.interest.effectiveRate)} efectiva, día a día` : undefined} />}
-          <Term op="=" label="Saldo proyectado" value={p.endBalance} strong hint={`Al ${formatDayShort(p.until)}`} />
+        <div className="space-y-4">
+          <MonthBank m={m} onAgenda={onAgenda} />
+          {data.linked_groups.length > 0 && <GroupCollections m={m} />}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
-// ------------------------------------------------------------------------------ diagnóstico
-function Diagnosis({ projection }: { projection: PlanningProjection }) {
-  const short = projection.firstShortfall;
-  if (short) {
-    const missing = -projection.lowest.balance;
+function StatusBanner({ status, onMonth }: { status: NonNullable<ReturnType<typeof outlookStatus>>; onMonth: (month: string) => void }) {
+  const see = <button type="button" onClick={() => onMonth(status.month)} className="font-semibold underline underline-offset-2">Ver {inSentence(status.month)}</button>;
+  if (status.kind === "short") {
     return (
       <div role="status" className="flex gap-3 rounded-2xl bg-rose-50 p-4 ring-1 ring-rose-600/15 sm:p-5">
         <AlertTriangle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
-        <div className="text-sm">
-          <p className="font-semibold text-rose-900">No alcanza: el {formatDayShort(short.date)} tu saldo quedaría en {fmtBalance(short.balance)}.</p>
-          <p className="mt-1 text-rose-800">
-            Para cubrir todo a tiempo necesitas conseguir <strong className="tabular-nums">{fmtBalance(missing)}</strong> antes del {formatDate(short.date)}
-            {projection.lowest.date !== short.date && <> (el punto más bajo es el {formatDayShort(projection.lowest.date)})</>}
-            , o mover algún gasto a una fecha posterior a un ingreso.
-          </p>
+        <div className="text-sm text-rose-800">
+          <p className="font-semibold text-rose-900">No alcanza: el {formatDayShort(status.date)} tu parte en banco quedaría en {fmtBalance(status.balance)}.</p>
+          <p className="mt-1">Pasa con «{status.description}». Consigue ese dinero antes o mueve algún gasto a una fecha posterior a un ingreso. {see}</p>
+        </div>
+      </div>
+    );
+  }
+  if (status.kind === "reserved") {
+    return (
+      <div role="status" className="flex gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-600/15 sm:p-5">
+        <PiggyBank aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+        <div className="text-sm text-amber-900">
+          <p className="font-semibold">Tus pagos alcanzan, pero no para todo lo que apartan tus metas.</p>
+          <p className="mt-1">En {inSentence(status.month)} tu dinero libre quedaría en {fmtBalance(status.free)}. Ajusta el monto o la fecha de alguna meta. {see}</p>
         </div>
       </div>
     );
@@ -94,67 +113,221 @@ function Diagnosis({ projection }: { projection: PlanningProjection }) {
   return (
     <div role="status" className="flex gap-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-600/15 sm:p-5">
       <CheckCircle2 aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-      <div className="text-sm">
-        <p className="font-semibold text-emerald-900">Todo lo planificado está cubierto.</p>
-        <p className="mt-1 text-emerald-800">
-          Lo más bajo que llegará tu saldo es <strong className="tabular-nums">{fmtBalance(projection.lowest.balance)}</strong> el {formatDayShort(projection.lowest.date)}.
-        </p>
+      <div className="text-sm text-emerald-800">
+        <p className="font-semibold text-emerald-900">Todo lo planificado alcanza, metas incluidas.</p>
+        <p className="mt-1">Lo menos que te quedará libre es <strong className="tabular-nums">{fmtBalance(status.free)}</strong>, en {inSentence(status.month)}.</p>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------------- línea de tiempo
-/**
- * Una fila por evento de la proyección. Planificación propia: Cumplido / Editar / Cancelar. Pago por
- * realizar: el vencimiento actual se confirma, pospone o elimina como siempre; las repeticiones
- * siguientes son solo previsión (sin acciones), para que el arriendo de cada mes cuente en el saldo.
- */
-function EventRow({ event, plan, payment, actions }: { event: PlanningEvent; plan?: Plan; payment?: Obligation; actions: PageActions }) {
-  const income = event.kind === "income";
-  const d = new Date(`${event.plannedOn}T12:00:00`);
-  const forecast = event.source === "payment" && !event.actionable;
-  const notes = plan?.notes;
-  const category = plan?.category_name ?? payment?.category_name;
+/** El dinero libre al cierre de cada mes: la visualización de la proyección. Cada barra elige su mes. */
+function FreeChart({ months, index, onPick }: { months: ForecastMonth[]; index: number; onPick: (index: number) => void }) {
+  const { split, bars } = outlookBars(months);
+  const height = 180;
+  const top = Math.round(height * split);
   return (
-    <li className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-6 ${forecast ? "bg-slate-50/40" : ""}`}>
-      <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${event.overdue ? "bg-amber-50 text-amber-800" : forecast ? "border border-dashed border-slate-300 bg-white text-slate-400" : "bg-slate-100 text-slate-700"}`}>
+    <Panel title="Tu dinero libre, mes a mes" description="Lo que te quedaría al cierre de cada mes, ya apartado lo de tus metas. Elige un mes para ver su detalle.">
+      <div role="group" aria-label="Dinero libre al cierre de cada mes" className="flex items-stretch gap-1.5">
+        {bars.map((bar, i) => {
+          const on = i === index;
+          const fill = bar.negative ? (on ? "bg-[#C2412D]" : "bg-[#C2412D]/35 group-hover:bg-[#C2412D]/55") : on ? "bg-[#1E4D2B]" : "bg-[#1E4D2B]/25 group-hover:bg-[#1E4D2B]/45";
+          return (
+            <button key={bar.month} type="button" onClick={() => onPick(i)} aria-pressed={on}
+              aria-label={`${monthLabel(bar.month)}: ${fmtBalance(bar.free)} libres`}
+              className={`group flex min-w-0 flex-1 flex-col items-center rounded-xl px-0.5 pb-1.5 pt-2 transition ${on ? "bg-[#F6F5F0]" : "hover:bg-slate-50"}`}>
+              <span className={`mb-1 w-full truncate text-center text-xs tabular-nums ${on ? "font-bold text-[#13251A]" : "text-slate-500"}`}>{fmtBalance(bar.free)}</span>
+              <span className="flex w-full flex-col items-center" style={{ height }} aria-hidden>
+                <span className="flex w-full items-end justify-center" style={{ height: top }}>
+                  {!bar.negative && <span className={`w-3/5 max-w-10 rounded-t-lg transition-colors ${fill}`} style={{ height: Math.max(bar.size * top, bar.free > 0 ? 3 : 0) }} />}
+                </span>
+                <span className="h-px w-full bg-slate-300" />
+                <span className="flex w-full items-start justify-center" style={{ height: height - top }}>
+                  {bar.negative && <span className={`w-3/5 max-w-10 rounded-b-lg transition-colors ${fill}`} style={{ height: Math.max(bar.size * (height - top), 3) }} />}
+                </span>
+              </span>
+              <span className={`mt-1.5 text-xs capitalize ${on ? "font-bold text-[#1E4D2B]" : "text-slate-500"}`}>{shortMonth(bar.month)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+function MonthHero({ data, m }: { data: Dashboard; m: ForecastMonth }) {
+  const rows: [string, string][] = [
+    ["Mi parte en banco", fmtBalance(m.ownBank)],
+    ...(data.summary.cash_enabled ? [["Efectivo", fmtBalance(data.summary.cash_balance ?? 0)] as [string, string]] : []),
+    ["Reservado para metas", `−${fmtBalance(m.reserved)}`],
+  ];
+  return (
+    <section className="rounded-[26px] bg-[#1E4D2B] p-6 text-white shadow-[0_18px_40px_-24px_rgba(16,48,27,0.7)]">
+      <p className="text-sm text-white/80">Libre personal al cierre</p>
+      <p aria-live="polite" className={`mt-1 font-display text-4xl font-extrabold tabular-nums tracking-tight ${m.free < 0 ? "text-[#FFC1B7]" : "text-white"}`}>{fmtBalance(m.free)}</p>
+      <dl className="mt-4 space-y-2 text-sm text-white/85">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3"><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
+        ))}
+        <div className="flex justify-between gap-3 border-t border-white/20 pt-3"><dt>Banco con grupos y SOMA</dt><dd className="font-bold tabular-nums text-[#C9A24A]">{fmtBalance(m.bank)}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+function MonthBank({ m, onAgenda }: { m: ForecastMonth; onAgenda: () => void }) {
+  const negative = m.movements.some((v) => v.balance < 0);
+  const empty = !m.movements.length && !m.savings.length;
+  return (
+    <Panel
+      title={`Mi banco · desde ${fmtBalance(m.opening)}`}
+      description={<span className="flex gap-4"><span className="font-semibold text-emerald-700">Entra {fmtBalance(m.income)}</span><span className="font-semibold text-rose-700">Sale {fmtBalance(m.expense)}</span></span>}
+      action={<button type="button" onClick={onAgenda} className={btnSecondary}>Confirmar o revisar pendientes</button>}
+      flush
+    >
+      {negative && <p className="flex items-center gap-2 bg-rose-50 px-5 py-3 text-sm font-semibold text-rose-800 sm:px-6"><AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />Tu parte en banco queda en negativo durante el mes. Revisa las fechas de pago.</p>}
+      {empty ? (
+        <p className="px-5 py-8 text-center text-sm text-slate-500 sm:px-6">Nada planificado para este mes.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {m.movements.map((v, i) => (
+            <li key={`m${i}`} className="flex items-center gap-3 px-5 py-3 sm:px-6">
+              <span className={`w-1.5 self-stretch rounded-full ${v.amount < 0 ? "bg-[#C2412D]" : "bg-[#2E7D4F]"}`} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">{v.description}</p>
+                <p className={`text-xs ${v.balance < 0 ? "font-semibold text-rose-700" : "text-slate-500"}`}>{formatDayShort(v.date)} · queda {fmtBalance(v.balance)}</p>
+              </div>
+              <p className={`text-sm font-semibold tabular-nums ${v.amount < 0 ? "text-rose-700" : "text-emerald-700"}`}>{v.amount < 0 ? "−" : "+"}{fmtBalance(Math.abs(v.amount))}</p>
+            </li>
+          ))}
+          {m.savings.map((v, i) => (
+            <li key={`s${i}`} className="flex items-center gap-3 px-5 py-3 sm:px-6">
+              <span className="w-1.5 self-stretch rounded-full bg-[#C9A24A]" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">{v.name}</p>
+                <p className="text-xs text-slate-500">Reserva sugerida para este mes</p>
+              </div>
+              <p className="text-sm font-semibold tabular-nums text-[#8A6A1F]">{fmtBalance(v.amount)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function GroupCollections({ m }: { m: ForecastMonth }) {
+  const [open, setOpen] = useState("");
+  return (
+    <Panel title="Cobros previstos de grupos" description="Solo cargos pendientes desde hoy. Sin multas futuras, atrasos ni salidas de caja. No se suman a tu dinero libre." flush>
+      {m.groups.length === 0 ? (
+        <p className="px-5 py-6 text-center text-sm text-slate-500 sm:px-6">Sin cobros previstos este mes.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {m.groups.map((g) => (
+            <li key={g.id}>
+              <button type="button" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? "" : g.id)} className="flex min-h-11 w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 sm:px-6">
+                <span className="w-1.5 self-stretch rounded-full bg-[#467FA3]" aria-hidden />
+                <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{g.name}</span>
+                <span className="text-sm font-semibold tabular-nums text-slate-900">+{fmtBalance(g.amount)}</span>
+                <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open === g.id ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+              {open === g.id && (
+                <dl className="space-y-1 px-5 pb-3 pl-12 text-sm sm:px-6 sm:pl-12">
+                  {g.details.map((d) => (
+                    <div key={d.concept} className="flex justify-between gap-3"><dt className="text-slate-500">{CONCEPT_LABEL[d.concept] ?? d.concept}</dt><dd className="font-semibold tabular-nums text-slate-900">{fmtBalance(d.amount)}</dd></div>
+                  ))}
+                </dl>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------------- agenda
+function Agenda({ data, actions }: { data: Dashboard; actions: PageActions }) {
+  const [view, setView] = useState<"pending" | "history">("pending");
+  const months = agendaMonths(data.obligations, data.plans, ecuadorToday());
+  const history = (data.plans ?? []).filter((p) => p.status !== "planned");
+  const buttons = (
+    <>
+      <button type="button" onClick={() => actions.newPlan("expense")} className={btnPrimary}><ArrowUpRight className="h-4 w-4" aria-hidden /> Por pagar</button>
+      <button type="button" onClick={() => actions.newPlan("income")} className={btnSecondary}><ArrowDownLeft className="h-4 w-4" aria-hidden /> Por recibir</button>
+    </>
+  );
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex max-w-xl items-start gap-2 text-sm text-slate-600">
+          <BellRing aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-[#C9A24A]" />
+          <span>Te avisamos por WhatsApp a las 9 de la mañana: el día 1 de cada mes y el mismo día de cada pago o ingreso que se repite.</span>
+        </p>
+        <div className="flex flex-wrap gap-2">{buttons}</div>
+      </div>
+      <Panel
+        title={view === "pending" ? "Lo que viene" : "Historial"}
+        description={view === "pending" ? "Pagos, ingresos y planes en orden de fecha. Lo atrasado se cuenta hoy." : "Lo que ya se cumplió, se confirmó o se canceló."}
+        action={<Segmented label="Ver" value={view} onChange={setView} options={[{ value: "pending", label: "Pendiente" }, { value: "history", label: "Historial" }]} />}
+        flush
+      >
+        {view === "history" ? (
+          history.length ? <ul className="divide-y divide-slate-100">{history.map((plan) => <HistoryRow key={plan.id} plan={plan} />)}</ul>
+            : <Empty icon={<Check className="h-6 w-6" />} title="Sin historial todavía" text="Lo que marques como cumplido o canceles aparecerá aquí." />
+        ) : months.length === 0 ? (
+          <Empty icon={<CalendarRange className="h-6 w-6" />} title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas aquí."
+            action={<div className="flex flex-wrap justify-center gap-2">{buttons}</div>} />
+        ) : months.map(({ month, items }) => (
+          <section key={month} aria-label={monthLabel(month)}>
+            <h3 className="bg-slate-50 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 sm:px-6">{monthLabel(month)}</h3>
+            <ul className="divide-y divide-slate-100">{items.map((item) => <AgendaRow key={item.key} item={item} actions={actions} />)}</ul>
+          </section>
+        ))}
+      </Panel>
+    </>
+  );
+}
+
+function AgendaRow({ item, actions }: { item: AgendaItem; actions: PageActions }) {
+  const income = item.kind === "income";
+  const d = new Date(`${item.date}T12:00:00`);
+  const o = item.obligation;
+  const p = item.plan;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-6">
+      <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${item.late ? "bg-rose-50 text-rose-800" : "bg-slate-100 text-slate-700"}`}>
         <span className="text-base font-semibold leading-none tabular-nums">{d.getDate()}</span>
-        <span className="mt-0.5 text-[10px] font-semibold uppercase">{d.toLocaleDateString("es-EC", { month: "short" }).replace(/\./g, "")}</span>
+        <span className="mt-0.5 text-xs font-semibold uppercase">{d.toLocaleDateString("es-EC", { month: "short" }).replace(/\./g, "")}</span>
       </div>
       <div className="min-w-0 flex-1 basis-44">
-        <p className={`truncate font-semibold ${forecast ? "text-slate-500" : "text-slate-900"}`}>{event.description}</p>
+        <p className="font-semibold text-slate-900">{item.description}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-          {event.source === "payment" ? (
-            <Badge tone="amber"><Repeat className="h-3 w-3" />{income ? "Ingreso" : event.frequency === "one_time" ? "Pago" : `Pago · ${(FREQUENCY_LABEL[event.frequency ?? ""] ?? "").toLowerCase()}`}</Badge>
-          ) : (
-            <Badge tone={income ? "emerald" : "rose"}>{income ? <ArrowDownLeft className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}{income ? "Ingreso" : "Gasto"}</Badge>
-          )}
-          {forecast && <span>Próximo vencimiento</span>}
-          {category && <span>{category}</span>}
-          {event.overdue && <Badge tone="amber">Fecha pasada · se cuenta hoy</Badge>}
-          {event.interestBefore > 0 && <span className="inline-flex items-center gap-1 text-teal-700"><Sprout className="h-3 w-3" />+{fmtBalance(event.interestBefore)} de interés antes</span>}
+          <Badge tone={income ? "violet" : "amber"}>
+            {item.repeats ? <Repeat className="h-3 w-3" aria-hidden /> : income ? <ArrowDownLeft className="h-3 w-3" aria-hidden /> : <ArrowUpRight className="h-3 w-3" aria-hidden />}
+            {income ? "Por recibir" : "Por pagar"}{item.repeats && o ? ` · ${(FREQUENCY_LABEL[o.frequency] ?? "").toLowerCase()}` : ""}
+          </Badge>
+          {item.category && <span>{item.category}</span>}
+          {item.late && <Badge tone="rose">Atrasado · era el {formatDayShort(item.date)}</Badge>}
         </p>
-        {notes && <p className="mt-1 truncate text-xs text-slate-400">{notes}</p>}
       </div>
-      <div className="text-right">
-        <p className={`text-lg font-semibold tabular-nums ${forecast ? "text-slate-500" : income ? "text-emerald-700" : "text-slate-900"}`}>{income ? "+" : "−"}{fmtBalance(event.amount)}</p>
-        <p className={`text-xs tabular-nums ${event.balanceAfter < 0 ? "font-semibold text-rose-700" : "text-slate-500"}`}>Queda {fmtBalance(event.balanceAfter)}</p>
+      <p className={`text-lg font-semibold tabular-nums ${income ? "text-emerald-700" : "text-slate-900"}`}>{income ? "+" : "−"}{fmtBalance(item.amount)}</p>
+      <div className="flex items-center gap-1.5">
+        {o ? (
+          <>
+            <button type="button" onClick={() => actions.confirmObligation(o)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" aria-hidden /> {income ? "Ya lo recibí" : "Ya pagué"}</button>
+            <button type="button" onClick={() => actions.postponeObligation(o)} aria-label={`Más tarde: ${o.description}`} title="Más tarde" className={`${btnTiny} text-slate-600 hover:bg-slate-100`}><Clock className="h-3.5 w-3.5" aria-hidden /></button>
+            <button type="button" onClick={() => actions.deleteObligation(o)} aria-label={`${item.repeats ? "Detener serie" : "Quitar"}: ${o.description}`} title={item.repeats ? "Detener serie" : "Quitar"} className={`${btnTiny} text-slate-400 hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" aria-hidden /></button>
+          </>
+        ) : p ? (
+          <>
+            <button type="button" onClick={() => actions.completePlan(p)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" aria-hidden /> {income ? "Ya lo recibí" : "Ya pagué"}</button>
+            <button type="button" onClick={() => actions.editPlan(p)} aria-label={`Editar ${p.description}`} title="Editar" className={`${btnTiny} text-slate-600 hover:bg-slate-100`}><Pencil className="h-3.5 w-3.5" aria-hidden /></button>
+            <button type="button" onClick={() => actions.cancelPlan(p)} aria-label={`Cancelar ${p.description}`} title="Cancelar" className={`${btnTiny} text-slate-400 hover:bg-rose-50 hover:text-rose-600`}><X className="h-3.5 w-3.5" aria-hidden /></button>
+          </>
+        ) : null}
       </div>
-      {plan && (
-        <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => actions.completePlan(plan)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" /> Cumplido</button>
-          <button type="button" aria-label={`Editar ${plan.description}`} onClick={() => actions.editPlan(plan)} className={`${btnTiny} text-slate-600 hover:bg-slate-100`}><Pencil className="h-3.5 w-3.5" /></button>
-          <button type="button" aria-label={`Cancelar ${plan.description}`} onClick={() => actions.cancelPlan(plan)} className={`${btnTiny} text-slate-400 hover:bg-rose-50 hover:text-rose-600`}><X className="h-3.5 w-3.5" /></button>
-        </div>
-      )}
-      {payment && event.actionable && (
-        <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => actions.confirmObligation(payment)} className={`${btnTiny} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="h-3.5 w-3.5" /> {income ? "Confirmar ingreso" : "Confirmar pago"}</button>
-          <button type="button" aria-label={`Posponer recordatorio de ${payment.description}`} onClick={() => actions.postponeObligation(payment)} className={`${btnTiny} text-slate-600 hover:bg-slate-100`}><Clock className="h-3.5 w-3.5" /></button>
-          <button type="button" aria-label={`Eliminar pendiente ${payment.description}`} onClick={() => actions.deleteObligation(payment)} className={`${btnTiny} text-slate-400 hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" /></button>
-        </div>
-      )}
     </li>
   );
 }
@@ -166,13 +339,13 @@ function HistoryRow({ plan }: { plan: Plan }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-6">
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${done ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-400"}`}>
-        {done ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
+        {done ? <Check className="h-4 w-4" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-sm font-semibold ${done ? "text-slate-900" : "text-slate-500 line-through"}`}>{plan.description}</p>
+        <p className={`text-sm font-semibold ${done ? "text-slate-900" : "text-slate-500 line-through"}`}>{plan.description}</p>
         <p className="text-xs text-slate-500">
           {done
-            ? `${plan.source === "payment" ? plan.kind === "income" ? "Ingreso confirmado" : "Pago confirmado" : "Cumplido"} el ${formatDate(plan.actual_on)} · ${plan.source === "payment" ? "vencía" : "planificado para"} el ${formatDate(plan.planned_on)}`
+            ? `${plan.source === "payment" ? (income ? "Ingreso confirmado" : "Pago confirmado") : "Cumplido"} el ${formatDate(plan.actual_on)} · ${plan.source === "payment" ? "vencía" : "planificado para"} el ${formatDate(plan.planned_on)}`
             : `Cancelado · era para el ${formatDate(plan.planned_on)}`}
         </p>
       </div>
@@ -180,169 +353,8 @@ function HistoryRow({ plan }: { plan: Plan }) {
         <p className={`text-sm font-semibold tabular-nums ${done ? (income ? "text-emerald-700" : "text-slate-900") : "text-slate-400"}`}>
           {income ? "+" : "−"}{fmtBalance(done && plan.actual_amount ? plan.actual_amount : plan.amount)}
         </p>
-        {differs && <p className="text-xs text-slate-400 tabular-nums">planificado {fmtBalance(plan.amount)}</p>}
+        {differs && <p className="text-xs tabular-nums text-slate-400">planificado {fmtBalance(plan.amount)}</p>}
       </div>
     </li>
-  );
-}
-
-// ------------------------------------------------------------------------------------ panel
-export function PlanningPanel({ userId, data, actions }: { userId: string; data: Dashboard; actions: PageActions }) {
-  const today = ecuadorToday();
-  const [view, setView] = useState<"planned" | "history">("planned");
-  const [horizon, setHorizon] = useState<Horizon>("auto");
-  const [withInterest, setWithInterest] = useState(true);
-  const [projection, setProjection] = useState<PlanningProjection | null>(null);
-  const [error, setError] = useState("");
-  const sequence = useRef(0);
-
-  const plans = data.plans;
-  const obligations = data.obligations;
-  const history = useMemo(() => (plans ?? []).filter((p) => p.status !== "planned"), [plans]);
-  const planById = useMemo(() => new Map((plans ?? []).map((p) => [p.id, p])), [plans]);
-  const paymentById = useMemo(() => new Map(obligations.map((o) => [o.id, o])), [obligations]);
-  const until = untilFor(horizon, today);
-
-  useEffect(() => {
-    if (!userId || plans === null) return;
-    const mine = ++sequence.current;
-    const query = new URLSearchParams();
-    if (until) query.set("until", until);
-    if (!withInterest) query.set("interest", "0");
-    api<PlanningProjection>(`${personalApi(userId)}/plans/projection${query.size ? `?${query}` : ""}`)
-      .then((next) => { if (mine === sequence.current) { setProjection(next); setError(""); } })
-      .catch(() => { if (mine === sequence.current) setError("No se pudo calcular la proyección. Intenta nuevamente."); });
-    // `plans`/`obligations` cambian después de cada guardado (load): así la proyección se recalcula sola.
-  }, [userId, plans, obligations, until, withInterest]);
-
-  if (plans === null) {
-    return (
-      <Panel>
-        <Empty icon={<CalendarRange className="h-6 w-6" />} title="La planificación aún no está disponible" text="Se está habilitando en el servidor. Vuelve a intentarlo en unos minutos." />
-      </Panel>
-    );
-  }
-
-  // La línea de tiempo sale de la proyección: planificaciones y pagos por realizar, en el orden en que
-  // se aplican, agrupados por el mes en que cuentan (lo vencido cuenta hoy).
-  const events = projection?.events ?? [];
-  const months = new Map<string, PlanningEvent[]>();
-  for (const event of events) months.set(event.appliedOn.slice(0, 7), [...(months.get(event.appliedOn.slice(0, 7)) ?? []), event]);
-  const monthTotals = new Map((projection?.months ?? []).map((m) => [m.month, m]));
-  const count = { expense: events.filter((e) => e.kind === "expense").length, income: events.filter((e) => e.kind === "income").length };
-  const hasEvents = events.length > 0;
-
-  const newButtons = (
-    <>
-      <button type="button" onClick={() => actions.newPlan("expense")} className={btnPrimary}><ArrowUpRight className="h-4 w-4" /> Planificar gasto</button>
-      <button type="button" onClick={() => actions.newPlan("income")} className={btnSecondary}><ArrowDownLeft className="h-4 w-4" /> Planificar ingreso</button>
-    </>
-  );
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="max-w-xl">
-          <h2 className="text-xl font-semibold tracking-tight text-slate-900">Planificación</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Reserva dinero para lo que vas a pagar y anota lo que esperas recibir. Nada de esto mueve tu saldo real: cuando ocurra, márcalo como cumplido y recién ahí se registra el movimiento.
-          </p>
-          <p className="mt-2 flex items-start gap-2 text-sm text-slate-600">
-            <BellRing aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-[#C9A24A]" />
-            <span>Los gastos y pagos te llegan por WhatsApp a las 9 de la mañana: el día 1 de cada mes, lo que toca pagar ese mes, y el mismo día de cada uno.</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">{newButtons}</div>
-      </div>
-
-      {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-
-      {projection && <MoneyEquation projection={projection} count={count} />}
-      {projection && hasEvents && <Diagnosis projection={projection} />}
-
-      {projection && (hasEvents || projection.interest.included) && (
-        <Panel
-          title="Cómo evoluciona tu saldo"
-          description="Saldo personal día a día con lo planificado. Pasa el cursor para ver cada fecha."
-          action={
-            <>
-              <label className="sr-only" htmlFor="planning-horizon">Proyectar hasta</label>
-              <select id="planning-horizon" value={horizon} onChange={(e) => setHorizon(e.target.value as Horizon)} className="min-h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                {HORIZONS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
-              </select>
-              {projection.interest.enabled && (
-                <span className="flex items-center gap-2 text-sm text-slate-600">
-                  <Switch checked={withInterest} onChange={setWithInterest} label="Incluir interés diario" />
-                  Interés
-                </span>
-              )}
-            </>
-          }
-        >
-          <PlanningChart projection={projection} interestIncluded={projection.interest.included} />
-          {projection.interest.included && (
-            <p className="mt-3 text-xs text-slate-500">
-              El interés se calcula como el banco: cada día hábil sobre el saldo de ese día{projection.interest.groupCapital > 0 && <> (más {fmtBalance(projection.interest.groupCapital)} de capital de grupos, que se asume constante)</>}; el viernes cubre tres días.
-              {projection.interest.approximate && " Los feriados aún no cargados no se descuentan: la cifra puede variar unos centavos."}
-            </p>
-          )}
-          {!projection.interest.enabled && (
-            <p className="mt-3 text-xs text-slate-500">Activa el interés diario en la pestaña Interés para sumar lo que generará tu dinero.</p>
-          )}
-        </Panel>
-      )}
-
-      <Panel
-        title={view === "planned" ? "Lo planificado" : "Historial"}
-        description={view === "planned" ? (hasEvents ? `Hasta el ${formatDate(projection?.until)}, en orden de fecha, con el saldo que te quedaría después de cada uno.` : undefined) : "Lo que ya se cumplió, se confirmó o se canceló."}
-        flush
-        action={<Segmented label="Ver" value={view} onChange={setView} options={[{ value: "planned", label: `Planificado (${events.length})` }, { value: "history", label: "Historial" }]} />}
-      >
-        {view === "planned" ? (
-          !projection && !error ? (
-            <div className="animate-pulse space-y-3 p-5 sm:p-6" aria-label="Calculando la planificación">{[0, 1, 2].map((i) => <div key={i} className="h-14 rounded-xl bg-slate-100" />)}</div>
-          ) : hasEvents ? (
-            <div>
-              {[...months.entries()].map(([month, list]) => {
-                const totals = monthTotals.get(month);
-                return (
-                  <section key={month} aria-label={monthLabel(month)}>
-                    <header className="flex flex-wrap items-baseline justify-between gap-2 bg-slate-50 px-5 py-2.5 sm:px-6">
-                      <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{monthLabel(month)}</h3>
-                      {totals && (
-                        <p className="flex flex-wrap gap-x-3 text-xs tabular-nums text-slate-500">
-                          {totals.income > 0 && <span className="text-emerald-700">+{fmtBalance(totals.income)}</span>}
-                          {totals.expense > 0 && <span>−{fmtBalance(totals.expense)}</span>}
-                          {totals.interest > 0 && <span className="text-teal-700">+{fmtBalance(totals.interest)} interés</span>}
-                          <span className={totals.endBalance < 0 ? "font-semibold text-rose-700" : "font-semibold text-slate-700"}>Fin de mes {fmtBalance(totals.endBalance)}</span>
-                        </p>
-                      )}
-                    </header>
-                    <ul className="divide-y divide-slate-100">
-                      {list.map((event) => (
-                        <EventRow key={event.id} event={event} actions={actions}
-                          plan={event.source === "plan" ? planById.get(event.refId) : undefined}
-                          payment={event.source === "payment" ? paymentById.get(event.refId) : undefined} />
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty
-              icon={<CalendarRange className="h-6 w-6" />}
-              title="Aún no planificas nada"
-              text="Ej.: «Matrícula, $300, 30 de noviembre» o «Arriendo, $250, cada mes». SOMA aparta ese dinero en esta vista y te dice si te alcanza cuando llegue la fecha."
-              action={<div className="flex flex-wrap justify-center gap-2">{newButtons}</div>}
-            />
-          )
-        ) : history.length ? (
-          <ul className="divide-y divide-slate-100">{history.map((plan) => <HistoryRow key={plan.id} plan={plan} />)}</ul>
-        ) : (
-          <Empty icon={<Check className="h-6 w-6" />} title="Sin historial todavía" text="Lo que marques como cumplido o canceles aparecerá aquí." />
-        )}
-      </Panel>
-    </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Briefcase, Building2, Gift, Plus, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, Banknote, Briefcase, Building2, Gift, Plus, Trash2, Undo2 } from "lucide-react";
 import type { MobileMovementItem } from "@/lib/mobilePersonalView";
 import { monthLabel } from "./format";
 import type { GroupCashKind } from "./types";
+import { useVoid } from "./voidable";
 
 // Piezas de «Mis finanzas» del socio en el celular, como la app (mobile/src/member/finance):
 // formato de montos, íconos por tipo de movimiento y la fila de un movimiento.
@@ -44,6 +45,18 @@ export function Amount({ value, color, balance }: { value: string; color: string
   );
 }
 
+/** «Eliminar» junto a un movimiento anotado a mano, como en la app. Nada si no se puede. */
+export function RemoveButton({ id, label }: { id: string; label: string }) {
+  const remove = useVoid(id);
+  if (!remove) return null;
+  return (
+    <button type="button" onClick={remove} aria-label={`Eliminar ${label}`} className="press -my-1 flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-xs font-bold text-[#C2412D]">
+      <Trash2 className="h-[18px] w-[18px]" aria-hidden />
+      Eliminar
+    </button>
+  );
+}
+
 /** Una línea como MovementLine de la app: lo propio, o lo de la caja de un grupo con su multa debajo. */
 export function MovementLine({ item }: { item: MobileMovementItem }) {
   if (item.type === "personal") {
@@ -59,6 +72,7 @@ export function MovementLine({ item }: { item: MobileMovementItem }) {
           <p className="text-sm text-[#4B5A50]">{subtitle}</p>
         </div>
         <Amount value={`${income ? "+" : "−"}${money(item.amount)}`} color={color} balance={item.balanceAfter} />
+        <RemoveButton id={item.id} label={`${item.description}, ${money(item.amount)}`} />
       </li>
     );
   }
