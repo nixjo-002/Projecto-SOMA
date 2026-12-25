@@ -1,23 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Application from "expo-application";
-import * as SecureStore from "expo-secure-store";
 import { Ionicons } from "@expo/vector-icons";
 import { downloadUpdate, cancelDownload, canInstall, allowInstall, installUpdate } from "../updateDownload";
 import config from "../../app.json";
 import { apiOrigin } from "../api";
-import { CHECK_INTERVAL, DEFER_INTERVAL, type Deferral, type Release, downloadUrl, fetchRelease, shouldRecommend, updateFailureMessage } from "../updates";
+import { type Release, downloadUrl, fetchRelease, shouldRecommend, updateFailureMessage } from "../updates";
 import Tap from "./Tap";
 
 const version = Application.nativeApplicationVersion || config.expo.version;
 const installed = Platform.OS === "web" ? config.expo.android.versionCode : Number(Application.nativeBuildVersion);
 const supported = Platform.OS === "web" || (Platform.OS === "android" && Application.applicationId === config.expo.android.package);
-const key = "soma.update.deferral";
+const mandatory = supported && Platform.OS === "android";
 const Context = createContext({ check: () => {}, version });
 export const useUpdates = () => useContext(Context);
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
-  const [dialog, setDialog] = useState<"checking" | "available" | "current" | "error" | null>(null);
+  const [dialog, setDialog] = useState<"checking" | "available" | "current" | "error" | null>(mandatory ? "checking" : null);
   const [release, setRelease] = useState<Release | null>(null);
   const [opening, setOpening] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -27,59 +26,40 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   const cancelled = useRef(false);
   const operation = useRef(false);
   const [error, setError] = useState("");
-  const lastCheck = useRef(0);
   const running = useRef(false);
   const mounted = useRef(false);
-  const deferral = useRef<Deferral | null>(null);
   const check = useCallback(async (manual = false) => {
-    if (operation.current || running.current || (!manual && Date.now() - lastCheck.current < CHECK_INTERVAL)) return;
+    if (operation.current || running.current) return;
     if (!supported) {
       if (manual) { setError("Instala la APK de SOMA para buscar actualizaciones."); setDialog("error"); }
       return;
     }
     running.current = true;
-    lastCheck.current = Date.now();
-    if (manual) { setError(""); setDialog("checking"); }
+
+    if (manual || mandatory) { setError(""); setDialog("checking"); }
     try {
       const next = await fetchRelease(apiOrigin);
       if (!mounted.current) return;
       setRelease(next);
       setReady(false); setPermission(false); setProgress(0);
-      if (shouldRecommend(next, installed, manual ? null : deferral.current, Date.now())) {
+      if (shouldRecommend(next, installed)) {
         setError(""); setDialog("available");
-      } else if (manual) setDialog("current");
+      } else setDialog(manual ? "current" : null);
     } catch {
-      if (manual && mounted.current) { setError("No pudimos buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo."); setDialog("error"); }
+      if ((manual || mandatory) && mounted.current) { setError("No pudimos buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo."); setDialog("error"); }
     } finally { running.current = false; }
   }, []);
   useEffect(() => {
     mounted.current = true;
-    async function start() {
-      try {
-        const raw = Platform.OS === "web" ? localStorage.getItem(key) : await SecureStore.getItemAsync(key);
-        if (raw) {
-          const saved = JSON.parse(raw) as Deferral;
-          if (Number.isSafeInteger(saved.versionCode) && Number.isFinite(saved.until)) deferral.current = saved;
-        }
-      } catch { /* A missing preference must not prevent checking. */ }
-      if (mounted.current) void check();
-    }
-    void start();
+    const initial = setTimeout(() => void check(), 0);
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void check();
     });
-    return () => { mounted.current = false; subscription.remove(); };
+    return () => { mounted.current = false; clearTimeout(initial); subscription.remove(); };
   }, [check]);
-  async function close() {
+  function close() {
     if (operation.current) { cancelled.current = true; setCancelling(true); cancelDownload(); return; }
-    if (dialog === "available" && release) {
-      deferral.current = { versionCode: release.versionCode, until: Date.now() + DEFER_INTERVAL };
-      try {
-        const raw = JSON.stringify(deferral.current);
-        if (Platform.OS === "web") localStorage.setItem(key, raw);
-        else await SecureStore.setItemAsync(key, raw);
-      } catch { /* Keep the in-memory deferral when storage is unavailable. */ }
-    }
+    if (mandatory && dialog !== "current") return;
     setDialog(null);
   }
   async function update() {
@@ -110,7 +90,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       operation.current = false;
       if (mounted.current) {
         setOpening(false); setCancelling(false);
-        if (cancelled.current) { setReady(false); setProgress(0); setDialog(null); }
+        if (cancelled.current) { setReady(false); setProgress(0); if (!mandatory) setDialog(null); }
       }
     }
   }
@@ -121,7 +101,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
         <View style={s.hero}>
           <Ionicons name="cloud-download-outline" size={32} color="white" />
           <Text style={s.eyebrow}>SOMA · ACTUALIZACIONES</Text>
-          <Text style={s.title}>{dialog === "available" ? "Una nueva versión para ti" : dialog === "current" ? "Tu aplicación está al día" : dialog === "checking" ? "Buscando actualizaciones" : "No pudimos comprobar la versión"}</Text>
+          <Text style={s.title}>{dialog === "available" ? mandatory ? "Actualiza SOMA para continuar" : "Una nueva versión para ti" : dialog === "current" ? "Tu aplicación está al día" : dialog === "checking" ? "Buscando actualizaciones" : "No pudimos comprobar la versión"}</Text>
           <Text style={s.subtitle}>Versión instalada {version}</Text>
         </View>
         <ScrollView contentContainerStyle={s.body}>
@@ -140,7 +120,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
         <View style={s.actions}>
           {dialog === "available" && <Tap accessibilityRole="button" style={s.primary} disabled={opening} onPress={() => void update()}><Text style={s.primaryText}>{opening ? (cancelling ? "Cancelando…" : ready ? "Abriendo instalador…" : "Descargando…") : ready ? "Instalar actualización" : "Descargar actualización"}</Text></Tap>}
           {dialog === "error" && <Tap accessibilityRole="button" style={s.primary} onPress={() => void check(true)}><Text style={s.primaryText}>Reintentar</Text></Tap>}
-          <Tap accessibilityRole="button" style={s.secondary} onPress={() => void close()}><Text style={s.secondaryText}>{opening ? "Cancelar descarga" : dialog === "available" ? "Más tarde" : "Cerrar"}</Text></Tap>
+          {(!mandatory || dialog === "current" || opening) && <Tap accessibilityRole="button" style={s.secondary} onPress={() => void close()}><Text style={s.secondaryText}>{opening ? "Cancelar descarga" : dialog === "available" ? "Más tarde" : "Cerrar"}</Text></Tap>}
         </View>
       </View></View>
     </Modal>

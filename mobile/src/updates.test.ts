@@ -4,15 +4,10 @@ const release = { version: "0.1.2", versionCode: 3, sha256: "a".repeat(64), size
 afterEach(() => vi.unstubAllGlobals());
 describe("Android release recommendations", () => {
   it("compares native build numbers and never recommends a downgrade", () => {
-    expect(shouldRecommend(release, 2, null, 100)).toBe(true);
-    expect(shouldRecommend(release, 3, null, 100)).toBe(false);
-    expect(shouldRecommend(release, 4, null, 100)).toBe(false);
-    expect(shouldRecommend(release, NaN, null, 100)).toBe(false);
-  });
-  it("defers only the dismissed release, expires, and allows newer releases", () => {
-    expect(shouldRecommend(release, 2, { versionCode: 3, until: 200 }, 100)).toBe(false);
-    expect(shouldRecommend(release, 2, { versionCode: 3, until: 200 }, 200)).toBe(true);
-    expect(shouldRecommend(release, 2, { versionCode: 2, until: 200 }, 100)).toBe(true);
+    expect(shouldRecommend(release, 2)).toBe(true);
+    expect(shouldRecommend(release, 3)).toBe(false);
+    expect(shouldRecommend(release, 4)).toBe(false);
+    expect(shouldRecommend(release, NaN)).toBe(false);
   });
   it.each([{ sha256: "../../bad" }, { versionCode: 2.1 }, { size: -1 }, { publishedAt: "invalid" }, { releaseNotes: ["x".repeat(161)] }, { releaseNotes: [5] }])("rejects invalid metadata %j", patch => {
     expect(() => parseRelease({ ...release, ...patch })).toThrow();
