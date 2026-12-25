@@ -36,9 +36,13 @@ try {
   for (const dir of ["drawable-nodpi", "raw"]) copy(moduleDir + "/android/src/main/res/" + dir);
   for (const file of ["package.json", "android/build.gradle"]) copy(moduleDir + "/" + file);
   copy("play/AndroidManifest.xml", moduleDir + "/android/src/main/AndroidManifest.xml");
+  copy("play/PlayVersionModule.kt", kotlin + "PlayVersionModule.kt");
+  const gradle = join(work, moduleDir, "android/build.gradle");
+  writeFileSync(gradle, readFileSync(gradle, "utf8") + "\ndependencies { implementation 'com.google.android.play:app-update:2.1.0' }\n");
   const registry = moduleDir + "/expo-module.config.json";
   const modules = json(join(root, registry));
   modules.android.modules = modules.android.modules.filter(name => !name.endsWith(".SomaUpdaterModule"));
+  modules.android.modules.push("site.bancasoma.updater.PlayVersionModule");
   writeFileSync(join(work, registry), JSON.stringify(modules));
   writeFileSync(join(work, "src/components/UpdateProvider.tsx"), 'export { UpdateProvider, useUpdates } from "../../play/UpdateProvider";\n');
   for (const file of ["updates.ts", "updates.test.ts", "updateDownload.ts", "updateDownload.native.ts", "updateDownload.test.ts"]) {

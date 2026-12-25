@@ -89,7 +89,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
         })}
       </Sheet>}
       <Tabs
-        backBehavior="history"
+        backBehavior="none"
         screenOptions={({ route }) => {
           const tab = tabs.find((item) => item.name === route.name) ?? tabs[0];
           return {

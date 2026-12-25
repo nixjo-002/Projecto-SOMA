@@ -15,6 +15,7 @@ import { useSession } from "../sessionContext";
 import { Card, Eyebrow, s } from "./ui";
 import { FormError, GhostButton, PrimaryButton, Sheet, TextBox } from "./finance/kit";
 import type { MemberGroupView } from "./types";
+import { receiptGroups } from "./panelGroups";
 import { usePanel } from "./MemberPanel";
 
 const files = requireOptionalNativeModule<{ prepare(uri: string, shared: boolean): Promise<string> }>(
@@ -155,7 +156,7 @@ function Preview({
 }
 
 export function IncomingReceipt() {
-  const { groups, offline, refresh } = usePanel();
+  const { groups, summaries, offline, refresh } = usePanel();
   const [uri, setUri] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -192,17 +193,18 @@ export function IncomingReceipt() {
       refresh();
     }
   }
-  if (offline || !groups.length)
+  const eligible = receiptGroups(groups, summaries);
+  if (offline || !eligible.length)
     return (
       <Sheet visible title="Comprobante" onClose={() => close()}>
         <Text style={s.text}>
           {offline
             ? "Conéctate a internet y vuelve a compartir el comprobante."
-            : "Tu cuenta no tiene grupos."}
+            : "No hay grupos abiertos disponibles para enviar comprobantes."}
         </Text>
       </Sheet>
     );
-  return <Preview key={uri} uri={uri} shared groups={groups} onClose={close} />;
+  return <Preview key={uri} uri={uri} shared groups={eligible} onClose={close} />;
 }
 
 export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refresh: () => void }) {
@@ -327,65 +329,74 @@ function ReceiptPanel({ data, refresh, requested }: {
   }
   return (
     <Card>
-      <Eyebrow>Transferencias</Eyebrow>
-      {data.destination && <GhostButton label="Datos para transferir" onPress={() => setBank(!bank)} />}
-      {bank && data.destination && (
+      {data.closeout ? (
         <>
-          <Text selectable style={s.label}>
-            {data.destination.name}
-          </Text>
-          <Text selectable style={s.title}>
-            {data.destination.account}
-          </Text>
-          <GhostButton
-            label="Copiar cuenta"
-            onPress={async () => {
-              try {
-                const ok = await Clipboard.setStringAsync(data.destination!.account);
-                setMessage(ok ? "Cuenta copiada." : "Selecciona el número para copiarlo.");
-              } catch {
-                setMessage("Selecciona el número para copiarlo.");
-              }
-            }}
-          />
+          <Eyebrow>Ciclo cerrado</Eyebrow>
+          <Text style={s.text}>Puedes consultar los pagos de este ciclo. Ya no se reciben comprobantes.</Text>
         </>
-      )}
-      <PrimaryButton
-        disabled={!!session?.offline}
-        label={session?.offline ? "Se necesita conexión" : "Subir comprobante"}
-        onPress={() => setSelect(true)}
-      />
-      {select && (
-        <Sheet visible title="Subir comprobante" onClose={() => setSelect(false)}>
-          <Text style={s.text}>
-            Imagen o PDF de una página, hasta 5 MB. Revisa el archivo antes de enviarlo.
-          </Text>
-          <PrimaryButton label="Elegir de la galería" onPress={() => pick("gallery")} />
-          <GhostButton label="Buscar imagen o PDF" onPress={() => pick("files")} />
-          <GhostButton label="Tomar foto" onPress={() => pick("camera")} />
-        </Sheet>
-      )}
-      {uri && (
-        <Preview
-          uri={uri}
-          shared={false}
-          groups={[data.group]}
-          onClose={(result) => {
-            setUri("");
-            if (result) {
-              setMessage(result);
-              checks.current = 0;
-              void load();
-              refresh();
-            }
-          }}
-        />
-      )}
-      {message.startsWith("Recibido en ") && <SomaMascot pose="review" size={64} />}
-      {!!message && (
-        <Text accessibilityLiveRegion="polite" style={s.text}>
-          {message}
-        </Text>
+      ) : (
+        <>
+          <Eyebrow>Transferencias</Eyebrow>
+          {data.destination && <GhostButton label="Datos para transferir" onPress={() => setBank(!bank)} />}
+          {bank && data.destination && (
+            <>
+              <Text selectable style={s.label}>
+                {data.destination.name}
+              </Text>
+              <Text selectable style={s.title}>
+                {data.destination.account}
+              </Text>
+              <GhostButton
+                label="Copiar cuenta"
+                onPress={async () => {
+                  try {
+                    const ok = await Clipboard.setStringAsync(data.destination!.account);
+                    setMessage(ok ? "Cuenta copiada." : "Selecciona el número para copiarlo.");
+                  } catch {
+                    setMessage("Selecciona el número para copiarlo.");
+                  }
+                }}
+              />
+            </>
+          )}
+          <PrimaryButton
+            disabled={!!session?.offline}
+            label={session?.offline ? "Se necesita conexión" : "Subir comprobante"}
+            onPress={() => setSelect(true)}
+          />
+          {select && (
+            <Sheet visible title="Subir comprobante" onClose={() => setSelect(false)}>
+              <Text style={s.text}>
+                Imagen o PDF de una página, hasta 5 MB. Revisa el archivo antes de enviarlo.
+              </Text>
+              <PrimaryButton label="Elegir de la galería" onPress={() => pick("gallery")} />
+              <GhostButton label="Buscar imagen o PDF" onPress={() => pick("files")} />
+              <GhostButton label="Tomar foto" onPress={() => pick("camera")} />
+            </Sheet>
+          )}
+          {uri && (
+            <Preview
+              uri={uri}
+              shared={false}
+              groups={[data.group]}
+              onClose={(result) => {
+                setUri("");
+                if (result) {
+                  setMessage(result);
+                  checks.current = 0;
+                  void load();
+                  refresh();
+                }
+              }}
+            />
+          )}
+          {message.startsWith("Recibido en ") && <SomaMascot pose="review" size={64} />}
+          {!!message && (
+            <Text accessibilityLiveRegion="polite" style={s.text}>
+              {message}
+            </Text>
+          )}
+        </>
       )}
       {!!error && <FormError text={error} />}
       <ReceiptList history={history} />

@@ -1,5 +1,5 @@
 import { AdminResults } from "../member/GroupResults";
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
   Modal,
   ScrollView,
@@ -20,7 +20,7 @@ import {
   validManagementPath,
 } from "../management";
 import { useUpdates } from "./UpdateProvider";
-import ManagementView, { type ManagementHandle } from "./ManagementView";
+import ManagementView from "./ManagementView";
 import { appUserAgent } from "../webPanel";
 import AdminGroupsHome from "./AdminGroupsHome";
 import NativeCash from "../manage/NativeCash";
@@ -55,24 +55,17 @@ export default function AdminWorkspace({
   const [more, setMore] = useState(false);
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
-  // Una sola WebView para toda la gestión: se crea al entrar (escondida detrás de la lista nativa
-  // de grupos, así la sesión y el JavaScript ya están listos al tocar el primero) y queda viva.
-  // Cambiar de pestaña o de grupo navega dentro de esa página en vez de recrearla, que costaba
-  // entregar la sesión, recargar la página, el JavaScript y todos los datos del grupo en cada toque.
-  const panel = useRef<ManagementHandle | null>(null);
-  const [webTarget] = useState(target);
+  // Solo una acción nativa inicia una sesión de navegación. Los enlaces internos
+  // actualizan observed sin volver a enviar las credenciales ni desmontar el formulario.
+  const [page, setPage] = useState({ target, revision: 0 });
   // Un pago abierto desde los comprobantes vuelve a ellos (Atrás, la X o al registrarlo), no a
   // la Caja del grupo: `payFrom` recuerda de dónde se abrió mientras el panel de pago siga abierto.
   const [payFrom, setPayFrom] = useState<string | null>(null);
-  const [ignoreWeb, setIgnoreWeb] = useState<string | null>(null);
   function observeWeb(url: string) {
-    if (url === ignoreWeb) return;
-    setIgnoreWeb(null);
-    // La web quitó `pay` (la X o el pago registrado): de vuelta a donde se abrió. La WebView repite
-    // el aviso de esa dirección (inicio y fin de la carga), así que se ignora hasta otra navegación.
+    // La web quitó `pay` (la X o el pago registrado): de vuelta a donde se abrió. Al volver a la
+    // bandeja se desmonta la página de pago.
     if (payFrom && location?.pay && !managementLocation(url, apiOrigin)?.pay) {
       setPayFrom(null);
-      setIgnoreWeb(url);
       setObserved(apiOrigin + payFrom);
       router.setParams({ workspace: payFrom });
       return;
@@ -81,12 +74,10 @@ export default function AdminWorkspace({
   }
   function navigate(path: string) {
     setPayFrom(null);
-    setIgnoreWeb(null);
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
-    // Grupos y comprobantes son nativos: la WebView no necesita cargarlos.
-    if (path !== "/admin/groups" && path !== "/admin/receipt-review") panel.current?.go(path);
+    setPage(previous => ({ target: path, revision: previous.revision + 1 }));
   }
   const nativeGroups = location?.path === "/admin/groups";
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
@@ -159,19 +150,18 @@ export default function AdminWorkspace({
         />
       ) : null}
       {location?.tab === "reportes" && !detail.has("member") && location.group && <AdminResults key={location.group} session={session} slug={location.group} />}
-      <View style={native ? s.hidden : s.fill}>
+      {!native && (
         <ManagementView
           session={session}
-          target={webTarget}
+          key={page.revision}
+          target={page.target}
           requestKey="panel"
           onNavigate={observeWeb}
           onSessionEnd={onSessionEnd}
           onRootBack={() => navigate(backPath || "/admin/groups")}
           userAgentSuffix={appUserAgent(updates.version)}
-          active={!native}
-          panelRef={panel}
         />
-      </View>
+      )}
       <View style={s.bottom}>
         {tabs.map((item) => (
           <Tap
@@ -339,7 +329,6 @@ function MenuItem({
 const s = StyleSheet.create({
   errorBox: { padding: 14, backgroundColor: "#fff0f2" },
   fill: { flex: 1, backgroundColor: "#f8fafc" },
-  hidden: { display: "none" },
   header: {
     flexDirection: "row",
     alignItems: "center",

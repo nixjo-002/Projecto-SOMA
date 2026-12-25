@@ -1,5 +1,5 @@
 import { AdminResults } from "../../../member/GroupResults";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -13,7 +13,7 @@ import { groupBackPath, groupPath, groupPanels, managementLocation, paymentPath 
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, display } from "../../../brand";
-import ManagementView, { type ManagementHandle } from "../../../components/ManagementView";
+import ManagementView from "../../../components/ManagementView";
 import { appUserAgent } from "../../../webPanel";
 import { useUpdates } from "../../../components/UpdateProvider";
 import { useSession } from "../../../sessionContext";
@@ -22,7 +22,7 @@ import Tap from "../../../components/Tap";
 // Administrador de UN grupo (docs/admin-de-grupo.md): un socio marcado «Admin» abre aquí el panel
 // web de ese grupo con su propia sesión. Qué puede hacer lo decide el backend (y la web esconde lo
 // demás: configuración y reloj en solo lectura); la app solo pone las cuatro pestañas y el «volver».
-// Igual que la gestión principal, es UNA WebView viva y las pestañas navegan dentro de ella.
+// Igual que la gestión principal, cada apertura nativa queda aislada de la anterior.
 export default function GroupAdminScreen() {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
@@ -31,12 +31,12 @@ export default function GroupAdminScreen() {
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
   const target = groupPath(safeSlug, "pagos");
   const [observed, setObserved] = useState(apiOrigin + target);
-  const panel = useRef<ManagementHandle | null>(null);
+  const [page, setPage] = useState({ target, revision: 0 });
   const location = managementLocation(observed, apiOrigin);
   // Solo su grupo: cualquier otra pantalla de gestión no cuenta como conocida.
   const ownGroup = (url: string) => managementLocation(url, apiOrigin)?.group === safeSlug;
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
-  // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView sigue viva detrás
+  // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView se monta solo
   // para Miembros, Reportes, Configuración y para registrar cada pago.
   const cash = useNativeCash(location, session?.sessionId);
 
@@ -100,7 +100,7 @@ export default function GroupAdminScreen() {
   }
   function open(path: string) {
     setObserved(apiOrigin + path);
-    panel.current?.go(path);
+    setPage(previous => ({ target: path, revision: previous.revision + 1 }));
   }
   const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
@@ -123,11 +123,11 @@ export default function GroupAdminScreen() {
         <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
       {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
-      <View style={cash.visible ? st.hidden : st.fill}>
+      {!cash.visible && (
         <ManagementView
-          active={!cash.visible}
+          key={page.revision}
           session={session}
-          target={target}
+          target={page.target}
           requestKey={`group-admin-${safeSlug}`}
           onNavigate={setObserved}
           onSessionEnd={end}
@@ -136,9 +136,8 @@ export default function GroupAdminScreen() {
           isKnownLocation={ownGroup}
           onGroupDenied={() => notifyGroupDenial(session, `manage/groups/${safeSlug}`)}
           userAgentSuffix={appUserAgent(updates.version)}
-          panelRef={panel}
         />
-      </View>
+      )}
       <View style={[st.bottom, { paddingBottom: 5 + insets.bottom }]}>
         {groupPanels.map((item) => {
           const selected = location?.tab === item.id;
@@ -158,7 +157,6 @@ export default function GroupAdminScreen() {
 
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: brand.paper },
-  hidden: { display: "none" },
   center: { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   offline: { fontSize: 17, color: "#172337", fontWeight: "700", textAlign: "center" },
   retry: { backgroundColor: "#1E4D2B", borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13 },

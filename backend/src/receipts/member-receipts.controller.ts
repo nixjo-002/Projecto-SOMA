@@ -70,13 +70,16 @@ export class MemberReceiptsController {
 
   private async member(userId: string, groupId: string) {
     const result = await this.db.query(
-      `SELECT u.telefono, u.whatsapp_verified, g.slug FROM group_members gm
+      `SELECT u.telefono, u.whatsapp_verified, g.slug,
+             EXISTS (SELECT 1 FROM annual_closeouts ac WHERE ac.group_id = g.id
+                     AND ac.year = g.cycle_year AND ac.status = 'frozen') AS frozen
+             FROM group_members gm
              JOIN users u ON u.id = gm.user_id JOIN savings_groups g ON g.id = gm.group_id
              WHERE gm.user_id = $1 AND gm.group_id = $2`,
       [userId, groupId],
     );
     const row = result.rows[0] as
-      | { telefono: string; whatsapp_verified: boolean; slug: string }
+      | { telefono: string; whatsapp_verified: boolean; slug: string; frozen: boolean }
       | undefined;
     if (!row) throw new ForbiddenException('No perteneces al grupo.');
     return row;
@@ -123,6 +126,8 @@ export class MemberReceiptsController {
     @Body() dto: MemberReceiptDto,
   ) {
     const member = await this.member(user.sub, group);
+    if (member.frozen)
+      throw new BadRequestException('El ciclo ya está cerrado y no recibe comprobantes.');
     const local = toLocalEcuadorPhone(member.telefono);
     if (!member.whatsapp_verified || !/^09\d{8}$/.test(local))
       throw new ForbiddenException(

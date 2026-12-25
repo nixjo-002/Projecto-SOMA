@@ -70,6 +70,7 @@ export function ReviewSheet({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [image, loaded] = useState<"loading" | "ok" | "failed">("loading");
+  const [attempt, retry] = useState(0);
   const [zoom, expand] = useState(false);
   const [end] = useState(() => onSessionEnd);
   useEffect(() => {
@@ -275,10 +276,10 @@ export function ReviewSheet({
               {session ? (
                 <>
                   <Image
-                    key={item.id}
+                    key={item.id + ":" + attempt}
                     source={receiptImage(session, base + "image")}
                     resizeMode="contain"
-                    style={{ width: "100%", height: zoom ? 660 : 260 }}
+                    style={{ width: "100%", height: image === "failed" ? 0 : zoom ? 660 : 260 }}
                     onLoad={() => loaded("ok")}
                     onError={() => loaded("failed")}
                   />
@@ -288,7 +289,10 @@ export function ReviewSheet({
                       onPress={() => expand(!zoom)}
                     />
                   ) : (
-                    <Note>{image === "failed" ? "Imagen no disponible" : "Abriendo imagen…"}</Note>
+                    image === "failed" ? <>
+                      <Note>No se pudo cargar la imagen. Revisa el original antes de registrar el pago.</Note>
+                      <GhostButton label="Reintentar imagen" onPress={() => { loaded("loading"); retry(n => n + 1); }} />
+                    </> : <Note>Abriendo imagen…</Note>
                   )}
                 </>
               ) : (

@@ -6,9 +6,6 @@ export type Release = {
   publishedAt: string;
   releaseNotes?: string[];
 };
-export type Deferral = { versionCode: number; until: number };
-export const CHECK_INTERVAL = 6 * 60 * 60 * 1000;
-export const DEFER_INTERVAL = 24 * 60 * 60 * 1000;
 export function parseRelease(value: unknown): Release {
   const r = value as Partial<Release> | null;
   if (!r || typeof r.version !== "string" || !/^\d+\.\d+\.\d+$/.test(r.version)
@@ -22,9 +19,8 @@ export function parseRelease(value: unknown): Release {
   return { version: r.version, versionCode: r.versionCode!, sha256: r.sha256,
     size: r.size!, publishedAt: r.publishedAt, releaseNotes: r.releaseNotes };
 }
-export function shouldRecommend(release: Release, installed: number, deferral: Deferral | null, now: number) {
-  return Number.isSafeInteger(installed) && installed > 0 && release.versionCode > installed
-    && !(deferral?.versionCode === release.versionCode && deferral.until > now);
+export function shouldRecommend(release: Release, installed: number) {
+  return Number.isSafeInteger(installed) && installed > 0 && release.versionCode > installed;
 }
 export function downloadUrl(release: Release) {
   return `https://bancasoma.online/api/mobile-release/${parseRelease(release).sha256}`;

@@ -43,3 +43,11 @@ export function managementAccess(group: Group, offline: boolean) {
   if (!group.canManage) return "hidden";
   return offline ? "offline" : "enabled";
 }
+
+// Compartir desde Android solo ofrece grupos cuyo estado se pudo verificar.
+export function receiptGroups(groups: PanelGroup[], summaries: Summaries) {
+  return groups.filter(group => {
+    const card = summaries[group.id]?.data ?? group.card;
+    return !group.account && card?.closeout === null;
+  });
+}
