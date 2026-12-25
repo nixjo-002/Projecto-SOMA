@@ -1,3 +1,4 @@
+import { useUpdatePaused } from "../src/updateAccess";
 import React, { useEffect, useState } from "react";
 import { AppState, Linking, Modal, Pressable, Text, ToastAndroid, View } from "react-native";
 import { requireNativeModule } from "expo-modules-core";
@@ -20,10 +21,12 @@ const updates = {
 export const useUpdates = () => updates;
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
+  const paused = useUpdatePaused();
   const [state, setState] = useState<"checking" | "current" | "required" | "error">("checking");
   const [attempt, increment] = React.useReducer(n => n + 1, 0);
   const retry = React.useCallback(() => { setState("checking"); increment(); }, []);
   useEffect(() => {
+    if (paused) return;
     let live = true;
     const timer = setTimeout(() => { live = false; setState("error"); }, 12000);
     async function verify() {
@@ -39,10 +42,10 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       if (status === "active") retry();
     });
     return () => { live = false; clearTimeout(timer); subscription.remove(); };
-  }, [attempt, retry]);
+  }, [attempt, retry, paused]);
   const checking = state === "checking";
   return <>{children}
-    <Modal visible={state !== "current"} onRequestClose={() => {}}>
+    <Modal visible={!paused && state !== "current"} onRequestClose={() => {}}>
       <View style={{ flex: 1, justifyContent: "center", padding: 30, backgroundColor: "#103e34", gap: 20 }}>
         <Text style={{ color: "#ffc452", fontWeight: "800", letterSpacing: 3 }}>SOMA</Text>
         <Text style={{ color: "white", fontSize: 26, fontWeight: "700" }}>

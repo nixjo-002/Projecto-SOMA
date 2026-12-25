@@ -1,3 +1,4 @@
+import { UpdateAccess } from "../updateAccess";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
@@ -19,9 +20,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <UpdateProvider>
-          <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
-        </UpdateProvider>
+        <UpdateAccess>
+          <UpdateProvider>
+            <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
+          </UpdateProvider>
+        </UpdateAccess>
       </SessionProvider>
     </SafeAreaProvider>
   );

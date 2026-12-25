@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Linking, ToastAndroid } from "react-native";
 import { useUpdates } from "./UpdateProvider";
 
+vi.mock("../src/updateAccess", () => ({ useUpdatePaused: () => false }));
 vi.mock("expo-modules-core", () => ({ requireNativeModule: vi.fn() }));
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1.2.3" }));
 vi.mock("react-native", () => ({

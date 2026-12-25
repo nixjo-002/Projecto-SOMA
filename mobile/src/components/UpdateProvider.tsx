@@ -1,3 +1,4 @@
+import { useUpdatePaused } from "../updateAccess";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Application from "expo-application";
@@ -16,6 +17,7 @@ const Context = createContext({ check: () => {}, version });
 export const useUpdates = () => useContext(Context);
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
+  const paused = useUpdatePaused();
   const [dialog, setDialog] = useState<"checking" | "available" | "current" | "error" | null>(mandatory ? "checking" : null);
   const [release, setRelease] = useState<Release | null>(null);
   const [opening, setOpening] = useState(false);
@@ -50,13 +52,14 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     } finally { running.current = false; }
   }, []);
   useEffect(() => {
+    if (paused) return;
     mounted.current = true;
     const initial = setTimeout(() => void check(), 0);
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void check();
     });
     return () => { mounted.current = false; clearTimeout(initial); subscription.remove(); };
-  }, [check]);
+  }, [check, paused]);
   function close() {
     if (operation.current) { cancelled.current = true; setCancelling(true); cancelDownload(); return; }
     if (mandatory && dialog !== "current") return;
@@ -96,7 +99,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   }
   return <Context.Provider value={{ check: () => void check(true), version }}>
     {children}
-    <Modal visible={dialog !== null} transparent animationType="fade" onRequestClose={() => void close()}>
+    <Modal visible={!paused && dialog !== null} transparent animationType="fade" onRequestClose={() => void close()}>
       <View style={s.backdrop}><View style={s.card}>
         <View style={s.hero}>
           <Ionicons name="cloud-download-outline" size={32} color="white" />

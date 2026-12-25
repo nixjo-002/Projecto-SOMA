@@ -1,3 +1,4 @@
+import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -48,6 +49,7 @@ export default function MemberFinance() {
     return () => listener.remove();
   }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  useMovementDraft(dialog?.type === "movement");
   const [celebrate, setCelebrate] = useState<"success" | "saving" | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -57,9 +59,19 @@ export default function MemberFinance() {
   useEffect(() => watchQueue((id, items) => {
     if (session?.user.id === id) setPending(items);
   }), [session]);
+  const waiting = pending.filter(item => !item.error).length;
   const queued = useRef(false);
   const savedMovement = useRef<QueuedMovement["body"] | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const previousSync = useRef(syncVersion);
+  useFocusEffect(useCallback(() => {
+    if (previousSync.current === syncVersion) return;
+    previousSync.current = syncVersion;
+    setNotice("Se sincronizaron movimientos guardados en este celular.");
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 3500);
+  }, [syncVersion]));
 
   const generation = useRef(0);
   const selectMonth = (next: string) => {
@@ -209,6 +221,9 @@ export default function MemberFinance() {
       <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
         {error ? <ErrorBanner text={error} /> : null}
         <OfflineBanner savedAt={savedAt} />
+        {waiting > 0 && <Text accessibilityLiveRegion="polite" style={st.waiting}>
+          {waiting === 1 ? "1 movimiento pendiente de sincronización" : waiting + " movimientos pendientes de sincronización"}
+        </Text>}
         {!data && error && month !== today.slice(0, 7) ? (
           <Text accessibilityRole="button" style={st.loading} onPress={() => selectMonth(today.slice(0, 7))}>
             Volver al mes actual
@@ -258,6 +273,7 @@ const st = StyleSheet.create({
   heading: { fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   loading: { textAlign: "center", color: brand.muted, marginTop: 24 },
   // Flota sobre el contenido: si empujara la pantalla, un toque podría caer en otro botón.
+  waiting: { backgroundColor: "#FFF1D2", color: "#754600", padding: 12, borderRadius: 14, fontWeight: "600" },
   notice: { position: "absolute", left: 16, right: 16, zIndex: 10, elevation: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#E4F1E7", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, shadowColor: brand.forestDeep, shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   noticeText: { flex: 1, fontSize: 15, fontWeight: "700", color: brand.forest },
 });
