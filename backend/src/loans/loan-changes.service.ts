@@ -221,7 +221,7 @@ export class LoanChangesService {
       }
       return (
         (
-          await c.query(
+          await c.query<{ status: string; months: number; total: number }>(
             `SELECT status,months,(quote->>'total')::int total FROM loan_changes WHERE loan_id=$1 ORDER BY created_at DESC LIMIT 1`,
             [id],
           )
@@ -231,12 +231,25 @@ export class LoanChangesService {
   }
   async queue(group: string) {
     return (
-      await this.db.getPool().query(
-        `SELECT x.id,x.status,x.months,${fullNameSql()} AS name,${fullNameSql('a')} AS requester,
+      await this.db
+        .getPool()
+        .query<{
+          id: string;
+          status: string;
+          months: number;
+          name: string;
+          requester: string;
+          total: number;
+          capital: number;
+          interest: number;
+          extra: number;
+          schedule: unknown;
+        }>(
+          `SELECT x.id,x.status,x.months,${fullNameSql()} AS name,${fullNameSql('a')} AS requester,
  x.quote->'total' AS total,x.quote->'capital' AS capital,x.quote->'interest' AS interest,x.quote->'extra' AS extra,x.quote->'schedule' AS schedule
  FROM loan_changes x JOIN users u ON u.id=x.user_id JOIN users a ON a.id=x.requested_by WHERE x.group_id=$1 AND x.status IN ('pending','approved') ORDER BY x.created_at`,
-        [group],
-      )
+          [group],
+        )
     ).rows;
   }
   decide(
@@ -246,7 +259,13 @@ export class LoanChangesService {
   ) {
     return this.transaction(async (c) => {
       const x = (
-        await c.query(
+        await c.query<{
+          status: string;
+          months: number;
+          user_id: string;
+          loan_id: string;
+          requested_by: string;
+        }>(
           'SELECT * FROM loan_changes WHERE group_id=$1 AND id=$2 FOR UPDATE',
           [group, d.id],
         )
