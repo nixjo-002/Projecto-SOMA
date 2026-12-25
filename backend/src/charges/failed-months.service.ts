@@ -74,7 +74,8 @@ export class FailedMonthsService {
       `SELECT gm.user_id, ${greetingNameSql('u')} AS greeting_name, u.first_name, u.middle_name, u.second_name AS last_name, u.second_last_name, soma_contact_phone(gm.group_id, gm.user_id) AS telefono,
               gm.status, gm.family_head_id, gm.notification_mode
        FROM group_members gm JOIN users u ON u.id = gm.user_id
-       WHERE gm.group_id = $1 ${userId ? 'AND gm.user_id = $2' : ''}`,
+       WHERE gm.group_id = $1 ${userId ? 'AND gm.user_id = $2' : ''}
+       ORDER BY u.first_name, gm.user_id`,
       userId ? [groupId, userId] : [groupId],
     );
     return res.rows as MemberRow[];
