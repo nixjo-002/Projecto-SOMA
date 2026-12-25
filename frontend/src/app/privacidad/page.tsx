@@ -9,7 +9,7 @@ export const metadata = {
     description: 'Qué datos guarda SOMA, para qué los usa, con quién los comparte y cómo pedir que se borren.',
 };
 
-const UPDATED = '19 de diciembre de 2026';
+const UPDATED = '25 de diciembre de 2026';
 const CONTACT = 'elnixjo@gmail.com';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -81,10 +81,10 @@ export default function PrivacyPage() {
 
                 <Section title="Quién más los ve">
                     <ul className="list-disc space-y-1 pl-5">
-                        <li><strong>La administración de tu grupo</strong> ve tus datos y tus cuentas en ese grupo, para poder llevarlas.</li>
-                        <li><strong>Los demás socios de tu grupo</strong> ven solo tu nombre y tu estado en el grupo; no ven tu cédula, teléfono, correo ni tus pagos.</li>
+                        <li><strong>La administración de tu grupo</strong> gestiona las cuentas del grupo y puede consultar la fecha y hora de tus últimos diez inicios de sesión en SOMA para dar seguimiento a tu acceso.</li>
+                        <li><strong>Los demás socios de tu grupo</strong> ven tu nombre, tu avatar y tu estado en la lista de miembros. Esa lista oculta tu cédula, teléfono, correo y pagos.</li>
                         <li><strong>El chat de WhatsApp de tu grupo</strong>, solo si la administración lo activa: ahí se publican los préstamos del mes (nombre y monto), quién se atrasó ese mes y los saludos de cumpleaños.</li>
-                        <li><strong>La persona que responde por ti o que es tu aval</strong>, si la tienes, recibe los avisos que la administración del grupo le asigna.</li>
+                        <li><strong>La persona que responde por ti o que es tu aval</strong>, si la tienes, recibe los avisos que la administración del grupo le asigna. Quien figure como responsable de tu cuenta puede consultar tus saldos, pagos, multas y préstamos de ese grupo y solicitar cambios en tus préstamos sujetos a aprobación.</li>
                         <li><strong>Proveedores que hacen funcionar SOMA</strong>, solo para eso: el servidor donde vive SOMA (Contabo), la red que protege la página (Cloudflare), el lugar donde se guardan las copias de seguridad cifradas (Backblaze) y WhatsApp, por donde viajan los mensajes.</li>
                         <li>Una autoridad, solo si la ley lo exige.</li>
                     </ul>
