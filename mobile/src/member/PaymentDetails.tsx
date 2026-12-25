@@ -4,7 +4,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { longDay, money } from "./format";
-import { receiptStatus, type Receipt } from "./receiptStatus";
+import { SomaMascot } from "../components/SomaMascot";
+import { confirmedPayment, receiptStatus, type Receipt } from "./receiptStatus";
 import type { DueGroup } from "./types";
 import { BigMoney, Card, Dot, Eyebrow, Row, s } from "./ui";
 import { GhostButton } from "./finance/kit";
@@ -39,7 +40,10 @@ export function PaymentDue({
               ? "Vence el " + longDay(date, today)
               : "Pendiente"}
       </Eyebrow>
-      <BigMoney value={due.total} size={36} />
+      <Row style={{justifyContent:"space-between"}}>
+        <View style={{flex:1}}><BigMoney value={due.total} size={36} /></View>
+        {!due.overdue && date && <SomaMascot pose="calendar" size={62} />}
+      </Row>
       {due.composition.map((part) => (
         <Row key={part.key}>
           <Dot color={part.color} />
@@ -60,13 +64,13 @@ export function ReceiptRow({ receipt: r, expanded = false }: { receipt: Receipt;
   const [open, toggle] = useState(expanded);
   const [label, note] = receiptStatus(r);
   const color =
-    r.status === "applied" && (r.personal ?? 0) > 0 && !r.unassigned
+    confirmedPayment(r)
       ? brand.forest
       : r.status === "dismissed"
         ? "#9B3B21"
         : "#815711";
   const icon =
-    r.status === "applied" && (r.personal ?? 0) > 0 && !r.unassigned
+    confirmedPayment(r)
       ? "checkmark-circle-outline"
       : r.status === "dismissed"
         ? "alert-circle-outline"
@@ -101,6 +105,8 @@ export function ReceiptRow({ receipt: r, expanded = false }: { receipt: Receipt;
       </Tap>
       {open && (
         <View style={{ gap: 10, backgroundColor: brand.paper, borderRadius: 16, padding: 14 }}>
+          {confirmedPayment(r) ? <SomaMascot pose="ok" size={64} /> :
+            r.status === "review" || r.status === "processing" ? <SomaMascot pose="review" size={64} /> : null}
           {r.detected != null && (
             <Row>
               <Text style={[s.text, { flex: 1 }]}>Monto leído en la imagen</Text>

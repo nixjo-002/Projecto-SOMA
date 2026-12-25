@@ -259,7 +259,7 @@ function flowDaysFor(data: MyFinance, moves: MoveFilter) {
 }
 
 function FlowDays({ days, today }: { days: { day: string; rows: StatementRow[] }[]; today: string }) {
-  if (!days.length) return <Empty title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />;
+  if (!days.length) return <Empty pose="notebook" title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />;
   return (
     <>
       {days.map((day) => (
@@ -320,7 +320,7 @@ function CashMovements({ data, today, onMonth, moves, onMoves, cash }: MovesProp
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
-        <Empty title="Sin movimientos en efectivo" text="Al anotar un gasto o un ingreso, elige «Efectivo»." />
+        <Empty pose="notebook" title="Sin movimientos en efectivo" text="Al anotar un gasto o un ingreso, elige «Efectivo»." />
       ) : (
         days.map((day) => (
           <Card key={day.day} style={{ gap: 6 }}>
@@ -356,7 +356,7 @@ function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
         <Empty
-          title="Sin movimientos"
+          pose="notebook" title="Sin movimientos"
           text={view?.days.length ? "Ningún movimiento coincide con el filtro." : current ? "Usa los botones Gasto e Ingreso para anotar lo que pasa con tu dinero." : "Este mes no tiene movimientos."}
         />
       ) : (
@@ -431,7 +431,7 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
-        <Empty title="Sin movimientos" text={view.days.length ? "Ningún movimiento coincide con el filtro." : "Este mes no tiene movimientos."} />
+        <Empty pose="notebook" title="Sin movimientos" text={view.days.length ? "Ningún movimiento coincide con el filtro." : "Este mes no tiene movimientos."} />
       ) : (
         days.map((day) => (
           <Card key={day.day} style={{ gap: 6 }}>
@@ -549,7 +549,7 @@ function Plans({ data, today, open }: { data: MyFinance; today: string; open: (d
         <ActionButton icon="arrow-down" label="Por recibir" onPress={() => open({ type: "plan", kind: "income" })} />
       </Row>
       {items.length === 0 ? (
-        <Empty title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
+        <Empty pose="calendar" title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
       ) : (
         items.map((item) => {
           const late = item.date < today;
@@ -612,7 +612,7 @@ function Goals({ data, today, open }: { data: MyFinance; today: string; open: (d
       </Card>
       <ActionButton icon="flag-outline" label="Nueva meta" onPress={() => open({ type: "goal" })} />
       {block.goals.length === 0 ? (
-        <Empty title="Sin metas todavía" text="Aparta dinero para algo (Navidad, útiles, emergencias) sin sacarlo de tu cuenta." />
+        <Empty pose="saving" title="Sin metas todavía" text="Aparta dinero para algo (Navidad, útiles, emergencias) sin sacarlo de tu cuenta." />
       ) : (
         block.goals.map((goal) => <GoalCard key={goal.id} goal={goal} today={today} open={open} />)
       )}

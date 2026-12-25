@@ -1,3 +1,5 @@
+import { SomaMascot } from "../components/SomaMascot";
+import { adminFeedback } from "./adminFeedback";
 import { receiptImage } from "./receiptImage";
 import { LoanAdjustment } from "./LoanAdjustment";
 import { ManualPayment } from "./ManualPayment";
@@ -8,8 +10,8 @@ import { brand, display } from "../brand";
 import { Sheet, PrimaryButton, GhostButton, TextBox, Field, FormError, Note } from "../member/finance/kit";
 import { money, periodName, plural } from "../member/format";
 
-export type Receipt = { id: string; member: string; name: string; amount: number | null };
-export type Loan = { id: string; name: string; amount: number; months: number };
+export type Receipt = { avatar?: string | null; id: string; member: string; name: string; amount: number | null };
+export type Loan = { avatar?: string | null; id: string; name: string; amount: number; months: number };
 export type Preview = {
   maxAmount: number;
   maxTerm: number;
@@ -25,7 +27,8 @@ const labels = {
   approve: "Aprobar préstamo",
   reject: "Rechazar solicitud",
   apply: "Registrar pago",
-  dismiss: "Descartar comprobante",
+  dismiss: "Descartar con motivo",
+  mistake: "No es un comprobante",
 };
 type Action = keyof typeof labels;
 const sample: Preview = {
@@ -119,6 +122,7 @@ export function ReviewSheet({
           );
           return;
         }
+        if (action === "apply" || action === "approve") adminFeedback(action);
       }
       onDone(
         item.id,
@@ -128,6 +132,7 @@ export function ReviewSheet({
             reject: "Solicitud rechazada",
             apply: "Pago registrado",
             dismiss: "Comprobante descartado",
+            mistake: "Retirado sin avisar al socio",
           }[action],
       );
     } catch (e) {
@@ -211,7 +216,10 @@ export function ReviewSheet({
       onClose={onClose}
     >
       <View style={s.card}>
-        <Text style={s.value}>{amount}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={[s.value, {flex:1}]}>{amount}</Text>
+          {!action && !error && <SomaMascot pose={receipt ? "review" : "notebook"} size={56} />}
+        </View>
         <Text style={s.text}>
           {receipt ? `Comprobante ${index + 1} de ${items.length}` : plural(item.months, "mes", "meses")}
         </Text>
@@ -231,8 +239,10 @@ export function ReviewSheet({
               ? "Solo se modificará esta demostración."
               : action === "apply"
                 ? "SOMA comprobará el reparto del pago, incluidos los dependientes vinculados. Si coincide, se registrará el pago."
+                : action === "mistake"
+                  ? "Se quitará de pendientes sin avisar al socio ni registrar dinero. Quedará constancia interna."
                 : action === "dismiss"
-                  ? "El comprobante saldrá de la bandeja sin registrar dinero."
+                  ? "Si el socio espera una respuesta, recibirá el motivo por WhatsApp. No se registrará dinero."
                   : action === "approve"
                     ? "Se creará el préstamo y se enviará el plan de pago al socio."
                     : "El socio recibirá el motivo del rechazo."}
@@ -250,7 +260,7 @@ export function ReviewSheet({
             </Field>
           )}
           <PrimaryButton
-            label={session ? "Confirmar y continuar" : "Confirmar simulación"}
+            label={action === "mistake" ? "Retirar sin notificar" : session ? "Confirmar y continuar" : "Confirmar simulación"}
             busy={busy}
             disabled={busy || (negative && reason.trim().length < 3)}
             tone={negative ? "danger" : "forest"}
@@ -309,6 +319,7 @@ export function ReviewSheet({
               )}
               {item.amount === null && <Note>Verifica el importe antes de asignar el pago manualmente.</Note>}
               <GhostButton label="Asignar pago manualmente" onPress={() => assign(true)} />
+              <GhostButton label="No es un comprobante · Sin aviso" onPress={() => start("mistake")} />
               <GhostButton label={labels.dismiss} onPress={() => start("dismiss")} />
             </>
           ) : (

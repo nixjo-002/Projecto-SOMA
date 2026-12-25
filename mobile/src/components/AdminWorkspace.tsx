@@ -98,7 +98,10 @@ export default function AdminWorkspace({
   const backPath = managementBackPath(location, payFrom);
   const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
   const activeTab = location?.group ? location.tab : location?.panel;
-  const title = location?.group
+  const detail = new URLSearchParams(location?.path.split("?")[1]);
+  const title = detail.has("profile") || detail.has("member")
+    ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")
+    : location?.group
     ? "Gestión del grupo"
     : location?.panel === "personal"
       ? "Gestión personal"
@@ -111,7 +114,7 @@ export default function AdminWorkspace({
     <View style={s.fill}>
       <View style={s.header}>
         <View style={s.brand}>
-          {backPath ? <Tap accessibilityRole="button" accessibilityLabel="Volver" onPress={() => navigate(backPath)} style={s.iconButton}><Ionicons name="arrow-back" size={24} color="#008663" /></Tap> : <Ionicons name="shield-checkmark" size={23} color="#008663" />}
+          {backPath ? <Tap accessibilityRole="button" accessibilityLabel={title.startsWith("Volver") ? title : "Volver"} onPress={() => navigate(backPath)} style={s.iconButton}><Ionicons name="arrow-back" size={24} color="#008663" /></Tap> : <Ionicons name="shield-checkmark" size={23} color="#008663" />}
           <View style={s.brandCopy}>
             <Text style={s.brandTitle} numberOfLines={1}>{title}</Text>
           </View>
@@ -155,7 +158,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
-      {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={location.group} />}
+      {location?.tab === "reportes" && !detail.has("member") && location.group && <AdminResults key={location.group} session={session} slug={location.group} />}
       <View style={native ? s.hidden : s.fill}>
         <ManagementView
           session={session}

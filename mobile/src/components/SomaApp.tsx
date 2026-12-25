@@ -1,3 +1,4 @@
+import { LaunchScreen } from "./access/AccessArt";
 import AdminWorkspace from "./AdminWorkspace";
 import AccessFlow from "./access/AccessFlow";
 import { brand } from "../brand";
@@ -350,12 +351,7 @@ function Soma() {
     }
   }
   useTone(!session ? "brand" : session.role === "user" ? "member" : "plain");
-  if (boot)
-    return (
-      <View style={s.center}>
-        <ActivityIndicator color={green} size="large" accessibilityLabel="Cargando" />
-      </View>
-    );
+  if (boot) return <LaunchScreen />;
   // Sin sesión: vincular la cuenta o entrar con una ya vinculada (docs/vincular-cuenta.md).
   if (!session) return <AccessFlow version={updates.version} onCheckUpdates={updates.check} />;
 

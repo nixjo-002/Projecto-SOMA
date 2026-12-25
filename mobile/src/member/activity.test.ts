@@ -65,3 +65,12 @@ it("lleva al envío del aviso en su grupo y deja intactos los demás destinos", 
   ]);
   expect(items.filter(i => !i.receiptId).every(i => !activityPath(i).includes("?"))).toBe(true);
 });
+
+it("separa avisos del responsable por cuenta y respeta avisos solo al titular", () => {
+  const own = club("2027-06-30", 0);
+  const managed = { ...own, account: { id: "soma", label: "SOMA" }, notify: true };
+  const items = activityFor([own, managed, { ...managed, notify: false }]);
+  expect(items).toHaveLength(2);
+  expect(new Set(items.map(i => i.key)).size).toBe(2);
+  expect(activityPath(items.find(i => i.group.account)!)).toContain("/pagos?cuenta=soma");
+});

@@ -1,3 +1,4 @@
+import { FineLinks } from "../../../member/LoanFine";
 import { PaymentDue } from "../../../member/PaymentDetails";
 import { MemberReceipts } from "../../../member/MemberReceipts";
 import { JanuaryCard } from "../../../member/JanuaryCard";
@@ -6,7 +7,7 @@ import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../../../brand";
 import { useMemberGroup } from "../../../member/useMemberGroup";
-import { longDay, money, monthLong, monthShort, periodName, plural, shortDay } from "../../../member/format";
+import { longDay, money, monthLong, monthShort, periodName, shortDay } from "../../../member/format";
 import { Card, Dot, Empty, Row, Screen, s as ui } from "../../../member/ui";
 import { ErrorBanner, OfflineBanner, Loading, STATE_COLOR, STATE_LABEL } from "../../../member/parts";
 import { type ChargeLine, type MemberGroupView, type MonthState } from "../../../member/types";
@@ -28,7 +29,7 @@ export default function MemberPayments() {
       ) : data.due.groups[0] ? (
         <PaymentDue due={data.due.groups[0]} today={data.today} />
       ) : null}
-      <MemberReceipts key={data.group.id} data={data} refresh={refresh} />
+      {!data.selectedAccount && <MemberReceipts key={data.group.id} data={data} refresh={refresh} />}
       <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
         <Ionicons name="calendar-outline" size={22} color={brand.forest} />
@@ -43,7 +44,7 @@ export default function MemberPayments() {
           </Tap>
         ))}
       </View>
-      {tab === "due" ? <DueList data={data} /> : <PaidList data={data} />}
+      {tab === "due" ? <DueList key={data.selectedAccount??"mine"} data={data} offline={!!savedAt} /> : <PaidList data={data} />}
     </Screen>
   );
 }
@@ -121,9 +122,7 @@ function LineRow({ line, showDue }: { line: ChargeLine; showDue: boolean }) {
           {periodName(line.period)}
           {line.partial ? " · ya abonaste una parte" : ""}
         </Text>
-        {line.fine > 0 ? (
-          <Text style={ui.fine}>+{money(line.fine)} de multa · {plural(line.daysOverdue, "día", "días")} de atraso</Text>
-        ) : showDue && line.daysOverdue > 0 ? (
+        {line.fine > 0 ? <Text style={ui.small}>Sin multa {money(line.pendingBase)}</Text> : showDue && line.daysOverdue > 0 && line.concept !== "fine" ? (
           <Text style={ui.small}>Venció el {shortDay(line.dueDay)} · sin multa</Text>
         ) : null}
       </View>
@@ -132,8 +131,8 @@ function LineRow({ line, showDue }: { line: ChargeLine; showDue: boolean }) {
   );
 }
 
-function DueList({ data }: { data: MemberGroupView }) {
-  if (data.due.groups.length === 0) return <Empty title="No tienes nada por pagar" text="Estás al día con todo lo de este grupo." />;
+function DueList({ data, offline }: { data: MemberGroupView; offline:boolean }) {
+  if (data.due.groups.length === 0) return <Empty pose="ok" title="No tienes nada por pagar" text="Estás al día con todo lo de este grupo." />;
   return (
     <>
       {data.due.groups.map((group) => (
@@ -146,7 +145,10 @@ function DueList({ data }: { data: MemberGroupView }) {
             <Text style={st.total}>{money(group.total)}</Text>
           </Row>
           {group.lines.map((line) => (
-            <LineRow key={line.id} line={line} showDue={group.overdue} />
+            <View key={line.id}>
+              <LineRow line={line} showDue={group.overdue} />
+              {line.fine > 0 && <FineLinks lines={[line]} today={data.today} offline={offline} compact />}
+            </View>
           ))}
         </Card>
       ))}
@@ -155,7 +157,7 @@ function DueList({ data }: { data: MemberGroupView }) {
 }
 
 function PaidList({ data }: { data: MemberGroupView }) {
-  if (data.paid.length === 0) return <Empty title="Todavía no hay pagos" text="Aquí verás cada pago que registres." />;
+  if (data.paid.length === 0) return <Empty pose="notebook" title="Todavía no hay pagos" text="Aquí verás cada pago que registres." />;
   return (
     <>
       {data.paid.map((group) => (

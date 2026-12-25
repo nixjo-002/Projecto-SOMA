@@ -1,3 +1,4 @@
+import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -47,6 +48,7 @@ export default function MemberFinance() {
     return () => listener.remove();
   }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [celebrate, setCelebrate] = useState<"success" | "saving" | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -70,7 +72,7 @@ export default function MemberFinance() {
   };
 
   const load = useCallback(
-    async (manual = false) => {
+    async (manual = false, depositId?: string) => {
       if (!session) return;
       const id = ++generation.current;
       const active = () => generation.current === id;
@@ -78,10 +80,20 @@ export default function MemberFinance() {
       try {
         if (manual) await syncNow();
         if (!active()) return;
-        await loadPersonalMonth(session, month, manual, active, (value, timestamp) => {
+        const result = await loadPersonalMonth(session, month, manual, active, (value, timestamp) => {
           setData(value);
           setSavedAt(timestamp);
         });
+        if (active() && depositId && result.savedAt === null) {
+          const goal = result.data.goals?.goals.find(g => g.id === depositId);
+          if (goal?.plan.achieved) {
+            setCelebrate("success");
+            setNotice("¡Meta cumplida! " + goal.name);
+            if (noticeTimer.current) clearTimeout(noticeTimer.current);
+            noticeTimer.current = setTimeout(() => setNotice(""), 3500);
+            feedback("goal");
+          } else feedback("saving");
+        }
         if (active()) setError("");
       } catch (err) {
         if (!active()) return;
@@ -156,6 +168,8 @@ export default function MemberFinance() {
     setDialog(null);
     const wasQueued = queued.current;
     queued.current = false;
+    const deposit = !wasQueued && dialog?.type === "goalMove" && dialog.kind === "deposit";
+    setCelebrate(deposit ? "saving" : null);
     setNotice(wasQueued ? "Sin internet: quedó guardado en el celular y se enviará solo al volver la conexión." : message);
     const saved = savedMovement.current;
     savedMovement.current = null;
@@ -173,7 +187,7 @@ export default function MemberFinance() {
     // Una corrección conserva el mes. Un registro manual abre la fecha elegida.
     const current = saved?.occurredOn.slice(0, 7) ?? (dialog?.type === "void" ? month : today.slice(0, 7));
     if (month !== current) selectMonth(current);
-    else void load(true);
+    else void load(true, deposit ? dialog.goal.id : undefined);
   };
 
   return (
@@ -230,7 +244,7 @@ export default function MemberFinance() {
       </Screen>
       {notice ? (
         <View pointerEvents="none" style={[st.notice, { bottom: 16 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={20} color={brand.forest} />
+          {celebrate ? <SomaMascot pose={celebrate} size={60} /> : <Ionicons name="checkmark-circle" size={20} color={brand.forest} />}
           <Text style={st.noticeText}>{notice}</Text>
         </View>
       ) : null}

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homeSummary } from "./homeSummary";
+import { homeSummary, summaryPose } from "./homeSummary";
 
 const today = "2026-12-19";
 const next = { dueDay: "2027-01-12", total: 20.5, count: 2 };
@@ -23,4 +23,11 @@ it("usa el pendiente de enero sin adelantar o duplicar valores en febrero", () =
   expect(homeSummary({ ...view, january }).amount).toBe(30.5);
   expect(homeSummary({ ...view, january, today: "2027-02-01" }).amount).toBe(next.total);
   expect(homeSummary({ ...view, january, due: { overdueTotal: 2, next } }).amount).toBe(2);
+});
+
+it("reserva la celebración para el cierre y evita gestos en mora", () => {
+  expect(summaryPose(view)).toBe("calendar");
+  expect(summaryPose({ ...view, due: { overdueTotal: 0, next: null } })).toBe("saving");
+  expect(summaryPose({ ...view, closeout: { remaining: 0 } })).toBe("success");
+  expect(summaryPose({ ...view, due: { overdueTotal: 2, next } })).toBeNull();
 });

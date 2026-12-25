@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { ApiError } from "../api";
+import { api, ApiError } from "../api";
 import { loadWithCopy, peekCopy } from "../offline/store";
 import { useSession } from "../sessionContext";
-import { type MemberGroupView } from "./types";
+import { type AccountChoice, type MemberGroupView } from "./types";
 
 // Los datos aparecen al instante con la última copia (en memoria o en el celular) y se refrescan
 // por detrás (offline/store.ts) al entrar al grupo. Sin internet se queda la copia
@@ -23,15 +23,23 @@ export function sessionEndMessage(error: unknown) {
 // El grupo abierto lo fija app/socio/[slug]/_layout.tsx: dentro de las pestañas (js-tabs)
 // useLocalSearchParams no trae el [slug] del padre.
 export const MemberGroupSlug = createContext("");
+export const GroupAccount = createContext<{
+  choose: (item: AccountChoice) => void;
+  selected: AccountChoice | null;
+  options: (accounts: AccountChoice[]) => void;
+}>({ choose: () => {}, selected: null, options: () => {} });
 
 export function useMemberGroup() {
   const slug = useContext(MemberGroupSlug);
+  const { selected, options } = useContext(GroupAccount);
+  const account = selected?.id ?? null;
   const { session, signOut } = useSession();
   const userId = session?.user.id;
   const fresh = useCallback(() => {
+    if (account) return null;
     const copy = peekCopy<MemberGroupView>(userId, groupRequest(slug).key);
     return copy ? { data: copy.data, savedAt: null } : null;
-  }, [userId, slug]);
+  }, [userId, slug, account]);
   const [loaded, setLoaded] = useState<Loaded | null>(fresh);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -50,10 +58,21 @@ export function useMemberGroup() {
       setRefreshing(manual);
       try {
         const { path, key } = groupRequest(slug);
+        // Las adicionales solo se consultan en línea. Nunca reutilizar la copia del titular.
+        if (account) {
+          const data = await api<MemberGroupView>(path + "?cuenta=" + encodeURIComponent(account), session);
+          if (!active()) return;
+          if (data.selectedAccount !== account) throw new Error("No se pudo verificar la cuenta adicional.");
+          options(data.extraAccounts ?? []);
+          setLoaded({ data, savedAt: null });
+          setError("");
+          return;
+        }
         const value = await loadWithCopy<MemberGroupView>(path, session, key, (copy) => {
           if (active()) setLoaded((current) => current ?? { data: copy.data, savedAt: null });
         }, !manual);
         if (active()) {
+          options(value.data.extraAccounts ?? []);
           setLoaded((current) =>
             current?.data === value.data && current.savedAt === value.savedAt ? current : value,
           );
@@ -61,7 +80,7 @@ export function useMemberGroup() {
         }
       } catch (err) {
         if (!active()) return;
-        if (err instanceof ApiError && err.status === 403) setLoaded(null);
+        if (account || (err instanceof ApiError && err.status === 403)) setLoaded(null);
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
         else setError(err instanceof Error ? err.message : "No se pudo cargar tu información.");
@@ -69,15 +88,17 @@ export function useMemberGroup() {
         if (active()) setRefreshing(false);
       }
     },
-    [session, slug, signOut],
+    [session, slug, signOut, account, options],
   );
   // Cada vez que la pestaña vuelve a verse, datos frescos (los de la caché se ven mientras tanto).
   useFocusEffect(
     useCallback(() => {
+      setError("");
       const copy = fresh();
       setLoaded((current) => (current?.data === copy?.data ? current : copy));
       void load();
     }, [load, fresh]),
   );
-  return { data: loaded?.data ?? null, savedAt: loaded?.savedAt ?? null, error, refreshing, refresh: () => load(true) };
+  const current = (loaded?.data.selectedAccount ?? null) === account ? loaded : null;
+  return { data: current?.data ?? null, savedAt: current?.savedAt ?? null, error, refreshing, refresh: () => load(true) };
 }

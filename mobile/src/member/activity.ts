@@ -25,13 +25,20 @@ export type Activity = {
 
 export function activityPath(item: Activity) {
   const path = `/socio/${item.group.slug}/${item.target}`;
+  if (item.group.account) return path + accountQuery(item.group);
   return item.receiptId ? path + "?receipt=" + encodeURIComponent(item.receiptId) : path;
+}
+
+export function accountQuery(group: PanelGroup) {
+  return group.account ? "?cuenta=" + encodeURIComponent(group.account.id) + "&nombre=" + encodeURIComponent(group.account.label) : "";
 }
 
 export function activityFor(groups: PanelGroup[]) {
   const items: Activity[] = [];
   for (const group of groups) {
-    const { card, id } = group;
+    if (group.account && !group.notify) continue;
+    const { card } = group;
+    const id = group.account ? group.id + "/" + group.account.id : group.id;
     if (card) {
       const { due, closeout, today } = card;
       if (closeout) {
@@ -98,7 +105,8 @@ export function activityFor(groups: PanelGroup[]) {
 // Una sola alarma por fecha y cuenta. Solo se usa el próximo vencimiento confirmado de cada grupo.
 export function reminderTimes(groups: PanelGroup[], now: number) {
   const times = new Set<number>();
-  for (const { card } of groups) {
+  for (const { card, account, notify } of groups) {
+    if (account && !notify) continue;
     if (!card || card.closeout || !card.due.next) continue;
     const { dueDay, total } = card.due.next;
     if (total <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dueDay)) continue;

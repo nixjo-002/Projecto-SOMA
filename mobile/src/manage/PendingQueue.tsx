@@ -1,3 +1,5 @@
+import { Avatar } from "../member/Avatar";
+import { initials } from "./types";
 import { ManualPayment } from "./ManualPayment";
 import { GhostButton } from "../member/finance/kit";
 import { ReviewSheet, type Loan, type Receipt } from "./ReviewSheet";
@@ -10,8 +12,8 @@ import { brand, display } from "../brand";
 import { money, plural } from "../member/format";
 
 type Queue = {
-  receipts: { id: string; member: string; name: string; amount: number | null }[];
-  loans: { id: string; name: string; amount: number; months: number }[];
+  receipts: Receipt[];
+  loans: Loan[];
 };
 type Actions = { onPay: (member: string, intake: string) => void; onReview: (id: string) => void };
 
@@ -108,7 +110,7 @@ function QueueRows({
     ...Array.from(counts, ([member, { first: r, count }]) => {
       return {
         id: r.id,
-        name: r.name,
+        name: r.name, avatar: r.avatar,
         receipt: true,
         label:
           plural(count, "comprobante", "comprobantes") +
@@ -119,7 +121,7 @@ function QueueRows({
     }),
     ...loans.map((r) => ({
       id: r.id,
-      name: r.name,
+      name: r.name, avatar: r.avatar,
       receipt: false,
       label: `Préstamo · ${plural(r.months, "mes", "meses")}`,
       amount: r.amount,
@@ -154,13 +156,7 @@ function QueueRows({
       {rows.slice(0, limit).map((row) => (
         <View key={row.id}>
           <Tap accessibilityRole="button" style={s.row} onPress={row.open}>
-            <View style={[s.icon, row.receipt && { backgroundColor: brand.goldWash }]}>
-              <Ionicons
-                name={row.receipt ? "receipt-outline" : "calendar-outline"}
-                size={20}
-                color={brand.forest}
-              />
-            </View>
+            <Avatar avatar={row.avatar} initials={initials(row.name)} size={40} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={s.name}>{row.name}</Text>
               <Text style={s.note}>{row.label}</Text>

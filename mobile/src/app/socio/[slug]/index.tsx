@@ -1,9 +1,12 @@
+import { FineSummary } from "../../../member/LoanFine";
+import { Managed, useManaged } from "../../../member/Managed";
+import { CloseoutReceipt } from "../../../member/CloseoutReceipt";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../../../brand";
-import { useMemberGroup } from "../../../member/useMemberGroup";
+import { GroupAccount, useMemberGroup } from "../../../member/useMemberGroup";
 import { daysBetween, longDay, money, monthShort, plural } from "../../../member/format";
 import { Bar, BigMoney, Card, Dot, Eyebrow, Hero, Row, Screen, s as ui } from "../../../member/ui";
 import { ErrorBanner, OfflineBanner, Loading } from "../../../member/parts";
@@ -32,6 +35,8 @@ function GroupOverview({
   refreshing: boolean;
   refresh: () => void;
 }) {
+  const { choose, selected } = React.useContext(GroupAccount);
+  const accounts = useManaged(!!savedAt, undefined, !selected && !!data.extraAccounts?.length);
   const overdue = data.due.overdueTotal > 0;
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
@@ -43,8 +48,8 @@ function GroupOverview({
           {data.group.name}
         </Text>
       </View>
-      {overdue && <OverdueCard data={data} />}
-      {data.closeout ? <CloseoutCard data={data} /> : <SavingsHero data={data} />}
+      {overdue && <OverdueCard key={data.selectedAccount??"mine"} data={data} offline={!!savedAt} />}
+      {data.closeout ? <CloseoutReceipt closeout={data.closeout} /> : <SavingsHero data={data} />}
       {data.january && data.january.pending > 0 && data.today.slice(0, 7) <= data.january.period && !overdue ? (
         <JanuaryCard data={data} link />
       ) : data.due.next ? (
@@ -64,6 +69,7 @@ function GroupOverview({
         </Tap>
       ) : null}
       <LoanBrief data={data} />
+      {!selected && <Managed {...accounts} managed={accounts.managed.filter(g=>g.id===data.group.id)} choose={choose} roster={data.roster} />}
       {data.closeout && <SavingsHero data={data} />}
     </Screen>
   );
@@ -87,70 +93,19 @@ function Details({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function CloseoutCard({ data }: { data: MemberGroupView }) {
-  const c = data.closeout!;
-  return (
-    <>
-      <Hero>
-        <Eyebrow light>Tu cierre del año {c.year}</Eyebrow>
-        <Text style={ui.heroText}>Te corresponden</Text>
-        <BigMoney value={c.entitlement} light size={48} />
-        <View style={{ marginTop: 8 }}>
-          <Bar pct={c.deliveredPct} />
-        </View>
-        <Text style={ui.heroText}>
-          {c.remaining > 0 ? (
-            <>
-              Falta entregarte{" "}
-              <Text style={{ fontWeight: "800", color: "#FFFFFF" }}>{money(c.remaining)}</Text>
-            </>
-          ) : (
-            "Ya recibiste todo lo que te corresponde."
-          )}
-        </Text>
-      </Hero>
-      <Card style={{ paddingVertical: 6 }}>
-        <Details label="Desglose del cierre">
-          {c.lines.map((line, index) => (
-            <View key={line.key} style={{ gap: 10 }}>
-              {index > 0 ? <View style={ui.divider} /> : null}
-              <Row style={{ justifyContent: "space-between" }}>
-                <Row style={{ flex: 1 }}>
-                  <Dot color={line.color} />
-                  <Text style={ui.label}>{line.label}</Text>
-                </Row>
-                <Text style={ui.amount}>{money(line.amount)}</Text>
-              </Row>
-            </View>
-          ))}
-          {c.interestLines.length ? (
-            <View style={st.why}>
-              <Text style={[ui.label, { color: brand.forest }]}>¿Por qué recibes ese interés?</Text>
-              {c.interestLines.map((text, i) => (
-                <Text key={i} style={ui.text}>
-                  {text}
-                </Text>
-              ))}
-            </View>
-          ) : null}
-        </Details>
-      </Card>
-    </>
-  );
-}
-
 function SavingsHero({ data }: { data: MemberGroupView }) {
   const { savings } = data;
   return (
-    <Hero dots={false}>
-      <Row style={{ flexWrap: "wrap" }}>
-        <View style={{ flexGrow: 1, flexBasis: 175, gap: 4 }}>
-          <Eyebrow light>{data.closeout ? "Ahorro del ciclo" : "Tu ahorro"}</Eyebrow>
-          <BigMoney value={savings.saved} light size={38} />
-          {savings.target > 0 && <Text style={ui.heroText}>Meta de {money(savings.target)}</Text>}
-        </View>
-        {savings.target > 0 && <Jar pct={savings.pct} />}
-      </Row>
+    <Hero>
+      <Eyebrow light>{data.selectedAccount || data.closeout ? "Ahorro del ciclo" : "Tu ahorro"}</Eyebrow>
+      <BigMoney value={savings.saved} light size={38} />
+      {savings.target > 0 && <>
+        <Bar pct={savings.pct} height={7} />
+        <Row>
+          <Text style={[ui.heroText,{flex:1}]}>Meta de {money(savings.target)}</Text>
+          <Text style={{color:brand.goldSoft,fontFamily:display,fontSize:17}}>{savings.pct}%</Text>
+        </Row>
+      </>}
       {savings.agasajo > 0 && (
         <Row style={{ flexWrap: "wrap", marginTop: 6 }}>
           <Text style={st.legend}>Cuotas {money(savings.fee)}</Text>
@@ -161,22 +116,10 @@ function SavingsHero({ data }: { data: MemberGroupView }) {
   );
 }
 
-/** La vasija de marca: se llena con lo ahorrado frente a lo de todo el ciclo. */
-function Jar({ pct }: { pct: number }) {
-  return (
-    <View style={st.jarWrap} accessibilityLabel={`Llevas el ${pct} % de tu ahorro del ciclo`}>
-      <View style={st.jarLid} />
-      <View style={st.jar}>
-        <View style={[st.jarFill, { height: `${Math.min(100, Math.max(0, pct))}%` }]} />
-        <Text style={st.jarText}>{pct}%</Text>
-      </View>
-    </View>
-  );
-}
-
-function OverdueCard({ data }: { data: MemberGroupView }) {
+function OverdueCard({ data, offline }: { data: MemberGroupView; offline:boolean }) {
   const { due } = data;
-  const list = due.groups.find((group) => group.overdue)?.composition ?? [];
+  const group = due.groups.find(g=>g.overdue);
+  const list = group?.composition.filter(p=>p.key!=="fine") ?? [];
   return (
     <Card style={{ borderWidth: 1, borderColor: "#F2C4BC", gap: 6 }}>
       <Tap
@@ -190,16 +133,17 @@ function OverdueCard({ data }: { data: MemberGroupView }) {
           <Ionicons name="chevron-forward" size={20} color={brand.muted} />
         </Row>
         <BigMoney value={due.overdueTotal} size={36} />
-        {due.overdueFines > 0 && <Text style={ui.text}>Incluye {money(due.overdueFines)} de multa</Text>}
+
       </Tap>
-      {due.finePerDay > 0 && (
+      <FineSummary lines={group?.lines??[]} total={due.overdueTotal} fines={due.overdueFines} today={data.today} offline={offline}/>
+      {!offline && due.finePerDay > 0 && (
         <View style={st.warn}>
           <Ionicons name="trending-up" size={18} color="#B42318" />
-          <Text style={st.warnText}>La multa sube {money(due.finePerDay)} cada día</Text>
+          <Text style={st.warnText}>Si sigue pendiente, mañana aumenta {money(due.finePerDay)}</Text>
         </View>
       )}
       {list.length > 0 && (
-        <Details label="Ver desglose">
+        <Details label="Ver cargos sin multas">
           {list.map((part) => (
             <Row key={part.key}>
               <Dot color={part.color} />
@@ -286,43 +230,6 @@ function LoanBrief({ data }: { data: MemberGroupView }) {
 
 const st = StyleSheet.create({
   legend: { color: "rgba(255,255,255,0.9)", fontSize: 14 },
-  jarWrap: { alignItems: "center", width: 82 },
-  jarLid: {
-    width: 48,
-    height: 12,
-    borderRadius: 4,
-    backgroundColor: "#C8A6E8",
-    marginBottom: -2,
-    zIndex: 1,
-    borderWidth: 2,
-    borderColor: "#F6F5F0",
-  },
-  jar: {
-    width: 80,
-    height: 82,
-    borderRadius: 48,
-    borderWidth: 3,
-    borderColor: "#F6F5F0",
-    backgroundColor: "rgba(255,255,255,0.12)",
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  jarFill: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "#6FCF97",
-  },
-  jarText: {
-    fontWeight: "800",
-    fontSize: 19,
-    color: brand.forestDeep,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingHorizontal: 5,
-  },
   warn: {
     flexDirection: "row",
     alignItems: "center",
@@ -332,7 +239,6 @@ const st = StyleSheet.create({
     padding: 10,
   },
   warnText: { flex: 1, color: "#B42318", fontWeight: "700", fontSize: 14 },
-  why: { backgroundColor: brand.paper, borderRadius: 16, padding: 12, gap: 6 },
   when: { backgroundColor: brand.goldWash, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   whenText: { color: "#7A5B14", fontWeight: "700", fontSize: 13 },
   whenSoon: { backgroundColor: "#FDECEA" },

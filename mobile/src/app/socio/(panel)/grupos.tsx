@@ -13,8 +13,8 @@ export default function Groups() {
     const { open, closed } = groupSections(groups ?? [], summaries);
     return { open, closed, rows: open.concat(closed) };
   }, [groups, summaries]);
-  const openTitle = open.length > 0 && <Eyebrow>Grupos · {open.length}</Eyebrow>;
-  const closedTitle = closed.length > 0 && <Eyebrow>Con cierre aprobado · {closed.length}</Eyebrow>;
+  const openTitle = open.length > 0 && <Eyebrow>En curso</Eyebrow>;
+  const closedTitle = closed.length > 0 && <Eyebrow>Cierres aprobados</Eyebrow>;
 
   // En listas cortas la ventana de FlatList acaba montando todas las tarjetas igualmente.
   if (rows.length <= 10) {
@@ -40,7 +40,7 @@ export default function Groups() {
         maxToRenderPerBatch={5}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
-        ListHeaderComponent={error || savedAt ? <View style={{ gap: 14 }}><PanelStatus /></View> : null}
+        ListHeaderComponent={error || savedAt ? <PanelStatus /> : null}
         renderItem={({ item, index }) => (
           <View style={{ gap: 14 }}>
             {index === 0 && openTitle}

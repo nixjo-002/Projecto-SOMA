@@ -1,13 +1,13 @@
 import type { EventItem } from "./activity";
 import type { Group } from "../api";
-import type { MemberGroupView } from "./types";
+import type { MemberGroupView, ChargeLine } from "./types";
 
 export type PanelCard = Pick<MemberGroupView, "today" | "savings" | "january"> & {
-  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null };
+  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null; overdueFines?: number; fineLines?: ChargeLine[] };
   closeout: Pick<NonNullable<MemberGroupView["closeout"]>, "entitlement" | "paid" | "remaining"> | null;
   loans: { remaining: number }[];
 };
-export type PanelGroup = Group & { card?: PanelCard; activity?: EventItem[] };
+export type PanelGroup = Group & { account?: { id: string; label: string }; notify?: boolean; card?: PanelCard; activity?: EventItem[] };
 export type Summary = { data: PanelCard; savedAt: number | null };
 export type Summaries = Record<string, Summary | null | undefined>;
 

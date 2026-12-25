@@ -9,6 +9,10 @@ export type Receipt = {
   items?: { concept: string; amount: number; fine: number }[];
 };
 
+export function confirmedPayment(r: Receipt) {
+  return r.status === "applied" && (r.personal ?? 0) > 0 && !r.unassigned;
+}
+
 export function receiptStatus(r: Receipt) {
   switch (r.status) {
     case "processing":

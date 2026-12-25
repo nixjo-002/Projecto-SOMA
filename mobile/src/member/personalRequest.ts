@@ -18,4 +18,5 @@ export async function loadPersonalMonth(
     if (active()) display(copy.data, null);
   }, !manual);
   if (active()) display(result.data, result.savedAt);
+  return result;
 }

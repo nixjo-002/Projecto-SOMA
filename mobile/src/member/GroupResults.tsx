@@ -1,3 +1,4 @@
+import { CloseoutReceipt } from "./CloseoutReceipt";
 import { LoanFundingDetail } from "../manage/LoanFundingDetail";
 import { GroupSections, SectionActive } from "./GroupSections";
 import { groupPages } from "./groupPages";
@@ -1052,7 +1053,7 @@ type ResultsProps = {
 export function GroupResults({ page, data, refresh, onPage }: ResultsProps) {
   const { session } = useSession();
   if (!session) return null;
-  const key = JSON.stringify([session.user.id, session.sessionId, data.group.id, data.group.cycleYear]);
+  const key = JSON.stringify([session.user.id, session.sessionId, data.group.id, data.group.cycleYear, data.selectedAccount]);
   const shared = { data, refresh, onPage, session };
   return (
     <GroupSections
@@ -1078,28 +1079,9 @@ const ResultSection = React.memo(function ResultSection({
   const { group: g, closeout: c } = data;
   const path = "member/" + (page === "projection" ? "closing" : page) + "/" + g.id;
   const key = [session.user.id, g.id, g.cycleYear, page].join("-");
-  if (page === "projection" && c)
-    return (
-      <Card>
-        <Eyebrow>Cierre aprobado · {c.year}</Eyebrow>
-        <BigMoney value={c.entitlement} />
-        <Lines values={{ Entregado: c.paid, Pendiente: c.remaining }} />
-        {c.lines.length > 0 && (
-          <Detail title="De dónde sale el total">
-            <Lines values={Object.fromEntries(c.lines.map((line) => [line.label, line.amount]))} />
-          </Detail>
-        )}
-        {c.interestLines.length > 0 && (
-          <Detail title="¿Cómo se repartieron los intereses?">
-            {c.interestLines.map((line, i) => (
-              <Text key={i} style={s.text}>
-                {line}
-              </Text>
-            ))}
-          </Detail>
-        )}
-      </Card>
-    );
+  const account = data.selectedAccount ? "cuenta=" + encodeURIComponent(data.selectedAccount) : "";
+  if (page === "projection" && c) return <CloseoutReceipt closeout={c} />;
+  if (account && page === "projection") return <Empty title="Cierre pendiente" text="El recibo aparecerá cuando el grupo apruebe el cierre." />;
   const props = { path, session, refresh };
   if (page === "projection")
     return (
@@ -1109,13 +1091,13 @@ const ResultSection = React.memo(function ResultSection({
     );
   if (page === "participation")
     return (
-      <Read<Books> pages={pages} key={key} {...props} path={path + "?view=own"}>
+      <Read<Books> pages={pages} key={key} {...props} path={path + "?view=own" + (account ? "&" + account : "")}>
         {(d) => (
           <Participation
             saved={data.savings.saved}
             data={d}
             history={
-              <Read<MemberHistory> session={session} path={"member/history/" + g.id}>
+              <Read<MemberHistory> session={session} path={"member/history/" + g.id + (account ? "?" + account : "")}>
                 {(history) => <MoneyHistory data={history} />}
               </Read>
             }

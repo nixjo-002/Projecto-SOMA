@@ -22,3 +22,9 @@ export function homeSummary({ due, closeout, today, january }: Summary) {
   }
   return { label: closeout ? "Ciclo cerrado" : "Sin pagos pendientes", amount: null, overdue: false };
 }
+
+export function summaryPose(data: Summary) {
+  if (data.due.overdueTotal > 0) return null;
+  if (data.closeout) return "success";
+  return homeSummary(data).amount !== null ? "calendar" : "saving";
+}

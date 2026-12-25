@@ -1,3 +1,4 @@
+import { Managed, useManaged } from "../../../member/Managed";
 import { useMemo } from "react";
 import { ActivityBell } from "../../../member/ActivityBell";
 import { router } from "expo-router";
@@ -19,6 +20,7 @@ export default function Home() {
     () => panelGroups(groups ?? [], summaries, recent),
     [groups, summaries, recent],
   );
+  const { managed, failed } = useManaged(offline, groups);
   const summary = featured && summaries[featured.id];
   const name = session?.user.firstName?.trim().split(/\s+/)[0];
   return (
@@ -28,10 +30,11 @@ export default function Home() {
         <Text style={s.small}>{weekdayLong(todayEcuador())}</Text>
         <Text style={[s.title, { fontSize: 30 }]}>{name ? `Hola, ${name}` : "Hola"}</Text>
         </View>
-        {session && groups && <ActivityBell key={session.user.id} user={session.user.id} groups={groups} offline={offline} refresh={refresh} />}
+        {session && groups && <ActivityBell key={session.user.id} user={session.user.id} groups={[...groups, ...managed]} offline={offline} refresh={refresh} />}
       </View>
       {featured && <GroupSummary group={featured} data={summary?.data} savedAt={summary?.savedAt}
         onOpen={() => setRecent(featured.id)} unavailable={summary === null} />}
+      <Managed managed={managed} failed={failed} />
       {payments.length > 0 && <Eyebrow>Otros pagos · {payments.length}</Eyebrow>}
       {payments.slice(0, 2).map((group) => <GroupRow key={group.id} group={group} mode="payment" />)}
       {loans.length > 0 && <Eyebrow>Grupos con préstamos · {loans.length}</Eyebrow>}

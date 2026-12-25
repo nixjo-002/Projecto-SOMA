@@ -1,3 +1,4 @@
+import { Avatar } from "../../../member/Avatar";
 import { LoanRequests } from "../../../member/LoanRequests";
 import { GroupResults } from "../../../member/GroupResults";
 import { Segmented } from "../../../member/finance/kit";
@@ -18,7 +19,6 @@ const RULE_COLOR: Record<string, string> = {
   loans: "#2F5FA8",
   failedMonths: "#C2412D",
 };
-const AVATAR = ["#2E7D4F", "#2F5FA8", "#9A6FC0", "#B8892B", "#0F8FA6", "#A3466E"];
 
 function initials(name: string) {
   // «Apellidos - Nombres»: una inicial del primer apellido y una del primer nombre.
@@ -39,6 +39,7 @@ export default function MemberGroupInfo() {
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
   if (!data) return <Loading error={error} onRetry={refresh} />;
+  const currentPage = data.selectedAccount && page === "results" ? "participation" : page;
   return (
     <Screen
       scrollRef={scrollRef}
@@ -65,19 +66,19 @@ export default function MemberGroupInfo() {
           <Text style={ui.label}>{page === "info" ? "Volver" : "Ficha"}</Text>
         </Tap>
       </View>
-      {page !== "info" ? (
+      {currentPage !== "info" ? (
         <>
           <Segmented
-            value={page}
+            value={currentPage}
             onChange={select}
             options={[
-              { value: "results", label: "Resumen" },
+              ...(!data.selectedAccount ? [{ value: "results", label: "Resumen" }] : []),
               { value: "participation", label: "Mi dinero" },
               { value: "projection", label: "Mi cierre" },
             ]}
           />
-          <GroupResults data={data} page={page} refresh={version} onPage={setPage} />
-          {page === "projection" && !data.closeout && <LoanRequests key={data.group.id} data={data} closing />}
+          <GroupResults data={data} page={currentPage} refresh={version} onPage={setPage} />
+          {!data.selectedAccount && page === "projection" && !data.closeout && <LoanRequests key={data.group.id} data={data} closing />}
         </>
       ) : (
         <>
@@ -165,11 +166,9 @@ export default function MemberGroupInfo() {
                 )}
                 {data.roster
                   .filter((m) => normalize(m.name).includes(normalize(search.trim())))
-                  .map((member, index) => (
+                  .map((member) => (
                     <Row key={member.id} style={{ gap: 12 }}>
-                      <View style={[st.avatar, { backgroundColor: AVATAR[index % AVATAR.length] }]}>
-                        <Text style={st.avatarText}>{initials(member.name)}</Text>
-                      </View>
+                      <Avatar avatar={member.avatar} initials={initials(member.name)} size={40} />
                       <View style={{ flex: 1, gap: 4, alignItems: "flex-start" }}>
                         <Text style={ui.label}>{member.name}</Text>
                         {member.status !== "active" ? (
@@ -201,8 +200,6 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
   },
   badgeText: { fontFamily: display, color: "#FFFFFF", fontSize: 16 },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
   statusPill: { backgroundColor: "#FDECEA", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 },
   status: { fontSize: 12, color: "#B42318", fontWeight: "700" },
 });

@@ -1,3 +1,4 @@
+import { AdminPanel, AdminLoading, ReceiptSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import { OfflineBanner } from "../member/parts";
 import { receiptImage } from "./receiptImage";
@@ -9,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Session } from "../api";
 import { brand, display } from "../brand";
 import Tap from "../components/Tap";
-import DotTexture from "../components/DotTexture";
+import { SomaMascot } from "../components/SomaMascot";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { longDay, money } from "../member/format";
 import { Empty, s as ui } from "../member/ui";
@@ -50,58 +51,46 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
             </Tap>
           </>
         ) : (
-          <ActivityIndicator color={brand.forest} size="large" />
+          <AdminLoading receipts />
         )}
       </View>
     );
   const rows = tab === "open" ? data.open : data.recent;
   return (
     <>
-      <FlatList
-        style={st.screen}
-        contentContainerStyle={st.content}
-        data={rows}
-        keyExtractor={(r) => r.id}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
-        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-        ListHeaderComponent={
-          <View style={{ gap: 14, marginBottom: 12 }}>
-            <OfflineBanner savedAt={savedAt} manual />
-            {error ? <Text style={st.error}>{error}</Text> : null}
-            <View style={st.hero}>
-              <DotTexture />
-              <Text style={st.heroEyebrow}>COMPROBANTES POR WHATSAPP</Text>
-              <Text style={st.heroBig}>{data.counts.open === 0 ? "Todo resuelto" : `${data.counts.open} por resolver`}</Text>
-              <Text style={st.heroText}>
-                {data.counts.open === 0
-                  ? "Cada comprobante que llegó ya se registró o se descartó."
-                  : [
-                      data.counts.unidentified ? `${data.counts.unidentified} sin identificar` : "",
-                      data.counts.failures ? `${data.counts.failures} con fallo técnico` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "Revisa cada uno y decide qué hacer."}
-              </Text>
+      <AdminPanel>
+        <FlatList
+          style={st.screen}
+          contentContainerStyle={st.content}
+          data={rows}
+          keyExtractor={(r) => r.id}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
+          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          ListHeaderComponent={
+            <View style={{ gap: 14, marginBottom: 12 }}>
+              <OfflineBanner savedAt={savedAt} manual />
+              {error ? <Text style={st.error}>{error}</Text> : null}
+              <ReceiptSummary counts={data.counts} verified={verified} />
+              <View style={st.segment} accessibilityRole="tablist">
+                {(
+                  [
+                    ["open", `Por resolver · ${data.counts.open}`],
+                    ["recent", "Resueltos"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentOn]}>
+                    <Text style={[st.segmentText, tab === key && { color: brand.ink }]}>{label}</Text>
+                  </Tap>
+                ))}
+              </View>
             </View>
-            <View style={st.segment} accessibilityRole="tablist">
-              {(
-                [
-                  ["open", `Por resolver · ${data.counts.open}`],
-                  ["recent", "Resueltos"],
-                ] as const
-              ).map(([key, label]) => (
-                <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentOn]}>
-                  <Text style={[st.segmentText, tab === key && { color: brand.ink }]}>{label}</Text>
-                </Tap>
-              ))}
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          tab === "open" ? <Empty title="Nada por resolver" text="Cuando llegue un comprobante que SOMA no pudo registrar solo, aparece aquí." /> : <Empty title="Aún no hay comprobantes resueltos" />
-        }
-        renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => setOpen(item)} />}
-      />
+          }
+          ListEmptyComponent={
+            tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
+          }
+          renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => setOpen(item)} />}
+        />
+      </AdminPanel>
       {payment && (
         <ManualPayment session={session} slug={payment.slug} member={payment.member} initial={payment.id}
           onSessionEnd={onSessionEnd} onClose={() => pay(null)}
@@ -226,10 +215,16 @@ function ReceiptSheet({
   const askDismiss = () =>
     setDialog({
       title: "Descartar comprobante",
-      message: "No registra ningún pago. ¿Por qué lo descartas?",
+      message: "Elige un motivo para avisar al socio o retira una detección errónea sin aviso.",
       icon: "trash-outline",
       tone: "danger",
       actions: [
+        { label: "No es un comprobante · Sin aviso", onPress: () => setDialog({
+          title: "¿Retirar sin notificar?",
+          message: "Se quitará de pendientes sin registrar pagos ni avisar al socio. Quedará constancia interna.",
+          icon: "trash-outline", tone: "danger",
+          actions: [{ label: "Retirar sin notificar", tone: "danger", onPress: () => void act("mistake") }, { label: "Cancelar", tone: "cancel" }],
+        }) },
         ...DISMISS_REASONS.map((reason) => ({ label: reason, tone: "danger" as const, onPress: () => void act("dismiss", { reason }) })),
         { label: "Cancelar", tone: "cancel" as const },
       ],
@@ -251,7 +246,10 @@ function ReceiptSheet({
                 <ReceiptImage receipt={receipt} session={session} />
               </Tap>
               <View style={st.card}>
-                <Text style={st.bigAmount}>{receipt.amount === null ? "Monto no leído" : money(receipt.amount)}</Text>
+                <View style={ui.row}>
+                  <Text style={[st.bigAmount, {flex:1}]}>{receipt.amount === null ? "Monto no leído" : money(receipt.amount)}</Text>
+                  {receipt.open && verified && <SomaMascot pose="review" size={56} />}
+                </View>
                 <Fact label="Socio" value={receipt.member?.name ?? null} />
                 <Fact label="Grupo" value={receipt.group?.name ?? null} />
                 <Fact label="Banco" value={receipt.bank} />
@@ -337,10 +335,6 @@ const st = StyleSheet.create({
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, backgroundColor: brand.paper },
   error: { color: "#B42318", fontSize: 14, fontWeight: "600" },
-  hero: { backgroundColor: brand.forest, borderRadius: 26, padding: 20, overflow: "hidden", gap: 6 },
-  heroEyebrow: { color: brand.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.6 },
-  heroBig: { color: "#FFFFFF", fontFamily: display, fontSize: 32 },
-  heroText: { color: "rgba(255,255,255,0.88)", fontSize: 15, lineHeight: 21 },
   segment: { flexDirection: "row", backgroundColor: "#ECE9DF", borderRadius: 16, padding: 4 },
   segmentItem: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: "#FFFFFF" },

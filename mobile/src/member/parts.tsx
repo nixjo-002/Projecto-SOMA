@@ -1,3 +1,4 @@
+import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { brand } from "../brand";
@@ -20,6 +21,18 @@ export const STATE_LABEL: Record<MonthState, string> = {
   none: "Sin valores",
 };
 
+export function DataLoading({ label = "Consultando tus datos…" }: { label?: string }) {
+  return (
+    <View style={{ alignItems: "center", gap: 12, paddingVertical: 18 }}>
+      <SomaMascot pose="notebook" size={104} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <ActivityIndicator color={brand.forest} />
+        <Text style={ui.text}>{label}</Text>
+      </View>
+    </View>
+  );
+}
+
 export function Loading({ error, onRetry }: { error?: string; onRetry?: () => void }) {
   return (
     <View style={st.center}>
@@ -33,7 +46,7 @@ export function Loading({ error, onRetry }: { error?: string; onRetry?: () => vo
           ) : null}
         </>
       ) : (
-        <ActivityIndicator color={brand.forest} size="large" />
+        <DataLoading />
       )}
     </View>
   );
@@ -55,9 +68,12 @@ const savedLabel = (savedAt: number) =>
 export function OfflineBanner({ savedAt, manual = false }: { savedAt: number | null; manual?: boolean }) {
   if (savedAt === null) return null;
   return (
-    <View style={st.offline} accessibilityRole="alert">
+    <View style={[st.offline,{flexDirection:"row",alignItems:"center",gap:8}]} accessibilityRole="alert">
+      {!manual && <SomaMascot pose="offline" size={52} />}
+      <View style={{flex:1,gap:2}}>
       <Text style={st.offlineTitle}>{manual ? "Copia local · Sin verificar" : "Sin internet"}</Text>
-      <Text style={st.offlineText}>Ves lo que se guardó el {savedLabel(savedAt)}. {manual ? "Actualiza con conexión para operar." : "Se actualiza al volver la conexión."}</Text>
+      <Text style={st.offlineText}>Ves lo que se guardó el {savedLabel(savedAt).replace(/\.$/, "")}. {manual ? "Actualiza con conexión para operar." : "Se actualiza al volver la conexión."}</Text>
+      </View>
     </View>
   );
 }

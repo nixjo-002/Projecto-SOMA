@@ -1,3 +1,4 @@
+import { adminFeedback } from "./adminFeedback";
 import { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { api, ApiError, type Session } from "../api";
@@ -99,6 +100,7 @@ export function LoanAdjustment({
             note: note.trim(),
           });
           if (!response.done) throw new Error();
+          adminFeedback("approve");
         }
         done();
       }

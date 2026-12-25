@@ -23,7 +23,8 @@ type IconName = React.ComponentProps<typeof Ionicons>["name"];
  * una tarjeta blanca que lo monta, igual que el ingreso. Con `icon` el encabezado lleva un
  * símbolo y un título; sin él, el logo y «SOMA».
  */
-export function AccessShell({ icon, avatar, title, subtitle, onBack, backLabel = "Volver", footer, children }: {
+export function AccessShell({ mascot, icon, avatar, title, subtitle, onBack, backLabel = "Volver", footer, children }: {
+  mascot?: React.ReactNode;
   icon?: IconName;
   avatar?: string;
   title?: string;
@@ -44,13 +45,13 @@ export function AccessShell({ icon, avatar, title, subtitle, onBack, backLabel =
               <Text style={k.backText}>{backLabel}</Text>
             </Tap>
           ) : null}
-          {avatar ? (
+          {mascot ?? (avatar ? (
             <View style={k.avatarBig}><Text style={k.avatarBigText}>{avatar}</Text></View>
           ) : icon ? (
             <View style={k.heroIcon}><Ionicons name={icon} size={30} color={brand.gold} /></View>
           ) : (
             <Image source={require("../../../assets/soma-wordmark.png")} style={k.logo} accessibilityLabel="SOMA" accessibilityIgnoresInvertColors />
-          )}
+          ))}
           {title ? <Text style={k.heroTitle} accessibilityRole="header">{title}</Text> : <Text style={k.tagline}>Tus finanzas y las de tu grupo.</Text>}
           {subtitle ? <Text style={k.heroText}>{subtitle}</Text> : null}
         </View>

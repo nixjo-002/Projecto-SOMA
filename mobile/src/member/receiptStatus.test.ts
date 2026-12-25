@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { matchingGroups, matchingReceipt, receiptChanges, receiptStatus, type Receipt } from "./receiptStatus";
+import { confirmedPayment, matchingGroups, matchingReceipt, receiptChanges, receiptStatus, type Receipt } from "./receiptStatus";
 
 const receipt: Receipt = { id: "one", received_at: "2027-02-15T15:00:00Z", status: "processing" };
 
@@ -57,4 +57,14 @@ it("selecciona únicamente el envío pedido aunque haya otro más nuevo o del mi
   expect(matchingReceipt(history)).toEqual(history);
   expect(receiptStatus(receipt)[0]).toBe("Recibido");
   expect(receiptStatus({ ...older, status: "applied" })[0]).toBe("Comprobante registrado");
+});
+
+it("solo celebra un abono personal confirmado y completamente asignado", () => {
+  const paid = { ...receipt, status: "applied" as const, personal: 20 };
+  expect(confirmedPayment(paid)).toBe(true);
+  expect(confirmedPayment({ ...paid, unassigned: 2 })).toBe(false);
+  expect(confirmedPayment({ ...paid, personal: 0 })).toBe(false);
+  for (const status of ["processing", "review", "dismissed"] as const) {
+    expect(confirmedPayment({ ...paid, status })).toBe(false);
+  }
 });

@@ -1,5 +1,6 @@
 import { ReceiptList, ReceiptRow } from "./PaymentDetails";
-import { matchingGroups, matchingReceipt, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
+import { feedback, SomaMascot } from "../components/SomaMascot";
+import { confirmedPayment, matchingGroups, matchingReceipt, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Image, Linking, Platform, Text, Keyboard } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -69,12 +70,14 @@ function Preview({
       const result = await api<{ duplicate: boolean }>(`member/receipts/${group.id}`, session, {
         imageBase64,
       });
+      if (!result.duplicate) feedback("receipt");
       onClose(
         result.duplicate
           ? "Ya recibimos esta imagen. No se creó otro envío. Revisa tus pagos antes de volver a compartirla."
           : `Recibido en ${group.name}. El abono se confirmará en Pagos.`,
       );
     } catch (err) {
+      feedback("error");
       setError(
         err instanceof ApiError && err.status === 0
           ? "No se pudo confirmar la recepción. Al reconectarte revisa tus envíos antes de repetir el pago."
@@ -175,6 +178,7 @@ export function IncomingReceipt() {
   if (message)
     return (
       <Sheet visible title="Comprobante" onClose={() => setMessage("")}>
+        {message.startsWith("Recibido en ") && <SomaMascot pose="review" size={72} />}
         <Text style={s.text}>{message}</Text>
         <PrimaryButton label="Entendido" onPress={() => setMessage("")} />
       </Sheet>
@@ -235,6 +239,9 @@ function ReceiptPanel({ data, refresh, requested }: {
       const next = matchingReceipt(await api<Receipt[]>(path, session), requested);
       if (id !== generation.current) return;
       const changes = receiptChanges(previous.current, next);
+      if (changes.notice && confirmedPayment(changes.notice) &&
+          previous.current.some(r => r.id === changes.notice?.id && !confirmedPayment(r)) &&
+          AppState.currentState === "active") feedback("payment");
       previous.current = next;
       setHistory(next);
       setLoaded(true);
@@ -374,6 +381,7 @@ function ReceiptPanel({ data, refresh, requested }: {
           }}
         />
       )}
+      {message.startsWith("Recibido en ") && <SomaMascot pose="review" size={64} />}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={s.text}>
           {message}

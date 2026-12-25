@@ -6,6 +6,10 @@ describe("management navigation", () => {
     const cash = "/admin/groups/sol?tab=pagos";
     const inbox = "/admin/receipt-review";
     const at = (path: string) => managementLocation(origin + path, origin);
+    for (const tab of ["overview", "pagos", "reportes"] as const) {
+      const parent = groupPath("sol", tab);
+      expect(managementBackPath(at(parent + "&member=123"), null)).toBe(parent);
+    }
     const payment = at(paymentPath("sol", "member", "receipt"));
     expect(managementBackPath(payment, inbox)).toBe(inbox);
     expect(managementBackPath(payment, null)).toBe(cash);

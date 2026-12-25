@@ -1,3 +1,6 @@
+import { LoanFine } from "../member/LoanFine";
+import { LoanChanges } from "./LoanChanges";
+import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
 import { readText } from "../offline/files";
@@ -21,6 +24,7 @@ import { useCopy } from "./useCopy";
 import { longDay, money, periodName, plural, shortDay } from "../member/format";
 import { BigMoney, Card, Empty, Row, s as ui } from "../member/ui";
 import { type ChargeLine, type MemberLoan } from "../member/types";
+import { Avatar } from "../member/Avatar";
 import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
 // Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
@@ -62,7 +66,7 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
             </Tap>
           </>
         ) : (
-          <ActivityIndicator color={brand.forest} size="large" />
+          <AdminLoading />
         )}
       </View>
     );
@@ -128,83 +132,73 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
         />
       )}
       {!movements && message}
-      <FlatList
-        style={st.screen}
-        contentContainerStyle={st.content}
-        data={rows}
-        keyExtractor={(row) => row.id}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        initialNumToRender={14}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
-        ItemSeparatorComponent={() => <View style={st.separator} />}
-        ListHeaderComponent={
-          <View style={{ gap: 14, marginBottom: 12 }}>
-            <OfflineBanner savedAt={savedAt} manual />
-            {error ? <Text style={st.error}>{error}</Text> : null}
-            {verified && !query && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
-            <View style={st.hero}>
-              <DotTexture />
-              <Text style={st.heroEyebrow}>POR COBRAR HOY</Text>
-              <BigMoney value={t.overdueTotal} light />
-              <Text style={st.heroText}>
-                {t.overdueMembers === 0
-                  ? "Nadie está atrasado. ¡Todo el grupo al día!"
-                  : `${plural(t.overdueMembers, "socio atrasado", "socios atrasados")}${t.overdueFines > 0 ? ` · ${money(t.overdueFines)} son multas` : ""}`}
-              </Text>
-              <View style={st.heroStats}>
-                <Stat label="Abierto en el año" value={money(t.openTotal)} />
-                <Stat label="Al día" value={`${t.clearMembers} de ${t.members}`} />
+      <AdminPanel>
+        <FlatList
+          style={st.screen}
+          contentContainerStyle={st.content}
+          data={rows}
+          keyExtractor={(row) => row.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          initialNumToRender={14}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
+          ItemSeparatorComponent={() => <View style={st.separator} />}
+          ListHeaderComponent={
+            <View style={{ gap: 14, marginBottom: 12 }}>
+              <OfflineBanner savedAt={savedAt} manual />
+              {error ? <Text style={st.error}>{error}</Text> : null}
+              {verified && !query && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
+              {verified && !query && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+              <CashSummary totals={t} verified={verified} />
+              <Tap accessibilityRole="button" onPress={() => showMovements(true)}
+                style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
+                <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
+                <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
+                <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+              </Tap>
+              <View style={st.search}>
+                <Ionicons name="search" size={20} color={brand.muted} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Buscar socio"
+                  placeholderTextColor="#8A958D"
+                  style={st.searchInput}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  accessibilityLabel="Buscar socio"
+                />
+                {query ? (
+                  <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" onPress={() => setQuery("")} hitSlop={10}>
+                    <Ionicons name="close-circle" size={20} color={brand.muted} />
+                  </Tap>
+                ) : null}
+              </View>
+              <View style={st.chips} accessibilityRole="tablist">
+                {(
+                  [
+                    ["all", `Todos · ${t.members}`],
+                    ["overdue", `Atrasados · ${t.overdueMembers}`],
+                    ["clear", `Sin deuda · ${t.clearMembers}`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} onPress={() => setFilter(key)} style={[st.chip, filter === key && st.chipOn]}>
+                    <Text style={[st.chipText, filter === key && st.chipTextOn]}>{label}</Text>
+                  </Tap>
+                ))}
               </View>
             </View>
-            <Tap accessibilityRole="button" onPress={() => showMovements(true)}
-              style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
-              <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
-              <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
-              <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-            </Tap>
-            <View style={st.search}>
-              <Ionicons name="search" size={20} color={brand.muted} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Buscar socio"
-                placeholderTextColor="#8A958D"
-                style={st.searchInput}
-                returnKeyType="search"
-                autoCorrect={false}
-                accessibilityLabel="Buscar socio"
-              />
-              {query ? (
-                <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" onPress={() => setQuery("")} hitSlop={10}>
-                  <Ionicons name="close-circle" size={20} color={brand.muted} />
-                </Tap>
-              ) : null}
-            </View>
-            <View style={st.chips} accessibilityRole="tablist">
-              {(
-                [
-                  ["all", `Todos · ${t.members}`],
-                  ["overdue", `Atrasados · ${t.overdueMembers}`],
-                  ["clear", `Al día · ${t.clearMembers}`],
-                ] as const
-              ).map(([key, label]) => (
-                <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} onPress={() => setFilter(key)} style={[st.chip, filter === key && st.chipOn]}>
-                  <Text style={[st.chipText, filter === key && st.chipTextOn]}>{label}</Text>
-                </Tap>
-              ))}
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          query ? (
-            <Empty title="Nadie con ese nombre" text="Prueba con otro apellido o nombre." />
-          ) : (
-            <Empty title={filter === "overdue" ? "Nadie atrasado" : "Sin socios aquí"} text={filter === "overdue" ? "Todo el grupo está al día." : undefined} />
-          )
-        }
-        renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
-      />
+          }
+          ListEmptyComponent={
+            query ? (
+              <Empty title="Nadie con ese nombre" text="Prueba con otro apellido o nombre." />
+            ) : (
+              <Empty title={filter === "overdue" ? "Nadie atrasado" : "Sin socios aquí"} text={filter === "overdue" ? "No hay cuotas vencidas." : undefined} />
+            )
+          }
+          renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
+        />
+      </AdminPanel>
       {!movements && memberSheet}
     </>
   );
@@ -232,13 +226,11 @@ function MemberRow({ row, today, onPress }: { row: CashMemberRow; today: string;
       ? `Atrasado desde el ${shortDay(row.overdueSince ?? today)} · ${plural(row.overdueCount, "valor", "valores")}`
       : row.next
         ? `Próximo pago el ${shortDay(row.next.dueDay)}`
-        : "Al día con todo";
+        : "Sin saldo pendiente";
   const amount = row.state === "overdue" ? row.overdueTotal : row.next?.total ?? 0;
   return (
     <Tap accessibilityRole="button" accessibilityLabel={`${row.name}. ${detail}`} onPress={onPress} style={st.row}>
-      <View style={[st.avatar, { backgroundColor: tone.wash }]}>
-        <Text style={[st.avatarText, { color: tone.color }]}>{initials(row.name)}</Text>
-      </View>
+      <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={46} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name}>{row.name}</Text>
         <Text style={[st.detail, row.state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{detail}</Text>
@@ -403,6 +395,7 @@ function LoanAccount({ loan, today }: { loan: MemberLoan; today: string }) {
       <BigMoney value={loan.original} size={32} />
       <Text style={ui.label}>{loanLeftText(loan.capitalLeft, loan.interestLeft)}</Text>
       <Text style={ui.small}>Pagado · {money(loan.capitalPaid)} de capital y {money(loan.interestPaid)} de interés</Text>
+      <LoanFine rows={loan.installments} today={today} />
       {loan.installments.length > 0 && (
         <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => toggle(!expanded)}
           style={[ui.row, { minHeight: 44 }]}>
@@ -419,6 +412,7 @@ function LoanAccount({ loan, today }: { loan: MemberLoan; today: string }) {
             <Text style={ui.label}>{item.status === "paid" ? "Pagada" : "Falta " + money(item.pending)}</Text>
           </Row>
           <Text style={ui.small}>Capital {money(item.capital)} · Interés {money(item.interest)}</Text>
+          {item.status === "overdue" && item.fine != null && <Text style={ui.fine}>Multa incluida · {money(item.fine)}</Text>}
         </View>
       ))}
     </Card>

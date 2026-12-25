@@ -1,3 +1,4 @@
+import { adminFeedback } from "./adminFeedback";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import { asCents, reconciles } from "./paymentSummary";
 import { useRef, useState } from "react";
@@ -80,6 +81,7 @@ export function SavingsPayment({ session, path, member, people, lines, today, ba
           ...input, revision: review.revision,
         });
         if (!result.done) throw Error();
+        if (result.applied > 0) adminFeedback("apply");
         done(result.applied);
       }
     } catch (e) {

@@ -104,7 +104,8 @@ export default function GroupAdminScreen() {
   }
   const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
-  const backLabel = !parent ? "Volver a mi panel" : location?.pay || location?.review ? "Volver a Caja" : "Volver a Miembros";
+  const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
+  const backLabel = parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
   const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
   return (
     <View style={st.fill}>
@@ -115,13 +116,13 @@ export default function GroupAdminScreen() {
         </Tap>
         <View style={st.titleBox}>
           <Text style={st.eyebrow}>ADMINISTRAS ESTE GRUPO</Text>
-          <Text style={st.title} numberOfLines={1}>{name || "Gestión del grupo"}</Text>
+          <Text style={st.title} numberOfLines={1}>{parent ? backLabel : name || "Gestión del grupo"}</Text>
         </View>
       </View>
       {cash.visible ? (
         <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
-      {location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
+      {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
         <ManagementView
           active={!cash.visible}

@@ -85,7 +85,11 @@ export function managementLocation(url: string, origin: string) {
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
   if (location.pay || location.review) return groupPath(location.group, "pagos");
-  if (new URLSearchParams(location.path.split("?")[1]).has("profile")) return groupPath(location.group, "overview");
+  const query = new URLSearchParams(location.path.split("?")[1]);
+  if (query.has("member")) {
+    return groupPath(location.group, location.tab === "reportes" || location.tab === "pagos" ? location.tab : "overview");
+  }
+  if (query.has("profile")) return groupPath(location.group, "overview");
   return null;
 }
 
@@ -98,6 +102,6 @@ export function managementBackPath(location: ReturnType<typeof managementLocatio
 }
 
 /** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */
-export function showsNativeCash(location: { group?: string; tab: string; pay: string | null; review?: string | null } | null) {
-  return !!location?.group && location.tab === "pagos" && !location.pay && !location.review;
+export function showsNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null) {
+  return !!location?.group && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }

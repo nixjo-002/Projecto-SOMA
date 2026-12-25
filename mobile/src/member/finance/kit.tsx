@@ -1,3 +1,4 @@
+import { SomaMascot } from "../../components/SomaMascot";
 import React, { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -10,7 +11,7 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ fullHeight, visible, title, subtitle, busy, onClose, children }: { fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
@@ -31,7 +32,10 @@ export function Sheet({ fullHeight, visible, title, subtitle, busy, onClose, chi
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
+            onLayout={viewport && (e => viewport(0, e.nativeEvent.layout.height))}
+            scrollEventThrottle={80}
+            onScroll={viewport && (({nativeEvent:e}) => viewport(e.contentOffset.y, e.layoutMeasurement.height))}>
             {children}
           </ScrollView>
         </View>
@@ -204,7 +208,7 @@ export function FormError({ text }: { text: string }) {
   if (!text) return null;
   return (
     <View style={k.error} accessibilityRole="alert">
-      <Ionicons name="alert-circle" size={18} color="#B42318" />
+      <SomaMascot pose="review" size={42} fallback={<Ionicons name="alert-circle" size={18} color="#B42318" />} />
       <Text style={k.errorText}>{text}</Text>
     </View>
   );

@@ -1,3 +1,5 @@
+import { BiometricArt, LaunchScreen, WelcomeMark } from "./AccessArt";
+import { SomaMascot } from "../SomaMascot";
 import {DemoGroup} from "../../member/DemoGroup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
@@ -41,12 +43,14 @@ const GONE = "Esta cuenta ya no está vinculada a este celular. Vuelve a vincula
  */
 export default function AccessFlow({ version, onCheckUpdates }: { version: string; onCheckUpdates: () => void }) {
   const { signIn, signInOffline, lockedSubject, message: endMessage, clearMessage } = useSession();
+  const [typing, setTyping] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [bio, setBio] = useState<BiometricSupport>({ available: false, label: "huella", icon: "finger-print" });
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verifiedLink, setVerifiedLink] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
@@ -159,7 +163,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
       if (method === "biometric") {
         const ok = await confirmBiometric(`Confirma tu ${bio.label} para usarla en SOMA`);
         if (ok !== "ok") {
-          setError(ok === "unavailable" ? `Tu celular no tiene ${bio.label} configurada.` : "");
+          setError(ok === "unavailable" ? `Tu celular no tiene ${bio.label} configurada.` : ok === "failed" ? "No se pudo verificar tu identidad." : "");
           return;
         }
       }
@@ -268,8 +272,17 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
   }
 
   async function biometricEnter(stage: Extract<Stage, { kind: "unlock" }>) {
+    setError("");
     const ok = await confirmBiometric(`Entra a SOMA como ${greetingName(stage.account)}`);
-    if (ok === "ok") return unlockWithDevice(stage);
+    if (ok === "ok") {
+      setVerifiedLink(stage.account.linkId);
+      try { await unlockWithDevice(stage); } finally { setVerifiedLink(null); }
+      return;
+    }
+    if (ok === "failed") {
+      setError("No se pudo verificar tu identidad. Intenta de nuevo o usa tu contraseña.");
+      return;
+    }
     if (ok === "unavailable") {
       setNotice(`Tu celular ya no tiene ${bio.label} configurada. Entra con tu contraseña.`);
       setStage({ ...stage, mode: "password" });
@@ -394,11 +407,11 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
         );
 
       case "loading":
-        return <View style={[k.fill, { backgroundColor: brand.forest }]} />;
+        return <LaunchScreen />;
 
       case "welcome":
         return (
-          <AccessShell footer={footer} onBack={accounts.length ? () => home(accounts) : undefined}>
+          <AccessShell mascot={<WelcomeMark />} footer={footer} onBack={accounts.length ? () => home(accounts) : undefined}>
             <Text style={k.title} accessibilityRole="header">Vincula tu cuenta</Text>
             <Text style={k.muted}>Hazlo una sola vez en este celular. Después entras con tu huella o con un PIN.</Text>
             <Notice text={notice || endMessage} />
@@ -502,7 +515,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
 
       case "accounts":
         return (
-          <AccessShell footer={footer}>
+          <AccessShell mascot={<WelcomeMark />} footer={footer}>
             <Text style={k.title} accessibilityRole="header">Hola de nuevo</Text>
             <Text style={k.muted}>¿Con qué cuenta entras?</Text>
             <Notice text={notice || endMessage} />
@@ -521,11 +534,17 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
         );
 
       case "unlock": {
-        const { account, mode } = stage;
+        const { account } = stage;
+        const mode = stage.mode === "biometric" && !bio.available ? "password" : stage.mode;
+        const verified = busy && verifiedLink === account.linkId;
         const many = accounts.length > 1;
         return (
           <AccessShell
             avatar={initials(account.name)}
+            mascot={mode === "biometric" && bio.available ? (
+              <BiometricArt verified={verified} failed={!!error} initials={initials(account.name)} />
+            ) : mode === "pin" ? <SomaMascot pose={typing || busy ? "privacy" : "hello"} size={94}
+              fallback={<View style={k.avatarBig}><Text style={k.avatarBigText}>{initials(account.name)}</Text></View>} /> : undefined}
             title={`Hola, ${greetingName(account)}`}
             subtitle={account.name}
             onBack={many ? () => go({ kind: "accounts" }) : undefined}
@@ -542,9 +561,9 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
                   onPress={() => void biometricEnter(stage)}
                   style={({ pressed }) => [w.bio, pressed && { backgroundColor: brand.goldWash }]}
                 >
-                  <Ionicons name={bio.icon} size={54} color={brand.forest} />
+                  <Ionicons name={verified ? "checkmark" : bio.icon} size={54} color={brand.forest} />
                 </Tap>
-                <Text style={w.bioText}>{busy ? "Entrando…" : `Toca para entrar con tu ${bio.label}`}</Text>
+                <Text style={w.bioText}>{verified ? "Identidad verificada · Entrando…" : `Toca para entrar con tu ${bio.label}`}</Text>
                 <ErrorText text={error} />
               </View>
             ) : mode === "pin" ? (
@@ -554,6 +573,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
                 <PinEntry
                   busy={busy}
                   error={!!error}
+                  onTyping={setTyping}
                   onComplete={(pin) => void unlockWithDevice(stage, pin)}
                   extraKey={account.method === "biometric" && bio.available ? { icon: bio.icon, label: `Usar mi ${bio.label}`, onPress: () => setStage({ ...stage, mode: "biometric" }) } : undefined}
                 />
@@ -570,7 +590,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
             <View style={w.links}>
               {mode !== "password" ? (
                 <LinkButton label="Usar mi contraseña" icon="lock-closed-outline" onPress={() => { setError(""); setStage({ ...stage, mode: "password" }); }} />
-              ) : account.method !== "password" ? (
+              ) : account.method !== "password" && (account.method !== "biometric" || bio.available) ? (
                 <LinkButton
                   label={account.method === "pin" ? "Usar mi PIN" : `Usar mi ${bio.label}`}
                   icon={account.method === "pin" ? "keypad-outline" : bio.icon}
@@ -660,9 +680,6 @@ function Credentials(props: {
       <ErrorText text={props.error} />
       <PrimaryButton label="Enviarme el código" busy={props.busy} disabled={!ready} onPress={props.onSubmit} icon="logo-whatsapp" />
       <View style={{ gap: 8, paddingTop: 6 }}>
-        <Text style={w.hint}>
-          ¿Primera vez en SOMA? Usa tu <Text style={{ color: brand.forest, fontWeight: "800" }}>cédula</Text> como usuario y como contraseña.
-        </Text>
         <LinkButton label="¿Olvidaste tu contraseña?" icon="key-outline" onPress={props.onForgot} />
       </View>
     </AccessShell>
@@ -736,13 +753,16 @@ function CodeStep({ stage, busy, error, notice, onVerify, onResend, onBack }: {
   );
 }
 
-function PinEntry({ busy, error, onComplete, extraKey }: {
+function PinEntry({ busy, error, onComplete, extraKey, onTyping }: {
+  onTyping?: (active: boolean) => void;
   busy: boolean;
   error: boolean;
   onComplete: (pin: string) => void;
   extraKey?: React.ComponentProps<typeof PinPad>["extraKey"];
 }) {
   const [value, setValue] = useState("");
+  useEffect(() => { onTyping?.(value.length > 0); }, [onTyping, value.length]);
+  useEffect(() => () => onTyping?.(false), [onTyping]);
   // Tras un error (PIN incorrecto, no coinciden) las casillas vuelven a vaciarse.
   const [seenError, setSeenError] = useState(error);
   if (error !== seenError) {

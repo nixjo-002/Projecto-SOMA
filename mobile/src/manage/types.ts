@@ -4,6 +4,7 @@ import { type MemberGroupView } from "../member/types";
 
 export type CashMemberState = "overdue" | "due" | "clear";
 export type CashMemberRow = {
+  avatar?: string | null;
   id: string;
   name: string;
   status: string;

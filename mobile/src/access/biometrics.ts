@@ -26,7 +26,7 @@ export async function biometricSupport(): Promise<BiometricSupport> {
 }
 
 /** Pide la huella (o el rostro). Solo biometría: el PIN del celular no cuenta. */
-export async function confirmBiometric(prompt: string): Promise<"ok" | "cancel" | "unavailable"> {
+export async function confirmBiometric(prompt: string): Promise<"ok" | "cancel" | "unavailable" | "failed"> {
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage: prompt,
@@ -34,6 +34,7 @@ export async function confirmBiometric(prompt: string): Promise<"ok" | "cancel" 
       disableDeviceFallback: true,
     });
     if (result.success) return "ok";
+    if (["authentication_failed", "lockout", "timeout", "unable_to_process"].includes(result.error)) return "failed";
     return result.error === "not_enrolled" || result.error === "not_available" || result.error === "passcode_not_set"
       ? "unavailable"
       : "cancel";

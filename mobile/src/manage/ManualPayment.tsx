@@ -1,3 +1,4 @@
+import { adminFeedback } from "./adminFeedback";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import { readText, writeText } from "../offline/files";
 import { requestId } from "../member/finance/input";
@@ -143,6 +144,7 @@ export function ManualPayment(props: Props) {
         });
         if (!result.voucherId) throw Error();
         await writeText(session.user.id, key, null);
+        adminFeedback("apply");
       }
       props.onDone(selected);
     } catch (e) {
@@ -166,7 +168,10 @@ export function ManualPayment(props: Props) {
       const status = checkedPayment(result, attempt);
       await writeText(session.user.id, paymentKey(data.groupId, member), null);
       fail("");
-      if (status === "applied") props.onDone(attempt.intakeId);
+      if (status === "applied") {
+        adminFeedback("apply");
+        props.onDone(attempt.intakeId);
+      }
       else resolve(status === "closed"
         ? "El intento quedó cerrado sin registrar el pago. Vuelve a abrir la ficha para revisar los saldos."
         : "Este pago fue anulado. Revisa el historial antes de continuar.");

@@ -12,6 +12,8 @@ export type ChargeLine = {
   pendingBase: number;
   fine: number;
   daysOverdue: number;
+  growth?: number;
+  breakdown?: MemberLoan["installments"][number]["breakdown"];
   partial: boolean;
   status: string;
 };
@@ -49,10 +51,16 @@ export type MemberLoan = {
   interestLeft: number;
   installmentsLeft: number;
   overdueInstallments: number;
-  installments: { period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; status: string }[];
+  installments: { period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; fine?: number; daysOverdue?: number; growth?: number; breakdown?: {label:string; formula:string; amount:number}[]; status: string }[];
 };
 export type GroupRule = { key: string; badge: string; title: string; text: string };
 export type MemberCloseout = {
+  note?: string | null;
+  receipt?: {
+    total: number;
+    steps: { key: string; label: string; color: string; delta: number; note?: string; left: number; width: number }[];
+    buckets: { key: string; label: string; color: string; contributed: number; earned: number }[];
+  } | null;
   year: number;
   entitlement: number;
   paid: number;
@@ -62,7 +70,10 @@ export type MemberCloseout = {
   interestLines: string[];
   payouts: { amount: number; paidAt: string; method: string }[];
 };
+export type AccountChoice = { managed?: boolean; id: string; label: string };
 export type MemberGroupView = {
+  selectedAccount?: string | null;
+  extraAccounts?: AccountChoice[];
   destination?: { account: string; name: string };
   january?: { period: string; total: number; pending: number };
   group: { id: string; name: string; slug: string; cycleYear: number; memberCount: number };
@@ -84,6 +95,6 @@ export type MemberGroupView = {
   months: Month[];
   loans: MemberLoan[];
   rules: GroupRule[];
-  roster: { id: string; name: string; status: string }[];
+  roster: { id: string; avatar?: string | null; name: string; status: string }[];
   closeout: MemberCloseout | null;
 };

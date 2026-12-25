@@ -1,4 +1,5 @@
-import { Text } from "react-native";
+import { SomaMascot } from "../components/SomaMascot";
+import { Text, View } from "react-native";
 import { router } from "expo-router";
 import Tap from "../components/Tap";
 import { money } from "./format";
@@ -11,7 +12,10 @@ export function JanuaryCard({ data, link }: { data: MemberGroupView; link?: bool
   const content = (
     <Card>
       <Eyebrow>Pendiente de enero</Eyebrow>
-      <BigMoney value={month.pending} size={34} />
+      <Row>
+        <View style={{ flex: 1 }}><BigMoney value={month.pending} size={34} /></View>
+        <SomaMascot pose="calendar" size={62} />
+      </Row>
       {month.lines
         .filter((line) => line.pending > 0)
         .map((line) => (

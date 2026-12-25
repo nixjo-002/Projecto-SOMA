@@ -1,3 +1,4 @@
+import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { brand, display } from "../brand";
@@ -81,9 +82,10 @@ export function Divider() {
   return <View style={s.divider} />;
 }
 
-export function Empty({ title, text }: { title: string; text?: string }) {
+export function Empty({ title, text, pose }: { pose?: React.ComponentProps<typeof SomaMascot>["pose"]; title: string; text?: string }) {
   return (
     <Card style={{ alignItems: "center", paddingVertical: 28, backgroundColor: "#E9F1EA" }}>
+      {pose && <SomaMascot pose={pose} size={112} />}
       <Text style={s.emptyTitle}>{title}</Text>
       {text ? <Text style={s.emptyText}>{text}</Text> : null}
     </Card>
@@ -116,6 +118,6 @@ export const s = StyleSheet.create({
   small: { fontSize: 13, color: brand.muted },
   amount: { fontFamily: display, fontSize: 18, color: brand.ink, flexShrink: 0, marginLeft: 8 },
   fine: { fontSize: 13, color: "#C2412D", fontWeight: "700" },
-  emptyTitle: { fontFamily: display, fontSize: 19, color: brand.forest, textAlign: "center" },
+  emptyTitle: { alignSelf: "stretch", fontWeight: "800", fontSize: 19, color: brand.forest, textAlign: "center" },
   emptyText: { fontSize: 14, color: brand.muted, textAlign: "center", marginTop: 4 },
 });

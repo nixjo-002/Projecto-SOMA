@@ -1,3 +1,4 @@
+import { feedback } from "../../components/SomaMascot";
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { longDay, money } from "../format";
@@ -43,6 +44,7 @@ function useSubmit(onDone: (message: string) => void) {
       await work();
       onDone(success);
     } catch (caught) {
+      feedback("error");
       setError(caught instanceof Error && caught.message ? caught.message : "No se pudo guardar. Intenta de nuevo.");
     } finally {
       setSaving(false);

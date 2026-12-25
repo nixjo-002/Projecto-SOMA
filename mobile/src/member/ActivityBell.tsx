@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { feedback, SomaMascot } from "../components/SomaMascot";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { Linking, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
@@ -114,11 +115,13 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
           justifyContent: "center",
         }}
       >
-        <Ionicons name={icon} color={brand.forest} size={22} />
+        {item.target === "grupo" && item.group.card?.closeout
+          ? <SomaMascot pose="success" size={40} fallback={<Ionicons name={icon} color={brand.forest} size={22} />} />
+          : <Ionicons name={icon} color={brand.forest} size={22} />}
       </View>
       <View style={{ gap: 4, flex: 1 }}>
         <Text style={[s.label, { fontWeight: unread ? "800" : "500" }]}>{item.title}</Text>
-        <Text style={s.text}>{item.group.name}</Text>
+        <Text style={s.text}>{item.group.account ? item.group.account.label + " · " : ""}{item.group.name}</Text>
         <Text style={s.small}>{item.detail}</Text>
       </View>
       {unread && <View style={{ height: 9, width: 9, borderRadius: 5, backgroundColor: brand.forest }} />}
@@ -163,8 +166,23 @@ export function ActivityBell({
     mark(next);
     if (user) void writeText(user, "activity-read", JSON.stringify(next)).catch(() => fail(true));
   }
+  const visible = useRef(new Set<string>());
+  const centers = useRef(new Map<string, number>());
+  const range = useRef([0, 0]);
+  function viewport(top: number, height: number) {
+    range.current = [top, height];
+    centers.current.forEach((y, key) => {
+      if (y >= top && y < top + height) visible.current.add(key);
+    });
+  }
+  function closeActivity() {
+    if (visible.current.size) remember([...visible.current]);
+    set(false);
+  }
   function visit(item: Activity) {
-    remember([item.key]);
+    if (user && seen && !read.has(item.key) && item.target === "grupo" && item.group.card?.closeout) feedback("close");
+    visible.current.add(item.key);
+    remember([...visible.current]);
     if (!user) {
       explain(
         "En tu cuenta, este aviso abre " +
@@ -184,6 +202,9 @@ export function ActivityBell({
         accessibilityRole="button"
         accessibilityLabel={`Actividad, ${unread.length} sin leer`}
         onPress={() => {
+          visible.current.clear();
+          centers.current.clear();
+          range.current = [0, 0];
           set(true);
           pick("all");
           show(12);
@@ -232,12 +253,14 @@ export function ActivityBell({
                 ? "Última copia · Sin conexión"
                 : "Avisos de tus grupos"
           }
-          onClose={() => set(false)}
+          viewport={viewport}
+          onClose={closeActivity}
         >
           <Chips
             selected={filter}
             onPick={(key) => {
               explain("");
+              centers.current.clear();
               pick(key);
               show(12);
             }}
@@ -267,13 +290,17 @@ export function ActivityBell({
                 </Text>
               )}
               {!rows.length && (
-                <Card>
-                  <Text style={s.label}>{filter === "new" ? "Estás al día" : "Sin avisos recientes"}</Text>
-                  <Text style={s.text}>Aquí verás vencimientos, comprobantes y solicitudes de préstamo.</Text>
+                <Card style={{alignItems:"center"}}>
+                  <SomaMascot pose="coffee" size={104} />
+                  <Text style={s.label}>{filter === "new" ? "Sin avisos por leer" : "Sin avisos recientes"}</Text>
+                  <Text style={[s.text,{textAlign:"center"}]}>{filter === "new" ? "Puedes consultar los anteriores en Todos." : "Aquí verás vencimientos, comprobantes y solicitudes de préstamo."}</Text>
                 </Card>
               )}
               {rows.slice(0, limit).map((item, i) => (
-                <View key={item.key} style={{ gap: 10 }}>
+                <View key={filter + item.key} style={{ gap: 10 }} onLayout={({nativeEvent:{layout}}) => {
+                  centers.current.set(item.key, layout.y + layout.height / 2);
+                  viewport(range.current[0], range.current[1]);
+                }}>
                   {(i === 0 || rows[i - 1].priority !== item.priority) && (
                     <Eyebrow>{item.priority ? "Pagos por atender" : "Novedades"}</Eyebrow>
                   )}
