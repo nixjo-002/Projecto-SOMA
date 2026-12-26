@@ -1,3 +1,4 @@
+import { lockBusiness } from './lock-business';
 import { shoppingFor, type Production } from './shopping';
 import {
   BadRequestException,
@@ -19,6 +20,11 @@ import type {
 type Status = 'confirmed' | StatusDto['status'];
 type Entry = Omit<CollectionDto, 'quote'> & { created: string };
 type Order = {
+  production:
+    | (import('./production').Run & {
+        result?: ReturnType<typeof import('./production').closeRun>;
+      })
+    | null;
   quote: string;
   customer: string;
   status: Status;
@@ -48,7 +54,7 @@ export async function agenda(db: DatabaseService, id: string) {
   );
   const orders = await pool.query<Order & { plan: Production | null }>(
     `
- SELECT CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ SELECT o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
  q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,q.snapshot->'sale' AS sale,
@@ -75,7 +81,7 @@ export async function agenda(db: DatabaseService, id: string) {
   const purchases = Object.fromEntries(
     Array.from(days, ([day, plans]) => [
       day,
-      { ...shoppingFor(plans), count: plans.length },
+      { ...shoppingFor(plans, true), count: plans.length },
     ]),
   );
   return { customers: customers.rows, orders: list, purchases, pending };
@@ -104,7 +110,6 @@ export function canChange(from: Status, to: StatusDto['status'], paid: number) {
   if (to === 'cancelled')
     return from !== 'delivered' && from !== 'cancelled' && paid === 0;
   return (
-    (from === 'confirmed' && to === 'preparing') ||
     (from === 'preparing' && to === 'ready') ||
     (from === 'ready' && to === 'delivered')
   );
@@ -113,33 +118,8 @@ export function canChange(from: Status, to: StatusDto['status'], paid: number) {
 @Injectable()
 export class OrdersService {
   constructor(private db: DatabaseService) {}
-  // Serializa las reservas incluso si el primer pedido aún no tiene fila que bloquear.
-  private async locked<T>(
-    owner: string,
-    work: (client: PoolClient, id: string) => Promise<T>,
-  ) {
-    const client = await this.db.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      const {
-        rows: [shop],
-      } = await client.query<{ id: string }>(
-        'SELECT id FROM businesses WHERE owner_id=$1 FOR UPDATE',
-        [owner],
-      );
-      if (!shop) throw new NotFoundException('Negocio no disponible.');
-      const result = await work(client, shop.id);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
   customer(owner: string, d: CustomerDto) {
-    return this.locked(owner, async (c, id) => {
+    return lockBusiness(this.db, owner, async (c, id) => {
       const {
         rows: [row],
       } = await c.query<{ id: string }>(
@@ -177,7 +157,7 @@ export class OrdersService {
     return slot;
   }
   order(owner: string, d: OrderDto) {
-    return this.locked(owner, async (c, id) => {
+    return lockBusiness(this.db, owner, async (c, id) => {
       const existing = await c.query(
         `SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2`,
         [id, d.quote],
@@ -209,7 +189,7 @@ export class OrdersService {
     });
   }
   move(owner: string, d: MoveOrderDto) {
-    return this.locked(owner, async (c, id) => {
+    return lockBusiness(this.db, owner, async (c, id) => {
       const slot = await this.reserve(c, id, d);
       const result = await c.query(
         `UPDATE business_orders SET delivery=$3,starts=$4,finishes=$5 WHERE business_id=$1 AND quote=$2 AND status='confirmed' AND ${localTime('delivery')}=$6 AND delivery-finishes=$7*interval '1 minute'`,
@@ -234,24 +214,30 @@ export class OrdersService {
     } = await c.query<{
       status: Status;
       sale: number;
+      started: boolean;
       paid: string;
       count: number;
     }>(
       `
- SELECT o.status,q.snapshot->'sale' AS sale,
+ SELECT o.status,o.production IS NOT NULL AS started,q.snapshot->'sale' AS sale,
  COALESCE(SUM(c.cents),0)::text AS paid,COUNT(c.sequence)::int AS count
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  LEFT JOIN business_collections c ON c.business_id=o.business_id AND c.quote=o.quote
- WHERE o.business_id=$1 AND o.quote=$2 GROUP BY o.status,q.snapshot->'sale'`,
+ WHERE o.business_id=$1 AND o.quote=$2 GROUP BY o.status,o.production IS NOT NULL,q.snapshot->'sale'`,
       [id, quote],
     );
     if (!row) throw new NotFoundException('Pedido no disponible.');
     return { ...row, paid: Number(row.paid) };
   }
   status(owner: string, d: StatusDto) {
-    return this.locked(owner, async (c, id) => {
+    return lockBusiness(this.db, owner, async (c, id) => {
       const row = await this.balance(c, id, d.quote);
       if (row.status === d.status) return { status: d.status };
+      // Solo los pedidos iniciados antes de incorporar inventario pueden cerrarse sin consumos.
+      if (d.status === 'preparing' || (d.status === 'ready' && row.started))
+        throw new ConflictException(
+          'Usa la pantalla de producción para actualizar el inventario.',
+        );
       if (!canChange(row.status, d.status, row.paid))
         throw new ConflictException(
           d.status === 'cancelled' && row.paid
@@ -266,7 +252,7 @@ export class OrdersService {
     });
   }
   collection(owner: string, d: CollectionDto) {
-    return this.locked(owner, async (c, id) => {
+    return lockBusiness(this.db, owner, async (c, id) => {
       const row = await this.balance(c, id, d.quote);
       // El número de movimiento se fija al abrir el formulario. Un reintento
       // conserva el número incluso si el servidor ya confirmó el primer envío.

@@ -129,7 +129,15 @@ describeDb('Agenda con PostgreSQL', () => {
     };
     await orders.move(a, move);
     await expect(orders.move(a, move)).rejects.toThrow('cambió');
-    for (const status of ['preparing', 'ready', 'delivered'] as const)
+    await expect(
+      orders.status(a, { quote: second.quote, status: 'preparing' }),
+    ).rejects.toThrow('inventario');
+    // Pedido antiguo que ya estaba en preparación al aplicar la migración.
+    await pool.query(
+      "UPDATE business_orders SET status='preparing' WHERE business_id=$1 AND quote=$2",
+      [id, second.quote],
+    );
+    for (const status of ['ready', 'delivered'] as const)
       await orders.status(a, { quote: second.quote, status });
     await orders.collection(a, { ...entry, quote: second.quote, cents: 1800 });
     expect((await agenda(db, id)).orders[1]).toMatchObject({

@@ -1,0 +1,68 @@
+import { Type } from 'class-transformer';
+import {
+  IsInt,
+  Min,
+  Max,
+  IsUUID,
+  IsArray,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsObject,
+  ValidateNested,
+  IsBoolean,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+export class StockDto {
+  @IsInt() @Min(0) @Max(2147483646) version: number;
+}
+export class PurchaseDto extends StockDto {
+  @IsUUID() offer: string;
+  @IsInt() @Min(1) @Max(100000) packs: number;
+  @IsInt() @Min(1) @Max(10000000000) cents: number;
+}
+export class DiscardDto extends StockDto {
+  @IsUUID() lot: string;
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) amount: number;
+  @IsString() @MaxLength(160) @Matches(/\S/) reason: string;
+}
+export class ProductionDto extends StockDto {
+  @IsUUID() quote: string;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  reuse: string[];
+}
+export class UseDto {
+  @IsUUID() recipe: string;
+  @IsUUID() offer: string;
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) amount: number;
+}
+export class StartDto extends ProductionDto {
+  @IsArray()
+  @ArrayMaxSize(4880)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => UseDto)
+  uses: UseDto[];
+}
+export class YieldDto {
+  @IsUUID() recipe: string;
+  @IsInt() @Min(0) @Max(1000000000000) produced: number;
+  @IsInt() @Min(0) @Max(1000000000000) keep: number;
+  @IsInt() @Min(0) @Max(10000000) active: number;
+  @IsInt() @Min(0) @Max(10000000000) extras: number;
+}
+export class FinishDto extends StockDto {
+  @IsUUID() quote: string;
+  @IsInt() @Min(0) @Max(10000000000) packaging: number;
+  @IsBoolean() confirm: boolean;
+  @IsArray()
+  @ArrayMaxSize(61)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => YieldDto)
+  yields: YieldDto[];
+}

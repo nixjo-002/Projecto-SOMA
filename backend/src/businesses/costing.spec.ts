@@ -166,3 +166,25 @@ it('consolida el mismo insumo entre pedidos antes de comprar paquetes', () => {
     items: [{ gross: 1200, packs: 2 }],
   });
 });
+
+it('la agenda cubre los retiros enteros de cada pedido con merma', () => {
+  const plan = {
+    recipe: {
+      ...recipe,
+      ingredients: [
+        {
+          ...recipe.ingredients[0],
+          quantity: 1,
+          unit: 'u',
+          waste: 10,
+          size: 3,
+        },
+      ],
+    },
+    batches: 1,
+  };
+  expect(shoppingFor([plan, plan], true).items[0]).toMatchObject({
+    gross: 4,
+    packs: 2,
+  });
+});

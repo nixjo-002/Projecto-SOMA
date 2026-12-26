@@ -12,7 +12,7 @@ function gcd(a: bigint, b: bigint) {
   while (b !== 0n) [a, b] = [b, a % b];
   return a;
 }
-export function shoppingFor(plans: Production[]) {
+export function shoppingFor(plans: Production[], roundEachStage = false) {
   const totals = new Map<
     string,
     { item: Ingredient; units: bigint; scale: bigint }
@@ -24,10 +24,13 @@ export function shoppingFor(plans: Production[]) {
     for (const item of recipe.ingredients) {
       const use = totals.get(item.id) ?? { item, units: 0n, scale: 1n };
       const usable = BigInt(100 - (item.waste ?? 0));
-      use.units =
-        use.units * usable +
-        use.scale * BigInt(item.quantity) * BigInt(batches) * 100n;
-      use.scale *= usable;
+      const gross = BigInt(item.quantity) * BigInt(batches) * 100n;
+      // En la agenda cada etapa se retira por separado. Una fracción de huevo
+      // necesaria en dos pedidos requiere dos unidades, aunque entren en un paquete.
+      const scale = roundEachStage ? (item.unit === 'u' ? 1n : 100n) : usable;
+      const units = (gross * scale + usable - 1n) / usable;
+      use.units = use.units * scale + use.scale * units;
+      use.scale *= scale;
       const common = gcd(use.units, use.scale);
       use.units /= common;
       use.scale /= common;

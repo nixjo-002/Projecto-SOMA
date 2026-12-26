@@ -1,0 +1,40 @@
+import { Body, Controller, Post } from '@nestjs/common';
+import { Roles } from '../common/decorators/roles.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../common/decorators/current-user.decorator';
+import { InventoryService } from './inventory.service';
+import {
+  PurchaseDto,
+  DiscardDto,
+  ProductionDto,
+  StartDto,
+  FinishDto,
+} from './dto/inventory.dto';
+@Controller('businesses/me')
+@Roles('user')
+export class InventoryController {
+  constructor(private service: InventoryService) {}
+  @Post('purchase') purchase(
+    @CurrentUser() u: AuthUser,
+    @Body() d: PurchaseDto,
+  ) {
+    return this.service.purchase(u.sub, d);
+  }
+  @Post('discard') discard(@CurrentUser() u: AuthUser, @Body() d: DiscardDto) {
+    return this.service.discard(u.sub, d);
+  }
+  @Post('preview') preview(
+    @CurrentUser() u: AuthUser,
+    @Body() d: ProductionDto,
+  ) {
+    return this.service.start(u.sub, d);
+  }
+  @Post('produce') produce(@CurrentUser() u: AuthUser, @Body() d: StartDto) {
+    return this.service.start(u.sub, d);
+  }
+  @Post('finish') finish(@CurrentUser() u: AuthUser, @Body() d: FinishDto) {
+    return this.service.finish(u.sub, d);
+  }
+}
