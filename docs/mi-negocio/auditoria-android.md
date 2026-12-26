@@ -236,3 +236,9 @@ Se retiró la promoción en el servidor de prueba con la imagen aún en pantalla
 Se probaron las [cuatro plantillas](plantillas-publicaciones.webp) con Casa Miel simulada e ilustraciones del catálogo de demostración de SOMA. En un Pixel 7 con Android 15 se abrió el [selector con miniaturas](selector-publicaciones.png) desde una pantalla desplazada. Al elegir [Gastronomía](anuncio-gastronomia.png), la vista volvió al inicio y mostró la foto y el precio completo. Se comprobó el descuento del 20 % sobre $2,50 y la [historia en estilo Noche con composición invertida](anuncio-historia.png).
 
 ZBar leyó el enlace al producto y la plantilla en 36 PNG generados por Next localmente y en la captura de la historia ampliada a resolución del emulador. Para cada plantilla se comprobó la vista previa del enlace y se combinaron los tres formatos con Clásico, Noche invertido y Estudio. Las pruebas web incluyen nombres largos y productos sin foto. No se enviaron anuncios a redes sociales.
+
+### Mejora fotográfica del anuncio
+
+El 26 de diciembre se probó en el Pixel 7 con Casa Miel simulada y la ilustración de croissant incluida en el catálogo de ejemplo. Se compararon el [original](foto-antes.png) y el [resultado con Luminoso](foto-luminosa.png), se eligió [Fondo suave](foto-encuadre.png) y se revisaron los [ajustes manuales](foto-ajustes.png). Al aplicar los cambios, la vista previa de la publicación mostró el resultado y conservó el precio de $2,00 y la promoción del 20 %.
+
+Se decodificó el QR de 15 PNG generados por Next, uno por combinación de plantilla y formato, con ajustes de luz, color y detalle. La comprobación usó zoom y desplazamiento en cuadrado y fondo suave en horizontal e historia. Las pruebas automatizadas incluyen imágenes sintéticas con brillo bajo y zonas de color para comprobar el encuadre. No se usaron fotos privadas ni se compartieron archivos fuera del entorno local.

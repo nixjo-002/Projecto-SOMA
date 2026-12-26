@@ -1,3 +1,4 @@
+import { adjustments, preparePhoto } from "./photo";
 import { lettering } from "./lettering";
 import { renderPoster } from "./poster";
 import { posts, postPath, posterTemplate, type Post } from "../publicaciones/posts";
@@ -46,6 +47,7 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
   if (post && template) {
     return renderPoster({
       template,
+      edit: adjustments(options),
       shop,
       post,
       width,
@@ -59,10 +61,13 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
     });
   }
   if (photo?.ok) {
-    const input = await sharp(await photo.arrayBuffer())
-      .resize(panelWidth, panelHeight, { fit: "cover", position: "centre" })
-      .png()
-      .toBuffer();
+    const picture = await preparePhoto(
+      Buffer.from(await photo.arrayBuffer()),
+      panelWidth,
+      panelHeight,
+      adjustments(options),
+    );
+    const input = await picture.png().toBuffer();
     layers.push({ input, left, top });
   } else {
     const pattern =

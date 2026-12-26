@@ -9,8 +9,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ code: stri
   return Response.json(
     {
       version: shop.version,
-      posts: posts(shop).map(({ key, kind, title, lead, detail, anchor }) => ({
+      posts: posts(shop).map(({ key, kind, title, lead, detail, anchor, photo }) => ({
         key,
+        pictured: !!photo,
         kind,
         title,
         lead,

@@ -243,6 +243,16 @@ Al editar una publicación, toca **Plantilla** bajo la vista previa. Se abre un 
 
 Elige el formato, el estilo y la posición. Toca la imagen para comprobar el encuadre antes de compartir. Si la ficha no muestra una foto, las cuatro plantillas sectoriales usan un motivo gráfico con el color de marca. La plantilla se aplica a ese envío, sin cambiar las fichas ni la página. La vista previa del enlace utiliza la plantilla seleccionada en formato horizontal clásico. El PNG conserva todas las opciones elegidas.
 
+#### Mejorar la foto de una publicación
+
+En el editor de una tarjeta o publicación con imagen visible, pulsa **Mejorar foto**. La vista previa utiliza la composición elegida. Toca la imagen para ampliarla y usa **Antes** y **Después** para comparar. Si todavía no hay ajustes, **Después** prueba el acabado Natural.
+
+- **Acabado** ofrece Natural, Luminoso, Cálido y Editorial. La corrección automática analiza la luminosidad de la zona visible.
+- **Encuadre** permite acercar hasta el 250 % y desplazar el recorte en los ejes con margen disponible. Para mostrar toda la foto en una proporción distinta, elige Fondo suave con el zoom al 100 %.
+- **Ajustes** permite modificar luz, intensidad del color, calidez y detalle. Restaurar original deshace esos cambios y el encuadre.
+
+Pulsa **Aplicar al anuncio** para usar el resultado en el PNG. Cerrar el editor descarta los cambios pendientes. Las ediciones duran mientras está abierta la publicación. La biblioteca, la foto del producto y la vista previa automática del enlace conservan la imagen original. No se envía ninguna foto a servicios de edición externos.
+
 ### Biblioteca multimedia
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.

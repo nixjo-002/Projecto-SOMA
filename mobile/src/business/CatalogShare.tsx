@@ -1,3 +1,5 @@
+import { PhotoEditor } from "./PhotoEditor";
+import { originalPhoto, photoQuery } from "./photoEdit";
 import { PosterControls, PosterPicker, type PosterId } from "./PosterPicker";
 import { publicationPath, loadPosts, matchesPost, type Publication } from "./catalogPosts";
 import Tap from "../components/Tap";
@@ -28,6 +30,8 @@ export function CatalogShare({
   close: () => void;
 }) {
   const editorScroll = useRef<ScrollView>(null);
+  const [photo, setPhoto] = useState(originalPhoto);
+  const [editing, edit] = useState(false);
   const [template, setTemplate] = useState<PosterId>("general");
   const [picking, pick] = useState(false);
   const [expanded, expand] = useState(false);
@@ -40,13 +44,14 @@ export function CatalogShare({
   const [attempt, retry] = useState(0);
   const qr = mode === "qr";
   const options = qr ? "qr=1" : `format=${format}&style=${style}&layout=${reverse ? "reverse" : "normal"}`;
-  const uri =
+  const base =
     link +
     "/tarjeta?v=" +
     catalog.version +
     "&" +
     options +
     (post ? "&post=" + encodeURIComponent(post.key) + "&template=" + template : "");
+  const uri = base + (qr ? "" : photoQuery(photo));
   const destination = link + (post ? publicationPath(post.path, template) : "");
   const [preview, show] = useState<{ url: string; file: string }>();
   const [ready, setReady] = useState("");
@@ -117,6 +122,23 @@ export function CatalogShare({
     reset();
     flip(!reverse);
   }
+  if (editing)
+    return (
+      <PhotoEditor
+        base={base}
+        existing={file}
+        ratio={formats[format].ratio}
+        initial={photo}
+        close={() => edit(false)}
+        apply={(next) => {
+          if (photoQuery(next) !== photoQuery(photo)) {
+            reset();
+            setPhoto(next);
+          }
+          edit(false);
+        }}
+      />
+    );
   if (picking)
     return (
       <PosterPicker
@@ -200,7 +222,7 @@ export function CatalogShare({
           style={{
             width: "100%",
             aspectRatio: qr ? 1 : formats[format].ratio,
-            maxHeight: qr ? 300 : format === "wide" ? 230 : 290,
+            maxHeight: qr ? 300 : format === "wide" ? 230 : 260,
             alignSelf: "center",
             justifyContent: "center",
           }}
@@ -253,6 +275,13 @@ export function CatalogShare({
                 onPress={invert}
               />
             )}
+            {(post ? post.pictured : catalog.profile?.cardImage) && (
+              <GhostButton
+                label={photoQuery(photo) ? "Editar foto · Ajustada" : "Mejorar foto"}
+                disabled={busy}
+                onPress={() => edit(true)}
+              />
+            )}
             {!post && !catalog.profile?.cardImage && (
               <Text style={s.small}>Puedes añadir una foto desde Marca → Foto de la tarjeta digital.</Text>
             )}
@@ -269,7 +298,7 @@ export function CatalogShare({
           }}
         />
       )}
-      <Text style={s.small}>Solo para pruebas. El enlace y el QR requieren acceso al servidor local.</Text>
+      <Text style={s.small}>Enlace y QR de prueba. Solo en la red local.</Text>
       <PrimaryButton
         label={qr ? "Compartir QR" : "Compartir · " + formats[format].size}
         disabled={!file || ready !== file}

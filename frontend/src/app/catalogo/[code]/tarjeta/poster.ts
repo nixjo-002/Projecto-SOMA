@@ -1,3 +1,4 @@
+import { preparePhoto, type adjustments } from "./photo";
 import sharp, { type OverlayOptions } from "sharp";
 import QRCode from "qrcode";
 import type { Shop } from "../Store";
@@ -11,6 +12,7 @@ const palettes = {
   services: ["#eef5fa", "#102e45", "#a2e7de"],
 } as const;
 type Poster = {
+  edit: ReturnType<typeof adjustments>;
   template: Template;
   shop: Shop;
   post: Post;
@@ -28,6 +30,7 @@ const svg = (w: number, h: number, body: string) =>
   Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`);
 
 export async function renderPoster({
+  edit,
   template,
   shop,
   post,
@@ -71,12 +74,8 @@ export async function renderPoster({
     });
   }
   async function picture([x, y, width, height]: Rect, mask?: string) {
-    const source = photo ? sharp(photo) : undefined;
-    const transparent = source && (await source.metadata()).hasAlpha;
-    const art = source
-      ? source
-          .resize(width, height, transparent ? { fit: "contain", background: highlight } : { fit: "cover" })
-          .flatten({ background: highlight })
+    const art = photo
+      ? await preparePhoto(photo, width, height, edit, highlight)
       : sharp(
           svg(
             width,

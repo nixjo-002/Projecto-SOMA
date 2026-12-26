@@ -1,5 +1,6 @@
 export type Publication = {
   key: string;
+  pictured?: boolean;
   kind: "product" | "offer" | "news";
   title: string;
   lead: string;
@@ -21,6 +22,7 @@ export function matchesPost(old: Publication, posts: Publication[]) {
   return posts.some(
     (p) =>
       p.key === old.key &&
+      p.pictured === old.pictured &&
       p.kind === old.kind &&
       p.title === old.title &&
       p.lead === old.lead &&
