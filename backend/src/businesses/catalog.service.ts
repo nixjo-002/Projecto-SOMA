@@ -1,3 +1,4 @@
+import { activeCampaign, inspectCampaign, priceLines } from './campaign';
 import type { PoolClient } from 'pg';
 import {
   BadRequestException,
@@ -10,6 +11,8 @@ import { lockBusiness } from './lock-business';
 import sharp from 'sharp';
 import { checkDelivery, submitCart, trackCart } from './cart';
 import type {
+  CampaignCheckDto,
+  CouponDto,
   CatalogMediaDto,
   CatalogImageDto,
   CartDto,
@@ -364,6 +367,19 @@ export class CatalogService {
           throw new BadRequestException('Revisa el producto y su imagen.');
         listings[product.toLowerCase()] = line;
       }
+      if (profile?.campaign && d.enabled) {
+        const selected = Object.fromEntries(
+          d.products.map((product) => [product, listings[product] ?? {}]),
+        );
+        const review = await inspectCampaign(c, id, profile.campaign, selected);
+        const blocked = review.find((item) => !item.valid);
+        if (blocked)
+          throw new BadRequestException(
+            'Revisa la promoción de ' +
+              blocked.name +
+              '. El precio debe bajar y cubrir el margen.',
+          );
+      }
       const ids = [...new Set(imageIds(profile, listings))];
       const { rows: images } = await c.query<{ id: string; thumb: string }>(
         'SELECT id,thumb FROM business_catalog_images WHERE business_id=$1 AND id=ANY($2::uuid[])',
@@ -399,6 +415,32 @@ export class CatalogService {
       };
     });
   }
+  inspect(owner: string, d: CampaignCheckDto) {
+    available();
+    return lockBusiness(this.db, owner, (db, id) =>
+      inspectCampaign(
+        db,
+        id,
+        d.campaign,
+        Object.fromEntries(d.listings.map((item) => [item.product, item])),
+      ),
+    );
+  }
+  async coupon(code: string, d: CouponDto) {
+    available();
+    const {
+      rows: [row],
+    } = await this.db
+      .getPool()
+      .query<{ profile: ProfileDto }>(
+        'SELECT profile FROM business_catalogs WHERE code=$1 AND enabled AND version=$2',
+        [code, d.version],
+      );
+    const campaign = activeCampaign(row?.profile.campaign);
+    if (campaign?.kind !== 'coupon' || campaign.code !== d.coupon)
+      throw new BadRequestException('Cupón no válido.');
+    return { valid: true };
+  }
   async storefront(code: string) {
     available();
     const {
@@ -409,6 +451,7 @@ export class CatalogService {
       theme: string;
       intro: string;
       items: unknown[];
+      profile: ProfileDto;
     }>(
       `
  SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
@@ -419,7 +462,22 @@ export class CatalogService {
       [code],
     );
     if (!row) throw new NotFoundException('Catálogo no disponible.');
-    return row;
+    const { campaign, ...profile } = row.profile;
+    const current = activeCampaign(campaign);
+    return {
+      ...row,
+      profile,
+      ...(current
+        ? {
+            offer: {
+              kind: current.kind,
+              percent: current.percent,
+              products: current.products,
+              end: current.end,
+            },
+          }
+        : {}),
+    };
   }
   async photo(code: string, product: string) {
     available();
@@ -440,32 +498,60 @@ export class CatalogService {
   async submit(code: string, d: InquiryDto) {
     available();
     checkDelivery(d.delivery);
-    const result = await this.db.getPool().query(
-      `
- WITH active AS (SELECT * FROM business_catalogs WHERE code=$1 AND enabled AND version=$2 AND NOT (left($8::timestamp::text,10)=ANY(closed)) FOR SHARE)
- INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes)
- SELECT a.business_id,$3,p.id,coalesce((a.listings->p.id::text->>'price')::int,p.price),$5,$6,$7,$8,$9 FROM active a JOIN business_products p USING(business_id)
- WHERE p.id=$4 AND p.id=ANY(a.products)
- ON CONFLICT(business_id,id) DO UPDATE SET id=i.id WHERE
- (i.product,i.quantity,i.name,i.phone,i.delivery,i.notes)=(excluded.product,excluded.quantity,excluded.name,excluded.phone,excluded.delivery,excluded.notes)
- `,
-      [
-        code,
-        d.version,
-        d.id,
-        d.product,
-        d.quantity,
-        d.name,
-        d.phone,
-        d.delivery,
-        d.notes.trim(),
-      ],
-    );
-    if (!result.rowCount)
-      throw new ConflictException(
-        'La selección cambió. Actualiza el catálogo.',
+    const db = await this.db.getPool().connect();
+    try {
+      await db.query('BEGIN');
+      const {
+        rows: [store],
+      } = await db.query<Settings & { business_id: string }>(
+        'SELECT business_id,profile,listings,products,closed FROM business_catalogs WHERE code=$1 AND enabled AND version=$2 FOR SHARE',
+        [code, d.version],
       );
-    return { received: true };
+      const product = d.product.toLowerCase();
+      if (
+        !store ||
+        !store.products.includes(product) ||
+        store.closed?.includes(d.delivery.slice(0, 10))
+      )
+        throw new ConflictException(
+          'La selección cambió. Actualiza el catálogo.',
+        );
+      const [line] = await priceLines(
+        db,
+        store.business_id,
+        store,
+        [{ product, quantity: d.quantity }],
+        d,
+      );
+      const result = await db.query(
+        `INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ ON CONFLICT(business_id,id) DO UPDATE SET id=i.id WHERE
+ i.cart IS NULL AND i.price=excluded.price AND (i.product,i.quantity,i.name,i.phone,i.delivery,i.notes)=(excluded.product,excluded.quantity,excluded.name,excluded.phone,excluded.delivery,excluded.notes)`,
+        [
+          store.business_id,
+          d.id,
+          product,
+          line.price,
+          d.quantity,
+          d.name,
+          d.phone,
+          d.delivery,
+          d.notes.trim(),
+        ],
+      );
+      if (!result.rowCount)
+        throw new ConflictException(
+          'La selección cambió. Actualiza el catálogo.',
+        );
+      await db.query('COMMIT');
+      return { received: true };
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      db.release();
+    }
   }
   cart(code: string, d: CartDto) {
     available();

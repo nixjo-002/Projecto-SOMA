@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Pool } from 'pg';
-import type { CartDto } from './dto/catalog.dto';
+import { priceLines } from './campaign';
+import type { ProfileDto, CartDto } from './dto/catalog.dto';
 
 export function checkDelivery(delivery: string) {
   const stamp = Date.parse(delivery + ':00-05:00');
@@ -28,8 +29,10 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
       version: number;
       closed: string[];
       products: string[];
+      profile: ProfileDto;
+      listings: Record<string, { price?: number }>;
     }>(
-      'SELECT business_id,version,closed,products FROM business_catalogs WHERE code=$1 AND enabled FOR UPDATE',
+      'SELECT business_id,version,closed,products,profile,listings FROM business_catalogs WHERE code=$1 AND enabled FOR UPDATE',
       [code],
     );
     if (!store) throw new NotFoundException('Catálogo no disponible.');
@@ -42,7 +45,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
       rows: [prior],
     } = await c.query<{ tracking: string; same: boolean }>(
       `
- SELECT b.tracking, count(*)=$3 AND bool_and(i.name=$4 AND i.phone=$5 AND i.delivery=$6 AND i.notes=$7 AND
+ SELECT b.tracking, count(*)=$3 AND ($9::bigint IS NULL OR sum(i.price::bigint*i.quantity)=$9) AND bool_and(i.name=$4 AND i.phone=$5 AND i.delivery=$6 AND i.notes=$7 AND
    EXISTS(SELECT 1 FROM jsonb_to_recordset($8::jsonb) x(product uuid,quantity int) WHERE x.product=i.product AND x.quantity=i.quantity)) AS same
  FROM business_carts b JOIN business_inquiries i ON i.business_id=b.business_id AND i.cart=b.id
  WHERE b.business_id=$1 AND b.id=$2 GROUP BY b.tracking
@@ -56,6 +59,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
         d.delivery,
         d.notes.trim(),
         JSON.stringify(lines),
+        d.expectedTotal,
       ],
     );
     if (prior) {
@@ -81,11 +85,12 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
       'INSERT INTO business_carts(business_id,id) VALUES($1,$2) RETURNING tracking',
       [id, d.id],
     );
+    const priced = await priceLines(c, id, store, lines, d);
     const saved = await c.query(
       `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes)
- SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,coalesce((c.listings->p.id::text->>'price')::int,p.price),$3,$4,$5,$6
- FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int)
- JOIN business_products p ON p.business_id=$1 AND p.id=x.product JOIN business_catalogs c ON c.business_id=p.business_id`,
+ SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,$6
+ FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int,price int)
+ JOIN business_products p ON p.business_id=$1 AND p.id=x.product`,
       [
         id,
         d.id,
@@ -93,7 +98,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
         d.phone,
         d.delivery,
         d.notes.trim(),
-        JSON.stringify(lines),
+        JSON.stringify(priced),
       ],
     );
     if (saved.rowCount !== lines.length)

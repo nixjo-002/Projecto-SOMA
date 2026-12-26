@@ -737,6 +737,104 @@ describeDb('Catálogo local con PostgreSQL', () => {
         },
       ],
     });
+    const promotion = {
+      kind: 'coupon' as const,
+      code: 'CASA20',
+      percent: 20,
+      margin: 20,
+      start: '2020-01-01',
+      end: '2090-01-01',
+      products: [product.id, extra.id],
+    };
+    const listings = promotion.products.map((product) => ({
+      product,
+      price: 600,
+      description: '',
+      hiddenPhoto: false,
+    }));
+    const offer = {
+      ...updated,
+      version: catalogVersion + 2,
+      listings,
+      profile: { ...profile, campaign: promotion },
+    };
+    expect(await catalog.inspect(a, { campaign: promotion, listings })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sale: 480, cost: 360, valid: true }),
+      ]),
+    );
+    await expect(
+      catalog.save(a, {
+        ...offer,
+        profile: { ...profile, campaign: { ...promotion, margin: 30 } },
+      }),
+    ).rejects.toThrow(/margen/);
+    const published = await catalog.save(a, offer);
+    expect(JSON.stringify(await catalog.storefront(saved.code))).not.toContain(
+      'CASA20',
+    );
+    const discounted = {
+      ...cart,
+      id: randomUUID(),
+      version: published.version,
+      coupon: promotion.code,
+      expectedTotal: 2400,
+    };
+    await expect(
+      catalog.cart(saved.code, { ...discounted, coupon: 'FAKE' }),
+    ).rejects.toThrow();
+    await expect(
+      catalog.cart(saved.code, { ...discounted, expectedTotal: 100 }),
+    ).rejects.toThrow();
+    expect(await catalog.coupon(saved.code, discounted)).toEqual({
+      valid: true,
+    });
+    await expect(
+      catalog.coupon(saved.code, { ...discounted, coupon: 'FAKE' }),
+    ).rejects.toThrow();
+    const promoCart = await catalog.cart(saved.code, discounted);
+    await expect(
+      catalog.cart(saved.code, { ...discounted, expectedTotal: 3000 }),
+    ).rejects.toThrow();
+    expect(await catalog.track(saved.code, promoCart.tracking)).toMatchObject({
+      items: [{ price: 480 }, { price: 480 }],
+    });
+    const combo = await catalog.save(a, {
+      ...offer,
+      version: published.version,
+      profile: {
+        ...profile,
+        campaign: { ...promotion, kind: 'combo', code: '' },
+      },
+    });
+    expect(await catalog.cart(saved.code, discounted)).toEqual(promoCart);
+    await catalog.cart(saved.code, {
+      ...cart,
+      id: randomUUID(),
+      version: combo.version,
+      expectedTotal: 3000,
+    });
+    await catalog.cart(saved.code, {
+      ...cart,
+      id: randomUUID(),
+      version: combo.version,
+      expectedTotal: 960,
+      items: cart.items.map((i) => ({ ...i, quantity: 1 })),
+    });
+    const automatic = await catalog.save(a, {
+      ...offer,
+      version: combo.version,
+      profile: {
+        ...profile,
+        campaign: { ...promotion, kind: 'auto', code: '' },
+      },
+    });
+    await catalog.submit(saved.code, {
+      ...form,
+      id: randomUUID(),
+      version: automatic.version,
+      expectedTotal: 4800,
+    });
     delete process.env.SOMA_LOCAL_CATALOG;
     await expect(catalog.storefront(saved.code)).rejects.toThrow();
   });

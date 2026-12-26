@@ -87,7 +87,39 @@ class StoreSectionDto {
   @ArrayUnique()
   refs: string[];
 }
+export class CampaignDto {
+  @IsIn(['auto', 'coupon', 'combo']) kind: 'auto' | 'coupon' | 'combo';
+  @IsInt() @Min(1) @Max(90) percent: number;
+  @IsInt() @Min(0) @Max(99) margin: number;
+  @Matches(/^20\d{2}-\d{2}-\d{2}$/) start: string;
+  @Matches(/^20\d{2}-\d{2}-\d{2}$/) end: string;
+  @Matches(/^(?:[A-Z0-9-]{4,20})?$/) code: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  products: string[];
+}
+export class CampaignCheckDto {
+  @IsObject() @ValidateNested() @Type(() => CampaignDto) campaign: CampaignDto;
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ListingDto)
+  listings: ListingDto[];
+}
+export class CouponDto {
+  @IsInt() @Min(1) version: number;
+  @Matches(/^[A-Z0-9-]{4,20}$/) coupon: string;
+}
 export class ProfileDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CampaignDto)
+  campaign?: CampaignDto;
   @ValidateIf((_, v) => v !== undefined)
   @IsArray()
   @ArrayMaxSize(6)
@@ -182,6 +214,14 @@ export class CatalogDto {
   products: string[];
 }
 class ContactDto extends BusinessDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^[A-Z0-9-]{4,20}$/)
+  coupon?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(3000000000000)
+  expectedTotal?: number;
   @IsUUID('4') id: string;
   @IsInt() @Min(1) @Max(2147483647) version: number;
   @Matches(/^[+]?[0-9]{7,15}$/) phone: string;
