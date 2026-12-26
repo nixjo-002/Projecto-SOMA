@@ -110,3 +110,8 @@ export function showsNativeCash(location: { path?: string; group?: string; tab: 
 export function managementHandoff(target: string) {
   return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=pagos)&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
 }
+
+/** Conserva el formulario al tocar de nuevo su pestaña. Los detalles sí vuelven a la raíz. */
+export function samePanel(current: ReturnType<typeof managementLocation>, target: string) {
+  return current?.path === target;
+}

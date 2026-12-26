@@ -1,8 +1,11 @@
+import { ManagementHeader, ManagementNav } from "./ManagementNav";
+import { ActionButton } from "./ActionButton";
+import { InlineNotice } from "./InlineNotice";
+import { Sheet } from "../member/finance/kit";
+import { brand, typography } from "../brand";
 import { AdminResults } from "../member/GroupResults";
 import React, { useState } from "react";
 import {
-  Modal,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,6 +20,7 @@ import {
   managementBackPath,
   managementLocation,
   managementPanels,
+  samePanel,
   validManagementPath,
 } from "../management";
 import { useUpdates } from "./UpdateProvider";
@@ -73,6 +77,7 @@ export default function AdminWorkspace({
     setObserved(url);
   }
   function navigate(path: string) {
+    if (samePanel(location, path)) { setMore(false); return; }
     setPayFrom(null);
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
@@ -103,29 +108,11 @@ export default function AdminWorkspace({
           : "Grupos de ahorro";
   return (
     <View style={s.fill}>
-      <View style={s.header}>
-        <View style={s.brand}>
-          {backPath ? <Tap accessibilityRole="button" accessibilityLabel={title.startsWith("Volver") ? title : "Volver"} onPress={() => navigate(backPath)} style={s.iconButton}><Ionicons name="arrow-back" size={24} color="#008663" /></Tap> : <Ionicons name="shield-checkmark" size={23} color="#008663" />}
-          <View style={s.brandCopy}>
-            <Text style={s.brandTitle} numberOfLines={1}>{title}</Text>
-          </View>
-        </View>
-        <Tap
-          accessibilityRole="button"
-          accessibilityLabel="Abrir menú de gestión"
-          onPress={() => setMore(true)}
-          style={s.iconButton}
-        >
-          <Ionicons name="menu-outline" size={26} color="#008663" />
-        </Tap>
-      </View>
-      {!!error && (
-        <View style={s.errorBox}>
-          <Text accessibilityRole="alert" style={s.dangerText}>
-            {error}
-          </Text>
-        </View>
-      )}
+      <ManagementHeader title={title}
+        section={location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
+        back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: () => navigate(backPath) } : undefined}
+        menu={() => setMore(true)} />
+      {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       {cash.visible && location?.group ? (
         <NativeCash
@@ -162,137 +149,63 @@ export default function AdminWorkspace({
           userAgentSuffix={appUserAgent(updates.version)}
         />
       )}
-      <View style={s.bottom}>
-        {tabs.map((item) => (
-          <Tap
-            key={item.id}
-            accessibilityRole="tab"
-            accessibilityLabel={item.label}
-            accessibilityState={{ selected: activeTab === item.id }}
-            onPress={() => navigate(item.path)}
-            style={s.bottomItem}
-          >
-            <View
-              style={[s.navIcon, activeTab === item.id && s.navSelected]}
-            >
-              <Ionicons
-                name={item.icon}
-                size={23}
-                color={activeTab === item.id ? "#008663" : "#8090a4"}
+      <ManagementNav tabs={tabs} active={activeTab} open={navigate} />
+      <Sheet visible={more || logout} title={logout ? "¿Cerrar sesión?" : "Paneles de gestión"}
+        busy={busy} pageKey={logout ? "logout" : "menu"}
+        onClose={() => { setMore(false); setLogout(false); }}>
+        {logout ? (
+          <>
+            <ActionButton label="Cerrar sesión" tone="danger" busy={busy}
+              onPress={() => { setLogout(false); void onLogout(); }} />
+            <ActionButton label="Continuar en SOMA" variant="text" disabled={busy} onPress={() => setLogout(false)} />
+          </>
+        ) : (
+          <View>
+            {managementPanels.map((item) => (
+              <MenuItem
+                key={item.id}
+                icon={item.icon}
+                label={
+                  item.id === "personal" ? "Gestión personal" : item.label
+                }
+                onPress={() => navigate(item.path)}
               />
-            </View>
-            <Text
-              style={[s.navText, activeTab === item.id && s.activeText]}
-            >
-              {item.label}
-            </Text>
-          </Tap>
-        ))}
-
-      </View>
-      <Modal
-        visible={more || logout}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          setMore(false);
-          setLogout(false);
-        }}
-      >
-        <View style={s.overlay}>
-          <View style={s.sheet}>
-            <View style={s.sheetHeader}>
-              <View>
-                <Text style={s.eyebrow}>SOMA · ADMINISTRACIÓN</Text>
-                <Text style={s.sheetTitle}>
-                  {logout ? "Cerrar sesión" : "Tus paneles de gestión"}
-                </Text>
-              </View>
-              <Tap
-                accessibilityRole="button"
-                accessibilityLabel="Cerrar menú"
-                onPress={() => {
-                  setMore(false);
-                  setLogout(false);
-                }}
-                style={s.iconButton}
-              >
-                <Ionicons name="close" size={23} color="#62758c" />
-              </Tap>
-            </View>
-            {logout ? (
-              <View style={s.logoutBody}>
-                <Text style={s.subtitle}>
-                  ¿Quieres cerrar tu sesión en esta aplicación?
-                </Text>
-                <Tap
-                  accessibilityRole="button"
-                  disabled={busy}
-                  style={s.logoutConfirm}
-                  onPress={() => {
-                    setLogout(false);
-                    void onLogout();
-                  }}
-                >
-                  <Text style={s.white}>Cerrar sesión</Text>
-                </Tap>
-                <Tap
-                  accessibilityRole="button"
-                  onPress={() => setLogout(false)}
-                  style={s.cancel}
-                >
-                  <Text style={s.backText}>Continuar en SOMA</Text>
-                </Tap>
-              </View>
-            ) : (
-              <ScrollView>
-                {managementPanels.map((item) => (
-                  <MenuItem
-                    key={item.id}
-                    icon={item.icon}
-                    label={
-                      item.id === "personal" ? "Gestión personal" : item.label
-                    }
-                    onPress={() => navigate(item.path)}
-                  />
-                ))}
-                <MenuItem icon="cloud-download-outline" label="Actualizar aplicación" onPress={() => { setMore(false); void updates.check(); }} />
-                <MenuItem
-                  icon="receipt-outline"
-                  label="Revisión de comprobantes"
-                  onPress={() => navigate("/admin/receipt-review")}
-                />
-                <MenuItem
-                  icon="time-outline"
-                  label="Reloj global"
-                  onPress={() => navigate("/admin?mobileAction=clock")}
-                />
-                <MenuItem
-                  icon="search-outline"
-                  label="Consulta de socios"
-                  onPress={() => {
-                    setMore(false);
-                    router.setParams({
-                      mode: "consultas",
-                      workspace: undefined,
-                    });
-                  }}
-                />
-                <MenuItem
-                  icon="log-out-outline"
-                  label="Cerrar sesión"
-                  onPress={() => {
-                    setMore(false);
-                    setLogout(true);
-                  }}
-                  danger
-                />
-                <Text style={s.version}>SOMA {updates.version}</Text>
-              </ScrollView>
-            )}
+            ))}
+            <MenuItem icon="cloud-download-outline" label="Actualizar aplicación" onPress={() => { setMore(false); void updates.check(); }} />
+            <MenuItem
+              icon="receipt-outline"
+              label="Revisión de comprobantes"
+              onPress={() => navigate("/admin/receipt-review")}
+            />
+            <MenuItem
+              icon="time-outline"
+              label="Reloj global"
+              onPress={() => navigate("/admin?mobileAction=clock")}
+            />
+            <MenuItem
+              icon="search-outline"
+              label="Consulta de socios"
+              onPress={() => {
+                setMore(false);
+                router.setParams({
+                  mode: "consultas",
+                  workspace: undefined,
+                });
+              }}
+            />
+            <MenuItem
+              icon="log-out-outline"
+              label="Cerrar sesión"
+              onPress={() => {
+                setMore(false);
+                setLogout(true);
+              }}
+              danger
+            />
+            <Text style={s.version}>SOMA {updates.version}</Text>
           </View>
-        </View>
-      </Modal>
+        )}
+      </Sheet>
     </View>
   );
 }
@@ -318,125 +231,21 @@ function MenuItem({
         <Ionicons
           name={icon}
           size={22}
-          color={danger ? "#c83e51" : "#008663"}
+          color={danger ? brand.danger : brand.forest}
         />
       </View>
       <Text style={[s.menuText, danger && s.dangerText]}>{label}</Text>
-      <Ionicons name="chevron-forward" size={17} color="#9baabd" />
+      <Ionicons name="chevron-forward" size={17} color={brand.muted} />
     </Tap>
   );
 }
 const s = StyleSheet.create({
-  errorBox: { padding: 14, backgroundColor: "#fff0f2" },
-  fill: { flex: 1, backgroundColor: "#f8fafc" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    minHeight: 56,
-    backgroundColor: "white",
-    borderBottomWidth: 1,
-    borderColor: "#e8edf3",
-  },
-  brand: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" },
-  brandCopy: { flex: 1, minWidth: 0 },
-  brandTitle: { color: "#172337", fontSize: 17, fontWeight: "800" },
-  subtitle: { color: "#6c7e94", fontSize: 12, marginTop: 3 },
-  iconButton: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  groupNav: {
-    backgroundColor: "white",
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderColor: "#e8edf3",
-  },
-  back: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginLeft: 16,
-    marginBottom: 8,
-    alignSelf: "flex-start",
-  },
-  backText: { color: "#008663", fontWeight: "700", fontSize: 13 },
-  groupTabs: { paddingHorizontal: 12, gap: 6, flexDirection: "row" },
-  groupTab: {
-    flex: 1,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-    borderRadius: 13,
-    gap: 5,
-    alignItems: "center",
-    backgroundColor: "#f1f5f9",
-  },
-  selectedTab: { backgroundColor: "#008663" },
-  tabText: { color: "#52677f", fontWeight: "700", fontSize: 11 },
-  white: { color: "white", fontWeight: "700" },
-  bottom: {
-    flexDirection: "row",
-    backgroundColor: "white",
-    paddingTop: 5,
-    paddingBottom: 5,
-    borderTopWidth: 1,
-    borderColor: "#e3eaf1",
-  },
-  bottomItem: { flex: 1, minWidth: 0, minHeight: 53, alignItems: "center", justifyContent: "center", gap: 2 },
-  navIcon: { borderRadius: 12, minWidth: 44, minHeight: 27, alignItems: "center", justifyContent: "center" },
-  navSelected: { backgroundColor: "#e9fbf3" },
-  navText: { color: "#61748b", fontSize: 11, fontWeight: "700", textAlign: "center" },
-  activeText: { color: "#008663", fontWeight: "800" },
-  overlay: {
-    flex: 1,
-    backgroundColor: "#10291f99",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: "white",
-    maxHeight: "85%",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 22,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 15,
-  },
-  eyebrow: {
-    color: "#008663",
-    letterSpacing: 1.5,
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  sheetTitle: {
-    color: "#172337",
-    fontSize: 21,
-    fontWeight: "800",
-    marginTop: 7,
-  },
-  menuRow: {
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 13,
-  },
-  menuIcon: { backgroundColor: "#e9fbf3", padding: 11, borderRadius: 13 },
-  menuText: { color: "#33485f", fontSize: 15, fontWeight: "600", flex: 1 },
-  dangerBg: { backgroundColor: "#fff0f2" },
-  dangerText: { color: "#c83e51" },
-  version: {
-    color: "#97a6b7",
-    textAlign: "center",
-    paddingTop: 18,
-    fontSize: 12,
-  },
-  logoutBody: { paddingVertical: 18, gap: 18 },
-  logoutConfirm: {
-    backgroundColor: "#bc3148",
-    padding: 17,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  cancel: { alignItems: "center", padding: 12 },
+  errorBox: { padding: 14 },
+  fill: { flex: 1, backgroundColor: brand.paper },
+  menuRow: { paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
+  menuIcon: { backgroundColor: brand.surface, padding: 11, borderRadius: 13 },
+  menuText: { ...typography.label, flex: 1 },
+  dangerBg: { backgroundColor: "#FBE7E3" },
+  dangerText: { color: brand.danger },
+  version: { ...typography.small, textAlign: "center", paddingTop: 18 },
 });

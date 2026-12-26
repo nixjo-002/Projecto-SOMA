@@ -3,21 +3,21 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { ManagementHeader, ManagementNav } from "../../../components/ManagementNav";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAccess";
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
+import { samePanel, groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
-import { brand, display } from "../../../brand";
+import { brand, typography } from "../../../brand";
 import ManagementView from "../../../components/ManagementView";
 import { appUserAgent } from "../../../webPanel";
 import { useUpdates } from "../../../components/UpdateProvider";
 import { useSession } from "../../../sessionContext";
-import Tap from "../../../components/Tap";
+import { ActionButton } from "../../../components/ActionButton";
 
 // Administrador de UN grupo (docs/admin-de-grupo.md): un socio marcado «Admin» abre aquí el panel
 // web de ese grupo con su propia sesión. Qué puede hacer lo decide el backend (y la web esconde lo
@@ -82,7 +82,7 @@ export default function GroupAdminScreen() {
     return (
       <View style={[st.fill, st.center, { paddingTop: insets.top }]}>
         <Text style={st.offline}>Administrar el grupo necesita internet.</Text>
-        <Tap accessibilityRole="button" onPress={back} style={st.retry}><Text style={st.retryText}>Volver</Text></Tap>
+        <ActionButton label="Volver" onPress={back} />
       </View>
     );
   const state = access?.scope === scope ? access.state : undefined;
@@ -92,13 +92,14 @@ export default function GroupAdminScreen() {
         <Text accessibilityRole="alert" style={st.offline}>{state === "denied"
           ? "Ya no tienes acceso a la administración de este grupo."
           : state === "unavailable" ? "No se pudo verificar tu acceso." : "Verificando acceso al grupo…"}</Text>
-        {state === "unavailable" && <Tap accessibilityRole="button" style={st.retry}
-          onPress={() => { setAccess(undefined); setRetry(value => value + 1); }}><Text style={st.retryText}>Reintentar</Text></Tap>}
-        <Tap accessibilityRole="button" onPress={back} style={st.retry}><Text style={st.retryText}>Volver a mi panel</Text></Tap>
+        {state === "unavailable" && <ActionButton label="Reintentar"
+          onPress={() => { setAccess(undefined); setRetry(value => value + 1); }} />}
+        <ActionButton label="Volver a mi panel" onPress={back} variant={state === "denied" ? "filled" : "text"} />
       </View>
     );
   }
   function open(path: string) {
+    if (samePanel(location, path)) return;
     setObserved(apiOrigin + path);
     setPage(previous => ({ target: path, revision: previous.revision + 1 }));
   }
@@ -110,15 +111,9 @@ export default function GroupAdminScreen() {
   return (
     <View style={st.fill}>
       <StatusBar style="light" />
-      <View style={[st.header, { paddingTop: insets.top, minHeight: 64 + insets.top }]}>
-        <Tap accessibilityRole="button" accessibilityLabel={backLabel} onPress={handleBack} style={st.iconButton} hitSlop={6}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-        </Tap>
-        <View style={st.titleBox}>
-          <Text style={st.eyebrow}>ADMINISTRAS ESTE GRUPO</Text>
-          <Text style={st.title} numberOfLines={1}>{parent ? backLabel : name || "Gestión del grupo"}</Text>
-        </View>
-      </View>
+      <ManagementHeader top={insets.top} title={name || "Gestión del grupo"}
+        section={parent ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
+        back={{ label: backLabel, onPress: handleBack }} />
       {cash.visible ? (
         <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
@@ -138,19 +133,8 @@ export default function GroupAdminScreen() {
           userAgentSuffix={appUserAgent(updates.version)}
         />
       )}
-      <View style={[st.bottom, { paddingBottom: 5 + insets.bottom }]}>
-        {groupPanels.map((item) => {
-          const selected = location?.tab === item.id;
-          return (
-            <Tap key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected }} onPress={() => open(groupPath(safeSlug, item.id))} style={st.bottomItem}>
-              <View style={[st.navIcon, selected && st.navSelected]}>
-                <Ionicons name={item.icon} size={22} color={selected ? brand.forest : "#6B776F"} />
-              </View>
-              <Text style={[st.navText, selected && st.activeText]}>{item.label}</Text>
-            </Tap>
-          );
-        })}
-      </View>
+      <ManagementNav bottom={insets.bottom} active={location?.tab} open={open}
+        tabs={groupPanels.map(item => ({ ...item, path: groupPath(safeSlug, item.id) }))} />
     </View>
   );
 }
@@ -158,18 +142,5 @@ export default function GroupAdminScreen() {
 const st = StyleSheet.create({
   fill: { flex: 1, backgroundColor: brand.paper },
   center: { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
-  offline: { fontSize: 17, color: "#172337", fontWeight: "700", textAlign: "center" },
-  retry: { backgroundColor: "#1E4D2B", borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13 },
-  retryText: { color: "white", fontWeight: "800", fontSize: 16 },
-  header: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: brand.forest, paddingHorizontal: 8, minHeight: 64 },
-  iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  titleBox: { flex: 1, minWidth: 0 },
-  eyebrow: { color: brand.gold, letterSpacing: 1.2, fontSize: 11, fontWeight: "800" },
-  title: { color: "#FFFFFF", fontSize: 19, fontFamily: display },
-  bottom: { flexDirection: "row", backgroundColor: "white", paddingTop: 5, borderTopWidth: 1, borderColor: brand.line },
-  bottomItem: { flex: 1, minWidth: 0, minHeight: 53, alignItems: "center", justifyContent: "center", gap: 2 },
-  navIcon: { borderRadius: 12, minWidth: 44, minHeight: 27, alignItems: "center", justifyContent: "center" },
-  navSelected: { backgroundColor: brand.goldWash },
-  navText: { color: "#6B776F", fontSize: 12, fontWeight: "700", textAlign: "center" },
-  activeText: { color: brand.forest, fontWeight: "800" },
+  offline: { ...typography.title, textAlign: "center" },
 });

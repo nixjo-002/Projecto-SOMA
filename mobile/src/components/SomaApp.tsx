@@ -350,7 +350,7 @@ function Soma() {
       setBusy(false);
     }
   }
-  useTone(!session ? "brand" : session.role === "user" ? "member" : "plain");
+  useTone(!session ? "brand" : session.role === "user" || (session.role === "admin" && params.mode !== "consultas") ? "member" : "plain");
   if (boot) return <LaunchScreen />;
   // Sin sesión: vincular la cuenta o entrar con una ya vinculada (docs/vincular-cuenta.md).
   if (!session) return <AccessFlow version={updates.version} onCheckUpdates={updates.check} />;

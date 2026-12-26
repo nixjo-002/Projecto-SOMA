@@ -14,8 +14,8 @@ import { apiOrigin, type Session } from "../api";
 import { managementSessionStatus } from "../managementSession";
 import { managementHandoff, managementLocation } from "../management";
 import { appFeelScript } from "../webPanel";
-import { brand } from "../brand";
-import Tap from "./Tap";
+import { brand, typography } from "../brand";
+import { ActionButton } from "./ActionButton";
 import { SomaMascot } from "./SomaMascot";
 export type ManagementViewProps = {
   session: Session;
@@ -278,18 +278,15 @@ export default function ManagementView({
         <View style={s.failure}>
           <Text style={s.title}>No se pudo abrir el panel</Text>
           <Text style={s.muted}>Revisa tu conexión e inténtalo de nuevo.</Text>
-          <Tap
-            accessibilityRole="button"
+          <ActionButton
+            label="Reintentar"
             onPress={() => {
               redirected.current = false;
               setOpening(true);
               setFailed(false);
               setRetry((value) => value + 1);
             }}
-            style={s.button}
-          >
-            <Text style={s.white}>Reintentar</Text>
-          </Tap>
+          />
         </View>
       )}
     </View>
@@ -306,8 +303,8 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 14,
   },
-  muted: { color: "#63748b", fontSize: 14 },
-  title: { color: "#172337", fontSize: 20, fontWeight: "800" },
+  muted: { ...typography.caption, textAlign: "center" },
+  title: { ...typography.title, textAlign: "center" },
   failure: {
     position: "absolute",
     inset: 0,
@@ -317,6 +314,4 @@ const s = StyleSheet.create({
     padding: 24,
     gap: 18,
   },
-  button: { backgroundColor: brand.forest, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 22 },
-  white: { color: "white", fontWeight: "700" },
 });
