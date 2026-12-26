@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardCopy } from 'lucide-react';
+import { ClipboardCopy, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { ActionButton, BrandField, InlineNotice, MoneyInput, fieldClass, textareaClass } from '@/components/ui/BrandForm';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Card, Eyebrow, Segmented, Sheet } from '@/components/user/panel/ui';
-import { todayEcuador } from '@/lib/business/format';
+import { todayEcuador, weekdayLong } from '@/lib/business/format';
 import { supplyAlerts } from '@/lib/business/insights';
 import { money, numberField, unitPrice, type Workshop } from '@/lib/business/model';
 import { normalize } from '@/lib/business/navigation';
@@ -15,9 +15,10 @@ import { orderDraft, suppliers } from '@/lib/business/suppliers';
 import { pending, supplyOrders, type SupplyOrder } from '@/lib/business/supplyOrders';
 import { createSupplyOrder, receiveSupplyOrder, saveSupplierContact, supplierRecord, type ReceiveBody, type SupplierProfile, type SupplierRecord } from './businessApi';
 import { ItemInitial } from './ItemInitial';
+import { PurchasesSheet, purchaseDays } from './PurchasesPanel';
 import { SearchField, SuppliesSheet } from './SuppliesPanel';
 
-// Proveedores y órdenes de compra, con las reglas de la app (mobile/src/business/Suppliers.tsx y
+// Compras del día (PurchasesPanel.tsx), proveedores y órdenes de compra, con las reglas de la app (mobile/src/business/Suppliers.tsx y
 // SupplyOrdersPanel.tsx; lib/business/suppliers.ts, insights.ts y supplyOrders.ts copiados tal cual).
 // Una orden no mueve caja ni inventario; recibirla crea el lote y registra el pago o la deuda,
 // que se paga en la Caja de la app.
@@ -28,9 +29,11 @@ type Initial = { offer: string; packs: number; expected: string };
 const date = (v: string) => v.split('-').reverse().join('/');
 const todayOf = (data: Workshop) => data.cash?.today ?? todayEcuador();
 
-/** Tarjeta del tablero: proveedores y órdenes de compra pendientes. */
+/** Tarjeta del tablero: compras del día, proveedores y órdenes de compra pendientes. */
 export function SuppliersCard({ data, refresh }: Props) {
-    const [open, setOpen] = useState<null | 'suppliers' | 'orders' | 'supplies'>(null);
+    const [open, setOpen] = useState<null | 'purchases' | 'suppliers' | 'orders' | 'supplies'>(null);
+    const days = useMemo(() => purchaseDays(data), [data]);
+    const next = days[0];
     const rows = useMemo(() => suppliers(data.offers), [data.offers]);
     const orders = useMemo(() => supplyOrders(data), [data]);
     const waiting = orders.filter((o) => o.left);
@@ -41,8 +44,16 @@ export function SuppliersCard({ data, refresh }: Props) {
     ];
     return (
         <Card>
-            <Eyebrow>Proveedores y órdenes</Eyebrow>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <Eyebrow>Compras y proveedores</Eyebrow>
+            <button type="button" onClick={() => setOpen('purchases')} className="press mt-3 flex min-h-[96px] w-full items-center gap-4 rounded-[20px] bg-[#1E4D2B] p-4 text-left text-white">
+                <ShoppingCart className="h-7 w-7 shrink-0 text-[#C9A24A]" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-bold">Compras del día</span>
+                    <span className="block text-sm text-white/80">{next ? `${weekdayLong(next.date)} · ${next.count === 1 ? '1 insumo' : `${next.count} insumos`}` : 'Sin compras pendientes'}</span>
+                </span>
+                {next && <span className="shrink-0 font-display text-2xl font-extrabold tabular-nums">{money(next.total)}</span>}
+            </button>
+            <div className="mt-2 grid grid-cols-2 gap-2">
                 {tiles.map((t) => (
                     <button key={t.key} type="button" onClick={() => setOpen(t.key)} className="press flex min-h-[112px] flex-col items-start rounded-[20px] bg-[#F6F5F0] p-4 text-left">
                         <span className={`h-2.5 w-2.5 rounded-full ${t.color}`} aria-hidden="true" />
@@ -55,6 +66,7 @@ export function SuppliersCard({ data, refresh }: Props) {
             {open === 'suppliers' && <SuppliersSheet data={data} refresh={refresh} close={() => setOpen(null)} orders={() => setOpen('orders')} supplies={() => setOpen('supplies')} />}
             {open === 'orders' && <SupplyOrdersSheet data={data} refresh={refresh} close={() => setOpen(null)} />}
             {open === 'supplies' && <SuppliesSheet data={data} refresh={refresh} close={() => setOpen(null)} />}
+            {open === 'purchases' && <PurchasesSheet data={data} refresh={refresh} close={() => setOpen(null)} go={setOpen} />}
         </Card>
     );
 }

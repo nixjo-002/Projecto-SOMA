@@ -1,5 +1,5 @@
 // Copia de mobile/src/business/recipeDraft.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
-// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones y los literales 1n → BigInt(1): la web compila para ES2017).
 import { FieldIssue } from "./editorFields";
 import { numberField, type Recipe, type Stage } from "./model";
 
@@ -93,4 +93,12 @@ export function times(d: Draft) {
 }
 export function recipeBody(d: Draft, previous?: string) {
   return { previous, ...basics(d), ...ingredients(d.lines), ...times(d) };
+}
+
+// Misma precisión que el retiro de inventario. Redondear después de sumar las tandas.
+export function grossAmount(quantity: number, unit: string, waste = 0, batches = 1) {
+  const scale = unit === "u" ? BigInt(1) : BigInt(100);
+  const usable = BigInt(100 - waste);
+  const need = BigInt(quantity) * BigInt(batches) * BigInt(100) * scale;
+  return Number((need + usable - BigInt(1)) / usable) / Number(scale);
 }

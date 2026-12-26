@@ -21,7 +21,8 @@ import { SupplyForm, SupplyOrdersSheet } from './SuppliersPanel';
 // un insumo. Las órdenes a proveedores (con su cuenta por pagar) siguen en la app.
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
-type Task = { kind: 'buy'; offer?: Offer; packs?: number } | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer } | { kind: 'order'; offer: Offer; packs: number } | { kind: 'orders' };
+type Buy = { kind: 'buy'; offer?: Offer; packs?: number; cents?: number; replace?: Offer };
+type Task = Buy | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer } | { kind: 'order'; offer: Offer; packs: number } | { kind: 'orders' };
 type Row = ReturnType<typeof replenishment>[number];
 
 const EVENT_LABELS = { purchase: 'Compra', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido' } as const;
@@ -248,7 +249,17 @@ function useSubmit(data: Workshop, refresh: () => Promise<unknown>, done: () => 
     return { busy, error, setError, submit, version: data.stock.version };
 }
 
-function StockForm({ data, refresh, task, today, done }: Props & { task: Extract<Task, { kind: 'buy' | 'discard' }>; today: string; done: () => void }) {
+/** «Registrar compra» fuera del inventario (Compras del día), con el precio y el sustituto elegidos ahí. */
+export function BuySheet({ data, refresh, buy, close }: Props & { buy: Omit<Buy, 'kind'> & { offer: Offer }; close: () => void }) {
+    const today = data.stock.today ?? todayEcuador();
+    return (
+        <Sheet title={buy.replace ? 'Comprar sustituto' : 'Registrar compra'} onClose={close}>
+            <StockForm data={data} refresh={refresh} task={{ kind: 'buy', ...buy }} today={today} done={close} back="Volver a compras" />
+        </Sheet>
+    );
+}
+
+function StockForm({ data, refresh, task, today, done, back = 'Volver al inventario' }: Props & { task: Extract<Task, { kind: 'buy' | 'discard' }>; today: string; done: () => void; back?: string }) {
     const lot = task.kind === 'discard' ? task.lot : null;
     const plan = task.kind === 'buy' && task.offer ? task : null;
     const current = useMemo(() => (lot || plan ? new Set<string>() : currentIds(data.offers)), [data.offers, lot, plan]);
@@ -260,7 +271,8 @@ function StockForm({ data, refresh, task, today, done }: Props & { task: Extract
     const [expiry, setExpiry] = useState('');
     const [reason, setReason] = useState(lot && expired(lot, today) ? 'Caducidad' : '');
     const { busy, error, setError, submit, version } = useSubmit(data, refresh, done);
-    const suggested = offer && /^\d{1,6}$/.test(quantity) ? ((offer.cents * Number(quantity)) / 100).toFixed(2) : '';
+    const target = plan?.replace;
+    const suggested = offer && /^\d{1,6}$/.test(quantity) ? (((plan?.cents ?? offer.cents) * Number(quantity)) / 100).toFixed(2) : '';
     const label = item ? `Cantidad · ${item.unit}` : 'Paquetes';
 
     async function review() {
@@ -273,9 +285,9 @@ function StockForm({ data, refresh, task, today, done }: Props & { task: Extract
                 const packs = numberField(quantity, 'Paquetes', false, 1, 100000);
                 const cents = numberField(price || suggested, 'Total pagado', true, 1, 1e10);
                 await submit(
-                    'Registrar compra',
-                    `${offer.name} · ${offer.supplier}\n${packs} × ${offer.size} ${offer.unit} · ${money(cents)}${expiry ? `\nCaducidad · ${ymd(expiry)}` : ''}`,
-                    () => purchaseStock({ version, offer: offer.id, packs, cents, expiry: expiry || undefined }),
+                    target ? 'Aceptar y sustituir' : 'Registrar compra',
+                    `${offer.name} · ${offer.supplier}\n${packs} × ${offer.size} ${offer.unit} · ${money(cents)}${expiry ? `\nCaducidad · ${ymd(expiry)}` : ''}${target ? `\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de ${target.supplier} · ${target.size} ${target.unit}.` : ''}`,
+                    () => purchaseStock({ version, offer: offer.id, packs, cents, expiry: expiry || undefined, replace: target?.id }),
                 );
             } else {
                 setError('Elige el insumo que compraste.');
@@ -291,7 +303,7 @@ function StockForm({ data, refresh, task, today, done }: Props & { task: Extract
             {item ? (
                 <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{item.name}</span><br /><span className="text-[#4B5A50]">Disponible · {item.amount} {item.unit} · {item.origin}</span></p>
             ) : plan && offer ? (
-                <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{offer.name} · {offer.supplier}</span><br /><span className="text-[#4B5A50]">{offer.size} {offer.unit} por paquete · {money(offer.cents)}</span></p>
+                <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{offer.name} · {offer.supplier}</span><br /><span className="text-[#4B5A50]">{offer.size} {offer.unit} por paquete · {money(plan.cents ?? offer.cents)}</span>{target && <><br /><span className="text-[#13251A]">Sustituye a {target.supplier} · {target.size} {target.unit}. Comprueba composición, calidad y alérgenos antes de continuar.</span></>}</p>
             ) : (
                 <div>
                     <label htmlFor="stock-offer" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Insumo y presentación</label>
@@ -324,7 +336,7 @@ function StockForm({ data, refresh, task, today, done }: Props & { task: Extract
             )}
             {error && <InlineNotice error>{error}</InlineNotice>}
             <ActionButton label={lot ? 'Revisar baja' : 'Revisar compra'} busy={busy} tone={lot ? 'danger' : 'forest'} onClick={review} className="w-full" />
-            <ActionButton label="Volver al inventario" variant="text" disabled={busy} onClick={done} className="w-full" />
+            <ActionButton label={back} variant="text" disabled={busy} onClick={done} className="w-full" />
         </div>
     );
 }

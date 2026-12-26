@@ -34,6 +34,7 @@ export type Product = Version & {
   pictured: boolean;
 };
 export type Quote = {
+  roundedUsage?: boolean;
   simulation?: { recipe: string; list: number; discount: number };
   shopping?: {
     items: {
@@ -68,6 +69,7 @@ export type Workshop = {
   priceReview?: { id: string; quantity: number; cost: number; original: number }[];
   salePayments?: import("./sales").Payment[];
   localCatalog?: boolean;
+  closedDays?: string[];
   stock: import("./inventory").Stock;
   purchases: Record<string, NonNullable<Quote["shopping"]> & { count: number }>;
   olderPlans: Record<string, Quote>;
@@ -77,7 +79,8 @@ export type Workshop = {
   offers: Offer[];
   recipes: Recipe[];
   products: Product[];
-  quotes: { id: string; created_at: string; snapshot: Quote }[];
+  moreQuotes?: boolean;
+  quotes: { webRequest?: boolean; id: string; created_at: string; snapshot: Quote }[];
 };
 export const money = (cents: number) => formatMoney(cents / 100);
 export const portions = (n: number) => (n === 1 ? "1 porción" : n + " porciones");

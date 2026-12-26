@@ -16,6 +16,7 @@ export const next: Partial<Record<Status, Status>> = {
 };
 export type Order = {
   cart?: string | null;
+  webRequest?: boolean;
   discount?: number;
   estimated?: number;
   production?: import("./inventory").Run | null;
@@ -30,7 +31,7 @@ export type Order = {
   quantity: number;
   product: string;
   sale: number;
-  entries: { sequence: number; cents: number; method: "cash" | "transfer"; created: string }[];
+  entries: { commercial?: boolean; sequence: number; cents: number; method: "cash" | "transfer"; created: string }[];
 };
 export const paid = (o: Order) => o.entries.reduce((sum, e) => sum + e.cents, 0);
 export const due = (o: Order) => (o.status === "cancelled" ? 0 : o.sale - paid(o));
@@ -82,7 +83,7 @@ export function earlierSlot(
 // Una cotización vinculada sigue ocupada aunque se cancele el pedido.
 export function unusedQuotes({ quotes, orders }: Pick<import("./model").Workshop, "quotes" | "orders">) {
   const used = new Set(orders.map((order) => order.quote));
-  return quotes.filter((quote) => !used.has(quote.id));
+  return quotes.filter((quote) => !quote.webRequest && !used.has(quote.id));
 }
 
 type Slot = NonNullable<ReturnType<typeof previewSlot>>;

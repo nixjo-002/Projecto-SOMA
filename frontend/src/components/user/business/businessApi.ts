@@ -64,8 +64,9 @@ export const saleProof = (cart: string, sequence: number) =>
 
 // Inventario (mobile/src/business/InventoryPanel.tsx). Compra y baja llevan la versión del
 // inventario que se leyó; el mínimo lleva el valor anterior: si cambió, el backend rechaza.
-export const purchaseStock = (b: { version: number; offer: string; packs: number; cents: number; expiry?: string }) =>
-    call<{ version: number }>('purchase', { version: b.version, offer: b.offer, packs: b.packs, cents: b.cents, ...(b.expiry ? { expiry: b.expiry } : {}) });
+// `replace`: el lote sustituye a otra presentación en las recetas (el socio confirma que es equivalente).
+export const purchaseStock = (b: { version: number; offer: string; packs: number; cents: number; expiry?: string; replace?: string }) =>
+    call<{ version: number }>('purchase', { version: b.version, offer: b.offer, packs: b.packs, cents: b.cents, ...(b.expiry ? { expiry: b.expiry } : {}), ...(b.replace ? { replace: b.replace, equivalent: true } : {}) });
 export const discardLot = (b: { version: number; lot: string; amount: number; reason: string }) =>
     call<{ version: number }>('discard', { version: b.version, lot: b.lot, amount: b.amount, reason: b.reason });
 export const setMinimum = (b: { offer: string; previous: number; minimum: number }) =>

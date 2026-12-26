@@ -10,6 +10,7 @@ export type SaleTask = {
   draft?: { lines: Workshop["quotes"]; request: Inquiry };
 };
 export type Payment = {
+  commercial?: boolean;
   cart: string;
   sequence: number;
   cents: number;
@@ -56,10 +57,18 @@ export function paymentReceipt(
   entry: Payment,
 ) {
   const sale = saleTotals(lines);
+  const original = lines.map((l) => l.sale - l.entries.reduce((s, e) => s + (e.commercial ? e.cents : 0), 0));
+  const total =
+    original.reduce((s, n) => s + n, 0) +
+    entries.reduce((s, e) => s + (e.commercial && e.sequence <= entry.sequence ? e.cents : 0), 0);
   const collected = entries.filter((e) => e.sequence <= entry.sequence).reduce((s, e) => s + e.cents, 0);
   return [
     shop,
-    (entry.cents > 0 ? "Recibo de pago" : "Recibo de devolución") +
+    (entry.commercial
+      ? "Reembolso definitivo"
+      : entry.cents > 0
+        ? "Recibo de pago"
+        : "Recibo de devolución") +
       " · " +
       entry.cart.slice(0, 8).toUpperCase() +
       "-" +
@@ -67,12 +76,12 @@ export function paymentReceipt(
     when(entry.created) + " · Ecuador",
     customer,
     "",
-    ...lines.map((l) => l.quantity + " × " + l.product + " · " + money(l.sale)),
-    "Total de la venta · " + money(sale.net),
+    ...lines.map((l, i) => l.quantity + " × " + l.product + " · " + money(original[i])),
+    "Total de la venta · " + money(total),
     sale.discount ? "Descuento incluido · " + money(sale.discount) : "",
     "",
     (entry.method === "transfer" ? "Transferencia" : "Efectivo") + " · " + money(Math.abs(entry.cents)),
-    "Saldo tras el movimiento · " + money(sale.net - collected),
+    "Saldo tras el movimiento · " + money(total - collected),
     "",
     "Registro interno de pago",
   ].join("\n");

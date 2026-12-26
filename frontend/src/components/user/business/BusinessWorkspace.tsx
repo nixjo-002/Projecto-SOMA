@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { BookOpen, ShoppingCart, Store, Wallet } from 'lucide-react';
+import { BookOpen, Store, Wallet } from 'lucide-react';
 import { ActionButton, InlineNotice, fieldClass } from '@/components/ui/BrandForm';
 import { SomaMascot } from '@/components/ui/SomaMascot';
 import { Card, Eyebrow, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
@@ -24,14 +24,13 @@ import { TodayPanel } from './TodayPanel';
 // Hoy y Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
 // preparación con inventario y las ventas de varios productos); el inventario (compras, bajas,
 // mínimos), los insumos, las recetas, los productos, las cotizaciones, los proveedores y sus
-// órdenes de compra. Lo demás (compras del día, caja y catálogo) sigue en la app.
+// órdenes de compra y las compras del día. Lo demás (caja y catálogo) sigue en la app.
 
 type Flow = { kind: 'start' } | { kind: 'quote'; product: Product } | { kind: 'schedule'; quote: SavedQuote };
 
 const IN_APP = [
     { label: 'Caja y resultados', icon: Wallet },
     { label: 'Presencia digital', icon: Store },
-    { label: 'Compras del día', icon: ShoppingCart },
 ];
 
 function CreateBusiness({ created }: { created: () => Promise<unknown> }) {
@@ -105,7 +104,7 @@ export function BusinessWorkspace() {
 
     return (
         <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
-            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Proveedores, y al final lo que sigue en la app. PC: todo eso a la izquierda y Pedidos a la derecha. */}
+            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, y al final lo que sigue en la app. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
                     <TodayPanel data={data} open={setOrder} showOrders={showOrders} />
@@ -127,7 +126,7 @@ export function BusinessWorkspace() {
                 </div>
                 <Card className="lg:col-start-1 lg:row-start-6">
                     <Eyebrow>En la app SOMA</Eyebrow>
-                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí llevas tus pedidos, ventas, inventario, insumos, recetas, productos, cotizaciones, proveedores y órdenes de compra. Esto se maneja por ahora desde la app:</p>
+                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí llevas tus pedidos, ventas, inventario, insumos, recetas, productos, cotizaciones, compras, proveedores y órdenes de compra. Esto se maneja por ahora desde la app:</p>
                     <ul className="mt-3 flex flex-wrap gap-2 [&>*]:min-w-[10.5rem] [&>*]:flex-1 [&>*]:basis-[calc(50%-0.5rem)]">
                         {IN_APP.map(({ label, icon: Icon }) => (
                             <li key={label} className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-3 text-[15px] font-bold text-[#13251A]">
