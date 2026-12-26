@@ -451,7 +451,17 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       remaining: 600,
     });
     expect(await shop.dashboard(id)).toMatchObject({
-      cash: { balance: -600, bills: [{ supply: 3, remaining: 600 }] },
+      cash: {
+        balance: -600,
+        bills: [{ supply: 3, remaining: 600 }],
+        days: [
+          {
+            incoming: 0,
+            outgoing: 600,
+            movements: { purchase: -150, payment: -450 },
+          },
+        ],
+      },
     });
   });
 

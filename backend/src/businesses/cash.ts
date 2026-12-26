@@ -9,7 +9,12 @@ type Entry = CashDto & { supply?: number; day: string; snapshot: unknown };
 type Ledger = {
   today: string;
   entries: Entry[];
-  days: { day: string; incoming: number; outgoing: number }[];
+  days: {
+    day: string;
+    incoming: number;
+    outgoing: number;
+    movements: Record<string, number>;
+  }[];
 };
 export async function cashBook(db: Pool | PoolClient, id: string) {
   const {
@@ -17,10 +22,20 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
   } = await db.query<Ledger>(
     `
  WITH flows AS (
- SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents FROM business_collections WHERE business_id=$1
- UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,-coalesce(detail->>'paid',detail->>'cents')::bigint FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
- UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END FROM business_cash WHERE business_id=$1 AND kind NOT IN ('bill','close')
- ), daily AS (SELECT day,sum(greatest(cents,0)) AS incoming,sum(greatest(-cents,0)) AS outgoing FROM flows GROUP BY day)
+ SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents,
+   CASE WHEN cents > 0 THEN 'collection' ELSE 'refund' END AS source
+ FROM business_collections WHERE business_id=$1
+ UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,
+   -coalesce(detail->>'paid',detail->>'cents')::bigint, 'purchase'
+ FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
+ UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END,kind
+ FROM business_cash WHERE business_id=$1 AND kind NOT IN ('bill','close')
+ ), grouped AS (
+   SELECT day, source, sum(cents) AS amount FROM flows WHERE cents<>0 GROUP BY day,source
+ ), daily AS (
+   SELECT day,sum(greatest(amount,0)) AS incoming,sum(greatest(-amount,0)) AS outgoing,
+          json_object_agg(source,amount) AS movements FROM grouped GROUP BY day
+ )
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
  coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,o.supplier,o.name AS item
