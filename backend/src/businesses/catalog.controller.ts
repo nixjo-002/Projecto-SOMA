@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   Param,
+  Query,
   ParseUUIDPipe,
   Post,
   StreamableFile,
@@ -89,10 +90,14 @@ export class StorefrontController {
   async photo(
     @Param('code', ParseUUIDPipe) code: string,
     @Param('product', ParseUUIDPipe) product: string,
+    @Query('size') size?: string,
   ) {
-    return new StreamableFile(await this.service.photo(code, product), {
-      type: 'image/jpeg',
-    });
+    return new StreamableFile(
+      await this.service.photo(code, product, size === 'card'),
+      {
+        type: 'image/jpeg',
+      },
+    );
   }
   @Post('visit') @Throttle({ default: { limit: 90, ttl: 60000 } }) visit(
     @Param('code', ParseUUIDPipe) code: string,

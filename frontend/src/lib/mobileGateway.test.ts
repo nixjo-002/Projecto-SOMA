@@ -876,7 +876,7 @@ describe('Mi negocio en la aplicación', () => {
   it('solo permite leer la fotografía y el costo de una versión de receta', async () => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const base = 'business/recipes/11111111-1111-4111-8111-111111111111/';
-    for (const path of [base + 'cost', base + 'photo', base + 'cost/13', base + 'cost/10000']) {
+    for (const path of [base + 'cost', base + 'photo', base + 'thumbnail', base.replace('recipes', 'products') + 'thumbnail', base + 'cost/13', base + 'cost/10000']) {
       expect((await mobileGateway(request(path), path.split('/'))).status).toBe(200);
       expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + path.slice(9), expect.anything(), token());
       const post = new Request(request(path), { method: 'POST', body: '{}' });

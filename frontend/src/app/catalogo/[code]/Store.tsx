@@ -236,6 +236,8 @@ export default function Store({
       : preview && !code
         ? "/catalog-demo/" + p.id + ".webp"
         : "/api/catalogo/" + code + "/" + p.id;
+  const card = (p: Product) =>
+    draftImages || (preview && !code) || p === feature ? source(p) : source(p) + "?size=card";
   const seal = <Seal theme={shop.theme} />;
   const jump = (id: string) => {
     setCategory("");
@@ -249,6 +251,7 @@ export default function Store({
   const dialog = useRef<HTMLDialogElement>(null);
   const key = useRef("");
   const lines = items.filter((p) => cart[p.id] !== undefined);
+  const units = lines.reduce((n, p) => n + cart[p.id], 0);
   const amount = lines.reduce((sum, p) => sum + p.price * cart[p.id], 0);
   const total = money(amount);
   const savings = lines.reduce((sum, p) => sum + (p.listPrice - p.price) * cart[p.id], 0);
@@ -458,7 +461,7 @@ export default function Store({
           {preview && <small>Vista previa</small>}
           <button type="button" onClick={open} disabled={!lines.length} aria-label={"Carrito · " + total}>
             <ShoppingBag size={19} aria-hidden />
-            {lines.reduce((n, p) => n + cart[p.id], 0)}
+            {units}
           </button>
         </div>
         <header className={styles.hero}>
@@ -518,7 +521,7 @@ export default function Store({
             products={items}
             media={media}
             visit={jump}
-            source={source}
+            source={card}
           />
         ))}
         <div className={styles.heading}>
@@ -541,7 +544,7 @@ export default function Store({
               <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
                 <div className={styles.photo}>
                   {p.pictured ? (
-                    <Image unoptimized fill alt={p.name} src={source(p)} />
+                    <Image unoptimized fill alt={p.name} src={card(p)} />
                   ) : (
                     <>
                       {seal}
@@ -574,7 +577,7 @@ export default function Store({
         {!!lines.length && (
           <div className={styles.basket}>
             <button onClick={open}>
-              <span>Ver carrito · {lines.reduce((n, p) => n + cart[p.id], 0)} uds.</span>
+              <span>Ver carrito · {units} {units === 1 ? "ud." : "uds."}</span>
               <strong aria-live="polite">{total} →</strong>
             </button>
           </div>
@@ -682,12 +685,10 @@ export default function Store({
               {offer?.kind === "combo" && applies && !savings && (
                 <p>Para activar el combo, añade cantidades iguales de {names}.</p>
               )}
-              {savings > 0 && (
-                <p role="status">
-                  <b>Ahorras {money(savings)}</b>
-                  <span>Total {total}</span>
-                </p>
-              )}
+              <p role="status">
+                {savings > 0 && <b>Ahorras {money(savings)}</b>}
+                <span>Total {total}</span>
+              </p>
               {preview ? (
                 <p>Vista previa. Aquí puedes probar el carrito sin enviar solicitudes.</p>
               ) : (

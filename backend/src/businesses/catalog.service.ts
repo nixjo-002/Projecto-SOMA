@@ -519,7 +519,7 @@ export class CatalogService {
         : {}),
     };
   }
-  async photo(code: string, product: string) {
+  async photo(code: string, product: string, card = false) {
     available();
     const {
       rows: [row],
@@ -533,6 +533,13 @@ export class CatalogService {
       [code, product],
     );
     if (!row) throw new NotFoundException();
+    if (card && row.photo.length > 120000) {
+      const small = await sharp(row.photo)
+        .resize(960, 960, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 87 })
+        .toBuffer();
+      if (small.length < row.photo.length) return small;
+    }
     return row.photo;
   }
   async submit(code: string, d: InquiryDto) {

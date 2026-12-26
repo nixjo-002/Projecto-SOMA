@@ -57,6 +57,12 @@ export class BusinessesController {
   ) {
     return this.service.product(u.sub, dto);
   }
+  @Get('recipes/:id/thumbnail') recipesThumbnail(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.photo(u.sub, id, 'business_recipes', true);
+  }
   @Get('recipes/:id/photo') recipePhoto(
     @CurrentUser() u: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -75,6 +81,12 @@ export class BusinessesController {
     @Param('quantity', ParseIntPipe) quantity: number,
   ) {
     return this.service.recipeCost(u.sub, id, quantity);
+  }
+  @Get('products/:id/thumbnail') productsThumbnail(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.photo(u.sub, id, 'business_products', true);
   }
   @Get('products/:id/photo') photo(
     @CurrentUser() u: AuthUser,

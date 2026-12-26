@@ -20,7 +20,7 @@ export function Photo({
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let live = true;
-    api<{ photo: string }>("business/" + source + "/" + id + "/photo", session)
+    api<{ photo: string }>("business/" + source + "/" + id + (size ? "/thumbnail" : "/photo"), session)
       .then(({ photo }) => {
         if (live) setUrl("data:image/jpeg;base64," + photo);
       })
@@ -30,7 +30,7 @@ export function Photo({
     return () => {
       live = false;
     };
-  }, [id, source, session, attempt]);
+  }, [id, source, session, attempt, size]);
   if (failed)
     return (
       <View style={{ width: size ?? "100%" }}>

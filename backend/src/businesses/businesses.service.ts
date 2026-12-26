@@ -258,8 +258,8 @@ export class BusinessesService {
           throw new Error();
         photo = await sharp(input, { limitInputPixels: 24000000 })
           .rotate()
-          .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-          .jpeg()
+          .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 90 })
           .toBuffer();
       } catch {
         throw new BadRequestException('Selecciona otra foto JPEG.');
@@ -294,13 +294,20 @@ export class BusinessesService {
     owner: string,
     key: string,
     table: 'business_products' | 'business_recipes' = 'business_products',
+    thumbnail = false,
   ) {
     const [row] = await this.rows<{ photo: Buffer }>(
       `SELECT photo FROM ${table} WHERE business_id=$1 AND id=$2 AND photo IS NOT NULL`,
       [await this.business(owner), key],
     );
     if (!row) throw new NotFoundException();
-    return { photo: row.photo.toString('base64') };
+    const photo = thumbnail
+      ? await sharp(row.photo)
+          .resize(320, 320, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 82 })
+          .toBuffer()
+      : row.photo;
+    return { photo: photo.toString('base64') };
   }
   async link(owner: string, key: string, recipe: string) {
     const id = await this.business(owner);
