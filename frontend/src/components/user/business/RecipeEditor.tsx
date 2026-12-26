@@ -9,7 +9,7 @@ import { FieldIssue } from '@/lib/business/editorFields';
 import { money, portions, recipeChoices, recipeName, unitPrice, type Recipe, type Workshop } from '@/lib/business/model';
 import { normalize } from '@/lib/business/navigation';
 import { currentIds } from '@/lib/business/offerHistory';
-import { basics, draftFor, ingredients, readLine, recipeBody, stageTotals, times, type Draft, type Line } from '@/lib/business/recipeDraft';
+import { basics, draftFor, grossAmount, ingredients, readLine, recipeBody, stageTotals, times, type Draft, type Line } from '@/lib/business/recipeDraft';
 import { saveRecipe } from './businessApi';
 import { ItemInitial } from './ItemInitial';
 import { proofBase64 } from './proof';
@@ -265,7 +265,7 @@ export function RecipeEditor({ data, original, refresh, done }: Props) {
                                         onChange={(e) => { edit({ ...line, waste: e.target.value }); fail(''); }} />
                                 </BrandField>
                                 {selected && /^\d+$/.test(line.quantity) && Number(line.quantity) > 0 && Number(line.quantity) <= 1e7 && /^\d{1,2}$/.test(line.waste) && (
-                                    <p className="text-[15px] font-bold text-[#13251A]">Antes de la merma · {((Number(line.quantity) * 100) / (100 - Number(line.waste))).toFixed(2)} {selected.unit}</p>
+                                    <p className="text-[15px] font-bold text-[#13251A]">Necesitas por tanda · {grossAmount(Number(line.quantity), selected.unit, Number(line.waste))} {selected.unit}</p>
                                 )}
                             </>
                         )}

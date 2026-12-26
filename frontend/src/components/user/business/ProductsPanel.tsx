@@ -12,6 +12,7 @@ import { normalize } from '@/lib/business/navigation';
 import { currentIds } from '@/lib/business/offerHistory';
 import type { Order } from '@/lib/business/orders';
 import { presentations, quoteRequest, withPackaging, type SalePlan } from '@/lib/business/quotePlan';
+import { grossAmount } from '@/lib/business/recipeDraft';
 import { linkRecipe, quote as requestQuote, saveProduct } from './businessApi';
 import { AmountRow, FinancialSummary } from './FinancialSummary';
 import { ItemInitial } from './ItemInitial';
@@ -410,22 +411,24 @@ export function QuoteForm({ data, refresh, product, back, saved, continueOrder, 
     );
 }
 
-function Breakdown({ r }: { r: Recipe }) {
+// Total de la preparación (todas las tandas). Con `rounded` el retiro se redondea igual que el
+// inventario (grossAmount); las cotizaciones anteriores conservan el cálculo exacto.
+function Breakdown({ r, batches, rounded }: { r: Recipe; batches: number; rounded?: boolean }) {
     return (
         <div className="space-y-2">
-            <Eyebrow>{r.name} · v{r.revision ?? 1} · Por tanda</Eyebrow>
+            <Eyebrow>{r.name} · v{r.revision ?? 1} · Total de esta preparación</Eyebrow>
             {r.ingredients.map((o, i) => {
-                const gross = (o.quantity * 100) / (100 - (o.waste ?? 0));
+                const gross = rounded ? grossAmount(o.quantity, o.unit, o.waste, batches) : (o.quantity * batches * 100) / (100 - (o.waste ?? 0));
                 return (
                     <p key={i} className="text-[15px] text-[#13251A]">
                         {o.name} · {o.supplier} · <span className="font-bold tabular-nums">{money((o.cents * gross) / o.size)}</span>
                         <br />
-                        <span className="text-[#4B5A50]">{o.waste ? `${gross.toFixed(2)} ${o.unit} con ${o.waste} % de merma para obtener ` : ''}{o.quantity} {o.unit}</span>
+                        <span className="text-[#4B5A50]">{o.waste ? `${Number(gross.toFixed(2))} ${o.unit} con ${o.waste} % de merma para obtener ` : ''}{o.quantity * batches} {o.unit}</span>
                     </p>
                 );
             })}
             {!!r.steps && <p className="whitespace-pre-line text-[15px] text-[#4B5A50]">{r.steps}</p>}
-            <p className="text-[15px] text-[#13251A]">Trabajo {money((r.hourly * r.active) / 60)} · Otros {money(r.extras)}</p>
+            <p className="text-[15px] text-[#13251A]">Trabajo {money((r.hourly * r.active * batches) / 60)} · Otros {money(r.extras * batches)}</p>
         </div>
     );
 }
@@ -440,6 +443,9 @@ export function QuoteResult({ q }: { q: Quote }) {
     return (
         <div className="space-y-4">
             <FinancialSummary sale={q.sale} cost={q.cost} goal={q.goal} packaging={q.product.packaging * q.quantity} />
+            {!q.roundedUsage && [r, ...(q.preparations ?? []).map((p) => p.recipe)].some((recipe) => recipe.ingredients.some((item) => item.waste)) && (
+                <p className="text-sm text-[#4B5A50]">Esta cotización conserva el costo anterior. La lista de compras usa el redondeo actual. Vuelve a cotizar para revisar el margen antes de vender.</p>
+            )}
             {!!q.simulation?.discount && <AmountRow label={`Lista por porción · ${q.simulation.discount} % de descuento`} value={money(q.simulation.list)} />}
             <Segmented label="Desglose de la cotización" value={tab} onChange={setTab} options={[{ value: 'summary', label: 'Precio' }, { value: 'work', label: 'Tandas' }, { value: 'buy', label: 'Compras' }]} />
             {tab === 'summary' && (
@@ -484,11 +490,11 @@ export function QuoteResult({ q }: { q: Quote }) {
                         <div key={part.recipe.id} className="space-y-2 border-b border-[#E4E1D6] pb-3">
                             <p className="text-[15px] font-bold text-[#13251A]">{part.recipe.name} · {part.batches} {part.batches === 1 ? 'tanda' : 'tandas'} · {part.minutes} min</p>
                             <p className="text-[15px] text-[#4B5A50]">Se necesitan {portions(part.required)}.{part.spare ? ` Excedente de ${portions(part.spare)}.` : ''}</p>
-                            <Breakdown r={part.recipe} />
+                            <Breakdown r={part.recipe} batches={part.batches} rounded={q.roundedUsage} />
                         </div>
                     ))}
                     <p className="text-[15px] font-bold text-[#13251A]">{r.name} · {q.batches} {q.batches === 1 ? 'tanda' : 'tandas'} · {q.batches * (r.active + r.waiting)} min</p>
-                    <Breakdown r={r} />
+                    <Breakdown r={r} batches={q.batches} rounded={q.roundedUsage} />
                     <p className="text-sm text-[#4B5A50]">Empaque por producto {money(q.product.packaging)}. Los componentes se muestran redondeados.</p>
                 </>
             )}
