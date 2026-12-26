@@ -11,10 +11,11 @@ import { supplyAlerts } from '@/lib/business/insights';
 import { money, numberField, unitPrice, type Workshop } from '@/lib/business/model';
 import { normalize } from '@/lib/business/navigation';
 import { changeLabel, currentIds } from '@/lib/business/offerHistory';
-import type { Bill, Book } from '@/lib/business/cash';
+import type { Bill } from '@/lib/business/cash';
 import { orderDraft, supplierAccounts, suppliers } from '@/lib/business/suppliers';
 import { pending, splitPurchase, supplyOrders, type SupplyOrder } from '@/lib/business/supplyOrders';
-import { createSupplyOrder, payBill, receiveSupplyOrder, saveSupplierContact, supplierRecord, type ReceiveBody, type SupplierProfile, type SupplierRecord } from './businessApi';
+import { createSupplyOrder, receiveSupplyOrder, saveSupplierContact, supplierRecord, type ReceiveBody, type SupplierProfile, type SupplierRecord } from './businessApi';
+import { EntryForm } from './CashPanel';
 import { ItemInitial } from './ItemInitial';
 import { initialPayment, PurchasePaymentFields } from './PurchasePaymentFields';
 import { PurchasesSheet, purchaseDays } from './PurchasesPanel';
@@ -23,7 +24,7 @@ import { SearchField, SuppliesSheet } from './SuppliesPanel';
 // Compras del día (PurchasesPanel.tsx), proveedores y órdenes de compra, con las reglas de la app (mobile/src/business/Suppliers.tsx y
 // SupplyOrdersPanel.tsx; lib/business/suppliers.ts, insights.ts y supplyOrders.ts copiados tal cual).
 // Una orden no mueve caja ni inventario; recibirla crea el lote y registra el pago o la deuda
-// (contado, abono o a crédito). La deuda se abona aquí, en cada proveedor, o en la Caja de la app.
+// (contado, abono o a crédito). La deuda se abona aquí, en cada proveedor, o en la Caja (CashPanel.tsx).
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Supplier = ReturnType<typeof suppliers>[number];
@@ -80,7 +81,7 @@ function SuppliersSheet({ data, refresh, close, orders, supplies }: Props & { cl
     const deliveries = data.stock.supplies?.filter(pending).length ?? 0;
     const accounts = useMemo(() => supplierAccounts(data.cash?.bills ?? []), [data.cash]);
     const [bill, pay] = useState<Bill | null>(null);
-    if (bill && data.cash) return <BillPayment bill={bill} book={data.cash} refresh={refresh} close={() => pay(null)} />;
+    if (bill && data.cash) return <EntryForm action={{ kind: 'payment', bill }} book={data.cash} refresh={refresh} close={() => pay(null)} />;
     if (selected) return <SupplierDetails row={selected} data={data} refresh={refresh} close={() => open(null)} />;
     const q = normalize(query.trim());
     const shown = rows.filter((r) => !q || normalize(`${r.name} ${r.lines.map((l) => l.current.name).join(' ')}`).includes(q));
@@ -278,70 +279,6 @@ function SupplierDetails({ row, data, close }: Props & { row: Supplier; close: (
                 ))}
                 {!draft && error && <InlineNotice error>{error}</InlineNotice>}
                 {!!error && !result && <ActionButton label="Reintentar" variant="text" onClick={() => { fail(''); retry(attempt + 1); }} className="w-full" />}
-            </div>
-        </Sheet>
-    );
-}
-
-/** Abono a una cuenta por pagar de un proveedor, como el de la Caja de la app (CashPanel.tsx, EntryForm). */
-function BillPayment({ bill, book, refresh, close }: { bill: Bill; book: Book; refresh: () => Promise<unknown>; close: () => void }) {
-    const [amount, setAmount] = useState('');
-    const [confirm, setConfirm] = useState<number>();
-    const [busy, wait] = useState(false);
-    const [error, fail] = useState('');
-    // El número del movimiento se fija al abrir: si otro aparato registra antes, el backend lo rechaza.
-    const [sequence] = useState(book.entries.length + 1);
-    function check() {
-        try {
-            if (!amount.trim()) throw Error('Escribe el abono o selecciona el saldo completo.');
-            const value = numberField(amount, 'Importe', true, 1, 100000000);
-            if (value > bill.remaining) throw Error('El abono supera la deuda.');
-            fail('');
-            setConfirm(value);
-        } catch (e) {
-            fail((e as Error).message);
-        }
-    }
-    async function save() {
-        if (busy || confirm === undefined) return;
-        wait(true);
-        fail('');
-        try {
-            await payBill({ sequence, label: bill.label, cents: confirm, bill: bill.sequence });
-            await refresh();
-            toast.success('Abono registrado', { description: `${bill.supplier ?? bill.label} · ${money(confirm)}` });
-            close();
-        } catch (e) {
-            fail((e as Error).message);
-            wait(false);
-        }
-    }
-    return (
-        <Sheet title="Abono a cuenta" onClose={() => { if (!busy) close(); }}>
-            <div className="space-y-4">
-                {confirm === undefined ? (
-                    <>
-                        <p className="text-sm text-[#4B5A50]">Registra solo el dinero que ya entregaste. SOMA no realiza transferencias.</p>
-                        <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{bill.supplier ?? bill.label} · Cuenta #{bill.sequence}</span><br />{bill.item ? `${bill.item} · ` : ''}Pendiente {money(bill.remaining)}</p>
-                        <BrandField label="Importe del abono" htmlFor="bill-amount">
-                            <MoneyInput id="bill-amount" maxLength={12} value={amount} onChange={(e) => { setAmount(e.target.value); fail(''); }} />
-                        </BrandField>
-                        <ActionButton label="Usar saldo completo" variant="text" onClick={() => { setAmount((bill.remaining / 100).toFixed(2)); fail(''); }} className="w-full rounded-2xl bg-[#F6F5F0]" />
-                        {error && <InlineNotice error>{error}</InlineNotice>}
-                        <ActionButton label="Revisar abono" onClick={check} className="w-full" />
-                    </>
-                ) : (
-                    <>
-                        <p className="font-display text-lg font-extrabold text-[#13251A]">{bill.supplier ?? bill.label}</p>
-                        <p className="font-display text-3xl font-extrabold tabular-nums text-[#1E4D2B]">Abono · {money(confirm)}</p>
-                        <p className="text-[15px] font-bold text-[#13251A]">Cuenta #{bill.sequence} · {bill.remaining === confirm ? 'Quedará pagada' : `Faltará pagar ${money(bill.remaining - confirm)}`}</p>
-                        <p className="text-[15px] text-[#4B5A50]">Saldo de caja después del movimiento · {money(book.balance - confirm)}</p>
-                        <p className="text-sm text-[#4B5A50]">Registro permanente. SOMA no transfiere dinero.</p>
-                        {error && <InlineNotice error>{error}</InlineNotice>}
-                        <ActionButton label="Confirmar abono" busy={busy} onClick={save} className="w-full" />
-                        <ActionButton label="Volver" variant="text" tone="muted" disabled={busy} onClick={() => { setConfirm(undefined); fail(''); }} className="w-full" />
-                    </>
-                )}
             </div>
         </Sheet>
     );

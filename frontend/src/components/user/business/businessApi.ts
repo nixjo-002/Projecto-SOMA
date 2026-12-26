@@ -1,3 +1,5 @@
+import type { Kind } from '@/lib/business/cash';
+import type { Report } from '@/lib/business/insights';
 import type { Outcome, Run } from '@/lib/business/inventory';
 import type { Product, Quote, Workshop } from '@/lib/business/model';
 
@@ -142,9 +144,10 @@ export type SupplierRecord = {
     totals?: { purchased: number; remaining: number };
     history: { version: number; created: string; detail: { name: string; size: number; unit: string; packs: number; cents: number; paid?: number; supply?: number } }[];
 };
-// Abono a una cuenta por pagar de un proveedor (Caja); `sequence` es el número del próximo movimiento.
-export const payBill = (b: { sequence: number; label: string; cents: number; bill: number }) =>
-    call<unknown>('cash', { sequence: b.sequence, kind: 'payment', label: b.label, cents: b.cents, bill: b.bill });
+// Movimiento de caja (gasto, cuenta, abono, aporte, retiro o cierre); `sequence` es el número del próximo movimiento.
+export const recordCash = (b: { sequence: number; kind: Kind; label: string; cents: number; bill?: number; due?: string }) =>
+    call<unknown>('cash', { sequence: b.sequence, kind: b.kind, label: b.label, cents: b.cents, ...(b.bill ? { bill: b.bill } : {}), ...(b.due ? { due: b.due } : {}) });
+export const fetchInsights = (month: string) => call<Report>(`insights/${month}`);
 export const supplierRecord = (offer: string, before: number) => call<SupplierRecord>('supplier', { offer, before });
 export const saveSupplierContact = (b: { offer: string } & SupplierProfile) =>
     call<{ revision: number }>('contact', { offer: b.offer, revision: b.revision, contact: b.contact, phone: b.phone, notes: b.notes });

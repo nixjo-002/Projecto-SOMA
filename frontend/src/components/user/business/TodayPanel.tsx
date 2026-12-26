@@ -100,7 +100,7 @@ function DayDetails({ plan, index, open, close }: { plan: ReturnType<typeof dayP
 export type SetupAction = NonNullable<ReturnType<typeof overview>['setup']>['action'];
 
 export function TodayPanel({ data, open, showOrders, setupAction }: { data: Workshop; open: (order: Order) => void; showOrders: (filter: 'open' | 'due') => void; setupAction: (action: SetupAction) => void }) {
-    const { count, due, setup } = useMemo(() => overview(data), [data]);
+    const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
     const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
     const now = useScheduleTime(lines);
     const plan = useMemo(() => dayPlan(lines, now), [lines, now]);
@@ -138,6 +138,7 @@ export function TodayPanel({ data, open, showOrders, setupAction }: { data: Work
                             <span className="block text-[15px] text-[#F6F5F0]">Por cobrar</span>
                             <span className="flex items-center gap-1 font-display text-2xl font-extrabold text-white">{money(due)}<ChevronRight className="h-4 w-4 text-[#E9D9AE]" aria-hidden="true" /></span>
                         </button>
+                        {due > 0 && <p className="basis-full text-sm text-[#F6F5F0]">{money(delivered)} de entregas realizadas · {money(due - delivered)} de pedidos en curso</p>}
                     </div>
                 )}
             </Hero>

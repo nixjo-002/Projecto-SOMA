@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backendBusinessPath, businessBodyAllowed } from './businessProxy';
+import { backendBusinessPath } from './businessProxy';
 
 describe('backendBusinessPath', () => {
   it('abre el tablero, el resumen y las escrituras de pedidos', () => {
@@ -79,13 +79,11 @@ describe('backendBusinessPath', () => {
     }
   });
 
-  it('de la Caja solo deja pasar el abono a una cuenta', () => {
+  it('abre la caja y el informe de un mes válido', () => {
     expect(backendBusinessPath('POST', ['cash'])).toBe('/businesses/me/cash');
     expect(backendBusinessPath('GET', ['cash'])).toBeNull();
-    expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind: 'payment', label: 'x', cents: 200, bill: 2 }))).toBe(true);
-    for (const kind of ['expense', 'bill', 'deposit', 'withdrawal', 'close']) expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind, label: 'x', cents: 200, bill: 2 }))).toBe(false);
-    expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind: 'payment', label: 'x', cents: 200 }))).toBe(false);
-    expect(businessBodyAllowed(['cash'], 'no es json')).toBe(false);
-    expect(businessBodyAllowed(['purchase'], 'cualquier cosa')).toBe(true);
+    expect(backendBusinessPath('GET', ['insights', '2026-12'])).toBe('/businesses/me/insights/2026-12');
+    for (const month of ['2026-13', '2026-00', '1999-12', '2026-1', '2026-12/x']) expect(backendBusinessPath('GET', ['insights', ...month.split('/')])).toBeNull();
+    expect(backendBusinessPath('POST', ['insights', '2026-12'])).toBeNull();
   });
 });

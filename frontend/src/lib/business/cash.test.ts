@@ -1,7 +1,7 @@
 // Copia de mobile/src/business/cash.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { it, expect } from "vitest";
-import { forecast, monthlyExpenses, type Book } from "./cash";
+import { cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
 import type { Order } from "./orders";
 
 const entry = {
@@ -62,7 +62,10 @@ it("arrastra deudas vencidas, resta anticipos y cubre compras antes de retirar",
     ],
   });
   expect(result.available).toBe(-1490);
-  expect(result.timeline.map((t) => t.balance)).toEqual([30, 3430, 4860]);
+  expect(result.timeline).toMatchObject([
+    { day: book.today, incoming: 3400, outgoing: 100, balance: 3430 },
+    { day: "2026-12-30", incoming: 2950, outgoing: 1520, balance: 4860 },
+  ]);
   expect(result.customers).toHaveLength(3);
   expect(result.balance).toBe(4860);
 });
@@ -139,4 +142,56 @@ it("separa la compra urgente del suministro tardío y libera la reserva si llega
   expect(supply.packs).toBe(1);
   supply.expected = "2026-12-27";
   expect(forecast(cash, data)).toMatchObject({ delays: [], plan: { total: 600 }, balance: 900 });
+});
+
+it("separa el saldo inicial de lo que entró y salió durante el mes sin contar las cuentas pendientes", () => {
+  const ledger: Book = {
+    ...book,
+    days: [
+      { day: "2026-11-30", incoming: 1000, outgoing: 400 },
+      {
+        day: "2026-12-01",
+        incoming: 2600,
+        outgoing: 300,
+        movements: { deposit: 2000, collection: 600, purchase: -300 },
+      },
+      { day: "2026-12-26", incoming: 0, outgoing: 300, movements: { payment: -200, expense: -100 } },
+      { day: "2027-01-01", incoming: 100, outgoing: 0 },
+    ],
+  };
+  expect(cashPeriod(ledger, "2026-12")).toMatchObject({
+    opening: 600,
+    incoming: 2600,
+    outgoing: 600,
+    change: 2000,
+    closing: 2600,
+    movements: { payment: -200, purchase: -300 },
+  });
+  expect(cashPeriod(ledger, "2026-12-26")).toMatchObject({ opening: 2900, change: -300, closing: 2600 });
+  expect(cashPeriod(ledger, "2026-12-02")).toMatchObject({ opening: 2900, change: 0, closing: 2900 });
+});
+
+it("separa pedidos futuros y entregas anticipadas sin aumentar la caja real", () => {
+  const order = {
+    delivery: "2027-02-12T16:00",
+    starts: "2027-02-12T15:00",
+    sale: 1800,
+    entries: [{ cents: 600 }],
+    status: "delivered",
+  } as Order;
+  const f = forecast(
+    { ...book, balance: 2000, bills: [{ ...entry, remaining: 300, due: "2027-02-15" }] },
+    {
+      stock: { version: 0, lots: [], events: [] },
+      offers: [],
+      purchases: {},
+      orders: [
+        order,
+        { ...order, status: "confirmed", sale: 600, entries: [] },
+        { ...order, status: "cancelled" },
+      ],
+    },
+  );
+  expect(f).toMatchObject({ outstanding: 1200, expected: 600, available: 1700, balance: 3200 });
+  expect(f.timeline).toMatchObject([{ day: book.today, incoming: 1200, outgoing: 0 }]);
 });

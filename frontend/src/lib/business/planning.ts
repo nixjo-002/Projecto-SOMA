@@ -4,6 +4,13 @@ import { offerHistory, supplyKey, type PriceLine } from "./offerHistory";
 import { latest, type Workshop, type Offer } from "./model";
 import { supplyAlerts, type Report } from "./insights";
 
+export function monthlyResult(
+  r: Pick<Report, "profit" | "losses" | "cancelledCost" | "commercial">,
+  expenses: number,
+) {
+  return r.profit - expenses - r.losses - r.cancelledCost - (r.commercial ?? 0);
+}
+
 export function breakEven(
   r: Pick<Report, "measured" | "profit" | "losses" | "cancelledCost" | "commercial">,
   fixed: number,
@@ -52,6 +59,17 @@ export function comparePacks(lines: PriceLine[], amount: number) {
 
 export function bestPack(offers: Offer[], name: string, unit: string, amount: number) {
   return comparePacks(priceIndex(offers).get(supplyKey(name, unit)) ?? [], amount)[0];
+}
+
+// El lote debe seguir vinculado a la oferta de la receta, aunque cambie su precio.
+export function purchaseForRun(offers: Offer[], offer: Offer, shortage: number) {
+  const lines = priceIndex(offers).get(supplyKey(offer.name, offer.unit)) ?? [];
+  const match = lines.find(
+    ({ current }) =>
+      current.size === offer.size && current.supplier.toLowerCase() === offer.supplier.toLowerCase(),
+  );
+  const [planned] = comparePacks([match ?? { current: offer, previous: [] }], shortage);
+  return { id: offer.id, packs: planned.packs, cents: planned.cents };
 }
 
 export function purchaseOptions(
