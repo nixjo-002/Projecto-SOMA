@@ -15,6 +15,10 @@ export default defineConfig({
     // Los tests existentes igual importan explícito desde 'vitest', sigue funcionando.
     globals: true,
     environment: 'node',
+    // En Node 26 el almacenamiento global oculta el de jsdom en las pruebas de caché.
+    execArgv: process.allowedNodeEnvironmentFlags.has('--no-experimental-webstorage')
+      ? ['--no-experimental-webstorage']
+      : [],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     setupFiles: ['./vitest.setup.ts'],
   },
