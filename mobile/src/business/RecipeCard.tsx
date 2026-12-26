@@ -1,24 +1,17 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-import { api, type Session } from "../api";
+import { useState } from "react";
+import { Text, View } from "react-native";
+import type { Session } from "../api";
 import { brand } from "../brand";
 import { Card, Eyebrow, Hero, s } from "../member/ui";
-import { Field, GhostButton, PrimaryButton, Segmented, Sheet, TextBox } from "../member/finance/kit";
+import { GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import type { Edit } from "./Editor";
 import { ItemIcon } from "./ItemIcon";
 import { Photo } from "./Photo";
 import { StageList } from "./RecipeStages";
-import { money, portions, recipeName, type Recipe, type Workshop } from "./model";
-import { simulateBatch } from "./recipeDraft";
+import { portions, recipeName, type Recipe, type Workshop } from "./model";
+import { RecipeSimulator } from "./RecipeSimulator";
+import { defaultScenario } from "./simulation";
 
-type Batch = {
-  cost: number;
-  active: number;
-  waiting: number;
-  materials: number;
-  labor: number;
-  extras: number;
-};
 type Tab = "ingredients" | "work" | "cost";
 export function RecipeCard({
   recipe: r,
@@ -34,28 +27,7 @@ export function RecipeCard({
   session: Session;
 }) {
   const [tab, open] = useState<Tab>();
-  const [batch, setBatch] = useState<Batch>();
-  const [failure, fail] = useState("");
-  const [attempt, retry] = useState(0);
-  const [price, typePrice] = useState("");
-  const simulation = batch && simulateBatch(batch.cost, r.portions, price);
-  useEffect(() => {
-    if (tab !== "cost" || batch) return;
-    let live = true;
-    api<Batch>("business/recipes/" + r.id + "/cost", session)
-      .then((value) => {
-        if (live) {
-          fail("");
-          setBatch(value);
-        }
-      })
-      .catch((e) => {
-        if (live) fail(e instanceof Error ? e.message : "No se pudo calcular la tanda.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [tab, batch, session, r.id, attempt]);
+  const [scenario, setScenario] = useState(() => defaultScenario(r.portions));
   const version = "Versión " + r.revision + " · " + (current ? "Actual" : "Anterior");
   return (
     <Card>
@@ -170,90 +142,9 @@ export function RecipeCard({
               )}
             </>
           )}
-          {tab === "cost" &&
-            (batch ? (
-              <>
-                <Hero>
-                  <Eyebrow light>Costo por tanda</Eyebrow>
-                  <Text style={[s.title, { color: "white", fontSize: 32 }]}>{money(batch.cost)}</Text>
-                  <Text style={[s.text, { color: "white" }]}>
-                    {money(batch.cost / r.portions)} en promedio · {portions(r.portions)}
-                  </Text>
-                </Hero>
-                <View style={{ backgroundColor: brand.paper, borderRadius: 16, padding: 14, gap: 12 }}>
-                  {(
-                    [
-                      ["Ingredientes", batch.materials],
-                      ["Trabajo · " + batch.active + " min", batch.labor],
-                      ["Otros costos", batch.extras],
-                    ] as const
-                  ).map(([label, value]) => (
-                    <View key={label} style={s.row}>
-                      <Text style={[s.text, { flex: 1 }]}>{label}</Text>
-                      <Text style={s.label}>{money(value)}</Text>
-                    </View>
-                  ))}
-                  <Text style={s.small}>
-                    Espera · {batch.waiting} min sin cargo de mano de obra.
-                    {r.components?.length ? " Incluye las tandas completas de subrecetas." : ""}
-                  </Text>
-                </View>
-                <Field
-                  label="Simular precio por porción (USD)"
-                  hint={
-                    "Para cubrir costos, cobra al menos " +
-                    money(Math.ceil(batch.cost / r.portions)) +
-                    " por porción."
-                  }
-                >
-                  <TextBox
-                    accessibilityLabel="Precio por porción"
-                    value={price}
-                    onChangeText={typePrice}
-                    keyboardType="decimal-pad"
-                    placeholder="0.00"
-                    maxLength={10}
-                  />
-                </Field>
-                {simulation ? (
-                  <View
-                    style={{
-                      backgroundColor: simulation.net < 0 ? brand.goldWash : "#E7F3EB",
-                      padding: 15,
-                      borderRadius: 16,
-                      gap: 5,
-                    }}
-                  >
-                    <Text style={s.label}>
-                      {simulation.net < 0 ? "Pérdida" : "Ganancia"} por tanda ·{" "}
-                      {money(Math.abs(simulation.net))}
-                    </Text>
-                    <Text style={s.text}>
-                      Venta {money(simulation.sale)} · Margen {simulation.margin.toFixed(1)} %
-                    </Text>
-                  </View>
-                ) : (
-                  !!price && <Text style={s.small}>Ingresa un precio positivo con hasta dos decimales.</Text>
-                )}
-                <Text style={s.small}>
-                  Se venden todas las porciones, sin empaque y con los precios de esta versión. La simulación
-                  no modifica tus productos.
-                </Text>
-              </>
-            ) : failure ? (
-              <>
-                <Text style={s.text}>{failure}</Text>
-                <GhostButton
-                  label="Reintentar"
-                  onPress={() => {
-                    fail("");
-                    retry(attempt + 1);
-                  }}
-                />
-              </>
-            ) : (
-              <ActivityIndicator color={brand.forest} accessibilityLabel="Calculando costos" />
-            ))}
+          {tab === "cost" && (
+            <RecipeSimulator recipe={r} session={session} fields={scenario} change={setScenario} />
+          )}
         </Sheet>
       )}
     </Card>

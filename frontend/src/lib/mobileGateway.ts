@@ -192,8 +192,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (parts[0] === 'business') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
-      const recipeDetail = parts.length === 4 && parts[1] === 'recipes' && UUID.test(parts[2])
-        && (parts[3] === 'photo' || parts[3] === 'cost');
+      const recipeDetail = parts[1] === 'recipes' && UUID.test(parts[2]) && (
+        (parts.length === 4 && (parts[3] === 'photo' || parts[3] === 'cost')) ||
+        (parts.length === 5 && parts[3] === 'cost' && /^(?:[1-9]\d{0,3}|10000)$/.test(parts[4]))
+      );
       const route = '/businesses/me' + path.slice('business'.length);
       if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo') || recipeDetail)) {
         return json(await upstream(route));

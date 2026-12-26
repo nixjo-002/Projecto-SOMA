@@ -91,3 +91,18 @@ El [editor de etapas](ficha-editor.png) admite hasta 30 instrucciones. Al desglo
 En [Costos](ficha-costos.png), una tanda de 12 brownies tiene $6.36 de ingredientes, $3 de trabajo y $0.75 de otros costos. La tanda cuesta $10.11. El promedio de $0.8425 se muestra redondeado a $0.84. Para cubrir costos hacen falta $0.85 por porción. Vender las 12 porciones a $1.50 deja $7.89 y un margen del 43.8 %. El simulador usa los precios de la versión guardada, incluye merma y tandas completas de subrecetas, supone que se vende toda la tanda y excluye el empaque del producto.
 
 Se aplicó únicamente en PostgreSQL local la migración `1798256119972_business-recipe-details`. La pasarela móvil permite consultar foto y costo por identificador de receta dentro del negocio autenticado. Se verificaron las rutas de lectura y el rechazo de identificadores inválidos, rutas adicionales y métodos de escritura.
+
+### Simulador de venta por porción
+
+En Recetas, abre «Ver ficha y costos» y selecciona Costos. El simulador parte de una tanda, sin descuento y con una meta editable del 30 % de margen sobre la venta. Acepta de 1 a 10 000 porciones, precios de lista hasta $100 000 con dos decimales y porcentajes enteros de 0 a 99. No guarda precios ni crea pedidos.
+
+El costo incluye las tandas completas de la receta y sus subrecetas, con los precios de la versión elegida y sin empaque. Solo se contabilizan ingresos por las porciones vendidas. El precio después del descuento se redondea al centavo por porción antes de calcular la venta y el margen. Las sugerencias indican el precio de lista mínimo para cubrir costos o alcanzar el margen elegido.
+
+En Casa Miel se probaron 13 brownies de una receta de 12 por tanda. Se necesitan dos tandas que cuestan $20.22 en total y sobran 11 porciones.
+
+| Prueba en Android | Lista | Descuento | Cobro por porción | Venta | Resultado | Margen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Precio inicial](simulador-descuento.png) | $1.50 | 10 % | $1.35 | $17.55 | −$2.67 | −15.2 % |
+| [Precio sugerido](simulador-meta.png) | $2.48 | 10 % | $2.23 | $28.99 | $8.77 | 30.3 % |
+
+«Volver a $1.50» recuperó el escenario inicial. «Restablecer simulación» devuelve los campos a sus valores predeterminados. El cambio de precio, descuento o margen se calcula en el teléfono. La consulta de costo al servidor se reutiliza mientras se mantenga el número de tandas.

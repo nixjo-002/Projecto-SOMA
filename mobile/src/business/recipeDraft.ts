@@ -81,11 +81,3 @@ export function times(d: Draft) {
 export function recipeBody(d: Draft, previous?: string) {
   return { previous, ...basics(d), ...ingredients(d.lines), ...times(d) };
 }
-
-export function simulateBatch(cost: number, portions: number, price: string) {
-  if (!/^\d+([.,]\d{1,2})?$/.test(price)) return null;
-  const cents = Math.round(Number(price.replace(",", ".")) * 100);
-  if (cents < 1 || cents > 10000000) return null;
-  const sale = cents * portions;
-  return { sale, net: sale - cost, margin: (100 * (sale - cost)) / sale };
-}

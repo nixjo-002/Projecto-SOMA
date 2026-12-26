@@ -263,3 +263,33 @@ it('reconcilia fracciones de centavo con el total de la cotización', () => {
   });
   expect(amount).toMatchObject({ cost: 1, labor: 1, materials: 0 });
 });
+
+it('comparte la preparación de una subreceta entre dos tandas parciales', () => {
+  const child = { ...recipe, id: 'child', family: 'base', revision: 1 };
+  const root = {
+    ...recipe,
+    ingredients: [],
+    components: [{ recipe: child.id, quantity: 5 }],
+  };
+  const result = batchCost(root, [child], 13);
+  expect(result).toEqual({
+    cost: 2520,
+    materials: 240,
+    labor: 900,
+    extras: 1380,
+    active: 90,
+    waiting: 120,
+  });
+  expect(result).toEqual(batchCost(root, [child], 24));
+  expect(result.cost).toBe(
+    calculate(root, { portions: 1, packaging: 0 }, { ...order, quantity: 13 }, [
+      child,
+    ]).cost,
+  );
+});
+it('redondea al terminar de sumar las tandas y valida la cantidad vendida', () => {
+  const tiny = { ...recipe, hourly: 1, extras: 0, ingredients: [] };
+  expect(batchCost(tiny, [], 13).cost).toBe(1);
+  for (const value of [0, -1, 1.5, 10001])
+    expect(() => batchCost(recipe, [], value)).toThrow(/porciones/);
+});

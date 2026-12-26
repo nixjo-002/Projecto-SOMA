@@ -227,12 +227,13 @@ export class BusinessesService {
       ],
     );
   }
-  async recipeCost(owner: string, key: string) {
+  async recipeCost(owner: string, key: string, quantity?: number) {
     const id = await this.business(owner);
     const recipe = await this.findRecipe(id, key);
     return batchCost(
       recipe,
       recipe.components?.length ? await this.recipes(id) : [],
+      quantity,
     );
   }
   private async findRecipe(id: string, key: string) {

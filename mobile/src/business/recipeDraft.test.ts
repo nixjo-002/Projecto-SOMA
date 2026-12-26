@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { basics, draftFor, ingredients, readLine, recipeBody, times, simulateBatch } from "./recipeDraft";
+import { basics, draftFor, ingredients, readLine, recipeBody, times } from "./recipeDraft";
 import type { Recipe } from "./model";
 
 it("valida cada paso antes de guardar", () => {
@@ -90,10 +90,4 @@ it("calcula los totales por etapas sin sumar los tiempos anteriores", () => {
     /10 080/,
   );
   expect(() => times({ ...d, stages: Array(31).fill(d.stages[0]) })).toThrow(/30/);
-});
-it("simula la venta completa de la tanda sin redondear antes el costo unitario", () => {
-  expect(simulateBatch(1011, 12, "1,50")).toEqual({ sale: 1800, net: 789, margin: 78900 / 1800 });
-  expect(simulateBatch(1011, 12, "0.84")?.net).toBe(-3);
-  expect(simulateBatch(1011, 12, "0.85")?.net).toBe(9);
-  for (const price of ["", "0", "0.0001", "-5", "3,2.1"]) expect(simulateBatch(1011, 12, price)).toBeNull();
 });

@@ -130,21 +130,25 @@ export function calculate(
   };
 }
 
-// Una tanda sin empaque. La fracción de centavo se reconcilia en insumos.
-export function batchCost(recipe: Recipe, catalog: StoredRecipe[] = []) {
-  const { cost, minutes, preparations } = calculate(
+// Tandas completas sin empaque. La fracción de centavo se reconcilia en insumos.
+export function batchCost(
+  recipe: Recipe,
+  catalog: StoredRecipe[] = [],
+  quantity = recipe.portions,
+) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000)
+    throw new BadRequestException('Indica de 1 a 10 000 porciones.');
+  const { cost, minutes, preparations, batches } = calculate(
     recipe,
     { portions: 1, packaging: 0 },
-    { quantity: recipe.portions, price: 0, goal: 0 },
+    { quantity, price: 0, goal: 0 },
     catalog,
   );
   let active = 0,
     extras = 0,
     laborMinutes = 0;
-  for (const { recipe: r, batches } of [
-    { recipe, batches: 1 },
-    ...preparations,
-  ]) {
+  const production = [{ recipe, batches }, ...preparations];
+  for (const { recipe: r, batches } of production) {
     active += r.active * batches;
     extras += r.extras * batches;
     laborMinutes += r.hourly * r.active * batches;

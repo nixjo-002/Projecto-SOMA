@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  ParseIntPipe,
   Post,
 } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -67,6 +68,13 @@ export class BusinessesController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.recipeCost(u.sub, id);
+  }
+  @Get('recipes/:id/cost/:quantity') productionCost(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('quantity', ParseIntPipe) quantity: number,
+  ) {
+    return this.service.recipeCost(u.sub, id, quantity);
   }
   @Get('products/:id/photo') photo(
     @CurrentUser() u: AuthUser,
