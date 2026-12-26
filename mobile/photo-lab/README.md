@@ -1,0 +1,59 @@
+# SOMA · Foto local
+
+Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma.photolab` con firma local de prueba. La APK ARM64 mide 10,8 MiB en esta compilación. El tamaño incluye el modelo de 4,36 MiB, el motor, la interfaz y el ejemplo. El incremento en la app Expo queda por medir.
+
+Abre **Elegir foto** y selecciona un archivo local con un solo producto bien iluminado. Compara **Antes** con **PNG** para revisar la máscara en el encuadre original. Crema, Salvia y Noche centran el producto y añaden una sombra suave. **Guardar PNG** abre el selector de destino de Android. Elige almacenamiento local para trabajar sin conexión. La app carece de permiso de Internet. Los proveedores de documentos externos pueden sincronizar archivos por su cuenta.
+
+La vista se ajusta al panel. El archivo conserva la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
+
+[Captura del editor](../../docs/mi-negocio/foto-laboratorio.png)
+
+## Resultados
+
+Arriba están las fotos originales y abajo las composiciones del dispositivo en Crema.
+
+![Comparación de cinco productos](../../docs/mi-negocio/prueba-recorte-android.webp)
+
+Fotos de Pexels en orden de izquierda a derecha
+
+- [Reloj](https://www.pexels.com/photo/190819/). Queda parte del fondo junto a la correa.
+- [Vitrina](https://www.pexels.com/photo/205961/). El modelo conserva solo parte del grupo y deja zonas semitransparentes.
+- [Panqueques](https://www.pexels.com/photo/376464/). El contorno conserva una mancha lateral.
+- [Café](https://www.pexels.com/photo/414645/). Centra la taza pero pierde el asa.
+- [Cámara](https://www.pexels.com/photo/90946/). Buena separación en fondo claro. Sobre Noche se aprecia un halo fino.
+
+Se recomienda ofrecer el recorte como opción con comparación previa y conservar siempre el original. La cobertura mide la fracción de la máscara por encima del 50 % de opacidad. Una cobertura intermedia también puede corresponder a un recorte malo.
+
+### Medición local
+
+Emulador Pixel 7, Android 15 x86_64, 4 núcleos virtuales, 2 GiB de RAM. Tres pasadas en orden fijo sobre cinco JPEG de 900 px de ancho. Una sesión de CPU con dos hilos de cálculo. [Registro de la primera tanda](measurements.txt). La repetición produjo cinco PNG idénticos.
+
+| Métrica | Resultado |
+| --- | ---: |
+| Carga del motor y del modelo | 59 ms |
+| Primera foto, incluida carga, decodificación y composición | 627 ms |
+| Siguientes 14 fotos, mediana con decodificación y composición | 370 ms |
+| PSS inicial del proceso de medición | 16 MiB |
+| PSS máxima observada durante la prueba | 290 MiB |
+| PSS al cerrar la sesión | 65 MiB |
+
+La instrumentación mide el motor aparte de la pantalla y excluye el selector y la escritura del PNG. Muestrea la memoria proporcional del proceso cada 30 ms aproximadamente y puede omitir picos breves. La interfaz muestra la duración hasta obtener la máscara aplicada, sin componer el fondo. Se verificó manualmente la exportación de la cámara en PNG de 900 × 596 con esquinas transparentes y el mismo SHA-256 del JPEG de origen.
+
+Antes de integrar en SOMA falta medir con la app completa en dispositivos ARM64 de gama media y baja, incluyendo fotos grandes, memoria, batería y temperatura. También falta validar con fotos propias de negocios y bordes difíciles.
+
+## Repetir la prueba
+
+Desde este directorio, con JDK 21, Android SDK 36, Build Tools 36.0.0, platform-tools, Bash, curl, zip, unzip y sha256sum. Define JAVA_HOME y ANDROID_HOME. La primera compilación descarga dependencias al equipo y verifica los binarios. La clave local de prueba se genera en la caché del usuario.
+
+```sh
+./build.sh
+adb -s emulator-5554 install -r build/soma-foto-preview-x86_64.apk
+# En un emulador de ensayo x86_64, reemplaza solo el piloto por la variante instrumentada
+ANDROID_SERIAL=emulator-5554 ./benchmark.sh
+# Restaura la vista previa sin instrumentación
+adb -s emulator-5554 install -r build/soma-foto-preview-x86_64.apk
+```
+
+La variante para teléfono es `build/soma-foto-preview-arm64-v8a.apk`. El script de medición descarga los ejemplos públicos en el equipo, los copia por ADB y guarda los resultados en `build/results`. Las fotos y binarios quedan fuera de Git.
+
+El motor usa [ONNX Runtime](https://onnxruntime.ai/docs/get-started/with-java.html) 1.22.0 y [U²-Net compacto](https://github.com/xuebinqin/U-2-Net) distribuido por [rembg](https://github.com/danielgatis/rembg/blob/main/rembg/sessions/u2netp.py). El modelo estima el objeto destacado a 320 × 320. La APK incluye licencias y avisos en assets. Revisar los derechos de distribución de los pesos antes de publicar.

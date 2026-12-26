@@ -245,6 +245,8 @@ Elige el formato, el estilo y la posición. Toca la imagen para comprobar el enc
 
 #### Mejorar la foto de una publicación
 
+El [piloto de recorte local para Android](../mobile/photo-lab/README.md) permite probar fondos y exportar un PNG en una aplicación de ensayo independiente.
+
 En el editor de una tarjeta o publicación con imagen visible, pulsa **Mejorar foto**. La vista previa utiliza la composición elegida. Toca la imagen para ampliarla y usa **Antes** y **Después** para comparar. Si todavía no hay ajustes, **Después** prueba el acabado Natural.
 
 - **Acabado** ofrece Natural, Luminoso, Cálido y Editorial. La corrección automática analiza la luminosidad de la zona visible.
