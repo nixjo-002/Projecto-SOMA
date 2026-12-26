@@ -1,10 +1,22 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Param,
+  ParseUUIDPipe,
+  Controller,
+  Get,
+  Post,
+} from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
   CurrentUser,
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
-import { PlanDto, SubscriptionDto } from './dto/subscription.dto';
+import {
+  PriceDto,
+  ReviewDto,
+  RenewalDto,
+  SubscriptionDto,
+} from './dto/subscription.dto';
 import { SubscriptionsService } from './subscriptions.service';
 
 @Controller('subscriptions')
@@ -14,10 +26,26 @@ export class SubscriptionsController {
   @Get() list() {
     return this.service.list();
   }
-  @Post('plan') plan(@Body() d: PlanDto) {
+  @Post('plan') plan(@Body() d: PriceDto) {
     return this.service.price(d);
   }
   @Post() record(@CurrentUser() u: AuthUser, @Body() d: SubscriptionDto) {
     return this.service.record(u.sub, d);
+  }
+
+  @Get('me') @Roles('user') mine(@CurrentUser() u: AuthUser) {
+    return this.service.mine(u.sub);
+  }
+  @Post('me') @Roles('user') submit(
+    @CurrentUser() u: AuthUser,
+    @Body() d: RenewalDto,
+  ) {
+    return this.service.submit(u.sub, d);
+  }
+  @Get('proof/:id') proof(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.proof(id);
+  }
+  @Post('review') review(@CurrentUser() u: AuthUser, @Body() d: ReviewDto) {
+    return this.service.review(u.sub, d);
   }
 }

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { BusinessesService } from '../src/businesses/businesses.service';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -14,6 +15,7 @@ suite('Servicios de SOMA', () => {
     b = randomUUID(),
     g = randomUUID();
   afterAll(async () => {
+    await pool.query('DELETE FROM soma_renewals WHERE target=$1', [b]);
     await pool.query(
       'DELETE FROM soma_service_events WHERE target=ANY($1::uuid[])',
       [[a, b, g]],
@@ -164,7 +166,84 @@ suite('Servicios de SOMA', () => {
           )
         ).rows[0].access,
       ).toBe('off');
-      await service.record('admin', upgrade);
+      const web = await service.record('admin', upgrade);
+      const proof = (
+        await sharp({
+          create: { width: 10, height: 10, channels: 3, background: 'white' },
+        })
+          .jpeg()
+          .toBuffer()
+      ).toString('base64');
+      const request = {
+        plan: 'web',
+        previous: web.id,
+        revision: 1,
+        months: 1,
+        cents: 750,
+        reference: randomUUID(),
+        proof,
+      };
+      const pending = async () =>
+        (
+          await pool.query<{ id: string }>(
+            'SELECT id FROM soma_renewals WHERE target=$1 AND reviewed IS NULL',
+            [b],
+          )
+        ).rows[0].id;
+      await expect(service.submit(b, request)).rejects.toThrow();
+      await pool.query(
+        'UPDATE soma_service_events SET starts=$2::date-30,ends=$2::date,grace=3 WHERE id=$1',
+        [web.id, info.today],
+      );
+      await expect(service.submit(a, request)).rejects.toThrow();
+      expect(await service.mine(b)).toMatchObject({
+        plans: [{ days: 0, pending: false }],
+      });
+      expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
+      await service.submit(b, request);
+      await expect(service.submit(b, request)).rejects.toThrow();
+      expect(await service.mine(b)).toMatchObject({
+        plans: [{ pending: true }],
+      });
+      const first = await pending();
+      await service.review('admin', {
+        id: first,
+        decision: 'reject',
+        reason: 'Falta el importe',
+      });
+      expect(await service.mine(b)).toMatchObject({
+        plans: [{ pending: false, reason: 'Falta el importe' }],
+      });
+      await pool.query(
+        'UPDATE soma_service_events SET ends=$2::date-3 WHERE id=$1',
+        [web.id, info.today],
+      );
+      expect(await shop.dashboard(b)).toMatchObject({ localCatalog: false });
+      await service.submit(b, request);
+      const approval = {
+        id: await pending(),
+        decision: 'approve' as const,
+        reason: '',
+      };
+      expect((await service.proof(approval.id)).photo).toBeTruthy();
+      const reviews = await Promise.allSettled([
+        service.review('admin', approval),
+        service.review('admin', approval),
+      ]);
+      expect(reviews.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await service.mine(b)).toMatchObject({
+        plans: [{ renewed: true, pending: false }],
+      });
+      expect(
+        (
+          await pool.query(
+            'SELECT id FROM soma_service_events WHERE reference=$1',
+            [request.reference],
+          )
+        ).rows,
+      ).toHaveLength(1);
+      await expect(service.proof(approval.id)).rejects.toThrow();
+
       expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
     } finally {
       if (flag === undefined) delete process.env.SOMA_LOCAL_CATALOG;
