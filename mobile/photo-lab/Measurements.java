@@ -6,11 +6,12 @@ import android.os.*;
 import java.io.*;
 
 public final class Measurements extends Instrumentation {
-  private boolean full, sets;
+  private boolean full, sets, gallery;
   public void onCreate(Bundle options) {
     super.onCreate(options);
     full = options != null && "full".equals(options.getString("model"));
     sets = options != null && "sets".equals(options.getString("model"));
+    gallery = options != null && "gallery".equals(options.getString("model"));
     start();
   }
   private static long now() {
@@ -95,12 +96,36 @@ public final class Measurements extends Instrumentation {
   }
   private void checkSets(File dir) throws Exception {
     checkProfiles();
+    Bitmap flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+    flat.eraseColor(0xff647980);
+    if (!Detail.enhance(flat).sameAs(flat))
+      throw new AssertionError("Uniform color changed");
+    flat.eraseColor(0);
+    if (!Detail.enhance(flat).sameAs(flat))
+      throw new AssertionError("Transparent background changed");
+    flat.recycle();
     try (Cutout engine = new Cutout(getTargetContext())) {
-      for (String name : new String[] {"food", "perfume", "ceramic"}) {
+      for (String name : new String[] {"large", "food", "perfume", "ceramic"}) {
         Bitmap input = Cutout.decode(ImageDecoder.createSource(new File(dir, name + ".jpg")));
-        Bitmap cut = engine.isolate(input);
+        long t0 = now();
+        Bitmap enhanced = Detail.enhance(input);
+        record("detail " + name + " " + input.getWidth() + "x" + input.getHeight()
+            + " ms=" + (now() - t0));
+        if (name.equals("large")) {
+          if (input.getHeight() != 2560 || input.sameAs(enhanced))
+            throw new AssertionError("detail");
+          try (OutputStream out = new FileOutputStream(new File(dir, "large-detail.png"))) {
+            enhanced.compress(Bitmap.CompressFormat.PNG, 100, out);
+          }
+        }
+        enhanced.recycle();
+        Bitmap raw = engine.isolate(input);
+        Bitmap cut = Detail.enhance(raw);
+        raw.recycle();
         Bitmap saved = cut.copy(Bitmap.Config.ARGB_8888, false);
         for (SetDesign style : SetDesign.values()) {
+          if (name.equals("large") && style != SetDesign.MARBLE)
+            continue;
           long start = now();
           Bitmap photo = engine.studio(cut, style);
           record(name + "," + style + "," + (now() - start) + "," + photo.getWidth() + ","
@@ -138,6 +163,30 @@ public final class Measurements extends Instrumentation {
   public void onStart() {
     File dir = getTargetContext().getFilesDir();
     try {
+      if (gallery) {
+        File folder = new File(dir, "gallery");
+        File[] pics = folder.listFiles((parent, file) -> file.endsWith(".input"));
+        if (pics == null || pics.length == 0)
+          throw new IOException("Sin fotos");
+        for (File f : pics) {
+          Bitmap src = Cutout.decode(ImageDecoder.createSource(f));
+          for (String mode : new String[] {"product", "scene"}) {
+            Bitmap out = mode.equals("product") ? Detail.enhance(src) : Detail.scene(src, true);
+            if (out.getWidth() != src.getWidth() || out.getHeight() != src.getHeight())
+              throw new AssertionError();
+            try (OutputStream stream =
+                     new FileOutputStream(new File(folder, f.getName() + "-" + mode + ".png"))) {
+              if (!out.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                throw new IOException();
+            }
+            out.recycle();
+          }
+          src.recycle();
+          record("photo=ok");
+        }
+        finish(-1, new Bundle());
+        return;
+      }
       if (sets) {
         checkSets(new File(dir, "sets"));
         finish(-1, new Bundle());

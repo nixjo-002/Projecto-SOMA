@@ -165,9 +165,18 @@ enum SetDesign {
     c.restore();
   }
 
+  float zoom(Rect mask, int grid, Bitmap product) {
+    float width =
+        mask.isEmpty() ? product.getWidth() : mask.width() * product.getWidth() / (float) grid;
+    float height =
+        mask.isEmpty() ? product.getHeight() : mask.height() * product.getHeight() / (float) grid;
+    boolean real = this == WOOD || this == MARBLE;
+    return Math.min((real ? 755 : 800) / width, (real ? 590 : 650) / height);
+  }
+
   Bitmap render(
       Bitmap product, Rect mask, int grid, int[] alpha, android.content.res.AssetManager assets) {
-    int size = Math.min(1440, Math.max(product.getWidth(), product.getHeight()));
+    int size = Math.min(2560, Math.max(product.getWidth(), product.getHeight()));
     Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(out);
     c.scale(size / 1000f, size / 1000f);
@@ -185,8 +194,7 @@ enum SetDesign {
 
     RectF box = mask.isEmpty() ? new RectF(0, 0, grid, grid) : new RectF(mask);
     float sx = product.getWidth() / (float) grid, sy = product.getHeight() / (float) grid;
-    float zoom =
-        Math.min((real ? 755 : 800) / (box.width() * sx), (real ? 590 : 650) / (box.height() * sy));
+    float zoom = zoom(mask, grid, product);
     float width = box.width() * sx * zoom, height = box.height() * sy * zoom;
     float bottom = real ? 790 : this == PEARL ? 769 : Math.min(817, 522 + height * .5f);
     PointF point =

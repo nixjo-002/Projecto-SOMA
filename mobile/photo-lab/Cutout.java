@@ -57,7 +57,7 @@ final class Cutout implements AutoCloseable {
   static Bitmap decode(ImageDecoder.Source source) throws Exception {
     return ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
       int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-      double factor = Math.min(1, 1440.0 / Math.max(w, h));
+      double factor = Math.min(1, 2560.0 / Math.max(w, h));
       decoder.setTargetSize(Math.max(1, (int) (w * factor)), Math.max(1, (int) (h * factor)));
       decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
       decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
@@ -77,13 +77,13 @@ final class Cutout implements AutoCloseable {
       rgb[SIZE + i] = (Color.green(pixels[i]) / (float) peak - .456f) / .224f;
       rgb[2 * SIZE + i] = (Color.blue(pixels[i]) / (float) peak - .406f) / .225f;
     }
+    int[] sourceColors = pixels.clone();
     try (
         OnnxTensor t = OnnxTensor.createTensor(env, FloatBuffer.wrap(rgb), new long[] {1, 3, N, N});
         OrtSession.Result result = session.run(java.util.Collections.singletonMap(inputName, t),
             java.util.Collections.singleton(outputName))) {
       FloatBuffer mask = ((OnnxTensor) result.get(0)).getFloatBuffer();
       int visible = 0, uncertain = 0;
-      int[] sourceColors = pixels.clone();
       subject.setEmpty();
       for (int i = 0; i < SIZE; i++) {
         float a = Finish.edge(sourceColors, mask, i, N);
@@ -106,6 +106,7 @@ final class Cutout implements AutoCloseable {
     paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
     canvas.drawBitmap(matte, null, new Rect(0, 0, src.getWidth(), src.getHeight()), paint);
     matte.recycle();
+    Detail.refine(output, src, sourceColors, pixels, N);
     return output;
   }
 
@@ -120,6 +121,10 @@ final class Cutout implements AutoCloseable {
         subject.union(i % N, i / N, i % N + 1, i / N + 1);
   }
 
+  boolean enlarged(Bitmap cut, SetDesign design) {
+    float scale = design.zoom(subject, N, cut);
+    return scale * Math.max(cut.getWidth(), cut.getHeight()) / 1000f > 1.3f;
+  }
   Bitmap studio(Bitmap cut, SetDesign design) {
     return design.render(cut, subject, N, pixels, assets);
   }

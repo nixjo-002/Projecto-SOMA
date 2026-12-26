@@ -4,15 +4,25 @@ Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma
 
 Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo que quieras mostrar.
 
-- **Antes** muestra el original. **Escena** ajusta la luz de la foto completa. Se abre por defecto cuando el modelo detecta muy poco, casi todo o demasiados bordes dudosos.
-- **Crema**, **Salvia** y **Noche** centran el producto, ajustan la luz de los tonos medios y añaden una sombra y un fondo degradado. **PNG** conserva el encuadre, los colores originales y la transparencia del recorte.
+- **Antes** muestra el original. **Escena** ajusta la luz y corrige suavemente el balance de blancos a partir de las luces casi neutras, sin recortar la foto.
+- **Crema**, **Salvia** y **Noche** centran el producto, ajustan la luz de los tonos medios y añaden una sombra y un fondo degradado. **PNG** conserva el encuadre y la transparencia del recorte. Desactiva Nitidez si quieres mantener los colores sin ajustes.
 - Desde cualquiera de los recortes, pulsa **Retocar**. Usa **Recuperar** sobre el original tenue para devolver detalles o **Borrar** para retirar restos del fondo. Ajusta el diámetro con la barra. **Deshacer** revierte el trazo más reciente. **Cancelar** descarta los trazos de esa sesión. **Aplicar** recalcula el encuadre y conserva la máscara al cambiar de fondo.
 
  **Guardar PNG** abre el selector de destino de Android. Elige almacenamiento local para trabajar sin conexión. La app carece de permiso de Internet. Los proveedores de documentos externos pueden sincronizar archivos por su cuenta.
 
-La vista se ajusta al panel. Los modos originales conservan la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
+La vista se ajusta al panel. Los modos originales conservan la proporción de la foto, con un máximo de 2560 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
 
-[Captura del editor](../../docs/mi-negocio/retoque-android.png)
+## Versión 0.5 · Producto
+
+Cada foto se abre en **Producto**, con el encuadre completo y nitidez suave. El ajuste realza los cambios de luminosidad que ya existen en la imagen, con un límite de 15 niveles por canal y sin sobrepasar los extremos de luminosidad vecinos. Desmarca **Nitidez** para comparar con el archivo decodificado. El editor vuelve a calcular cada versión desde la foto o el recorte base, sin acumular filtros.
+
+Pulsa **Ver 100 %** y arrastra la imagen para revisar los detalles a escala de un píxel de la exportación por píxel de pantalla. El modelo de recorte se carga cuando eliges por primera vez un modo que lo necesita. El refinamiento del borde usa la foto a resolución de trabajo y los colores de la vecindad de la máscara. Una advertencia señala los recortes dudosos y las ampliaciones superiores al 30 % en los cinco escenarios. Una foto desenfocada o un objeto pequeño pueden seguir sin detalle suficiente.
+
+La prueba de etiqueta usa la [misma foto de perfume a 2000 × 2874](https://images.unsplash.com/photo-1541643600914-78b084683601?w=2000&q=85&fm=jpg) en los dos motores Android. La exportación de mármol pasa de 1440 × 1440 a 2560 × 2560. A la izquierda se amplía la etiqueta anterior al tamaño de la nueva, a la derecha se muestra la nueva a escala 1:1. Las dos proceden del mismo JPEG.
+
+![Comparación de la etiqueta](../../docs/mi-negocio/detalle-etiqueta.png)
+
+[Resultados de instrumentación](measurements-detail.txt). El script sets.sh añade una foto grande y comprueba que el ajuste conserva los colores uniformes y la transparencia total. Los tiempos de detalle miden el filtro sobre la imagen decodificada, sin escritura del PNG. Las siguientes secciones documentan las versiones anteriores.
 
 ## Versión 0.4 · Madera, mármol y marca
 

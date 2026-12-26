@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
 import java.io.OutputStream;
@@ -27,7 +26,11 @@ public final class Studio extends Activity {
   private TextView info;
   private Button pick, save;
   private Bitmap original, cut, shown;
-  private int mode = 2;
+  private static final int PRODUCT = -1;
+  private int mode = PRODUCT;
+  private Button product, inspect;
+  private CheckBox sharp;
+  private LinearLayout detailBar;
   private String stats = "";
   private Cutout engine;
   private int dp(int value) {
@@ -61,12 +64,15 @@ public final class Studio extends Activity {
     return b;
   }
   private void busy(boolean value) {
+    product.setEnabled(!value);
+    inspect.setEnabled(!value && shown != null);
+    sharp.setEnabled(!value && mode != 0);
     pick.setEnabled(!value);
     mark.setEnabled(!value);
     edit.setEnabled(!value && mode >= 2);
-    save.setEnabled(!value && cut != null && mode != 0);
+    save.setEnabled(!value && original != null && mode != 0);
     save.setAlpha(save.isEnabled() ? 1f : .45f);
-    for (Button b : controls) b.setEnabled(!value && cut != null);
+    for (Button b : controls) b.setEnabled(!value && original != null);
   }
   public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -85,9 +91,31 @@ public final class Studio extends Activity {
     TextView tag = text("SOMA   /   FOTO LOCAL", 12, 0xff37644c);
     tag.setLetterSpacing(.14f);
     root.addView(tag);
-    TextView title = text("Fondo de producto", 26, 0xff13251a);
+    TextView title = text("Foto de producto", 26, 0xff13251a);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     root.addView(title);
+    detailBar = new LinearLayout(this);
+    product = button("Producto", v -> display(PRODUCT));
+    inspect = button("Ver 100 %", v -> {
+      android.app.Dialog viewer =
+          new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
+      LinearLayout layout = new LinearLayout(this);
+      layout.setOrientation(LinearLayout.VERTICAL);
+      layout.addView(new Inspector(this, shown), new LinearLayout.LayoutParams(-1, 0, 1));
+      layout.addView(button("Cerrar · " + shown.getWidth() + " × " + shown.getHeight() + " px",
+                         b -> viewer.dismiss()),
+          new LinearLayout.LayoutParams(-1, dp(54)));
+      viewer.setContentView(layout);
+      viewer.show();
+    });
+    sharp = new CheckBox(this);
+    sharp.setText("Nitidez");
+    sharp.setChecked(true);
+    sharp.setOnClickListener(v -> display(mode));
+    pair(detailBar, product, inspect);
+    detailBar.addView(sharp, 1, new LinearLayout.LayoutParams(-2, dp(48)));
+    root.addView(detailBar, new LinearLayout.LayoutParams(-1, dp(56)));
+    detailBar.setVisibility(View.GONE);
     image = new RetouchView(this);
     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
     android.graphics.drawable.GradientDrawable backdrop =
@@ -218,6 +246,7 @@ public final class Studio extends Activity {
       return;
     }
     editing = true;
+    detailBar.setVisibility(View.GONE);
     image.setBackgroundColor(0xffdeded6);
     image.setClipToOutline(false);
     scroll.setVisibility(View.GONE);
@@ -483,6 +512,10 @@ public final class Studio extends Activity {
   }
   private void display(int next) {
     mode = next;
+    boolean sharpen = sharp.isChecked() && next != 0;
+    style(product, next == PRODUCT);
+    if (next >= 2 && cut == null)
+      info.setText("Separando el producto…");
     busy(true);
     for (int i = 0; i < controls.length; i++) {
       Button b = controls[i];
@@ -500,17 +533,51 @@ public final class Studio extends Activity {
     queue.execute(() -> {
       Bitmap result;
       try {
-        result = next == 0      ? original
-            : next == SCENE     ? Finish.light(original)
-            : next >= FIRST_SET ? engine.studio(cut, SetDesign.values()[next - FIRST_SET])
-                                : engine.compose(cut, colors[next]);
+        if (next >= 2 && cut == null) {
+          if (engine == null)
+            engine = new Cutout(this);
+          cut = engine.isolate(original);
+          stats = engine.preferScene() ? "Recorte dudoso. Revisa el contorno."
+                                       : "Revisa los bordes antes de guardar.";
+        }
+        if (next == 0)
+          result = original;
+        else if (next == PRODUCT)
+          result = sharpen ? Detail.enhance(original) : original;
+        else if (next == SCENE) {
+          result = Detail.scene(original, sharpen);
+        } else {
+          Bitmap foreground = sharpen ? Detail.enhance(cut) : cut;
+          result = next >= FIRST_SET
+              ? engine.studio(foreground, SetDesign.values()[next - FIRST_SET])
+              : engine.compose(foreground, colors[next]);
+          if (sharpen && foreground != result)
+            foreground.recycle();
+        }
         previewEdges = next >= FIRST_SET ? edges(result) : null;
         if (next >= FIRST_SET && active != null)
           active.draw(result);
-      } catch (OutOfMemoryError e) {
+      } catch (Exception | OutOfMemoryError e) {
         runOnUiThread(() -> {
-          if (!isDestroyed())
-            display(PNG);
+          if (isDestroyed())
+            return;
+          mode = PRODUCT;
+          style(product, true);
+          for (Button b : controls) {
+            style(b, false);
+            b.setSelected(false);
+          }
+          sharp.setChecked(false);
+          shown = original;
+          image.setImageBitmap(shown);
+          detailBar.setVisibility(View.VISIBLE);
+          scroll.setVisibility(View.VISIBLE);
+          sets.setVisibility(View.VISIBLE);
+          save.setVisibility(View.VISIBLE);
+          edit.setVisibility(View.GONE);
+          mark.setVisibility(View.GONE);
+          info.setText("No se pudo aplicar el acabado. Se muestra la foto original.");
+          busy(false);
         });
         return;
       }
@@ -537,6 +604,7 @@ public final class Studio extends Activity {
         });
         image.setClipToOutline(true);
         style(pick, false);
+        detailBar.setVisibility(View.VISIBLE);
         mark.setVisibility(next >= FIRST_SET ? View.VISIBLE : View.GONE);
         edit.setVisibility(next >= 2 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
@@ -545,11 +613,19 @@ public final class Studio extends Activity {
         shown = result;
         image.setImageBitmap(shown);
         image.invalidateOutline();
-        info.setText(next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
+        info.setText(next == PRODUCT ? shown.getWidth() + " × " + shown.getHeight() + " px · "
+                    + (sharpen ? "Nitidez suave" : "Sin ajustes") + " · Foto completa"
+                : next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
                     + shown.getHeight() + " px · " + (active == null ? "Sin marca" : active.name)
                 : next == 0     ? "Foto original"
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
+        if (next >= FIRST_SET) {
+          if (engine.preferScene())
+            info.setText("Recorte dudoso. Revisa los bordes al 100 %.");
+          else if (engine.enlarged(cut, SetDesign.values()[next - FIRST_SET]))
+            info.setText("Producto ampliado. Para más detalle, toma la foto más cerca.");
+        }
         busy(false);
       });
     });
@@ -585,7 +661,7 @@ public final class Studio extends Activity {
       return;
     Uri uri = data.getData();
     busy(true);
-    info.setText(request == 1 ? "Separando el producto en tu dispositivo…" : "Guardando…");
+    info.setText(request == 1 ? "Abriendo la foto…" : "Guardando…");
     if (request == 2 && shown == null) {
       busy(false);
       info.setText("Vuelve a elegir la foto.");
@@ -594,23 +670,15 @@ public final class Studio extends Activity {
     queue.execute(() -> {
       try {
         if (request == 1) {
-          long start = SystemClock.elapsedRealtime();
           Bitmap source = Cutout.decode(ImageDecoder.createSource(getContentResolver(), uri));
-          if (engine == null)
-            engine = new Cutout(this);
-          Bitmap output = engine.isolate(source);
-          long ms = SystemClock.elapsedRealtime() - start;
-          boolean scene = engine.preferScene();
-          String note = scene ? "Prueba otro encuadre." : "Revisa los bordes antes de guardar.";
           runOnUiThread(() -> {
             if (isDestroyed())
               return;
             original = source;
-            cut = output;
-            stats = ms + " ms · " + note;
-            display(scene               ? SCENE
-                    : mode >= FIRST_SET ? mode
-                                        : FIRST_SET + SetDesign.WOOD.ordinal());
+            cut = null;
+            shown = null;
+            image.setImageDrawable(null);
+            display(PRODUCT);
           });
         } else {
           try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
