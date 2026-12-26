@@ -13,6 +13,7 @@ export const next: Partial<Record<Status, Status>> = {
   ready: "delivered",
 };
 export type Order = {
+  production?: import("./inventory").Run | null;
   quote: string;
   customer: string;
   status: Status;

@@ -1,3 +1,4 @@
+import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
 import { useRef, useState } from "react";
 import { Text } from "react-native";
@@ -43,8 +44,9 @@ type Props = {
   close: () => void;
   saved: (tab: string) => void;
 };
-type Mode = "plan" | "customer" | "create" | "detail" | "move" | "pay" | "refund";
+type Mode = "run" | "plan" | "customer" | "create" | "detail" | "move" | "pay" | "refund";
 const titles = {
+  run: "Preparar pedido",
   plan: "Producción y costos",
   customer: "Nuevo cliente",
   create: "Confirmar pedido",
@@ -217,7 +219,9 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
         when(o.delivery) +
         "\n" +
         (status === "cancelled"
-          ? "Se libera la franja y se conserva el historial."
+          ? o.production
+            ? "Se libera la franja. Los consumos y las bajas de inventario se conservan."
+            : "Se libera la franja y se conserva el historial."
           : status === "delivered"
             ? "Pendiente de cobro " + money(due(o))
             : "Nuevo estado · " + labels[status]),
@@ -226,6 +230,17 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
       status === "cancelled",
     );
   }
+  if (mode === "run" && order)
+    return (
+      <RunSheet
+        session={session}
+        data={data}
+        order={order}
+        plan={plan}
+        close={back}
+        saved={() => saved("order")}
+      />
+    );
   return (
     <>
       <Sheet
@@ -381,11 +396,18 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
                 <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
               )}
             </Card>
+            {order.production?.result && (
+              <CostSummary result={order.production.result} cancelled={order.status === "cancelled"} />
+            )}
             {next[order.status] && (
               <PrimaryButton
                 label={actions[next[order.status]!]!}
                 busy={busy}
-                onPress={() => advance(order, next[order.status]!)}
+                onPress={() =>
+                  order.status === "confirmed" || (order.status === "preparing" && order.production)
+                    ? change("run")
+                    : advance(order, next[order.status]!)
+                }
               />
             )}
             {order.status === "confirmed" && (

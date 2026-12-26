@@ -1,3 +1,4 @@
+import { netPurchases } from "./inventory";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Card, s, Eyebrow } from "../member/ui";
@@ -35,10 +36,10 @@ function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
   const [show, toggle] = useState(false);
   return (
     <Card>
-      <Text style={s.label}>Insumos del día · {money(list.total)}</Text>
+      <Text style={s.label}>Por comprar · {money(list.total)}</Text>
       <Text style={s.small}>
-        Para {list.count} {list.count === 1 ? "pedido sin iniciar" : "pedidos sin iniciar"}, comprando
-        paquetes completos desde cero.
+        Para {list.count} {list.count === 1 ? "pedido sin iniciar" : "pedidos sin iniciar"}, considerando
+        existencias y compras previstas de días anteriores. Sin reutilizar preparaciones.
       </Text>
       {show &&
         list.items.map((item) => (
@@ -47,7 +48,7 @@ function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
               {item.name} · {money(item.cost)}
             </Text>
             <Text style={s.text}>
-              {item.supplier} · {item.packs} × {item.size} {item.unit}
+              {item.supplier} · {item.packs ? item.packs + " × " + item.size + " " + item.unit : "Cubierto"}
             </Text>
             <Text style={s.small}>
               Uso con merma · {item.gross} {item.unit}
@@ -61,6 +62,7 @@ function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
 export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">("open");
   const byStart = filter === "work";
+  const purchases = byStart ? netPurchases(data) : {};
   const orders = data.orders.filter((o) =>
     byStart
       ? o.status === "confirmed" || o.status === "preparing"
@@ -104,8 +106,8 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
               <Eyebrow>
                 {byStart ? "Preparar" : "Entrega"} · {when(time(o)).slice(0, 10)}
               </Eyebrow>
-              {byStart && data.purchases?.[o.starts.slice(0, 10)] && (
-                <DayPurchase list={data.purchases[o.starts.slice(0, 10)]} />
+              {byStart && purchases?.[o.starts.slice(0, 10)] && (
+                <DayPurchase list={purchases[o.starts.slice(0, 10)]} />
               )}
             </>
           )}

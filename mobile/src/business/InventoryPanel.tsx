@@ -1,0 +1,245 @@
+import { useState } from "react";
+import { Text } from "react-native";
+import { api, type Session } from "../api";
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import { Card, Eyebrow, s } from "../member/ui";
+import {
+  Chips,
+  Field,
+  FormError,
+  GhostButton,
+  PrimaryButton,
+  Segmented,
+  Sheet,
+  TextBox,
+} from "../member/finance/kit";
+import { useMovementDraft } from "../updateAccess";
+import { money, numberField, offerLabel, type Workshop } from "./model";
+import { rawAmount, type Lot } from "./inventory";
+
+type Props = { data: Workshop; session: Session; refresh: () => void };
+const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: "Costo del pedido" };
+function describe(data: Workshop, l: Lot) {
+  const offer = data.offers.find((o) => o.id === l.offer);
+  const recipe = data.recipes.find((r) => r.id === l.recipe);
+  return {
+    name: offer?.name ?? recipe?.name,
+    origin: offer?.supplier ?? "Receta v" + recipe?.revision,
+    unit: offer?.unit ?? "porciones",
+    amount: l.recipe ? l.remaining : l.remaining / 100,
+  };
+}
+export function Inventory(props: Props) {
+  const { data } = props;
+  const { lots, events } = data.stock;
+  const [mode, setMode] = useState<"lots" | "events">("lots");
+  const [edit, setEdit] = useState<Lot | "buy" | null>(null);
+  return (
+    <>
+      <Card>
+        <Eyebrow>Valor en inventario</Eyebrow>
+        <Text style={s.title}>{money(lots.reduce((n, l) => n + l.value, 0))}</Text>
+        <Text style={s.small}>
+          {lots.filter((l) => l.offer).length} lotes de insumos · {lots.filter((l) => l.recipe).length} de
+          preparaciones
+        </Text>
+        {data.offers.length ? (
+          <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
+        ) : (
+          <Text style={s.text}>Agrega primero un insumo con su proveedor.</Text>
+        )}
+      </Card>
+      <Segmented
+        value={mode}
+        options={[
+          { value: "lots", label: "Existencias" },
+          { value: "events", label: "Movimientos" },
+        ]}
+        onChange={setMode}
+      />
+      {mode === "lots" ? (
+        <>
+          {!lots.length && <Text style={s.text}>Las compras y porciones guardadas aparecerán aquí.</Text>}
+          {lots.map((l) => {
+            const item = describe(data, l);
+            return (
+              <Card key={l.id}>
+                <Eyebrow>
+                  {item.origin} · {l.created}
+                </Eyebrow>
+                <Text style={s.title}>{item.name}</Text>
+                <Text style={s.label}>
+                  {item.amount} {item.unit} · {money(l.value)}
+                </Text>
+                <GhostButton label="Dar de baja" onPress={() => setEdit(l)} />
+              </Card>
+            );
+          })}
+        </>
+      ) : (
+        <>
+          <Text style={s.small}>Últimos 50 movimientos. El costo del pedido ya incluye los consumos.</Text>
+          {events.map(({ version, created, kind, detail: v }) => (
+            <Card key={version}>
+              <Eyebrow>
+                {labels[kind]} · {created}
+              </Eyebrow>
+              <Text style={s.label}>
+                {v.name} · {money(v.cents)}
+              </Text>
+              {!!v.amount && (
+                <Text style={s.text}>
+                  {v.prepared ? v.amount : v.amount / 100} {v.unit} · {v.reason ?? v.supplier}
+                </Text>
+              )}
+            </Card>
+          ))}
+        </>
+      )}
+      {edit && <StockSheet {...props} lot={edit === "buy" ? null : edit} close={() => setEdit(null)} />}
+    </>
+  );
+}
+function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot | null; close: () => void }) {
+  useMovementDraft(true);
+  const [id, pick] = useState(data.offers[0]?.id ?? "");
+  const offer = data.offers.find((o) => o.id === id);
+  const item = lot ? describe(data, lot) : null;
+  const [quantity, setQuantity] = useState(String(item?.amount ?? 1));
+  const [price, setPrice] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const suggested =
+    offer && /^\d{1,6}$/.test(quantity) ? ((offer.cents * Number(quantity)) / 100).toFixed(2) : "";
+  async function send(body: object) {
+    setBusy(true);
+    try {
+      await api("business/" + (lot ? "discard" : "purchase"), session, {
+        ...body,
+        version: data.stock.version,
+      });
+      close();
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  function review() {
+    try {
+      let body: object, message: string;
+      if (lot && item) {
+        const amount = lot.recipe
+          ? numberField(quantity, "Porciones", false, 1, lot.remaining)
+          : rawAmount(quantity, item.unit, "Cantidad");
+        if (amount > lot.remaining || !reason.trim())
+          throw Error("Revisa la cantidad disponible y escribe el motivo.");
+        body = { lot: lot.id, amount, reason: reason.trim() };
+        message =
+          item.name +
+          " · " +
+          quantity +
+          " " +
+          item.unit +
+          "\n" +
+          reason.trim() +
+          "\nSe descontará de este lote.";
+      } else if (offer) {
+        const packs = numberField(quantity, "Paquetes", false, 1, 100000);
+        const cents = numberField(price || suggested, "Total", true, 1, 1e10);
+        body = { offer: id, packs, cents };
+        message =
+          offer.name +
+          " · " +
+          offer.supplier +
+          "\n" +
+          packs +
+          " × " +
+          offer.size +
+          " " +
+          offer.unit +
+          " · " +
+          money(cents);
+      } else return;
+      setDialog({
+        title: lot ? "Confirmar baja" : "Confirmar compra",
+        message,
+        actions: [
+          { label: "Volver", tone: "cancel" },
+          {
+            label: lot ? "Dar de baja" : "Registrar compra",
+            tone: lot ? "danger" : "primary",
+            onPress: () => void send(body),
+          },
+        ],
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const label = item ? "Cantidad · " + item.unit : "Paquetes";
+  return (
+    <>
+      <Sheet
+        visible
+        busy={busy}
+        title={lot ? "Dar de baja" : "Registrar compra"}
+        subtitle={item?.name ?? data.shop.name}
+        onClose={close}
+      >
+        {item ? (
+          <Text style={s.text}>
+            Disponible · {item.amount} {item.unit} · {item.origin}
+          </Text>
+        ) : (
+          <Field label="Insumo y presentación">
+            <Chips
+              items={data.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
+              selected={id}
+              onPick={(v) => {
+                pick(v);
+                setPrice("");
+              }}
+            />
+          </Field>
+        )}
+        <Field label={label}>
+          <TextBox
+            accessibilityLabel={label}
+            keyboardType="decimal-pad"
+            value={quantity}
+            onChangeText={(v) => {
+              setQuantity(v);
+              setPrice("");
+            }}
+          />
+        </Field>
+        {lot ? (
+          <Field label="Motivo">
+            <TextBox accessibilityLabel="Motivo" value={reason} maxLength={160} onChangeText={setReason} />
+          </Field>
+        ) : (
+          <>
+            <Field label="Total pagado · USD">
+              <TextBox
+                accessibilityLabel="Total pagado"
+                keyboardType="decimal-pad"
+                value={price}
+                placeholder={suggested}
+                onChangeText={setPrice}
+              />
+            </Field>
+            <Text style={s.small}>
+              Si lo dejas vacío se aplica el precio de la oferta. Esta compra conserva su costo propio.
+            </Text>
+          </>
+        )}
+        <FormError text={error} />
+        <PrimaryButton label={lot ? "Revisar baja" : "Revisar compra"} busy={busy} onPress={review} />
+      </Sheet>
+      <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
+    </>
+  );
+}

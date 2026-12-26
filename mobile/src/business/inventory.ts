@@ -1,0 +1,85 @@
+import { numberField, type Workshop } from "./model";
+export type Lot = {
+  id: string;
+  offer: string | null;
+  recipe: string | null;
+  remaining: number;
+  value: number;
+  created: string;
+};
+export type Stock = {
+  version: number;
+  lots: Lot[];
+  events: {
+    version: number;
+    kind: "purchase" | "discard" | "start" | "finish";
+    created: string;
+    detail: {
+      name: string;
+      cents: number;
+      reason?: string;
+      amount?: number;
+      prepared?: boolean;
+      unit?: string;
+      supplier?: string;
+    };
+  }[];
+};
+export type Outcome = {
+  total: number;
+  profit: number;
+  variance: number;
+  reused: number;
+  materials: number;
+  labor: number;
+  extras: number;
+  packaging: number;
+  retained: number;
+  results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
+};
+export type Run = {
+  estimated: number;
+  packaging: number;
+  result?: Outcome;
+  steps: {
+    recipe: string;
+    name: string;
+    revision: number;
+    required: number;
+    fresh: number;
+    batches: number;
+    produced: number;
+    active: number;
+    extras: number;
+    supplies: {
+      offer: string;
+      name: string;
+      supplier: string;
+      unit: string;
+      amount: number;
+      missing: number;
+    }[];
+  }[];
+};
+export function rawAmount(text: string, unit: string, label: string) {
+  return unit === "u"
+    ? numberField(text, label, false, 1, 1e12) * 100
+    : numberField(text, label, true, 1, 1e14);
+}
+export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "purchases">) {
+  const balances = new Map<string, number>();
+  for (const lot of stock.lots)
+    if (lot.offer) balances.set(lot.offer, (balances.get(lot.offer) ?? 0) + lot.remaining);
+  const days: Workshop["purchases"] = {};
+  for (const date of Object.keys(purchases).sort()) {
+    const day = purchases[date];
+    const items = day.items.map((item) => {
+      const deficit = Math.round(item.gross * 100) - (balances.get(item.id) ?? 0);
+      const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
+      balances.set(item.id, packs * item.size * 100 - deficit);
+      return { ...item, packs, cost: packs * (item.cost / item.packs) };
+    });
+    days[date] = { ...day, items, total: items.reduce((sum, i) => sum + i.cost, 0) };
+  }
+  return days;
+}
