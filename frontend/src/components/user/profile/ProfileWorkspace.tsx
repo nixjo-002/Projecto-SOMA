@@ -15,6 +15,7 @@ import {
 } from '@/lib/profile';
 import { MemberAvatar, rememberProfile, STORED_USER_EVENT } from './MemberAvatar';
 import { usePhoneView } from '@/components/user/PhoneOrDesktop';
+import { BusinessEntry } from '@/components/user/business/BusinessEntry';
 import { MASCOT_SETTINGS, SomaMascot, setMascotSetting, useMascotSetting, type MascotSetting } from '@/components/ui/SomaMascot';
 
 const SINCE = new Intl.DateTimeFormat('es-EC', { month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' });
@@ -91,6 +92,8 @@ export function ProfileWorkspace() {
                     </div>
                 </div>
             </Hero>
+
+            <BusinessEntry />
 
             <MascotOptions />
 

@@ -1,0 +1,18 @@
+/**
+ * Ruta del backend para `/api/user/business/<ruta>`: «Mi negocio» del propio socio va a
+ * `/businesses/me/<ruta>`, que el backend resuelve con la sesión (`@Roles('user')`).
+ * Lista cerrada, como el pasaje de la app (`mobileGateway.ts` → `business/*`): la web solo
+ * abre lo que ya dibuja. Devuelve null para cualquier otra ruta o método.
+ */
+const READS = new Set(['', 'summary']);
+// Crear el negocio, avanzar un pedido y registrar un cobro o una devolución.
+const WRITES = new Set(['', 'status', 'collections']);
+
+export function backendBusinessPath(method: string, path: string[] | undefined): string | null {
+  const parts = path ?? [];
+  if (parts.length > 1) return null;
+  const route = parts[0] ?? '';
+  const allowed = method === 'GET' ? READS : method === 'POST' ? WRITES : null;
+  if (!allowed?.has(route)) return null;
+  return '/businesses/me' + (route ? '/' + route : '');
+}

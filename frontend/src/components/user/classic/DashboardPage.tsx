@@ -11,6 +11,7 @@ import { Hero, PanelLoading } from '@/components/user/panel/ui';
 import { greetingOf } from '@/lib/loginResponse';
 import { MemberAvatar } from '@/components/user/profile/MemberAvatar';
 import { useCachedResource } from '@/lib/memoryCache';
+import { BusinessEntry } from '@/components/user/business/BusinessEntry';
 import { fetchMemberGroups, fetchPersonalBalance, memberGroupsKey, personalBalanceKey, prefetchMemberSummaries } from '@/lib/memberSummary';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
@@ -92,6 +93,8 @@ export default function UserDashboard() {
                     <ChevronRight className="h-5 w-5 shrink-0 text-[#7A5B12]" aria-hidden="true" />
                 </Link>
             )}
+
+            <BusinessEntry home />
 
             <section aria-labelledby="my-groups" className="pt-2">
                 <h2 id="my-groups" className="mb-2 px-1 text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#4B5A50]">Mis grupos</h2>

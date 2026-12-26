@@ -14,6 +14,7 @@ import { greetingOf } from '@/lib/loginResponse';
 import { panelGroups, weekdayLong } from '@/lib/memberHome';
 import { prefetchMemberSummaries } from '@/lib/memberSummary';
 import { ecuadorToday } from '@/components/admin/personal/format';
+import { BusinessEntry } from '@/components/user/business/BusinessEntry';
 
 // Inicio del socio, el mismo de la app (mobile/src/app/socio/(panel)/index.tsx): el saludo con
 // la campana, el grupo que más importa hoy (el atraso más antiguo o el pago más próximo), los
@@ -52,6 +53,8 @@ export default function MemberHomePhone() {
             {data && groups.length === 0 ? <p className="text-[15px] text-[#4B5A50]">Todavía no estás en ningún grupo.</p> : null}
 
             {featured && <GroupSummary group={featured} onOpen={() => setRecent(featured.slug)} />}
+
+            <BusinessEntry home expanded={Boolean(data) && groups.length === 0} />
 
             <ManagedAccounts userId={userId} />
 

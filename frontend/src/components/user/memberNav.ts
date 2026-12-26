@@ -39,6 +39,16 @@ export const PANEL_SECTIONS: PanelSection[] = [
     { key: 'perfil', name: 'Perfil', title: 'Mi perfil', path: '/dashboard/perfil', icon: UserRound },
 ];
 
+/** «Mi negocio» se abre desde Perfil, como en la app: deja Perfil marcado abajo. */
+export const BUSINESS_PATH = '/dashboard/negocio';
+const inBusiness = (pathname: string) => pathname === BUSINESS_PATH || pathname.startsWith(`${BUSINESS_PATH}/`);
+
 export function activePanelSection(pathname: string): PanelSection | null {
+    if (inBusiness(pathname)) return PANEL_SECTIONS.find((s) => s.key === 'perfil') ?? null;
     return PANEL_SECTIONS.find((s) => s.key === 'inicio' ? pathname === s.path : pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
+}
+
+/** Título de la barra superior del celular fuera de un grupo. */
+export function panelTitle(pathname: string): string {
+    return inBusiness(pathname) ? 'Mi negocio' : activePanelSection(pathname)?.title ?? 'SOMA';
 }

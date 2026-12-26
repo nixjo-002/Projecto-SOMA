@@ -1,0 +1,121 @@
+"use client";
+
+import { useState } from 'react';
+import { BookOpen, Calculator, CookingPot, Package, ShoppingCart, Store, Wallet } from 'lucide-react';
+import { ActionButton, InlineNotice, fieldClass } from '@/components/ui/BrandForm';
+import { SomaMascot } from '@/components/ui/SomaMascot';
+import { Card, Eyebrow, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
+import { useStoredUser } from '@/components/user/profile/MemberAvatar';
+import { useCachedResource } from '@/lib/memoryCache';
+import type { Workshop } from '@/lib/business/model';
+import type { Order } from '@/lib/business/orders';
+import { businessKey, createBusiness, fetchDashboard } from './businessApi';
+import { OrderDetail } from './OrderDetail';
+import { OrdersPanel } from './OrdersPanel';
+import { TodayPanel } from './TodayPanel';
+
+// «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
+// Primera parte: Hoy y Pedidos, con cobros, entregas y cancelaciones. Lo demás (insumos,
+// recetas, productos, cotizaciones, compras, inventario, caja y catálogo) sigue en la app.
+
+const IN_APP = [
+    { label: 'Insumos y recetas', icon: CookingPot },
+    { label: 'Productos y cotizaciones', icon: Calculator },
+    { label: 'Compras e inventario', icon: ShoppingCart },
+    { label: 'Caja y resultados', icon: Wallet },
+    { label: 'Presencia digital', icon: Store },
+    { label: 'Proveedores', icon: Package },
+];
+
+function CreateBusiness({ created }: { created: () => Promise<unknown> }) {
+    const [name, setName] = useState('');
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    async function submit(event: React.FormEvent) {
+        event.preventDefault();
+        if (!name.trim()) { setError('Escribe el nombre de tu negocio.'); return; }
+        setBusy(true);
+        setError('');
+        try {
+            await createBusiness(name.trim());
+            await created();
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    }
+    return (
+        <div className="mx-auto max-w-xl space-y-4">
+            <Hero>
+                <SomaMascot pose="notebook" size={86} />
+                <h1 className="mt-2 font-display text-[28px] font-extrabold leading-tight text-white">¿Cuánto te cuesta producir?</h1>
+                <p className="mt-1 text-[15px] text-[#F6F5F0]">Compara proveedores y calcula cuánto cobrar por tu trabajo.</p>
+            </Hero>
+            <Card>
+                <p className="text-[15px] font-bold text-[#13251A]">De la receta al precio</p>
+                <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-[15px] text-[#4B5A50]">
+                    <li>Anota cuánto cuesta cada insumo.</li>
+                    <li>Define cantidades y tiempo por tanda.</li>
+                    <li>Crea productos y cotiza sin afectar tus ahorros.</li>
+                </ol>
+                <form onSubmit={submit} className="mt-4 space-y-3">
+                    <div>
+                        <label htmlFor="business-name" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Nombre del negocio</label>
+                        <input id="business-name" className={fieldClass} value={name} maxLength={80} aria-invalid={!!error} aria-describedby={error ? 'business-name-error' : undefined} onChange={(e) => { setName(e.target.value); setError(''); }} />
+                        {error && <InlineNotice error id="business-name-error">{error}</InlineNotice>}
+                    </div>
+                    <ActionButton type="submit" label="Crear mi negocio" busy={busy} className="w-full" />
+                </form>
+            </Card>
+        </div>
+    );
+}
+
+export function BusinessWorkspace() {
+    const user = useStoredUser();
+    const resource = useCachedResource(user?.id ? businessKey(user.id) : null, fetchDashboard);
+    const [order, setOrder] = useState<Order | null>(null);
+    const [ordersView, setOrdersView] = useState<{ key: number; filter: 'open' | 'due' }>({ key: 0, filter: 'open' });
+
+    if (!resource.data) {
+        if (resource.error) return <PanelError message={resource.error} />;
+        return <PanelLoading label="Cargando tu negocio" />;
+    }
+    if (!resource.data.shop) return <main className="px-4 py-5 pb-12 sm:px-8 sm:py-8"><CreateBusiness created={resource.refresh} /></main>;
+    const data = resource.data as Workshop;
+    // El detalle se abre con el pedido tal como llegó; al guardar se vuelve a pedir todo.
+    const current = order ? data.orders.find((o) => o.quote === order.quote) ?? order : null;
+    // Como en la app: «En curso» abre las entregas y «Por cobrar» los saldos.
+    const showOrders = (filter: 'open' | 'due') => {
+        setOrdersView((view) => ({ key: view.key + 1, filter }));
+        document.getElementById('business-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    return (
+        <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
+            {/* Celular: Hoy, Pedidos y al final lo que sigue en la app. PC: Hoy y la app a la izquierda, Pedidos a la derecha. */}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
+                <div className="lg:col-start-1 lg:row-start-1">
+                    <TodayPanel data={data} open={setOrder} showOrders={showOrders} />
+                </div>
+                <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                    <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} />
+                </div>
+                <Card className="lg:col-start-1 lg:row-start-2">
+                    <Eyebrow>En la app SOMA</Eyebrow>
+                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí ves y cobras tus pedidos. Esto se maneja por ahora desde la app:</p>
+                    <ul className="mt-3 flex flex-wrap gap-2 [&>*]:min-w-[10.5rem] [&>*]:flex-1 [&>*]:basis-[calc(50%-0.5rem)]">
+                        {IN_APP.map(({ label, icon: Icon }) => (
+                            <li key={label} className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-3 text-[15px] font-bold text-[#13251A]">
+                                <Icon className="h-5 w-5 shrink-0 text-[#1E4D2B]" aria-hidden="true" />{label}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 flex items-center gap-2 text-sm text-[#4B5A50]"><BookOpen className="h-4 w-4" aria-hidden="true" />Los cambios que hagas en un lado se ven en el otro.</p>
+                </Card>
+            </div>
+            {current && <OrderDetail order={current} data={data} close={() => setOrder(null)} saved={resource.refresh} />}
+        </main>
+    );
+}

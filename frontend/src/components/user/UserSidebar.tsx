@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { logout } from '@/lib/logout';
-import { LogOut, LayoutDashboard, Wallet } from 'lucide-react';
+import { LogOut, LayoutDashboard, Wallet, Store } from 'lucide-react';
 import { MemberAvatar, storedInitials, useStoredUser } from './profile/MemberAvatar';
 import { greetingOf } from '@/lib/loginResponse';
 import ActivityBell from './ActivityBell';
@@ -55,6 +55,8 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
     if (hasPersonal) {
         navItems.push({ name: 'Mi gestión personal', path: '/dashboard/personal', icon: Wallet });
     }
+    // «Mi negocio» está para todo socio, como en el Perfil de la app.
+    if (!isGroupContext) navItems.push({ name: 'Mi negocio', path: '/dashboard/negocio', icon: Store });
 
     const sidebarClass = `fixed left-0 top-0 h-screen bg-[#1E4D2B] text-[#F6F5F0] z-50 flex flex-col transition-all duration-300 ${collapsed ? 'w-[80px]' : 'w-[280px]'}`;
 
