@@ -101,3 +101,16 @@ Pasaron TypeScript, lint, 262 pruebas móviles y la exportación Android de Expo
 - **[Letra al 130 %](taller-130.png).** Se comprobó el desglose de insumos en un emulador de 343 × 640 dp. Se restauraron la resolución y la escala originales.
 
 TypeScript, lint, 267 pruebas móviles y exportación Android correctos. Se probaron en código los cruces de medianoche, los avisos de atraso y la paginación que conserva los totales del día. No se midió rendimiento en un teléfono físico.
+
+## Acceso, inicio y paneles de SOMA · 26 de diciembre
+
+Revisión en Android con servicios locales, una cuenta de prueba y el grupo ficticio de demostración.
+
+- [Cuentas con letra al 130 %](acceso-cuentas-130.png). Se abreviaron los métodos de entrada y se sustituyeron las tarjetas por filas. Se probó el inicio de sesión con contraseña.
+- [Inicio de Casa Miel](inicio-atajos.png). En cuentas con negocio activo y sin grupos propios ni administrados por cuenta de otros se amplía el acceso al negocio. Se abrió cada atajo y se volvió al panel con Atrás. La pantalla reutiliza la consulta del negocio.
+- [Actividad](socio-actividad.png). Los avisos distinguen vencimientos y novedades. El punto de lectura se ubica sobre el icono para dejar más espacio al texto.
+- [Bandeja de administración](admin-bandeja.png) y [versión al 130 %](admin-bandeja-130.png). Se revisaron los pendientes con y sin importe conocido y se abrió el registro de pago de demostración.
+- [Préstamo al 130 %](prestamo-130.png). Se verificaron el límite, el plazo, el interés y la etiqueta del motivo. Se restauró la escala original.
+- En la cuenta de prueba se revisaron el perfil, Grupos sin afiliaciones y Finanzas sin activar. Los mensajes de ayuda y error compartidos ahora tienen iconos y texto integrado en el formulario.
+
+Pasaron TypeScript, lint, 268 pruebas móviles y la exportación Android de Expo. No se enviaron códigos ni se registraron pagos. Queda por verificar visualmente la recuperación completa, los movimientos con Finanzas habilitadas y las operaciones con permisos reales de administrador. No se probó TalkBack ni se midió rendimiento en un dispositivo físico.
