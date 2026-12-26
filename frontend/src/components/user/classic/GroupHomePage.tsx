@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import Link from 'next/link';
 import { HandCoins, ChevronRight, Sprout, ListTree } from 'lucide-react';
+import { januaryBlock } from '@/lib/memberJanuary';
 import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
 import { useLoanRequests } from '@/app/(user)/groups/[slug]/useLoanRequests';
 import { useLoanSuggestion } from '@/app/(user)/groups/[slug]/useLoanSuggestion';
@@ -20,6 +21,7 @@ import MemberClosingCard from '@/components/user/panel/MemberClosingCard';
 import MoneyHistorySheet from '@/components/user/panel/MoneyHistorySheet';
 import FailedMonthsCard from '@/components/user/panel/FailedMonthsCard';
 import { DueCard, NextPayment, SavingsHero, LoanBrief } from './HomeCards';
+import { JanuaryCard } from '@/components/user/panel/HomeCards';
 import HowToPay from '@/components/user/panel/HowToPay';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
@@ -59,6 +61,8 @@ export default function MemberHomePage() {
     if (error) return <PanelError message={error} />;
 
     const base = `/groups/${slug}`;
+    // Como la app: sin atrasos, enero con la cuota de diciembre adelantada se muestra completo.
+    const january = due.overdueTotal > 0 ? null : januaryBlock(months, today);
     const activeLoans = loanViews.filter((loan) => loan.installments.some((i) => i.status !== 'paid'));
     const eligibility = loanRequests.data?.eligibility;
     const pendingRequest = loanRequests.data?.requests.find((r) => r.status === 'pending');
@@ -77,7 +81,8 @@ export default function MemberHomePage() {
 
             <DueCard due={due} today={today} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} />
 
-            <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} showHowToPay={due.overdueTotal <= 0} />
+            {january ? <JanuaryCard block={january} pagosHref={`${base}/pagos`} />
+                : <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} onHowToPay={() => setHowToPay(true)} showHowToPay={due.overdueTotal <= 0} />}
 
             {failures && <FailedMonthsCard data={failures} />}
 

@@ -9,8 +9,8 @@ import { CONCEPTS, fmtMoney2, periodLabel, type EnrichedCharge } from '@/lib/mem
 import { adminFeeCoverNote, longDay, monthName, shortDay, yearLegend, type DueLine, type DueSummary, type MonthCell, type MonthState, type PaidGroup } from '@/lib/memberPanel';
 import { Card, ChargeRow, Eyebrow, Sheet } from '@/components/user/panel/ui';
 import { SomaMascot } from '@/components/ui/SomaMascot';
+import { FineLink } from '@/components/user/panel/FineLink';
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function dueDetail(line: DueLine, today: string) {
     if (line.daysOverdue > 0) return line.fine > 0 ? null : `Venció el ${shortDay(line.dueDay)} · sin multa`;
@@ -18,7 +18,7 @@ function dueDetail(line: DueLine, today: string) {
 }
 
 /** Pagos → Por pagar: primero lo atrasado, luego cada fecha próxima; cada multa explicada. */
-export function DueList({ due, today }: { due: DueSummary; today: string }) {
+export function DueList({ due, today, config }: { due: DueSummary; today: string; config?: unknown }) {
     if (due.groups.length === 0) {
         return (
             <Card tone="soft" className="text-center">
@@ -46,7 +46,7 @@ export function DueList({ due, today }: { due: DueSummary; today: string }) {
                                     title={line.label}
                                     detail={dueDetail(line, today)}
                                     extra={<>
-                                        {line.fine > 0 && <p className="text-[13px] font-bold text-[#C2412D]">+{fmtMoney2(line.fine)} de multa · {plural(line.daysOverdue, 'día', 'días')}</p>}
+                                        {line.fine > 0 && <FineLink line={line} config={config} today={today} />}
                                         {adminFeeCoverNote(line.charge) && <p className="text-[13px] font-semibold text-[#7A5B12]">{adminFeeCoverNote(line.charge)}</p>}
                                     </>}
                                     amount={fmtMoney2(line.amount)}

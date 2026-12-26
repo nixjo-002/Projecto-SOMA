@@ -70,7 +70,7 @@ export default function MemberPaymentsPage() {
             <div key={tab} className="tab-enter space-y-4">
                 {tab === 'porPagar' ? (
                     <>
-                        <DueList due={due} today={today} />
+                        <DueList due={due} today={today} config={groupConfig} />
                         {due.total > 0 && (
                             <button type="button" onClick={() => setHowToPay(true)} className="press min-h-12 w-full rounded-2xl bg-[#EFEDE6] text-sm font-extrabold text-[#13251A]">
                                 Cómo pagar

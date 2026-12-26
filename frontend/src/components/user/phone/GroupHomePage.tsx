@@ -6,6 +6,7 @@ import { SavedCopyNotice } from '@/components/user/panel/SavedCopyNotice';
 import Link from 'next/link';
 import { useState } from 'react';
 import { HandCoins, ChevronRight, Sprout } from 'lucide-react';
+import { januaryBlock } from '@/lib/memberJanuary';
 import { useMemberFinance } from '@/app/(user)/groups/[slug]/useMemberFinance';
 import { useLoanRequests } from '@/app/(user)/groups/[slug]/useLoanRequests';
 import { useLoanSuggestion } from '@/app/(user)/groups/[slug]/useLoanSuggestion';
@@ -13,7 +14,7 @@ import MemberCloseoutCard from '@/components/user/panel/MemberCloseoutCard';
 import { useMemberCloseout } from '@/app/(user)/groups/[slug]/useMemberCloseout';
 import { useMemberFailures } from '@/app/(user)/groups/[slug]/useMemberFailures';
 import FailedMonthsCard from '@/components/user/panel/FailedMonthsCard';
-import { GroupHeading, LoanBrief, NextPayment, OverdueCard, SavingsHero, UpToDate } from '@/components/user/panel/HomeCards';
+import { GroupHeading, JanuaryCard, LoanBrief, NextPayment, OverdueCard, SavingsHero, UpToDate } from '@/components/user/panel/HomeCards';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
 import { ManagedAccounts } from '@/components/user/home/ManagedAccounts';
 import { useMemberAccount } from '@/lib/memberAccount';
@@ -27,7 +28,7 @@ import { ecShortDateTime } from '@/lib/loanSuggestions';
 // web: los meses fallados y la invitación a pedir un préstamo.
 // Capital, movimientos y cierre estimado viven en Grupo → «Mi dinero» y «Mi cierre», como en la app.
 export default function MemberHomePagePhone() {
-    const { slug, loading, error, savedAt, updateFailed, group, groupConfig, today, kpis, due, loanViews, goal, fineGrowth, extraAccount } = useMemberFinance();
+    const { slug, loading, error, savedAt, updateFailed, group, groupConfig, today, months, kpis, due, loanViews, goal, fineGrowth, extraAccount } = useMemberFinance();
     // Mirando su cuenta adicional (docs/cuenta-adicional.md): mismos datos de esa cuenta, sin
     // pedir préstamos ni retiros desde aquí (los registra el administrador).
     const account = extraAccount?.id ?? null;
@@ -49,6 +50,8 @@ export default function MemberHomePagePhone() {
     if (error) return <PanelError message={error} />;
 
     const base = `/groups/${slug}`;
+    // Como la app: sin atrasos, enero con la cuota de diciembre adelantada se muestra completo.
+    const january = due.overdueTotal > 0 ? null : januaryBlock(months, today);
     const eligibility = loanRequests.data?.eligibility;
     const pendingRequest = loanRequests.data?.requests.find((r) => r.status === 'pending');
     const interestGoal = suggestion.data?.available ? suggestion.data.member : null;
@@ -67,7 +70,8 @@ export default function MemberHomePagePhone() {
             {/* Con el cierre aprobado manda lo que le toca; el ahorro del ciclo pasa al final. */}
             {closeout ? <MemberCloseoutCard data={closeout} /> : <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} label={managed ? 'Su ahorro' : undefined} />}
 
-            {due.next ? <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} label={managed ? 'Su próximo pago' : undefined} />
+            {january ? <JanuaryCard block={january} pagosHref={`${base}/pagos`} />
+                : due.next ? <NextPayment due={due} today={today} pagosHref={`${base}/pagos`} label={managed ? 'Su próximo pago' : undefined} />
                 : due.overdueTotal <= 0 && !closeout ? <UpToDate pagosHref={`${base}/pagos`} /> : null}
 
             <LoanBrief loans={loanViews} href={`${base}/prestamo`} />
