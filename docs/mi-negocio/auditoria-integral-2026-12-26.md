@@ -159,3 +159,17 @@ Referencias en `mobile/src/business/replenishment.ts:22-52`, `cash.ts:48-92` y `
 La reserva es una estimación. No crea compras ni movimientos. La llegada se evalúa por día, sin hora de recepción. El saldo previsto presupone que el negocio cubre los faltantes y puede entregar. El costo final sigue dependiendo de los lotes consumidos y los ajustes reales de producción.
 
 Pasaron 34 pruebas unitarias del módulo de backend, 11 integraciones con PostgreSQL y 314 pruebas móviles. Se corrigieron los dos errores de tipos en las pruebas de negocio. El chequeo global de backend sigue mostrando 22 errores en otros archivos.
+
+### Tercera comprobación local · Después de aceptar el pedido
+
+**B1.** En pedidos entregados y ventas completas entregadas se distingue entre corregir un cobro y reembolsar definitivamente. Si una venta de $15 estaba pagada y se devuelven $5, la corrección deja $5 por cobrar. El reembolso definitivo deja la venta en $10 y el saldo en cero. Ambos registran la salida de caja. Solo el definitivo se descuenta del resultado del mes del movimiento. Las ventas por producto mantienen el valor registrado al entregar. Las devoluciones anteriores conservan su clasificación. La migración `1798330800000_business-commercial-refunds` se aplicó únicamente en PostgreSQL local de pruebas.
+
+Se comprobó el reintento de una devolución, la devolución parcial agrupada, el rechazo antes de entregar y la conservación de un cierre anterior. La APK actualizada envía también el estado que el dueño revisó al cancelar. El servidor comprueba cambios en producción y cobros y, en pedidos individuales, en la fecha y hora de entrega. Los clientes antiguos que omiten esos datos no tienen la misma protección adicional.
+
+**B2.** En Cotizaciones, «Cargar cotizaciones anteriores» recupera hasta 50 registros adicionales. La búsqueda cubre los cargados. La prueba de 51 cotizaciones incluye 50 con la misma fecha y un intento de consultar desde otro negocio.
+
+**B3.** Al guardar porciones sobrantes, se puede elegir «Usar hasta» por preparación. Ese día sigue incluido. Después se impide reutilizar el lote. El negocio decide la fecha. Los sobrantes sin fecha mantienen el comportamiento anterior.
+
+**B5.** Se impide aceptar o mover una entrega web a un día bloqueado y se conserva la fecha previa si el cambio falla. En una venta manual la APK muestra un aviso y permite acordar una excepción. Las reservas existentes se mantienen.
+
+Se verificaron 315 pruebas móviles, 34 unitarias del módulo, 11 integraciones de negocio y 123 pruebas de la pasarela móvil. Quedan pendientes B4, la validación visual de estos formularios en Android y las escenas presenciales.

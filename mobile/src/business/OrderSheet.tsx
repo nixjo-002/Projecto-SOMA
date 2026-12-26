@@ -318,7 +318,13 @@ function LineSheet({
             ? "Pendiente de cobro " + money(due(o))
             : "Nuevo estado · " + labels[status]),
       "status",
-      { quote: o.quote, status },
+      {
+        quote: o.quote,
+        status,
+        previousStatus: o.status,
+        previousDelivery: o.delivery,
+        payments: o.entries.length,
+      },
       status === "cancelled",
     );
   }

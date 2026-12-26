@@ -283,6 +283,16 @@ export class SalesService {
     return lockBusiness(this.db, owner, async (c, id) => {
       const rows = await balances(c, id, d.cart);
       if (rows.every((l) => l.status === d.status)) return { status: d.status };
+      if (
+        d.previousStatuses &&
+        rows
+          .map((l) => l.status)
+          .sort()
+          .join() !== [...d.previousStatuses].sort().join()
+      )
+        throw new ConflictException(
+          'La producción cambió. Revisa la venta antes de cancelar.',
+        );
       const payments = await c.query(
         'SELECT 1 FROM business_sale_payments WHERE business_id=$1 AND cart=$2',
         [id, d.cart],

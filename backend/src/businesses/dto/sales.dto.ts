@@ -57,6 +57,11 @@ export class BookDto extends SaleDto {
   advance?: PaymentDto;
 }
 export class SaleStatusDto extends SaleDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsIn(['confirmed', 'preparing', 'ready'], { each: true })
+  previousStatuses?: string[];
   @IsIn(['delivered', 'cancelled']) status: 'delivered' | 'cancelled';
   @IsInt() @Min(0) @Max(2147483647) payments: number;
 }

@@ -114,6 +114,13 @@ describeDb('Mi negocio de la primera compra al cierre', () => {
           commercial: true,
         }),
       ).rejects.toThrow('entregada');
+      await expect(
+        orders.status(owner, {
+          quote,
+          status: 'cancelled',
+          previousStatus: 'confirmed',
+        }),
+      ).rejects.toThrow('cambió');
       const second = delivered ? 1000 : -500;
       if (!delivered) {
         await expect(orders.status(owner, { quote, status })).rejects.toThrow(

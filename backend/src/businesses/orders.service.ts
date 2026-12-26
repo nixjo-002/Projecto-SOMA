@@ -246,15 +246,16 @@ export class OrdersService {
       sale: number;
       started: boolean;
       grouped: boolean;
+      delivery: string;
       paid: string;
       count: number;
     }>(
       `
- SELECT o.status,o.sale_cart IS NOT NULL AS grouped,o.production IS NOT NULL AS started,((q.snapshot->'sale')::bigint + coalesce(sum(c.cents) FILTER (WHERE c.commercial),0))::float8 AS sale,
+ SELECT o.status,${localTime('o.delivery')} AS delivery,o.sale_cart IS NOT NULL AS grouped,o.production IS NOT NULL AS started,((q.snapshot->'sale')::bigint + coalesce(sum(c.cents) FILTER (WHERE c.commercial),0))::float8 AS sale,
  COALESCE(SUM(c.cents),0)::text AS paid,COUNT(c.sequence)::int AS count
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  LEFT JOIN business_collections c ON c.business_id=o.business_id AND c.quote=o.quote
- WHERE o.business_id=$1 AND o.quote=$2 GROUP BY o.status,o.sale_cart,o.production IS NOT NULL,q.snapshot->'sale'`,
+ WHERE o.business_id=$1 AND o.quote=$2 GROUP BY o.status,o.delivery,o.sale_cart,o.production IS NOT NULL,q.snapshot->'sale'`,
       [id, quote],
     );
     if (!row) throw new NotFoundException('Pedido no disponible.');
@@ -268,6 +269,15 @@ export class OrdersService {
     return lockBusiness(this.db, owner, async (c, id) => {
       const row = await this.balance(c, id, d.quote);
       if (row.status === d.status) return { status: d.status };
+      if (
+        (d.previousStatus !== undefined && d.previousStatus !== row.status) ||
+        (d.previousDelivery !== undefined &&
+          d.previousDelivery !== row.delivery) ||
+        (d.payments !== undefined && d.payments !== row.count)
+      )
+        throw new ConflictException(
+          'El pedido cambió. Revisa la entrega, la producción y los cobros antes de confirmar.',
+        );
       // Solo los pedidos iniciados antes de incorporar inventario pueden cerrarse sin consumos.
       if (d.status === 'preparing' || (d.status === 'ready' && row.started))
         throw new ConflictException(

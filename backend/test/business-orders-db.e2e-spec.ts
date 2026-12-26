@@ -115,7 +115,18 @@ describeDb('Agenda con PostgreSQL', () => {
     const cancel = { quote: first.quote, status: 'cancelled' as const };
     await expect(orders.status(a, cancel)).rejects.toThrow('devolución');
     await orders.collection(a, { ...entry, cents: -600, sequence: 2 });
-    await orders.status(a, cancel);
+    await expect(orders.status(a, { ...cancel, payments: 1 })).rejects.toThrow(
+      'cambió',
+    );
+    await expect(
+      orders.status(a, { ...cancel, previousDelivery: '2090-01-02T12:00' }),
+    ).rejects.toThrow('cambió');
+    await orders.status(a, {
+      ...cancel,
+      payments: 2,
+      previousStatus: 'confirmed',
+      previousDelivery: first.delivery,
+    });
     await expect(
       orders.collection(a, { ...entry, sequence: 3 }),
     ).rejects.toThrow('cambió');

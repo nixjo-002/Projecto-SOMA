@@ -31,6 +31,17 @@ export class MoveOrderDto extends ScheduleDto {
   @IsInt() @Min(0) @Max(1440) previousBuffer: number;
 }
 export class StatusDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['confirmed', 'preparing', 'ready'])
+  previousStatus?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/)
+  previousDelivery?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  payments?: number;
   @IsUUID() quote: string;
   @IsIn(['preparing', 'ready', 'delivered', 'cancelled']) status:
     'preparing' | 'ready' | 'delivered' | 'cancelled';

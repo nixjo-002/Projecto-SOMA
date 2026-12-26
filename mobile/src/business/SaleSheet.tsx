@@ -524,7 +524,11 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                       "Cancelar venta",
                       "Se cancelarán todos los productos y se liberará la agenda. Los consumos registrados se conservan.",
                       "sale-status",
-                      { status: "cancelled", payments: entries.length },
+                      {
+                        status: "cancelled",
+                        payments: entries.length,
+                        previousStatuses: lines.map((l) => l.status),
+                      },
                     )
                   }
                 />

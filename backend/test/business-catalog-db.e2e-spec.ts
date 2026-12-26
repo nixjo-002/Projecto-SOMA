@@ -745,7 +745,16 @@ describeDb('Catálogo local con PostgreSQL', () => {
       sequence: 2,
       payment: { ...payment.payment, cents: -1 },
     });
+    await expect(
+      sales.status(a, {
+        cart: partial.id,
+        payments: 2,
+        status: 'cancelled',
+        previousStatuses: ['preparing'],
+      }),
+    ).rejects.toThrow('producción');
     await sales.status(a, {
+      previousStatuses: ['confirmed'],
       cart: partial.id,
       payments: 2,
       status: 'cancelled',
