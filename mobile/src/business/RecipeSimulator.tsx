@@ -1,12 +1,14 @@
+import { BusinessInput } from "./BusinessInput";
+import { FinancialSummary, AmountRow } from "./FinancialSummary";
 import type { SalePlan } from "./quotePlan";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
-import { Eyebrow, Hero, s } from "../member/ui";
-import { Field, GhostButton, PrimaryButton, TextBox } from "../member/finance/kit";
+import { s } from "../member/ui";
+import { Field, GhostButton, PrimaryButton } from "../member/finance/kit";
 import { money, portions, type Recipe } from "./model";
-import { marginLabel, defaultScenario, production, simulate, type Scenario } from "./simulation";
+import { defaultScenario, production, simulate, type Scenario } from "./simulation";
 
 type Costs = {
   cost: number;
@@ -72,7 +74,7 @@ export function RecipeSimulator({
     return (
       <View style={{ flex: 1 }}>
         <Field label={label}>
-          <TextBox
+          <BusinessInput
             accessibilityLabel={label}
             keyboardType={key === "price" ? "decimal-pad" : "number-pad"}
             selectTextOnFocus
@@ -111,66 +113,39 @@ export function RecipeSimulator({
         <Text style={s.text}>Ingresa porcentajes enteros de 0 a 99.</Text>
       ) : (
         <>
-          <Hero>
-            <Eyebrow light>
-              {result
-                ? result.net < 0
-                  ? "Pérdida estimada"
-                  : result.net === 0
-                    ? "Punto de equilibrio"
-                    : "Ganancia estimada"
-                : "Costo de producción"}
-            </Eyebrow>
-            <Text accessibilityLiveRegion="polite" style={[s.title, { color: "white", fontSize: 32 }]}>
-              {money(result ? Math.abs(result.net) : costs.cost)}
-            </Text>
-            {result && (
-              <>
-                <Text style={[s.text, { color: "white" }]}>
-                  Venta {money(result.sale)} · Costo {money(costs.cost)}
-                </Text>
-                <Text style={[s.label, { color: result.meets ? "white" : brand.goldSoft }]}>
-                  Margen {marginLabel(result.margin, Number(fields.goal))} ·{" "}
-                  {result.meets ? "Meta alcanzada" : "Por debajo de la meta"}
-                </Text>
-              </>
-            )}
-            <Text style={[s.small, { color: "white" }]}>
-              {plan.batches === 1 ? "1 tanda" : plan.batches + " tandas"} de {portions(recipe.portions)} ·{" "}
-              {plan.spare
-                ? plan.spare === 1
-                  ? "Sobra 1 porción"
-                  : "Sobran " + plan.spare + " porciones"
-                : "Sin sobrantes"}
-            </Text>
-          </Hero>
+          {result ? (
+            <FinancialSummary sale={result.sale} cost={costs.cost} goal={Number(fields.goal)} />
+          ) : (
+            <AmountRow label="Costo de producción" value={money(costs.cost)} />
+          )}
+          <Text style={s.text}>
+            {plan.batches === 1 ? "1 tanda" : plan.batches + " tandas"} de {portions(recipe.portions)} ·{" "}
+            {plan.spare
+              ? plan.spare === 1
+                ? "Sobra 1 porción"
+                : "Sobran " + plan.spare + " porciones"
+              : "Sin sobrantes"}
+          </Text>
+
           {!result && !!fields.price && (
             <Text style={s.text}>
               Ingresa hasta $100,000.00 con dos decimales como máximo. El precio con descuento debe ser de al
               menos $0.01.
             </Text>
           )}
-          {result && Number(fields.discount) > 0 && (
-            <Text style={s.label}>
-              Cobras {money(result.unit)} por porción · Descuento total {money(result.lost)}
-            </Text>
-          )}
-          <View style={{ backgroundColor: brand.paper, borderRadius: 16, padding: 14, gap: 6 }}>
-            <Eyebrow>Precio de lista por porción</Eyebrow>
-            <View style={s.row}>
-              <Text style={[s.text, { flex: 1 }]}>Cubrir costos</Text>
-              <Text style={s.label}>{money(estimate.minimum)}</Text>
-            </View>
-            {Number(fields.goal) > 0 && (
-              <View style={s.row}>
-                <Text style={[s.text, { flex: 1 }]}>Margen del {Number(fields.goal)} %</Text>
-                <Text style={s.amount}>{money(estimate.suggested)}</Text>
-              </View>
+          <View style={{ gap: 8 }}>
+            {result && Number(fields.discount) > 0 && (
+              <>
+                <AmountRow label="Cobro por porción" value={money(result.unit)} />
+                <AmountRow label="Descuento total" value={money(result.lost)} />
+              </>
             )}
-            {Number(fields.discount) > 0 && (
-              <Text style={s.small}>
-                Precios calculados para ofrecer un {Number(fields.discount)} % de descuento.
-              </Text>
+            <AmountRow label="Lista para cubrir costos" value={money(estimate.minimum)} />
+            {Number(fields.goal) > 0 && (
+              <AmountRow
+                label={"Lista para un margen del " + Number(fields.goal) + " %"}
+                value={money(estimate.suggested)}
+              />
             )}
             {estimate.suggested > 10000000 ? (
               <Text style={s.text}>La meta supera el precio máximo. Revisa el margen o el descuento.</Text>
@@ -210,7 +185,7 @@ export function RecipeSimulator({
             />
           )}
           <GhostButton
-            label={details ? "Ocultar desglose" : "Desglosar costo · " + money(costs.cost)}
+            label={details ? "Ocultar desglose" : "Ver costos de producción"}
             onPress={() => show(!details)}
           />
           {details && (

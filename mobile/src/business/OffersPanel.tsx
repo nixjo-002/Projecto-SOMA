@@ -17,7 +17,7 @@ function PriceRow({ line, best, edit }: { line: PriceLine; best: boolean; edit: 
   const [open, toggle] = useState(false);
   const last = previous[0];
   return (
-    <View style={{ backgroundColor: best ? "#E7F3EB" : brand.paper, borderRadius: 16, padding: 13, gap: 6 }}>
+    <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 14, gap: 6 }}>
       {best && (
         <Text style={[s.label, { color: brand.forest }]}>
           Menor precio por {o.unit === "g" ? "kg" : o.unit === "ml" ? "litro" : "unidad"}

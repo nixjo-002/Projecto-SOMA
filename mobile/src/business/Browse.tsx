@@ -1,9 +1,11 @@
+import { BusinessInput } from "./BusinessInput";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { s } from "../member/ui";
-import { Chips, GhostButton, TextBox } from "../member/finance/kit";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { GhostButton } from "../member/finance/kit";
 import { searchRows } from "./navigation";
 
 export function Browse<T>({
@@ -26,7 +28,7 @@ export function Browse<T>({
     <>
       {((alwaysSearch && items.length > 0) || items.length > 4 || term.length > 0) && (
         <View style={{ gap: 6 }}>
-          <TextBox
+          <BusinessInput
             placeholder={hint}
             accessibilityLabel={hint}
             value={term}
@@ -79,46 +81,48 @@ export function Choice({
   const current = items.find((i) => i.key === selected);
   if (!items.length) return <Text style={s.small}>Sin opciones disponibles.</Text>;
   const title = (i: { key: string; label: string }) => displayLabel?.(i.key) ?? i.label;
-  if (items.length <= 4)
-    return (
-      <Chips
-        items={displayLabel ? items.map((i) => ({ ...i, label: title(i) })) : items}
-        selected={selected}
-        onPick={onPick}
-      />
-    );
+  if (items.length === 1 && current) return <Text style={s.text}>{title(current)}</Text>;
+  const list = items.length > 3 || !!current;
   return (
-    <View style={{ gap: 8 }}>
-      {current && <Text style={s.label}>{title(current)}</Text>}
-      <GhostButton
-        label={
-          expanded
-            ? "Cerrar lista"
-            : current
-              ? "Cambiar selección"
-              : "Elegir entre " + items.length + " opciones"
-        }
-        onPress={() => show(!expanded)}
-      />
-      {expanded && (
+    <View>
+      {list && (
+        <Tap
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => show(!expanded)}
+          style={[
+            s.row,
+            { minHeight: 50, paddingVertical: 10, borderBottomWidth: 1, borderColor: brand.line },
+          ]}
+        >
+          <Text style={[s.label, { flex: 1 }]}>
+            {current ? title(current) : "Elegir entre " + items.length + " opciones"}
+          </Text>
+          <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={19} color={brand.forest} />
+        </Tap>
+      )}
+      {(!list || expanded) && (
         <Browse items={items} label={(i) => i.label} hint={hint}>
           {(i) => (
             <Tap
               key={i.key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: i.key === selected }}
-              style={{
-                padding: 14,
-                minHeight: 48,
-                borderRadius: 14,
-                backgroundColor: i.key === selected ? brand.goldWash : brand.paper,
-              }}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: i.key === selected }}
               onPress={() => {
                 onPick(i.key);
                 show(false);
               }}
+              style={[
+                s.row,
+                { minHeight: 48, paddingVertical: 10, borderBottomWidth: 1, borderColor: brand.line },
+              ]}
             >
-              <Text style={s.text}>{title(i)}</Text>
+              <Ionicons
+                name={i.key === selected ? "radio-button-on" : "radio-button-off"}
+                size={20}
+                color={brand.forest}
+              />
+              <Text style={[s.text, { flex: 1, color: brand.ink }]}>{title(i)}</Text>
             </Tap>
           )}
         </Browse>

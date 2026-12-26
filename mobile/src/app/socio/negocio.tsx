@@ -1,3 +1,4 @@
+import { AmountRow } from "../../business/FinancialSummary";
 import { RecipeCard } from "../../business/RecipeCard";
 import { OffersPanel } from "../../business/OffersPanel";
 import { Photo } from "../../business/Photo";
@@ -266,12 +267,7 @@ function Business({ session }: { session: Session }) {
                       </Text>
                       <CostNotice estimate={estimates.get(p.id)} price={p.price} />
                       {p.recipe && !recipes.some((r) => r.id === p.recipe) && (
-                        <Text
-                          style={[
-                            s.small,
-                            { backgroundColor: brand.goldWash, padding: 12, borderRadius: 12 },
-                          ]}
-                        >
+                        <Text style={[s.small, { lineHeight: 19 }]}>
                           Hay una receta más reciente. Este producto sigue usando la versión indicada.
                         </Text>
                       )}
@@ -326,37 +322,13 @@ function Business({ session }: { session: Session }) {
                             {q.quantity} × {q.product.name}
                           </Text>
                         </View>
-                        <Text style={s.text}>
-                          Venta {money(q.sale)} · Costo {money(q.cost)}
-                        </Text>
-                        <View
-                          style={[
-                            s.row,
-                            {
-                              padding: 10,
-                              borderRadius: 12,
-                              backgroundColor: q.profit < 0 ? brand.goldWash : brand.paper,
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={
-                              q.profit < 0
-                                ? "warning-outline"
-                                : q.profit > 0
-                                  ? "trending-up-outline"
-                                  : "remove-outline"
-                            }
-                            color={brand.forest}
-                            size={21}
+                        <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 8 }}>
+                          <AmountRow label="Venta" value={money(q.sale)} />
+                          <AmountRow label="Costo" value={money(q.cost)} />
+                          <AmountRow
+                            label={q.profit < 0 ? "Pérdida prevista" : "Ganancia prevista"}
+                            value={money(Math.abs(q.profit))}
                           />
-                          <Text style={[s.label, { flex: 1 }]}>
-                            {q.profit < 0
-                              ? "Pérdida prevista de " + money(-q.profit)
-                              : q.profit > 0
-                                ? "Ganancia prevista de " + money(q.profit)
-                                : "El precio solo cubre el costo"}
-                          </Text>
                         </View>
                         <GhostButton
                           label="Ver desglose"
@@ -464,7 +436,7 @@ function CostNotice({
   const { quantity, cost, original } = estimate;
   const net = quantity * price - cost;
   return (
-    <View style={{ backgroundColor: brand.goldWash, padding: 14, gap: 4, borderRadius: 14 }}>
+    <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 6 }}>
       <Text style={s.label}>Subió el costo de reposición</Text>
       <Text style={s.small}>
         Con los últimos precios, producir {quantity} {quantity === 1 ? "unidad" : "unidades"} costaría{" "}

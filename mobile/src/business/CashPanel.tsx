@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
@@ -8,7 +9,6 @@ import {
   GhostButton,
   Chips,
   Field,
-  TextBox,
   DateField,
   FormError,
   Segmented,
@@ -89,7 +89,7 @@ function EntryForm({
             </Text>
           ) : (
             <Field label="Concepto o proveedor">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Concepto o proveedor"
                 maxLength={100}
                 value={label}
@@ -98,7 +98,7 @@ function EntryForm({
             </Field>
           )}
           <Field label="Importe ($)">
-            <TextBox
+            <BusinessInput
               accessibilityLabel="Importe"
               keyboardType="decimal-pad"
               maxLength={12}

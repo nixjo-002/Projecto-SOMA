@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { useRef, useState } from "react";
 import { Text, Image } from "react-native";
@@ -11,7 +12,6 @@ import {
   GhostButton,
   PrimaryButton,
   Sheet,
-  TextBox,
   DateField,
   Segmented,
 } from "../member/finance/kit";
@@ -198,7 +198,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         {draft ? " · Opcional" : ""}
       </Eyebrow>
       <Field label={"Importe en USD · Máximo " + money(limit)}>
-        <TextBox
+        <BusinessInput
           accessibilityLabel={paymentLabel}
           value={amount}
           keyboardType="decimal-pad"
@@ -216,7 +216,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         onChange={setMethod}
       />
       <Field label="Referencia opcional">
-        <TextBox
+        <BusinessInput
           value={reference}
           onChangeText={setReference}
           maxLength={100}
@@ -286,7 +286,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 Subtotal {money(original)} · Costo previsto {money(predicted)}
               </Text>
               <Field label="Descuento total en USD">
-                <TextBox
+                <BusinessInput
                   accessibilityLabel="Descuento"
                   keyboardType="decimal-pad"
                   value={discount}
@@ -331,7 +331,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               <Eyebrow>Entrega conjunta · Ecuador continental</Eyebrow>
               <DateField value={day} onChange={pickDay} today={today} min={today} />
               <Field label="Hora de entrega">
-                <TextBox
+                <BusinessInput
                   accessibilityLabel="Hora de entrega"
                   value={hour}
                   onChangeText={setHour}
@@ -340,7 +340,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 />
               </Field>
               <Field label="Minutos entre producción y entrega">
-                <TextBox
+                <BusinessInput
                   accessibilityLabel="Anticipación"
                   value={buffer}
                   onChangeText={setBuffer}

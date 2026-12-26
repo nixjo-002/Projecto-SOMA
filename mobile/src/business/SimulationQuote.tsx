@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
-import { Eyebrow, Hero, s } from "../member/ui";
+import { s } from "../member/ui";
 import { FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { Choice } from "./Browse";
 import { Editor } from "./Editor";
 import { money, portions, type Product, type Quote, type Recipe, type Workshop } from "./model";
 import { presentations, quoteRequest, withPackaging, type SalePlan } from "./quotePlan";
-import { marginLabel } from "./simulation";
+import { FinancialSummary, InlineAction, AmountRow } from "./FinancialSummary";
+import { ItemIcon } from "./ItemIcon";
+import { Photo } from "./Photo";
 
 type Props = {
   recipe: Recipe;
@@ -37,10 +39,24 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
   const [attempt, retry] = useState(0);
   const [adjusted, adjust] = useState<SalePlan>();
   const terms = adjusted ?? plan;
-  function updatePrice(value?: SalePlan) {
-    adjust(value);
-    setPreview(undefined);
+  async function updatePrice(value?: SalePlan) {
+    if (!product || sending.current) return;
+    sending.current = true;
+    wait(true);
     fail("");
+    try {
+      const updated = await api<Quote>("business/quotes", session, {
+        ...quoteRequest(recipe, product, value ?? plan),
+        save: false,
+      });
+      setPreview(updated);
+      adjust(value);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "No se pudo revisar el precio.");
+    } finally {
+      sending.current = false;
+      wait(false);
+    }
   }
   const [preview, setPreview] = useState<Quote>();
   const q = preview?.product.id === product?.id ? preview : undefined;
@@ -108,28 +124,28 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
       />
     );
   return (
-    <Sheet
-      visible
-      fullHeight
-      busy={busy}
-      onClose={close}
-      title="Revisar cotización"
-      subtitle={recipe.name + " · v" + recipe.revision}
-    >
-      <View style={{ gap: 12 }} pointerEvents={busy ? "none" : "auto"}>
-        <View style={{ backgroundColor: brand.paper, borderRadius: 16, padding: 14, gap: 4 }}>
-          <Eyebrow>{adjusted ? "Precio ajustado para esta venta" : "Desde tu simulación"}</Eyebrow>
-          <Text style={s.title}>
-            {portions(plan.count)} × {money(terms.unit)}
-          </Text>
-          <Text style={s.small}>
-            {plan.discount
-              ? money(terms.list) + " por porción con " + plan.discount + " % de descuento"
-              : "Sin descuento"}{" "}
-            · Meta {plan.goal} %
-          </Text>
+    <Sheet visible busy={busy} onClose={close} title="Revisar cotización">
+      <View style={{ gap: 16 }} pointerEvents={busy ? "none" : "auto"}>
+        <View style={[s.row, { gap: 16, paddingVertical: 4 }]}>
+          {product?.pictured ? (
+            <Photo session={session} id={product.id} size={70} />
+          ) : (
+            <ItemIcon name={product?.name ?? recipe.name} icon={product?.icon} size={70} />
+          )}
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={s.title}>{product?.name ?? recipe.name}</Text>
+            <Text style={s.text}>
+              {portions(plan.count)} a {money(terms.unit)} cada una
+            </Text>
+            <Text style={s.small}>
+              {plan.discount
+                ? money(terms.list) + " de lista · " + plan.discount + " % de descuento"
+                : "Sin descuento"}{" "}
+              · Receta v{recipe.revision}
+            </Text>
+          </View>
         </View>
-        {compatible.length > 0 ? (
+        {compatible.length > 1 ? (
           <Choice
             selected={id}
             hint="Buscar presentación"
@@ -139,13 +155,17 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
               label: quantity + " × " + p.name + " · " + portions(p.portions) + " c/u",
             }))}
           />
-        ) : (
+        ) : !compatible.length ? (
           <Text style={s.text}>
             {options.length
               ? "Ninguna presentación admite esta venta exacta."
               : "Esta versión todavía no tiene un producto vinculado."}
           </Text>
-        )}
+        ) : product && product.portions > 1 ? (
+          <Text style={s.text}>
+            {plan.count / product.portions} productos de {portions(product.portions)}
+          </Text>
+        ) : null}
         {options
           .filter((o) => o.reason)
           .map(({ product: p, reason }) => (
@@ -161,56 +181,33 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
         )}
         {q && (
           <>
-            <Hero>
-              <Eyebrow light>
-                {q.profit < 0
-                  ? "Pérdida con empaque"
-                  : q.profit === 0
-                    ? "Punto de equilibrio"
-                    : "Ganancia con empaque"}
-              </Eyebrow>
-              <Text style={[s.title, { fontSize: 30, color: "white" }]}>{money(Math.abs(q.profit))}</Text>
-              <Text style={s.heroText}>
-                Venta {money(q.sale)} · Costo {money(q.cost)}
-              </Text>
-              <Text style={s.heroText}>
-                Margen {marginLabel((q.profit * 100) / q.sale, q.goal)} · {q.quantity} × {money(q.price)}
-              </Text>
-            </Hero>
-            <Text style={s.text}>
-              Empaque · {money(q.product.packaging)} por producto · {money(q.product.packaging * q.quantity)}{" "}
-              en total
-            </Text>
-            {!adjusted && q.profit !== plan.profit && (
-              <Text style={s.small}>Resultado sin empaque en el simulador · {money(plan.profit)}</Text>
-            )}
+            <FinancialSummary
+              sale={q.sale}
+              cost={q.cost}
+              goal={q.goal}
+              packaging={q.product.packaging * q.quantity}
+            />
             {q.price < q.suggested && (
-              <View style={{ padding: 12, borderRadius: 14, backgroundColor: brand.goldWash, gap: 4 }}>
-                <Text style={s.label}>
-                  {q.profit < 0 ? "Venderías con pérdida" : "El margen queda por debajo de tu meta"}
-                </Text>
-                <Text style={s.text}>
-                  Para {q.goal ? "alcanzar el " + q.goal + " %" : "cubrir costos"}, cobra al menos{" "}
-                  {money(q.suggested)} por producto después del descuento.
-                </Text>
+              <View style={{ gap: 2 }}>
+                <AmountRow
+                  label={q.goal ? "Cobro para lograr el " + q.goal + " %" : "Cobro para cubrir costos"}
+                  value={money(q.suggested) + (q.product.portions > 1 ? " por producto" : " por porción")}
+                />
                 {suggested && (
-                  <GhostButton
-                    label={"Probar " + money(suggested.list) + " de lista por porción"}
+                  <InlineAction
+                    label={"Probar precio de lista de " + money(suggested.list)}
                     onPress={() => updatePrice(suggested)}
                   />
                 )}
               </View>
             )}
             {adjusted && (
-              <GhostButton
-                label={"Volver a " + money(plan.list) + " de lista por porción"}
+              <InlineAction
+                back
+                label={"Volver a " + money(plan.list) + " por porción"}
                 onPress={() => updatePrice()}
               />
             )}
-            <Text style={s.small}>
-              El precio solo se aplica a esta venta. El pedido se confirma después de elegir cliente y
-              entrega.
-            </Text>
           </>
         )}
         {!!error && <FormError text={error} />}
@@ -224,12 +221,25 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
           />
         )}
         {q && (
-          <>
-            <PrimaryButton label="Guardar y continuar al pedido" busy={busy} onPress={() => save(true)} />
-            <GhostButton label="Solo guardar cotización" disabled={busy} onPress={() => save(false)} />
-          </>
+          <View style={{ gap: 4 }}>
+            <Text style={[s.small, { textAlign: "center", marginBottom: 10, lineHeight: 18 }]}>
+              El precio de catálogo se mantiene. Podrás confirmar el pedido en el siguiente paso.
+            </Text>
+            <PrimaryButton label="Guardar y preparar pedido" busy={busy} onPress={() => save(true)} />
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-around",
+                flexWrap: "wrap",
+                columnGap: 12,
+              }}
+            >
+              <GhostButton label="Volver al simulador" disabled={busy} onPress={close} />
+              <GhostButton label="Solo guardar" disabled={busy} onPress={() => save(false)} />
+            </View>
+          </View>
         )}
-        <GhostButton label="Volver al simulador" disabled={busy} onPress={close} />
+        {!q && <GhostButton label="Volver al simulador" disabled={busy} onPress={close} />}
       </View>
     </Sheet>
   );

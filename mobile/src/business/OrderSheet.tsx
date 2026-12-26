@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
@@ -15,7 +16,6 @@ import {
   PrimaryButton,
   Segmented,
   Sheet,
-  TextBox,
 } from "../member/finance/kit";
 import { todayEcuador } from "../member/finance/input";
 import { useMovementDraft } from "../updateAccess";
@@ -267,7 +267,7 @@ function LineSheet({
         {mode === "customer" && (
           <>
             <Field label="Nombre del cliente">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Nombre del cliente"
                 value={name}
                 onChangeText={setName}
@@ -275,7 +275,7 @@ function LineSheet({
               />
             </Field>
             <Field label="Teléfono (opcional)">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Teléfono"
                 value={phone}
                 keyboardType="phone-pad"
@@ -348,7 +348,7 @@ function LineSheet({
               <DateField value={day} onChange={setDay} today={today} min={today} />
             </Field>
             <Field label="Hora de entrega · Ecuador continental">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Hora de entrega"
                 placeholder="16:30 o 1630"
                 keyboardType="number-pad"
@@ -358,7 +358,7 @@ function LineSheet({
               />
             </Field>
             <Field label="Minutos entre producción y entrega">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Minutos de anticipación"
                 value={buffer}
                 onChangeText={setBuffer}
@@ -386,7 +386,7 @@ function LineSheet({
             )}
             {quote && (
               <Field label="Entrega, dirección o indicaciones">
-                <TextBox
+                <BusinessInput
                   multiline
                   accessibilityLabel="Indicaciones"
                   maxLength={500}
@@ -482,7 +482,7 @@ function LineSheet({
               {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
             </Text>
             <Field label="Importe (USD)">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Importe"
                 keyboardType="decimal-pad"
                 value={amount}

@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { changeLabel, currentIds } from "./offerHistory";
 import { IconPicker } from "./IconPicker";
 import { knownIcon } from "./itemMatching";
@@ -14,7 +15,7 @@ import { useState, useMemo } from "react";
 import { Image, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { s } from "../member/ui";
-import { Sheet, Chips, Field, FormError, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
+import { Sheet, Chips, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import {
   type Product,
   type Offer,
@@ -117,7 +118,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
   function field(key: string, label: string, type: "text" | "number" | "money" | "steps" = "text") {
     return (
       <Field label={label}>
-        <TextBox
+        <BusinessInput
           accessibilityLabel={label}
           value={fields[key] ?? ""}
           onChangeText={(v) => update(key, v)}
@@ -353,7 +354,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
                 Number(fields.size) > 0 &&
                 Number(fields.cents?.replace(",", ".")) > 0 &&
                 /^\d+([.,]\d{1,2})?$/.test(fields.cents ?? "") && (
-                  <View style={{ backgroundColor: brand.goldWash, padding: 14, borderRadius: 14, gap: 3 }}>
+                  <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 4 }}>
                     <Text style={s.small}>Precio comparable</Text>
                     <Text style={s.title}>
                       {unitPrice({
@@ -456,7 +457,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               {field("price", "Precio por producto (USD)", "money")}
               {field("goal", "Margen objetivo (%)", "number")}
               <Field label="Minutos disponibles (opcional)">
-                <TextBox
+                <BusinessInput
                   value={available}
                   accessibilityLabel="Minutos disponibles"
                   keyboardType="number-pad"

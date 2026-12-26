@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { useEffect, useState } from "react";
 import * as Picker from "expo-image-picker";
 import { todayEcuador } from "../member/finance/input";
@@ -13,7 +14,6 @@ import {
   GhostButton,
   PrimaryButton,
   Segmented,
-  TextBox,
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, type Workshop } from "./model";
@@ -329,7 +329,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               <GhostButton label="Quitar logotipo" disabled={busy} onPress={() => setLogo("")} />
             )}
             <Field label="Presentación">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Presentación"
                 editable={!busy}
                 value={intro}
@@ -376,7 +376,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               </Text>
               {ids.includes(p.id) && (
                 <Field label="Categoría opcional">
-                  <TextBox
+                  <BusinessInput
                     editable={!busy}
                     accessibilityLabel={"Categoría de " + p.name}
                     maxLength={32}

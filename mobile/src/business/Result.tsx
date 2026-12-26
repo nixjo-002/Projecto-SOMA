@@ -1,8 +1,9 @@
+import { FinancialSummary, AmountRow } from "./FinancialSummary";
 import { brand } from "../brand";
 import { useState } from "react";
 import { Segmented } from "../member/finance/kit";
 import { Text, View } from "react-native";
-import { Hero, BigMoney, Eyebrow, s } from "../member/ui";
+import { Eyebrow, s } from "../member/ui";
 import { priceComparison, money, type Quote, type Recipe, portions } from "./model";
 
 export function Result({ q }: { q: Quote }) {
@@ -14,27 +15,17 @@ export function Result({ q }: { q: Quote }) {
 
   return (
     <>
-      <Hero>
-        <Eyebrow light>{q.profit < 0 ? "Pérdida estimada" : "Resultado estimado"}</Eyebrow>
-        <BigMoney light value={q.profit / 100} />
-        <Text style={s.heroText}>
-          {q.quantity} × {money(q.price)} · Margen {((q.profit * 100) / q.sale).toFixed(1)} %
-        </Text>
-        <Text style={s.heroText}>
-          Venta {money(q.sale)} · Costo {money(q.cost)}
-        </Text>
-      </Hero>
-      {q.simulation && (
-        <Text style={s.small}>
-          {q.simulation.discount
-            ? "Lista por porción · " +
-              money(q.simulation.list) +
-              " · Descuento " +
-              q.simulation.discount +
-              " % · Cobro " +
-              money(q.price / q.product.portions)
-            : "Sin descuento · " + money(q.simulation.list) + " por porción"}
-        </Text>
+      <FinancialSummary
+        sale={q.sale}
+        cost={q.cost}
+        goal={q.goal}
+        packaging={q.product.packaging * q.quantity}
+      />
+      {!!q.simulation?.discount && (
+        <AmountRow
+          label={"Lista por porción · " + q.simulation.discount + " % de descuento"}
+          value={money(q.simulation.list)}
+        />
       )}
       <Segmented
         adaptive
@@ -67,14 +58,7 @@ export function Result({ q }: { q: Quote }) {
               </View>
             </View>
           ))}
-          <View
-            style={{
-              padding: 12,
-              borderRadius: 14,
-              gap: 5,
-              backgroundColor: netPerUnit < 0 ? brand.goldWash : "#E3F2EB",
-            }}
-          >
+          <View style={{ gap: 6 }}>
             <Text style={s.label}>
               {netPerUnit === 0
                 ? "El precio cubre justo el costo."

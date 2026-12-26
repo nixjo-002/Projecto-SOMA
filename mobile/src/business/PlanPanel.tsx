@@ -1,8 +1,9 @@
+import { BusinessInput } from "./BusinessInput";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { brand } from "../brand";
 import { todayEcuador } from "../member/finance/input";
-import { Field, TextBox, GhostButton, Chips } from "../member/finance/kit";
+import { Field, GhostButton, Chips } from "../member/finance/kit";
 import { Card, Eyebrow, s } from "../member/ui";
 import { money, numberField, recipeName, type Workshop } from "./model";
 import { when } from "./orders";
@@ -26,7 +27,7 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
         Resultado tras gastos y bajas · {money(r.profit - recorded - r.losses - r.cancelledCost)}
       </Text>
       <Field label="Gastos fijos adicionales ($)">
-        <TextBox
+        <BusinessInput
           accessibilityLabel="Gastos fijos adicionales"
           keyboardType="decimal-pad"
           value={input}

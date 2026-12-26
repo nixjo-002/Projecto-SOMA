@@ -116,3 +116,11 @@ En Casa Miel se probaron 13 brownies de una receta de 12 por tanda. Se necesitan
 5. «Solo guardar cotización» permite volver después. Se comprobó con una segunda [cotización de 12 porciones](venta-simulada-cotizaciones.png) a $1.80, sin descuento, sin pedido y con $9.69 de ganancia estimada.
 
 El servidor valida receta, ofertas y precio final por presentación. El descuento se aplica una vez por porción antes de agrupar. Los datos de simulación se guardan en la instantánea de la cotización. No se requiere migración.
+
+### Revisión visual de Mi negocio en Android
+
+En [Revisar cotización](diseno-revision.png), el producto encabeza la pantalla. La ganancia, el margen y la meta comparten el mismo resumen que el simulador y la cotización guardada. La marca dorada indica la meta sobre una escala del 0 al 100 %. Las pérdidas también se identifican con texto. La venta y el costo se leen en filas con importes alineados.
+
+Con los 13 brownies de Casa Miel se probó el cambio de $2.48 a [$2.71 de lista](diseno-ajuste.png) y la vuelta al valor inicial. El [listado de cotizaciones](diseno-cotizaciones.png) muestra venta, costo y ganancia sin recuadros interiores. Se abrió el [formulario de pedido](diseno-pedido.png) y se seleccionó un cliente sin guardar. Se verificaron el listado y el [detalle guardado con letra al 130 %](diseno-letra-grande.png) y se restableció la escala original.
+
+Los campos de Mi negocio comparten tamaño, borde de foco y formato de números. Las opciones largas se muestran en filas. La selección única ya elegida se presenta como texto. El cambio se limita a la interfaz móvil.

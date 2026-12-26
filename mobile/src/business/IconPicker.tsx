@@ -1,9 +1,10 @@
+import { BusinessInput } from "./BusinessInput";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
-import { Chips, GhostButton, Sheet, TextBox } from "../member/finance/kit";
+import { Chips, GhostButton, Sheet } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { ItemIcon } from "./ItemIcon";
 import { categoryOrder, findIcons, iconFor, labels, type IconKey } from "./itemMatching";
@@ -43,7 +44,7 @@ export function IconPicker({
         </View>
         {!selected && <Ionicons name="checkmark-circle" size={24} color={brand.forest} />}
       </Tap>
-      <TextBox
+      <BusinessInput
         accessibilityLabel="Buscar ilustración"
         placeholder="Buscar por nombre"
         value={query}

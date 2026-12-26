@@ -1,6 +1,7 @@
+import { BusinessInput } from "./BusinessInput";
 import { Text, View } from "react-native";
 import { brand } from "../brand";
-import { Field, GhostButton, Segmented, TextBox } from "../member/finance/kit";
+import { Field, GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { stageTotals, type Draft } from "./recipeDraft";
 import type { Stage } from "./model";
@@ -76,7 +77,7 @@ export function StageEditor({
             onChange={(kind) => change(i, { kind })}
           />
           <Field label="Instrucción">
-            <TextBox
+            <BusinessInput
               accessibilityLabel={"Instrucción de la etapa " + (i + 1)}
               value={stage.instruction}
               multiline
@@ -88,7 +89,7 @@ export function StageEditor({
             />
           </Field>
           <Field label="Minutos">
-            <TextBox
+            <BusinessInput
               accessibilityLabel={"Minutos de la etapa " + (i + 1)}
               keyboardType="number-pad"
               maxLength={5}

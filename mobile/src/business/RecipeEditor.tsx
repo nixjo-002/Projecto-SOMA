@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
 import { ItemIcon } from "./ItemIcon";
 import { StageList, StageEditor } from "./RecipeStages";
@@ -12,7 +13,7 @@ import { SomaMascot, useSetting } from "../components/SomaMascot";
 import Tap from "../components/Tap";
 import { useMovementDraft } from "../updateAccess";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Sheet, Field, TextBox, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
+import { Sheet, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { Browse, Choice } from "./Browse";
 import { money, offerLabel, portions, recipeChoices, recipeName, type Recipe, type Workshop } from "./model";
 import {
@@ -151,7 +152,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
     const text = key === "steps" || key === "name";
     return (
       <Field label={label} hint={hint}>
-        <TextBox
+        <BusinessInput
           accessibilityLabel={label}
           value={draft[key]}
           maxLength={key === "steps" ? 2000 : 90}
@@ -235,7 +236,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       {step === 0 && (
         <>
           {!original && (
-            <View style={[s.row, { backgroundColor: brand.goldWash, padding: 12, borderRadius: 16 }]}>
+            <View style={[s.row, { paddingVertical: 4 }]}>
               <SomaMascot pose="notebook" size={66} />
               <Text style={[s.text, { flex: 1 }]}>
                 Una tanda es lo que preparas de una sola vez. Después podrás vender por unidad o por caja.
@@ -333,7 +334,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 : "Cantidad útil" + (selected ? " (" + selected.unit + ")" : "")
             }
           >
-            <TextBox
+            <BusinessInput
               keyboardType="number-pad"
               accessibilityLabel="Cantidad necesaria"
               value={line.quantity}
@@ -346,7 +347,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           {!line.part && (
             <>
               <Field label="Merma (%)" hint="Deja 0 si aprovechas todo el ingrediente.">
-                <TextBox
+                <BusinessInput
                   keyboardType="number-pad"
                   accessibilityLabel="Merma"
                   value={line.waste}

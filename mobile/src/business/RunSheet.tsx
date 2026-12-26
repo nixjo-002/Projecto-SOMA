@@ -1,9 +1,10 @@
+import { BusinessInput } from "./BusinessInput";
 import React, { useState } from "react";
 import { Text } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, FormError, GhostButton, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
+import { Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { money, numberField, type Workshop, type Quote } from "./model";
 import { rawAmount, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
@@ -59,7 +60,7 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
   function field(id: string, label: string, n: number) {
     return (
       <Field label={label}>
-        <TextBox
+        <BusinessInput
           accessibilityLabel={label}
           keyboardType="decimal-pad"
           editable={!busy}

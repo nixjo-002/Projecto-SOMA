@@ -1,3 +1,4 @@
+import { BusinessInput } from "./BusinessInput";
 import { currentIds } from "./offerHistory";
 import { ItemIcon } from "./ItemIcon";
 import { Choice, Browse } from "./Browse";
@@ -6,15 +7,7 @@ import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
-import {
-  Field,
-  FormError,
-  GhostButton,
-  PrimaryButton,
-  Segmented,
-  Sheet,
-  TextBox,
-} from "../member/finance/kit";
+import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, offerLabel, type Workshop } from "./model";
 import { rawAmount, type Lot } from "./inventory";
@@ -233,7 +226,7 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
           </Field>
         )}
         <Field label={label}>
-          <TextBox
+          <BusinessInput
             accessibilityLabel={label}
             keyboardType="decimal-pad"
             value={quantity}
@@ -245,12 +238,17 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
         </Field>
         {lot ? (
           <Field label="Motivo">
-            <TextBox accessibilityLabel="Motivo" value={reason} maxLength={160} onChangeText={setReason} />
+            <BusinessInput
+              accessibilityLabel="Motivo"
+              value={reason}
+              maxLength={160}
+              onChangeText={setReason}
+            />
           </Field>
         ) : (
           <>
             <Field label="Total pagado · USD">
-              <TextBox
+              <BusinessInput
                 accessibilityLabel="Total pagado"
                 keyboardType="decimal-pad"
                 value={price}
