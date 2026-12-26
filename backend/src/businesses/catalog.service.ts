@@ -323,11 +323,15 @@ export class CatalogService {
         );
       if (d.enabled && !d.products.length)
         throw new BadRequestException('Elige al menos un producto.');
-      const { rows } = await c.query(
-        'SELECT DISTINCT family FROM business_products WHERE business_id=$1 AND id=ANY($2::uuid[]) AND recipe IS NOT NULL',
+      const { rows } = await c.query<{
+        id: string;
+        family: string;
+        name: string;
+      }>(
+        'SELECT id, family, name FROM business_products WHERE business_id=$1 AND id=ANY($2::uuid[]) AND recipe IS NOT NULL',
         [id, d.products],
       );
-      if (rows.length !== d.products.length)
+      if (new Set(rows.map((p) => p.family)).size !== d.products.length)
         throw new BadRequestException(
           'Elige una versión por producto con receta.',
         );
@@ -384,7 +388,23 @@ export class CatalogService {
           (line.image && gallery.includes(line.image.toLowerCase()))
         )
           throw new BadRequestException('Revisa el producto y su imagen.');
+        const group = line.variantGroup?.trim().replace(/\s+/g, ' ');
+        if (group) line.variantGroup = group;
+        else delete line.variantGroup;
         listings[product.toLowerCase()] = line;
+      }
+      const variants = new Set<string>();
+      for (const { id: product, name } of rows) {
+        const group = listings[product]?.variantGroup;
+        if (!group) continue;
+        const key = JSON.stringify([group, name.trim().replace(/\s+/g, ' ')])
+          .normalize('NFC')
+          .toLowerCase();
+        if (variants.has(key))
+          throw new BadRequestException(
+            'Cada variante necesita un nombre distinto en ' + group + '.',
+          );
+        variants.add(key);
       }
       if (profile?.campaign && d.enabled) {
         const selected = Object.fromEntries(
@@ -502,7 +522,7 @@ export class CatalogService {
       profile: ProfileDto;
     }>(
       `
- SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'gallery',coalesce(c.listings->p.id::text->'gallery','[]'::jsonb),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
+ SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'variantGroup',coalesce(c.listings->p.id::text->>'variantGroup',''),'gallery',coalesce(c.listings->p.id::text->'gallery','[]'::jsonb),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
  ORDER BY array_position(c.products,p.id)) AS items
  FROM business_catalogs c JOIN businesses b ON b.id=c.business_id
  JOIN business_products p ON p.business_id=c.business_id AND p.id=ANY(c.products)

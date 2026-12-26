@@ -42,6 +42,7 @@ const titles = {
 export type Edit = {
   kind: keyof typeof titles;
   product?: Product;
+  variantOf?: Product;
   recipe?: string;
   original?: Recipe;
   prior?: Offer;
@@ -79,23 +80,26 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
   useMovementDraft(!history);
   const editingProduct = kind === "product" ? product : undefined;
   const previous = editingProduct;
+  const base = previous ?? edit.variantOf;
+  const referencePrice = product?.price ?? edit.variantOf?.price;
   const [picking, setPicking] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
-    icon: knownIcon(previous?.icon ?? edit.icon) ?? "",
+    icon: knownIcon(base?.icon ?? edit.icon) ?? "",
     size: edit.prior ? String(edit.prior.size) : "",
     supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
-    name: previous?.name ?? edit.ingredient ?? edit.perServing?.name ?? "",
-    recipe: editingProduct?.recipe ?? edit.recipe ?? "",
-    portions: String(previous?.portions ?? 1),
-    packaging: ((editingProduct?.packaging ?? 0) / 100).toFixed(2),
-    price: product
-      ? (product.price / 100).toFixed(2)
-      : edit.perServing
-        ? (edit.perServing.list / 100).toFixed(2)
-        : "",
+    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? "",
+    recipe: base?.recipe ?? edit.recipe ?? "",
+    portions: String(base?.portions ?? 1),
+    packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
+    price:
+      referencePrice !== undefined
+        ? (referencePrice / 100).toFixed(2)
+        : edit.perServing
+          ? (edit.perServing.list / 100).toFixed(2)
+          : "",
     quantity: "1",
     goal: "30",
   });
@@ -207,6 +211,9 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           });
           break;
         case "product": {
+          if (edit.variantOf && required("name").toLowerCase() === edit.variantOf.name.trim().toLowerCase())
+            throw new FieldIssue("name", "Distingue esta variante por tamaño, sabor o presentación.");
+          if (edit.variantOf && !fields.recipe) throw new Error("Elige una receta para esta variante.");
           const body = {
             previous: editingProduct?.id,
             removePhoto,
@@ -312,7 +319,9 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
               ? "Editar producto"
               : edit.prior
                 ? "Actualizar precio"
-                : titles[kind]
+                : edit.variantOf
+                  ? "Crear variante"
+                  : titles[kind]
       }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
@@ -327,6 +336,12 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
         </>
       ) : (
         <View ref={form} collapsable={false} pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
+          {edit.variantOf && (
+            <Text style={s.text}>
+              Partes de {edit.variantOf.name}. Ajusta el nombre, la receta y el precio. En Mi página puedes
+              reunir ambas opciones en una ficha compartida.
+            </Text>
+          )}
           {previous && (
             <Text style={s.text}>
               Vas a crear la versión {previous.revision + 1}. Las cotizaciones anteriores conservarán su
@@ -396,14 +411,21 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {!photo && !editingProduct?.pictured && (
                   <View style={{ flexGrow: 1, flexBasis: 145 }}>
-                    <ActionButton variant="text" icon="color-palette-outline"
-                      label="Ilustración" onPress={() => setPicking(true)} />
+                    <ActionButton
+                      variant="text"
+                      icon="color-palette-outline"
+                      label="Ilustración"
+                      onPress={() => setPicking(true)}
+                    />
                   </View>
                 )}
                 <View style={{ flexGrow: 1, flexBasis: 145 }}>
-                  <ActionButton variant="text" icon="camera-outline"
+                  <ActionButton
+                    variant="text"
+                    icon="camera-outline"
                     label={photo || editingProduct?.pictured ? "Cambiar foto" : "Agregar foto"}
-                    onPress={choose} />
+                    onPress={choose}
+                  />
                 </View>
               </View>
               {photo ? (
@@ -493,7 +515,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
             <Field label="Receta">
               <Choice
                 items={[
-                  ...(kind === "product"
+                  ...(kind === "product" && !edit.variantOf
                     ? [{ key: "", label: editingProduct?.recipe ? "Dejar sin receta" : "Vincular después" }]
                     : []),
                   ...recipeChoices(data?.recipes ?? [], fields.recipe),

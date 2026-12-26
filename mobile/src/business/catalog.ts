@@ -129,7 +129,14 @@ export type Profile = {
   mobileCover?: string;
   cardImage?: string;
 };
-type Listing = { gallery?: string[]; description: string; hiddenPhoto: boolean; price?: number; image?: string };
+type Listing = {
+  variantGroup?: string;
+  gallery?: string[];
+  description: string;
+  hiddenPhoto: boolean;
+  price?: number;
+  image?: string;
+};
 export type Line = Omit<Listing, "price"> & { price: string };
 export const emptyLine: Line = { description: "", hiddenPhoto: false, price: "" };
 export function editor(saved: Catalog | null) {
@@ -156,6 +163,18 @@ export function webSettings(
   ids: string[],
   products: Product[],
 ) {
+  const variants = new Set<string>();
+  for (const id of ids) {
+    const group = lines[id]?.variantGroup?.trim().replace(/\s+/g, " ");
+    if (!group) continue;
+    const name = products
+      .find((item) => item.id === id)
+      ?.name.trim()
+      .replace(/\s+/g, " ");
+    const key = JSON.stringify([group, name]).normalize("NFC").toLowerCase();
+    if (variants.has(key)) throw new Error("Cada variante necesita un nombre distinto en " + group + ".");
+    variants.add(key);
+  }
   if (profile.campaign) checkCampaign(profile.campaign, ids);
   if (profile.whatsapp && !/^[1-9]\d{6,14}$/.test(profile.whatsapp))
     throw new Error("En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.");
@@ -180,6 +199,7 @@ export function webSettings(
       const { price, description, hiddenPhoto, image, gallery } = lines[product] ?? emptyLine;
       return {
         product,
+        variantGroup: lines[product]?.variantGroup?.trim().replace(/\s+/g, " ") || undefined,
         description,
         hiddenPhoto,
         image: hiddenPhoto ? undefined : image,

@@ -16,7 +16,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
   const shop = new BusinessesService(db);
   const catalog = new CatalogService(db);
   const orders = new OrdersService(db);
-  const owners = [randomUUID(), randomUUID()];
+  const owners = [randomUUID(), randomUUID(), randomUUID()];
   const [a, b] = owners;
   const prior = process.env.SOMA_LOCAL_CATALOG;
   beforeAll(async () => {
@@ -81,6 +81,89 @@ describeDb('Catálogo local con PostgreSQL', () => {
     else process.env.SOMA_LOCAL_CATALOG = prior;
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [owners]);
     await pool.end();
+  });
+  it('cotiza las variantes con sus propias recetas y conserva los precios solicitados', async () => {
+    const owner = owners[2];
+    const flour = await shop.offer(owner, {
+      name: 'Harina',
+      supplier: 'Molino',
+      size: 1000,
+      cents: 300,
+      unit: 'g',
+    });
+    async function variant(
+      name: string,
+      portions: number,
+      quantity: number,
+      price: number,
+    ) {
+      const recipe = await shop.recipe(owner, {
+        name,
+        portions,
+        active: 20,
+        waiting: 10,
+        hourly: 600,
+        extras: 0,
+        steps: '',
+        ingredients: [{ offer: flour.id, quantity }],
+      });
+      return shop.product(owner, {
+        name,
+        recipe: recipe.id,
+        portions,
+        price,
+        packaging: portions * 5,
+      });
+    }
+    const small = await variant('Caja de 6', 6, 500, 950);
+    const big = await variant('Caja de 12', 12, 1000, 1750);
+    const products = [small.id, big.id];
+    const settings = {
+      enabled: true,
+      intro: '',
+      theme: 'miel' as const,
+      products,
+      listings: products.map((product) => ({
+        product,
+        description: '',
+        hiddenPhoto: false,
+        variantGroup: 'Brownies',
+      })),
+    };
+    const { code, version } = await catalog.save(owner, {
+      ...settings,
+      version: 0,
+    });
+    await catalog.cart(code, {
+      version,
+      id: randomUUID(),
+      name: 'Sol',
+      phone: '0990000000',
+      delivery: '2090-01-10T12:00',
+      notes: '',
+      expectedTotal: 2700,
+      items: products.map((product) => ({ product, quantity: 1 })),
+    });
+    await catalog.save(owner, {
+      ...settings,
+      version,
+      listings: settings.listings.map((line) => ({ ...line, price: 2000 })),
+    });
+    const inbox = await catalog.settings(owner);
+    const requests = inbox.requests as { id: string; product: string }[];
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      const quote = await catalog.review(owner, {
+        id: request.id,
+        action: 'quote',
+      });
+      expect(quote).toMatchObject({
+        snapshot:
+          request.product === small.id
+            ? { sale: 950, cost: 380 }
+            : { sale: 1750, cost: 560 },
+      });
+    }
   });
   it('selecciona versiones, mantiene privados los costos y solo agenda tras la confirmación', async () => {
     const ingredient = await shop.offer(a, {
@@ -158,6 +241,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           price: 150,
           pictured: true,
           gallery: [],
+          variantGroup: '',
         },
       ],
     });
@@ -270,7 +354,23 @@ describeDb('Catálogo local con PostgreSQL', () => {
     })
       .png()
       .toBuffer();
+    const variants = [product.id, extra.id].map((product) => ({
+      product,
+      description: '',
+      hiddenPhoto: false,
+      variantGroup: '  Panes   de casa ',
+    }));
+    const duplicate = await shop.product(a, { ...item, name: 'PAN' });
+    await expect(
+      catalog.save(a, {
+        ...updated,
+        products: [product.id, duplicate.id],
+        categories: [],
+        listings: [variants[0], { ...variants[1], product: duplicate.id }],
+      }),
+    ).rejects.toThrow('nombre distinto');
     const branded = await catalog.save(a, {
+      listings: variants,
       ...updated,
       logo: wideLogo.toString('base64'),
     });
@@ -282,7 +382,10 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(visible).toMatchObject({
       accent: '#283C70',
       closed: ['2090-01-11'],
-      items: [{ category: '' }, { category: 'Dulces' }],
+      items: [
+        { category: '', variantGroup: 'Panes de casa', price: 150 },
+        { category: 'Dulces', variantGroup: 'Panes de casa', price: 220 },
+      ],
     });
     const cart = {
       ...form,

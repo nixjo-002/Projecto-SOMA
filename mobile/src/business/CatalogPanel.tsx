@@ -240,9 +240,17 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           {groups.map(({ id, items, total }) => {
             const first = items[0];
             const sameNotes = items.every((item) => item.notes === first.notes);
-            const notes = sameNotes ? first.notes : items.filter((item) => item.notes).map((item) =>
-              (data.products.find((p) => p.id === item.product)?.name ?? "Producto") + " · " + item.notes
-            ).join("\n");
+            const notes = sameNotes
+              ? first.notes
+              : items
+                  .filter((item) => item.notes)
+                  .map(
+                    (item) =>
+                      (data.products.find((p) => p.id === item.product)?.name ?? "Producto") +
+                      " · " +
+                      item.notes,
+                  )
+                  .join("\n");
             return (
               <Card key={id}>
                 <Eyebrow>Entrega solicitada · {when(first.delivery)}</Eyebrow>
@@ -265,7 +273,11 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                             session,
                             { cart: first.cart },
                           );
-                          open({ kind: "sale", cart: first.cart!, draft: { lines, request: { ...first, notes } } });
+                          open({
+                            kind: "sale",
+                            cart: first.cart!,
+                            draft: { lines, request: { ...first, notes } },
+                          });
                         })
                       }
                     />
@@ -714,6 +726,23 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                   const index = ids.indexOf(p.id);
                   const line = draft.lines[p.id] ?? emptyLine;
                   const editing = index >= 0 && expanded === p.id;
+                  const title = line.variantGroup?.trim().replace(/\s+/g, " ") ?? "";
+                  const otherTitles = editing
+                    ? ids
+                        .filter((id) => id !== p.id)
+                        .map((id) => draft.lines[id]?.variantGroup?.trim().replace(/\s+/g, " ") ?? "")
+                        .filter(Boolean)
+                    : [];
+                  const matching = otherTitles.filter(
+                    (name) => name.normalize("NFC").toLowerCase() === title.normalize("NFC").toLowerCase(),
+                  ).length;
+                  const suggestions = Array.from(new Set(otherTitles));
+                  function assignGroup(variantGroup: string) {
+                    setDraft((prev) => ({
+                      ...prev,
+                      lines: { ...prev.lines, [p.id]: { ...(prev.lines[p.id] ?? emptyLine), variantGroup } },
+                    }));
+                  }
                   function move(step: number) {
                     const order = ids.slice();
                     order.splice(index, 1);
@@ -728,6 +757,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                       <Text style={s.label}>
                         {p.name} · {index >= 0 && line.price ? "$" + line.price : money(p.price)}
                       </Text>
+                      {index >= 0 && !editing && !!title && <Text style={s.small}>Ficha · {title}</Text>}
                       {index >= 0 && (
                         <GhostButton
                           label={editing ? "Volver a productos" : "Editar ficha web"}
@@ -746,6 +776,31 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                               onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
                             />
                           </Field>
+                          <Field label="Ficha compartida · Opcional">
+                            <BusinessInput
+                              accessibilityLabel="Nombre de la ficha compartida"
+                              placeholder="Ej. Torta de chocolate"
+                              value={line.variantGroup ?? ""}
+                              maxLength={60}
+                              editable={!busy}
+                              onChangeText={assignGroup}
+                            />
+                            {!title && !!suggestions.length && (
+                              <Chips
+                                items={suggestions.map((label) => ({ key: label, label }))}
+                                onPick={assignGroup}
+                              />
+                            )}
+                          </Field>
+                          <Text style={s.small}>
+                            {matching
+                              ? matching +
+                                1 +
+                                " variantes en esta ficha. Cada una conserva su receta y su precio."
+                              : title
+                                ? "Usa este título en otro producto para que aparezcan juntos en la tienda."
+                                : "Agrupa tamaños o sabores bajo un mismo título. Déjalo vacío para vender este producto por separado."}
+                          </Text>
                           <ProductFields
                             session={session}
                             item={p}
@@ -793,6 +848,16 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                               !products.some((other) => other.family === p.family && ids.includes(other.id)))
                           }
                           onPress={() => {
+                            const prior = data.products.find(
+                              (item) => item.family === p.family && ids.includes(item.id),
+                            );
+                            const group = prior && draft.lines[prior.id]?.variantGroup;
+                            if (index < 0 && group && !draft.lines[p.id]) {
+                              setDraft((prev) => ({
+                                ...prev,
+                                lines: { ...prev.lines, [p.id]: { ...emptyLine, variantGroup: group } },
+                              }));
+                            }
                             setIds(toggleProduct(data.products, ids, p));
                             expand(index >= 0 ? "" : p.id);
                           }}

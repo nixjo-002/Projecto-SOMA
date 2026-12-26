@@ -111,3 +111,14 @@ it("sugiere direcciones y evita rutas reservadas", () => {
   for (const value of ["borrador", "vista", "a--b", "xy", "x/abc", "-pan", "pan-", "a".repeat(33)])
     expect(validAddress(value)).toBe(false);
 });
+
+it("publica solo variantes elegidas y exige nombres distintos en la misma ficha", () => {
+  const draft = editor(null);
+  const line = { price: "", description: "", hiddenPhoto: false, variantGroup: "  Pan   artesanal " };
+  draft.lines.a = line;
+  draft.lines.b = { ...line, variantGroup: "PAN ARTESANAL" };
+  expect(() => webSettings(draft, ["a", "b"], products)).toThrow("nombre distinto");
+  expect(webSettings(draft, ["a"], products).listings[0].variantGroup).toBe("Pan artesanal");
+  const named = [p, { ...other, name: "Pan de semillas" }];
+  expect(webSettings(draft, ["a", "b"], named).listings).toHaveLength(2);
+});

@@ -315,6 +315,14 @@ function Business({ session }: { session: Session }) {
                             onPress={() => setEdit({ kind: "product", product: p })}
                           />
                         )}
+                        {products.includes(p) && !!p.recipe && (
+                          <ItemAction
+                            icon="copy-outline"
+                            item={p.name}
+                            label="Crear variante"
+                            onPress={() => setEdit({ kind: "product", variantOf: p })}
+                          />
+                        )}
                         {p.recipe ? (
                           <ItemAction
                             icon="calculator-outline"

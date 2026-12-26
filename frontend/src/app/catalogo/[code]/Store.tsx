@@ -1,4 +1,5 @@
 "use client";
+import { catalogCards } from "@/lib/catalogVariants";
 import TrackingLink from "./TrackingLink";
 import { useCatalogVisit } from "./useCatalogVisit";
 import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
@@ -20,6 +21,7 @@ const titles: Record<Theme, string> = {
   estudio: "Servicios",
 };
 type Product = {
+  variantGroup?: string;
   gallery?: string[];
   image?: string;
   description?: string;
@@ -244,6 +246,9 @@ export default function Store({
         : "/api/catalogo/" + code + "/" + p.id;
   const card = (p: Product) =>
     draftImages || (preview && !code) || p === feature ? source(p) : source(p) + "?size=card";
+  const [category, setCategory] = useState("");
+  const cards = catalogCards(items, category);
+  const activeCard = cards.find((entry) => entry.options.some((item) => item.id === selected));
   const current = items.find((p) => p.id === selected);
   const views = current
     ? [current.pictured && source(current), ...(current.gallery ?? []).map(media)].filter(
@@ -251,12 +256,21 @@ export default function Store({
       )
     : [];
   const seal = <Seal theme={shop.theme} />;
+  function showProduct(id: string) {
+    select(id);
+    setView(0);
+    detail.current?.showModal();
+    detail.current?.scrollTo(0, 0);
+  }
   const jump = (id: string) => {
     setCategory("");
+    if (catalogCards(items).some((entry) => entry.grouped && entry.options.some((p) => p.id === id))) {
+      showProduct(id);
+      return;
+    }
     requestAnimationFrame(() => document.getElementById("item-" + id)?.focus());
   };
 
-  const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
   const [tracking, setTracking] = useState("");
   const [error, setError] = useState("");
@@ -552,7 +566,7 @@ export default function Store({
         ))}
         <div className={styles.heading}>
           <h2 id="catalogo">{titles[shop.theme]}</h2>
-          <span>USD · {items.filter((p) => !category || p.category === category).length}</span>
+          <span>USD · {cards.length}</span>
         </div>
         {!!filters.length && (
           <nav className={styles.filters} aria-label="Categorías">
@@ -564,49 +578,70 @@ export default function Store({
           </nav>
         )}
         <section data-catalog-items="" className={styles.items}>
-          {items
-            .filter((p) => !category || p.category === category)
-            .map((p) => (
-              <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
-                <div className={styles.photo}>
-                  {!!p.gallery?.length && (
-                    <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
+          {cards.map(({ product: p, options, grouped, title, minimum }) => (
+            <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
+              {options
+                .filter((item) => item.id !== p.id)
+                .map((item) => (
+                  <span aria-hidden key={item.id} id={"item-" + item.id} className={styles.variantAnchor} />
+                ))}
+              <div className={styles.photo}>
+                {!!p.gallery?.length && (
+                  <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
+                )}
+                {p.pictured ? (
+                  <Image unoptimized fill alt={p.name} src={card(p)} />
+                ) : (
+                  <>
+                    {seal}
+                    <b>{p.name.slice(0, 1)}</b>
+                  </>
+                )}
+              </div>
+              <div className={styles.detail}>
+                <div>
+                  {p.category && <small>{p.category}</small>}
+                  <h3>
+                    <button
+                      type="button"
+                      className={styles.showProduct}
+                      aria-label={"Ver detalles de " + title}
+                      aria-haspopup="dialog"
+                      onClick={() => showProduct(p.id)}
+                    >
+                      {title} <ArrowUpRight size={16} aria-hidden />
+                    </button>
+                  </h3>
+                  {grouped ? (
+                    <p className={styles.description}>{options.length} opciones</p>
+                  ) : (
+                    p.description && <p className={styles.description}>{p.description}</p>
                   )}
-                  {p.pictured ? (
-                    <Image unoptimized fill alt={p.name} src={card(p)} />
+                </div>
+                <strong>
+                  {grouped ? (
+                    <>
+                      <small>Desde</small>
+                      {money(minimum)}
+                    </>
                   ) : (
                     <>
-                      {seal}
-                      <b>{p.name.slice(0, 1)}</b>
+                      {p.listPrice > p.price && <del className={styles.before}>{money(p.listPrice)}</del>}
+                      {money(p.price)}
                     </>
                   )}
-                </div>
-                <div className={styles.detail}>
-                  <div>
-                    {p.category && <small>{p.category}</small>}
-                    <h3>
-                      <button
-                        type="button"
-                        className={styles.showProduct}
-                        aria-label={"Ver detalles de " + p.name}
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          select(p.id);
-                          setView(0);
-                          detail.current?.showModal();
-                          detail.current?.scrollTo(0, 0);
-                        }}
-                      >
-                        {p.name} <ArrowUpRight size={16} aria-hidden />
-                      </button>
-                    </h3>
-                    {p.description && <p className={styles.description}>{p.description}</p>}
-                  </div>
-                  <strong>
-                    {p.listPrice > p.price && <del className={styles.before}>{money(p.listPrice)}</del>}
-                    {money(p.price)}
-                  </strong>
-                </div>
+                </strong>
+              </div>
+              {grouped ? (
+                <button
+                  type="button"
+                  onClick={() => showProduct(p.id)}
+                  aria-haspopup="dialog"
+                  aria-label={"Elegir variante de " + title}
+                >
+                  Elegir opción <ChevronRight size={18} aria-hidden />
+                </button>
+              ) : (
                 <button
                   disabled={cart[p.id] >= 10000}
                   onClick={() => change(p.id, (cart[p.id] ?? 0) + 1)}
@@ -615,8 +650,9 @@ export default function Store({
                   {cart[p.id] ? "En carrito · " + cart[p.id] : "Agregar"}
                   <Plus size={18} aria-hidden />
                 </button>
-              </article>
-            ))}
+              )}
+            </article>
+          ))}
         </section>
         {!!lines.length && (
           <div className={styles.basket}>
@@ -675,11 +711,34 @@ export default function Store({
               </div>
             )}
             <div className={styles.productInfo}>
-              <h2 id="product-title">{current.name}</h2>
-              <strong>
-                {current.listPrice > current.price && <del>{money(current.listPrice)} </del>}
-                {money(current.price)}
-              </strong>
+              <h2 id="product-title">{activeCard?.title ?? current.name}</h2>
+              {activeCard?.grouped && (
+                <div className={styles.variants} role="group" aria-label="Elige una variante">
+                  {activeCard.options.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={current.id === option.id}
+                      onClick={() => {
+                        setView(0);
+                        select(option.id);
+                      }}
+                    >
+                      <span>{option.name}</span>
+                      <strong>
+                        {option.listPrice > option.price && <del>{money(option.listPrice)} </del>}
+                        {money(option.price)}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!activeCard?.grouped && (
+                <strong>
+                  {current.listPrice > current.price && <del>{money(current.listPrice)} </del>}
+                  {money(current.price)}
+                </strong>
+              )}
               {current.description && <p>{current.description}</p>}
               <button
                 type="button"
@@ -691,6 +750,7 @@ export default function Store({
                 }}
               >
                 {cart[current.id] ? "Agregar otra unidad" : "Agregar al carrito"}
+                {activeCard?.grouped && " · " + money(current.price)}
               </button>
               {!!cart[current.id] && (
                 <button

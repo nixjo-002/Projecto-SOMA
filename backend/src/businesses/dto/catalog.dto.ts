@@ -66,6 +66,10 @@ export class CatalogImageDto {
 }
 export class ListingDto {
   @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(60)
+  variantGroup?: string;
+  @ValidateIf((_, v) => v !== undefined)
   @IsArray()
   @ArrayMaxSize(4)
   @IsUUID('4', { each: true })
