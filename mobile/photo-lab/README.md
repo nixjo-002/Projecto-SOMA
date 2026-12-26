@@ -2,13 +2,42 @@
 
 Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma.photolab` con firma local de prueba. La APK ARM64 mide 10,8 MiB en esta compilación. El tamaño incluye el modelo de 4,36 MiB, el motor, la interfaz y el ejemplo. El incremento en la app Expo queda por medir.
 
-Abre **Elegir foto** y selecciona un archivo local con un solo producto bien iluminado. Compara **Antes** con **PNG** para revisar la máscara en el encuadre original. Crema, Salvia y Noche centran el producto y añaden una sombra suave. **Guardar PNG** abre el selector de destino de Android. Elige almacenamiento local para trabajar sin conexión. La app carece de permiso de Internet. Los proveedores de documentos externos pueden sincronizar archivos por su cuenta.
+Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo que quieras mostrar.
+
+- **Antes** muestra el original. **Escena** ajusta la luz de la foto completa. Se abre por defecto cuando el modelo detecta muy poco, casi todo o demasiados bordes dudosos.
+- **Crema**, **Salvia** y **Noche** centran el producto, ajustan la luz de los tonos medios y añaden una sombra y un fondo degradado. **PNG** conserva el encuadre, los colores originales y la transparencia del recorte.
+- Desde cualquiera de los recortes, pulsa **Retocar**. Usa **Recuperar** sobre el original tenue para devolver detalles o **Borrar** para retirar restos del fondo. Ajusta el diámetro con la barra. **Deshacer** revierte el trazo más reciente. **Cancelar** descarta los trazos de esa sesión. **Aplicar** recalcula el encuadre y conserva la máscara al cambiar de fondo.
+
+ **Guardar PNG** abre el selector de destino de Android. Elige almacenamiento local para trabajar sin conexión. La app carece de permiso de Internet. Los proveedores de documentos externos pueden sincronizar archivos por su cuenta.
 
 La vista se ajusta al panel. El archivo conserva la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
 
-[Captura del editor](../../docs/mi-negocio/foto-laboratorio.png)
+[Captura del editor](../../docs/mi-negocio/retoque-android.png)
 
-## Resultados
+## Versión 0.2
+
+De izquierda a derecha se ven el original, el recorte automático y la solución. Arriba recuperamos el asa con un trazo sobre la foto original. Abajo se compara el fallo del piloto anterior con la selección automática de Escena para la vitrina.
+
+![Taza y vitrina](../../docs/mi-negocio/escena-retoque.webp)
+
+La máscara se suaviza según la similitud de color en una ventana de 5 × 5. Se elige Escena si la cobertura queda fuera de 2,5–94 % o si la cantidad de píxeles con valores de máscara entre 0,2 y 0,8 supera el 42 % del número de píxeles visibles. Este cociente puede superar 1. Son umbrales experimentales. Conviene revisar siempre la vista previa.
+
+### Comparación de los modelos
+
+| Medida en el emulador | [Compacto](measurements-compact.txt) | [Completo](measurements-full.txt) |
+| --- | ---: | ---: |
+| Pesos | 4,36 MiB | 167,84 MiB |
+| Primera foto incluida la carga | 567 ms | 1220 ms |
+| Mediana de las otras 14 | 379 ms | 971 ms |
+| Máximo observado de memoria PSS | 287 MiB | 411 MiB |
+
+Mismo emulador y protocolo de la medición inicial. Para comparar se fuerza el fondo Crema incluso en la vitrina. Cada registro marca en la columna scene si la interfaz habría preferido Escena. La exportación de Escena y las pruebas de pincel se realizan fuera del intervalo cronometrado. La carga del equipo anfitrión varió durante la prueba. Los tiempos orientan la elección del modelo y pueden variar en un teléfono.
+
+Arriba se ve el compacto y abajo el completo. El segundo elimina mejor los restos alrededor del reloj y los panqueques. Ambos pierden el asa y fallan al separar la vitrina. El piloto incluye únicamente el compacto.
+
+![Recortes por modelo](../../docs/mi-negocio/modelos-android.webp)
+
+## Resultados de la versión 0.1
 
 Arriba están las fotos originales y abajo las composiciones del dispositivo en Crema.
 
@@ -24,7 +53,7 @@ Fotos de Pexels en orden de izquierda a derecha
 
 Se recomienda ofrecer el recorte como opción con comparación previa y conservar siempre el original. La cobertura mide la fracción de la máscara por encima del 50 % de opacidad. Una cobertura intermedia también puede corresponder a un recorte malo.
 
-### Medición local
+### Medición inicial
 
 Emulador Pixel 7, Android 15 x86_64, 4 núcleos virtuales, 2 GiB de RAM. Tres pasadas en orden fijo sobre cinco JPEG de 900 px de ancho. Una sesión de CPU con dos hilos de cálculo. [Registro de la primera tanda](measurements.txt). La repetición produjo cinco PNG idénticos.
 
@@ -50,6 +79,8 @@ Desde este directorio, con JDK 21, Android SDK 36, Build Tools 36.0.0, platform-
 adb -s emulator-5554 install -r build/soma-foto-preview-x86_64.apk
 # En un emulador de ensayo x86_64, reemplaza solo el piloto por la variante instrumentada
 ANDROID_SERIAL=emulator-5554 ./benchmark.sh
+# Para comparar, el equipo descarga el modelo completo de 168 MiB solo para el ensayo
+ANDROID_SERIAL=emulator-5554 ./benchmark.sh full
 # Restaura la vista previa sin instrumentación
 adb -s emulator-5554 install -r build/soma-foto-preview-x86_64.apk
 ```

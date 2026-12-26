@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtSession;
 import android.content.Context;
 import android.graphics.*;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.nio.FloatBuffer;
 
@@ -17,25 +18,38 @@ final class Cutout implements AutoCloseable {
   private final String outputName;
   private final float[] rgb = new float[3 * SIZE];
   private final int[] pixels = new int[SIZE];
-  float coverage;
+  float coverage, uncertainty;
+  boolean preferScene() {
+    return coverage < .025f || coverage > .94f || uncertainty > .42f;
+  }
   private final Rect subject = new Rect();
 
   Cutout(Context context) throws Exception {
+    this(context, null);
+  }
+
+  Cutout(Context context, File externalModel) throws Exception {
     try (InputStream in = context.getAssets().open("u2netp.onnx");
-        ByteArrayOutputStream model = new ByteArrayOutputStream();
+
         OrtSession.SessionOptions config = new OrtSession.SessionOptions()) {
-      byte[] buf = new byte[32768];
-      int n;
-      while ((n = in.read(buf)) != -1) model.write(buf, 0, n);
       config.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
       config.setIntraOpNumThreads(2);
       config.setInterOpNumThreads(1);
       config.setCPUArenaAllocator(false);
       config.setMemoryPatternOptimization(false);
-      session = env.createSession(model.toByteArray(), config);
+      session = externalModel == null ? env.createSession(readModel(in), config)
+                                      : env.createSession(externalModel.getPath(), config);
       inputName = session.getInputNames().iterator().next();
       outputName = session.getOutputNames().iterator().next();
     }
+  }
+
+  private static byte[] readModel(InputStream in) throws Exception {
+    ByteArrayOutputStream model = new ByteArrayOutputStream();
+    byte[] buf = new byte[32768];
+    int n;
+    while ((n = in.read(buf)) != -1) model.write(buf, 0, n);
+    return model.toByteArray();
   }
 
   static Bitmap decode(ImageDecoder.Source source) throws Exception {
@@ -66,10 +80,13 @@ final class Cutout implements AutoCloseable {
         OrtSession.Result result = session.run(java.util.Collections.singletonMap(inputName, t),
             java.util.Collections.singleton(outputName))) {
       FloatBuffer mask = ((OnnxTensor) result.get(0)).getFloatBuffer();
-      int visible = 0;
+      int visible = 0, uncertain = 0;
+      int[] sourceColors = pixels.clone();
       subject.setEmpty();
       for (int i = 0; i < SIZE; i++) {
-        float a = Math.max(0, Math.min(1, (mask.get(i) - .08f) / .84f));
+        float a = Finish.edge(sourceColors, mask, i, N);
+        if (mask.get(i) > .2f && mask.get(i) < .8f)
+          uncertain++;
         if (a > .5f) {
           visible++;
           subject.union(i % N, i / N, i % N + 1, i / N + 1);
@@ -77,6 +94,7 @@ final class Cutout implements AutoCloseable {
         pixels[i] = Math.round(a * 255) << 24;
       }
       coverage = visible / (float) SIZE;
+      uncertainty = uncertain / (float) Math.max(1, visible);
     }
     Bitmap matte = Bitmap.createBitmap(pixels, N, N, Bitmap.Config.ARGB_8888);
     Bitmap output = src.copy(Bitmap.Config.ARGB_8888, true);
@@ -89,13 +107,24 @@ final class Cutout implements AutoCloseable {
     return output;
   }
 
+  void reframe(Bitmap cut) {
+    Bitmap small = Bitmap.createScaledBitmap(cut, N, N, true);
+    small.getPixels(pixels, 0, N, 0, 0, N, N);
+    if (small != cut)
+      small.recycle();
+    subject.setEmpty();
+    for (int i = 0; i < SIZE; i++)
+      if (Color.alpha(pixels[i]) > 127)
+        subject.union(i % N, i / N, i % N + 1, i / N + 1);
+  }
+
   Bitmap compose(Bitmap cut, int background) {
     if (background == 0)
       return cut;
     int w = cut.getWidth(), h = cut.getHeight();
     Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(result);
-    c.drawColor(background);
+    Finish.backdrop(c, background);
     Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     float radius = Math.min(w, h) * .024f;
     p.setShadowLayer(radius, 0, radius * .55f, 0x46000000);
@@ -106,7 +135,9 @@ final class Cutout implements AutoCloseable {
       c.scale(zoom, zoom);
       c.translate(-subject.exactCenterX() * w / N, -subject.exactCenterY() * h / N);
     }
-    c.drawBitmap(cut, 0, 0, p);
+    Bitmap adjusted = Finish.light(cut);
+    c.drawBitmap(adjusted, 0, 0, p);
+    adjusted.recycle();
     return result;
   }
 

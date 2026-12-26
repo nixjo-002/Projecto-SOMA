@@ -13,10 +13,14 @@ import java.util.concurrent.*;
 
 public final class Studio extends Activity {
   private final ExecutorService queue = Executors.newSingleThreadExecutor();
-  private final String[] labels = {"Antes", "PNG", "Crema", "Salvia", "Noche"};
-  private final int[] colors = {0, 0, 0xfff6e7cd, 0xffc7dacf, 0xff202928};
+  private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG"};
+  private final int[] colors = {0, 0, 0xfff6e7cd, 0xffc7dacf, 0xff202928, 0};
   private final Button[] controls = new Button[labels.length];
-  private ImageView image;
+  private RetouchView image;
+  private LinearLayout tools;
+  private Button edit, restore, erase;
+  private boolean editing;
+  private static final int SCENE = 1, PNG = 5;
   private HorizontalScrollView scroll;
   private TextView info;
   private Button pick, save;
@@ -56,6 +60,7 @@ public final class Studio extends Activity {
   }
   private void busy(boolean value) {
     pick.setEnabled(!value);
+    edit.setEnabled(!value && mode >= 2);
     save.setEnabled(!value && cut != null && mode != 0);
     save.setAlpha(save.isEnabled() ? 1f : .45f);
     for (Button b : controls) b.setEnabled(!value && cut != null);
@@ -79,7 +84,7 @@ public final class Studio extends Activity {
     TextView title = text("Fondo de producto", 26, 0xff13251a);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     root.addView(title);
-    image = new ImageView(this);
+    image = new RetouchView(this);
     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
     android.graphics.drawable.GradientDrawable backdrop =
         new android.graphics.drawable.GradientDrawable(
@@ -101,6 +106,7 @@ public final class Studio extends Activity {
     root.addView(info);
     scroll = new HorizontalScrollView(this);
     scroll.setHorizontalScrollBarEnabled(false);
+    scroll.setFillViewport(true);
     LinearLayout row = new LinearLayout(this);
     scroll.addView(row);
     root.addView(scroll);
@@ -108,14 +114,44 @@ public final class Studio extends Activity {
       int index = i;
       Button b = button(labels[i], v -> display(index));
       b.setTextSize(14);
-      b.setMinimumWidth(dp(54));
-      b.setPadding(dp(6), 0, dp(6), 0);
+      b.setMinimumWidth(dp(48));
+      b.setPadding(dp(4), 0, dp(4), 0);
       b.setStateListAnimator(null);
       controls[i] = b;
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48));
-      lp.setMargins(0, dp(5), dp(6), dp(12));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48), 1);
+      lp.setMargins(dp(1), dp(5), dp(1), dp(8));
       row.addView(b, lp);
     }
+    tools = new LinearLayout(this);
+    tools.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout brushes = new LinearLayout(this);
+    restore = button("Recuperar", v -> brush(true));
+    erase = button("Borrar", v -> brush(false));
+    pair(brushes, restore, erase, button("Deshacer", v -> image.undo()));
+    tools.addView(brushes);
+    SeekBar width = new SeekBar(this);
+    width.setContentDescription("Diámetro del pincel");
+    width.setMin(3);
+    width.setMax(44);
+    width.setProgress(image.diameter);
+    width.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onStartTrackingTouch(SeekBar b) {}
+      public void onStopTrackingTouch(SeekBar b) {}
+      public void onProgressChanged(SeekBar b, int value, boolean user) {
+        image.diameter = value;
+        if (user)
+          info.setText("Pincel de " + value + " dp");
+      }
+    });
+    tools.addView(width, new LinearLayout.LayoutParams(-1, dp(48)));
+    LinearLayout actions = new LinearLayout(this);
+    Button apply = button("Aplicar", v -> finishEdit(true));
+    style(apply, true);
+    pair(actions, button("Cancelar", v -> finishEdit(false)), apply);
+    tools.addView(actions);
+    tools.setVisibility(View.GONE);
+    root.addView(tools);
+    edit = button("Retocar", v -> startEdit());
     pick = button("Elegir foto",
         v
         -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -133,13 +169,65 @@ public final class Studio extends Activity {
     root.addView(save, new LinearLayout.LayoutParams(-1, dp(54)));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
     lp.topMargin = dp(10);
-    root.addView(pick, lp);
+    LinearLayout options = new LinearLayout(this);
+    pair(options, pick, edit);
+    root.addView(options, lp);
+    edit.setVisibility(View.GONE);
     style(pick, true);
     save.setVisibility(View.GONE);
     scroll.setVisibility(View.GONE);
     info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     busy(false);
     setContentView(root);
+  }
+  private void pair(LinearLayout row, Button... buttons) {
+    for (Button b : buttons) {
+      b.setPadding(dp(3), 0, dp(3), 0);
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+      params.setMargins(dp(2), 0, dp(2), 0);
+      row.addView(b, params);
+    }
+  }
+  private void brush(boolean recover) {
+    image.restore = recover;
+    style(restore, recover);
+    style(erase, !recover);
+    info.setText(recover ? "Pinta sobre la parte que falta. Ajusta el tamaño con la barra."
+                         : "Pinta sobre el fondo que quieres quitar.");
+  }
+  private void startEdit() {
+    try {
+      image.begin(original, cut);
+    } catch (OutOfMemoryError e) {
+      info.setText("Memoria insuficiente para retocar.");
+      return;
+    }
+    editing = true;
+    image.setBackgroundColor(0xffdeded6);
+    image.setClipToOutline(false);
+    scroll.setVisibility(View.GONE);
+    save.setVisibility(View.GONE);
+    ((View) edit.getParent()).setVisibility(View.GONE);
+    tools.setVisibility(View.VISIBLE);
+    brush(true);
+  }
+  private void finishEdit(boolean apply) {
+    cut = image.finish(apply);
+    editing = false;
+    tools.setVisibility(View.GONE);
+    ((View) edit.getParent()).setVisibility(View.VISIBLE);
+    if (apply) {
+      stats = "Retoque aplicado · Revisa el resultado.";
+      queue.execute(() -> engine.reframe(cut));
+    }
+    display(apply && mode < 2 ? 2 : mode);
+  }
+  @Override
+  public void onBackPressed() {
+    if (editing)
+      finishEdit(false);
+    else
+      super.onBackPressed();
   }
   private void display(int next) {
     mode = next;
@@ -148,11 +236,13 @@ public final class Studio extends Activity {
     queue.execute(() -> {
       Bitmap result;
       try {
-        result = next == 0 ? original : engine.compose(cut, colors[next]);
+        result = next == 0  ? original
+            : next == SCENE ? Finish.light(original)
+                            : engine.compose(cut, colors[next]);
       } catch (OutOfMemoryError e) {
         runOnUiThread(() -> {
           if (!isDestroyed())
-            display(1);
+            display(PNG);
         });
         return;
       }
@@ -163,16 +253,31 @@ public final class Studio extends Activity {
         android.graphics.drawable.GradientDrawable panel =
             new android.graphics.drawable.GradientDrawable();
         panel.setCornerRadius(dp(20));
-        panel.setColor(next < 2 ? 0xffeeeae0 : colors[next]);
+        panel.setColor(next == PNG ? 0xffdeded6 : 0xfff8f6f1);
         image.setBackground(panel);
+        image.setOutlineProvider(new ViewOutlineProvider() {
+          @Override
+          public void getOutline(View view, Outline outline) {
+            if (image.getDrawable() == null)
+              return;
+            RectF frame = new RectF(image.getDrawable().getBounds());
+            image.getImageMatrix().mapRect(frame);
+            Rect bounds = new Rect();
+            frame.round(bounds);
+            outline.setRoundRect(bounds, dp(18));
+          }
+        });
         image.setClipToOutline(true);
         style(pick, false);
+        edit.setVisibility(next >= 2 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
         save.setVisibility(View.VISIBLE);
         shown = result;
         image.setImageBitmap(shown);
-        info.setText(
-            next == 0 ? "Foto original" : (next == 1 ? "Fondo transparente · " : "") + stats);
+        image.invalidateOutline();
+        info.setText(next == 0  ? "Foto original"
+                : next == SCENE ? "Luz automática · Conserva toda la escena."
+                                : (next == PNG ? "Fondo transparente · " : "") + stats);
         busy(false);
       });
     });
@@ -198,16 +303,15 @@ public final class Studio extends Activity {
             engine = new Cutout(this);
           Bitmap output = engine.isolate(source);
           long ms = SystemClock.elapsedRealtime() - start;
-          String note = engine.coverage < .025f || engine.coverage > .94f
-              ? "Prueba otro encuadre."
-              : "Revisa los bordes antes de guardar.";
+          boolean scene = engine.preferScene();
+          String note = scene ? "Prueba otro encuadre." : "Revisa los bordes antes de guardar.";
           runOnUiThread(() -> {
             if (isDestroyed())
               return;
             original = source;
             cut = output;
             stats = ms + " ms · " + note;
-            display(2);
+            display(scene ? SCENE : 2);
           });
         } else {
           try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
