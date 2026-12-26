@@ -15,8 +15,14 @@ describe('backendBusinessPath', () => {
       expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
       expect(backendBusinessPath('GET', [route])).toBeNull();
     }
-    expect(backendBusinessPath('POST', ['discard'])).toBeNull();
-    expect(backendBusinessPath('POST', ['purchase'])).toBeNull();
+  });
+
+  it('abre compra, baja y mínimo del inventario, no las órdenes a proveedores', () => {
+    for (const route of ['purchase', 'discard', 'minimum']) {
+      expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+      expect(backendBusinessPath('GET', [route])).toBeNull();
+    }
+    for (const route of ['supply', 'receive', 'supplier', 'contact']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre la gestión de una venta, no su creación', () => {

@@ -61,3 +61,12 @@ export const saleStatus = (cart: string, status: 'delivered' | 'cancelled', paym
     call<{ status: string }>('sale-status', { cart, status, payments });
 export const saleProof = (cart: string, sequence: number) =>
     call<{ photo: string }>('sale-receipt', { cart, sequence });
+
+// Inventario (mobile/src/business/InventoryPanel.tsx). Compra y baja llevan la versión del
+// inventario que se leyó; el mínimo lleva el valor anterior: si cambió, el backend rechaza.
+export const purchaseStock = (b: { version: number; offer: string; packs: number; cents: number; expiry?: string }) =>
+    call<{ version: number }>('purchase', { version: b.version, offer: b.offer, packs: b.packs, cents: b.cents, ...(b.expiry ? { expiry: b.expiry } : {}) });
+export const discardLot = (b: { version: number; lot: string; amount: number; reason: string }) =>
+    call<{ version: number }>('discard', { version: b.version, lot: b.lot, amount: b.amount, reason: b.reason });
+export const setMinimum = (b: { offer: string; previous: number; minimum: number }) =>
+    call<unknown>('minimum', { offer: b.offer, previous: b.previous, minimum: b.minimum });

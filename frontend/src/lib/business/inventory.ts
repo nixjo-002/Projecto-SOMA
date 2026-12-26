@@ -28,7 +28,7 @@ export type Stock = {
   today?: string;
   usage?: Record<string, number>;
   losses?: number;
-  supplies?: unknown[]; // pedidos a proveedores: solo en la app
+  supplies?: import("./supplyOrders").SupplyOrder[];
   version: number;
   lots: Lot[];
   events: {

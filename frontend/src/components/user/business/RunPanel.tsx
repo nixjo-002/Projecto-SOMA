@@ -234,7 +234,7 @@ export function RunPanel({ order, data, plan, customer, close, saved }: Props) {
                                 </div>
                             )
                             : t.supplies.map((i) => field(t.recipe + i.offer, `${i.name} · ${i.unit}`, i.amount / 100, {
-                                hint: <>{i.supplier || 'Sin proveedor'}{i.missing > 0 && <strong className="font-bold text-[#B42318]"> · Con la receta faltan {i.missing / 100} {i.unit}. Registra la compra en Inventario, en la app SOMA.</strong>}</>,
+                                hint: <>{i.supplier || 'Sin proveedor'}{i.missing > 0 && <strong className="font-bold text-[#B42318]"> · Con la receta faltan {i.missing / 100} {i.unit}. Registra la compra en Inventario.</strong>}</>,
                             }))}
                     </Step>
                 ))}
