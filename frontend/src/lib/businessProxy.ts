@@ -7,8 +7,10 @@
 const READS = new Set(['', 'summary']);
 // Crear el negocio, avanzar un pedido, registrar un cobro o una devolución, y preparar un
 // pedido con el inventario: calcular el consumo (`preview`), iniciar (`produce`) y cerrar con el
-// costo real (`finish`, que con `confirm: false` solo calcula).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish']);
+// costo real (`finish`, que con `confirm: false` solo calcula). Una venta de varios productos se
+// cobra (`sale-payment`), se entrega o cancela (`sale-status`) y muestra su comprobante
+// (`sale-receipt`) entera; crearla (`sale-book`) sigue en la app, desde el catálogo.
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt']);
 
 export function backendBusinessPath(method: string, path: string[] | undefined): string | null {
   const parts = path ?? [];

@@ -15,7 +15,7 @@ import { OrdersPanel } from './OrdersPanel';
 import { TodayPanel } from './TodayPanel';
 
 // «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
-// Hoy y Pedidos, con cobros, entregas, cancelaciones y la preparación con inventario. Lo demás (insumos,
+// Hoy y Pedidos, con cobros, entregas, cancelaciones, la preparación con inventario y las ventas de varios productos. Lo demás (insumos,
 // recetas, productos, cotizaciones, compras, inventario, caja y catálogo) sigue en la app.
 
 const IN_APP = [

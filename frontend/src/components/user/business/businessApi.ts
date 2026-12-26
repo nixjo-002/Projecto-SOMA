@@ -46,3 +46,18 @@ export const finishRun = (b: Stock & { packaging: number; yields: Yield[]; confi
         quote: b.quote, version: b.version, packaging: b.packaging, confirm: b.confirm,
         yields: b.yields.map((y) => ({ recipe: y.recipe, produced: y.produced, keep: y.keep, active: y.active, extras: y.extras })),
     });
+
+// Venta de varios productos (mobile/src/business/SaleSheet.tsx): se cobra y se entrega entera.
+// `sequence` y `payments` son lo que la pantalla vio: si otro aparato registró algo, el backend
+// rechaza en vez de duplicar o cerrar con datos viejos.
+export type SalePaymentInput = { cents: number; method: 'cash' | 'transfer'; reference: string; proof?: string };
+
+export const salePayment = (cart: string, sequence: number, p: SalePaymentInput) =>
+    call<unknown>('sale-payment', {
+        cart, sequence,
+        payment: { cents: p.cents, method: p.method, reference: p.reference, ...(p.proof ? { proof: p.proof } : {}) },
+    });
+export const saleStatus = (cart: string, status: 'delivered' | 'cancelled', payments: number) =>
+    call<{ status: string }>('sale-status', { cart, status, payments });
+export const saleProof = (cart: string, sequence: number) =>
+    call<{ photo: string }>('sale-receipt', { cart, sequence });

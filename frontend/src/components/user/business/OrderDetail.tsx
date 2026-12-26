@@ -6,13 +6,15 @@ import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Segmented, Sheet } from '@/components/user/panel/ui';
 import { money, numberField, type Workshop } from '@/lib/business/model';
 import { due, labels, next, openOrder, paid, when, type Order } from '@/lib/business/orders';
-import { saleTotals } from '@/lib/business/sales';
 import { changeStatus, recordCollection } from './businessApi';
 import { CostSummary, RunPanel } from './RunPanel';
+import { SalePanel } from './SalePanel';
 
 // Detalle de un pedido, con las mismas reglas que la app (mobile/src/business/OrderSheet.tsx):
 // cobrar o devolver solo lo que ya cambió de manos, entregar un pedido listo y cancelar uno sin
-// cobros. Iniciar y terminar la preparación (descuenta y repone inventario) va en RunPanel.
+// cobros. Iniciar y terminar la preparación (descuenta y repone inventario) va en RunPanel. Un
+// pedido que es parte de una venta de varios productos abre la venta (SalePanel); desde ahí, cada
+// producto se abre aquí solo para prepararlo: el cobro, la entrega y la cancelación son de la venta.
 
 type Mode = 'detail' | 'pay' | 'refund' | 'run';
 
@@ -25,47 +27,24 @@ function Row({ label, value }: { label: string; value: string }) {
     );
 }
 
-function SaleDetail({ order, data }: { order: Order; data: Workshop }) {
-    const lines = data.orders.filter((line) => line.cart === order.cart);
-    const totals = saleTotals(lines);
-    return (
-        <div className="space-y-3">
-            <p className="text-[15px] text-[#4B5A50]">Entrega {when(order.delivery)}</p>
-            <ul className="divide-y divide-[#E4E1D6] rounded-2xl border border-[#E4E1D6]">
-                {lines.map((line) => (
-                    <li key={line.quote} className="flex items-center justify-between gap-3 px-3 py-2.5 text-[15px]">
-                        <span className="min-w-0"><span className="block font-bold text-[#13251A]">{line.quantity} × {line.product}</span><span className="text-sm text-[#4B5A50]">{labels[line.status]}</span></span>
-                        <span className="font-bold tabular-nums text-[#13251A]">{money(line.sale)}</span>
-                    </li>
-                ))}
-            </ul>
-            {totals.discount > 0 && <Row label="Descuento" value={money(totals.discount)} />}
-            <Row label="Total" value={money(totals.net)} />
-            <Row label="Recibido" value={money(totals.received)} />
-            {!totals.cancelled && <p className="font-display text-lg font-extrabold text-[#13251A]">{totals.due ? `Por cobrar ${money(totals.due)}` : 'Pagado'}</p>}
-            <InlineNotice>Una venta con varios productos se cobra y se entrega desde la app SOMA, que reúne sus pagos en un solo recibo.</InlineNotice>
-        </div>
-    );
-}
-
-export function OrderDetail({ order, data, close, saved }: { order: Order; data: Workshop; close: () => void; saved: () => Promise<unknown> }) {
+export function OrderDetail({ order: opened, data, close, saved }: { order: Order; data: Workshop; close: () => void; saved: () => Promise<unknown> }) {
+    const [line, setLine] = useState<string | null>(null);
     const [mode, setMode] = useState<Mode>('detail');
     const [amount, setAmount] = useState('');
     const [method, setMethod] = useState<'cash' | 'transfer'>('cash');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const order = line ? data.orders.find((o) => o.quote === line) ?? opened : opened;
     const customer = data.customers.find((c) => c.id === order.customer)?.name ?? 'Pedido';
     const refund = mode === 'refund';
     const limit = refund ? paid(order) : due(order);
     const plan = data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote];
 
-    if (order.cart) {
-        return (
-            <Sheet title={customer} onClose={close}>
-                <SaleDetail order={order} data={data} />
-            </Sheet>
-        );
+    if (opened.cart && !line) {
+        return <SalePanel cart={opened.cart} data={data} close={close} saved={saved} openLine={(quote) => { setLine(quote); setMode('detail'); setError(''); }} />;
     }
+    // Un producto de una venta vuelve a la venta al cerrarse.
+    const leave = line ? () => { setLine(null); setMode('detail'); setError(''); } : close;
 
     async function run(action: () => Promise<unknown>) {
         setBusy(true);
@@ -137,7 +116,7 @@ export function OrderDetail({ order, data, close, saved }: { order: Order; data:
 
     const step = next[order.status];
     return (
-        <Sheet title={customer} onClose={close}>
+        <Sheet title={customer} onClose={leave}>
             <div className="space-y-4">
                 <div className="space-y-1.5">
                     <p className="font-display text-lg font-extrabold text-[#13251A]">{order.quantity} × {order.product}</p>
@@ -157,16 +136,17 @@ export function OrderDetail({ order, data, close, saved }: { order: Order; data:
                     {order.entries.map((entry) => (
                         <p key={entry.sequence} className="text-sm tabular-nums text-[#4B5A50]">{when(entry.created)} · {entry.method === 'cash' ? 'Efectivo' : 'Transferencia'} · {money(entry.cents)}</p>
                     ))}
-                    {due(order) > 0 && <ActionButton label="Registrar cobro" disabled={busy} onClick={() => setMode('pay')} className="w-full" />}
-                    {paid(order) > 0 && <ActionButton label="Registrar devolución" variant="text" disabled={busy} onClick={() => setMode('refund')} className="w-full" />}
+                    {!order.cart && due(order) > 0 && <ActionButton label="Registrar cobro" disabled={busy} onClick={() => setMode('pay')} className="w-full" />}
+                    {!order.cart && paid(order) > 0 && <ActionButton label="Registrar devolución" variant="text" disabled={busy} onClick={() => setMode('refund')} className="w-full" />}
+                    {order.cart && <ActionButton label="Ver venta completa" variant="text" disabled={busy} onClick={leave} className="w-full" />}
                 </div>
                 {order.production?.result && <CostSummary result={order.production.result} cancelled={order.status === 'cancelled'} />}
                 {error && <InlineNotice error>{error}</InlineNotice>}
                 {step === 'preparing' && <ActionButton label="Iniciar preparación" disabled={busy} onClick={() => { setError(''); setMode('run'); }} className="w-full" />}
                 {step === 'ready' && order.production && <ActionButton label="Marcar listo" disabled={busy} onClick={() => { setError(''); setMode('run'); }} className="w-full" />}
-                {step === 'delivered' && <ActionButton label="Registrar entrega" busy={busy} onClick={() => advance('delivered')} className="w-full" />}
-                {step === 'ready' && !order.production && <ActionButton label="Marcar listo" busy={busy} onClick={() => advance('ready')} className="w-full" />}
-                {openOrder(order) && (paid(order) > 0
+                {step === 'delivered' && !order.cart && <ActionButton label="Registrar entrega" busy={busy} onClick={() => advance('delivered')} className="w-full" />}
+                {step === 'ready' && !order.production && !order.cart && <ActionButton label="Marcar listo" busy={busy} onClick={() => advance('ready')} className="w-full" />}
+                {!order.cart && openOrder(order) && (paid(order) > 0
                     ? <InlineNotice>Para cancelar, devuelve primero el importe recibido y registra la devolución.</InlineNotice>
                     : <ActionButton label="Cancelar pedido" variant="text" tone="danger" disabled={busy} onClick={() => advance('cancelled')} className="w-full" />)}
             </div>

@@ -19,6 +19,15 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('POST', ['purchase'])).toBeNull();
   });
 
+  it('abre la gestión de una venta, no su creación', () => {
+    for (const route of ['sale-payment', 'sale-status', 'sale-receipt']) {
+      expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+      expect(backendBusinessPath('GET', [route])).toBeNull();
+    }
+    expect(backendBusinessPath('POST', ['sale-book'])).toBeNull();
+    expect(backendBusinessPath('POST', ['sale-preview'])).toBeNull();
+  });
+
   it('cierra todo lo demás', () => {
     expect(backendBusinessPath('GET', ['status'])).toBeNull();
     expect(backendBusinessPath('POST', ['summary'])).toBeNull();
