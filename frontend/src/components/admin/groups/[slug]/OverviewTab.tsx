@@ -191,14 +191,16 @@ export default function OverviewTab({
                 {suspendedCount > 0 && <button type="button" onClick={() => setShowSuspendedOnly(value => !value)} aria-pressed={showSuspendedOnly} className={`rounded-xl px-3 py-2 text-sm font-bold ${showSuspendedOnly ? 'bg-rose-100 text-rose-800' : 'bg-white text-slate-600 hover:bg-rose-50'}`}>{showSuspendedOnly ? 'Mostrar todos' : 'Ver suspendidos'}</button>}
             </div>
             {canManage && <SomaMemberCard groupId={group.id} members={group.members} onChanged={() => onRefresh?.()} />}
-            <label className="mb-4 flex min-h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-slate-500">
+            <label data-member-search className="mb-4 flex min-h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-slate-500">
                 <Search className="h-5 w-5 shrink-0" aria-hidden="true" /><input aria-label="Buscar miembro" placeholder="Nombre, cédula o teléfono" value={search} onChange={event => setSearch(event.target.value)} className="min-w-0 flex-1 bg-transparent py-3 text-base text-slate-900 outline-none" />
             </label>
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div data-member-list className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="divide-y divide-slate-100 lg:hidden">
                     {visibleMembers.length === 0 && <p className="p-6 text-center text-sm text-slate-500">No hay miembros para mostrar.</p>}
                     {visibleMembers.map(member => (
-                        <article key={member.id} className={`border-l-4 px-4 py-3 sm:p-5 ${member.status === 'suspended' ? 'border-rose-500 bg-rose-50/40' : 'border-transparent'} ${ownerVisible(member) ? '!border-t-0 bg-[#FBF7EC]/50 pl-10 sm:pl-14 relative before:absolute before:left-6 before:top-0 before:h-7 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-[#C9A24A]/60 sm:before:left-9' : ''}`}>
+                        <article key={member.id}
+                            data-regular-row={member.status !== 'suspended' && !ownerVisible(member) ? '' : undefined}
+                            className={`border-l-4 px-4 py-3 sm:p-5 ${member.status === 'suspended' ? 'border-rose-500 bg-rose-50/40' : 'border-transparent'} ${ownerVisible(member) ? '!border-t-0 bg-[#FBF7EC]/50 pl-10 sm:pl-14 relative before:absolute before:left-6 before:top-0 before:h-7 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-[#C9A24A]/60 sm:before:left-9' : ''}`}>
                             <div className="flex min-w-0 items-center gap-3">
                                 <GroupAvatar member={member} size={44} />
                                 <div className="min-w-0 flex-1"><button type="button" onClick={() => onOpenMemberReport(member.id)} className="block min-h-11 w-full break-words text-left text-base font-bold leading-snug text-slate-900 hover:text-emerald-700 hover:underline">{displayName(member)}</button><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-xs text-slate-500">{member.is_soma ? 'Socio ahorrador' : member.is_extra_account ? 'Cuenta adicional' : null}</p><MemberStatusBadge status={member.status} isActive={member.is_active} /><AdminChip member={member} /></div>{member.family_head_id && !ownerVisible(member) && <p className="mt-1 text-xs text-slate-500">{member.is_soma ? 'Responsable' : member.is_extra_account ? 'Dueño' : 'Familia'}: {member.family_head_name}</p>}</div>

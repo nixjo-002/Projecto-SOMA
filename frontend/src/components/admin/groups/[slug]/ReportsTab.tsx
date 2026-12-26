@@ -1,5 +1,6 @@
 'use client';
 
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, CircleDollarSign, X } from 'lucide-react';
@@ -27,6 +28,7 @@ interface ReportsTabProps {
 
 
 export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabled, onOpenSuspensionDetails }: ReportsTabProps) {
+  const embedded = useMobileAdminShell();
   const [annualOpen, setAnnualOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
@@ -77,6 +79,17 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
 
   return (
     <div className="space-y-6">
+      {embedded ? (
+        <button type="button" onClick={event => openAnnual(event.currentTarget)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white p-4 text-left text-[#1E4D2B]">
+          <CircleDollarSign size={22} aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">Cierre del ciclo {cycleYear}</span>
+            <span className="block text-sm text-[#4B5A50]">Intereses, recibos y entregas</span>
+          </span>
+          <ArrowUpRight size={18} aria-hidden />
+        </button>
+      ) : (
       <div className="mx-auto flex max-w-7xl flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Informes del ciclo</p>
@@ -92,6 +105,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
           <ArrowUpRight size={14} aria-hidden="true" />
         </button>
       </div>
+      )}
 
       <GeneralSummaryTab groupId={groupId} cycleYear={cycleYear} groupConfig={groupConfig} />
 

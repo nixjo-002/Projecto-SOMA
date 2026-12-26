@@ -1,6 +1,7 @@
 'use client';
 
-import { ShieldCheck } from 'lucide-react';
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 
 /**
@@ -9,7 +10,21 @@ import { useAdminAccess } from '@/context/AdminAccessContext';
  * la primera pantalla, para no restarle espacio a Caja en el celular.
  */
 export default function GroupAdminBanner() {
+    const embedded = useMobileAdminShell();
     if (useAdminAccess().mode !== 'group') return null;
+    if (embedded) return (
+        <details data-role-help className="mb-3 border-b border-[#E4E1D6] text-[#1E4D2B]">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 font-bold">
+                <ShieldCheck size={21} aria-hidden />
+                <span className="flex-1">Permisos del grupo</span>
+                <ChevronDown size={18} aria-hidden />
+            </summary>
+            <p className="pb-4 text-[15px] leading-6 text-[#4B5A50]">
+                Puedes registrar cobros y gestionar préstamos, actividades, suspensiones y el cierre.
+                El administrador de SOMA controla la configuración, los valores del año, el reloj y los avisos por WhatsApp.
+            </p>
+        </details>
+    );
     return (
         <section aria-label="Vista de administrador del grupo" className="relative mb-4 overflow-hidden rounded-[26px] bg-[#1E4D2B] p-4 text-[#F6F5F0] sm:p-5">
             <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:radial-gradient(#C9A24A_1px,transparent_1px)] [background-size:14px_14px]" />
