@@ -205,6 +205,20 @@ Con la tienda activa, abre **Compartir tarjeta, QR o enlace**. La [tarjeta](mi-n
 
 Para probar entre dos dispositivos, configura `EXPO_PUBLIC_API_URL` con la IP privada HTTP y el puerto del servidor Next accesible por ambos en la red local. Una dirección con `localhost` solo funciona desde el dispositivo que tiene acceso a ese servidor en su propio puerto local. La vista previa Open Graph necesita un servidor accesible para la plataforma de mensajería. El piloto permanece cerrado con `SOMA_LOCAL_CATALOG` desactivado.
 
+### Tarjeta para redes sociales
+
+En **Marca → Foto de la tarjeta digital** elige una imagen de la biblioteca y guarda. La foto queda disponible para quienes tengan acceso al catálogo y se incluye en la imagen de vista previa del enlace. Quitarla de la tarjeta conserva el archivo en la biblioteca. El cambio es independiente de las portadas móvil y de escritorio.
+
+En **Compartir tarjeta, QR o enlace**, elige el formato según el destino.
+
+| Formato | Tamaño en píxeles | Uso |
+| --- | --- | --- |
+| [Enlace](mi-negocio/tarjeta-enlace.png) | 1200 × 630 | Vista previa horizontal |
+| [Cuadrado](mi-negocio/tarjeta-cuadrada.png) | 1080 × 1080 | Publicación en el perfil |
+| [Historia](mi-negocio/tarjeta-historia.png) | 1080 × 1920 | Historias y estados |
+
+Prueba Clásico, Noche o Estudio. **Invertir composición** cambia de lado la foto o el motivo de color. Toca la imagen para revisar el recorte centrado y el QR. Al compartir se utiliza el PNG de la vista previa. La composición, el estilo y el formato se eligen para cada envío. La vista previa automática del enlace conserva el formato horizontal clásico.
+
 ### Biblioteca multimedia
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.

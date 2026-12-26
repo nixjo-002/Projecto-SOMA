@@ -3,7 +3,7 @@ import { CatalogStats } from "./CatalogStats";
 import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
 import { CatalogPreview } from "./CatalogPreview";
-import { PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
+import { Thumb, PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
 import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
@@ -601,6 +601,27 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                       setLogo("");
                     }}
                   />
+                  <Field label="Foto de la tarjeta digital">
+                    {draft.profile.cardImage && images[draft.profile.cardImage] && (
+                      <Thumb ratio={2} value={images[draft.profile.cardImage]} />
+                    )}
+                    <Text style={s.small}>
+                      Al guardar, la foto será pública en la tarjeta y la vista previa del enlace. La portada
+                      de tu página se conserva.
+                    </Text>
+                    <GhostButton
+                      label={draft.profile.cardImage ? "Cambiar foto" : "Elegir de la biblioteca"}
+                      disabled={busy}
+                      onPress={() => upload("cardImage", (cardImage) => change({ cardImage }))}
+                    />
+                    {draft.profile.cardImage && (
+                      <GhostButton
+                        label="Quitar de la tarjeta"
+                        disabled={busy}
+                        onPress={() => change({ cardImage: undefined })}
+                      />
+                    )}
+                  </Field>
                   <Field label="Presentación">
                     <BusinessInput
                       accessibilityLabel="Presentación"
@@ -812,6 +833,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                 draft.profile.logoId,
                 draft.profile.cover,
                 draft.profile.mobileCover,
+                draft.profile.cardImage,
                 ...ids.map((id) => draft.lines[id]?.image),
               ].filter((id): id is string => !!id),
             )

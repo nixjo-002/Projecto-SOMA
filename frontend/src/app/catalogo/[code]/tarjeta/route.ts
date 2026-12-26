@@ -1,3 +1,5 @@
+import { backendFetch } from "@/lib/backendFetch";
+import { catalogId } from "@/lib/localCatalog";
 import sharp, { type OverlayOptions } from "sharp";
 import QRCode from "qrcode";
 import { catalogOrigin, publicShop, tagline } from "../publicShop";
@@ -32,66 +34,123 @@ async function lettering(value: string, font: string, width: number, height: num
     .png()
     .toBuffer({ resolveWithObject: true });
 }
-async function card(shop: Shop, link: string, qr: Buffer) {
+async function card(shop: Shop, code: string, link: string, options: URLSearchParams) {
+  const format = options.get("format");
+  const wide = format !== "square" && format !== "story";
+  const story = format === "story";
+  const reverse = options.get("layout") === "reverse";
+  const dark = options.get("style") === "night";
+  const modern = options.get("style") === "studio";
+  const width = wide ? 1200 : 1080;
+  const height = wide ? 630 : story ? 1920 : 1080;
   const accent = /^#[a-f\d]{6}$/i.test(shop.accent) ? shop.accent : inks[shop.theme];
-  const ink = "#24251f";
-  const bg = Buffer.from(`<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
- <rect width="1200" height="630" fill="#faf7f0"/>
- <path d="M750 0H1200V630H750Z" fill="${accent}"/>
- <g fill="none" stroke="white" opacity=".23" stroke-width="2">${Array.from({ length: 12 }, (_, i) => `<circle cx="1112" cy="80" r="${140 + i * 39}"/>`).join("")}</g>
- <rect x="801" y="110" width="348" height="410" rx="32" fill="white"/>
- <rect x="64" y="49" width="122" height="122" rx="28" fill="${shop.logo && shop.profile?.logoBackground === "dark" ? ink : "white"}"/>
- <path stroke="${accent}" stroke-width="4" d="M66 499H164"/>
- </svg>`);
-  const overlays: OverlayOptions[] = [{ input: qr, left: 817, top: 121 }];
+  const paper = dark ? "#171c1b" : modern ? "#ffffff" : "#faf7f0";
+  const ink = dark ? "#fff8eb" : "#24251f";
+  const panelWidth = wide ? 480 : width;
+  const panelHeight = wide ? height : story ? 960 : 480;
+  const left = wide && !reverse ? width - panelWidth : 0;
+  const top = !wide && reverse ? height - panelHeight : 0;
+  const x = wide && reverse ? panelWidth + 60 : 60;
+  const y = wide ? 0 : reverse ? (story ? 205 : 0) : panelHeight + (story ? 80 : 0);
+  const layers: OverlayOptions[] = [];
+  const id = shop.profile?.cardImage;
+  const photo =
+    id && catalogId.test(id) && catalogId.test(code)
+      ? await backendFetch("/catalog/" + code + "/photo/" + id, { cache: "no-store" }, "")
+      : null;
+  if (photo?.ok) {
+    const input = await sharp(await photo.arrayBuffer())
+      .resize(panelWidth, panelHeight, { fit: "cover", position: "centre" })
+      .png()
+      .toBuffer();
+    layers.push({ input, left, top });
+  } else {
+    const pattern =
+      Buffer.from(`<svg width="${panelWidth}" height="${panelHeight}" xmlns="http://www.w3.org/2000/svg">
+   <rect width="100%" height="100%" fill="${accent}"/>
+   <g fill="none" stroke="white" opacity=".26" stroke-width="3">${Array.from({ length: 24 }, (_, i) => (modern ? `<path d="M${i * 75 - 750} 0l720 960"/>` : `<circle cx="${panelWidth * 0.73}" cy="${panelHeight * 0.24}" r="${74 + i * 42}"/>`)).join("")}</g>
+  </svg>`);
+    layers.push({ input: pattern, left, top });
+  }
   async function label(
     text: string,
     font: string,
-    width: number,
-    height: number,
-    x: number,
-    y: number,
+    w: number,
+    h: number,
+    l: number,
+    cy: number,
     center = false,
+    color = ink,
   ) {
-    const { data, info } = await lettering(text, font, width, height, ink);
-    overlays.push({
+    const { data, info } = await lettering(text, font, w, h, color);
+    layers.push({
       input: data,
-      left: Math.round(x - (center ? info.width / 2 : 0)),
-      top: Math.round(y - info.height / 2),
+      left: Math.round(l - (center ? info.width / 2 : 0)),
+      top: Math.round(cy - info.height / 2),
     });
   }
+  function box(l: number, t: number, w: number, h: number, fill: string, r = 0) {
+    const input = Buffer.from(
+      `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="${r}" fill="${fill}"/></svg>`,
+    );
+    layers.push({ input, left: l, top: t });
+  }
+  const qrSize = wide ? (photo?.ok ? 218 : 316) : story ? 304 : 270;
+  const qx = wide ? left + (photo?.ok ? panelWidth - qrSize - 36 : 82) : width - qrSize - 60;
+  const qy = wide ? (photo?.ok ? height - qrSize - 36 : 120) : y + 115;
+  box(qx - 6, qy - 6, qrSize + 12, qrSize + (wide && !photo?.ok ? 74 : 12), "white", 20);
+  layers.push({ input: await QRCode.toBuffer(link, { width: qrSize, margin: 4 }), left: qx, top: qy });
+  if (wide && !photo?.ok)
+    await label("Escanea para abrir", "Sans Bold 24", 300, 40, qx + 158, 466, true, "#24251f");
+  if (!wide)
+    await label("Escanea para abrir", "Sans Bold 23", qrSize, 38, qx + qrSize / 2, qy + qrSize + 40, true);
+  box(x, y + 54, 112, 112, shop.logo && shop.profile?.logoBackground === "dark" ? "#24251f" : "white", 24);
   if (shop.logo) {
     const logo = await sharp(Buffer.from(shop.logo, "base64"))
-      .resize(104, 104, { fit: "contain", background: "#00000000" })
+      .resize(98, 98, { fit: "contain", background: "#00000000" })
       .png()
       .toBuffer();
-    overlays.push({ input: logo, left: 73, top: 58 });
+    layers.push({ input: logo, left: x + 7, top: y + 61 });
   } else
     await label(
       Array.from(shop.name.trim())[0]?.toUpperCase() || "•",
-      "Serif Bold 74",
-      96,
-      86,
-      125,
-      110,
+      "Serif Bold 70",
+      90,
+      82,
+      x + 56,
+      y + 110,
       true,
+      "#24251f",
     );
-  await label("C A T Á L O G O   /   S O M A", "Sans Bold 19", 470, 30, 215, 110);
-  await label(shop.name, "Serif Bold 76", 630, 166, 64, 283);
-  const intro = tagline(shop);
-  await label(intro.length > 78 ? intro.slice(0, 75).trimEnd() + "…" : intro, "Sans 30", 618, 84, 66, 428);
-  await label(link.replace(/^https?:\/\//, ""), "Sans Bold 24", 640, 62, 66, 556);
-  await label("Escanea para abrir", "Sans Bold 24", 300, 40, 975, 467, true);
-  return sharp(bg).composite(overlays).png().toBuffer();
+  await label("C A T Á L O G O   /   S O M A", "Sans Bold 18", 434, 30, x + 139, y + 110);
+  const textWidth = wide ? 600 : qx - x - 42;
+  await label(shop.name, modern ? "Sans Bold 69" : "Serif Bold 76", textWidth, 164, x, y + 277);
+  const intro = Array.from(tagline(shop));
+  await label(
+    intro.length > 78 ? intro.slice(0, 75).join("").trimEnd() + "…" : intro.join(""),
+    "Sans 30",
+    textWidth,
+    84,
+    x,
+    y + 424,
+  );
+  box(x, y + 493, modern ? textWidth : 98, 5, dark ? "#e5bd83" : accent);
+  await label(link.replace(/^https?:\/\//, ""), "Sans Bold 24", wide ? 604 : 960, 60, x, y + 548);
+  return sharp({ create: { width, height, channels: 3, background: paper } })
+    .composite(layers)
+    .png()
+    .toBuffer();
 }
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const data = await publicShop(code);
   if (!data) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const link = catalogOrigin(request.headers.get("host")) + "/catalogo/" + code;
-  const only = new URL(request.url).searchParams.get("qr") === "1";
-  const qr = await QRCode.toBuffer(link, { width: only ? 960 : 316, margin: 4, errorCorrectionLevel: "M" });
-  const png = only ? qr : await card(data.shop, link, qr);
+  const options = new URL(request.url).searchParams;
+  const png =
+    options.get("qr") === "1"
+      ? await QRCode.toBuffer(link, { width: 960, margin: 4 })
+      : await card(data.shop, data.code, link, options);
   return new Response(new Uint8Array(png), {
     headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
   });

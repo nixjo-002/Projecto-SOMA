@@ -220,3 +220,7 @@ En Chrome con una API local simulada, la prueba de plantilla no generó eventos.
 ### Compartir la tienda
 
 El 26 de diciembre se probó el panel de Casa Miel en el Pixel 7 con datos simulados y el servidor Next local. La [tarjeta](compartir-tienda.png) y el [QR centrado](qr-tienda.png) se leen desde las capturas con ZBar. Ambos devuelven `http://localhost:3037/catalogo/casa-miel`. Android abrió el selector de aplicaciones con el PNG y con el mensaje. Se cancelaron ambos envíos. No se probó la recepción en WhatsApp.
+
+### Tarjetas para redes
+
+En el Pixel 7 con Casa Miel simulada se probaron los tres formatos, la inversión, el cambio de estilo y la [ampliación](tarjeta-ampliada.png). El selector de Android mostró el archivo vertical de Noche. Se canceló el envío. ZBar leyó el mismo enlace de la tienda en las 18 combinaciones generadas por Next y en la captura ampliada. Las pruebas de PostgreSQL cubren el aislamiento de la foto entre negocios, la protección contra borrado mientras se usa y el bloqueo al pausar.

@@ -13,7 +13,7 @@ import { pickImage } from "./pickImage";
 const labels = { photo: "Productos", cover: "Portadas", logo: "Logos", promo: "Promociones" };
 type Kind = keyof typeof labels;
 export type MediaTarget = {
-  kind: "photo" | "cover" | "mobileCover" | "logo" | "promo";
+  kind: "photo" | "cover" | "mobileCover" | "cardImage" | "logo" | "promo";
   apply: (id: string) => void;
 };
 type Asset = { id: string; thumb: string; title: string; kind: Kind; used: boolean; favorite: boolean };
@@ -55,7 +55,7 @@ export function MediaLibrary({
   const [adding, add] = useState(false);
   const [title, rename] = useState("");
   const [kind, category] = useState<Kind>(
-    target?.kind === "mobileCover" ? "cover" : (target?.kind ?? "photo"),
+    target?.kind === "mobileCover" || target?.kind === "cardImage" ? "cover" : (target?.kind ?? "photo"),
   );
   const [busy, working] = useState(false);
   const [error, report] = useState("");
@@ -151,6 +151,7 @@ export function MediaLibrary({
       logo: "logotipo",
       cover: "portada de computadora",
       mobileCover: "portada móvil",
+      cardImage: "foto de la tarjeta",
     }[target.kind];
   return (
     <Sheet

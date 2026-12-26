@@ -38,6 +38,7 @@ export type Shop = {
     infoPosition?: string;
     cover?: string;
     mobileCover?: string;
+    cardImage?: string;
     tagline?: string;
     location?: string;
     hours?: string;

@@ -54,3 +54,31 @@ it("conserva el puerto de la red local y excluye dominios externos", () => {
   expect(catalogOrigin("192.168.1.2:3037")).toBe("http://192.168.1.2:3037");
   expect(catalogOrigin("localhost@evil.example")).toBe("http://localhost:3000");
 });
+
+it("usa solo la foto publicada, conserva el QR independiente y adapta los formatos", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const id = "a5b16ee7-5f4a-4726-af7a-702863fec19f";
+  const shop = { name: "Café", intro: "Hecho a mano", theme: "miel", profile: { cardImage: id } };
+  const photo = await sharp({ create: { width: 30, height: 30, channels: 3, background: "#ff0000" } })
+    .jpeg()
+    .toBuffer();
+  vi.mocked(backendFetch).mockImplementation(async (path) =>
+    path === "/catalog/" + code + "/photo/" + id
+      ? new Response(new Uint8Array(photo))
+      : Response.json({ code, shop }),
+  );
+  await image("?qr=1");
+  expect(backendFetch).toHaveBeenCalledTimes(1);
+  for (const [format, width, height, x, y] of [
+    ["wide", 1200, 630, 40, 40],
+    ["square", 1080, 1080, 40, 800],
+    ["story", 1080, 1920, 40, 1300],
+  ] as const) {
+    const response = await image("?layout=reverse&style=night&format=" + format + "&photo=private");
+    const result = sharp(await response.arrayBuffer());
+    expect(await result.metadata()).toMatchObject({ width, height });
+    const pixel = await result.extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer();
+    expect(pixel[0]).toBeGreaterThan(245);
+    expect(pixel[1]).toBeLessThan(10);
+  }
+});

@@ -127,6 +127,7 @@ export type Profile = {
   mobile: Layout;
   cover?: string;
   mobileCover?: string;
+  cardImage?: string;
 };
 type Listing = { description: string; hiddenPhoto: boolean; price?: number; image?: string };
 export type Line = Omit<Listing, "price"> & { price: string };

@@ -46,7 +46,7 @@ export function PublicInfo({ profile, change, busy, name }: { busy: boolean; nam
     </>
   );
 }
-function Thumb({ value, ratio = 1 }: { value: string; ratio?: number }) {
+export function Thumb({ value, ratio = 1 }: { value: string; ratio?: number }) {
   return (
     <Image
       accessibilityLabel="Vista previa de la foto web"
