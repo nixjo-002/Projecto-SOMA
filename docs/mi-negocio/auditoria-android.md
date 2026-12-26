@@ -224,3 +224,9 @@ El 26 de diciembre se probó el panel de Casa Miel en el Pixel 7 con datos simul
 ### Tarjetas para redes
 
 En el Pixel 7 con Casa Miel simulada se probaron los tres formatos, la inversión, el cambio de estilo y la [ampliación](tarjeta-ampliada.png). El selector de Android mostró el archivo vertical de Noche. Se canceló el envío. ZBar leyó el mismo enlace de la tienda en las 18 combinaciones generadas por Next y en la captura ampliada. Las pruebas de PostgreSQL cubren el aislamiento de la foto entre negocios, la protección contra borrado mientras se usa y el bloqueo al pausar.
+
+### Estudio de publicaciones
+
+El 26 de diciembre se probó Casa Miel con un catálogo simulado, la compilación local de Next y el emulador Pixel 7. La [lista de productos](estudio-productos.png), el [anuncio de oferta](estudio-oferta.png) y la vista previa del enlace mostraron $2,00 al aplicar una rebaja automática del 20 % a $2,50. El selector de Android se abrió con la oferta vigente y se canceló el envío.
+
+Se retiró la promoción en el servidor de prueba con la imagen aún en pantalla. La APK [bloqueó el envío](estudio-oferta-retirada.png) y la ruta de la imagen dejó de servirla. También se revisó una [novedad en formato historia](estudio-novedad.png). ZBar leyó 12 imágenes de prueba en horizontal, cuadrado e historia para una oferta, dos productos y una novedad. Los QR codificaron la dirección de la tienda con el identificador de la publicación y el ancla de la ficha cuando correspondía.

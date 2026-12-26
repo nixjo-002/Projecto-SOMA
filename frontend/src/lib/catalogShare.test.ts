@@ -82,3 +82,19 @@ it("usa solo la foto publicada, conserva el QR independiente y adapta los format
     expect(pixel[1]).toBeLessThan(10);
   }
 });
+
+it("solo permite anuncios publicados de la versión vigente y respeta fotos ocultas", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const shop = {
+    name: "Casa Miel",
+    version: 3,
+    theme: "miel",
+    items: [{ id: code, name: "Pan", price: 120, pictured: false, category: "" }],
+    profile: { cardImage: code },
+  };
+  vi.mocked(backendFetch).mockImplementation(async () => Response.json({ code, shop }));
+  for (const query of ["?post=promo-" + code, "?post=private", "?post=" + code + "&v=2"])
+    expect((await image(query)).status).toBe(404);
+  expect((await image("?post=" + code + "&v=3")).status).toBe(200);
+  expect(backendFetch).toHaveBeenCalledTimes(4);
+});

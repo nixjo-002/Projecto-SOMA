@@ -119,12 +119,14 @@ type StoreSection = {
   text: string;
 };
 function Showcase({
+  index,
   block,
   products,
   source,
   media,
   visit,
 }: {
+  index: number;
   block: StoreSection;
   products: Product[];
   source: (item: Product) => string;
@@ -148,7 +150,7 @@ function Showcase({
     block.title.trim() ||
     { banner: "Promoción", carousel: "Carrusel", gallery: "Galería", featured: "Destacados" }[block.kind];
   return (
-    <section className={styles.showcase} data-kind={block.kind} aria-label={label}>
+    <section id={"section-" + index} className={styles.showcase} data-kind={block.kind} aria-label={label}>
       <div className={styles.sectionCopy}>
         <div>
           {block.title.trim() && <h2>{block.title}</h2>}
@@ -415,7 +417,7 @@ export default function Store({
     >
       <div className={styles.wrap}>
         {offer && (
-          <div className={styles.deal}>
+          <div id="oferta" className={styles.deal}>
             <b>
               {offer.percent} %{" "}
               {offer.kind === "coupon" ? "con cupón" : offer.kind === "combo" ? "en combo" : "de descuento"}
@@ -510,6 +512,7 @@ export default function Store({
         {profile.infoPosition !== "bottom" && information}
         {profile.sections?.map((block, i) => (
           <Showcase
+            index={i}
             key={i + "-" + block.kind}
             block={block}
             products={items}

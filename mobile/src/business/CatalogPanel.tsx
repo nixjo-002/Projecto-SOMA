@@ -1,3 +1,4 @@
+import { PublicationStudio } from "./PublicationStudio";
 import { CatalogShare } from "./CatalogShare";
 import { CatalogStats } from "./CatalogStats";
 import { CampaignEditor } from "./CampaignEditor";
@@ -74,7 +75,7 @@ export function CatalogPanel(props: Props) {
 }
 function Editor({ session, data, open, initial, onEditing }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<"card" | "studio">();
   const [slug, setSlug] = useState(saved?.slug ?? "");
   const invalidSlug = (!!slug || !!saved?.slug) && !validAddress(slug);
   const [section, show] = useState("design");
@@ -355,14 +356,27 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                 <GhostButton
                   label="Compartir tarjeta, QR o enlace"
                   disabled={busy}
-                  onPress={() => setSharing(true)}
+                  onPress={() => setSharing("card")}
                 />
-                {sharing && (
+                <GhostButton
+                  label="Estudio de publicaciones"
+                  disabled={busy}
+                  onPress={() => setSharing("studio")}
+                />
+                {sharing === "studio" && (
+                  <PublicationStudio
+                    link={link}
+                    catalog={saved}
+                    name={data.shop.name}
+                    close={() => setSharing(undefined)}
+                  />
+                )}
+                {sharing === "card" && (
                   <CatalogShare
                     link={link}
                     catalog={saved}
                     name={data.shop.name}
-                    close={() => setSharing(false)}
+                    close={() => setSharing(undefined)}
                   />
                 )}
                 {dirty && <Text style={s.small}>Se comparte la última versión guardada.</Text>}

@@ -219,6 +219,16 @@ En **Compartir tarjeta, QR o enlace**, elige el formato según el destino.
 
 Prueba Clásico, Noche o Estudio. **Invertir composición** cambia de lado la foto o el motivo de color. Toca la imagen para revisar el recorte centrado y el QR. Al compartir se utiliza el PNG de la vista previa. La composición, el estilo y el formato se eligen para cada envío. La vista previa automática del enlace conserva el formato horizontal clásico.
 
+### Estudio de publicaciones
+
+Con el catálogo local activo abre **Mi negocio → Presencia digital → Mi página → Estudio de publicaciones**. Si editaste la tienda, guarda primero los cambios que quieras incluir. El estudio usa los datos públicos de la última versión guardada.
+
+- **Productos** toma el precio web y la foto visible de cada ficha. Si la foto está oculta se usa un motivo del color de la tienda. Una rebaja automática incluye la fecha de fin. El QR abre la ficha dentro de la página.
+- **Ofertas** incluye las promociones vigentes. Los anuncios de cupón indican que se requiere un código y conservan la clave en privado. El precio de un combo suma una unidad de cada producto con el redondeo del carrito. El enlace lleva a las condiciones del combo o del cupón.
+- **Novedades** usa el anuncio superior de Diseño y los banners con texto de Secciones. Un banner conserva su propia foto. El anuncio superior usa la foto de la tarjeta.
+
+Elige una publicación y revisa el diseño, el precio y el mensaje. Comparte el PNG, el QR o el enlace con texto desde el selector del dispositivo. El estudio vuelve a consultar los datos antes de abrir el selector. Si cambió la versión de la tienda, cierra el editor y vuelve a cargar Presencia digital. Las imágenes que ya salieron del teléfono no se actualizan al cambiar los precios.
+
 ### Biblioteca multimedia
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.

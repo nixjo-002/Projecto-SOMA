@@ -1,3 +1,4 @@
+import { posts, postPath, type Post } from "../publicaciones/posts";
 import { backendFetch } from "@/lib/backendFetch";
 import { catalogId } from "@/lib/localCatalog";
 import sharp, { type OverlayOptions } from "sharp";
@@ -34,7 +35,7 @@ async function lettering(value: string, font: string, width: number, height: num
     .png()
     .toBuffer({ resolveWithObject: true });
 }
-async function card(shop: Shop, code: string, link: string, options: URLSearchParams) {
+async function card(shop: Shop, code: string, link: string, options: URLSearchParams, post?: Post) {
   const format = options.get("format");
   const wide = format !== "square" && format !== "story";
   const story = format === "story";
@@ -53,7 +54,7 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
   const x = wide && reverse ? panelWidth + 60 : 60;
   const y = wide ? 0 : reverse ? (story ? 205 : 0) : panelHeight + (story ? 80 : 0);
   const layers: OverlayOptions[] = [];
-  const id = shop.profile?.cardImage;
+  const id = post ? post.photo : shop.profile?.cardImage;
   const photo =
     id && catalogId.test(id) && catalogId.test(code)
       ? await backendFetch("/catalog/" + code + "/photo/" + id, { cache: "no-store" }, "")
@@ -99,7 +100,11 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
   const qx = wide ? left + (photo?.ok ? panelWidth - qrSize - 36 : 82) : width - qrSize - 60;
   const qy = wide ? (photo?.ok ? height - qrSize - 36 : 120) : y + 115;
   box(qx - 6, qy - 6, qrSize + 12, qrSize + (wide && !photo?.ok ? 74 : 12), "white", 20);
-  layers.push({ input: await QRCode.toBuffer(link, { width: qrSize, margin: 4 }), left: qx, top: qy });
+  layers.push({
+    input: await QRCode.toBuffer(link + (post ? postPath(post) : ""), { width: qrSize, margin: 4 }),
+    left: qx,
+    top: qy,
+  });
   if (wide && !photo?.ok)
     await label("Escanea para abrir", "Sans Bold 24", 300, 40, qx + 158, 466, true, "#24251f");
   if (!wide)
@@ -122,18 +127,26 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
       true,
       "#24251f",
     );
-  await label("C A T Á L O G O   /   S O M A", "Sans Bold 18", 434, 30, x + 139, y + 110);
   const textWidth = wide ? 600 : qx - x - 42;
-  await label(shop.name, modern ? "Sans Bold 69" : "Serif Bold 76", textWidth, 164, x, y + 277);
-  const intro = Array.from(tagline(shop));
-  await label(
-    intro.length > 78 ? intro.slice(0, 75).join("").trimEnd() + "…" : intro.join(""),
-    "Sans 30",
-    textWidth,
-    84,
-    x,
-    y + 424,
-  );
+  const titleFont = modern ? "Sans Bold 69" : "Serif Bold 76";
+  if (post) {
+    await label(shop.name, "Sans Bold 34", textWidth - 143, 74, x + 139, y + 108);
+    await label(post.title, titleFont, textWidth, 154, x, y + 261);
+    await label(post.lead, "Sans Bold 44", textWidth, 68, x, y + 389);
+    await label(post.detail, "Sans 23", textWidth, 53, x, y + 457);
+  } else {
+    await label("C A T Á L O G O   /   S O M A", "Sans Bold 18", 434, 30, x + 139, y + 110);
+    await label(shop.name, titleFont, textWidth, 164, x, y + 277);
+    const intro = Array.from(tagline(shop));
+    await label(
+      intro.length > 78 ? intro.slice(0, 75).join("").trimEnd() + "…" : intro.join(""),
+      "Sans 30",
+      textWidth,
+      84,
+      x,
+      y + 424,
+    );
+  }
   box(x, y + 493, modern ? textWidth : 98, 5, dark ? "#e5bd83" : accent);
   await label(link.replace(/^https?:\/\//, ""), "Sans Bold 24", wide ? 604 : 960, 60, x, y + 548);
   return sharp({ create: { width, height, channels: 3, background: paper } })
@@ -147,10 +160,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   if (!data) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const link = catalogOrigin(request.headers.get("host")) + "/catalogo/" + code;
   const options = new URL(request.url).searchParams;
+  const key = options.get("post");
+  const post = key ? posts(data.shop).find((p) => p.key === key) : undefined;
+  if (key !== null && (!post || (options.has("v") && options.get("v") !== String(data.shop.version))))
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const png =
     options.get("qr") === "1"
-      ? await QRCode.toBuffer(link, { width: 960, margin: 4 })
-      : await card(data.shop, data.code, link, options);
+      ? await QRCode.toBuffer(link + (post ? postPath(post) : ""), { width: 960, margin: 4 })
+      : await card(data.shop, data.code, link, options, post);
   return new Response(new Uint8Array(png), {
     headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
   });

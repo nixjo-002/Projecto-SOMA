@@ -1,3 +1,4 @@
+import { loadPosts, matchesPost, type Publication } from "./catalogPosts";
 import Tap from "../components/Tap";
 import { useEffect, useState } from "react";
 import { View, Image, Share, Text, ActivityIndicator } from "react-native";
@@ -14,11 +15,13 @@ const formats = {
 };
 export function CatalogShare({
   link,
+  post,
   catalog,
   name,
   close,
 }: {
   link: string;
+  post?: Publication;
   catalog: Catalog;
   name: string;
   close: () => void;
@@ -27,13 +30,20 @@ export function CatalogShare({
   const [mode, choose] = useState<"card" | "qr">("card");
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const [format, resize] = useState<keyof typeof formats>("wide");
+  const [format, resize] = useState<keyof typeof formats>(post ? "square" : "wide");
   const [style, restyle] = useState<"classic" | "night" | "studio">("classic");
   const [reverse, flip] = useState(false);
   const [attempt, retry] = useState(0);
   const qr = mode === "qr";
   const options = qr ? "qr=1" : `format=${format}&style=${style}&layout=${reverse ? "reverse" : "normal"}`;
-  const uri = link + "/tarjeta?v=" + catalog.version + "&" + options;
+  const uri =
+    link +
+    "/tarjeta?v=" +
+    catalog.version +
+    "&" +
+    options +
+    (post ? "&post=" + encodeURIComponent(post.key) : "");
+  const destination = link + (post?.path ?? "");
   const [preview, show] = useState<{ url: string; file: string }>();
   const [ready, setReady] = useState("");
   const file = preview?.url === uri ? preview.file : undefined;
@@ -70,7 +80,12 @@ export function CatalogShare({
     fail("");
   }
   const title = catalog.profile?.name?.trim() || name;
-  const message = [title, catalog.profile?.tagline?.trim() || catalog.intro, "Catálogo de prueba local", link]
+  const message = [
+    title,
+    ...(post ? [post.title, post.lead, post.detail] : [catalog.profile?.tagline?.trim() || catalog.intro]),
+    "Catálogo de prueba local",
+    destination,
+  ]
     .filter(Boolean)
     .join("\n");
   async function deliver(image: boolean) {
@@ -78,6 +93,10 @@ export function CatalogShare({
     setBusy(true);
     fail("");
     try {
+      if (post && !matchesPost(post, await loadPosts(link, catalog.version))) {
+        fail("La publicación cambió. Vuelve al estudio para ver la versión actual.");
+        return;
+      }
       if (!image) {
         await Share.share({ message });
         return;
@@ -114,7 +133,7 @@ export function CatalogShare({
     <Sheet
       visible
       fullHeight
-      title="Compartir tienda"
+      title={post ? "Editar publicación" : "Compartir tienda"}
       subtitle="Toca la imagen para ampliar"
       busy={busy}
       onClose={close}
@@ -129,7 +148,7 @@ export function CatalogShare({
             }
           }}
           options={[
-            { value: "card", label: "Tarjeta" },
+            { value: "card", label: post ? "Anuncio" : "Tarjeta" },
             { value: "qr", label: "Código QR" },
           ]}
         />
@@ -143,7 +162,7 @@ export function CatalogShare({
               }
             }}
             options={[
-              { value: "wide", label: "Enlace" },
+              { value: "wide", label: post ? "Apaisado" : "Enlace" },
               { value: "square", label: "Cuadrado" },
               { value: "story", label: "Historia" },
             ]}
@@ -203,7 +222,7 @@ export function CatalogShare({
                 flip(!reverse);
               }}
             />
-            {!catalog.profile?.cardImage && (
+            {!post && !catalog.profile?.cardImage && (
               <Text style={s.small}>Puedes añadir una foto desde Marca → Foto de la tarjeta digital.</Text>
             )}
           </>
@@ -227,9 +246,10 @@ export function CatalogShare({
         onPress={() => void deliver(true)}
       />
       <Text selectable style={s.text}>
-        {link}
+        {post ? message : link}
       </Text>
       <GhostButton label="Compartir enlace con mensaje" disabled={busy} onPress={() => void deliver(false)} />
+      {post && <GhostButton label="Volver al estudio" disabled={busy} onPress={close} />}
     </Sheet>
   );
 }
