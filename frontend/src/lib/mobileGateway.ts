@@ -196,7 +196,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || (product && parts[3] === 'photo'))) {
         return json(await upstream(route));
       }
-      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes))?$/.test(path) || (product && parts[3] === 'link'))) {
+      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule))?$/.test(path) || (product && parts[3] === 'link'))) {
         return json({ message: 'Operación no disponible.' }, 404);
       }
       try {

@@ -1,4 +1,4 @@
-import { shopping } from './shopping';
+import { shopping, shoppingFor } from './shopping';
 import { calculate } from './costing';
 const recipe = {
   name: 'Brownie',
@@ -152,5 +152,17 @@ describe('Insumos para comprar', () => {
         preparations: [{ recipe: other, batches: 1 }],
       }).total,
     ).toBe(1300);
+  });
+});
+
+it('consolida el mismo insumo entre pedidos antes de comprar paquetes', () => {
+  const plan = { recipe, batches: 1 };
+  expect(shoppingFor([plan, plan, plan])).toMatchObject({
+    total: 800,
+    items: [{ gross: 900, packs: 1 }],
+  });
+  expect(shoppingFor([plan, plan, plan, plan])).toMatchObject({
+    total: 1600,
+    items: [{ gross: 1200, packs: 2 }],
   });
 });

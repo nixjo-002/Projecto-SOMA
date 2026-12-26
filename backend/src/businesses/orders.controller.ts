@@ -1,0 +1,43 @@
+import { Body, Controller, Post } from '@nestjs/common';
+import { Roles } from '../common/decorators/roles.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../common/decorators/current-user.decorator';
+import { OrdersService } from './orders.service';
+import {
+  OrderDto,
+  CustomerDto,
+  MoveOrderDto,
+  StatusDto,
+  CollectionDto,
+} from './dto/orders.dto';
+@Controller('businesses/me')
+@Roles('user')
+export class OrdersController {
+  constructor(private service: OrdersService) {}
+  @Post('customers') customer(
+    @CurrentUser() u: AuthUser,
+    @Body() d: CustomerDto,
+  ) {
+    return this.service.customer(u.sub, d);
+  }
+  @Post('orders') order(@CurrentUser() u: AuthUser, @Body() d: OrderDto) {
+    return this.service.order(u.sub, d);
+  }
+  @Post('reschedule') move(
+    @CurrentUser() u: AuthUser,
+    @Body() d: MoveOrderDto,
+  ) {
+    return this.service.move(u.sub, d);
+  }
+  @Post('status') status(@CurrentUser() u: AuthUser, @Body() d: StatusDto) {
+    return this.service.status(u.sub, d);
+  }
+  @Post('collections') collection(
+    @CurrentUser() u: AuthUser,
+    @Body() d: CollectionDto,
+  ) {
+    return this.service.collection(u.sub, d);
+  }
+}

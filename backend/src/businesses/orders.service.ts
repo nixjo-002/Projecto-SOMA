@@ -1,0 +1,294 @@
+import { shoppingFor, type Production } from './shopping';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { DatabaseService } from '../database.service';
+import type {
+  CustomerDto,
+  OrderDto,
+  ScheduleDto,
+  MoveOrderDto,
+  StatusDto,
+  CollectionDto,
+} from './dto/orders.dto';
+
+type Status = 'confirmed' | StatusDto['status'];
+type Entry = Omit<CollectionDto, 'quote'> & { created: string };
+type Order = {
+  quote: string;
+  customer: string;
+  status: Status;
+  delivery: string;
+  starts: string;
+  finishes: string;
+  buffer: number;
+  notes: string;
+  quantity: number;
+  product: string;
+  sale: number;
+  entries: Entry[];
+};
+type Total = { sale: number; minutes: number };
+const localTime = (field: string) =>
+  `to_char(${field} AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD"T"HH24:MI')`;
+
+export async function agenda(db: DatabaseService, id: string) {
+  const pool = db.getPool();
+  const customers = await pool.query<{
+    id: string;
+    name: string;
+    phone: string;
+  }>(
+    'SELECT id,name,phone FROM business_customers WHERE business_id=$1 ORDER BY name,id',
+    [id],
+  );
+  const orders = await pool.query<Order & { plan: Production | null }>(
+    `
+ SELECT CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
+ (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
+ q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,q.snapshot->'sale' AS sale,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('sequence',sequence,'cents',cents,'method',method,'created',${localTime('created_at')}) ORDER BY sequence)
+ FROM business_collections c WHERE c.business_id=o.business_id AND c.quote=o.quote),'[]'::jsonb) AS entries
+ FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
+ WHERE o.business_id=$1 ORDER BY o.delivery,o.quote`,
+    [id],
+  );
+  const days = new Map<string, Production[]>();
+  const pending = new Map<string, Production>();
+  const list = orders.rows.map(({ plan, ...row }) => {
+    if (plan) {
+      pending.set(row.quote, plan);
+      if (row.status === 'confirmed') {
+        const key = row.starts.slice(0, 10);
+        const group = days.get(key) ?? [];
+        group.push(plan);
+        days.set(key, group);
+      }
+    }
+    return row;
+  });
+  const purchases = Object.fromEntries(
+    Array.from(days, ([day, plans]) => [
+      day,
+      { ...shoppingFor(plans), count: plans.length },
+    ]),
+  );
+  return { customers: customers.rows, orders: list, purchases, pending };
+}
+
+export function timeSlot(dto: ScheduleDto, minutes: number, now = Date.now()) {
+  const end = Date.parse(dto.delivery + ':00-05:00');
+  const finish = end - dto.buffer * 60000;
+  const start = finish - minutes * 60000;
+  if (
+    !Number.isFinite(end) ||
+    new Date(end - 5 * 3600000).toISOString().slice(0, 16) !== dto.delivery
+  )
+    throw new BadRequestException('Revisa la fecha de entrega.');
+  if (!Number.isSafeInteger(minutes) || minutes < 0 || start < now)
+    throw new ConflictException(
+      'No alcanza el tiempo para preparar el pedido. Elige una entrega posterior.',
+    );
+  return {
+    delivery: new Date(end),
+    starts: new Date(start),
+    finishes: new Date(finish),
+  };
+}
+export function canChange(from: Status, to: StatusDto['status'], paid: number) {
+  if (to === 'cancelled')
+    return from !== 'delivered' && from !== 'cancelled' && paid === 0;
+  return (
+    (from === 'confirmed' && to === 'preparing') ||
+    (from === 'preparing' && to === 'ready') ||
+    (from === 'ready' && to === 'delivered')
+  );
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(private db: DatabaseService) {}
+  // Serializa las reservas incluso si el primer pedido aún no tiene fila que bloquear.
+  private async locked<T>(
+    owner: string,
+    work: (client: PoolClient, id: string) => Promise<T>,
+  ) {
+    const client = await this.db.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const {
+        rows: [shop],
+      } = await client.query<{ id: string }>(
+        'SELECT id FROM businesses WHERE owner_id=$1 FOR UPDATE',
+        [owner],
+      );
+      if (!shop) throw new NotFoundException('Negocio no disponible.');
+      const result = await work(client, shop.id);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  customer(owner: string, d: CustomerDto) {
+    return this.locked(owner, async (c, id) => {
+      const {
+        rows: [row],
+      } = await c.query<{ id: string }>(
+        'INSERT INTO business_customers(business_id,name,phone) VALUES ($1,$2,$3) RETURNING id',
+        [id, d.name, d.phone],
+      );
+      return row;
+    });
+  }
+  private async reserve(c: PoolClient, id: string, d: ScheduleDto) {
+    const {
+      rows: [q],
+    } = await c.query<{ snapshot: Total }>(
+      'SELECT snapshot FROM business_quotes WHERE business_id=$1 AND id=$2',
+      [id, d.quote],
+    );
+    if (!q) throw new NotFoundException('Cotización no disponible.');
+    const slot = timeSlot(d, q.snapshot.minutes);
+    if (q.snapshot.minutes > 0) {
+      const {
+        rows: [other],
+      } = await c.query<{ start: string; finish: string }>(
+        `SELECT ${localTime('starts')} AS start,${localTime('finishes')} AS finish FROM business_orders WHERE business_id=$1 AND quote<>$2 AND status IN ('confirmed','preparing') AND starts<finishes AND starts<$4 AND finishes>$3 ORDER BY starts LIMIT 1`,
+        [id, d.quote, slot.starts, slot.finishes],
+      );
+      if (other)
+        throw new ConflictException(
+          'Ya hay producción de ' +
+            other.start.replace('T', ' ') +
+            ' a ' +
+            other.finish.replace('T', ' ') +
+            '. Ajusta la entrega o la anticipación.',
+        );
+    }
+    return slot;
+  }
+  order(owner: string, d: OrderDto) {
+    return this.locked(owner, async (c, id) => {
+      const existing = await c.query(
+        `SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2`,
+        [id, d.quote],
+      );
+      if (existing.rowCount)
+        throw new ConflictException(
+          'Esta cotización ya tiene un pedido. Actualiza la agenda.',
+        );
+      const customer = await c.query(
+        'SELECT 1 FROM business_customers WHERE business_id=$1 AND id=$2',
+        [id, d.customer],
+      );
+      if (!customer.rowCount)
+        throw new NotFoundException('Cliente no disponible.');
+      const slot = await this.reserve(c, id, d);
+      await c.query(
+        'INSERT INTO business_orders(business_id,quote,customer,delivery,starts,finishes,notes) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [
+          id,
+          d.quote,
+          d.customer,
+          slot.delivery,
+          slot.starts,
+          slot.finishes,
+          d.notes.trim(),
+        ],
+      );
+      return { quote: d.quote };
+    });
+  }
+  move(owner: string, d: MoveOrderDto) {
+    return this.locked(owner, async (c, id) => {
+      const slot = await this.reserve(c, id, d);
+      const result = await c.query(
+        `UPDATE business_orders SET delivery=$3,starts=$4,finishes=$5 WHERE business_id=$1 AND quote=$2 AND status='confirmed' AND ${localTime('delivery')}=$6 AND delivery-finishes=$7*interval '1 minute'`,
+        [
+          id,
+          d.quote,
+          slot.delivery,
+          slot.starts,
+          slot.finishes,
+          d.previous,
+          d.previousBuffer,
+        ],
+      );
+      if (!result.rowCount)
+        throw new ConflictException('El pedido cambió. Actualiza la agenda.');
+      return { quote: d.quote };
+    });
+  }
+  private async balance(c: PoolClient, id: string, quote: string) {
+    const {
+      rows: [row],
+    } = await c.query<{
+      status: Status;
+      sale: number;
+      paid: string;
+      count: number;
+    }>(
+      `
+ SELECT o.status,q.snapshot->'sale' AS sale,
+ COALESCE(SUM(c.cents),0)::text AS paid,COUNT(c.sequence)::int AS count
+ FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
+ LEFT JOIN business_collections c ON c.business_id=o.business_id AND c.quote=o.quote
+ WHERE o.business_id=$1 AND o.quote=$2 GROUP BY o.status,q.snapshot->'sale'`,
+      [id, quote],
+    );
+    if (!row) throw new NotFoundException('Pedido no disponible.');
+    return { ...row, paid: Number(row.paid) };
+  }
+  status(owner: string, d: StatusDto) {
+    return this.locked(owner, async (c, id) => {
+      const row = await this.balance(c, id, d.quote);
+      if (row.status === d.status) return { status: d.status };
+      if (!canChange(row.status, d.status, row.paid))
+        throw new ConflictException(
+          d.status === 'cancelled' && row.paid
+            ? 'Registra la devolución antes de cancelar.'
+            : 'El estado cambió. Actualiza la agenda.',
+        );
+      await c.query(
+        'UPDATE business_orders SET status=$3 WHERE business_id=$1 AND quote=$2',
+        [id, d.quote, d.status],
+      );
+      return { status: d.status };
+    });
+  }
+  collection(owner: string, d: CollectionDto) {
+    return this.locked(owner, async (c, id) => {
+      const row = await this.balance(c, id, d.quote);
+      // El número de movimiento se fija al abrir el formulario. Un reintento
+      // conserva el número incluso si el servidor ya confirmó el primer envío.
+      if (d.sequence <= row.count) {
+        const same = await c.query(
+          'SELECT 1 FROM business_collections WHERE business_id=$1 AND quote=$2 AND sequence=$3 AND cents=$4 AND method=$5',
+          [id, d.quote, d.sequence, d.cents, d.method],
+        );
+        if (same.rowCount) return { sequence: d.sequence, repeated: true };
+      }
+      if (row.status === 'cancelled' || d.sequence !== row.count + 1)
+        throw new ConflictException('El pedido cambió. Actualiza el saldo.');
+      const next = row.paid + d.cents;
+      if (next > row.sale || next < 0)
+        throw new ConflictException(
+          'El importe supera el saldo o lo recibido.',
+        );
+      await c.query(
+        'INSERT INTO business_collections(business_id,quote,sequence,cents,method) VALUES($1,$2,$3,$4,$5)',
+        [id, d.quote, d.sequence, d.cents, d.method],
+      );
+      return { sequence: d.sequence, repeated: false };
+    });
+  }
+}

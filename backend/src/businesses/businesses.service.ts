@@ -1,3 +1,4 @@
+import { agenda } from './orders.service';
 import { shopping, type Production } from './shopping';
 import {
   Injectable,
@@ -90,7 +91,8 @@ export class BusinessesService {
     const shop = await this.summary(owner);
     if (!shop) return { shop: null };
     const args = [shop.id];
-    const [offers, recipes, products, quotes] = await Promise.all([
+    const [schedule, offers, recipes, products, quotes] = await Promise.all([
+      agenda(this.db, shop.id),
       this.rows<Offer & { created_at: Date }>(
         'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
         args,
@@ -105,8 +107,18 @@ export class BusinessesService {
         args,
       ),
     ]);
+    const { pending, ...agendaData } = schedule;
+    for (const q of quotes) pending.delete(q.id);
     return {
       shop,
+      ...agendaData,
+      olderPlans: Object.fromEntries(
+        Array.from(pending, ([id, snapshot]) => [
+          id,
+          { ...snapshot, shopping: shopping(snapshot) },
+        ]),
+      ),
+
       offers,
       recipes,
       products,

@@ -6,11 +6,21 @@ export type Production = Batch & { preparations?: Batch[] };
 // La compra se calcula con las ofertas congeladas, incluso en cotizaciones
 // anteriores al listado de compras. Agrupar antes de redondear a paquetes.
 export function shopping(plan: Production) {
+  return shoppingFor([plan]);
+}
+function gcd(a: bigint, b: bigint) {
+  while (b !== 0n) [a, b] = [b, a % b];
+  return a;
+}
+export function shoppingFor(plans: Production[]) {
   const totals = new Map<
     string,
     { item: Ingredient; units: bigint; scale: bigint }
   >();
-  for (const { recipe, batches } of [plan, ...(plan.preparations ?? [])]) {
+  for (const { recipe, batches } of plans.flatMap((plan) => [
+    plan,
+    ...(plan.preparations ?? []),
+  ])) {
     for (const item of recipe.ingredients) {
       const use = totals.get(item.id) ?? { item, units: 0n, scale: 1n };
       const usable = BigInt(100 - (item.waste ?? 0));
@@ -18,6 +28,9 @@ export function shopping(plan: Production) {
         use.units * usable +
         use.scale * BigInt(item.quantity) * BigInt(batches) * 100n;
       use.scale *= usable;
+      const common = gcd(use.units, use.scale);
+      use.units /= common;
+      use.scale /= common;
       totals.set(item.id, use);
     }
   }

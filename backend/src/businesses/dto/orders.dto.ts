@@ -1,0 +1,40 @@
+import {
+  IsIn,
+  IsInt,
+  IsString,
+  IsUUID,
+  Matches,
+  Min,
+  Max,
+  MaxLength,
+  NotEquals,
+} from 'class-validator';
+import { BusinessDto } from './business.dto';
+
+export class CustomerDto extends BusinessDto {
+  @IsString() @Matches(/^(?:[+]?[0-9]{7,15})?$/) phone: string;
+}
+export class ScheduleDto {
+  @IsUUID() quote: string;
+  @Matches(/^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/) delivery: string;
+  @IsInt() @Min(0) @Max(1440) buffer: number;
+}
+export class OrderDto extends ScheduleDto {
+  @IsUUID() customer: string;
+  @IsString() @MaxLength(500) notes: string;
+}
+export class MoveOrderDto extends ScheduleDto {
+  @Matches(/^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/) previous: string;
+  @IsInt() @Min(0) @Max(1440) previousBuffer: number;
+}
+export class StatusDto {
+  @IsUUID() quote: string;
+  @IsIn(['preparing', 'ready', 'delivered', 'cancelled']) status:
+    'preparing' | 'ready' | 'delivered' | 'cancelled';
+}
+export class CollectionDto {
+  @IsUUID() quote: string;
+  @IsInt() @Min(1) @Max(2147483647) sequence: number;
+  @IsInt() @Min(-100000000000) @Max(100000000000) @NotEquals(0) cents: number;
+  @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
+}

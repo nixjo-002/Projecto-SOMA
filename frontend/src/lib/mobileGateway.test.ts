@@ -873,3 +873,15 @@ describe('Mi negocio en la aplicación', () => {
     expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes', expect.objectContaining({ method: 'POST', body }), token());
   });
 });
+
+describe('Agenda del negocio en Android', () => {
+  it.each(['customers', 'orders', 'collections', 'status', 'reschedule'])('restringe %s al negocio de la sesión', async (part) => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/' + part;
+    const post = new Request(request(path), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + part, expect.objectContaining({ method: 'POST' }), token());
+    const invalid = new Request(request(path + '/otro'), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(invalid, [...path.split('/'), 'otro'])).status).toBe(404);
+  });
+});
