@@ -9,7 +9,7 @@ import { when } from "./orders";
 import { percent, type Report } from "./insights";
 import { breakEven, review, weekly } from "./planning";
 
-export function Balance({ r }: { r: Report }) {
+export function Balance({ r, recorded }: { r: Report; recorded: number }) {
   const [input, setInput] = useState("");
   let expenses;
   try {
@@ -17,10 +17,14 @@ export function Balance({ r }: { r: Report }) {
   } catch {
     expenses = null;
   }
-  const result = expenses === null ? null : breakEven(r, expenses);
+  const result = expenses === null ? null : breakEven(r, expenses + recorded);
   return (
     <Card>
       <Eyebrow>Punto de equilibrio del mes</Eyebrow>
+      <Text style={s.label}>Gastos registrados · {money(recorded)}</Text>
+      <Text style={s.text}>
+        Resultado tras gastos y bajas · {money(r.profit - recorded - r.losses - r.cancelledCost)}
+      </Text>
       <Field label="Gastos fijos adicionales ($)">
         <TextBox
           accessibilityLabel="Gastos fijos adicionales"
@@ -31,7 +35,7 @@ export function Balance({ r }: { r: Report }) {
           onChangeText={setInput}
         />
       </Field>
-      {!input ? (
+      {!input && !recorded && !r.losses && !r.cancelledCost ? (
         <Text style={s.text}>Ingresa tus gastos para estimar cuánto falta vender.</Text>
       ) : expenses === null ? (
         <Text style={s.small}>Usa un importe de cero o más con hasta dos decimales.</Text>

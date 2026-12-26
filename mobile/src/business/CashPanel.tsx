@@ -1,0 +1,331 @@
+import { useState } from "react";
+import { Text, View } from "react-native";
+import { api, type Session } from "../api";
+import { Card, Eyebrow, s, Hero, BigMoney } from "../member/ui";
+import {
+  Sheet,
+  PrimaryButton,
+  GhostButton,
+  Chips,
+  Field,
+  TextBox,
+  DateField,
+  FormError,
+  Segmented,
+} from "../member/finance/kit";
+import { money, numberField, type Workshop } from "./model";
+import { due } from "./orders";
+import { shiftMonth } from "./insights";
+import { forecast, kinds, monthlyExpenses, type Kind, type Book, type Bill } from "./cash";
+
+type Props = {
+  book: Book;
+  data: Workshop;
+  session: Session;
+  reload: () => Promise<void>;
+  orders: () => void;
+};
+type Action = { kind: Kind; bill?: Bill; month?: string };
+const date = (day: string) => day.split("-").reverse().join("/");
+function EntryForm({
+  action,
+  book,
+  session,
+  reload,
+  close,
+  available,
+}: { action: Action; close: () => void; available: number } & Pick<Props, "book" | "session" | "reload">) {
+  const { kind, bill, month } = action;
+  const [label, setLabel] = useState(bill?.label ?? month ?? "");
+  const [amount, setAmount] = useState(bill ? (bill.remaining / 100).toFixed(2) : "");
+  const [deadline, setDeadline] = useState(book.today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState<number | undefined>(month ? 0 : undefined);
+  const [sequence] = useState(book.entries.length + 1);
+  function check() {
+    try {
+      if (!label.trim()) throw new Error("Escribe el concepto.");
+      const value = month ? 0 : numberField(amount, "Importe", true, 1, 100000000);
+      if (bill && value > bill.remaining) throw new Error("El abono supera la deuda.");
+      if (kind === "withdrawal" && value > book.balance) throw new Error("El retiro supera el saldo.");
+      setError("");
+      setConfirm(value);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function save() {
+    if (busy || confirm === undefined) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("business/cash", session, {
+        sequence,
+        kind,
+        label: label.trim(),
+        cents: confirm,
+        bill: bill?.sequence,
+        due: kind === "bill" ? deadline : undefined,
+      });
+      close();
+      await reload();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet visible title={kinds[kind]} onClose={close} busy={busy}>
+      {confirm === undefined && !month ? (
+        <>
+          <Text style={s.small}>
+            Fecha de registro · {date(book.today)}. Las compras de inventario y los cobros de pedidos ya se
+            incluyen automáticamente.
+          </Text>
+          {bill ? (
+            <Text style={s.label}>
+              {bill.label} · Pendiente {money(bill.remaining)}
+            </Text>
+          ) : (
+            <Field label="Concepto o proveedor">
+              <TextBox
+                accessibilityLabel="Concepto o proveedor"
+                maxLength={100}
+                value={label}
+                onChangeText={setLabel}
+              />
+            </Field>
+          )}
+          <Field label="Importe ($)">
+            <TextBox
+              accessibilityLabel="Importe"
+              keyboardType="decimal-pad"
+              maxLength={12}
+              value={amount}
+              onChangeText={setAmount}
+            />
+          </Field>
+          {kind === "bill" && (
+            <Field label="Vencimiento">
+              <DateField today={book.today} value={deadline} onChange={setDeadline} />
+            </Field>
+          )}
+          <PrimaryButton label="Revisar movimiento" onPress={check} />
+        </>
+      ) : (
+        <>
+          <Text style={s.title}>{label.trim()}</Text>
+          {month ? (
+            <Text style={s.text}>
+              Se guardará un resumen permanente de caja y resultado para este mes terminado. Solo puedes
+              cerrarlo una vez.
+            </Text>
+          ) : (
+            <>
+              <Text style={s.title}>{money(confirm!)}</Text>
+              <Text style={s.text}>
+                {kind === "bill"
+                  ? "Vence el " +
+                    date(deadline) +
+                    ". Cuenta como gasto ahora y se descontará de caja al pagar."
+                  : "Saldo después del movimiento · " +
+                    money(book.balance + (kind === "deposit" ? confirm! : -confirm!))}
+              </Text>
+              {kind === "withdrawal" && confirm! > available && (
+                <FormError text="El retiro compromete dinero previsto para compras o cuentas pendientes." />
+              )}
+              <Text style={s.small}>Registro permanente. SOMA no transfiere dinero.</Text>
+            </>
+          )}
+          <PrimaryButton
+            label={month ? "Confirmar cierre" : "Confirmar movimiento"}
+            busy={busy}
+            onPress={save}
+          />
+          <GhostButton label="Cancelar" onPress={close} disabled={busy} />
+        </>
+      )}
+      {!!error && <FormError text={error} />}
+    </Sheet>
+  );
+}
+
+export function CashPanel({ book, data, session, reload, orders }: Props) {
+  const [tab, select] = useState<"day" | "bills" | "plan" | "month">("day");
+  const [action, open] = useState<Action>();
+  const current = book.today.slice(0, 7);
+  const [month, setMonth] = useState(current);
+  const f = forecast(book, data);
+  const day = book.days.find((d) => d.day === book.today);
+  const days = book.days.filter((d) => d.day.startsWith(month));
+  const entries = book.entries.filter((e) => e.day.startsWith(month) && e.kind !== "close").reverse();
+  const closed = book.entries.find((e) => e.kind === "close" && e.label === month)?.snapshot;
+  const actions: Kind[] = ["expense", "bill", "deposit", "withdrawal"];
+  return (
+    <>
+      <Hero>
+        <Eyebrow light>Saldo de caja y transferencias</Eyebrow>
+        <BigMoney light value={book.balance / 100} />
+        <Text style={s.heroText}>
+          Tras reservar todas las deudas y las compras de siete días · {money(f.available)}
+        </Text>
+      </Hero>
+      <Segmented
+        value={tab}
+        onChange={select}
+        options={[
+          { value: "day", label: "Hoy" },
+          { value: "bills", label: "Cuentas" },
+          { value: "plan", label: "Flujo" },
+          { value: "month", label: "Mes" },
+        ]}
+      />
+      {tab === "day" && (
+        <>
+          <Card>
+            <Eyebrow>{date(book.today)}</Eyebrow>
+            <Text style={s.text}>
+              Saldo inicial · {money(book.balance - (day?.incoming ?? 0) + (day?.outgoing ?? 0))}
+            </Text>
+            <Text style={s.label}>
+              Entradas · {money(day?.incoming ?? 0)}
+              {"\n"}Salidas · {money(day?.outgoing ?? 0)}
+            </Text>
+            <Text style={s.small}>
+              Incluye cobros, devoluciones y compras de inventario. Registra el saldo inicial como aporte solo
+              si aún no figura en caja.
+            </Text>
+          </Card>
+          <Card>
+            <Eyebrow>Registrar movimiento</Eyebrow>
+            <Chips
+              items={actions.map((key) => ({ key, label: kinds[key] }))}
+              onPick={(key) => open({ kind: key as Kind })}
+            />
+            <Text style={s.small}>
+              Los aportes y retiros modifican el saldo sin cambiar el resultado de las ventas.
+            </Text>
+          </Card>
+        </>
+      )}
+      {tab === "bills" && (
+        <>
+          <Card>
+            <Eyebrow>Por pagar</Eyebrow>
+            <Text style={s.title}>{money(f.owed)}</Text>
+            {f.bills.map((b) => (
+              <View key={b.sequence}>
+                <Text style={s.label}>
+                  {b.label} · {money(b.remaining)}
+                </Text>
+                <Text style={s.text}>
+                  {b.due < book.today ? "Vencida" : "Vence"} · {date(b.due)} · #{b.sequence}
+                </Text>
+                <GhostButton label="Registrar abono" onPress={() => open({ kind: "payment", bill: b })} />
+              </View>
+            ))}
+            <PrimaryButton label="Nueva cuenta por pagar" onPress={() => open({ kind: "bill" })} />
+          </Card>
+          <Card>
+            <Eyebrow>Por cobrar</Eyebrow>
+            <Text style={s.title}>{money(f.customers.reduce((n, o) => n + due(o), 0))}</Text>
+            {f.customers.map((o) => (
+              <Text key={o.quote} style={s.text}>
+                {data.customers.find((c) => c.id === o.customer)?.name} · {o.product} ·{" "}
+                {date(o.delivery.slice(0, 10))} · {money(due(o))}
+              </Text>
+            ))}
+            <GhostButton label="Ver pedidos y registrar cobros" onPress={orders} />
+          </Card>
+        </>
+      )}
+      {tab === "plan" && (
+        <Card>
+          <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
+          <Text style={s.title}>{money(f.balance)}</Text>
+          <Text style={s.small}>
+            Supone cobro al entregar, pago al vencer y compra al iniciar. Los atrasos se incluyen hoy. Las
+            compras previstas suman {money(f.plan.total)}. El saldo real solo cambia al registrar movimientos.
+          </Text>
+          {f.timeline.map((t) => (
+            <View key={t.day}>
+              <Text style={s.label}>
+                {date(t.day)} · Saldo {money(t.balance)}
+              </Text>
+              <Text style={s.text}>
+                Entra {money(t.incoming)} · Sale {money(t.outgoing)}
+              </Text>
+            </View>
+          ))}
+          {!f.timeline.length && <Text style={s.text}>Sin movimientos previstos.</Text>}
+        </Card>
+      )}
+      {tab === "month" && (
+        <>
+          <Card>
+            <Text style={s.title}>{date(month)}</Text>
+            <GhostButton
+              label="Mes anterior"
+              disabled={month === "2000-01"}
+              onPress={() => setMonth(shiftMonth(month, -1))}
+            />
+            {month < current && (
+              <GhostButton label="Mes siguiente" onPress={() => setMonth(shiftMonth(month, 1))} />
+            )}
+            <Text style={s.label}>Gastos del mes · {money(monthlyExpenses(book, month))}</Text>
+            {closed ? (
+              <>
+                <Eyebrow>Cierre guardado</Eyebrow>
+                <Text style={s.text}>
+                  Apertura · {money(closed.opening)}
+                  {"\n"}Entradas · {money(closed.incoming)}
+                  {"\n"}Salidas · {money(closed.outgoing)}
+                  {"\n"}Cierre · {money(closed.closing)}
+                  {"\n"}Ventas con costo · {money(closed.measured)}
+                  {"\n"}Resultado tras gastos · {money(closed.profit)}
+                </Text>
+                {!!closed.missing && (
+                  <Text style={s.small}>Entregas sin costo excluidas · {closed.missing}</Text>
+                )}
+              </>
+            ) : month < current ? (
+              <PrimaryButton label="Cerrar mes" onPress={() => open({ kind: "close", month })} />
+            ) : (
+              <Text style={s.small}>El cierre estará disponible al terminar el mes.</Text>
+            )}
+          </Card>
+          <Card>
+            <Eyebrow>Caja por día</Eyebrow>
+            {days.map((d) => (
+              <Text style={s.text} key={d.day}>
+                {date(d.day)} · +{money(d.incoming)} · −{money(d.outgoing)}
+              </Text>
+            ))}
+            {!days.length && <Text style={s.small}>Sin movimientos de dinero.</Text>}
+          </Card>
+          <Card>
+            <Eyebrow>Registros manuales</Eyebrow>
+            {entries.map((e) => (
+              <Text key={e.sequence} style={s.text}>
+                #{e.sequence} · {date(e.day)} · {kinds[e.kind]} {e.bill ? "#" + e.bill : ""} · {e.label} ·{" "}
+                {money(e.cents)}
+              </Text>
+            ))}
+            {!entries.length && <Text style={s.small}>Sin registros.</Text>}
+          </Card>
+        </>
+      )}
+      {action && (
+        <EntryForm
+          action={action}
+          book={book}
+          session={session}
+          reload={reload}
+          available={f.available}
+          close={() => open(undefined)}
+        />
+      )}
+    </>
+  );
+}

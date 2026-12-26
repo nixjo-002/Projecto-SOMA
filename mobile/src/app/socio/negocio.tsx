@@ -1,3 +1,4 @@
+import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
 import { InsightsPanel } from "../../business/InsightsPanel";
 import { Inventory } from "../../business/InventoryPanel";
@@ -43,6 +44,7 @@ const tabs = [
   { key: "quote", label: "Cotizaciones" },
   { key: "stock", label: "Inventario" },
   { key: "insights", label: "Resultados" },
+  { key: "cash", label: "Caja" },
 ];
 function Business({ session }: { session: Session }) {
   const [task, setTask] = useState<Task | null>(null);
@@ -147,6 +149,15 @@ function Business({ session }: { session: Session }) {
                 </Tap>
               ))}
             </View>
+            {section === "cash" && data.cash && (
+              <CashPanel
+                data={data}
+                book={data.cash}
+                session={session}
+                reload={load}
+                orders={() => setPage("order")}
+              />
+            )}
             {section === "insights" && (
               <InsightsPanel data={data} session={session} inventory={() => setPage("stock")} />
             )}

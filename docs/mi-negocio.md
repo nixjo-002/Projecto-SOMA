@@ -211,6 +211,19 @@ En [Precios a revisar](mi-negocio/margen-volumen.png), elige el margen sobre ven
 
 En **Resultados → Ventas**, el [simulador mensual](mi-negocio/equilibrio.png) suma gastos fijos adicionales, bajas y costos de cancelaciones. Divide esa suma entre el margen positivo observado en entregas con costo real y resta las ventas medidas para estimar lo que falta vender. Supone que se mantiene el mismo margen y mezcla de productos. Con $24 vendidos, $7,32 de resultado y $100 de gastos, la meta es $327,87 y faltan $303,87. La simulación es temporal y no modifica precios, inventario ni movimientos de caja.
 
+### Caja del negocio
+
+En **Mi negocio → Caja**, el saldo reúne efectivo y transferencias de la cuenta comercial. Se calcula desde el primer movimiento registrado. Si hace falta incorporar un saldo inicial, registra únicamente el importe inicial que aún falte como aporte. Las fechas usan la hora de Ecuador.
+
+- [Hoy](mi-negocio/caja-diaria.png) muestra apertura, entradas y salidas. Los cobros, devoluciones y compras de inventario se incluyen automáticamente. Las compras de inventario se consideran pagadas al registrarlas. No vuelvas a anotar esas compras como gastos. Los aportes y retiros personales cambian la caja sin alterar el resultado.
+- [Cuentas](mi-negocio/cuentas-caja.png) muestra las deudas y los saldos de pedidos, descontando anticipos. Para un gasto operativo pendiente, usa Cuenta por pagar e indica concepto, importe y vencimiento. El gasto se reconoce al registrarlo. Cada abono reduce caja y deuda. Los cobros de clientes se registran en Pedidos.
+- [Flujo](mi-negocio/flujo-caja.png) proyecta siete días. Supone que los clientes pagan al recibir, que las deudas se pagan al vencer y que los insumos se compran al iniciar la preparación. Lleva los atrasos a hoy. El saldo tras reservas descuenta todas las deudas abiertas y las compras previstas para esos siete días sin contar cobros futuros. Una cifra negativa advierte de una posible falta de liquidez.
+- **Mes** permite consultar los movimientos y guardar una vez el resumen de un mes terminado. El resultado toma entregas con costo real y descuenta bajas, costos de cancelaciones y gastos operativos registrados. El cierre conserva la cifra calculada al confirmar. En **Resultados → Ventas**, el simulador incorpora los gastos registrados. Introduce solo gastos adicionales.
+
+**Prueba local.** Casa Miel recibió $18 y compró $16,20 en insumos. Al registrar una factura de luz de $1,50 y abonar $0,50, quedaron $1,30 en caja y $1 por pagar. Si se cobran $63,50, se paga la deuda restante y se compran $15,20 en insumos, el saldo proyectado será $48,60. La prueba dejó el abono y la factura en la base de demostración.
+
+La migración local `1798249952542_business-cash.ts` añade un registro de movimientos manuales por negocio. Cada confirmación se valida bajo bloqueo y los reintentos con la misma secuencia y contenido no duplican importes. Los registros son permanentes. Por ahora no hay correcciones de asientos ni conciliación bancaria.
+
 ### Límites actuales
 
 Una cuenta puede crear un negocio. Las cantidades de las recetas son enteras en gramos, mililitros o unidades y la merma se indica en porcentajes enteros entre 0 y 99. Cada oferta registra proveedor y fecha. Una receta admite hasta 80 ingredientes, 20 subrecetas directas y 60 preparaciones dependientes en total. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Confirmar un pedido reserva tiempo. Las existencias se verifican al iniciar cada preparación. Los horarios laborales quedan a cargo del usuario. Los cobros solo afectan al registro del negocio. Siguen pendientes los borradores sin conexión, las devoluciones comerciales con ajuste de la venta y la publicación de páginas fuera del entorno de pruebas.

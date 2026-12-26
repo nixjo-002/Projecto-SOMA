@@ -1,3 +1,4 @@
+import { monthlyExpenses } from "./cash";
 import { Balance, PlanPanel } from "./PlanPanel";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -20,7 +21,7 @@ function Amount({ label, value }: { label: string; value: number }) {
     </View>
   );
 }
-function Sales({ r }: { r: Report }) {
+function Sales({ r, recorded }: { r: Report; recorded: number }) {
   const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
   return (
     <>
@@ -45,7 +46,7 @@ function Sales({ r }: { r: Report }) {
           <Text style={s.small}>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Text>
         )}
       </Card>
-      <Balance r={r} />
+      <Balance r={r} recorded={recorded} />
       <Card>
         <Eyebrow>Cobros del mes</Eyebrow>
         <Amount label="Recibido" value={r.collected} />
@@ -265,7 +266,7 @@ export function InsightsPanel({ session, data, inventory }: Props) {
           ) : !r ? (
             <ActivityIndicator color={brand.forest} />
           ) : tab === "sales" ? (
-            <Sales r={r} />
+            <Sales key={month} r={r} recorded={monthlyExpenses(data.cash, month)} />
           ) : tab === "suppliers" ? (
             <Suppliers r={r} />
           ) : (
