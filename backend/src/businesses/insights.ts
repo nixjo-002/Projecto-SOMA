@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 type Delivery = {
   family: string;
@@ -96,7 +96,11 @@ export function summarize(m: Month) {
 
 // Un solo corte de PostgreSQL. Los anticipos, bajas y cierres tienen fechas propias.
 // El precio pagado se expresa por kg, litro o unidad, incluso al cambiar de envase.
-export async function monthlyInsights(pool: Pool, id: string, month: string) {
+export async function monthlyInsights(
+  pool: Pool | PoolClient,
+  id: string,
+  month: string,
+) {
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))
     throw new BadRequestException('Mes no válido.');
   const {

@@ -1,3 +1,5 @@
+import { CashDto } from './dto/cash.dto';
+import { cashBook, recordCash } from './cash';
 import { priceReview } from './price-review';
 import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
@@ -46,6 +48,9 @@ export class BusinessesService {
     const shop = await this.summary(owner);
     if (!shop) throw new NotFoundException('Primero crea tu negocio.');
     return shop.id;
+  }
+  cash(owner: string, dto: CashDto) {
+    return recordCash(this.db, owner, dto);
   }
   async insights(owner: string, month: string) {
     return monthlyInsights(
@@ -124,6 +129,7 @@ export class BusinessesService {
     return {
       shop,
       localCatalog: process.env.SOMA_LOCAL_CATALOG === '1',
+      cash: await cashBook(this.db.getPool(), shop.id),
       priceReview: priceReview(products, recipes, offers),
       stock,
       ...agendaData,

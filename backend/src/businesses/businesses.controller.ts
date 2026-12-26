@@ -1,3 +1,4 @@
+import { CashDto } from './dto/cash.dto';
 import {
   Body,
   Controller,
@@ -39,6 +40,9 @@ export class BusinessesController {
   }
   @Post() create(@CurrentUser() u: AuthUser, @Body() dto: BusinessDto) {
     return this.service.create(u.sub, dto.name);
+  }
+  @Post('cash') cash(@CurrentUser() u: AuthUser, @Body() dto: CashDto) {
+    return this.service.cash(u.sub, dto);
   }
   @Post('offers') offer(@CurrentUser() u: AuthUser, @Body() dto: OfferDto) {
     return this.service.offer(u.sub, dto);

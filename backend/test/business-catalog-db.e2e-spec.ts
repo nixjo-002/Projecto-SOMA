@@ -1,3 +1,4 @@
+import { cashBook } from '../src/businesses/cash';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import sharp from 'sharp';
@@ -31,6 +32,49 @@ describeDb('Catálogo local con PostgreSQL', () => {
       );
       await shop.create(id, 'Casa Miel');
     }
+  });
+  it('separa caja, crédito y resultado, incluso al reintentar y competir dos abonos', async () => {
+    const id = (await shop.summary(b)).id;
+    const cash = (
+      kind: import('../src/businesses/dto/cash.dto').CashDto['kind'],
+      sequence: number,
+      cents: number,
+      extra = {},
+    ) => shop.cash(b, { label: 'Luz', kind, sequence, cents, ...extra });
+    await cash('deposit', 1, 1000);
+    await cash('expense', 2, 100);
+    await cash('bill', 3, 500, { due: '2027-01-01' });
+    expect((await cashBook(pool, id)).balance).toBe(900);
+    const pay = () => cash('payment', 4, 300, { bill: 3 });
+    await Promise.all([pay(), pay()]);
+    await expect(cash('payment', 5, 201, { bill: 3 })).rejects.toThrow();
+    const race = await Promise.allSettled([
+      cash('payment', 5, 100, { bill: 3 }),
+      cash('payment', 5, 200, { bill: 3 }),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const book = await cashBook(pool, id);
+    expect(book.balance - (book.bills[0]?.remaining ?? 0)).toBe(400);
+    await expect(cash('withdrawal', 6, 1000)).rejects.toThrow();
+    await cash('withdrawal', 6, 100);
+    expect(
+      (await cashBook(pool, (await shop.summary(a)).id)).entries,
+    ).toHaveLength(0);
+    await expect(
+      cash('close', 7, 0, { label: book.today.slice(0, 7) }),
+    ).rejects.toThrow();
+    await pool.query(
+      "UPDATE business_cash SET day='2020-01-01' WHERE business_id=$1",
+      [id],
+    );
+    await cash('close', 7, 0, { label: '2020-01' });
+    await expect(cash('close', 8, 0, { label: '2020-01' })).rejects.toThrow();
+    expect((await cashBook(pool, id)).entries[6].snapshot).toMatchObject({
+      expenses: 600,
+      profit: -600,
+      incoming: 1000,
+      closing: book.balance - 100,
+    });
   });
   afterAll(async () => {
     if (prior === undefined) delete process.env.SOMA_LOCAL_CATALOG;
@@ -398,6 +442,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       refunds: 1,
       profit: 89,
     });
+    expect((await cashBook(pool, business)).balance).toBe(839 - 1 - 300);
     // Una entrega parcial previa no puede entrar dos veces en la venta.
     const partial = {
       ...group,

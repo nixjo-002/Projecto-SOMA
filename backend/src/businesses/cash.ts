@@ -1,0 +1,121 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import type { DatabaseService } from '../database.service';
+import type { CashDto } from './dto/cash.dto';
+import { lockBusiness } from './lock-business';
+import { monthlyInsights } from './insights';
+
+type Entry = CashDto & { day: string; snapshot: unknown };
+type Ledger = {
+  today: string;
+  entries: Entry[];
+  days: { day: string; incoming: number; outgoing: number }[];
+};
+export async function cashBook(db: Pool | PoolClient, id: string) {
+  const {
+    rows: [book],
+  } = await db.query<Ledger>(
+    `
+ WITH flows AS (
+ SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents FROM business_collections WHERE business_id=$1
+ UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,-(detail->>'cents')::bigint FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
+ UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END FROM business_cash WHERE business_id=$1 AND kind NOT IN ('bill','close')
+ ), daily AS (SELECT day,sum(greatest(cents,0)) AS incoming,sum(greatest(-cents,0)) AS outgoing FROM flows GROUP BY day)
+ SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
+ coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT sequence,kind,label,day,cents,due,bill,snapshot FROM business_cash WHERE business_id=$1) e),'[]') AS entries
+ `,
+    [id],
+  );
+  const balance = book.days.reduce((s, d) => s + d.incoming - d.outgoing, 0);
+  const owed = new Map<number, number>();
+  for (const e of book.entries) {
+    if (e.kind === 'bill') owed.set(e.sequence, e.cents);
+    if (e.bill) owed.set(e.bill, (owed.get(e.bill) ?? 0) - e.cents);
+  }
+  const bills = book.entries
+    .filter((e) => e.kind === 'bill' && owed.get(e.sequence))
+    .map((e) => ({ ...e, remaining: owed.get(e.sequence)! }));
+  return { ...book, balance, bills };
+}
+export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
+  return lockBusiness(db, owner, async (client, id) => {
+    const book = await cashBook(client, id);
+    const { sequence, kind, cents, bill, due } = dto;
+    const label = dto.label.trim();
+    const existing = book.entries[sequence - 1];
+    if (
+      existing &&
+      existing.kind === kind &&
+      existing.label === label &&
+      existing.cents === cents &&
+      (existing.bill ?? undefined) === bill &&
+      (existing.due ?? undefined) === due
+    )
+      return { sequence };
+    if (sequence !== book.entries.length + 1)
+      throw new ConflictException(
+        'La caja cambió. Actualiza antes de continuar.',
+      );
+    if (
+      !label ||
+      (kind === 'close') !== (cents === 0) ||
+      (kind === 'bill') !== (due !== undefined) ||
+      (kind === 'payment') !== (bill !== undefined)
+    )
+      throw new BadRequestException('Revisa el movimiento.');
+    if (
+      due &&
+      (!Number.isFinite(Date.parse(due)) ||
+        new Date(due).toISOString().slice(0, 10) !== due)
+    )
+      throw new BadRequestException('Fecha inválida.');
+    if (bill) {
+      const debt = book.bills.find((e) => e.sequence === bill);
+      if (!debt || debt.remaining < cents || label !== debt.label)
+        throw new ConflictException(
+          'Revisa el saldo y el proveedor de la cuenta.',
+        );
+    }
+    if (kind === 'withdrawal' && cents > book.balance)
+      throw new ConflictException('El retiro supera el saldo registrado.');
+    let snapshot = null;
+    if (kind === 'close') {
+      if (
+        !/^20\d{2}-(0[1-9]|1[0-2])$/.test(label) ||
+        label >= book.today.slice(0, 7) ||
+        book.entries.some((e) => e.kind === 'close' && e.label === label)
+      )
+        throw new ConflictException('Elige un mes terminado y sin cerrar.');
+      const r = await monthlyInsights(client, id, label);
+      const expenses = book.entries
+        .filter(
+          (e) =>
+            e.day.startsWith(label) &&
+            (e.kind === 'expense' || e.kind === 'bill'),
+        )
+        .reduce((s, e) => s + e.cents, 0);
+      const days = book.days.filter((d) => d.day.startsWith(label));
+      const opening = book.days
+        .filter((d) => d.day.slice(0, 7) < label)
+        .reduce((s, d) => s + d.incoming - d.outgoing, 0);
+      const incoming = days.reduce((s, d) => s + d.incoming, 0),
+        outgoing = days.reduce((s, d) => s + d.outgoing, 0);
+      snapshot = {
+        opening,
+        incoming,
+        outgoing,
+        closing: opening + incoming - outgoing,
+        expenses,
+        measured: r.measured,
+        missing: r.missing,
+        profit: r.profit - r.losses - r.cancelledCost - expenses,
+      };
+    }
+    await client.query(
+      'INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,bill,snapshot,day) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [id, sequence, kind, label, cents, due, bill, snapshot, book.today],
+    );
+    return { sequence };
+  });
+}
