@@ -19,6 +19,7 @@ import {
 import { CatalogService } from './catalog.service';
 import {
   CatalogImageDto,
+  CatalogMediaDto,
   CartDto,
   CatalogDto,
   InquiryDto,
@@ -32,11 +33,17 @@ export class CatalogController {
   @Get('catalog') settings(@CurrentUser() u: AuthUser) {
     return this.service.settings(u.sub);
   }
+  @Post('catalog-media') media(
+    @CurrentUser() u: AuthUser,
+    @Body() d: CatalogMediaDto,
+  ) {
+    return this.service.media(u.sub, d);
+  }
   @Post('catalog-image') image(
     @CurrentUser() u: AuthUser,
     @Body() d: CatalogImageDto,
   ) {
-    return this.service.image(u.sub, d.image);
+    return this.service.image(u.sub, d.image, d.kind, d.title);
   }
   @Post('catalog') save(@CurrentUser() u: AuthUser, @Body() d: CatalogDto) {
     return this.service.save(u.sub, d);

@@ -10,6 +10,8 @@ import { lockBusiness } from './lock-business';
 import sharp from 'sharp';
 import { checkDelivery, submitCart, trackCart } from './cart';
 import type {
+  CatalogMediaDto,
+  CatalogImageDto,
   CartDto,
   CatalogDto,
   ListingDto,
@@ -45,10 +47,13 @@ function imageIds(
   listings: Settings['listings'],
 ) {
   return [
+    profile?.logoId,
     profile?.cover,
     profile?.mobileCover,
     ...Object.values(listings).map((l) => l.image),
-  ].filter((id): id is string => !!id);
+  ]
+    .filter((id): id is string => !!id)
+    .map((id) => id.toLowerCase());
 }
 function available() {
   if (process.env.SOMA_LOCAL_CATALOG !== '1')
@@ -87,53 +92,170 @@ export class CatalogService {
       };
     });
   }
-  async image(owner: string, image: string) {
+  async media(owner: string, d: CatalogMediaDto) {
     available();
-    let photo: Buffer, thumb: string;
-    try {
-      const input = sharp(Buffer.from(image, 'base64'), {
-        limitInputPixels: 24000000,
-      });
-      if (!['jpeg', 'png'].includes((await input.metadata()).format ?? ''))
-        throw Error();
-      photo = await input
-        .rotate()
-        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 85 })
-        .toBuffer();
-      thumb = (
-        await sharp(photo)
-          .resize(220, 160, { fit: 'inside', withoutEnlargement: true })
-          .webp()
-          .toBuffer()
-      ).toString('base64');
-    } catch {
-      throw new BadRequestException('Elige una foto JPEG o PNG válida.');
-    }
     return lockBusiness(this.db, owner, async (c, id) => {
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        'SELECT profile,listings FROM business_catalogs WHERE business_id=$1',
+        'SELECT profile,listings,logo FROM business_catalogs WHERE business_id=$1',
         [id],
       );
       const used = catalog ? imageIds(catalog.profile, catalog.listings) : [];
-      await c.query(
-        "DELETE FROM business_catalog_images WHERE business_id=$1 AND NOT(id=ANY($2::uuid[])) AND created_at<now()-interval '24 hours'",
-        [id, used],
-      );
-      const {
-        rows: [row],
-      } = await c.query<{ id: string; thumb: string }>(
-        `INSERT INTO business_catalog_images(business_id,photo,thumb) SELECT $1,$2,$3 WHERE (SELECT count(*) FROM business_catalog_images WHERE business_id=$1)<128 RETURNING id,thumb`,
-        [id, photo, thumb],
-      );
-      if (!row)
-        throw new BadRequestException(
-          'Límite temporal de fotos. Vuelve a intentarlo mañana.',
+      if (d.action === 'import-logo') {
+        if (!catalog?.logo)
+          throw new BadRequestException('No hay un logotipo guardado.');
+        const raw = Buffer.from(catalog.logo, 'base64');
+        return this.insertImage(
+          c,
+          id,
+          await sharp(raw).flatten({ background: '#fff' }).jpeg().toBuffer(),
+          (
+            await sharp(raw)
+              .resize(220, 160, { fit: 'inside', withoutEnlargement: true })
+              .webp()
+              .toBuffer()
+          ).toString('base64'),
+          'logo',
+          'Logotipo',
+          catalog.logo,
         );
-      return row;
+      }
+      if (d.action === 'list') {
+        const filter = d.filter ?? 'all';
+        const { rows } = await c.query<{
+          id: string;
+          title: string;
+          kind: string;
+          favorite: boolean;
+        }>(
+          `
+        SELECT id,title,kind,favorite FROM business_catalog_images WHERE business_id=$1
+        AND strpos(lower(title),lower($2))>0
+        AND ($3='all' OR kind=$3 OR ($3='favorites' AND favorite) OR ($3='unused' AND NOT(id=ANY($4::uuid[]))))
+        ORDER BY created_at DESC,id`,
+          [id, d.search?.trim() ?? '', filter, used],
+        );
+        const offset = d.offset ?? 0;
+        const page = rows.slice(offset, offset + 12);
+        const { rows: thumbs } = await c.query<{ id: string; thumb: string }>(
+          'SELECT id,thumb FROM business_catalog_images WHERE business_id=$1 AND id=ANY($2::uuid[])',
+          [id, page.map((i) => i.id)],
+        );
+        const {
+          rows: [count],
+        } = await c.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM business_catalog_images WHERE business_id=$1',
+          [id],
+        );
+        return {
+          total: rows.length,
+          count: count.n,
+          items: page.map((i) => ({
+            ...i,
+            used: used.includes(i.id),
+            thumb: thumbs.find((t) => t.id === i.id)?.thumb,
+          })),
+        };
+      }
+      const target = d.id!.toLowerCase();
+      if (d.action === 'delete' && used.includes(target))
+        throw new ConflictException(
+          'Quita la imagen del catálogo y guarda los cambios antes de eliminarla.',
+        );
+      const result =
+        d.action === 'delete'
+          ? await c.query(
+              'DELETE FROM business_catalog_images WHERE business_id=$1 AND id=$2',
+              [id, target],
+            )
+          : d.action === 'rename'
+            ? await c.query(
+                'UPDATE business_catalog_images SET title=$3 WHERE business_id=$1 AND id=$2',
+                [id, target, d.title!.trim()],
+              )
+            : await c.query(
+                'UPDATE business_catalog_images SET favorite=$3 WHERE business_id=$1 AND id=$2',
+                [id, target, d.favorite],
+              );
+      if (!result.rowCount)
+        throw new NotFoundException('Imagen no disponible.');
+      return { ok: true };
     });
+  }
+  private async insertImage(
+    c: PoolClient,
+    id: string,
+    photo: Buffer,
+    thumb: string,
+    kind: string,
+    title: string,
+    logo?: string,
+  ) {
+    const {
+      rows: [row],
+    } = await c.query<{ id: string; thumb: string }>(
+      `
+    INSERT INTO business_catalog_images(business_id,photo,thumb,kind,title,logo_webp)
+    SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM business_catalog_images WHERE business_id=$1)<128 RETURNING id,thumb`,
+      [id, photo, thumb, kind, title, logo],
+    );
+    if (!row)
+      throw new BadRequestException(
+        'La biblioteca está llena. Elimina una imagen sin uso para añadir otra.',
+      );
+    return row;
+  }
+  async image(
+    owner: string,
+    image: string,
+    kind: CatalogImageDto['kind'] = 'photo',
+    title = '',
+  ) {
+    available();
+    let photo: Buffer, thumb: string, logo: string | undefined;
+    try {
+      const input = sharp(Buffer.from(image, 'base64'), {
+        limitInputPixels: 24000000,
+      });
+      const meta = await input.metadata();
+      if (!['jpeg', 'png'].includes(meta.format ?? '')) throw Error();
+      input.rotate();
+      photo = await input
+        .clone()
+        .flatten({ background: '#fff' })
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+      thumb = (
+        await input
+          .clone()
+          .resize(220, 160, { fit: 'inside', withoutEnlargement: true })
+          .webp()
+          .toBuffer()
+      ).toString('base64');
+      if (meta.hasAlpha || kind === 'logo')
+        logo = (
+          await input
+            .clone()
+            .resize(384, 384, { fit: 'inside', withoutEnlargement: true })
+            .webp()
+            .toBuffer()
+        ).toString('base64');
+    } catch {
+      throw new BadRequestException('Elige una foto JPEG o PNG válida.');
+    }
+    const label =
+      title.trim() ||
+      {
+        photo: 'Producto',
+        cover: 'Portada',
+        logo: 'Logotipo',
+        promo: 'Promoción',
+      }[kind];
+    return lockBusiness(this.db, owner, (c, id) =>
+      this.insertImage(c, id, photo, thumb, kind, label, logo),
+    );
   }
   async save(owner: string, d: CatalogDto) {
     available();
@@ -193,6 +315,30 @@ export class CatalogService {
           'Elige una versión por producto con receta.',
         );
       const profile = d.profile ?? prior?.profile;
+      if (profile?.logoId) {
+        if (d.logo !== undefined) {
+          if (d.profile)
+            throw new BadRequestException('Elige un solo logotipo.');
+          delete profile.logoId;
+        } else if (profile.logoId !== prior?.profile?.logoId) {
+          const {
+            rows: [asset],
+          } = await c.query<{ photo: Buffer; logo_webp: string | null }>(
+            'SELECT photo,logo_webp FROM business_catalog_images WHERE business_id=$1 AND id=$2',
+            [id, profile.logoId],
+          );
+          if (!asset) throw new BadRequestException('Logotipo no disponible.');
+          logo =
+            asset.logo_webp ??
+            (
+              await sharp(asset.photo)
+                .resize(384, 384, { fit: 'inside', withoutEnlargement: true })
+                .webp()
+                .toBuffer()
+            ).toString('base64');
+        }
+      } else if (prior?.profile?.logoId && d.profile && d.logo === undefined)
+        logo = '';
       const listings: Settings['listings'] = {};
       for (const product of d.products) {
         const key = product.toLowerCase();
@@ -251,7 +397,7 @@ export class CatalogService {
       items: unknown[];
     }>(
       `
- SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
+ SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
  ORDER BY array_position(c.products,p.id)) AS items
  FROM business_catalogs c JOIN businesses b ON b.id=c.business_id
  JOIN business_products p ON p.business_id=c.business_id AND p.id=ANY(c.products)

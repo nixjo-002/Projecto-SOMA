@@ -24,7 +24,44 @@ class LabelDto {
   @IsUUID('4') product: string;
   @IsString() @MaxLength(32) label: string;
 }
+const kinds = ['photo', 'cover', 'logo', 'promo'] as const;
+export class CatalogMediaDto {
+  @IsIn(['list', 'rename', 'favorite', 'delete', 'import-logo']) action:
+    'list' | 'rename' | 'favorite' | 'delete' | 'import-logo';
+  @ValidateIf((d: CatalogMediaDto) =>
+    ['rename', 'favorite', 'delete'].includes(d.action),
+  )
+  @IsUUID('4')
+  id?: string;
+  @ValidateIf((d: CatalogMediaDto) => d.action === 'rename')
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(64)
+  title?: string;
+  @ValidateIf((d: CatalogMediaDto) => d.action === 'favorite')
+  @IsBoolean()
+  favorite?: boolean;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(128)
+  offset?: number;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(64)
+  search?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn([...kinds, 'all', 'favorites', 'unused'])
+  filter?: string;
+}
 export class CatalogImageDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(64)
+  title?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(kinds)
+  kind?: (typeof kinds)[number];
   @IsBase64() @MaxLength(900000) image: string;
 }
 export class ListingDto {
@@ -39,6 +76,7 @@ export class ListingDto {
   price?: number;
 }
 export class ProfileDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') logoId?: string;
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(['symbol', 'wide'])
   logoStyle?: string;

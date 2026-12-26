@@ -528,6 +528,55 @@ describeDb('Catálogo local con PostgreSQL', () => {
     }
     const banner = await catalog.image(a, photo);
     const foreign = await catalog.image(b, photo);
+    for (let i = 0; i < 13; i++)
+      await catalog.image(b, photo, 'promo', 'Serie ' + i);
+    const firstPage = await catalog.media(b, {
+      action: 'list',
+      filter: 'promo',
+    });
+    expect(firstPage).toMatchObject({ total: 13 });
+    if (!('items' in firstPage)) throw Error();
+    expect(firstPage.items).toHaveLength(12);
+    expect(
+      await catalog.media(b, { action: 'list', filter: 'promo', offset: 12 }),
+    ).toMatchObject({ items: [{ title: 'Serie 0' }] });
+    await catalog.media(a, { action: 'import-logo' });
+    expect(
+      await catalog.media(a, { action: 'list', filter: 'logo' }),
+    ).toMatchObject({ total: 1 });
+    const asset = await catalog.image(
+      a,
+      wideLogo.toString('base64'),
+      'logo',
+      'Casa Sol',
+    );
+    const temp = await catalog.image(a, photo, 'promo', 'Temporal');
+    await catalog.media(a, { action: 'rename', id: temp.id, title: 'Viernes' });
+    await catalog.media(a, { action: 'favorite', id: temp.id, favorite: true });
+    expect(
+      await catalog.media(a, {
+        action: 'list',
+        filter: 'favorites',
+        search: 'VIER',
+      }),
+    ).toMatchObject({
+      total: 1,
+      items: [{ id: temp.id, title: 'Viernes', used: false }],
+    });
+    expect(
+      await catalog.media(b, { action: 'list', search: 'Viernes' }),
+    ).toMatchObject({ total: 0 });
+    await expect(
+      catalog.media(b, { action: 'delete', id: temp.id }),
+    ).rejects.toThrow();
+    await expect(
+      catalog.media(b, { action: 'rename', id: temp.id, title: 'Ajena' }),
+    ).rejects.toThrow();
+    await catalog.media(a, { action: 'delete', id: temp.id });
+    await expect(
+      catalog.media(a, { action: 'delete', id: temp.id }),
+    ).rejects.toThrow();
+    await expect(catalog.photo(saved.code, asset.id)).rejects.toThrow();
     const profile = {
       name: 'Casa Sol',
       logoStyle: 'wide',
@@ -556,7 +605,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await catalog.save(a, {
       ...updated,
       version: catalogVersion++,
-      profile,
+      logo: undefined,
+      profile: { ...profile, logoId: asset.id },
       listings: [
         {
           product: product.id,
@@ -584,6 +634,11 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(await catalog.photo(saved.code, banner.id)).toEqual(
       await catalog.photo(saved.code, extra.id),
     );
+    expect((await catalog.settings(a)).catalog?.logo).toEqual(branded.logo);
+    for (const id of [banner.id, asset.id])
+      await expect(catalog.media(a, { action: 'delete', id })).rejects.toThrow(
+        /catálogo/,
+      );
     const receipt = await catalog.cart(saved.code, {
       ...cart,
       version: catalogVersion,
@@ -608,8 +663,16 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await catalog.save(a, {
       ...updated,
       enabled: false,
+      logo: undefined,
       version: catalogVersion,
     });
+    await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
+    await expect(
+      catalog.media(a, { action: 'delete', id: asset.id }),
+    ).rejects.toThrow(/catálogo/);
+    expect(
+      await catalog.media(a, { action: 'list', filter: 'unused' }),
+    ).toMatchObject({ total: 1, items: [{ title: 'Logotipo' }] });
     expect(await catalog.track(saved.code, first.tracking)).toEqual({
       items: [
         {
