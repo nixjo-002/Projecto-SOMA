@@ -28,7 +28,7 @@ export type Order = {
   quantity: number;
   product: string;
   sale: number;
-  entries: { sequence: number; cents: number; method: "cash" | "transfer"; created: string }[];
+  entries: { commercial?: boolean; sequence: number; cents: number; method: "cash" | "transfer"; created: string }[];
 };
 export const paid = (o: Order) => o.entries.reduce((sum, e) => sum + e.cents, 0);
 export const due = (o: Order) => (o.status === "cancelled" ? 0 : o.sale - paid(o));

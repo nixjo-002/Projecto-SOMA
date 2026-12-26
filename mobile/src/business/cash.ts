@@ -29,6 +29,7 @@ type Entry = {
     measured: number;
     missing: number;
     profit: number;
+    commercial?: number;
   };
 };
 export type Bill = Entry & { remaining: number; due: string };

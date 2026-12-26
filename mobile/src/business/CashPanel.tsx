@@ -303,6 +303,7 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
                 <Amount label="Cierre" value={closed.closing} strong />
                 <View style={s.divider} />
                 <Amount label="Ventas con costo" value={closed.measured} />
+                {!!closed.commercial && <Amount label="Reembolsos definitivos" value={closed.commercial} />}
                 <Amount label="Resultado tras gastos" value={closed.profit} />
                 {!!closed.missing && (
                   <Text style={s.small}>Entregas sin costo excluidas · {closed.missing}</Text>

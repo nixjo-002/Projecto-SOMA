@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsString,
@@ -35,6 +36,7 @@ export class StatusDto {
     'preparing' | 'ready' | 'delivered' | 'cancelled';
 }
 export class CollectionDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() commercial?: boolean;
   @IsUUID() quote: string;
   @IsInt() @Min(1) @Max(2147483647) sequence: number;
   @IsInt() @Min(-100000000000) @Max(100000000000) @NotEquals(0) cents: number;

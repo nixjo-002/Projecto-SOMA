@@ -23,6 +23,7 @@ type Month = {
   undated: number;
   collected: number;
   refunds: number;
+  commercial?: number;
   purchases: number;
   losses: number;
   cancelledCost: number;
@@ -83,6 +84,7 @@ export function summarize(m: Month) {
     profit: measured - cost,
     collected: m.collected,
     refunds: m.refunds,
+    commercial: m.commercial ?? 0,
     purchases: m.purchases,
     losses: m.losses,
     cancelledCost: m.cancelledCost,
@@ -116,7 +118,7 @@ export async function monthlyInsights(
    JOIN business_products p ON p.business_id=o.business_id AND p.id=q.product
    CROSS JOIN bounds WHERE o.business_id=$1 AND o.completed_at>=lo AND o.completed_at<hi
  ), receipts AS (
-   SELECT cents FROM business_collections CROSS JOIN bounds
+   SELECT cents, commercial FROM business_collections CROSS JOIN bounds
    WHERE business_id=$1 AND created_at>=lo AND created_at<hi
  ), events AS (
    SELECT * FROM business_stock_events CROSS JOIN bounds
@@ -140,6 +142,7 @@ export async function monthlyInsights(
     FROM closed WHERE status='delivered') AS delivered,
    (SELECT count(*)::int FROM business_orders WHERE business_id=$1 AND status='delivered' AND completed_at IS NULL) AS undated,
    (SELECT coalesce(sum(cents),0) FROM receipts WHERE cents>0)::float8 AS collected,
+   (SELECT coalesce(-sum(cents),0) FROM receipts WHERE commercial)::float8 AS commercial,
    (SELECT coalesce(-sum(cents),0) FROM receipts WHERE cents<0)::float8 AS refunds,
    (SELECT coalesce(sum((detail->>'cents')::bigint),0) FROM events WHERE kind='purchase')::float8 AS purchases,
    (SELECT coalesce(sum((detail->>'cents')::bigint),0) FROM events WHERE kind='discard')::float8 AS losses,

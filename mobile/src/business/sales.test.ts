@@ -68,3 +68,24 @@ it("mantiene el saldo histórico del recibo sin mostrar información privada del
   expect(receipt).toContain("$2.11");
   expect(receipt).not.toContain(entry.reference);
 });
+
+it("un reembolso final reduce la venta sin reabrir el saldo ni alterar el recibo original", () => {
+  const payment = {
+    cart: "c",
+    sequence: 1,
+    cents: 200,
+    created: "2026-12-26T11:00",
+    method: "cash" as const,
+    pictured: false,
+    reference: "",
+  };
+  const refund = { ...payment, sequence: 2, cents: -50, commercial: true };
+  const lines = [{ ...first, sale: 150, entries: [payment, refund] }];
+  expect(saleTotals(lines)).toMatchObject({ received: 150, due: 0, profit: 20 });
+  expect(paymentReceipt("Casa", "Luz", lines, [payment, refund], payment)).toContain(
+    "Total de la venta · $2.00",
+  );
+  expect(paymentReceipt("Casa", "Luz", lines, [payment, refund], refund)).toContain(
+    "Total de la venta · $1.50",
+  );
+});

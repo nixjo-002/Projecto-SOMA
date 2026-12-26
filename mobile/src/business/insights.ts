@@ -11,6 +11,7 @@ export type Report = {
   undated: number;
   collected: number;
   refunds: number;
+  commercial?: number;
   purchases: number;
   losses: number;
   cancelledCost: number;

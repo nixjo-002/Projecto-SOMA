@@ -106,6 +106,14 @@ describeDb('Mi negocio de la primera compra al cierre', () => {
       expect((await inventory(db, id)).lots).toMatchObject([
         { remaining: 50000, value: 200 },
       ]);
+      await expect(
+        orders.collection(owner, {
+          ...entry,
+          sequence: 2,
+          cents: -100,
+          commercial: true,
+        }),
+      ).rejects.toThrow('entregada');
       const second = delivered ? 1000 : -500;
       if (!delivered) {
         await expect(orders.status(owner, { quote, status })).rejects.toThrow(
@@ -173,6 +181,36 @@ describeDb('Mi negocio de la primera compra al cierre', () => {
           },
         ],
       });
+      if (delivered) {
+        const refund = {
+          ...entry,
+          sequence: 3,
+          cents: -1500,
+          commercial: true,
+        };
+        const result = await Promise.all([
+          orders.collection(owner, refund),
+          orders.collection(owner, refund),
+        ]);
+        expect(result.filter((x) => x.repeated)).toHaveLength(1);
+        await expect(
+          orders.collection(owner, { ...refund, commercial: false }),
+        ).rejects.toThrow();
+        await expect(
+          orders.collection(owner, { ...entry, sequence: 4, cents: 1 }),
+        ).rejects.toThrow();
+        const updated = await shop.dashboard(owner);
+        if (!updated.shop) throw Error('Falta el negocio');
+        expect(updated.orders[0].sale).toBe(0);
+        expect(updated.cash.balance).toBe(-500);
+        expect(updated.cash.entries[1].snapshot).toMatchObject({
+          profit: 900,
+          closing: 1000,
+        });
+        expect(
+          await shop.insights(owner, updated.cash.today.slice(0, 7)),
+        ).toMatchObject({ commercial: 1500, refunds: 1500 });
+      }
     },
   );
 });

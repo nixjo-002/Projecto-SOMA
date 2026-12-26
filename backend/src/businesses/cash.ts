@@ -109,7 +109,8 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
         expenses,
         measured: r.measured,
         missing: r.missing,
-        profit: r.profit - r.losses - r.cancelledCost - expenses,
+        commercial: r.commercial,
+        profit: r.profit - r.losses - r.cancelledCost - r.commercial - expenses,
       };
     }
     await client.query(

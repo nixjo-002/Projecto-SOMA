@@ -3,10 +3,10 @@ import { latest, type Workshop, type Offer } from "./model";
 import { supplyAlerts, type Report } from "./insights";
 
 export function breakEven(
-  r: Pick<Report, "measured" | "profit" | "losses" | "cancelledCost">,
+  r: Pick<Report, "measured" | "profit" | "losses" | "cancelledCost" | "commercial">,
   fixed: number,
 ) {
-  const expenses = fixed + r.losses + r.cancelledCost;
+  const expenses = fixed + r.losses + r.cancelledCost + (r.commercial ?? 0);
   if (r.profit <= 0 || !r.measured) return null;
   const target = Number((BigInt(expenses) * BigInt(r.measured) + BigInt(r.profit) - 1n) / BigInt(r.profit));
   if (!Number.isSafeInteger(target)) return null;

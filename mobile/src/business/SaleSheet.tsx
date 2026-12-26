@@ -1,3 +1,4 @@
+import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { useRef, useState } from "react";
@@ -64,6 +65,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   const suggested = slot && conflict ? earlierSlot(slot, data.orders) : null;
   const customerName = data.customers.find((c) => c.id === (draft ? customer : lines[0]?.customer))?.name;
   const refund = mode === "refund";
+  const [reason, setReason] = useState<RefundKind>("correction");
+  const deliveredRefund = refund && lines.every((l) => l.status === "delivered");
+  const commercial = deliveredRefund && reason === "commercial";
   let net: number | undefined;
   try {
     net = draft ? original - dollars(discount, original, "Descuento") : total.net;
@@ -119,7 +123,13 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
     try {
       const cents = dollars(amount, limit, paymentLabel);
       if (!cents && (!draft || proof || reference.trim())) throw Error("Indica el importe del movimiento.");
-      const payment = { cents: refund ? -cents : cents, method, reference: reference.trim(), proof };
+      const payment = {
+        commercial,
+        cents: refund ? -cents : cents,
+        method,
+        reference: reference.trim(),
+        proof,
+      };
       const paymentRows = cents
         ? [
             { label: paymentLabel, value: money(cents), highlight: !draft },
@@ -161,11 +171,14 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         );
       } else {
         confirm(
-          refund ? "Registrar devolución" : "Registrar cobro",
+          commercial ? "Reembolso definitivo" : refund ? "Registrar devolución" : "Registrar cobro",
           customerName ?? "Venta",
           "sale-payment",
           { sequence: entries.length + 1, payment },
-          [...paymentRows, { label: "Saldo posterior", value: money(total.due - payment.cents) }],
+          [
+            ...paymentRows,
+            { label: "Saldo posterior", value: money(commercial ? total.due : total.due - payment.cents) },
+          ],
         );
       }
     } catch (e) {
@@ -201,6 +214,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         {paymentLabel}
         {draft ? " · Opcional" : ""}
       </Eyebrow>
+      {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
       <Field label={"Importe en USD · Máximo " + money(limit)}>
         <BusinessInput
           currency
@@ -413,7 +427,10 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                   <GhostButton
                     label="Registrar devolución"
                     disabled={busy}
-                    onPress={() => setMode("refund")}
+                    onPress={() => {
+                      setReason("correction");
+                      setMode("refund");
+                    }}
                   />
                 )}
                 {lines.every((l) => l.status === "ready") && (
@@ -455,6 +472,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 </Eyebrow>
                 <Text selectable style={s.label}>
                   {e.method === "transfer" ? "Transferencia" : "Efectivo"} · {money(e.cents)}
+                  {e.commercial ? " · Reembolso definitivo" : ""}
                 </Text>
                 {!!e.reference && (
                   <Text selectable style={s.text}>

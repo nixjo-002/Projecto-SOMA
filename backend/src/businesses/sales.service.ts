@@ -53,7 +53,7 @@ async function pending(c: PoolClient, id: string, cart: string) {
 async function balances(c: PoolClient, id: string, cart: string) {
   const { rows } = await c.query<Balance>(
     `
- SELECT o.quote,o.status,((q.snapshot->>'sale')::bigint-o.discount)::float8 AS sale,
+ SELECT o.quote,o.status,((q.snapshot->>'sale')::bigint-o.discount+coalesce(sum(p.cents) FILTER (WHERE p.commercial),0))::float8 AS sale,
  coalesce(sum(p.cents),0)::float8 AS paid,count(p.sequence)::int AS sequence
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  LEFT JOIN business_collections p ON p.business_id=o.business_id AND p.quote=o.quote
@@ -93,13 +93,22 @@ async function collect(
   const {
     cart,
     sequence,
-    payment: { cents, method, reference },
+    payment: { cents, method, reference, commercial = false },
   } = d;
-  const args = [id, cart, sequence, cents, method, reference.trim(), proof];
+  const args = [
+    id,
+    cart,
+    sequence,
+    cents,
+    method,
+    reference.trim(),
+    proof,
+    commercial,
+  ];
   const {
     rows: [previous],
   } = await c.query<{ same: boolean }>(
-    `SELECT cents=$4 AND method=$5 AND reference=$6 AND proof IS NOT DISTINCT FROM $7::bytea AS same FROM business_sale_payments WHERE business_id=$1 AND cart=$2 AND sequence=$3`,
+    `SELECT cents=$4 AND method=$5 AND reference=$6 AND proof IS NOT DISTINCT FROM $7::bytea AND commercial=$8 AS same FROM business_sale_payments WHERE business_id=$1 AND cart=$2 AND sequence=$3`,
     args,
   );
   if (previous?.same) return { repeated: true };
@@ -111,6 +120,8 @@ async function collect(
     [id, cart],
   );
   if (
+    (commercial &&
+      (cents >= 0 || lines.some((l) => l.status !== 'delivered'))) ||
     previous ||
     last.count + 1 !== sequence ||
     lines.some((l) => l.status === 'cancelled')
@@ -123,19 +134,20 @@ async function collect(
     lines.map((l) => (cents > 0 ? l.sale - l.paid : l.paid)),
   );
   await c.query(
-    'INSERT INTO business_sale_payments(business_id,cart,sequence,cents,method,reference,proof) VALUES($1,$2,$3,$4,$5,$6,$7)',
+    'INSERT INTO business_sale_payments(business_id,cart,sequence,cents,method,reference,proof,commercial) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
     args,
   );
   for (const [i, line] of lines.entries()) {
     if (parts[i])
       await c.query(
-        'INSERT INTO business_collections(business_id,quote,sequence,cents,method) VALUES($1,$2,$3,$4,$5)',
+        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial) VALUES($1,$2,$3,$4,$5,$6)',
         [
           id,
           line.quote,
           line.sequence + 1,
           Math.sign(cents) * parts[i],
           method,
+          commercial,
         ],
       );
   }

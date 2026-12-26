@@ -1,6 +1,7 @@
 import { ItemIcon } from "./ItemIcon";
 import { AmountRow } from "./FinancialSummary";
 import { ItemAction } from "./ItemAction";
+import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { SaleSheet } from "./SaleSheet";
@@ -131,8 +132,12 @@ function LineSheet({
     ? (data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote])
     : undefined;
   const refund = mode === "refund";
+  const [reason, setReason] = useState<RefundKind>("correction");
+  const deliveredRefund = refund && order?.status === "delivered";
+  const commercial = deliveredRefund && reason === "commercial";
   const limit = order ? (refund ? paid(order) : due(order)) : 0;
   function change(m: Mode) {
+    setReason("correction");
     setMode(m);
     setError("");
     setAmount("");
@@ -268,15 +273,24 @@ function LineSheet({
       const cents = numberField(amount, "Importe", true, 1, 100000000000);
       if (cents > limit) throw new Error("El máximo es " + money(limit) + ".");
       review(
-        refund ? "Confirmar devolución" : "Confirmar cobro",
+        commercial ? "Confirmar reembolso definitivo" : refund ? "Confirmar devolución" : "Confirmar cobro",
         [selected?.name, product].filter(Boolean).join(" · "),
         "collections",
-        { quote: o.quote, sequence: o.entries.length + 1, cents: refund ? -cents : cents, method },
+        {
+          quote: o.quote,
+          sequence: o.entries.length + 1,
+          cents: refund ? -cents : cents,
+          commercial,
+          method,
+        },
         refund,
         [
           { label: refund ? "A devolver" : "A registrar", value: money(cents), highlight: true },
           { label: "Medio de pago", value: method === "cash" ? "Efectivo" : "Transferencia" },
-          { label: "Saldo posterior", value: money(due(o) + (refund ? cents : -cents)) },
+          {
+            label: "Saldo posterior",
+            value: money(commercial ? due(o) : due(o) + (refund ? cents : -cents)),
+          },
         ],
         "Registra solo dinero que ya cambió de manos.",
       );
@@ -398,7 +412,8 @@ function LineSheet({
                       Costo previsto {money(quote.snapshot.cost)} · Resultado {money(quote.snapshot.profit)}
                     </Text>
                     <Text style={s.small}>
-                      El enlace de {request.name} mostrará el estado y la fecha de este pedido. Verifica que el cliente sea el correcto.
+                      El enlace de {request.name} mostrará el estado y la fecha de este pedido. Verifica que
+                      el cliente sea el correcto.
                     </Text>
                   </Card>
                 )}
@@ -594,11 +609,14 @@ function LineSheet({
                   ? "Cancelado"
                   : due(order)
                     ? "Por cobrar " + money(due(order))
-                    : "Pagado"}
+                    : order.sale === 0 && order.entries.some((e) => e.commercial)
+                      ? "Reembolsado"
+                      : "Pagado"}
               </Text>
               {order.entries.map((e) => (
                 <Text key={e.sequence} style={s.small}>
                   {when(e.created)} · {e.method === "cash" ? "Efectivo" : "Transferencia"} · {money(e.cents)}
+                  {e.commercial ? " · Reembolso definitivo" : ""}
                 </Text>
               ))}
               {!order.cart && due(order) > 0 && (
@@ -609,7 +627,7 @@ function LineSheet({
               )}
             </Card>
             {order.production?.result && (
-              <CostSummary result={order.production.result} cancelled={order.status === "cancelled"} />
+              <CostSummary result={{ ...order.production.result, profit: order.sale - order.production.result.total }} cancelled={order.status === "cancelled"} />
             )}
             {order.cart && (
               <GhostButton
@@ -651,6 +669,7 @@ function LineSheet({
             <Text style={s.label}>
               {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
             </Text>
+            {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
             <Field label="Importe (USD)">
               <BusinessInput
                 accessibilityLabel="Importe"

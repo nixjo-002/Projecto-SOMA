@@ -57,6 +57,7 @@ function Sales({ r, recorded }: { r: Report; recorded: number }) {
       <Card>
         <Eyebrow>Cobros del mes</Eyebrow>
         <Amount label="Recibido" value={r.collected} />
+        {!!r.commercial && <Amount label="Del total devuelto, definitivo" value={r.commercial} />}
         <Amount label="Devuelto" value={r.refunds} />
         <Amount label="Cobro neto" value={r.collected - r.refunds} />
         <Text style={s.small}>Incluye anticipos y pagos de pedidos de otros meses.</Text>

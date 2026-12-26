@@ -24,11 +24,12 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
     <Card>
       <Eyebrow>Punto de equilibrio del mes</Eyebrow>
       <Amount label="Gastos registrados" value={recorded} />
+      {!!r.commercial && <Amount label="Reembolsos definitivos" value={r.commercial} />}
       <Amount label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />
       <Amount
         label="Resultado tras gastos y bajas"
         strong
-        value={r.profit - recorded - r.losses - r.cancelledCost}
+        value={r.profit - recorded - r.losses - r.cancelledCost - (r.commercial ?? 0)}
       />
       <View style={s.divider} />
       <Field
@@ -45,7 +46,7 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
           onChangeText={setInput}
         />
       </Field>
-      {!input && !recorded && !r.losses && !r.cancelledCost ? (
+      {!input && !recorded && !r.losses && !r.cancelledCost && !r.commercial ? (
         <Text style={s.text}>Ingresa tus gastos para estimar cuánto falta vender.</Text>
       ) : expenses === null ? (
         <Text accessibilityRole="alert" style={{ color: "#B42318" }}>

@@ -597,6 +597,12 @@ describeDb('Catálogo local con PostgreSQL', () => {
       sequence: 2,
       payment: { cents: 538, method: 'cash' as const, reference: '' },
     };
+    await expect(
+      sales.payment(a, {
+        ...payment,
+        payment: { ...payment.payment, cents: -100, commercial: true },
+      }),
+    ).rejects.toThrow();
     const concurrent = await Promise.all([
       sales.payment(a, payment),
       sales.payment(a, payment),
@@ -664,6 +670,24 @@ describeDb('Catálogo local con PostgreSQL', () => {
       confirmed: baseline.confirmed + 1,
       amount: baseline.amount + 839,
     });
+    const compensation = {
+      ...payment,
+      sequence: 4,
+      payment: { ...payment.payment, cents: -200, commercial: true },
+    };
+    await sales.payment(a, compensation);
+    expect((await sales.payment(a, compensation)).repeated).toBe(true);
+    const adjusted = (await agenda(db, business)).orders.filter(
+      (l) => l.cart === group.id,
+    );
+    expect(adjusted.reduce((sum, l) => sum + l.sale, 0)).toBe(639);
+    await expect(
+      sales.payment(a, {
+        ...payment,
+        sequence: 5,
+        payment: { ...payment.payment, cents: 2 },
+      }),
+    ).rejects.toThrow();
     const partial = {
       ...group,
       id: randomUUID(),

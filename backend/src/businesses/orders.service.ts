@@ -20,6 +20,7 @@ import type {
 type Status = 'confirmed' | StatusDto['status'];
 type Entry = Omit<CollectionDto, 'quote'> & { created: string };
 type Order = {
+  cart: string | null;
   production:
     | (import('./production').Run & {
         result?: ReturnType<typeof import('./production').closeRun>;
@@ -57,15 +58,15 @@ export async function agenda(db: DatabaseService, id: string) {
  SELECT o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
- q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount)::float8 AS sale,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('sequence',sequence,'cents',cents,'method',method,'created',${localTime('created_at')}) ORDER BY sequence)
+ q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount+coalesce((SELECT sum(cents) FROM business_collections WHERE business_id=o.business_id AND quote=o.quote AND commercial),0))::float8 AS sale,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('sequence',sequence,'cents',cents,'method',method,'commercial',commercial,'created',${localTime('created_at')}) ORDER BY sequence)
  FROM business_collections c WHERE c.business_id=o.business_id AND c.quote=o.quote),'[]'::jsonb) AS entries
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  WHERE o.business_id=$1 ORDER BY o.delivery,o.quote`,
     [id],
   );
   const { rows: salePayments } = await pool.query(
-    `SELECT cart,sequence,cents::float8,method,reference,proof IS NOT NULL AS pictured,${localTime('created_at')} AS created
+    `SELECT cart,sequence,cents::float8,method,reference,commercial,proof IS NOT NULL AS pictured,${localTime('created_at')} AS created
     FROM business_sale_payments WHERE business_id=$1 ORDER BY cart,sequence`,
     [id],
   );
@@ -241,7 +242,7 @@ export class OrdersService {
       count: number;
     }>(
       `
- SELECT o.status,o.sale_cart IS NOT NULL AS grouped,o.production IS NOT NULL AS started,q.snapshot->'sale' AS sale,
+ SELECT o.status,o.sale_cart IS NOT NULL AS grouped,o.production IS NOT NULL AS started,((q.snapshot->'sale')::bigint + coalesce(sum(c.cents) FILTER (WHERE c.commercial),0))::float8 AS sale,
  COALESCE(SUM(c.cents),0)::text AS paid,COUNT(c.sequence)::int AS count
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  LEFT JOIN business_collections c ON c.business_id=o.business_id AND c.quote=o.quote
@@ -284,21 +285,23 @@ export class OrdersService {
       // conserva el número incluso si el servidor ya confirmó el primer envío.
       if (d.sequence <= row.count) {
         const same = await c.query(
-          'SELECT 1 FROM business_collections WHERE business_id=$1 AND quote=$2 AND sequence=$3 AND cents=$4 AND method=$5',
-          [id, d.quote, d.sequence, d.cents, d.method],
+          'SELECT 1 FROM business_collections WHERE business_id=$1 AND quote=$2 AND sequence=$3 AND cents=$4 AND method=$5 AND commercial=$6',
+          [id, d.quote, d.sequence, d.cents, d.method, d.commercial ?? false],
         );
         if (same.rowCount) return { sequence: d.sequence, repeated: true };
       }
       if (row.status === 'cancelled' || d.sequence !== row.count + 1)
         throw new ConflictException('El pedido cambió. Actualiza el saldo.');
+      if (d.commercial && (row.status !== 'delivered' || d.cents >= 0))
+        throw new ConflictException('Solo se reembolsa una venta entregada.');
       const next = row.paid + d.cents;
       if (next > row.sale || next < 0)
         throw new ConflictException(
           'El importe supera el saldo o lo recibido.',
         );
       await c.query(
-        'INSERT INTO business_collections(business_id,quote,sequence,cents,method) VALUES($1,$2,$3,$4,$5)',
-        [id, d.quote, d.sequence, d.cents, d.method],
+        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial) VALUES($1,$2,$3,$4,$5,$6)',
+        [id, d.quote, d.sequence, d.cents, d.method, d.commercial ?? false],
       );
       return { sequence: d.sequence, repeated: false };
     });
