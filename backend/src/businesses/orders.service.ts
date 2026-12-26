@@ -15,11 +15,13 @@ import type {
   MoveOrderDto,
   StatusDto,
   CollectionDto,
+  PaymentDueDto,
 } from './dto/orders.dto';
 
 type Status = 'confirmed' | StatusDto['status'];
 type Entry = Omit<CollectionDto, 'quote'> & { created: string };
 type Order = {
+  paymentDue: string | null;
   cart: string | null;
   webRequest: boolean;
   production:
@@ -56,7 +58,7 @@ export async function agenda(db: DatabaseService, id: string) {
   );
   const orders = await pool.query<Order & { plan: Production | null }>(
     `
- SELECT EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ SELECT to_char(o.payment_due,'YYYY-MM-DD') AS "paymentDue", EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
  q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount+coalesce((SELECT sum(cents) FROM business_collections WHERE business_id=o.business_id AND quote=o.quote AND commercial),0))::float8 AS sale,
@@ -131,6 +133,60 @@ export function canChange(from: Status, to: StatusDto['status'], paid: number) {
 @Injectable()
 export class OrdersService {
   constructor(private db: DatabaseService) {}
+
+  setPaymentDue(owner: string, d: PaymentDueDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      const target = d.grouped
+        ? 'o.sale_cart=$2'
+        : 'o.quote=$2 AND o.sale_cart IS NULL';
+      // Las devoluciones comerciales reducen tanto la venta como lo cobrado.
+      const { rows } = await c.query<{
+        status: Status;
+        previous: string | null;
+        today: string;
+        balance: number;
+      }>(
+        `SELECT o.status,to_char(o.payment_due,'YYYY-MM-DD') AS previous,
+          to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
+          ((q.snapshot->>'sale')::bigint-o.discount-coalesce((
+            SELECT sum(cents) FROM business_collections p
+            WHERE p.business_id=o.business_id AND p.quote=o.quote AND NOT p.commercial
+          ),0))::float8 AS balance
+         FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
+         WHERE o.business_id=$1 AND ${target} FOR UPDATE OF o`,
+        [id, d.id],
+      );
+      if (!rows.length) throw new NotFoundException('Pedido no encontrado.');
+      const balance = rows.reduce((sum, r) => sum + r.balance, 0);
+      if (
+        rows.some((r) => r.status === 'cancelled') ||
+        balance <= 0 ||
+        balance !== d.balance
+      )
+        throw new ConflictException(
+          'El saldo cambió. Actualiza los pedidos antes de continuar.',
+        );
+      const day = d.day || null;
+      if (rows.every((r) => r.previous === day)) return { paymentDue: day };
+      if (rows.some((r) => (r.previous ?? '') !== d.previous))
+        throw new ConflictException(
+          'La fecha cambió. Actualiza los pedidos antes de continuar.',
+        );
+      if (
+        day &&
+        (day < rows[0].today ||
+          !Number.isFinite(Date.parse(day)) ||
+          new Date(day).toISOString().slice(0, 10) !== day)
+      )
+        throw new BadRequestException('Elige una fecha válida desde hoy.');
+      await c.query(
+        `UPDATE business_orders o SET payment_due=$3 WHERE o.business_id=$1 AND ${target}`,
+        [id, d.id, day],
+      );
+      return { paymentDue: day };
+    });
+  }
+
   customer(owner: string, d: CustomerDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       const {

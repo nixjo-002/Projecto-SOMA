@@ -93,6 +93,20 @@ describeDb('Agenda con PostgreSQL', () => {
       method: 'cash' as const,
     };
     await expect(orders.collection(b, entry)).rejects.toThrow('Pedido');
+    const agreement = {
+      id: first.quote,
+      grouped: false,
+      balance: 1800,
+      previous: '',
+      day: '2090-02-01',
+    };
+    await expect(orders.setPaymentDue(b, agreement)).rejects.toThrow();
+    for (const day of ['2090-02-30', '2001-01-01'])
+      await expect(
+        orders.setPaymentDue(a, { ...agreement, day }),
+      ).rejects.toThrow('fecha válida');
+    await orders.setPaymentDue(a, agreement);
+    await orders.setPaymentDue(a, agreement);
     const twice = await Promise.all([
       orders.collection(a, entry),
       orders.collection(a, entry),
@@ -102,7 +116,15 @@ describeDb('Agenda con PostgreSQL', () => {
       starts: '2090-01-01T10:40',
       sale: 1800,
       entries: [{ cents: 600 }],
+      paymentDue: agreement.day,
     });
+    const clear = { ...agreement, day: '', previous: agreement.day };
+    await expect(orders.setPaymentDue(a, clear)).rejects.toThrow('saldo');
+    await expect(
+      orders.setPaymentDue(a, { ...clear, balance: 1200, previous: '' }),
+    ).rejects.toThrow('fecha cambió');
+    await orders.setPaymentDue(a, { ...clear, balance: 1200 });
+    expect((await agenda(db, id)).orders[0].paymentDue).toBeNull();
     await expect(
       orders.collection(a, { ...entry, cents: 900 }),
     ).rejects.toThrow('cambió');

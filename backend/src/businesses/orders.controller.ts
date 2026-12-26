@@ -11,6 +11,7 @@ import {
   MoveOrderDto,
   StatusDto,
   CollectionDto,
+  PaymentDueDto,
 } from './dto/orders.dto';
 @Controller('businesses/me')
 @Roles('user')
@@ -33,6 +34,12 @@ export class OrdersController {
   }
   @Post('status') status(@CurrentUser() u: AuthUser, @Body() d: StatusDto) {
     return this.service.status(u.sub, d);
+  }
+  @Post('payment-due') paymentDue(
+    @CurrentUser() u: AuthUser,
+    @Body() d: PaymentDueDto,
+  ) {
+    return this.service.setPaymentDue(u.sub, d);
   }
   @Post('collections') collection(
     @CurrentUser() u: AuthUser,

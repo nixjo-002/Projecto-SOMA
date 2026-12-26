@@ -53,3 +53,11 @@ export class CollectionDto {
   @IsInt() @Min(-100000000000) @Max(100000000000) @NotEquals(0) cents: number;
   @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
 }
+
+export class PaymentDueDto {
+  @IsUUID() id: string;
+  @IsBoolean() grouped: boolean;
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) balance: number;
+  @Matches(/^(?:20\d\d-\d\d-\d\d)?$/) previous: string;
+  @Matches(/^(?:20\d\d-\d\d-\d\d)?$/) day: string;
+}

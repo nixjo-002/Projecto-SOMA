@@ -595,6 +595,26 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(products.reduce((n, p) => n + p.sale, 0)).toBe(839);
     expect(products.reduce((n, p) => n + p.entries[0].cents, 0)).toBe(301);
     expect(info.salePayments).toHaveLength(1);
+    const agreement = {
+      id: group.id,
+      grouped: true,
+      balance: 538,
+      previous: '',
+      day: '2090-01-25',
+    };
+    await expect(
+      orders.setPaymentDue(a, {
+        ...agreement,
+        id: book.quotes[0],
+        grouped: false,
+      }),
+    ).rejects.toThrow('Pedido');
+    await orders.setPaymentDue(a, agreement);
+    expect(
+      (await agenda(db, business)).orders
+        .filter((o) => o.cart === group.id)
+        .map((o) => o.paymentDue),
+    ).toEqual([agreement.day, agreement.day]);
     const ref = { cart: group.id, sequence: 1 };
     await expect(sales.receipt(b, ref)).rejects.toThrow();
     expect((await sales.receipt(a, ref)).photo).toBeTruthy();
