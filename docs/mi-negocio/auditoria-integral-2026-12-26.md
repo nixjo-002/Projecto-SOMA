@@ -146,3 +146,16 @@ Referencias en `mobile/src/business/replenishment.ts:22-52`, `cash.ts:48-92` y `
 **A1 corregido en el entorno local.** Se conserva la cotización archivada para uso interno. El seguimiento y las estadísticas excluyen los pedidos posteriores asociados a esa cotización. Mientras la solicitud está activa, la confirmación individual exige identificarla desde la bandeja. El servidor rechaza una confirmación desactualizada o un archivo posterior a la reserva. Las versiones anteriores de la APK necesitan actualizarse para confirmar solicitudes web individuales.
 
 **Primera venta guiada.** El panel calcula el paso pendiente con los registros guardados. Una persona puede consultar el [ejemplo del primer insumo](primera-venta-insumo.png), agregar más ingredientes, preparar su receta y definir [cómo venderla por cajas](primera-venta-producto.png). El cálculo del precio precede a la reserva. Las cotizaciones web pendientes se mantienen en la bandeja. Las capturas corresponden al emulador Android con datos ficticios. Queda pendiente observar a una persona que use SOMA por primera vez sin ayuda.
+
+### Segunda comprobación local · Costos, compras y caja
+
+| Caso | Resultado al repetir el ejemplo |
+| --- | --- |
+| A2 | Un huevo útil con 10 % de merma requiere retirar dos unidades. Costo previsto y real de $2. A $1,50 se pierden $0,50. Para un margen del 20 % se sugieren $2,50. |
+| A3 | La cotización y la agenda piden cuatro huevos para las dos preparaciones. Se suma el consumo de cada preparación antes de comprar paquetes. |
+| A4 | Al pasar el precio del huevo de $1 a $2, la revisión y la campaña detectan $2. La promoción a $1,43 queda fuera del margen. La comprobación usa el último precio registrado del mismo proveedor, unidad y tamaño. Las cotizaciones guardadas mantienen sus importes. |
+| A5 | Si el insumo se necesita el 27 y llega el 30, la proyección reserva la compra urgente y conserva la original. Con $5 iniciales y una compra urgente de $6 faltará $1 antes del cobro. Si se cobran $10 y se pagan ambas compras quedarán $3. Si el proveedor adelanta el suministro al 27 se elimina la reserva adicional. |
+
+La reserva es una estimación. No crea compras ni movimientos. La llegada se evalúa por día, sin hora de recepción. El saldo previsto presupone que el negocio cubre los faltantes y puede entregar. El costo final sigue dependiendo de los lotes consumidos y los ajustes reales de producción.
+
+Pasaron 34 pruebas unitarias del módulo de backend, 11 integraciones con PostgreSQL y 314 pruebas móviles. Se corrigieron los dos errores de tipos en las pruebas de negocio. El chequeo global de backend sigue mostrando 22 errores en otros archivos.

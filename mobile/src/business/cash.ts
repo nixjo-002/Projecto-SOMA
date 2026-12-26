@@ -48,20 +48,31 @@ export function monthlyExpenses(book: Book | undefined, month: string) {
 }
 export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "offers" | "purchases">) {
   const estimate = weekly(data, book.today);
-  // Reserva los paquetes en tránsito una vez, incluso si también cubren un faltante.
-  const committed = new Map<string, number>();
+  // Un suministro posterior queda disponible para las siguientes preparaciones.
+  const committed = new Map<string, { left: number; expected: string }>();
+  const delays: { name: string; needed: string; expected: string; cost: number }[] = [];
   const purchases: { day: string; cost: number }[] = [];
   for (const order of supplyOrders(data)) {
-    if (!order.left || order.expected > estimate.end) continue;
-    committed.set(order.offer, order.left);
+    if (!order.left) continue;
+    committed.set(order.offer, order);
+    if (order.expected > estimate.end) continue;
     purchases.push({ day: order.expected, cost: order.left * order.item.cents });
   }
   for (const item of estimate.items) {
-    const held = committed.get(item.id) ?? 0;
-    const covered = Math.min(held, item.packs);
-    committed.set(item.id, held - covered);
-    if (covered < item.packs)
-      purchases.push({ day: item.date, cost: (item.packs - covered) * (item.cost / item.packs) });
+    const supply = committed.get(item.id);
+    const needed = item.date < book.today ? book.today : item.date;
+    let packs = item.packs;
+    const unitPrice = item.cost / item.packs;
+    if (supply?.left) {
+      const matched = Math.min(supply.left, packs);
+      if (supply.expected <= needed && supply.expected >= book.today) {
+        supply.left -= matched;
+        packs -= matched;
+      } else {
+        delays.push({ name: item.name, needed, expected: supply.expected, cost: matched * unitPrice });
+      }
+    }
+    if (packs) purchases.push({ day: needed, cost: packs * unitPrice });
   }
   const plan = { ...estimate, total: purchases.reduce((sum, p) => sum + p.cost, 0) };
   const customers = data.orders
@@ -86,8 +97,9 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
   const timeline = [...events.values()]
     .sort((a, b) => a.day.localeCompare(b.day))
     .map((e) => {
+      const gap = e.outgoing ? Math.max(0, e.outgoing - balance) : 0;
       balance += e.incoming - e.outgoing;
-      return { ...e, balance };
+      return { ...e, balance, gap };
     });
-  return { customers, bills, owed, available, plan, timeline, balance };
+  return { customers, bills, owed, available, plan, timeline, balance, delays };
 }

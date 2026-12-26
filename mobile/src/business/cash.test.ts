@@ -93,3 +93,48 @@ it("reserva las órdenes parciales una sola vez y excluye lo cancelado", () => {
   supply.cancelled = true;
   expect(forecast(book, data).plan.total).toBe(400);
 });
+
+it("separa la compra urgente del suministro tardío y libera la reserva si llega a tiempo", () => {
+  const item = {
+    id: "a",
+    name: "Harina",
+    supplier: "Sol",
+    size: 1000,
+    unit: "g",
+    gross: 500,
+    packs: 1,
+    cost: 600,
+  };
+  const supply = { number: 1, offer: "a", expected: "2026-12-30", packs: 1, received: 0, cancelled: false };
+  const data = {
+    orders: [
+      {
+        quote: "q",
+        customer: "c",
+        product: "Pan",
+        quantity: 1,
+        notes: "",
+        finishes: "2026-12-27T10:00",
+        buffer: 60,
+        status: "confirmed",
+        starts: "2026-12-27T09:00",
+        delivery: "2026-12-27T11:00",
+        sale: 1000,
+        entries: [],
+      } satisfies Order,
+    ],
+    stock: { version: 1, lots: [], events: [], supplies: [supply] },
+    offers: [{ ...item, cents: 600, created_at: book.today }],
+    purchases: { "2026-12-27": { items: [item], total: 600, count: 1 } },
+  };
+  const cash = { ...book, balance: 500, bills: [] };
+  const result = forecast(cash, data);
+  expect(result.delays).toMatchObject([{ name: "Harina", needed: "2026-12-27", cost: 600 }]);
+  expect(result.timeline).toMatchObject([
+    { outgoing: 600, gap: 100 },
+    { outgoing: 600, balance: 300 },
+  ]);
+  expect(supply.packs).toBe(1);
+  supply.expected = "2026-12-27";
+  expect(forecast(cash, data)).toMatchObject({ delays: [], plan: { total: 600 }, balance: 900 });
+});

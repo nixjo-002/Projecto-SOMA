@@ -180,6 +180,21 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           value={Math.abs(f.available)}
         />
       </Hero>
+      {!!f.delays.length && (
+        <View style={{ gap: 6 }}>
+          <Text style={s.label}>Hay insumos que podrían llegar tarde</Text>
+          {f.delays.map((delay, i) => (
+            <Text key={i} style={s.text}>
+              {delay.name} se necesita el {date(delay.needed)}. La entrega del proveedor está prevista para el{" "}
+              {date(delay.expected)}. Reservamos {money(delay.cost)} para cubrir el faltante.
+            </Text>
+          ))}
+          <Text style={s.small}>
+            Solo podrás cobrar al entregar si consigues los insumos a tiempo. La proyección mantiene también
+            la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.
+          </Text>
+        </View>
+      )}
       <Segmented
         adaptive
         value={tab}
@@ -253,13 +268,14 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
           <Text style={s.title}>{money(f.balance)}</Text>
           <Text style={s.small}>
-            Proyección con cobros al entregar, pagos al vencer y compras al recibir o al iniciar. Los atrasos cuentan hoy.
-            El saldo real solo cambia al registrar movimientos.
+            Proyección con cobros al entregar, pagos al vencer y compras al recibir o al iniciar. Los atrasos
+            cuentan hoy. El saldo real solo cambia al registrar movimientos.
           </Text>
           {f.timeline.map((t) => (
             <View key={t.day} style={{ gap: 7 }}>
               <View style={s.divider} />
               <Amount label={"Saldo al " + date(t.day)} value={t.balance} />
+              {!!t.gap && <Text style={s.text}>Si pagas antes de cobrar, te faltan {money(t.gap)}.</Text>}
               <CashBars incoming={t.incoming} outgoing={t.outgoing} peak={peak} />
             </View>
           ))}
