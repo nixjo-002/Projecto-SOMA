@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { ActionButton } from '@/components/ui/BrandForm';
 import { Card, Eyebrow, Segmented } from '@/components/user/panel/ui';
 import { deliveryDay } from '@/lib/business/deliveryClock';
 import { todayEcuador, weekdayLong } from '@/lib/business/format';
@@ -94,7 +96,7 @@ function Workshop({ data, open }: { data: Workshop; open: (order: Order) => void
     );
 }
 
-export function OrdersPanel({ data, open, initialFilter = 'open' }: { data: Workshop; open: (order: Order) => void; initialFilter?: Filter }) {
+export function OrdersPanel({ data, open, start, initialFilter = 'open' }: { data: Workshop; open: (order: Order) => void; start: () => void; initialFilter?: Filter }) {
     const [filter, select] = useState<Filter>(initialFilter);
     const [limit, more] = useState(8);
     const orders = useMemo(() => {
@@ -119,6 +121,7 @@ export function OrdersPanel({ data, open, initialFilter = 'open' }: { data: Work
                     <p className="text-[15px] font-bold text-[#13251A]">{inProgress} en curso · {money(pending)} por cobrar</p>
                 )}
             </div>
+            <ActionButton label="Nuevo pedido" icon={<Plus className="h-5 w-5" aria-hidden="true" />} onClick={start} className="w-full" />
             <Segmented
                 label="Pedidos"
                 value={filter}

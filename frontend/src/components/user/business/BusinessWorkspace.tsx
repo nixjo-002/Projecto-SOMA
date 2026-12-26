@@ -1,27 +1,31 @@
 "use client";
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { BookOpen, Package, Store, Wallet } from 'lucide-react';
 import { ActionButton, InlineNotice, fieldClass } from '@/components/ui/BrandForm';
 import { SomaMascot } from '@/components/ui/SomaMascot';
 import { Card, Eyebrow, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { useStoredUser } from '@/components/user/profile/MemberAvatar';
 import { useCachedResource } from '@/lib/memoryCache';
-import type { Workshop } from '@/lib/business/model';
+import type { Product, Workshop } from '@/lib/business/model';
 import type { Order } from '@/lib/business/orders';
 import { businessKey, createBusiness, fetchDashboard } from './businessApi';
 import { OrderDetail } from './OrderDetail';
 import { InventoryCard } from './InventoryPanel';
 import { OrdersPanel } from './OrdersPanel';
-import { SalesCard } from './ProductsPanel';
+import { OrderStart, OrderSchedule, type SavedQuote } from './OrderCreate';
+import { QuoteForm, SalesCard, type SalesView } from './ProductsPanel';
 import { KitchenCard } from './RecipesPanel';
 import { TodayPanel } from './TodayPanel';
 
 // «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
-// Hoy y Pedidos, con cobros, entregas, cancelaciones, la preparación con inventario y las ventas
-// de varios productos; el inventario (compras, bajas, mínimos), los insumos, las recetas, los
-// productos y las cotizaciones. Lo demás (crear pedidos, órdenes a proveedores, caja y catálogo)
-// sigue en la app.
+// Hoy y Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
+// preparación con inventario y las ventas de varios productos); el inventario (compras, bajas,
+// mínimos), los insumos, las recetas, los productos y las cotizaciones. Lo demás (órdenes a
+// proveedores, caja y catálogo) sigue en la app.
+
+type Flow = { kind: 'start' } | { kind: 'quote'; product: Product } | { kind: 'schedule'; quote: SavedQuote };
 
 const IN_APP = [
     { label: 'Caja y resultados', icon: Wallet },
@@ -79,6 +83,8 @@ export function BusinessWorkspace() {
     const resource = useCachedResource(user?.id ? businessKey(user.id) : null, fetchDashboard);
     const [order, setOrder] = useState<Order | null>(null);
     const [ordersView, setOrdersView] = useState<{ key: number; filter: 'open' | 'due' }>({ key: 0, filter: 'open' });
+    const [flow, setFlow] = useState<Flow | null>(null);
+    const [sales, setSales] = useState<SalesView>(null);
 
     if (!resource.data) {
         if (resource.error) return <PanelError message={resource.error} />;
@@ -89,6 +95,8 @@ export function BusinessWorkspace() {
     // El detalle se abre con el pedido tal como llegó; al guardar se vuelve a pedir todo.
     const current = order ? data.orders.find((o) => o.quote === order.quote) ?? order : null;
     // Como en la app: «En curso» abre las entregas y «Por cobrar» los saldos.
+    // Toda cotización guardada para un pedido termina aquí: cliente, entrega y franja.
+    const schedule = (quote: SavedQuote) => setFlow({ kind: 'schedule', quote });
     const showOrders = (filter: 'open' | 'due') => {
         setOrdersView((view) => ({ key: view.key + 1, filter }));
         document.getElementById('business-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -102,16 +110,16 @@ export function BusinessWorkspace() {
                     <TodayPanel data={data} open={setOrder} showOrders={showOrders} />
                 </div>
                 <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1">
-                    <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} />
+                    <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} start={() => setFlow({ kind: 'start' })} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-2">
                     <InventoryCard data={data} refresh={resource.refresh} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-3">
-                    <KitchenCard data={data} refresh={resource.refresh} />
+                    <KitchenCard data={data} refresh={resource.refresh} createOrder={schedule} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-4">
-                    <SalesCard data={data} refresh={resource.refresh} openOrder={setOrder} />
+                    <SalesCard data={data} refresh={resource.refresh} openOrder={setOrder} createOrder={schedule} open={sales} setOpen={setSales} />
                 </div>
                 <Card className="lg:col-start-1 lg:row-start-5">
                     <Eyebrow>En la app SOMA</Eyebrow>
@@ -126,6 +134,15 @@ export function BusinessWorkspace() {
                     <p className="mt-3 flex items-center gap-2 text-sm text-[#4B5A50]"><BookOpen className="h-4 w-4" aria-hidden="true" />Los cambios que hagas en un lado se ven en el otro.</p>
                 </Card>
             </div>
+            {flow?.kind === 'start' && (
+                <OrderStart data={data} close={() => setFlow(null)} manage={() => { setFlow(null); setSales('products'); }}
+                    selectProduct={(product) => setFlow({ kind: 'quote', product })} selectQuote={schedule} />
+            )}
+            {flow?.kind === 'quote' && <QuoteForm data={data} refresh={resource.refresh} product={flow.product} back={() => setFlow({ kind: 'start' })} continueOrder={schedule} />}
+            {flow?.kind === 'schedule' && (
+                <OrderSchedule data={data} quote={flow.quote} close={() => setFlow(null)}
+                    saved={() => { setFlow(null); void resource.refresh(); toast.success('Pedido confirmado', { description: `Entrega ${flow.quote.snapshot.quantity} × ${flow.quote.snapshot.product.name}` }); showOrders('open'); }} />
+            )}
             {current && <OrderDetail order={current} data={data} close={() => setOrder(null)} saved={resource.refresh} />}
         </main>
     );

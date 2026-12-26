@@ -64,6 +64,13 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
-    for (const route of ['orders', 'customers', 'catalog', 'cash']) expect(backendBusinessPath('POST', [route])).toBeNull();
+    for (const route of ['catalog', 'catalog-offer', 'cash', 'supply', 'receive']) expect(backendBusinessPath('POST', [route])).toBeNull();
+  });
+
+  it('abre clientes, crear y reprogramar pedidos, solo por POST', () => {
+    for (const route of ['customers', 'orders', 'reschedule']) {
+      expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+      expect(backendBusinessPath('GET', [route])).toBeNull();
+    }
   });
 });

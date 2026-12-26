@@ -123,3 +123,11 @@ export const quote = (b: QuoteRequest, save: boolean) =>
         ...(b.simulation ? { simulation: { recipe: b.simulation.recipe, list: b.simulation.list, discount: b.simulation.discount } } : {}),
         save,
     });
+
+// Pedidos desde una cotización (mobile/src/business/OrderSheet.tsx): cliente, entrega y franja de
+// producción. El backend vuelve a comprobar que la franja esté libre.
+export const saveCustomer = (b: { name: string; phone: string }) => call<{ id: string }>('customers', { name: b.name, phone: b.phone });
+export const createOrder = (b: { quote: string; customer: string; delivery: string; buffer: number; notes: string }) =>
+    call<{ quote: string }>('orders', { quote: b.quote, customer: b.customer, delivery: b.delivery, buffer: b.buffer, notes: b.notes });
+export const moveOrder = (b: { quote: string; delivery: string; buffer: number; previous: string; previousBuffer: number }) =>
+    call<{ quote: string }>('reschedule', { quote: b.quote, delivery: b.delivery, buffer: b.buffer, previous: b.previous, previousBuffer: b.previousBuffer });

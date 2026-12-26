@@ -22,11 +22,18 @@ import { SearchField } from './SuppliesPanel';
 // Productos y cotizaciones, con las reglas de la app (la sección «product» y «quote» de
 // mobile/src/app/socio/negocio.tsx, el formulario de producto, vincular y cotizar de Editor.tsx,
 // Result.tsx y SimulationQuote.tsx; lib/business/quotePlan.ts copiado tal cual). El backend
-// calcula cada cotización; la web solo la dibuja. Convertir una cotización en pedido sigue en la app.
+// calcula cada cotización; la web solo la dibuja. El pedido se crea desde la cotización con OrderSchedule (OrderCreate.tsx).
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Task = { kind: 'product'; product?: Product } | { kind: 'link'; product: Product } | { kind: 'quote'; product: Product };
 type Saved = Workshop['quotes'][number];
+export type CreateOrder = (quote: Saved) => void;
+
+/** La respuesta de «guardar cotización» trae id y fecha; el pedido se crea con esa cotización. */
+function savedQuote(result: Quote & { id?: string; created_at?: string }): Saved | null {
+    const { id, created_at, ...snapshot } = result;
+    return id && created_at ? { id, created_at, snapshot } : null;
+}
 
 function ProductCover({ product, size = 'md' }: { product: Pick<Product, 'id' | 'name' | 'pictured'>; size?: 'md' | 'lg' }) {
     const src = useItemPhoto('products', product.id, product.pictured);
@@ -36,8 +43,10 @@ function ProductCover({ product, size = 'md' }: { product: Pick<Product, 'id' | 
 }
 
 /** Tarjeta del tablero: productos y cotizaciones guardadas. */
-export function SalesCard({ data, refresh, openOrder }: Props & { openOrder: (order: Order) => void }) {
-    const [open, setOpen] = useState<null | 'products' | 'quotes'>(null);
+export type SalesView = null | 'products' | 'quotes';
+export function SalesCard({ data, refresh, openOrder, createOrder, open, setOpen }: Props & {
+    openOrder: (order: Order) => void; createOrder: CreateOrder; open: SalesView; setOpen: (view: SalesView) => void;
+}) {
     const products = useMemo(() => latest(data.products), [data.products]);
     const tiles = [
         { key: 'products' as const, label: 'Productos', count: products.length, detail: products.length ? products[0].name + (products.length > 1 ? ` y ${products.length - 1} más` : '') : 'Porción o caja completa', color: 'bg-[#2F5FA8]' },
@@ -57,7 +66,7 @@ export function SalesCard({ data, refresh, openOrder }: Props & { openOrder: (or
                 ))}
             </div>
             {open === 'products' && <ProductsSheet data={data} refresh={refresh} close={() => setOpen(null)} saved={() => setOpen('quotes')} />}
-            {open === 'quotes' && <QuotesSheet data={data} close={() => setOpen(null)} products={() => setOpen('products')} openOrder={(o) => { setOpen(null); openOrder(o); }} />}
+            {open === 'quotes' && <QuotesSheet data={data} close={() => setOpen(null)} products={() => setOpen('products')} openOrder={(o) => { setOpen(null); openOrder(o); }} createOrder={(q) => { setOpen(null); createOrder(q); }} />}
         </Card>
     );
 }
@@ -299,7 +308,8 @@ function LinkForm({ data, refresh, product, done }: Props & { product: Product; 
     );
 }
 
-function QuoteForm({ data, refresh, product, back, saved }: Props & { product: Product; back: () => void; saved: () => void }) {
+/** Cotizar un producto. Con `continueOrder` es el primer paso de un pedido nuevo (el «forOrder» de la app). */
+export function QuoteForm({ data, refresh, product, back, saved, continueOrder }: Props & { product: Product; back: () => void; saved?: () => void; continueOrder?: CreateOrder }) {
     const source = data.recipes.find((r) => r.id === product.recipe);
     const current = useMemo(() => currentIds(data.offers), [data.offers]);
     const f = useFields({ quantity: '1', price: (product.price / 100).toFixed(2), goal: '30', available: '' });
@@ -328,9 +338,15 @@ function QuoteForm({ data, refresh, product, back, saved }: Props & { product: P
                 setPreview(result);
                 return;
             }
+            const stored = savedQuote(result);
+            if (continueOrder && stored) {
+                continueOrder(stored);
+                void refresh();
+                return;
+            }
             await refresh();
             toast.success('Cotización guardada');
-            saved();
+            saved?.();
         } catch (e) {
             f.failed(e, 'quote');
         } finally {
@@ -344,7 +360,7 @@ function QuoteForm({ data, refresh, product, back, saved }: Props & { product: P
     );
     const available = f.fields.available;
     return (
-        <Sheet title="Cotizar" onClose={back}>
+        <Sheet title={continueOrder ? (preview ? 'Revisar cotización' : 'Cotizar pedido') : 'Cotizar'} onClose={back}>
             <div ref={f.box} className="space-y-4">
                 <div className="flex items-center gap-3">
                     <ProductCover product={product} />
@@ -386,8 +402,9 @@ function QuoteForm({ data, refresh, product, back, saved }: Props & { product: P
                     </>
                 )}
                 {f.error && <InlineNotice error>{f.error}</InlineNotice>}
-                <ActionButton label={preview ? 'Guardar cotización' : 'Calcular'} busy={f.busy} onClick={submit} className="w-full" />
-                <ActionButton label="Volver a productos" variant="text" tone="muted" disabled={f.busy} onClick={back} className="w-full" />
+                {continueOrder && preview && <p className="text-sm text-[#4B5A50]">Se guardará la cotización. Confirmarás el pedido después de elegir cliente y entrega.</p>}
+                <ActionButton label={preview ? (continueOrder ? 'Guardar y elegir cliente' : 'Guardar cotización') : 'Calcular'} busy={f.busy} onClick={submit} className="w-full" />
+                <ActionButton label={continueOrder ? 'Volver' : 'Volver a productos'} variant="text" tone="muted" disabled={f.busy} onClick={back} className="w-full" />
             </div>
         </Sheet>
     );
@@ -479,7 +496,7 @@ export function QuoteResult({ q }: { q: Quote }) {
     );
 }
 
-function QuotesSheet({ data, close, products, openOrder }: { data: Workshop; close: () => void; products: () => void; openOrder: (order: Order) => void }) {
+function QuotesSheet({ data, close, products, openOrder, createOrder }: { data: Workshop; close: () => void; products: () => void; openOrder: (order: Order) => void; createOrder: CreateOrder }) {
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState<Saved | null>(null);
     if (open) {
@@ -500,7 +517,7 @@ function QuotesSheet({ data, close, products, openOrder }: { data: Workshop; clo
         <Sheet title="Cotizaciones" onClose={close}>
             <div className="space-y-4">
                 <ActionButton label="Elegir producto para cotizar" onClick={products} className="w-full" />
-                <p className="text-sm text-[#4B5A50]">{data.quotes.length ? 'Últimas 50 cotizaciones. Los costos se conservan al cambiar de proveedor. Para convertir una en pedido usa la app SOMA.' : 'Elige un producto con receta y guarda el cálculo para convertirlo en pedido.'}</p>
+                <p className="text-sm text-[#4B5A50]">{data.quotes.length ? 'Últimas 50 cotizaciones. Los costos se conservan al cambiar de proveedor.' : 'Elige un producto con receta y guarda el cálculo para convertirlo en pedido.'}</p>
                 {data.quotes.length > 4 && <SearchField value={query} onChange={setQuery} label="Buscar producto cotizado" />}
                 <ul className="space-y-3">
                     {shown.map((saved) => {
@@ -523,7 +540,7 @@ function QuotesSheet({ data, close, products, openOrder }: { data: Workshop; clo
                                 </div>
                                 <div className="flex flex-wrap gap-2 [&>*]:min-w-[9rem] [&>*]:flex-1">
                                     <ActionButton label="Ver desglose" variant="text" onClick={() => setOpen(saved)} className="rounded-2xl bg-[#F6F5F0]" />
-                                    {order && <ActionButton label="Ver pedido" onClick={() => openOrder(order)} />}
+                                    <ActionButton label={order ? 'Ver pedido' : 'Crear pedido'} onClick={() => (order ? openOrder(order) : createOrder(saved))} />
                                 </div>
                             </li>
                         );
@@ -535,7 +552,7 @@ function QuotesSheet({ data, close, products, openOrder }: { data: Workshop; clo
 }
 
 /** Cotización desde el simulador de una receta (mobile/src/business/SimulationQuote.tsx). */
-export function SimulationQuote({ recipe, plan, data, refresh, close }: Props & { recipe: Recipe; plan: SalePlan; close: () => void }) {
+export function SimulationQuote({ recipe, plan, data, refresh, close, createOrder }: Props & { recipe: Recipe; plan: SalePlan; close: () => void; createOrder: CreateOrder }) {
     const [extra, setExtra] = useState<Product[]>([]);
     const all = useMemo(() => [...extra.filter((p) => !data.products.some((x) => x.id === p.id)), ...data.products], [extra, data.products]);
     const options = useMemo(() => presentations(all, recipe.id, plan), [all, recipe.id, plan]);
@@ -581,12 +598,17 @@ export function SimulationQuote({ recipe, plan, data, refresh, close }: Props & 
             wait(false);
         }
     }
-    async function save() {
+    async function save(order: boolean) {
         if (!product || !q || busy) return;
         wait(true);
         fail('');
         try {
-            await requestQuote(quoteRequest(recipe, product, terms), true);
+            const stored = savedQuote(await requestQuote(quoteRequest(recipe, product, terms), true));
+            if (order && stored) {
+                createOrder(stored);
+                void refresh();
+                return;
+            }
             await refresh();
             toast.success('Cotización guardada', { description: 'Está en Productos y cotizaciones.' });
             close();
@@ -641,11 +663,15 @@ export function SimulationQuote({ recipe, plan, data, refresh, close }: Props & 
                 {product && !q && !!error && <ActionButton label="Reintentar" variant="text" onClick={() => { fail(''); retry(attempt + 1); }} className="w-full" />}
                 {q && (
                     <>
-                        <p className="text-center text-sm text-[#4B5A50]">El precio de catálogo se mantiene. Para convertir la cotización en pedido usa la app SOMA.</p>
-                        <ActionButton label="Guardar cotización" busy={busy} onClick={save} className="w-full" />
+                        <p className="text-center text-sm text-[#4B5A50]">El precio de catálogo se mantiene. Podrás confirmar el pedido en el siguiente paso.</p>
+                        <ActionButton label="Guardar y preparar pedido" busy={busy} onClick={() => save(true)} className="w-full" />
+                        <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:whitespace-nowrap">
+                            <ActionButton label="Volver al simulador" variant="text" tone="muted" disabled={busy} onClick={close} />
+                            <ActionButton label="Solo guardar" variant="text" disabled={busy} onClick={() => save(false)} />
+                        </div>
                     </>
                 )}
-                <ActionButton label="Volver al simulador" variant="text" tone="muted" disabled={busy} onClick={close} className="w-full" />
+                {!q && <ActionButton label="Volver al simulador" variant="text" tone="muted" disabled={busy} onClick={close} className="w-full" />}
             </div>
         </Sheet>
     );

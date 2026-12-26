@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { ActionButton, InlineNotice, MoneyInput } from '@/components/ui/BrandForm';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Segmented, Sheet } from '@/components/user/panel/ui';
@@ -9,14 +10,16 @@ import { due, labels, next, openOrder, paid, when, type Order } from '@/lib/busi
 import { changeStatus, recordCollection } from './businessApi';
 import { CostSummary, RunPanel } from './RunPanel';
 import { SalePanel } from './SalePanel';
+import { OrderSchedule } from './OrderCreate';
+import { QuoteResult } from './ProductsPanel';
 
 // Detalle de un pedido, con las mismas reglas que la app (mobile/src/business/OrderSheet.tsx):
 // cobrar o devolver solo lo que ya cambió de manos, entregar un pedido listo y cancelar uno sin
-// cobros. Iniciar y terminar la preparación (descuenta y repone inventario) va en RunPanel. Un
+// cobros, reprogramar uno confirmado (OrderSchedule) y ver sus tandas, costos y compras. Iniciar y terminar la preparación (descuenta y repone inventario) va en RunPanel. Un
 // pedido que es parte de una venta de varios productos abre la venta (SalePanel); desde ahí, cada
 // producto se abre aquí solo para prepararlo: el cobro, la entrega y la cancelación son de la venta.
 
-type Mode = 'detail' | 'pay' | 'refund' | 'run';
+type Mode = 'detail' | 'pay' | 'refund' | 'run' | 'move' | 'plan';
 
 function Row({ label, value }: { label: string; value: string }) {
     return (
@@ -93,6 +96,20 @@ export function OrderDetail({ order: opened, data, close, saved }: { order: Orde
         return <RunPanel order={order} data={data} plan={plan} customer={customer} close={() => setMode('detail')} saved={saved} />;
     }
 
+    if (mode === 'move') {
+        return <OrderSchedule data={data} order={order} close={() => setMode('detail')} saved={() => { void saved(); toast.success('Pedido reprogramado'); close(); }} />;
+    }
+    if (mode === 'plan' && plan) {
+        return (
+            <Sheet title="Producción y costos" onClose={() => setMode('detail')}>
+                <div className="space-y-4">
+                    <p className="-mt-2 text-sm text-[#4B5A50]">{order.quantity} × {order.product}</p>
+                    <QuoteResult q={plan} />
+                    <ActionButton label="Volver al pedido" variant="text" tone="muted" onClick={() => setMode('detail')} className="w-full" />
+                </div>
+            </Sheet>
+        );
+    }
     if (mode !== 'detail') {
         return (
             <Sheet title={refund ? 'Registrar devolución' : 'Registrar cobro'} onClose={close}>
@@ -124,6 +141,7 @@ export function OrderDetail({ order: opened, data, close, saved }: { order: Orde
                     <Row label="Entrega" value={when(order.delivery)} />
                     {openOrder(order) && order.status !== 'ready' && <><Row label="Inicio" value={when(order.starts)} /><Row label="Fin de producción" value={when(order.finishes)} /></>}
                     {!!order.notes && <p className="rounded-2xl bg-[#F6F5F0] px-3 py-2 text-[15px] text-[#13251A]">{order.notes}</p>}
+                    {plan && <ActionButton label={order.cart ? 'Ver cotización antes del descuento' : 'Ver tandas, costos y compras'} variant="text" onClick={() => setMode('plan')} className="w-full rounded-2xl bg-[#F6F5F0]" />}
                 </div>
                 <div className="space-y-2 rounded-[22px] bg-[#F6F5F0] p-4">
                     <div className="flex flex-wrap gap-4">
@@ -146,6 +164,7 @@ export function OrderDetail({ order: opened, data, close, saved }: { order: Orde
                 {step === 'ready' && order.production && <ActionButton label="Marcar listo" disabled={busy} onClick={() => { setError(''); setMode('run'); }} className="w-full" />}
                 {step === 'delivered' && !order.cart && <ActionButton label="Registrar entrega" busy={busy} onClick={() => advance('delivered')} className="w-full" />}
                 {step === 'ready' && !order.production && !order.cart && <ActionButton label="Marcar listo" busy={busy} onClick={() => advance('ready')} className="w-full" />}
+                {!order.cart && order.status === 'confirmed' && <ActionButton label="Reprogramar" variant="text" disabled={busy} onClick={() => { setError(''); setMode('move'); }} className="w-full rounded-2xl bg-[#F6F5F0]" />}
                 {!order.cart && openOrder(order) && (paid(order) > 0
                     ? <InlineNotice>Para cancelar, devuelve primero el importe recibido y registra la devolución.</InlineNotice>
                     : <ActionButton label="Cancelar pedido" variant="text" tone="danger" disabled={busy} onClick={() => advance('cancelled')} className="w-full" />)}

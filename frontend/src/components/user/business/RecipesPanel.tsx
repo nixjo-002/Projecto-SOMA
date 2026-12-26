@@ -13,7 +13,7 @@ import { recipeCost, type RecipeCosts } from './businessApi';
 import { AmountRow, FinancialSummary } from './FinancialSummary';
 import { ItemInitial } from './ItemInitial';
 import { RecipeEditor, StageList } from './RecipeEditor';
-import { ProductForm, SimulationQuote } from './ProductsPanel';
+import { ProductForm, SimulationQuote, type CreateOrder } from './ProductsPanel';
 import { useRecipePhoto } from './recipePhoto';
 import { SearchField, SuppliesSheet } from './SuppliesPanel';
 
@@ -25,7 +25,7 @@ type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Tab = 'ingredients' | 'work' | 'cost';
 
 /** Tarjeta del tablero: cuántos insumos y recetas hay, y el acceso a cada uno. */
-export function KitchenCard({ data, refresh }: Props) {
+export function KitchenCard({ data, refresh, createOrder }: Props & { createOrder: CreateOrder }) {
     const [open, setOpen] = useState<null | 'supplies' | 'recipes'>(null);
     const supplies = useMemo(() => new Set(data.offers.map((o) => `${o.name.toLowerCase()}|${o.unit}`)).size, [data.offers]);
     const recipes = useMemo(() => latest(data.recipes), [data.recipes]);
@@ -47,12 +47,12 @@ export function KitchenCard({ data, refresh }: Props) {
                 ))}
             </div>
             {open === 'supplies' && <SuppliesSheet data={data} refresh={refresh} close={() => setOpen(null)} />}
-            {open === 'recipes' && <RecipesSheet data={data} refresh={refresh} close={() => setOpen(null)} supplies={() => setOpen('supplies')} />}
+            {open === 'recipes' && <RecipesSheet data={data} refresh={refresh} close={() => setOpen(null)} supplies={() => setOpen('supplies')} createOrder={(q) => { setOpen(null); createOrder(q); }} />}
         </Card>
     );
 }
 
-function RecipesSheet({ data, refresh, close, supplies }: Props & { close: () => void; supplies: () => void }) {
+function RecipesSheet({ data, refresh, close, supplies, createOrder }: Props & { close: () => void; supplies: () => void; createOrder: CreateOrder }) {
     const [history, showHistory] = useState(false);
     const [query, setQuery] = useState('');
     const [editing, setEditing] = useState<{ original?: Recipe } | null>(null);
@@ -66,7 +66,7 @@ function RecipesSheet({ data, refresh, close, supplies }: Props & { close: () =>
 
     // Tras recargar, la receta abierta se busca otra vez por id (los objetos de antes ya no están en `data`).
     const opened = open ? data.recipes.find((r) => r.id === open.recipe.id) ?? open.recipe : null;
-    if (opened && plan) return <SimulationQuote recipe={opened} plan={plan} data={data} refresh={refresh} close={() => setPlan(null)} />;
+    if (opened && plan) return <SimulationQuote recipe={opened} plan={plan} data={data} refresh={refresh} close={() => setPlan(null)} createOrder={createOrder} />;
     if (editing) return <RecipeEditor data={data} original={editing.original} refresh={refresh} done={() => setEditing(null)} />;
     if (open && opened) {
         const isCurrent = current.some((r) => r.id === opened.id);
