@@ -1,10 +1,13 @@
+import { ItemIcon } from "./ItemIcon";
+import { AmountRow } from "./FinancialSummary";
+import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
 import { useRef, useState } from "react";
-import { Keyboard, Text, View, type TextInput } from "react-native";
+import { Keyboard, Text, View, type ScrollView, type TextInput } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
@@ -30,6 +33,8 @@ import {
   previewSlot,
   overlaps,
   earlierSlot,
+  laterDelivery,
+  startsInPast,
   type Order,
   type Status,
 } from "./orders";
@@ -51,7 +56,7 @@ const titles = {
   run: "Preparar pedido",
   plan: "Producción y costos",
   customer: "Nuevo cliente",
-  create: "Confirmar pedido",
+  create: "Cliente y entrega",
   detail: "Detalle del pedido",
   move: "Reprogramar",
   pay: "Registrar cobro",
@@ -75,6 +80,8 @@ function LineSheet({
   saved,
   open,
 }: Omit<Props, "task"> & { task: LineTask; open: (task: Task) => void }) {
+  const formRef = useRef<ScrollView>(null);
+  const hourRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
   const bufferRef = useRef<TextInput>(null);
   const notesRef = useRef<TextInput>(null);
@@ -110,7 +117,16 @@ function LineSheet({
     : (q?.minutes ?? 0);
   const slot = previewSlot(day, hour, minutes, buffer);
   const conflict = slot ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
-  const suggested = slot && conflict ? earlierSlot(slot, data.orders, order?.quote) : null;
+  const editingSlot = mode === "create" || mode === "move";
+  const past = editingSlot && !!slot && startsInPast(slot);
+  const suggested =
+    editingSlot && slot && conflict && !past ? earlierSlot(slot, data.orders, order?.quote) : null;
+  const alternative =
+    editingSlot && slot && (past || conflict) && !suggested
+      ? laterDelivery(slot, data.orders, order?.quote)
+      : null;
+  const [attempted, setAttempted] = useState(false);
+  const invalidBuffer = !/^\d+$/.test(buffer) || Number(buffer) > 1440;
   const plan = order
     ? (data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote])
     : undefined;
@@ -122,7 +138,25 @@ function LineSheet({
     setAmount("");
   }
   function back() {
-    if (mode === task.kind) close();
+    if (
+      mode === "create" &&
+      (customer ||
+        hour !== (request?.delivery.slice(11) ?? "") ||
+        day !== (request?.delivery.slice(0, 10) ?? today) ||
+        buffer !== "0" ||
+        notes !== (request?.notes ?? ""))
+    ) {
+      Keyboard.dismiss();
+      setDialog({
+        title: "¿Salir del pedido?",
+        message: "Se conservará la cotización. Perderás la selección del cliente y los cambios de entrega.",
+        tone: "danger",
+        actions: [
+          { label: "Seguir editando", tone: "cancel" },
+          { label: "Descartar pedido", tone: "danger", onPress: close },
+        ],
+      });
+    } else if (mode === task.kind) close();
     else change(task.kind);
   }
   async function send(path: string, body: unknown) {
@@ -179,19 +213,29 @@ function LineSheet({
     });
   }
   function schedule() {
-    if (!slot) {
-      setError("Escribe la hora en formato 24 h (ej. 16:30) y una anticipación entre 0 y 1440 minutos.");
+    setAttempted(true);
+    setError("");
+    if (!selected) {
+      Keyboard.dismiss();
+      formRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
-    if (!selected) {
-      setError("Elige un cliente.");
+    if (!slot) {
+      (invalidBuffer ? bufferRef : hourRef).current?.focus();
+      return;
+    }
+    if (startsInPast(slot) || conflict) {
+      setError("Revisa el horario de producción antes de continuar.");
+      Keyboard.dismiss();
       return;
     }
     const common = { delivery: slot.delivery, buffer: Number(buffer) };
     const message = selected.name + " · " + product;
     const details = [
       { label: "Inicio de producción", value: when(slot.starts) },
+      { label: "Fin de producción", value: when(slot.finishes) },
       { label: "Entrega", value: when(slot.delivery) },
+      ...(!order && notes.trim() ? [{ label: "Indicaciones", value: notes.trim() }] : []),
       { label: "Total", value: money(q?.sale ?? order!.sale), highlight: true },
     ];
     if (order)
@@ -275,10 +319,11 @@ function LineSheet({
   return (
     <>
       <Sheet
+        scrollRef={formRef}
         visible
         pageKey={mode}
         title={titles[mode]}
-        subtitle={mode === "customer" ? data.shop.name : product}
+        subtitle={mode === "customer" ? data.shop.name : mode === "create" ? undefined : product}
         busy={busy}
         onClose={back}
       >
@@ -324,9 +369,14 @@ function LineSheet({
           <>
             {quote && (
               <>
-                <Text style={s.label}>
-                  {money(quote.snapshot.sale)} · {minutes} min de producción
-                </Text>
+                <View style={s.row}>
+                  <ItemIcon name={quote.snapshot.product.name} icon={quote.snapshot.product.icon} size={52} />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={s.label}>{product}</Text>
+                    <Text style={s.small}>{minutes} min de producción</Text>
+                  </View>
+                  <Text style={[s.label, { maxWidth: "45%" }]}>{money(quote.snapshot.sale)}</Text>
+                </View>
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
@@ -352,7 +402,21 @@ function LineSheet({
                     </Text>
                   </Card>
                 )}
-                <Field label="Cliente">
+                <View>
+                  <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+                    <Text style={s.label}>Cliente</Text>
+                    <ItemAction
+                      label="Nuevo cliente"
+                      item=""
+                      icon="person-add-outline"
+                      onPress={() => change("customer")}
+                    />
+                  </View>
+                  {attempted && !selected && (
+                    <Text accessibilityRole="alert" style={s.fine}>
+                      Elige un cliente o crea uno.
+                    </Text>
+                  )}
                   <Choice
                     hint="Buscar cliente o teléfono"
                     items={customers.map((c) => ({
@@ -362,57 +426,107 @@ function LineSheet({
                     selected={customer}
                     onPick={setCustomer}
                   />
-                </Field>
-                <GhostButton label="Nuevo cliente" onPress={() => change("customer")} />
+                </View>
               </>
             )}
-            <Field label="Fecha de entrega">
-              <DateField value={day} onChange={setDay} today={today} min={today} />
-            </Field>
-            <Field label="Hora de entrega · Ecuador continental">
-              <BusinessInput
-                accessibilityLabel="Hora de entrega"
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => bufferRef.current?.focus()}
-                placeholder="16:30 o 1630"
-                keyboardType="number-pad"
-                value={hour}
-                onChangeText={setHour}
-                maxLength={5}
+            <Field label="Entrega · Ecuador continental">
+              <DateField
+                key={day}
+                value={day}
+                onChange={(v) => {
+                  setDay(v);
+                  setError("");
+                }}
+                today={today}
+                min={today}
               />
             </Field>
-            <Field label="Minutos entre producción y entrega">
-              <BusinessInput
-                ref={bufferRef}
-                accessibilityLabel="Minutos de anticipación"
-                selectTextOnFocus
-                returnKeyType={quote ? "next" : "done"}
-                submitBehavior={quote ? "submit" : "blurAndSubmit"}
-                onSubmitEditing={quote ? () => notesRef.current?.focus() : undefined}
-                value={buffer}
-                onChangeText={setBuffer}
-                keyboardType="number-pad"
-              />
-            </Field>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <View style={{ flexBasis: 126, flexGrow: 1 }}>
+                <Field label="Hora (24 h)">
+                  <BusinessInput
+                    ref={hourRef}
+                    invalid={attempted && !slot && !invalidBuffer}
+                    accessibilityLabel="Hora de entrega"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => bufferRef.current?.focus()}
+                    placeholder="16:30 o 1630"
+                    keyboardType="number-pad"
+                    value={hour}
+                    onChangeText={(v) => {
+                      setHour(v.replace(/^(\d{2})(\d{2})$/, "$1:$2"));
+                      setError("");
+                    }}
+                    maxLength={5}
+                  />
+                </Field>
+              </View>
+              <View style={{ flexBasis: 126, flexGrow: 1 }}>
+                <Field label="Pausa (min)">
+                  <BusinessInput
+                    ref={bufferRef}
+                    accessibilityLabel="Minutos entre producción y entrega"
+                    invalid={attempted && invalidBuffer}
+                    selectTextOnFocus
+                    returnKeyType={quote ? "next" : "done"}
+                    submitBehavior={quote ? "submit" : "blurAndSubmit"}
+                    onSubmitEditing={quote ? () => notesRef.current?.focus() : undefined}
+                    value={buffer}
+                    onChangeText={(v) => {
+                      setBuffer(v);
+                      setError("");
+                    }}
+                    keyboardType="number-pad"
+                  />
+                </Field>
+              </View>
+            </View>
+            <Text style={s.small}>La pausa incluye espera y traslado entre producción y entrega.</Text>
+            {attempted && !slot && (
+              <Text style={s.fine} accessibilityRole="alert">
+                {invalidBuffer
+                  ? "Usa de 0 a 1440 minutos de pausa."
+                  : "Escribe una hora válida, por ejemplo 16:30 o 1630."}
+              </Text>
+            )}
             {slot && (
-              <Card>
-                <Eyebrow>Reserva del taller</Eyebrow>
-                <Text style={s.label}>Empezar {when(slot.starts)}</Text>
-                <Text style={s.text}>Terminar {when(slot.finishes)}</Text>
-                {conflict && (
-                  <Text style={s.fine}>
-                    Coincide con {conflict.product} de {when(conflict.starts)} a {when(conflict.finishes)}.
-                    Cambia la hora o la anticipación.
+              <View style={{ gap: 8 }}>
+                <View style={s.divider} />
+                <AmountRow label="Inicio de producción" value={when(slot.starts)} />
+                <AmountRow label="Fin de producción" value={when(slot.finishes)} />
+                {past ? (
+                  <Text style={s.fine} accessibilityRole="alert">
+                    La producción tendría que empezar en el pasado. Elige una entrega posterior.
                   </Text>
+                ) : (
+                  conflict && (
+                    <Text style={s.fine} accessibilityRole="alert">
+                      Coincide con {conflict.product} de {when(conflict.starts)} a {when(conflict.finishes)}.
+                    </Text>
+                  )
                 )}
                 {suggested && (
                   <GhostButton
                     label={"Empezar antes · " + when(suggested.start)}
-                    onPress={() => setBuffer(String(suggested.buffer))}
+                    onPress={() => {
+                      setBuffer(String(suggested.buffer));
+                      setError("");
+                    }}
                   />
                 )}
-              </Card>
+                {alternative && (
+                  <GhostButton
+                    label={"Entregar el " + when(alternative)}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setDay(alternative.slice(0, 10));
+                      setHour(alternative.slice(11));
+                      setError("");
+                    }}
+                  />
+                )}
+              </View>
             )}
             {quote && (
               <Field label="Entrega, dirección o indicaciones">
@@ -426,7 +540,12 @@ function LineSheet({
                 />
               </Field>
             )}
-            <PrimaryButton label="Revisar pedido" busy={busy} disabled={!!conflict} onPress={schedule} />
+            <PrimaryButton
+              label="Revisar pedido"
+              busy={busy}
+              disabled={!!conflict || past}
+              onPress={schedule}
+            />
           </>
         )}
         {mode === "plan" && plan && <Result q={plan} />}

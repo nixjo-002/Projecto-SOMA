@@ -1,3 +1,4 @@
+import { OrderStart } from "../../business/OrderStart";
 import { ItemAction } from "../../business/ItemAction";
 import { AmountRow } from "../../business/FinancialSummary";
 import { RecipeCard } from "../../business/RecipeCard";
@@ -30,6 +31,7 @@ import { Editor, type Edit } from "../../business/Editor";
 import { money, portions, latest, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
+  const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -158,7 +160,9 @@ function Business({ session }: { session: Session }) {
         )}
         {data && (
           <>
-            {!section && <BusinessHome data={data} go={setPage} open={setTask} />}
+            {!section && (
+              <BusinessHome data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+            )}
             {section === "cash" && data.cash && (
               <CashPanel
                 data={data}
@@ -183,7 +187,7 @@ function Business({ session }: { session: Session }) {
                 initialFilter={page === "balances" ? "due" : "open"}
                 data={data}
                 open={setTask}
-                choose={() => setPage("quote")}
+                choose={() => startOrder(true)}
               />
             )}
             {section === "customer" && <Customers data={data} open={setTask} />}
@@ -405,6 +409,25 @@ function Business({ session }: { session: Session }) {
           onClose={() => setLeave(undefined)}
         />
       )}
+      {starting && data && (
+        <OrderStart
+          data={data}
+          products={products}
+          close={() => startOrder(false)}
+          manage={() => {
+            startOrder(false);
+            setPage("product");
+          }}
+          selectQuote={(quote) => {
+            startOrder(false);
+            setTask({ kind: "create", quote });
+          }}
+          selectProduct={(product) => {
+            startOrder(false);
+            setEdit({ kind: "quote", product, forOrder: true });
+          }}
+        />
+      )}
       {task && data && (
         <OrderSheet
           open={setTask}
@@ -427,7 +450,15 @@ function Business({ session }: { session: Session }) {
           edit={edit}
           session={session}
           data={data}
-          close={() => setEdit(null)}
+          close={() => {
+            setEdit(null);
+            if (edit.forOrder) startOrder(true);
+          }}
+          continueOrder={(quote) => {
+            setEdit(null);
+            setTask({ kind: "create", quote });
+            void load();
+          }}
           saved={() => {
             setEdit(null);
             const firstStep =

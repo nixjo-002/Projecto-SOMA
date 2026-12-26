@@ -76,3 +76,33 @@ export function earlierSlot(
   if (finish === stamp(slot.finishes) || buffer > 1440 || finish - duration < now) return null;
   return { buffer, start: new Date(finish - duration - 5 * 3600000).toISOString().slice(0, 16) };
 }
+
+// Una cotización vinculada sigue ocupada aunque se cancele el pedido.
+export function unusedQuotes({ quotes, orders }: Pick<import("./model").Workshop, "quotes" | "orders">) {
+  const used = new Set(orders.map((order) => order.quote));
+  return quotes.filter((quote) => !used.has(quote.id));
+}
+
+type Slot = NonNullable<ReturnType<typeof previewSlot>>;
+const instant = (value: string) => Date.parse(value + ":00-05:00");
+export const startsInPast = (slot: Slot, now = Date.now()) => instant(slot.starts) < now;
+
+// Conserva el intervalo de traslado. El usuario decide si acepta el cambio de entrega.
+export function laterDelivery(slot: Slot, orders: Order[], skip?: string, now = Date.now()) {
+  const duration = instant(slot.finishes) - instant(slot.starts);
+  const buffer = instant(slot.delivery) - instant(slot.finishes);
+  let start = Math.max(instant(slot.starts), Math.ceil((now + 60000) / 300000) * 300000);
+  if (duration > 0) {
+    const active = orders
+      .filter(
+        (o) =>
+          o.quote !== skip && (o.status === "confirmed" || o.status === "preparing") && o.starts < o.finishes,
+      )
+      .sort((a, b) => a.starts.localeCompare(b.starts));
+    for (const o of active) {
+      if (instant(o.starts) >= start + duration) break;
+      start = Math.max(start, instant(o.finishes));
+    }
+  }
+  return new Date(start + duration + buffer - 5 * 3600000).toISOString().slice(0, 16);
+}

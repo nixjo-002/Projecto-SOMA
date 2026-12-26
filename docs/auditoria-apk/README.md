@@ -79,3 +79,16 @@ Se usó un reloj de prueba temporal limitado al panel de Casa Miel en el emulado
 - **Segundo plano.** Se comprobó la salida y el regreso a la app con hora real. Con temporizadores simulados se probó una pausa de dos días, una reprogramación, el cambio de año y el inicio sin entregas. El temporizador se cancela al salir y se programa de nuevo al regresar.
 
 Las capturas corresponden a datos ficticios. No se modificaron pedidos ni cobros.
+
+## Nuevo pedido · 26 de diciembre
+
+Se recorrieron dos rutas en Android con la base de pruebas de Casa Miel.
+
+1. [Elegir producto](nuevo-pedido.png), calcular y revisar. Para una Caja de seis a $9.00 el costo fue $11.20. Se probó el precio sugerido de $16.00 y se guardó una cotización local. La app abrió [Cliente y entrega](pedido-entrega.png) sin volver al historial.
+2. [Retomar una cotización](pedido-cotizaciones.png). Se muestran las cotizaciones sin pedido entre las 50 más recientes. Se recuperó la misma cotización de $16.00 sin crear una copia.
+3. [Cruce de producción](pedido-conflicto.png). Para entregar a las 14:30, iniciar a las 13:20 coincidía con otra preparación. Al aceptar el inicio de las 11:50 se conservó la entrega prometida. El [resumen](pedido-confirmacion.png) mostró el fin a las 13:00. Para una hora que requería empezar en el pasado se probó la propuesta de entrega posterior.
+4. [Teclado al 130 %](pedido-hora-130.png). En 343 × 640 dp se ingresó 1630 y se avanzó a una pausa de 15 minutos. Se comprobó la [confirmación](pedido-confirmacion-130.png) con inicio a las 15:05 y fin a las 16:15. Se canceló la edición y se restauraron los ajustes del emulador.
+
+Las sugerencias de horario consideran reservas conocidas, duración y pausa. No evalúan horarios de apertura ni disponibilidad del cliente. El servidor valida la reserva al confirmar. La prueba terminó antes de enviar el pedido. Se conservó la cotización local y no se registraron cobros.
+
+Pasaron TypeScript, lint, 262 pruebas móviles y la exportación Android de Expo.

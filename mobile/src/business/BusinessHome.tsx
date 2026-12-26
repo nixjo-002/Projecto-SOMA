@@ -15,7 +15,12 @@ import { overview, sections } from "./navigation";
 import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; go: (key: string) => void };
-export function Directory({ data, go, active }: Props & { active?: string }) {
+export function Directory({
+  data,
+  go,
+  active,
+  startOrder,
+}: Props & { active?: string; startOrder?: () => void }) {
   const { width, fontScale } = useWindowDimensions();
   const single = width / fontScale < 335;
   return (
@@ -24,8 +29,8 @@ export function Directory({ data, go, active }: Props & { active?: string }) {
         <View key={g.name} style={{ gap: 8 }}>
           <View style={styles.sectionHead}>
             <Eyebrow>{g.name}</Eyebrow>
-            {!active && g.name === "Ventas" && data.orders.length > 0 && (
-              <Tap accessibilityRole="button" style={styles.create} onPress={() => go("quote")}>
+            {startOrder && g.name === "Ventas" && data.orders.length > 0 && (
+              <Tap accessibilityRole="button" style={styles.create} onPress={startOrder}>
                 <Ionicons name="add-circle" color={brand.forest} size={19} />
                 <Text style={styles.createText}>Nuevo pedido</Text>
               </Tap>
@@ -127,7 +132,12 @@ function Delivery({
   );
 }
 
-export function BusinessHome({ data, go, open }: Props & { open: (task: Task) => void }) {
+export function BusinessHome({
+  data,
+  go,
+  open,
+  startOrder,
+}: Props & { startOrder: () => void; open: (task: Task) => void }) {
   const { count, next, due, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
   const [now, setNow] = useState(Date.now);
@@ -211,7 +221,7 @@ export function BusinessHome({ data, go, open }: Props & { open: (task: Task) =>
         {next && <Delivery today={today} late={late} data={data} order={next} open={open} />}
       </View>
       {setup && <PrimaryButton label={setup.title} onPress={() => go(setup.key)} />}
-      <Directory data={data} go={go} />
+      <Directory data={data} go={go} startOrder={startOrder} />
     </>
   );
 }

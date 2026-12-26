@@ -48,9 +48,17 @@ export type Edit = {
   icon?: string | null;
   unit?: string;
   history?: Quote;
+  forOrder?: boolean;
   perServing?: { name: string; list: number; created: (product: Product) => void };
 };
-type Props = { edit: Edit; data: Workshop | null; session: Session; close: () => void; saved: () => void };
+type Props = {
+  continueOrder?: (quote: Workshop["quotes"][number]) => void;
+  edit: Edit;
+  data: Workshop | null;
+  session: Session;
+  close: () => void;
+  saved: () => void;
+};
 
 export function Editor(props: Props) {
   if (props.edit.kind === "recipe" && props.data)
@@ -65,7 +73,7 @@ export function Editor(props: Props) {
     );
   return <ItemEditor {...props} />;
 }
-function ItemEditor({ edit, data, session, close, saved }: Props) {
+function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props) {
   const { kind, product, history } = edit;
   useMovementDraft(!history);
   const editingProduct = kind === "product" ? product : undefined;
@@ -122,6 +130,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           : ["name"];
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState("");
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Quote | undefined>(history);
   const [initial] = useState({ fields, offers });
@@ -184,7 +193,8 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     }
   }
   async function submit() {
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setError("");
     setBusy(true);
     try {
@@ -243,7 +253,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           const price = usd("price", 1);
           const goal = count("goal", 0, 99);
           if (available) readAmount("available", available);
-          const quote = await api<Quote>("business/quotes", session, {
+          const quote = await api<Quote & { id?: string; created_at?: string }>("business/quotes", session, {
             product: product!.id,
             offers,
             quantity,
@@ -253,6 +263,11 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           });
           if (!preview) {
             setPreview(quote);
+            return;
+          }
+          if (edit.forOrder && continueOrder && quote.id && quote.created_at) {
+            const { id, created_at, ...snapshot } = quote;
+            continueOrder({ id, created_at, snapshot });
             return;
           }
         }
@@ -267,6 +282,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
         });
       } else setError(e instanceof Error ? e.message : "No se pudo guardar.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -286,18 +302,23 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     );
   return (
     <Sheet
+      pageKey={edit.forOrder && preview ? "review" : "edit"}
       scrollRef={scroll}
       onResize={issue ? () => requestAnimationFrame(() => revealIssue(issue.key)) : undefined}
       visible
       fullHeight={kind === "quote"}
       title={
-        history
-          ? "Cotización guardada"
-          : previous
-            ? "Editar producto"
-            : edit.prior
-              ? "Actualizar precio"
-              : titles[kind]
+        edit.forOrder
+          ? preview
+            ? "Revisar cotización"
+            : "Cotizar pedido"
+          : history
+            ? "Cotización guardada"
+            : previous
+              ? "Editar producto"
+              : edit.prior
+                ? "Actualizar precio"
+                : titles[kind]
       }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
@@ -491,45 +512,54 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           )}
           {kind === "quote" && (
             <>
-              <View style={[s.row, { backgroundColor: brand.paper, padding: 12, borderRadius: 18 }]}>
-                {product!.pictured ? (
-                  <Photo size={62} id={product!.id} session={session} />
-                ) : (
-                  <ItemIcon icon={product!.icon} name={product!.name} />
-                )}
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.label}>{product!.name}</Text>
-                  <Text style={s.text}>Precio de lista · {money(product!.price)}</Text>
-                </View>
-              </View>
-              {field("quantity", "Cantidad de productos", "number")}
-              {field("price", "Precio por producto (USD)", "money")}
-              {field("goal", "Margen objetivo (%)", "number")}
-              {field("available", "Minutos disponibles (opcional)", "number")}
-              {source?.ingredients.map((line, i) => (
-                <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
-                  <Choice
-                    items={data!.offers
-                      .filter(
-                        (o) =>
-                          (o.id === line.id || current.has(o.id)) &&
-                          o.unit === line.unit &&
-                          o.name.toLowerCase() === line.name.toLowerCase(),
-                      )
-                      .map((o) => ({
-                        key: o.id,
-                        label: (current.has(o.id) ? "" : "Precio de la receta · ") + offerLabel(o),
-                      }))}
-                    selected={offers[i]}
-                    onPick={(id) => {
-                      setOffers(offers.map((x, j) => (i === j ? id : x)));
-                      setPreview(undefined);
-                    }}
-                  />
-                </Field>
-              ))}
+              {(!edit.forOrder || !preview) && (
+                <>
+                  <View style={s.row}>
+                    {product!.pictured ? (
+                      <Photo size={62} id={product!.id} session={session} />
+                    ) : (
+                      <ItemIcon icon={product!.icon} name={product!.name} />
+                    )}
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={s.label}>{product!.name}</Text>
+                      <Text style={s.text}>Precio de lista · {money(product!.price)}</Text>
+                    </View>
+                  </View>
+                  {field("quantity", "Cantidad de productos", "number")}
+                  {field("price", "Precio por producto (USD)", "money")}
+                  {field("goal", "Margen objetivo (%)", "number")}
+                  {field("available", "Minutos disponibles (opcional)", "number")}
+                  {source?.ingredients.map((line, i) => (
+                    <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
+                      <Choice
+                        items={data!.offers
+                          .filter(
+                            (o) =>
+                              (o.id === line.id || current.has(o.id)) &&
+                              o.unit === line.unit &&
+                              o.name.toLowerCase() === line.name.toLowerCase(),
+                          )
+                          .map((o) => ({
+                            key: o.id,
+                            label: (current.has(o.id) ? "" : "Precio de la receta · ") + offerLabel(o),
+                          }))}
+                        selected={offers[i]}
+                        onPick={(id) => {
+                          setOffers(offers.map((x, j) => (i === j ? id : x)));
+                          setPreview(undefined);
+                        }}
+                      />
+                    </Field>
+                  ))}
+                </>
+              )}
               {preview && (
                 <>
+                  {edit.forOrder && (
+                    <Text style={s.label}>
+                      {preview.quantity} × {money(preview.price)} · {preview.minutes} min de producción
+                    </Text>
+                  )}
                   <Result q={preview} />
                   {!!available && (
                     <Text style={preview.minutes > Number(available) ? s.fine : s.label}>
@@ -550,6 +580,11 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               )}
             </>
           )}
+          {edit.forOrder && preview && (
+            <Text style={s.small}>
+              Se guardará la cotización. Confirmarás el pedido después de elegir cliente y entrega.
+            </Text>
+          )}
           {!!error && <FormError text={error} />}
           <PrimaryButton
             label={
@@ -559,7 +594,9 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
                   ? "Guardar versión " + (previous.revision + 1)
                   : kind === "quote"
                     ? preview
-                      ? "Guardar cotización"
+                      ? edit.forOrder
+                        ? "Guardar y elegir cliente"
+                        : "Guardar cotización"
                       : "Calcular"
                     : kind === "shop"
                       ? "Crear mi negocio"
@@ -569,6 +606,9 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             disabled={kind === "link" && !fields.recipe}
             busy={busy}
           />
+          {edit.forOrder && preview && (
+            <GhostButton label="Ajustar cotización" disabled={busy} onPress={() => setPreview(undefined)} />
+          )}
         </View>
       )}
       {discard && (
