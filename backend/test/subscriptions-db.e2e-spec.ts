@@ -134,7 +134,7 @@ suite('Servicios de SOMA', () => {
     try {
       process.env.SOMA_LOCAL_CATALOG = '1';
       await shop.create(b, 'Negocio local');
-      expect((await shop.dashboard(b)).localCatalog).toBe(true);
+      expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
       const basic = {
         ...personal,
         target: b,
@@ -143,7 +143,7 @@ suite('Servicios de SOMA', () => {
         reference: randomUUID(),
       };
       const initial = await service.record('admin', basic);
-      expect((await shop.dashboard(b)).localCatalog).toBe(false);
+      expect(await shop.dashboard(b)).toMatchObject({ localCatalog: false });
       const upgrade = {
         ...basic,
         previous: initial.id,
@@ -167,7 +167,7 @@ suite('Servicios de SOMA', () => {
         ).rows[0].access,
       ).toBe('off');
       await service.record('admin', upgrade);
-      expect((await shop.dashboard(b)).localCatalog).toBe(true);
+      expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
     } finally {
       if (flag === undefined) delete process.env.SOMA_LOCAL_CATALOG;
       else process.env.SOMA_LOCAL_CATALOG = flag;
