@@ -1,0 +1,44 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { POST } from "../app/api/catalogo/[code]/route";
+import { GET } from "../app/api/catalogo/[code]/[product]/route";
+import { backendFetch } from "./backendFetch";
+vi.mock("./backendFetch", () => ({ backendFetch: vi.fn() }));
+const code = "521b2d18-9ac4-41bc-a667-04dcced38591";
+const product = "a5b16ee7-5f4a-4726-af7a-702863fec19f";
+const post = (body: string) =>
+  new Request("http://localhost/api/catalogo/" + code, {
+    method: "POST",
+    body,
+    headers: { "Content-Type": "application/json" },
+  });
+const params = Promise.resolve({ code, product });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
+it("mantiene cerrados los accesos sin activación local y rechaza identificadores inválidos", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "0");
+  expect((await POST(post("{}"), { params })).status).toBe(404);
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  expect(
+    (await GET(new Request("http://localhost"), { params: Promise.resolve({ code, product: "../private" }) }))
+      .status,
+  ).toBe(404);
+  expect((await POST(post(JSON.stringify("x".repeat(9000))), { params })).status).toBe(413);
+  expect(backendFetch).not.toHaveBeenCalled();
+});
+it("envía la solicitud sin credenciales del navegador y devuelve solo el acuse", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ private: "secret" }));
+  const response = await POST(post("{}"), { params });
+  expect(await response.json()).toEqual({ received: true });
+  expect(backendFetch).toHaveBeenCalledWith("/catalog/" + code, { method: "POST", body: "{}" }, "");
+});
+it("evita almacenar las fotografías del catálogo", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  vi.mocked(backendFetch).mockResolvedValueOnce(new Response("image"));
+  const img = await GET(new Request("http://localhost"), { params });
+  expect(img.headers.get("cache-control")).toContain("no-store");
+  expect(await img.text()).toBe("image");
+  expect(backendFetch).toHaveBeenCalledWith("/catalog/" + code + "/photo/" + product, expect.anything(), "");
+});

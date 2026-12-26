@@ -881,7 +881,7 @@ describe('Mi negocio en la aplicación', () => {
 });
 
 describe('Agenda del negocio en Android', () => {
-  it.each(['customers', 'orders', 'collections', 'status', 'reschedule', 'purchase', 'discard', 'preview', 'produce', 'finish'])('restringe %s al negocio de la sesión', async (part) => {
+  it.each(['customers', 'orders', 'collections', 'status', 'reschedule', 'purchase', 'discard', 'preview', 'produce', 'finish', 'catalog', 'review'])('restringe %s al negocio de la sesión', async (part) => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const path = 'business/' + part;
     const post = new Request(request(path), { method: 'POST', body: '{}' });

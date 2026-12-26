@@ -193,10 +193,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
       const route = '/businesses/me' + path.slice('business'.length);
-      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo'))) {
+      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo'))) {
         return json(await upstream(route));
       }
-      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule|purchase|discard|preview|produce|finish))?$/.test(path) || (product && parts[3] === 'link'))) {
+      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule|purchase|discard|preview|produce|finish|catalog|review))?$/.test(path) || (product && parts[3] === 'link'))) {
         return json({ message: 'Operación no disponible.' }, 404);
       }
       try {

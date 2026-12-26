@@ -1,0 +1,251 @@
+.store {
+  --bg: #fff8ec;
+  --ink: #482617;
+  --accent: #933a1f;
+  --paper: #fffef8;
+  --wash: #fae5c7;
+  --title: Georgia, serif;
+  --radius: 24px;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100svh;
+  font-family: var(--font-geist-sans), sans-serif;
+  overflow-wrap: anywhere;
+}
+.store[data-theme="bosque"] {
+  --bg: #eff3ea;
+  --ink: #14362d;
+  --accent: #17513f;
+  --paper: white;
+  --wash: #d9e6d6;
+  --title: var(--font-bricolage), sans-serif;
+  --radius: 12px;
+}
+.wrap {
+  max-width: 1120px;
+  padding: clamp(16px, 4vw, 50px);
+  margin: auto;
+}
+.store header,
+.heading,
+.store article,
+.photo,
+.detail {
+  display: flex;
+  align-items: center;
+}
+.store header {
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  padding: clamp(24px, 5vw, 62px);
+  border-radius: var(--radius);
+}
+.store header svg {
+  width: 24%;
+  flex: none;
+  color: #ffcd7c;
+  transform: rotate(-8deg);
+}
+.store h1,
+.store h2,
+.store h3 {
+  font-family: var(--title);
+  line-height: 1.08;
+  font-weight: 700;
+}
+.store h1 {
+  font-size: clamp(40px, 7vw, 88px);
+  letter-spacing: -0.04em;
+  margin: 16px 0;
+}
+.store h2 {
+  font-size: clamp(26px, 4vw, 38px);
+}
+.store h3 {
+  font-size: 24px;
+}
+.store header p {
+  max-width: 46ch;
+  line-height: 1.55;
+}
+.heading {
+  justify-content: space-between;
+  gap: 10px;
+  margin: 36px 0 18px;
+}
+.heading span,
+.store header span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 20px;
+}
+.store article {
+  background: var(--paper);
+  border: 1px solid var(--wash);
+  border-radius: var(--radius);
+  padding: 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+}
+.photo {
+  justify-content: center;
+  position: relative;
+  background: var(--wash);
+  border-radius: calc(var(--radius) * 0.7);
+  overflow: hidden;
+  aspect-ratio: 1.6;
+  max-height: 320px;
+}
+.photo img {
+  object-fit: cover;
+}
+.photo svg {
+  width: 64%;
+  opacity: 0.22;
+}
+.photo b {
+  position: absolute;
+  font: 700 54px var(--title);
+  background: var(--wash);
+  border-radius: 50%;
+  width: 84px;
+  text-align: center;
+}
+.detail {
+  gap: 12px;
+  justify-content: space-between;
+  padding: 4px;
+  flex: 1;
+}
+.store strong {
+  white-space: nowrap;
+}
+.store button {
+  cursor: pointer;
+  background: var(--accent);
+  color: white;
+  border-radius: var(--radius);
+  padding: 12px 20px;
+  font-weight: 650;
+  min-height: 46px;
+}
+.store button:hover {
+  filter: brightness(1.13);
+}
+.store button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.store article button {
+  display: flex;
+  justify-content: space-between;
+}
+.store footer {
+  text-align: center;
+  margin: 42px 0 12px;
+  font-size: 13px;
+}
+.store[data-theme="bosque"] .items {
+  grid-template-columns: 1fr;
+}
+.store[data-theme="bosque"] article {
+  display: grid;
+  grid-template-columns: min(20%, 130px) 1fr auto;
+}
+.store[data-theme="bosque"] .photo {
+  aspect-ratio: 1;
+}
+.store[data-theme="bosque"] .photo b {
+  font-size: 30px;
+  width: 42px;
+}
+.store dialog {
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  width: min(460px, 94vw);
+  max-height: 94svh;
+  border: 0;
+  border-radius: 20px;
+  padding: 24px;
+}
+.store dialog::backdrop {
+  background: #131b15a8;
+}
+.store dialog .heading {
+  margin: 0 0 12px;
+}
+.store dialog .heading button {
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 24px;
+  width: 46px;
+  padding: 0;
+}
+.store fieldset,
+.store label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.store fieldset {
+  gap: 12px;
+  margin-top: 16px;
+}
+.store input,
+.store textarea {
+  font-size: 16px;
+  font-weight: 400;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #aaada1;
+  background: white;
+  color: #1c2c22;
+}
+.store dialog p {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.store dialog [role="status"] {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+.store [role="alert"] {
+  color: #a32312;
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .store[data-theme="bosque"] article {
+    grid-template-columns: 26% 1fr;
+    gap: 10px;
+  }
+  .store[data-theme="bosque"] article button {
+    grid-column: 1/-1;
+  }
+  .store[data-theme="bosque"] .detail {
+    flex-direction: column;
+    align-items: start;
+  }
+  .store header svg {
+    width: 18%;
+  }
+  .store dialog {
+    padding: 18px;
+  }
+}
