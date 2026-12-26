@@ -65,7 +65,7 @@ export default function MemberHomePagePhone() {
 
             <GroupHeading eyebrow={`Ciclo ${group?.cycle_year ?? ''}${extraAccount ? ` · ${extraAccount.label}` : ''}`} title={group?.name ?? ''} />
 
-            <OverdueCard due={due} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} />
+            <OverdueCard due={due} fineGrowth={fineGrowth} pagosHref={`${base}/pagos`} config={groupConfig} today={today} />
 
             {/* Con el cierre aprobado manda lo que le toca; el ahorro del ciclo pasa al final. */}
             {closeout ? <MemberCloseoutCard data={closeout} /> : <SavingsHero goal={goal} cuotas={kpis.ahorroCuotas} agasajo={kpis.ahorroAgasajo} label={managed ? 'Su ahorro' : undefined} />}

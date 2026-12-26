@@ -10,6 +10,7 @@ import { daysUntil, dueComposition, longDay, summarizeLoan, type DueSummary, typ
 import { BigMoney, Card, Eyebrow } from './ui';
 import { SomaMascot } from '@/components/ui/SomaMascot';
 import type { JanuaryBlock } from '@/lib/memberJanuary';
+import { FineLink } from './FineLink';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const MONTH_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -76,7 +77,7 @@ export function Details({ label, children, className = '' }: { label: string; ch
 }
 
 /** Inicio, arriba si debe algo: el total atrasado con su multa, cuánto sube y su desglose. */
-export function OverdueCard({ due, fineGrowth, pagosHref }: { due: DueSummary; fineGrowth: number; pagosHref: string }) {
+export function OverdueCard({ due, fineGrowth, pagosHref, config, today }: { due: DueSummary; fineGrowth: number; pagosHref: string; config?: unknown; today?: string }) {
     const overdueGroup = due.groups.find((g) => g.overdue);
     if (!overdueGroup || due.overdueTotal <= 0) return null;
     const parts = dueComposition(overdueGroup.lines);
@@ -91,6 +92,13 @@ export function OverdueCard({ due, fineGrowth, pagosHref }: { due: DueSummary; f
                 <span className="mt-1 block text-[#13251A]"><BigMoney value={due.overdueTotal} className="text-[36px]" /></span>
                 {due.overdueFines > 0 && <span className="mt-1 block text-[15px] text-[#4B5A50]">Incluye {fmtMoney2(due.overdueFines)} de multa</span>}
             </Link>
+            {/* Como la app (FineSummary): cada multa con su cálculo. */}
+            {today && due.overdueFines > 0 && (
+                <div className="space-y-1.5 pt-1">
+                    <p className="flex justify-between gap-3 text-[15px]"><span className="text-[#4B5A50]">Saldo sin multas</span><b className="font-semibold text-[#13251A]">{fmtMoney2(roundMoney(due.overdueTotal - due.overdueFines))}</b></p>
+                    {overdueGroup.lines.filter((l) => l.fine > 0).map((l) => <FineLink key={l.id} line={l} config={config} today={today} titled />)}
+                </div>
+            )}
             {fineGrowth > 0 && (
                 <p className="flex items-center gap-2 rounded-[14px] bg-[#FDECEA] p-2.5 text-sm font-bold text-[#B42318]">
                     <TrendingUp className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />

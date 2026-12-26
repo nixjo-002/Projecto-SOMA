@@ -14,7 +14,7 @@ import { Sheet } from './ui';
 const RUST = '#B42318';
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function FineLink({ line, config, today }: { line: DueLine; config: unknown; today: string }) {
+export function FineLink({ line, config, today, titled = false }: { line: DueLine; config: unknown; today: string; titled?: boolean }) {
     const [open, setOpen] = useState(false);
     const { charge, label } = line;
     if (charge.fine <= 0) return null;
@@ -31,7 +31,7 @@ export function FineLink({ line, config, today }: { line: DueLine; config: unkno
                 style={{ color: RUST }}
             >
                 <Calculator className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 leading-tight"><b className="block text-sm">Multa incluida</b><span className="text-xs">{plural(charge.daysOverdue, 'día', 'días')} · Ver cálculo</span></span>
+                <span className="min-w-0 flex-1 leading-tight"><b className="block text-sm">{titled ? label : 'Multa incluida'}</b><span className="text-xs">{titled ? `${monthName(Number(charge.period.slice(5, 7)) - 1)} ${charge.period.slice(0, 4)}` : plural(charge.daysOverdue, 'día', 'días')} · Ver cálculo</span></span>
                 <b className="font-display">{fmtMoney2(charge.fine)}</b>
                 <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
