@@ -88,7 +88,7 @@ export function PrimaryButton({ label, onPress, disabled, busy, icon = "arrow-fo
 export function LinkButton({ label, onPress, icon, tone = "forest" }: { label: string; onPress: () => void; icon?: IconName; tone?: "forest" | "muted" | "danger" }) {
   const color = tone === "danger" ? "#B4321F" : tone === "muted" ? brand.muted : brand.forest;
   return (
-    <Tap accessibilityRole="button" onPress={onPress} style={({ pressed }) => [k.link, pressed && { opacity: 0.6 }]}>
+    <Tap accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [k.link, pressed && { opacity: 0.6 }]}>
       {icon ? <Ionicons name={icon} size={18} color={color} /> : null}
       <Text style={[k.linkText, { color }]}>{label}</Text>
     </Tap>
@@ -201,9 +201,9 @@ export const k = StyleSheet.create({
     marginTop: 8, minHeight: 54, borderRadius: 18, backgroundColor: brand.forest,
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16,
   },
-  buttonText: { fontFamily: display, color: brand.paper, fontSize: 18 },
+  buttonText: { flexShrink: 1, textAlign: "center", fontFamily: display, color: brand.paper, fontSize: 18 },
   link: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 8 },
-  linkText: { fontSize: 15, fontWeight: "700" },
+  linkText: { flexShrink: 1, textAlign: "center", fontSize: 15, fontWeight: "700" },
   error: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: "#FBEAE6", borderRadius: 14, padding: 12 },
   errorText: { flex: 1, color: "#8E2A1A", fontSize: 14, lineHeight: 20 },
   notice: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: brand.goldWash, borderRadius: 14, padding: 12 },
@@ -211,6 +211,10 @@ export const k = StyleSheet.create({
   option: {
     flexDirection: "row", alignItems: "center", gap: 14, minHeight: 72, borderRadius: 18,
     borderWidth: 1, borderColor: brand.line, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: "#fff",
+  },
+  accountRow: {
+    borderWidth: 0, borderRadius: 0, borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 0, gap: 12,
   },
   optionIcon: { width: 46, height: 46, borderRadius: 16, backgroundColor: brand.goldWash, alignItems: "center", justifyContent: "center" },
   optionTitle: { color: brand.ink, fontSize: 16, fontWeight: "800" },

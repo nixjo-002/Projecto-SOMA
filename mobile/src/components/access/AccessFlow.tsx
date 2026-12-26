@@ -1,19 +1,20 @@
-import { field, FieldInput } from "../FieldInput";
+import { CodeInput, PasswordInput, ResendCode } from "./AccessFields";
+import { FieldInput } from "../FieldInput";
 import { BiometricArt, LaunchScreen, WelcomeMark } from "./AccessArt";
 import { SomaMascot } from "../SomaMascot";
 import {DemoGroup} from "../../member/DemoGroup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../../api";
-import { brand, display } from "../../brand";
+import { brand } from "../../brand";
 import { useSession } from "../../sessionContext";
 import CreatePasswordScreen from "../CreatePasswordScreen";
 import SomaDialog, { type SomaDialogSpec } from "../SomaDialog";
 import { biometricSupport, confirmBiometric, type BiometricSupport } from "../../access/biometrics";
 import { addAccount, checkOfflinePin, deviceId, deviceName, forgetAccount, loadAccounts, readSecret, rememberPin, setMethod } from "../../access/links";
 import { isConnectionError, loadQueue } from "../../offline/store";
-import { countdown, greetingName, initials, methodLabel, onlyDigits, pinProblem, type LinkedAccount, type UnlockMethod } from "../../access/model";
+import { greetingName, initials, methodLabel, onlyDigits, pinProblem, type LinkedAccount, type UnlockMethod } from "../../access/model";
 import PinPad from "./PinPad";
 import RecoverPassword from "./RecoverPassword";
 import { NO_AUTOFILL } from "./noAutofill";
@@ -520,15 +521,18 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
             <Text style={k.title} accessibilityRole="header">Hola de nuevo</Text>
             <Text style={k.muted}>¿Con qué cuenta entras?</Text>
             <Notice text={notice || endMessage} />
-            {accounts.map((account) => (
-              <OptionRow
-                key={account.linkId}
-                avatar={initials(account.name)}
-                title={account.name}
-                text={methodLabel(account.method, bio.label)}
-                onPress={() => go({ kind: "unlock", account, mode: account.method, change: false })}
-              />
-            ))}
+            <View>
+              {accounts.map((account) => (
+                <OptionRow
+                  key={account.linkId}
+                  avatar={initials(account.name)}
+                  title={account.name}
+                  style={k.accountRow}
+                  text={account.method === "pin" ? "PIN" : account.method === "biometric" && bio.available ? bio.label : "Contraseña"}
+                  onPress={() => go({ kind: "unlock", account, mode: account.method, change: false })}
+                />
+              ))}
+            </View>
             <LinkButton label="Vincular otra cuenta" icon="add-circle-outline" onPress={() => { setIdentifier(""); setPassword(""); go({ kind: "credentials" }); }} />
             {__DEV__ && <DemoGroup />}
           </AccessShell>
@@ -624,33 +628,6 @@ function Step({ n, icon, title, text, last }: { n: number; icon: React.Component
   );
 }
 
-function PasswordInput({ value, onChange, onSubmit }: { value: string; onChange: (v: string) => void; onSubmit: () => void }) {
-  const [focused, setFocused] = useState(false);
-  const [show, setShow] = useState(false);
-  return (
-    <View style={[field.frame, w.passwordRow, focused && field.active]}>
-      <TextInput
-        {...NO_AUTOFILL}
-        accessibilityLabel="Contraseña"
-        value={value}
-        onChangeText={onChange}
-        secureTextEntry={!show}
-        autoCapitalize="none"
-        style={[field.input, k.fill]}
-        selectionColor={brand.forest}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder="Tu contraseña"
-        placeholderTextColor={brand.muted}
-        onSubmitEditing={onSubmit}
-      />
-      <Tap accessibilityRole="button" accessibilityLabel={show ? "Ocultar contraseña" : "Mostrar contraseña"} onPress={() => setShow(!show)} style={w.eye}>
-        <Ionicons name={show ? "eye-off-outline" : "eye-outline"} size={22} color={brand.muted} />
-      </Tap>
-    </View>
-  );
-}
-
 function Credentials(props: {
   identifier: string;
   onIdentifier: (v: string) => void;
@@ -699,19 +676,12 @@ function CodeStep({ stage, busy, error, notice, onVerify, onResend, onBack }: {
   onBack: () => void;
 }) {
   const [code, setCode] = useState("");
-  const [now, setNow] = useState(() => Date.now());
-  const input = useRef<TextInput>(null);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
   // Un error (código incorrecto) vacía las casillas. Un código nuevo monta otra pantalla (key).
   const [seenError, setSeenError] = useState(error);
   if (error !== seenError) {
     setSeenError(error);
     if (error) setCode("");
   }
-  const wait = (stage.resendAt - now) / 1000;
   const change = (value: string) => {
     const digits = onlyDigits(value);
     setCode(digits);
@@ -725,33 +695,11 @@ function CodeStep({ stage, busy, error, notice, onVerify, onResend, onBack }: {
       onBack={onBack}
     >
       <Notice text={notice} />
-      <Tap accessibilityRole="none" onPress={() => input.current?.focus()} style={w.boxes}>
-        {Array.from({ length: 6 }, (_, i) => (
-          <View key={i} style={[w.box, i === code.length && w.boxActive, !!error && w.boxError]}>
-            <Text style={w.boxText}>{code[i] || ""}</Text>
-          </View>
-        ))}
-      </Tap>
-      <TextInput
-        ref={input}
-        accessibilityLabel="Código de 6 números"
-        value={code}
-        onChangeText={change}
-        keyboardType="number-pad"
-        {...NO_AUTOFILL}
-        maxLength={6}
-        autoFocus
-        style={w.hidden}
-        caretHidden
-      />
+      <CodeInput value={code} onChange={change} invalid={!!error && !code} />
       <ErrorText text={error} />
       <PrimaryButton label="Vincular" busy={busy} disabled={code.length !== 6} onPress={() => onVerify(code)} icon="checkmark" />
       <Text style={w.hint}>El código vence en 10 minutos. Nadie de SOMA te lo pedirá.</Text>
-      {wait > 0 ? (
-        <Text style={[w.hint, { fontWeight: "700" }]}>¿No te llegó? Podrás pedir otro en {countdown(wait)}</Text>
-      ) : (
-        <LinkButton label="Enviarme otro código" icon="refresh" onPress={onResend} />
-      )}
+      <ResendCode at={stage.resendAt} busy={busy} onResend={onResend} />
     </AccessShell>
   );
 }
@@ -783,18 +731,7 @@ const w = StyleSheet.create({
   stepLine: { width: 2, flex: 1, backgroundColor: brand.goldSoft, marginVertical: 4, borderRadius: 1 },
   stepN: { color: brand.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" },
   label: { color: brand.ink, fontSize: 14, fontWeight: "700", marginTop: 4 },
-  passwordRow: { flexDirection: "row", alignItems: "center" },
-  eye: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
   hint: { color: brand.muted, fontSize: 14, lineHeight: 20, textAlign: "center" },
-  boxes: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginTop: 4 },
-  box: {
-    flex: 1, maxWidth: 52, aspectRatio: 0.82, borderRadius: 14, borderWidth: 1.5, borderColor: brand.line,
-    backgroundColor: brand.paper, alignItems: "center", justifyContent: "center",
-  },
-  boxActive: { borderColor: brand.forest, backgroundColor: "#fff" },
-  boxError: { borderColor: "#B4321F" },
-  boxText: { fontFamily: display, fontSize: 26, color: brand.ink },
-  hidden: { position: "absolute", opacity: 0, height: 1, width: 1 },
   center: { alignItems: "center", gap: 12, paddingVertical: 8 },
   bio: {
     width: 116, height: 116, borderRadius: 58, alignItems: "center", justifyContent: "center",
