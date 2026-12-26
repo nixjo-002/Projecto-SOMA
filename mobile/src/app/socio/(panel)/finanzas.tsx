@@ -207,10 +207,10 @@ export default function MemberFinance() {
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 6 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={st.heading}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
+          <Text accessibilityRole="header" style={st.heading}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
           {data && tab === "movements" ? (
             <Tap accessibilityRole="button" accessibilityLabel="Registrar movimiento" onPress={() => setDialog({ type: "movement", kind: "expense", account })}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 }}>
+              style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 8 }}>
               <Ionicons name="add-circle-outline" color={brand.goldSoft} size={21} />
               <Text style={{ color: brand.goldSoft, fontWeight: "700" }}>Registrar</Text>
             </Tap>
@@ -227,9 +227,10 @@ export default function MemberFinance() {
           {waiting === 1 ? "1 movimiento pendiente de sincronización" : waiting + " movimientos pendientes de sincronización"}
         </Text>}
         {!data && error && month !== today.slice(0, 7) ? (
-          <Text accessibilityRole="button" style={st.loading} onPress={() => selectMonth(today.slice(0, 7))}>
-            Volver al mes actual
-          </Text>
+          <Tap accessibilityRole="button" style={st.returnMonth} onPress={() => selectMonth(today.slice(0, 7))}>
+            <Ionicons name="calendar-outline" size={18} color={brand.forest} />
+            <Text style={{ color: brand.forest, fontWeight: "700", flexShrink: 1 }}>Volver al mes actual</Text>
+          </Tap>
         ) : null}
         {data ? (
           <MemberFinanceView
@@ -272,10 +273,11 @@ export default function MemberFinance() {
 
 const st = StyleSheet.create({
   top: { backgroundColor: brand.forest, paddingHorizontal: 10, paddingBottom: 8 },
-  heading: { fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
+  heading: { flexShrink: 1, fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
+  returnMonth: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48 },
   loading: { textAlign: "center", color: brand.muted, marginTop: 24 },
   // Flota sobre el contenido: si empujara la pantalla, un toque podría caer en otro botón.
-  waiting: { backgroundColor: "#FFF1D2", color: "#754600", padding: 12, borderRadius: 14, fontWeight: "600" },
+  waiting: { color: "#754600", paddingLeft: 12, paddingVertical: 4, borderLeftWidth: 3, borderLeftColor: brand.gold, fontWeight: "600" },
   notice: { position: "absolute", left: 16, right: 16, zIndex: 10, elevation: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#E4F1E7", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, shadowColor: brand.forestDeep, shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   noticeText: { flex: 1, fontSize: 15, fontWeight: "700", color: brand.forest },
 });

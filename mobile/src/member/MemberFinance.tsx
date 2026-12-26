@@ -734,11 +734,11 @@ function Line({ color, title, subtitle, value, valueColor }: { color: string; ti
   return (
     <View style={st.line}>
       <View style={[st.tag, { backgroundColor: color }]} />
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flexGrow: 1, flexBasis: 128, gap: 2 }}>
         <Text style={ui.label}>{title}</Text>
         <Text style={ui.small}>{subtitle}</Text>
       </View>
-      <Text style={[ui.amount, valueColor ? { color: valueColor } : null]}>{value}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.amount, st.lineAmount, valueColor ? { color: valueColor } : null]}>{value}</Text>
     </View>
   );
 }
@@ -787,7 +787,8 @@ const st = StyleSheet.create({
   monthArrow: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
   monthTitle: { fontFamily: display, fontSize: 20, color: brand.ink, textTransform: "capitalize" },
   metricValue: { fontFamily: display, fontSize: 22 },
-  line: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 4, paddingVertical: 6 },
+  lineAmount: { marginLeft: "auto", maxWidth: "100%", fontVariant: ["tabular-nums"] },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3, minHeight: 36 },
   action: { flex: 1, minHeight: 52, borderRadius: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: brand.forest, paddingHorizontal: 10 },
   actionText: { fontFamily: display, fontSize: 16, color: brand.forest, textAlign: "center", flexShrink: 1 },

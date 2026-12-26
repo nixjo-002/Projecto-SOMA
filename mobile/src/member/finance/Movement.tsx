@@ -42,15 +42,14 @@ export function ManualEntry({ id, children }: { id: string; children: React.Reac
   const transaction = actions?.manual.get(id);
   if (!actions || !transaction) return <>{children}</>;
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={`Eliminar ${transaction.description}, ${money(Number(transaction.amount))}`}
-      accessibilityHint="Abre la confirmación antes de modificar el saldo"
-      style={st.manual} onPress={() => actions.open({ type: "void", transaction })}>
+    <View style={st.manual}>
       <View style={{ flex: 1 }}>{children}</View>
-      <View style={st.remove}>
-        <Ionicons name="trash-outline" size={18} color={EXPENSE} />
-        <Text style={st.removeText}>Eliminar</Text>
-      </View>
-    </Tap>
+      <Tap accessibilityRole="button" accessibilityLabel={`Eliminar ${transaction.description}, ${money(Number(transaction.amount))}`}
+        accessibilityHint="Abre la confirmación antes de modificar el saldo"
+        style={st.remove} onPress={() => actions.open({ type: "void", transaction })}>
+        <Ionicons name="trash-outline" size={19} color={brand.muted} />
+      </Tap>
+    </View>
   );
 }
 
@@ -65,7 +64,7 @@ export function MovementLine({ item }: { item: MovementItem }) {
       <ManualEntry id={item.id}>
         <View style={st.row}>
           <Icon name={item.transfer ? "swap-horizontal" : income ? "arrow-down" : "arrow-up"} color={color} />
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={st.description}>
             <Text style={ui.label}>{item.description}</Text>
             <Text style={ui.small}>{subtitle}</Text>
           </View>
@@ -79,12 +78,12 @@ export function MovementLine({ item }: { item: MovementItem }) {
     <View style={{ gap: 6 }}>
       <View style={st.row}>
         <Icon name={kind.icon} color={kind.color} />
-        <View style={{ flex: 1, gap: 4 }}>
+        <View style={st.description}>
           <Text style={ui.label}>{item.title}</Text>
           <View style={st.chip}>
             <Text style={st.chipText}>{item.group}</Text>
           </View>
-          {item.transfer ? <Text style={ui.small}>Traspaso de la caja al Fondo SOMA</Text> : item.detail ? <Text style={ui.small} numberOfLines={2}>{item.detail}</Text> : null}
+          {item.transfer ? <Text style={ui.small}>Traspaso de la caja al Fondo SOMA</Text> : item.detail ? <Text style={ui.small}>{item.detail}</Text> : null}
         </View>
         <Amount value={item.transfer ? money(Math.abs(item.amount)) : signed(item.amount)} color={item.transfer ? brand.forest : item.amount >= 0 ? INCOME : EXPENSE} balance={item.balanceAfter} />
       </View>
@@ -111,18 +110,19 @@ function Icon({ name, color }: { name: React.ComponentProps<typeof Ionicons>["na
 
 function Amount({ value, color, balance }: { value: string; color: string; balance: number | null }) {
   return (
-    <View style={{ alignItems: "flex-end", maxWidth: "50%" }}>
-      <Text adjustsFontSizeToFit numberOfLines={1} style={[ui.amount, { color }]}>{value}</Text>
+    <View style={st.amount}>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[ui.amount, { color, marginLeft: 0, fontVariant: ["tabular-nums"] }]}>{value}</Text>
       {balance !== null ? <Text style={ui.small}>Saldo {money(balance)}</Text> : null}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  manual: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52 },
-  remove: { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 48, gap: 2 },
-  removeText: { color: EXPENSE, fontSize: 11, fontWeight: "600" },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 6 },
+  manual: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 52 },
+  remove: { alignItems: "center", justifyContent: "center", width: 48, minHeight: 48 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", columnGap: 10, rowGap: 4, paddingVertical: 6 },
+  description: { flexGrow: 1, flexBasis: 112, gap: 3 },
+  amount: { alignItems: "flex-end", marginLeft: "auto", maxWidth: "100%" },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   chip: { alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: "rgba(201,162,74,0.16)" },
   chipText: { fontSize: 12, fontWeight: "700", color: "#7A5E1F" },

@@ -1,3 +1,4 @@
+import { AmountRow } from "./PaymentBreakdown";
 import { SomaMascot } from "../components/SomaMascot";
 import { adminFeedback } from "./adminFeedback";
 import { receiptImage } from "./receiptImage";
@@ -226,10 +227,10 @@ export function ReviewSheet({
         </Text>
         {!receipt && preview && (
           <>
-            <Text style={s.text}>Disponible en caja · {money(preview.available)}</Text>
-            <Text style={s.text}>Interés mensual · {preview.rate}%</Text>
-            <Text style={s.text}>Intereses · {money(preview.interest)}</Text>
-            <Text style={s.strong}>Total a devolver · {money(preview.total)}</Text>
+            <AmountRow label="Disponible en caja" value={money(preview.available)} />
+            <AmountRow label="Interés mensual" value={`${preview.rate}%`} />
+            <AmountRow label="Intereses" value={money(preview.interest)} />
+            <AmountRow label="Total a devolver" value={money(preview.total)} total />
           </>
         )}
       </View>
@@ -334,10 +335,7 @@ export function ReviewSheet({
                   <View style={s.card}>
                     <Text style={s.strong}>Plan de pago</Text>
                     {preview.rows.map((r) => (
-                      <View key={r.period} style={s.row}>
-                        <Text style={s.text}>{periodName(r.period)}</Text>
-                        <Text style={s.strong}>{money(r.total)}</Text>
-                      </View>
+                      <AmountRow key={r.period} label={periodName(r.period)} value={money(r.total)} />
                     ))}
                   </View>
                   {!preview.eligible && (

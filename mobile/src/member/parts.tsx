@@ -1,3 +1,4 @@
+import { InlineNotice } from "../components/InlineNotice";
 import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -53,12 +54,7 @@ export function Loading({ error, onRetry }: { error?: string; onRetry?: () => vo
 }
 
 export function ErrorBanner({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <View style={st.banner}>
-      <Text style={st.bannerText}>{text}</Text>
-    </View>
-  );
+  return text ? <InlineNotice error>{text}</InlineNotice> : null;
 }
 
 const savedLabel = (savedAt: number) =>
@@ -68,23 +64,22 @@ const savedLabel = (savedAt: number) =>
 export function OfflineBanner({ savedAt, manual = false }: { savedAt: number | null; manual?: boolean }) {
   if (savedAt === null) return null;
   return (
-    <View style={[st.offline,{flexDirection:"row",alignItems:"center",gap:8}]} accessibilityRole="alert">
+    <View style={st.offline} accessibilityRole="alert">
       {!manual && <SomaMascot pose="offline" size={52} />}
       <View style={{flex:1,gap:2}}>
       <Text style={st.offlineTitle}>{manual ? "Copia local · Sin verificar" : "Sin internet"}</Text>
-      <Text style={st.offlineText}>Ves lo que se guardó el {savedLabel(savedAt).replace(/\.$/, "")}. {manual ? "Actualiza con conexión para operar." : "Se actualiza al volver la conexión."}</Text>
+      <Text style={st.offlineText}>Última copia · {savedLabel(savedAt).replace(/\.$/, "")}</Text>
+      <Text style={st.offlineText}>{manual ? "Actualiza con conexión para operar." : "Se actualiza al volver la conexión."}</Text>
       </View>
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  offline: { backgroundColor: "#FBF1DD", borderRadius: 16, padding: 12, gap: 2, borderWidth: 1, borderColor: "#EAD7A6" },
+  offline: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
   offlineTitle: { color: "#7A5B14", fontSize: 15, fontWeight: "800" },
-  offlineText: { color: "#5C4714", fontSize: 14 },
+  offlineText: { color: brand.muted, fontSize: 14, lineHeight: 20 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: brand.paper },
   retry: { backgroundColor: brand.forest, borderRadius: 16, paddingHorizontal: 22, minHeight: 48, justifyContent: "center" },
   retryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 16 },
-  banner: { backgroundColor: "#FDECEA", borderRadius: 16, padding: 12 },
-  bannerText: { color: "#B42318", fontSize: 14, fontWeight: "600" },
 });

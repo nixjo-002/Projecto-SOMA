@@ -1,5 +1,5 @@
 import { field } from "../../components/FieldInput";
-import { SomaMascot } from "../../components/SomaMascot";
+import { InlineNotice } from "../../components/InlineNotice";
 import React, { useState } from "react";
 import { useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -21,15 +21,15 @@ export function Sheet({ scrollRef, onResize, pageKey, viewport, fullHeight, visi
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
       <KeyboardAvoidingView style={k.fill} behavior="padding">
-        <Tap style={k.backdrop} onPress={close} accessibilityLabel="Cerrar" accessibilityRole="button" />
+        <Tap style={k.backdrop} onPress={close} disabled={busy} accessible={false} importantForAccessibility="no" />
         <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
           <View style={k.head}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={k.title}>{title}</Text>
+              <Text accessibilityRole="header" style={k.title}>{title}</Text>
               {subtitle ? <Text style={k.subtitle}>{subtitle}</Text> : null}
             </View>
-            <Tap onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={k.close}>
+            <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={[k.close, busy && { opacity: 0.4 }]}>
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
@@ -57,10 +57,10 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export { FieldInput as TextBox } from "../../components/FieldInput";
 
-export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+export function MoneyBox({ value, onChange, autoFocus, invalid }: { invalid?: boolean; value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={[field.frame, k.money, focused && field.active]}>
+    <View style={[field.frame, k.money, focused && field.active, invalid && field.invalid]}>
       <Text style={k.moneySign}>$</Text>
       <TextInput
         value={value}
@@ -127,7 +127,7 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
   const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
   return (
     <View style={{ gap: 8 }}>
-      <Tap accessibilityRole="button" accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
         <Ionicons name="calendar-outline" size={20} color={brand.forest} />
         <Text style={[k.dateText, !value && { color: brand.muted }]}>{value ? longDay(value, today.slice(0, 4) === value.slice(0, 4) ? today : undefined) : "Sin fecha"}</Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.muted} />
@@ -168,7 +168,7 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
                     style={k.calCell}
                   >
                     <View style={[k.calDay, day === today && k.calToday, on && k.calOn]}>
-                      <Text style={[k.calDayText, !ok && { color: "#C5C9C2" }, on && { color: "#FFFFFF" }]}>{Number(day.slice(8))}</Text>
+                      <Text maxFontSizeMultiplier={1.3} style={[k.calDayText, !ok && { color: "#C5C9C2" }, on && { color: "#FFFFFF" }]}>{Number(day.slice(8))}</Text>
                     </View>
                   </Tap>
                 );
@@ -211,17 +211,11 @@ export function GhostButton({ label, onPress, disabled }: { label: string; onPre
 }
 
 export function FormError({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <View style={k.error} accessibilityRole="alert">
-      <SomaMascot pose="review" size={42} fallback={<Ionicons name="alert-circle" size={18} color="#B42318" />} />
-      <Text style={k.errorText}>{text}</Text>
-    </View>
-  );
+  return text ? <InlineNotice error>{text}</InlineNotice> : null;
 }
 
 export function Note({ children }: { children: React.ReactNode }) {
-  return <Text style={k.note}>{children}</Text>;
+  return <InlineNotice>{children}</InlineNotice>;
 }
 
 export const k = StyleSheet.create({
@@ -245,20 +239,20 @@ export const k = StyleSheet.create({
   segmentText: { fontSize: 16, fontWeight: "700", color: brand.muted, textAlign: "center" },
   segmentTextOn: { color: brand.forest },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 46, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
+  chip: { maxWidth: "100%", minWidth: 48, alignItems: "center", paddingVertical: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
   chipOn: { backgroundColor: brand.forest, borderColor: brand.forest },
-  chipText: { fontSize: 14, fontWeight: "600", color: brand.forest },
+  chipText: { textAlign: "center", fontSize: 14, fontWeight: "600", color: brand.forest },
   chipTextOn: { color: "#FFFFFF" },
   dateButton: { paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   dateText: { flex: 1, fontSize: 17, color: brand.ink },
   calendar: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 12, borderWidth: 1, borderColor: brand.line },
   calHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   calArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  calTitle: { fontFamily: display, fontSize: 18, color: brand.ink, textTransform: "capitalize" },
+  calTitle: { flexShrink: 1, textAlign: "center", fontFamily: display, fontSize: 18, color: brand.ink, textTransform: "capitalize" },
   calRow: { flexDirection: "row" },
   calWeek: { flex: 1, textAlign: "center", fontSize: 13, fontWeight: "700", color: brand.muted, paddingVertical: 4 },
   calCell: { flex: 1, alignItems: "center", paddingVertical: 2 },
-  calDay: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  calDay: { width: "100%", maxWidth: 40, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   calToday: { borderWidth: 1.5, borderColor: brand.gold },
   calOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   calDayText: { fontSize: 16, color: brand.ink, fontWeight: "600" },
@@ -268,7 +262,4 @@ export const k = StyleSheet.create({
   primaryText: { fontFamily: display, fontSize: 18, color: "#FFFFFF", textAlign: "center" },
   ghost: { minHeight: 48, alignItems: "center", justifyContent: "center" },
   ghostText: { fontSize: 16, fontWeight: "700", color: brand.forest },
-  error: { flexDirection: "row", gap: 8, backgroundColor: "#FDECEA", borderRadius: 14, padding: 12, alignItems: "flex-start" },
-  errorText: { flex: 1, fontSize: 15, color: "#B42318", lineHeight: 20 },
-  note: { fontSize: 14, color: brand.muted, lineHeight: 20, backgroundColor: "#EFEDE5", borderRadius: 14, padding: 12 },
 });

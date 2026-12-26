@@ -128,11 +128,19 @@ function QueueRows({
       open: () => show([r]),
     })),
   ];
-  if (!rows.length) return <Text style={s.note}>{message} Sin comprobantes ni solicitudes por revisar.</Text>;
+  if (!rows.length) return (
+    <View style={s.empty} accessibilityLiveRegion="polite">
+      <Ionicons name="checkmark-circle-outline" color={brand.forest} size={24} />
+      <View style={s.copy}>
+        {!!message && <Text style={s.name}>{message}</Text>}
+        <Text style={s.note}>Sin comprobantes ni solicitudes por revisar.</Text>
+      </View>
+    </View>
+  );
   return (
     <View style={s.box}>
-      <Text style={s.title}>Por revisar · {receipts.length + loans.length}</Text>
-      {!!message && <Text style={s.link}>{message}</Text>}
+      <Text accessibilityRole="header" style={s.title}>Por revisar · {receipts.length + loans.length}</Text>
+      {!!message && <Text accessibilityLiveRegion="polite" style={s.link}>{message}</Text>}
       {selected.length > 0 && (
         <ReviewSheet
           items={selected}
@@ -154,17 +162,23 @@ function QueueRows({
         />
       )}
       {rows.slice(0, limit).map((row) => (
-        <View key={row.id}>
-          <Tap accessibilityRole="button" style={s.row} onPress={row.open}>
-            <Avatar avatar={row.avatar} initials={initials(row.name)} size={40} />
-            <View style={{ flex: 1, gap: 3 }}>
+        <Tap
+          key={row.id}
+          accessibilityRole="button"
+          accessibilityHint={row.receipt ? "Abrir comprobantes" : "Revisar solicitud de préstamo"}
+          style={s.row}
+          onPress={row.open}
+        >
+          <Avatar avatar={row.avatar} initials={initials(row.name)} size={40} />
+          <View style={s.copy}>
+            <View style={s.heading}>
               <Text style={s.name}>{row.name}</Text>
-              <Text style={s.note}>{row.label}</Text>
+              {row.amount !== null && <Text style={s.amount}>{money(row.amount)}</Text>}
             </View>
-            {row.amount !== null && <Text style={s.name}>{money(row.amount)}</Text>}
-            <Ionicons name="chevron-forward" color={brand.muted} size={16} />
-          </Tap>
-        </View>
+            <Text style={s.note}>{row.label}</Text>
+          </View>
+          <Ionicons name="chevron-forward" color={brand.muted} size={16} />
+        </Tap>
       ))}
       {rows.length > limit && (
         <Tap accessibilityRole="button" onPress={() => more(limit + 8)} style={s.row}>
@@ -225,16 +239,11 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: brand.line,
   },
-  icon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: brand.paper,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  name: { fontSize: 15, fontWeight: "700", color: brand.ink, fontVariant: ["tabular-nums"] },
-  note: { fontSize: 13, color: brand.muted },
+  empty: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+  copy: { flex: 1, gap: 3 },
+  heading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 },
+  name: { fontSize: 15, lineHeight: 21, fontWeight: "700", color: brand.ink },
+  amount: { fontFamily: display, fontSize: 17, lineHeight: 22, color: brand.forestDeep, fontVariant: ["tabular-nums"] },
+  note: { fontSize: 13, lineHeight: 18, color: brand.muted },
   link: { fontSize: 15, fontWeight: "700", color: brand.forest, paddingVertical: 8 },
-  preview: { fontSize: 14, lineHeight: 20, color: brand.muted, paddingBottom: 14 },
 });
