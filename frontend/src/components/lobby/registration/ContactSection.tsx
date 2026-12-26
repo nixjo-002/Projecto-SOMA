@@ -1,8 +1,9 @@
+import type { RegistrationFields } from './useRegistrationLogic';
 
 interface ContactSectionProps {
-    formData: any;
-    errors: any;
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    formData: RegistrationFields['formData'];
+    errors: RegistrationFields['errors'];
+    onChange: (e: { target: Pick<HTMLInputElement, 'name' | 'value'> }) => void;
     onBlur: (e: React.FocusEvent<HTMLInputElement>) => void;
 }
 

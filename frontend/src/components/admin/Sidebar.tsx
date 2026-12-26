@@ -1,6 +1,8 @@
 import { useMobileAdminShell } from './MobileAdminShell';
 import NavIndicator from '@/components/ui/NavIndicator';
-import React, { useState, useEffect } from 'react';
+import { saveStoredValue, useStoredValue } from '@/lib/useStoredValue';
+import { groupNavigationOrder } from '@/lib/groupNavigationOrder';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
     Users,
     LogOut,
@@ -10,10 +12,6 @@ import {
     Shield,
     Settings,
     PiggyBank,
-    Wallet,
-    AlertCircle,
-    Banknote,
-    Receipt,
     LayoutDashboard,
     GripVertical,
     CreditCard,
@@ -26,8 +24,6 @@ import {
 import { Coins, Eye, ShieldCheck } from 'lucide-react';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 import type { LucideIcon } from 'lucide-react';
-// Helper object for dynamic usage
-const ModuleIcons = { Wallet, AlertCircle, Banknote, Receipt, LayoutDashboard };
 import { motion } from '@/components/ui/motion';
 import { LiveClockText, useTime } from '@/context/TimeContext';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -79,7 +75,6 @@ export default function AdminSidebar({ collapsed, setCollapsed, enabledModules =
     const [mobileOpen, setMobileOpen] = useState(false);
     const compact = collapsed && !mobileOpen;
 
-    const [mounted, setMounted] = useState(false);
 
     // Detect if we are in a specific group view (e.g. /admin/groups/some-slug)
     const isGroupView = pathname.startsWith('/admin/groups/') && pathname.split('/').filter(Boolean).length > 2;
@@ -99,50 +94,12 @@ export default function AdminSidebar({ collapsed, setCollapsed, enabledModules =
         return () => window.removeEventListener('keydown', onEscape);
     }, [mobileOpen]);
 
-    // Navigation items order state
-    // Aportes/Préstamos/Actividad-Extra dejaron de ser pestañas de nivel superior: ahora
-    // se acceden como "Gestionar" desde el hub Caja (tab 'pagos'). Sus rutas siguen vivas.
-    const defaultOrder = ['miembros', 'pagos', 'capital', 'reportes', 'configuracion'];
-    const [navOrder, setNavOrder] = useState<string[]>(defaultOrder);
-
-    // Load saved order from localStorage
-    useEffect(() => {
-        setMounted(true);
-        if (isGroupView && currentSlug) {
-            const saved = localStorage.getItem(`sidebar-nav-order-${currentSlug}`);
-            if (saved) {
-                try {
-                    const savedOrder = JSON.parse(saved);
-                    // Migración: "Resumen General" y "Distribución" se fusionaron en una
-                    // sola entrada "Reportes". Se renombra resumen->reportes en su lugar y
-                    // se descarta el id viejo distribucion para no dejarlo huérfano.
-                    const RETIRED_NAV_IDS = ['distribucion', 'aportes', 'prestamos', 'actividad-extra', 'notificaciones', 'suspension', 'responsables'];
-                    const migratedOrder = savedOrder
-                        .map((id: string) => (id === 'resumen' ? 'reportes' : id))
-                        .filter((id: string) => !RETIRED_NAV_IDS.includes(id));
-                    // Merge saved order with default order to include any new items
-                    const mergedOrder = [...migratedOrder];
-                    defaultOrder.forEach(item => {
-                        if (!mergedOrder.includes(item)) {
-                            mergedOrder.push(item);
-                        }
-                    });
-                    setNavOrder(mergedOrder);
-                    // Save the merged order back to localStorage
-                    localStorage.setItem(`sidebar-nav-order-${currentSlug}`, JSON.stringify(mergedOrder));
-                } catch (e) {
-                    setNavOrder(defaultOrder);
-                }
-            }
-        }
-    }, [currentSlug, isGroupView]);
-
-    // Save order to localStorage
+    const storageKey = `sidebar-nav-order-${currentSlug}`;
+    const savedOrder = useStoredValue(storageKey);
+    const mounted = savedOrder !== undefined;
+    const navOrder = useMemo(() => groupNavigationOrder(savedOrder), [savedOrder]);
     const saveNavOrder = (newOrder: string[]) => {
-        setNavOrder(newOrder);
-        if (isGroupView && currentSlug) {
-            localStorage.setItem(`sidebar-nav-order-${currentSlug}`, JSON.stringify(newOrder));
-        }
+        if (currentSlug) saveStoredValue(storageKey, JSON.stringify(newOrder));
     };
 
     // Drag & drop sensors
@@ -448,7 +405,7 @@ function MobileBottomNav({ items, moreOpen, onMore }: { items: BottomNavItem[]; 
     );
 }
 
-function NavItem({ icon: Icon, label, active, collapsed, onClick }: { icon: any, label: string, active?: boolean, collapsed: boolean, onClick?: () => void }) {
+function NavItem({ icon: Icon, label, active, collapsed, onClick }: { icon: LucideIcon, label: string, active?: boolean, collapsed: boolean, onClick?: () => void }) {
     return (
         <button
             onClick={onClick}
@@ -469,7 +426,7 @@ function SortableNavItem({
     onClick
 }: {
     id: string;
-    icon: any;
+    icon: LucideIcon;
     label: string;
     active?: boolean;
     collapsed: boolean;

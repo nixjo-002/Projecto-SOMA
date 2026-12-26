@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -66,7 +67,7 @@ export default function SomaLanding() {
       >
         <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src="/brand/soma-logo.svg" alt="SOMA" className="h-9 w-auto" />
+            <Image unoptimized width={318} height={100} src="/brand/soma-logo.svg" alt="SOMA" className="h-9 w-auto" />
           </div>
 
           {/* Desktop Nav */}
@@ -125,7 +126,7 @@ export default function SomaLanding() {
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
           <div className="mx-auto max-w-xl text-[#143c2b] lg:mx-0">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#1e4d2b]/15 bg-white/70 py-1.5 pl-1.5 pr-4 text-sm font-semibold text-[#1e4d2b]">
-              <img src="/brand/soma-iso.svg" alt="" className="h-7 w-7 rounded-full bg-[#faf1d7] p-0.5" />
+              <Image unoptimized width={28} height={28} src="/brand/soma-iso.svg" alt="" className="h-7 w-7 rounded-full bg-[#faf1d7] p-0.5" />
               Grupos de ahorro y finanzas personales
             </p>
             <h1 className="mt-5 font-display text-[clamp(2.4rem,5.2vw,4rem)] font-extrabold leading-[1.02] tracking-[-0.045em]">
@@ -240,7 +241,7 @@ export default function SomaLanding() {
       {/* --- FOOTER --- */}
       <footer className="bg-white border-t border-slate-100 py-12">
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
-          <img src="/brand/soma-logo.svg" alt="SOMA" className="h-7 w-auto opacity-80" />
+          <Image unoptimized width={318} height={100} src="/brand/soma-logo.svg" alt="SOMA" className="h-7 w-auto opacity-80" />
           <p className="text-slate-400 text-sm">© 2026 SOMA Technologies. Todos los derechos reservados.</p>
           <div className="flex gap-6">
             <a href="/privacidad" className="text-slate-400 hover:text-emerald-600 transition-colors">Privacidad</a>

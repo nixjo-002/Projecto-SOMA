@@ -1,5 +1,6 @@
 "use client";
 
+import { saveStoredValue, useStoredValue } from '@/lib/useStoredValue';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import UserSidebar from '@/components/user/UserSidebar';
@@ -10,37 +11,29 @@ import { storedUserFrom } from '@/lib/loginResponse';
 
 export default function UserLayout({ children }: { children: React.ReactNode }) {
     const [collapsed, setCollapsed] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
     const router = useRouter();
+    const stored = useStoredValue('soma_user');
+    let trimmed: string | null = null;
+    if (stored) {
+        try {
+            const user = storedUserFrom(JSON.parse(stored));
+            if (user) trimmed = JSON.stringify(user);
+        } catch {
+            // Una sesión dañada se descarta antes de mostrar el panel.
+        }
+    }
 
     useEffect(() => {
-        // Client-side auth check
-        const storedUser = localStorage.getItem('soma_user');
-        if (!storedUser) {
-            router.replace('/login?reason=session');
-            return;
+        if (stored === undefined) return;
+        if (!trimmed) {
+            if (stored) localStorage.removeItem('soma_user');
+            router.replace(stored ? '/login?reason=invalid' : '/login?reason=session');
+        } else if (trimmed !== stored) {
+            saveStoredValue('soma_user', trimmed);
         }
+    }, [router, stored, trimmed]);
 
-        try {
-            const userData = storedUserFrom(JSON.parse(storedUser));
-            if (!userData) {
-                localStorage.removeItem('soma_user');
-                router.replace('/login?reason=invalid');
-                return;
-            }
-            // Ingresos anteriores guardaban la fila completa (cédula, teléfono…): se recorta.
-            const trimmed = JSON.stringify(userData);
-            if (trimmed !== storedUser) localStorage.setItem('soma_user', trimmed);
-        } catch (e) {
-            localStorage.removeItem('soma_user');
-            router.replace('/login?reason=invalid');
-            return;
-        }
-
-        setIsLoading(false);
-    }, [router]);
-
-    if (isLoading) {
+    if (!trimmed) {
         return (
             <div className="min-h-screen bg-[#F6F5F0] flex items-center justify-center">
                 <div className="animate-pulse text-slate-400">Verificando sesión...</div>

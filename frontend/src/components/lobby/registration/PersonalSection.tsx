@@ -1,10 +1,11 @@
+import type { RegistrationFields } from './useRegistrationLogic';
 import { User, AlertCircle } from 'lucide-react';
 import CustomDatePicker from '@/components/ui/CustomDatePicker';
 
 interface PersonalSectionProps {
-    formData: any;
-    errors: any;
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    formData: RegistrationFields['formData'];
+    errors: RegistrationFields['errors'];
+    onChange: (e: { target: Pick<HTMLInputElement, 'name' | 'value'> }) => void;
     onBlur: (e: React.FocusEvent<HTMLInputElement>) => void;
     onDateChange: (val: string, part: 'year' | 'month' | 'day') => void;
     onSexoChange: (value: 'F' | 'M') => void;

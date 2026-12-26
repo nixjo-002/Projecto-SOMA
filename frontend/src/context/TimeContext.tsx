@@ -34,21 +34,22 @@ export function msUntilNextMinute(time: Date): number {
 
 export function TimeProvider({ children }: { children: ReactNode }) {
     const [config, setConfig] = useState<TimeConfig | null>(null);
-    const [currentTime, setCurrentTime] = useState<Date>(new Date());
-
-    // 1. Fetch Config from Server
-    const fetchConfig = async () => {
-        try {
-            const res = await fetch('/api/time');
-            const data = await res.json();
-            setConfig(data);
-        } catch (error) {
-            console.error('Failed to fetch time config:', error);
-        }
-    };
+    const [sample, setSample] = useState(() => new Date());
 
     useEffect(() => {
-        fetchConfig();
+        const controller = new AbortController();
+        fetch('/api/time', { signal: controller.signal })
+            .then(response => response.json())
+            .then(data => {
+                if (!controller.signal.aborted) {
+                    setSample(new Date());
+                    setConfig(current => current ?? data);
+                }
+            })
+            .catch(error => {
+                if (!controller.signal.aborted) console.error('Failed to fetch time config:', error);
+            });
+        return () => controller.abort();
     }, []);
 
     const isSimulated = config?.isSimulated === true;
@@ -67,10 +68,10 @@ export function TimeProvider({ children }: { children: ReactNode }) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const tick = () => {
             const time = now();
-            setCurrentTime(time);
+            setSample(new Date());
             timer = setTimeout(tick, msUntilNextMinute(time));
         };
-        tick();
+        timer = setTimeout(tick, msUntilNextMinute(now()));
         // Los navegadores frenan los temporizadores de una pestaña en segundo plano:
         // al volver se renueva de inmediato.
         const onVisible = () => {
@@ -96,6 +97,7 @@ export function TimeProvider({ children }: { children: ReactNode }) {
                 body
             });
             const newData = await res.json();
+            setSample(new Date());
             setConfig(newData);
         } catch (error) {
             console.error('Error setting time:', error);
@@ -104,7 +106,7 @@ export function TimeProvider({ children }: { children: ReactNode }) {
 
     return (
         <TimeContext.Provider value={{
-            currentTime,
+            currentTime: isSimulated ? new Date(sample.getTime() + offset) : sample,
             now,
             isSimulated,
             offset,

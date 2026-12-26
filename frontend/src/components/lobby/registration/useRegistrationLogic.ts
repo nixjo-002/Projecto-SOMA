@@ -77,7 +77,7 @@ export const useRegistrationLogic = () => {
         return error;
     };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleChange = (e: { target: Pick<HTMLInputElement, 'name' | 'value'> }) => {
         const { name, value } = e.target;
 
         // Real-time sanitization
@@ -231,3 +231,5 @@ export const useRegistrationLogic = () => {
         setIsSuccess // Exposed in case we need to manually trigger for testing,
     };
 };
+
+export type RegistrationFields = Pick<ReturnType<typeof useRegistrationLogic>, 'formData' | 'errors'>;
