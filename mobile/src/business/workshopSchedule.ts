@@ -37,7 +37,12 @@ export function nextWorkChange(orders: Order[], now: number) {
   let next = stamp(todayEcuador(new Date(now)) + "T00:00") + 86400000;
   for (const order of orders) {
     const start = stamp(order.starts);
-    const times = order.status === "preparing" ? [stamp(order.finishes) + 60000] : [start, start + 60000];
+    const times =
+      order.status === "ready"
+        ? []
+        : order.status === "preparing"
+          ? [stamp(order.finishes) + 60000]
+          : [start, start + 60000];
     for (const time of [...times, stamp(order.delivery) + 60000]) {
       if (time > now && time < next) next = time;
     }

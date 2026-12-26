@@ -96,3 +96,16 @@ export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "pur
   }
   return days;
 }
+
+// Texto para llevar de compras. No incluye precios internos ni datos de clientes.
+export function shoppingList(list: Workshop["purchases"][string]) {
+  const suppliers = new Map<string, string[]>();
+  for (const item of list.items) {
+    if (item.packs <= 0) continue;
+    const name = item.supplier.trim() || "Sin proveedor";
+    const lines = suppliers.get(name) ?? [];
+    lines.push("• " + item.name + " · " + item.packs + " × " + item.size + " " + item.unit);
+    suppliers.set(name, lines);
+  }
+  return Array.from(suppliers, ([name, lines]) => [name, ...lines].join("\n")).join("\n\n");
+}

@@ -8,21 +8,34 @@ import { GhostButton } from "../member/finance/kit";
 import { longDay, weekdayLong } from "../member/format";
 import { Card, Empty, s } from "../member/ui";
 import { ItemIcon } from "./ItemIcon";
-import { netPurchases } from "./inventory";
+import * as Clipboard from "expo-clipboard";
+import { netPurchases, shoppingList } from "./inventory";
 import { money, type Workshop } from "./model";
 import type { Task } from "./OrderSheet";
 import type { Order } from "./orders";
 import { nextWorkChange, type productionDays, visibleDays, workStatus } from "./workshopSchedule";
 
-function Shopping({ list }: { list: Workshop["purchases"][string] }) {
+export function Shopping({ list }: { list: Workshop["purchases"][string] }) {
   const [expanded, toggle] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      const ok = await Clipboard.setStringAsync(shoppingList(list));
+      setFeedback(ok ? "Lista copiada por proveedor" : "No se pudo copiar la lista");
+    } catch {
+      setFeedback("No se pudo copiar la lista");
+    }
+  }
   const covered = list.items.every((i) => !i.packs);
   return (
     <View style={{ gap: 8 }}>
       <Tap
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        onPress={() => toggle(!expanded)}
+        onPress={() => {
+          setFeedback("");
+          toggle(!expanded);
+        }}
         style={styles.shopping}
       >
         <Ionicons
@@ -58,13 +71,19 @@ function Shopping({ list }: { list: Workshop["purchases"][string] }) {
               <Text style={s.label}>{item.packs ? money(item.cost) : "Cubierto"}</Text>
             </View>
           ))}
+          {!covered && <GhostButton label="Copiar faltantes por proveedor" onPress={copy} />}
+          {!!feedback && (
+            <Text accessibilityLiveRegion="polite" style={s.small}>
+              {feedback}
+            </Text>
+          )}
         </>
       )}
     </View>
   );
 }
 
-function useScheduleTime(lines: Order[]) {
+export function useScheduleTime(lines: Order[]) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { AppState, Text, View, StyleSheet, useWindowDimensions } from "react-native";
+import { useMemo } from "react";
+import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
@@ -7,10 +7,11 @@ import { SomaMascot } from "../components/SomaMascot";
 import { Hero, Eyebrow, s } from "../member/ui";
 import { PrimaryButton } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
-import { labels, type Order } from "./orders";
-import { longDay, weekdayLong } from "../member/format";
-import { deliveryClock, deliveryDay, watchDelivery } from "./deliveryClock";
-import { ItemIcon } from "./ItemIcon";
+import { openOrder } from "./orders";
+import { weekdayLong } from "../member/format";
+import { DayAgenda } from "./DayAgenda";
+import { dayPlan } from "./dayPlan";
+import { useScheduleTime } from "./WorkshopTimeline";
 import { overview, sections } from "./navigation";
 import type { Task } from "./OrderSheet";
 
@@ -64,101 +65,23 @@ export function Directory({
     </>
   );
 }
-function Delivery({
-  data,
-  order,
-  open,
-  today,
-  late,
-}: {
-  data: Workshop;
-  order: Order;
-  open: (task: Task) => void;
-  today: string;
-  late: boolean;
-}) {
-  const customer = data.customers.find((c) => c.id === order.customer);
-  const product =
-    data.quotes.find((q) => q.id === order.quote)?.snapshot.product ??
-    data.olderPlans?.[order.quote]?.product;
-  const day = order.delivery.slice(0, 10);
-  const date = deliveryDay(day, today);
-  return (
-    <Tap
-      accessibilityRole="button"
-      accessibilityHint={order.cart ? "Ver venta completa" : "Ver pedido"}
-      onPress={() => open(order.cart ? { kind: "sale", cart: order.cart } : { kind: "detail", order })}
-      style={styles.delivery}
-    >
-      <View style={styles.schedule}>
-        <Text accessibilityLiveRegion="polite" style={[s.small, styles.caption, late && styles.late]}>
-          {late ? "Entrega atrasada" : "Próxima entrega"}
-        </Text>
-        <Text style={[s.label, late && styles.late]}>
-          {date} · {order.delivery.slice(11)}
-        </Text>
-      </View>
-      <View style={s.row}>
-        {order.cart ? (
-          <Ionicons name="bag-handle-outline" size={38} color={brand.forest} />
-        ) : (
-          <ItemIcon name={order.product} icon={product?.icon} size={50} />
-        )}
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={s.title}>{customer?.name ?? "Pedido"}</Text>
-          <Text style={s.text}>{order.cart ? "Venta conjunta" : order.quantity + " × " + order.product}</Text>
-          {late ? (
-            <Text style={[styles.status, styles.late]}>
-              {order.cart ? "Revisar venta" : labels[order.status] + " · Revisar pedido"}
-            </Text>
-          ) : (
-            !order.cart && (
-              <Text style={styles.status}>
-                {order.status === "confirmed"
-                  ? "Inicio previsto " +
-                    (order.starts.slice(0, 10) === day
-                      ? ""
-                      : "el " + longDay(order.starts.slice(0, 10), today) + " ") +
-                    "a las " +
-                    order.starts.slice(11)
-                  : labels[order.status]}
-              </Text>
-            )
-          )}
-        </View>
-        <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-      </View>
-    </Tap>
-  );
-}
-
 export function BusinessHome({
   data,
   go,
   open,
   startOrder,
 }: Props & { startOrder: () => void; open: (task: Task) => void }) {
-  const { count, next, due, setup } = useMemo(() => overview(data), [data]);
+  const { count, due, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
-  const [now, setNow] = useState(Date.now);
-  const delivery = next?.delivery;
-  const { today, late } = useMemo(() => deliveryClock(delivery, now), [delivery, now]);
-  useEffect(() => {
-    let stop = watchDelivery(delivery, setNow);
-    const sub = AppState.addEventListener("change", (state) => {
-      stop();
-      if (state === "active") stop = watchDelivery(delivery, setNow);
-    });
-    return () => {
-      sub.remove();
-      stop();
-    };
-  }, [delivery]);
+  const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
+  const now = useScheduleTime(lines);
+  const plan = useMemo(() => dayPlan(lines, now), [lines, now]);
+  const { today } = plan;
   const stacked = width / fontScale < 300 || money(due).length > 11;
   return (
     <>
       <View style={styles.summary}>
-        <Hero dots={false} style={next && styles.joined}>
+        <Hero dots={false} style={plan.first && styles.joined}>
           <View style={s.row}>
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={styles.date}>{setup ? "Primeros pasos" : weekdayLong(today)}</Text>
@@ -218,7 +141,7 @@ export function BusinessHome({
             </>
           )}
         </Hero>
-        {next && <Delivery today={today} late={late} data={data} order={next} open={open} />}
+        {plan.first && <DayAgenda plan={plan} data={data} open={open} all={() => go("order")} />}
       </View>
       {setup && <PrimaryButton label={setup.title} onPress={() => go(setup.key)} />}
       <Directory data={data} go={go} startOrder={startOrder} />
@@ -229,18 +152,6 @@ const styles = StyleSheet.create({
   summary: { backgroundColor: "white", borderRadius: 24, overflow: "hidden" },
   joined: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 16 },
   date: { fontSize: 14, fontWeight: "600", color: brand.goldSoft },
-  delivery: { paddingHorizontal: 18, paddingVertical: 16, gap: 10 },
-  schedule: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: 8,
-    rowGap: 4,
-  },
-  caption: { color: brand.muted, fontWeight: "700" },
-  late: { color: "#A63821" },
-  status: { fontSize: 14, lineHeight: 19, color: brand.forest, fontWeight: "600" },
   sectionHead: { ...s.row, justifyContent: "space-between", flexWrap: "wrap", rowGap: 0 },
   create: { ...s.row, gap: 5, minHeight: 46, paddingHorizontal: 4 },
   createText: { fontWeight: "700", fontSize: 15, color: brand.forest },
