@@ -426,31 +426,44 @@ function LineSheet({
                     </Text>
                   </Card>
                 )}
-                <View>
-                  <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+                {customers.length === 0 ? (
+                  <View>
                     <Text style={s.label}>Cliente</Text>
-                    <ItemAction
-                      label="Nuevo cliente"
-                      item=""
-                      icon="person-add-outline"
-                      onPress={() => change("customer")}
+                    <Text style={s.small}>Solo necesitas su nombre. El teléfono es opcional.</Text>
+                    {attempted && (
+                      <Text accessibilityRole="alert" style={s.fine}>
+                        Crea el cliente para poder revisar el pedido.
+                      </Text>
+                    )}
+                    <GhostButton label="Crear mi primer cliente" onPress={() => change("customer")} />
+                  </View>
+                ) : (
+                  <View>
+                    <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+                      <Text style={s.label}>Cliente</Text>
+                      <ItemAction
+                        label="Nuevo cliente"
+                        item=""
+                        icon="person-add-outline"
+                        onPress={() => change("customer")}
+                      />
+                    </View>
+                    {attempted && !selected && (
+                      <Text accessibilityRole="alert" style={s.fine}>
+                        Elige un cliente o crea uno.
+                      </Text>
+                    )}
+                    <Choice
+                      hint="Buscar cliente o teléfono"
+                      items={customers.map((c) => ({
+                        key: c.id,
+                        label: c.name + (c.phone ? " · " + c.phone : ""),
+                      }))}
+                      selected={customer}
+                      onPick={setCustomer}
                     />
                   </View>
-                  {attempted && !selected && (
-                    <Text accessibilityRole="alert" style={s.fine}>
-                      Elige un cliente o crea uno.
-                    </Text>
-                  )}
-                  <Choice
-                    hint="Buscar cliente o teléfono"
-                    items={customers.map((c) => ({
-                      key: c.id,
-                      label: c.name + (c.phone ? " · " + c.phone : ""),
-                    }))}
-                    selected={customer}
-                    onPick={setCustomer}
-                  />
-                </View>
+                )}
               </>
             )}
             <Field label="Entrega · Ecuador continental">

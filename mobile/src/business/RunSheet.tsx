@@ -14,7 +14,12 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
   return (
     <Card>
       <Eyebrow>Costo real · {money(r.total)}</Eyebrow>
-      {!cancelled && <Text style={s.title}>Resultado sobre venta · {money(r.profit)}</Text>}
+      {!cancelled && (
+        <Text style={s.title}>
+          {r.profit < 0 ? "Pérdida" : r.profit === 0 ? "Sin ganancia ni pérdida" : "Ganancia"} ·{" "}
+          {money(Math.abs(r.profit))}
+        </Text>
+      )}
       <Text style={s.label}>
         {r.variance === 0
           ? "Coincide con lo cotizado"
@@ -24,9 +29,11 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
         Insumos {money(r.materials)} · Trabajo {money(r.labor)}
         {"\n"}Extras {money(r.extras)} · Empaque {money(r.packaging)}
       </Text>
-      <Text style={s.small}>
-        Reutilizado +{money(r.reused)} · Guardado −{money(r.retained)}
-      </Text>
+      {(r.reused > 0 || r.retained > 0) && (
+        <Text style={s.small}>
+          Reutilizado +{money(r.reused)} · Guardado −{money(r.retained)}
+        </Text>
+      )}
       {r.results.map((x) =>
         x.keep || x.discarded ? (
           <Text key={x.recipe} style={s.small}>
@@ -158,7 +165,8 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
       <Sheet
         visible
         busy={busy}
-        title={finish ? "Cerrar preparación" : "Preparar pedido"}
+        pageKey={result ? "result" : run ? "details" : "start"}
+        title={result ? "Revisar costo real" : finish ? "Cerrar preparación" : "Preparar pedido"}
         subtitle={order.quantity + " × " + order.product}
         onClose={close}
       >
@@ -195,67 +203,68 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
             })}
           </>
         )}
-        {run && (
+        {!result && run && (
           <Text style={s.small}>
             {finish
               ? "Indica lo obtenido en cada etapa. Los excedentes sin guardar quedan como descarte en el costo del pedido."
               : "Ajusta las cantidades antes de retirar. Se consumen primero los lotes más antiguos de cada oferta."}
           </Text>
         )}
-        {run?.steps.map((t) => (
-          <Card key={t.recipe}>
-            <Eyebrow>
-              {t.batches === 1 ? "1 tanda" : t.batches + " tandas"} · v{t.revision}
-            </Eyebrow>
-            <Text style={s.title}>{t.name}</Text>
-            <Text style={s.text}>
-              {t.required - t.fresh > 0 ? "Porciones reutilizadas · " + (t.required - t.fresh) + "\n" : ""}
-              Porciones por preparar · {t.fresh}
-            </Text>
-            {finish
-              ? t.batches > 0 && (
-                  <>
-                    {field(t.recipe + "made", "Porciones obtenidas", t.produced)}
-                    {field(t.recipe + "keep", "De las sobrantes, guardar", 0)}
-                    {Number(fields[t.recipe + "keep"]) > 0 && (
-                      <Field
-                        label="Usar hasta (opcional)"
-                        hint="Después de esta fecha, SOMA excluirá estas porciones al preparar otro pedido."
-                      >
-                        <DateField
-                          today={today}
-                          min={today}
-                          optional
-                          value={fields[t.recipe + "expiry"] ?? ""}
-                          onChange={(day) => {
-                            setResult(undefined);
-                            setFields({ ...fields, [t.recipe + "expiry"]: day });
-                          }}
-                        />
-                      </Field>
-                    )}
-                    {field(t.recipe + "time", "Minutos de trabajo", t.active)}
-                    {field(t.recipe + "extras", "Extras · USD", t.extras / 100)}
-                  </>
-                )
-              : t.supplies.map((i) => (
-                  <React.Fragment key={i.offer}>
-                    {field(t.recipe + i.offer, i.name + " · " + i.unit, i.amount / 100)}
-                    <Text style={s.small}>
-                      {i.supplier}
-                      {i.missing
-                        ? " · Con la receta faltan " +
-                          i.missing / 100 +
-                          " " +
-                          i.unit +
-                          ". Registra la compra en Inventario."
-                        : ""}
-                    </Text>
-                  </React.Fragment>
-                ))}
-          </Card>
-        ))}
-        {finish && run && field("pack", "Empaque total · USD", run.packaging / 100)}
+        {!result &&
+          run?.steps.map((t) => (
+            <Card key={t.recipe}>
+              <Eyebrow>
+                {t.batches === 1 ? "1 tanda" : t.batches + " tandas"} · v{t.revision}
+              </Eyebrow>
+              <Text style={s.title}>{t.name}</Text>
+              <Text style={s.text}>
+                {t.required - t.fresh > 0 ? "Porciones reutilizadas · " + (t.required - t.fresh) + "\n" : ""}
+                Porciones por preparar · {t.fresh}
+              </Text>
+              {finish
+                ? t.batches > 0 && (
+                    <>
+                      {field(t.recipe + "made", "Porciones obtenidas", t.produced)}
+                      {field(t.recipe + "keep", "De las sobrantes, guardar", 0)}
+                      {Number(fields[t.recipe + "keep"]) > 0 && (
+                        <Field
+                          label="Usar hasta (opcional)"
+                          hint="Después de esta fecha, SOMA excluirá estas porciones al preparar otro pedido."
+                        >
+                          <DateField
+                            today={today}
+                            min={today}
+                            optional
+                            value={fields[t.recipe + "expiry"] ?? ""}
+                            onChange={(day) => {
+                              setResult(undefined);
+                              setFields({ ...fields, [t.recipe + "expiry"]: day });
+                            }}
+                          />
+                        </Field>
+                      )}
+                      {field(t.recipe + "time", "Minutos de trabajo", t.active)}
+                      {field(t.recipe + "extras", "Extras · USD", t.extras / 100)}
+                    </>
+                  )
+                : t.supplies.map((i) => (
+                    <React.Fragment key={i.offer}>
+                      {field(t.recipe + i.offer, i.name + " · " + i.unit, i.amount / 100)}
+                      <Text style={s.small}>
+                        {i.supplier}
+                        {i.missing
+                          ? " · Con la receta faltan " +
+                            i.missing / 100 +
+                            " " +
+                            i.unit +
+                            ". Registra la compra en Inventario."
+                          : ""}
+                      </Text>
+                    </React.Fragment>
+                  ))}
+            </Card>
+          ))}
+        {!result && finish && run && field("pack", "Empaque total · USD", run.packaging / 100)}
         {result && <CostSummary result={result} />}
         <FormError text={error} />
         <PrimaryButton
@@ -271,6 +280,16 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
           }
           onPress={() => void request(review)}
         />
+        {result && (
+          <GhostButton
+            label="Ajustar preparación"
+            disabled={busy}
+            onPress={() => {
+              setResult(undefined);
+              setError("");
+            }}
+          />
+        )}
         {!finish && run && !!lots.length && (
           <GhostButton
             disabled={busy}

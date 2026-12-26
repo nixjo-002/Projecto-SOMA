@@ -84,7 +84,7 @@ export function Result({ q }: { q: Quote }) {
             )}
           </View>
           <Text style={s.label}>
-            {q.minutes} min en serie · {active} min de trabajo y {q.minutes - active} min de espera
+            {active} min de trabajo{q.minutes > active ? " y " + (q.minutes - active) + " min de espera" : ""}
           </Text>
           <Text style={s.text}>
             {q.spare === 1

@@ -173,3 +173,17 @@ Se comprobó el reintento de una devolución, la devolución parcial agrupada, e
 **B5.** Se impide aceptar o mover una entrega web a un día bloqueado y se conserva la fecha previa si el cambio falla. En una venta manual la APK muestra un aviso y permite acordar una excepción. Las reservas existentes se mantienen.
 
 Se verificaron 315 pruebas móviles, 34 unitarias del módulo, 11 integraciones de negocio y 123 pruebas de la pasarela móvil. Quedan pendientes B4, la validación visual de estos formularios en Android y las escenas presenciales.
+
+### B4 y primera venta en Android · 26 de diciembre
+
+**B4 corregido.** Al filtrar una categoría, solo sus variantes participan en la selección y el precio mínimo. Si queda una opción se muestra su nombre completo. El carrito y la bandeja distinguen «Torta · Grande» de «Pan · Grande». Cada solicitud nueva conserva el grupo al cotizar y consultar el seguimiento, aunque el negocio lo renombre. La migración local `1798330900000` deja las solicitudes anteriores sin grupo para evitar atribuirles uno incorrecto.
+
+**Recorrido en emulador Android 15.** Se usó la aplicación de desarrollo con sesión ficticia, servicios locales y PostgreSQL de pruebas. Tras reiniciar el entorno se repusieron los mismos datos de producto para repetir la cotización. La receta simplificada sirve para verificar las cuentas.
+
+1. Se creó Casa Miel y se registraron harina a $2 por kg, una receta de 12 porciones con 250 g y 20 minutos a $6 por hora, y una caja de cuatro a $6 con $0,50 de empaque.
+2. Se [cotizaron tres cajas](primera-venta-calculo.png), se ajustó a dos y se volvió a tres. La ganancia pasó de $14 a $8,50 y volvió a $14. Se conservó el costo de una tanda y cambió el número de empaques.
+3. Se [creó el primer cliente](primera-venta-cliente.png) sin teléfono y se confirmó la entrega de las 21:00. El [abono de $5](primera-venta-abono.png) dejó $13 por cobrar. La pantalla explicó que para cancelar había que devolver el importe recibido.
+4. La preparación detectó el faltante de 250 g de harina. Se registró una compra de 1 kg desde el servicio local y se cobró el saldo en la aplicación. Al preparar y [revisar el costo real](primera-venta-costo.png) se comprobaron $0,50 de harina, $2 de trabajo y $1,50 de empaque. Se volvió al formulario y se confirmó el cierre.
+5. Se marcó listo y se registró la entrega. El [historial](primera-venta-historial.png) mostró el pedido entregado, pagado y sin saldo.
+
+Quedan por comprobar el formulario de compra en Android, el recorrido con autenticación y pasarela completas y la prueba presencial con una persona sin experiencia. El emulador permite detectar obstáculos de interfaz, pero la comprensión de los términos requiere observación directa.

@@ -303,25 +303,25 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
     );
   return (
     <Sheet
-      pageKey={edit.forOrder && preview ? "review" : "edit"}
+      pageKey={preview ? "review" : "edit"}
       scrollRef={scroll}
       onResize={issue ? () => requestAnimationFrame(() => revealIssue(issue.key)) : undefined}
       visible
       fullHeight={kind === "quote"}
       title={
-        edit.forOrder
-          ? preview
-            ? "Revisar cotización"
-            : "Cotizar pedido"
-          : history
-            ? "Cotización guardada"
-            : previous
-              ? "Editar producto"
-              : edit.prior
-                ? "Actualizar precio"
-                : edit.variantOf
-                  ? "Crear variante"
-                  : titles[kind]
+        preview && !history
+          ? "Revisar cotización"
+          : edit.forOrder
+            ? "Cotizar pedido"
+            : history
+              ? "Cotización guardada"
+              : previous
+                ? "Editar producto"
+                : edit.prior
+                  ? "Actualizar precio"
+                  : edit.variantOf
+                    ? "Crear variante"
+                    : titles[kind]
       }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
@@ -448,7 +448,12 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                 </Text>
               ) : (
                 <>
-                  {field("supplier", "Proveedor", "text", "La tienda o persona que te vende este ingrediente.")}
+                  {field(
+                    "supplier",
+                    "Proveedor",
+                    "text",
+                    "La tienda o persona que te vende este ingrediente.",
+                  )}
                   <Field label="Unidad base">
                     <Chips
                       items={[
@@ -527,8 +532,19 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "product" && (
             <>
-              {!edit.perServing && field("portions", "Porciones por producto", "number", "Si vendes una caja de 4 brownies, escribe 4. Si vendes uno suelto, escribe 1.")}
-              {field("packaging", "Empaque por producto (USD)", "money", "Suma caja, bolsa y etiqueta para una unidad de venta.")}
+              {!edit.perServing &&
+                field(
+                  "portions",
+                  "Porciones por producto",
+                  "number",
+                  "Si vendes una caja de 4 brownies, escribe 4. Si vendes uno suelto, escribe 1.",
+                )}
+              {field(
+                "packaging",
+                "Empaque por producto (USD)",
+                "money",
+                "Suma caja, bolsa y etiqueta para una unidad de venta.",
+              )}
               {field(
                 "price",
                 edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
@@ -538,7 +554,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "quote" && (
             <>
-              {(!edit.forOrder || !preview) && (
+              {!preview && (
                 <>
                   <View style={s.row}>
                     {product!.pictured ? (
@@ -553,7 +569,12 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                   </View>
                   {field("quantity", "Cantidad de productos", "number")}
                   {field("price", "Precio por producto (USD)", "money")}
-                  {field("goal", "Margen objetivo (%)", "number", "Con un margen del 30 %, buscas que te queden $3 de cada $10 de venta después de cubrir los costos calculados.")}
+                  {field(
+                    "goal",
+                    "Margen objetivo (%)",
+                    "number",
+                    "Con un margen del 30 %, buscas que te queden $3 de cada $10 de venta después de cubrir los costos calculados.",
+                  )}
                   {field("available", "Minutos disponibles (opcional)", "number")}
                   {source?.ingredients.map((line, i) => (
                     <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
@@ -581,11 +602,9 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
               )}
               {preview && (
                 <>
-                  {edit.forOrder && (
-                    <Text style={s.label}>
-                      {preview.quantity} × {money(preview.price)} · {preview.minutes} min de producción
-                    </Text>
-                  )}
+                  <Text style={s.label}>
+                    {preview.quantity} × {money(preview.price)} · {preview.minutes} min de producción
+                  </Text>
                   <Result q={preview} />
                   {!!available && (
                     <Text style={preview.minutes > Number(available) ? s.fine : s.label}>
@@ -594,14 +613,12 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                         : "La preparación cabe en el tiempo disponible."}
                     </Text>
                   )}
-                  {preview.suggested > 0 &&
-                    preview.suggested !== preview.price &&
-                    preview.suggested <= 10000000 && (
-                      <GhostButton
-                        label={"Probar " + money(preview.suggested)}
-                        onPress={() => update("price", (preview.suggested / 100).toFixed(2))}
-                      />
-                    )}
+                  {preview.suggested > preview.price && preview.suggested <= 10000000 && (
+                    <GhostButton
+                      label={"Probar " + money(preview.suggested) + " para alcanzar la meta"}
+                      onPress={() => update("price", (preview.suggested / 100).toFixed(2))}
+                    />
+                  )}
                 </>
               )}
             </>
@@ -632,7 +649,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
             disabled={kind === "link" && !fields.recipe}
             busy={busy}
           />
-          {edit.forOrder && preview && (
+          {preview && (
             <GhostButton label="Ajustar cotización" disabled={busy} onPress={() => setPreview(undefined)} />
           )}
         </View>
