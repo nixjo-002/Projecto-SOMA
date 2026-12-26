@@ -93,7 +93,18 @@ describeDb('Catálogo local con PostgreSQL', () => {
       intro: 'Por encargo',
       version: 1,
       theme: 'miel',
-      items: [{ name: 'Pan', id: product.id, price: 150, pictured: true }],
+      logo: '',
+      accent: '',
+      closed: [],
+      items: [
+        {
+          category: '',
+          name: 'Pan',
+          id: product.id,
+          price: 150,
+          pictured: true,
+        },
+      ],
     });
     expect(await catalog.photo(saved.code, product.id)).toBeInstanceOf(Buffer);
     await expect(catalog.photo(saved.code, next.id)).rejects.toThrow();
@@ -169,6 +180,100 @@ describeDb('Catálogo local con PostgreSQL', () => {
     });
     expect((await catalog.settings(a)).requests).toHaveLength(0);
     await expect(catalog.review(a, review)).rejects.toThrow();
+    const extra = await shop.product(a, {
+      ...item,
+      name: 'Pan dulce',
+      price: 220,
+    });
+    const updated = {
+      ...settings,
+      version: 3,
+      products: [product.id, extra.id],
+      accent: '#283C70',
+      logo: photo,
+      categories: [{ product: extra.id, label: 'Dulces' }],
+      closed: ['2090-01-11'],
+    };
+    await expect(
+      catalog.save(a, { ...updated, closed: ['2090-02-30'] }),
+    ).rejects.toThrow();
+    await expect(
+      catalog.save(a, { ...updated, logo: 'AAAA' }),
+    ).rejects.toThrow();
+    await catalog.save(a, updated);
+    const visible = await catalog.storefront(saved.code);
+    expect(visible).toMatchObject({
+      accent: '#283C70',
+      closed: ['2090-01-11'],
+      items: [{ category: '' }, { category: 'Dulces' }],
+    });
+    const cart = {
+      ...form,
+      version: 4,
+      id: randomUUID(),
+      delivery: '2090-01-11T13:00',
+      items: [
+        { product: product.id, quantity: 3 },
+        { product: extra.id, quantity: 2 },
+      ],
+    };
+    await expect(catalog.cart(saved.code, cart)).rejects.toThrow('fecha');
+    await expect(catalog.submit(saved.code, cart)).rejects.toThrow();
+    cart.delivery = '2090-01-12T13:00';
+    await expect(
+      catalog.cart(saved.code, {
+        ...cart,
+        items: [cart.items[0], { product: next.id, quantity: 1 }],
+      }),
+    ).rejects.toThrow();
+    expect((await catalog.settings(a)).requests).toHaveLength(0);
+    const [first, retry] = await Promise.all([
+      catalog.cart(saved.code, cart),
+      catalog.cart(saved.code, cart),
+    ]);
+    expect(first).toEqual(retry);
+    await expect(
+      catalog.cart(saved.code, { ...cart, items: [cart.items[0]] }),
+    ).rejects.toThrow();
+    await expect(catalog.track(randomUUID(), first.tracking)).rejects.toThrow();
+    const open = await catalog.settings(a);
+    expect(open.requests).toHaveLength(2);
+    const lines = open.requests as { id: string; product: string }[];
+    const order = await catalog.review(a, {
+      id: lines.find((x) => x.product === product.id)!.id,
+      action: 'quote',
+    });
+    if (!('id' in order)) throw Error('Sin cotización');
+    await orders.order(a, {
+      quote: order.id,
+      customer: customer.id,
+      delivery: cart.delivery,
+      buffer: 0,
+      notes: '',
+    });
+    await catalog.review(a, {
+      id: lines.find((x) => x.product === extra.id)!.id,
+      action: 'archive',
+    });
+    await catalog.save(a, { ...updated, enabled: false, version: 4 });
+    expect(await catalog.track(saved.code, first.tracking)).toEqual({
+      items: [
+        {
+          name: 'Pan',
+          quantity: 3,
+          price: 150,
+          status: 'confirmed',
+          delivery: cart.delivery,
+        },
+        {
+          name: 'Pan dulce',
+          quantity: 2,
+          price: 220,
+          status: 'declined',
+          delivery: cart.delivery,
+        },
+      ],
+    });
     delete process.env.SOMA_LOCAL_CATALOG;
     await expect(catalog.storefront(saved.code)).rejects.toThrow();
   });

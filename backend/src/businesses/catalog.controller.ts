@@ -17,7 +17,7 @@ import {
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
 import { CatalogService } from './catalog.service';
-import { CatalogDto, InquiryDto, ReviewDto } from './dto/catalog.dto';
+import { CartDto, CatalogDto, InquiryDto, ReviewDto } from './dto/catalog.dto';
 
 @Controller('businesses/me')
 @Roles('user')
@@ -53,6 +53,19 @@ export class StorefrontController {
     return new StreamableFile(await this.service.photo(code, product), {
       type: 'image/jpeg',
     });
+  }
+  @Post('cart')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  cart(@Param('code', ParseUUIDPipe) code: string, @Body() d: CartDto) {
+    return this.service.cart(code, d);
+  }
+  @Get('track/:tracking')
+  @Header('Cache-Control', 'private, no-store')
+  track(
+    @Param('code', ParseUUIDPipe) code: string,
+    @Param('tracking', ParseUUIDPipe) tracking: string,
+  ) {
+    return this.service.track(code, tracking);
   }
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60000 } })

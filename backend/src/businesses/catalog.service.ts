@@ -6,11 +6,21 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { lockBusiness } from './lock-business';
-import type { CatalogDto, InquiryDto, ReviewDto } from './dto/catalog.dto';
+import sharp from 'sharp';
+import { checkDelivery, submitCart, trackCart } from './cart';
+import type {
+  CartDto,
+  CatalogDto,
+  InquiryDto,
+  ReviewDto,
+} from './dto/catalog.dto';
 import { calculate, type StoredRecipe } from './costing';
 import { shopping } from './shopping';
 
-type Settings = CatalogDto & { code: string };
+type Settings = Omit<CatalogDto, 'categories'> & {
+  code: string;
+  categories: Record<string, string>;
+};
 type Inquiry = InquiryDto & {
   quote: string | null;
   price: number;
@@ -39,21 +49,55 @@ export class CatalogService {
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        'SELECT code,version,theme,enabled,intro,products FROM business_catalogs WHERE business_id=$1',
+        'SELECT code,version,theme,enabled,intro,products,accent,logo,categories,closed FROM business_catalogs WHERE business_id=$1',
         [id],
       );
       const { rows: requests } = await c.query(
-        `SELECT i.id,i.name,i.phone,i.product,i.quantity,i.price,i.notes,i.quote,
+        `SELECT i.id,i.cart,i.name,i.phone,i.product,i.quantity,i.price,i.notes,i.quote,
  to_char(i.delivery,'YYYY-MM-DD"T"HH24:MI') AS delivery
  FROM business_inquiries i LEFT JOIN business_orders o USING(business_id,quote)
- WHERE i.business_id=$1 AND NOT i.archived AND o.quote IS NULL ORDER BY i.created_at DESC`,
+ WHERE i.business_id=$1 AND NOT i.archived AND o.quote IS NULL ORDER BY i.created_at DESC,i.cart,i.product`,
         [id],
       );
       return { catalog: catalog ?? null, requests };
     });
   }
-  save(owner: string, d: CatalogDto) {
+  async save(owner: string, d: CatalogDto) {
     available();
+    const categories: Record<string, string> = {};
+    for (const { product, label } of d.categories ?? []) {
+      if (!d.products.includes(product))
+        throw new BadRequestException('Categoría sin producto.');
+      if (label.trim()) categories[product.toLowerCase()] = label.trim();
+    }
+    for (const day of d.closed ?? []) {
+      const stamp = Date.parse(day + 'T00:00:00Z');
+      if (
+        !Number.isFinite(stamp) ||
+        new Date(stamp).toISOString().slice(0, 10) !== day
+      )
+        throw new BadRequestException('Revisa las fechas cerradas.');
+    }
+    let logo = d.logo;
+    if (logo) {
+      try {
+        const raw = Buffer.from(logo, 'base64');
+        if (
+          raw.subarray(0, 3).toString('hex') !== 'ffd8ff' &&
+          raw.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+        )
+          throw Error();
+        logo = (
+          await sharp(raw, { limitInputPixels: 24000000 })
+            .rotate()
+            .resize(384, 384, { fit: 'inside', withoutEnlargement: true })
+            .webp()
+            .toBuffer()
+        ).toString('base64');
+      } catch {
+        throw new BadRequestException('Elige un logotipo JPEG o PNG válido.');
+      }
+    }
     return lockBusiness(this.db, owner, async (c, id) => {
       const {
         rows: [prior],
@@ -78,10 +122,20 @@ export class CatalogService {
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        `INSERT INTO business_catalogs(business_id,enabled,theme,intro,products) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(business_id) DO UPDATE SET version=business_catalogs.version+1,enabled=$2,theme=$3,intro=$4,products=$5
- RETURNING code,version,theme,enabled,intro,products`,
-        [id, d.enabled, d.theme, d.intro.trim(), d.products],
+        `INSERT INTO business_catalogs(business_id,enabled,theme,intro,products,accent,logo,categories,closed) VALUES($1,$2,$3,$4,$5,coalesce($6,''),coalesce($7,''),$8,coalesce($9::text[],'{}'))
+ ON CONFLICT(business_id) DO UPDATE SET version=business_catalogs.version+1,enabled=$2,theme=$3,intro=$4,products=$5,accent=coalesce($6,business_catalogs.accent),logo=coalesce($7,business_catalogs.logo),categories=$8,closed=coalesce($9::text[],business_catalogs.closed)
+ RETURNING code,version,theme,enabled,intro,products,accent,logo,categories,closed`,
+        [
+          id,
+          d.enabled,
+          d.theme,
+          d.intro.trim(),
+          d.products,
+          d.accent,
+          logo,
+          categories,
+          d.closed,
+        ],
       );
       return catalog;
     });
@@ -98,7 +152,7 @@ export class CatalogService {
       items: unknown[];
     }>(
       `
- SELECT b.name,c.version,c.theme,c.intro,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',p.price,'pictured',p.photo IS NOT NULL)
+ SELECT b.name,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',p.price,'category',coalesce(c.categories->>p.id::text,''),'pictured',p.photo IS NOT NULL)
  ORDER BY array_position(c.products,p.id)) AS items
  FROM business_catalogs c JOIN businesses b ON b.id=c.business_id
  JOIN business_products p ON p.business_id=c.business_id AND p.id=ANY(c.products)
@@ -122,16 +176,10 @@ export class CatalogService {
   }
   async submit(code: string, d: InquiryDto) {
     available();
-    const stamp = Date.parse(d.delivery + ':00-05:00');
-    if (
-      !Number.isFinite(stamp) ||
-      new Date(stamp - 18000000).toISOString().slice(0, 16) !== d.delivery ||
-      stamp <= Date.now()
-    )
-      throw new BadRequestException('Elige una fecha y hora futuras.');
+    checkDelivery(d.delivery);
     const result = await this.db.getPool().query(
       `
- WITH active AS (SELECT * FROM business_catalogs WHERE code=$1 AND enabled AND version=$2 FOR SHARE)
+ WITH active AS (SELECT * FROM business_catalogs WHERE code=$1 AND enabled AND version=$2 AND NOT (left($8::timestamp::text,10)=ANY(closed)) FOR SHARE)
  INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes)
  SELECT a.business_id,$3,p.id,p.price,$5,$6,$7,$8,$9 FROM active a JOIN business_products p USING(business_id)
  WHERE p.id=$4 AND p.id=ANY(a.products)
@@ -155,6 +203,14 @@ export class CatalogService {
         'La selección cambió. Actualiza el catálogo.',
       );
     return { received: true };
+  }
+  cart(code: string, d: CartDto) {
+    available();
+    return submitCart(this.db.getPool(), code, d);
+  }
+  track(code: string, tracking: string) {
+    available();
+    return trackCart(this.db.getPool(), code, tracking);
   }
   review(owner: string, d: ReviewDto) {
     available();

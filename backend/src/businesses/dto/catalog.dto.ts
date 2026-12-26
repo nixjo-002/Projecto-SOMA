@@ -1,5 +1,10 @@
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  ValidateIf,
+  IsBase64,
+  IsObject,
+  ValidateNested,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -12,9 +17,35 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { BusinessDto } from './business.dto';
 
+class LabelDto {
+  @IsUUID('4') product: string;
+  @IsString() @MaxLength(32) label: string;
+}
 export class CatalogDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['', '#1E4D2B', '#903D22', '#283C70', '#79345F'])
+  accent?: string;
+  @ValidateIf((_, v) => v !== undefined && v !== '')
+  @IsBase64()
+  @MaxLength(900000)
+  logo?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique((x: LabelDto) => x?.product)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => LabelDto)
+  categories?: LabelDto[];
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(365)
+  @ArrayUnique()
+  @Matches(/^20\d{2}-\d{2}-\d{2}$/, { each: true })
+  closed?: string[];
   @IsBoolean() enabled: boolean;
   @IsInt() @Min(0) @Max(2147483646) version: number;
   @IsIn(['miel', 'bosque']) theme: 'miel' | 'bosque';
@@ -25,11 +56,9 @@ export class CatalogDto {
   @ArrayMaxSize(30)
   products: string[];
 }
-export class InquiryDto extends BusinessDto {
+class ContactDto extends BusinessDto {
   @IsUUID('4') id: string;
-  @IsUUID('4') product: string;
   @IsInt() @Min(1) @Max(2147483647) version: number;
-  @IsInt() @Min(1) @Max(10000) quantity: number;
   @Matches(/^[+]?[0-9]{7,15}$/) phone: string;
   @Matches(/^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/) delivery: string;
   @IsString() @MaxLength(500) notes: string;
@@ -37,4 +66,25 @@ export class InquiryDto extends BusinessDto {
 export class ReviewDto {
   @IsUUID('4') id: string;
   @IsIn(['archive', 'quote']) action: 'archive' | 'quote';
+}
+
+class CartLine {
+  @IsUUID('4') product: string;
+  @IsInt() @Min(1) @Max(10000) quantity: number;
+}
+export class InquiryDto extends ContactDto {
+  @IsUUID('4') product: string;
+  @IsInt() @Min(1) @Max(10000) quantity: number;
+}
+export class CartDto extends ContactDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ArrayUnique((x: CartLine) =>
+    typeof x?.product === 'string' ? x.product.toLowerCase() : null,
+  )
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => CartLine)
+  items: CartLine[];
 }
