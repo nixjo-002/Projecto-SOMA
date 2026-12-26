@@ -132,11 +132,12 @@ export async function priceLines(
   const priced = lines.map((line) => {
     const product = products.find((p) => p.id === line.product)!;
     const price = store.listings[line.product]?.price ?? product.price;
-    if (!c || !selected.includes(line.product)) return { ...line, price };
+    if (!c || !selected.includes(line.product))
+      return { ...line, price, promo: null, list: price };
     const quote = evaluate(product, price, line.quantity, c, book);
     if (!quote.valid)
       throw new ConflictException('Revisa el precio de la oferta.');
-    return { ...line, price: quote.sale };
+    return { ...line, price: quote.sale, promo: c.kind, list: price };
   });
   const total = priced.reduce(
     (sum, line) => sum + line.price * line.quantity,

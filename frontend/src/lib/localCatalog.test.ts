@@ -1,3 +1,4 @@
+import { POST as visit } from "../app/api/catalogo/[code]/visit/route";
 import { afterEach, expect, it, vi } from "vitest";
 import { POST } from "../app/api/catalogo/[code]/route";
 import { GET } from "../app/api/catalogo/[code]/[product]/route";
@@ -73,4 +74,19 @@ it("valida el cupón sin enviar datos de contacto ni devolver secretos", async (
     "",
   );
   expect(await response.json()).toEqual({ received: true });
+});
+
+it("envía solo la actividad de la vitrina local sin credenciales ni datos de contacto", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "0");
+  expect((await visit(post("{}"), { params })).status).toBe(404);
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const payload = { visit: product, version: 1, seen: [product], added: [] };
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ private: "dato" }));
+  const response = await visit(post(JSON.stringify({ ...payload, phone: "privado" })), { params });
+  expect(response.status).toBe(204);
+  expect(backendFetch).toHaveBeenCalledWith(
+    "/catalog/" + code + "/visit",
+    { method: "POST", body: JSON.stringify(payload) },
+    "",
+  );
 });

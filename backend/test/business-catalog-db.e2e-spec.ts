@@ -322,6 +322,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     });
     const sales = new SalesService(db, catalog);
     const group = { ...cart, id: randomUUID(), delivery: '2090-01-14T13:00' };
+    const baseline = await catalog.stats(a, 30);
     const link = await catalog.cart(saved.code, group);
     await expect(sales.preview(b, group.id)).rejects.toThrow();
     const { lines: quotes } = await sales.preview(a, group.id);
@@ -463,6 +464,11 @@ describeDb('Catálogo local con PostgreSQL', () => {
     });
     expect((await cashBook(pool, business)).balance).toBe(839 - 1 - 300);
     // Una entrega parcial previa no puede entrar dos veces en la venta.
+    expect(await catalog.stats(a, 30)).toMatchObject({
+      requests: baseline.requests + 1,
+      confirmed: baseline.confirmed + 1,
+      amount: baseline.amount + 839,
+    });
     const partial = {
       ...group,
       id: randomUUID(),
@@ -510,6 +516,14 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(after.orders.find((l) => l.quote === rest.lines[0].id)?.status).toBe(
       'cancelled',
     );
+    const retained = after.orders.find(
+      (l) => l.quote === original.lines[0].id,
+    )!;
+    expect(await catalog.stats(a, 30)).toMatchObject({
+      requests: baseline.requests + 2,
+      confirmed: baseline.confirmed + 2,
+      amount: baseline.amount + 839 + retained.sale,
+    });
     let catalogVersion = 4;
     for (const theme of [
       'bosque',
@@ -773,7 +787,32 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(JSON.stringify(await catalog.storefront(saved.code))).not.toContain(
       'CASA20',
     );
+    const before = await catalog.stats(a, 7);
+    const event = {
+      visit: randomUUID(),
+      version: published.version,
+      seen: [product.id],
+      added: [],
+    };
+    await catalog.visit(saved.code, event);
+    await catalog.visit(saved.code, event);
+    await catalog.visit(saved.code, {
+      ...event,
+      seen: [extra.id, product.id],
+      added: [product.id],
+    });
+    await catalog.visit(saved.code, {
+      ...event,
+      visit: randomUUID(),
+      seen: [next.id],
+    });
+    await catalog.visit(saved.code, {
+      ...event,
+      visit: randomUUID(),
+      version: 1,
+    });
     const discounted = {
+      visit: event.visit,
       ...cart,
       id: randomUUID(),
       version: published.version,
@@ -835,6 +874,44 @@ describeDb('Catálogo local con PostgreSQL', () => {
       version: automatic.version,
       expectedTotal: 4800,
     });
+    const stats = await catalog.stats(a, 7);
+    expect(stats).toMatchObject({
+      visits: 1,
+      baskets: 1,
+      converted: 1,
+      confirmed: before.confirmed,
+      amount: before.amount,
+      requests: before.requests + 4,
+      products: [
+        { name: 'Pan', views: 1, adds: 1 },
+        { name: 'Pan dulce', views: 1, adds: 0 },
+      ],
+    });
+    expect(stats.campaigns).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'coupon', requests: 1, savings: 600 }),
+        expect.objectContaining({ kind: 'combo', requests: 1, savings: 240 }),
+        expect.objectContaining({ kind: 'auto', requests: 1, savings: 1200 }),
+      ]),
+    );
+    expect(await catalog.stats(b, 30)).toMatchObject({
+      visits: 0,
+      requests: 0,
+      campaigns: [],
+    });
+    await pool.query(
+      "UPDATE business_catalog_visits SET created_at=now()-interval '10 days' WHERE business_id=$1 AND visit=$2",
+      [business, event.visit],
+    );
+    expect(await catalog.stats(a, 7)).toMatchObject({
+      visits: 0,
+      converted: 0,
+    });
+    expect(await catalog.stats(a, 30)).toMatchObject({
+      visits: 1,
+      converted: 1,
+    });
+    await expect(catalog.stats(a, 2)).rejects.toThrow();
     delete process.env.SOMA_LOCAL_CATALOG;
     await expect(catalog.storefront(saved.code)).rejects.toThrow();
   });

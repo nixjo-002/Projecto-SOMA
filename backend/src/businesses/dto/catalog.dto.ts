@@ -213,7 +213,29 @@ export class CatalogDto {
   @ArrayMaxSize(30)
   products: string[];
 }
+export class VisitDto {
+  @IsUUID('4') visit: string;
+  @IsInt() @Min(1) @Max(2147483647) version: number;
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique((id: string) =>
+    typeof id === 'string' ? id.toLowerCase() : null,
+  )
+  @IsUUID('4', { each: true })
+  seen: string[];
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique((id: string) =>
+    typeof id === 'string' ? id.toLowerCase() : null,
+  )
+  @IsUUID('4', { each: true })
+  added: string[];
+}
+export class StatsDto {
+  @IsIn([7, 30, 90]) days: number;
+}
 class ContactDto extends BusinessDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') visit?: string;
   @ValidateIf((_, v) => v !== undefined)
   @Matches(/^[A-Z0-9-]{4,20}$/)
   coupon?: string;

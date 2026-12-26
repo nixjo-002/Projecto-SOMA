@@ -18,6 +18,8 @@ import {
 } from '../common/decorators/current-user.decorator';
 import { CatalogService } from './catalog.service';
 import {
+  StatsDto,
+  VisitDto,
   CampaignCheckDto,
   CouponDto,
   CatalogImageDto,
@@ -34,6 +36,12 @@ export class CatalogController {
   constructor(private service: CatalogService) {}
   @Get('catalog') settings(@CurrentUser() u: AuthUser) {
     return this.service.settings(u.sub);
+  }
+  @Post('catalog-stats') stats(
+    @CurrentUser() u: AuthUser,
+    @Body() d: StatsDto,
+  ) {
+    return this.service.stats(u.sub, d.days);
   }
   @Post('catalog-offer') inspect(
     @CurrentUser() u: AuthUser,
@@ -80,6 +88,12 @@ export class StorefrontController {
     return new StreamableFile(await this.service.photo(code, product), {
       type: 'image/jpeg',
     });
+  }
+  @Post('visit') @Throttle({ default: { limit: 90, ttl: 60000 } }) visit(
+    @Param('code', ParseUUIDPipe) code: string,
+    @Body() d: VisitDto,
+  ) {
+    return this.service.visit(code, d);
   }
   @Post('coupon') @Throttle({ default: { limit: 10, ttl: 60000 } }) coupon(
     @Param('code', ParseUUIDPipe) code: string,

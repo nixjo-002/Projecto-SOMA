@@ -1,3 +1,4 @@
+import { recordVisit, catalogStats } from './catalog-stats';
 import { activeCampaign, inspectCampaign, priceLines } from './campaign';
 import type { PoolClient } from 'pg';
 import {
@@ -11,6 +12,7 @@ import { lockBusiness } from './lock-business';
 import sharp from 'sharp';
 import { checkDelivery, submitCart, trackCart } from './cart';
 import type {
+  VisitDto,
   CampaignCheckDto,
   CouponDto,
   CatalogMediaDto,
@@ -68,6 +70,14 @@ function available() {
 @Injectable()
 export class CatalogService {
   constructor(private db: DatabaseService) {}
+  visit(code: string, d: VisitDto) {
+    available();
+    return recordVisit(this.db.getPool(), code, d);
+  }
+  stats(owner: string, days: number) {
+    available();
+    return catalogStats(this.db.getPool(), owner, days);
+  }
   settings(owner: string) {
     available();
     return lockBusiness(this.db, owner, async (c, id) => {
@@ -524,8 +534,8 @@ export class CatalogService {
         d,
       );
       const result = await db.query(
-        `INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        `INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes,visit,promo_kind,list_price)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
  ON CONFLICT(business_id,id) DO UPDATE SET id=i.id WHERE
  i.cart IS NULL AND i.price=excluded.price AND (i.product,i.quantity,i.name,i.phone,i.delivery,i.notes)=(excluded.product,excluded.quantity,excluded.name,excluded.phone,excluded.delivery,excluded.notes)`,
         [
@@ -538,6 +548,9 @@ export class CatalogService {
           d.phone,
           d.delivery,
           d.notes.trim(),
+          d.visit,
+          line.promo,
+          line.list,
         ],
       );
       if (!result.rowCount)

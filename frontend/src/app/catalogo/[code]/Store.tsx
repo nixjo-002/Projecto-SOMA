@@ -1,4 +1,5 @@
 "use client";
+import { useCatalogVisit } from "./useCatalogVisit";
 import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
 import { priceOffer, type Offer } from "@/lib/catalogOffer";
@@ -211,6 +212,7 @@ export default function Store({
   preview?: boolean;
   draftImages?: Record<string, string>;
 }) {
+  const visit = useCatalogVisit(code, shop.version, preview);
   const profile = shop.profile ?? {};
   const [cart, setCart] = useState<Record<string, number>>({});
   const [coupon, setCoupon] = useState("");
@@ -279,6 +281,7 @@ export default function Store({
 
   const filters = Array.from(new Set(items.map((p) => p.category).filter(Boolean)));
   function change(id: string, n: number) {
+    if (n > 0) visit.current?.add(id);
     setCart((old) => ({ ...old, [id]: n }));
   }
   function remove(id: string) {
@@ -331,6 +334,7 @@ export default function Store({
         body: JSON.stringify({
           items: lines.map((p) => ({ product: p.id, quantity: cart[p.id] })),
           expectedTotal: amount,
+          visit: visit.current?.visit,
           coupon: coupon && applies ? coupon : undefined,
           id: key.current,
           version: shop.version,
@@ -526,11 +530,11 @@ export default function Store({
             ))}
           </nav>
         )}
-        <section className={styles.items}>
+        <section data-catalog-items="" className={styles.items}>
           {items
             .filter((p) => !category || p.category === category)
             .map((p) => (
-              <article key={p.id} id={"item-" + p.id} tabIndex={-1}>
+              <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
                 <div className={styles.photo}>
                   {p.pictured ? (
                     <Image unoptimized fill alt={p.name} src={source(p)} />

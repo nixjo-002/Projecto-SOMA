@@ -87,9 +87,9 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     );
     const priced = await priceLines(c, id, store, lines, d);
     const saved = await c.query(
-      `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes)
- SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,$6
- FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int,price int)
+      `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes,visit,promo_kind,list_price)
+ SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,$6,$8,x.promo,x.list
+ FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int,price int,promo text,list int)
  JOIN business_products p ON p.business_id=$1 AND p.id=x.product`,
       [
         id,
@@ -99,6 +99,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
         d.delivery,
         d.notes.trim(),
         JSON.stringify(priced),
+        d.visit,
       ],
     );
     if (saved.rowCount !== lines.length)
