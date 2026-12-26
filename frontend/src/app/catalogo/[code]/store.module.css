@@ -1013,3 +1013,247 @@
     max-width: 96%;
   }
 }
+
+.identity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 15px;
+}
+.identity a,
+.identity summary {
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.identity details[open] {
+  width: 100%;
+}
+.identity p,
+.description {
+  white-space: pre-line;
+  line-height: 1.55;
+  margin-top: 10px;
+  max-width: 62ch;
+}
+.description {
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.banner {
+  position: relative;
+  display: block;
+  min-height: 360px;
+}
+.banner img {
+  object-fit: cover;
+}
+.store[data-theme="bosque"] .banner {
+  grid-row: 1;
+  grid-column: 1;
+}
+.store[data-theme="costa"] {
+  --ink: #123957;
+  --accent: #075667;
+  --bg: #f8faf5;
+  --wash: #d2eae6;
+  --radius: 32px;
+}
+.store[data-theme="costa"] .hero {
+  background: linear-gradient(130deg, #ddf6f1, #a7dcee);
+  border-radius: 0 0 65px 0;
+}
+.store[data-theme="costa"] .copy h1 {
+  font-weight: 400;
+  font-style: italic;
+}
+.store[data-theme="costa"] .feature {
+  background: repeating-radial-gradient(ellipse at 90% 90%, transparent 0 14px, #ffffff7a 15px 16px);
+}
+.store[data-theme="costa"] .cover {
+  inset: 9% 14%;
+  border-radius: 50% 50% 50% 6%;
+  background: #fff9df;
+}
+.store[data-theme="costa"] .photo {
+  border-radius: 90px 90px 0 0;
+}
+.store[data-theme="tinta"] {
+  --bg: #fffdf4;
+  --ink: #251931;
+  --accent: #632794;
+  --wash: #f4dfff;
+  --radius: 4px;
+  --title: var(--sans);
+}
+.store[data-theme="tinta"] .hero {
+  background: #ffaace;
+  border: 2px solid var(--ink);
+  box-shadow: 4px 5px var(--ink);
+}
+.store[data-theme="tinta"] h1 {
+  font-weight: 800;
+  letter-spacing: -0.07em;
+}
+.store[data-theme="tinta"] .feature {
+  background: radial-gradient(#25193144 1.5px, transparent 1.5px) 0 0/13px 13px;
+}
+.store[data-theme="tinta"] .cover {
+  background: #fdf167;
+  transform: rotate(7deg);
+  border: 2px solid var(--ink);
+  inset: 10% 13%;
+  box-shadow: 6px 6px var(--ink);
+}
+.store[data-theme="tinta"] .art {
+  display: none;
+}
+.store[data-theme="tinta"] .photo {
+  border: 2px solid var(--ink);
+}
+.store[data-theme="tinta"] .items button {
+  box-shadow: 3px 3px var(--ink);
+}
+@media (max-width: 650px) {
+  .banner {
+    min-height: 0;
+    aspect-ratio: 4/3;
+  }
+  .store[data-theme="tinta"] .cover {
+    inset: 5% 20% 12%;
+  }
+}
+@media (max-width: 650px) {
+  .store[data-theme][data-mobile="list"] .items {
+    grid-template-columns: 1fr;
+    gap: 22px 14px;
+  }
+  .store[data-theme][data-mobile="list"] .items article:before {
+    display: none;
+  }
+  .store[data-theme][data-mobile="list"] .items article,
+  .store[data-theme][data-mobile="list"] .items article:has(img) {
+    margin: 0;
+    max-width: none;
+    display: grid;
+    align-items: center;
+    grid-template-columns: min(27%, 130px) minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .store[data-theme][data-mobile="list"] .items article .photo,
+  .store[data-theme][data-mobile="list"] .items article .photo:has(img) {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1/3;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .store[data-theme][data-mobile="list"] .items article .detail {
+    flex-direction: column;
+    align-items: start !important;
+  }
+  .store[data-theme][data-mobile="list"] .items article button {
+    grid-column: 2;
+  }
+  .store[data-theme][data-mobile="grid"] .items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 14px;
+  }
+  .store[data-theme][data-mobile="grid"] .items article:before {
+    display: none;
+  }
+  .store[data-theme][data-mobile="grid"] .items article,
+  .store[data-theme][data-mobile="grid"] .items article:has(img) {
+    margin: 0;
+    max-width: none;
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .store[data-theme][data-mobile="grid"] .items article .photo,
+  .store[data-theme][data-mobile="grid"] .items article .photo:has(img) {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1/3;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .store[data-theme][data-mobile="grid"] .items article .detail {
+    flex-direction: column;
+    align-items: start !important;
+  }
+  .store[data-theme][data-mobile="grid"] .items article button {
+    grid-column: auto;
+  }
+}
+@media (min-width: 651px) {
+  .store[data-theme][data-desktop="list"] .items {
+    grid-template-columns: 1fr;
+    gap: 22px 14px;
+  }
+  .store[data-theme][data-desktop="list"] .items article:before {
+    display: none;
+  }
+  .store[data-theme][data-desktop="list"] .items article,
+  .store[data-theme][data-desktop="list"] .items article:has(img) {
+    margin: 0;
+    max-width: none;
+    display: grid;
+    align-items: center;
+    grid-template-columns: min(27%, 130px) minmax(0, 1fr) auto;
+    gap: 12px;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .store[data-theme][data-desktop="list"] .items article .photo,
+  .store[data-theme][data-desktop="list"] .items article .photo:has(img) {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1/3;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .store[data-theme][data-desktop="list"] .items article .detail {
+    flex-direction: column;
+    align-items: start !important;
+  }
+  .store[data-theme][data-desktop="list"] .items article button {
+    grid-column: auto;
+  }
+  .store[data-theme][data-desktop="grid"] .items {
+    grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+    gap: 22px 14px;
+  }
+  .store[data-theme][data-desktop="grid"] .items article:before {
+    display: none;
+  }
+  .store[data-theme][data-desktop="grid"] .items article,
+  .store[data-theme][data-desktop="grid"] .items article:has(img) {
+    margin: 0;
+    max-width: none;
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .store[data-theme][data-desktop="grid"] .items article .photo,
+  .store[data-theme][data-desktop="grid"] .items article .photo:has(img) {
+    display: grid;
+    grid-column: 1;
+    grid-row: 1/3;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .store[data-theme][data-desktop="grid"] .items article .detail {
+    flex-direction: column;
+    align-items: start !important;
+  }
+  .store[data-theme][data-desktop="grid"] .items article button {
+    grid-column: auto;
+  }
+}

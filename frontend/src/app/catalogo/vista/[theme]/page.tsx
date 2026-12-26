@@ -7,6 +7,24 @@ export const metadata = { title: "Vista previa de tienda", robots: { index: fals
 
 type Example = [string, string, [string, string, number, string][]];
 const examples: Record<Theme, Example> = {
+  costa: [
+    "Costa Azul",
+    "Velas y aromas inspirados en las playas de Manabí. Elaborados en pequeños lotes en Manta.",
+    [
+      ["candle", "Vela de sal marina", 1490, "Velas"],
+      ["soap", "Jabón de coco", 590, "Cuidado"],
+      ["perfume", "Bruma Océano", 1890, "Aromas"],
+    ],
+  ],
+  tinta: [
+    "Tinta Club",
+    "Papelería e ilustración independiente. Diseñamos en Quito y enviamos a todo Ecuador.",
+    [
+      ["stickers", "Colección Pop", 450, "Adhesivos"],
+      ["notebook", "Agenda gráfica", 1390, "Libretas"],
+      ["pencils", "Lápices de color", 790, "Dibujo"],
+    ],
+  ],
   miel: [
     "Casa Miel",
     "Horneamos en pequeñas tandas en Cuenca. Elige tus favoritos para la próxima merienda.",

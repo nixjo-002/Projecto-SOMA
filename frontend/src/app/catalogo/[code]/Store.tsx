@@ -6,6 +6,8 @@ import styles from "./store.module.css";
 
 import type { Theme } from "@/lib/localCatalog";
 const titles: Record<Theme, string> = {
+  costa: "La tienda",
+  tinta: "Ediciones",
   miel: "Nuestro catálogo",
   bosque: "El catálogo",
   ebano: "La colección",
@@ -13,8 +15,27 @@ const titles: Record<Theme, string> = {
   brasa: "La carta",
   estudio: "Servicios",
 };
-type Product = { id: string; name: string; price: number; category: string; pictured: boolean };
+type Product = {
+  description?: string;
+  id: string;
+  name: string;
+  price: number;
+  category: string;
+  pictured: boolean;
+};
 type Shop = {
+  profile?: {
+    cover?: string;
+    mobileCover?: string;
+    tagline?: string;
+    location?: string;
+    hours?: string;
+    story?: string;
+    whatsapp?: string;
+    instagram?: string;
+    mobile?: string;
+    desktop?: string;
+  };
   logo: string;
   accent: string;
   closed: string[];
@@ -88,6 +109,8 @@ export default function Store({
   shop: Shop;
   preview?: boolean;
 }) {
+  const profile = shop.profile ?? {};
+  const media = (id: string) => "/api/catalogo/" + code + "/" + id;
   const feature = shop.items.find((p) => p.pictured) ?? shop.items[0];
   const source = (p: Product) =>
     preview && !code ? "/catalog-demo/" + p.id + ".webp" : "/api/catalogo/" + code + "/" + p.id;
@@ -187,6 +210,8 @@ export default function Store({
     <main
       className={styles.store}
       data-theme={shop.theme}
+      data-mobile={profile.mobile}
+      data-desktop={profile.desktop}
       data-demo={(preview && !code) || undefined}
       style={shop.accent ? ({ "--accent": shop.accent } as CSSProperties) : undefined}
     >
@@ -208,7 +233,10 @@ export default function Store({
         </div>
         <header className={styles.hero}>
           <div className={styles.copy}>
-            <span>{shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo"}</span>
+            <span>
+              {profile.tagline ||
+                (shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo")}
+            </span>
             <h1>{shop.name}</h1>
             <p>{shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}</p>
             <a href="#catalogo">
@@ -216,22 +244,63 @@ export default function Store({
               <ArrowDown size={17} aria-hidden />
             </a>
           </div>
-          {feature && (
-            <button className={styles.feature} onClick={jump} aria-label={"Ver " + feature.name}>
-              <div className={styles.art}>{seal}</div>
-              <div className={styles.cover}>
-                {feature.pictured ? (
-                  <Image unoptimized fill loading="eager" alt="" src={source(feature)} />
-                ) : (
-                  seal
-                )}
-              </div>
-              <div className={styles.caption}>
-                {feature.name} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
-              </div>
-            </button>
+          {profile.cover || profile.mobileCover ? (
+            <picture className={styles.banner}>
+              {profile.mobileCover && (
+                <source media="(max-width: 650px)" srcSet={media(profile.mobileCover)} />
+              )}
+              <Image
+                fill
+                unoptimized
+                loading="eager"
+                alt=""
+                src={media(profile.cover || profile.mobileCover!)}
+              />
+            </picture>
+          ) : (
+            feature && (
+              <button className={styles.feature} onClick={jump} aria-label={"Ver " + feature.name}>
+                <div className={styles.art}>{seal}</div>
+                <div className={styles.cover}>
+                  {feature.pictured ? (
+                    <Image unoptimized fill loading="eager" alt="" src={source(feature)} />
+                  ) : (
+                    seal
+                  )}
+                </div>
+                <div className={styles.caption}>
+                  {feature.name} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
+                </div>
+              </button>
+            )
           )}
         </header>
+        {(profile.story || profile.location || profile.hours || profile.instagram || profile.whatsapp) && (
+          <section aria-label="Información del negocio" className={styles.identity}>
+            {profile.location && <span>{profile.location}</span>}
+            {profile.hours && <span>{profile.hours}</span>}
+            {profile.whatsapp && (
+              <a target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + profile.whatsapp}>
+                WhatsApp ↗
+              </a>
+            )}
+            {profile.instagram && (
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                href={"https://www.instagram.com/" + profile.instagram + "/"}
+              >
+                Instagram ↗
+              </a>
+            )}
+            {profile.story && (
+              <details>
+                <summary>Nuestra historia</summary>
+                <p>{profile.story}</p>
+              </details>
+            )}
+          </section>
+        )}
         <div className={styles.heading}>
           <h2 id="catalogo">{titles[shop.theme]}</h2>
           <span>USD · {shop.items.filter((p) => !category || p.category === category).length}</span>
@@ -264,6 +333,7 @@ export default function Store({
                   <div>
                     {p.category && <small>{p.category}</small>}
                     <h3>{p.name}</h3>
+                    {p.description && <p className={styles.description}>{p.description}</p>}
                   </div>
                   <strong>{money(p.price)}</strong>
                 </div>

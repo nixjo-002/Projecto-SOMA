@@ -176,3 +176,11 @@ La [galería Android](plantillas-apk.png) permite elegir [Miel](plantilla-miel.p
 Las tiendas de ejemplo en /catalogo/vista/[theme] solo se habilitan con SOMA_LOCAL_CATALOG=1 y usan copias de ilustraciones de mobile/assets/items. No incluyen datos de negocios. Las miniaturas de la APK son capturas comprimidas de estas páginas. Para el catálogo activo se mantiene el control local del código. El parámetro vista cambia únicamente la plantilla sin enviar datos del borrador. En las dos vistas previas se ocultan los campos de contacto y se bloquea el envío.
 
 Se comprobaron los filtros, el carrito y la presentación sin fotos con nombres largos. Se corrigió el desbordamiento en el encabezado del carrito y se comprobó su ancho a 320, 360, 390, 768 y 1280 píxeles en los seis diseños. La migración 1798330300000_catalog-themes.ts se probó en PostgreSQL temporal guardando y leyendo los seis valores. La reversión exige que solo se usen las dos plantillas originales.
+
+### Editor de presencia digital · 26 de diciembre de 2026
+
+En el emulador Pixel 7, con datos simulados, se revisaron la [navegación del editor](editor-web.png), la sección Marca y la [edición del precio](ficha-web.png). El precio original de $3,20 sigue visible como referencia al escribir $4,50. Se corrigió un espacio suelto que generaba un aviso de React Native.
+
+En Chrome local se probaron las ocho plantillas con datos simulados, nombres largos, portada móvil y portada de computadora en anchos de 320, 390, 768 y 1280 píxeles. Se verificaron la selección de imagen, los filtros, el carrito y el ancho del documento. Se guardaron ejemplos de [Costa](plantilla-costa.png), [Tinta en móvil](plantilla-tinta.png) y [Tinta en computadora](tinta-escritorio.png).
+
+Las pruebas de PostgreSQL se hicieron por separado en una base temporal. Una imagen se guarda al subirla y queda privada hasta que se vincula a una tienda activa. Cada negocio admite 128 imágenes web. Al subir otra, se limpian las imágenes sin vínculo creadas hace más de 24 horas.

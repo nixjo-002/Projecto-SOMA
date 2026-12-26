@@ -1,0 +1,175 @@
+import { Image, Text, View } from "react-native";
+import { Eyebrow, s } from "../member/ui";
+import { Chips, Field, GhostButton } from "../member/finance/kit";
+import { BusinessInput } from "./BusinessInput";
+import { Photo } from "./Photo";
+import type { Session } from "../api";
+import type { Layout, Profile, Line } from "./catalog";
+import { money, type Product } from "./model";
+
+type Upload = (kind: "cover" | "mobileCover" | "photo", apply: (id: string) => void) => void;
+type Media = { busy: boolean; images: Record<string, string>; upload: Upload };
+type Brand = { profile: Profile; change: (patch: Partial<Profile>) => void };
+export function PublicInfo({ profile, change, busy, name }: { busy: boolean; name: string } & Brand) {
+  return (
+    <>
+      {(
+        [
+          ["name", "Nombre público", 90, name],
+          ["tagline", "Frase de portada", 64, "Hecho a mano en Cuenca"],
+          ["story", "Nuestra historia", 500, "¿Cómo empezó tu negocio?"],
+          ["location", "Zona de atención", 120, "Ciudad o sector"],
+          ["hours", "Horario", 140, "Lunes a sábado de 9 a 18 h"],
+          ["whatsapp", "WhatsApp con código de país", 15, "593…"],
+          ["instagram", "Usuario de Instagram", 30, "Sin @"],
+        ] as const
+      ).map(([key, label, max, hint]) => (
+        <Field key={key} label={label}>
+          <BusinessInput
+            accessibilityLabel={label}
+            placeholder={hint}
+            value={profile[key]}
+            editable={!busy}
+            multiline={key === "story"}
+            maxLength={max}
+            keyboardType={key === "whatsapp" ? "phone-pad" : "default"}
+            autoCapitalize={key === "instagram" ? "none" : "sentences"}
+            onChangeText={(v) =>
+              change({
+                [key]:
+                  key === "whatsapp" ? v.replace(/\D/g, "") : key === "instagram" ? v.replace(/^@/, "") : v,
+              })
+            }
+          />
+        </Field>
+      ))}
+    </>
+  );
+}
+function Thumb({ value, ratio = 1 }: { value: string; ratio?: number }) {
+  return (
+    <Image
+      accessibilityLabel="Vista previa de la foto web"
+      style={{ width: ratio === 1 ? 98 : "100%", aspectRatio: ratio, borderRadius: 16 }}
+      source={{ uri: "data:image/webp;base64," + value }}
+    />
+  );
+}
+export function Devices({ profile, change, images, busy, upload }: Brand & Media) {
+  return (
+    <>
+      <Eyebrow>Portada y catálogo</Eyebrow>
+      <Text style={s.small}>
+        Si eliges una sola portada se usará en ambas pantallas. Sin portada se muestra la primera foto visible
+        del catálogo.
+      </Text>
+      {(["mobile", "desktop"] as const).map((device) => {
+        const mobile = device === "mobile";
+        const key = mobile ? "mobileCover" : "cover";
+        const id = profile[key];
+        const title = mobile ? "Móvil" : "Computadora";
+        return (
+          <View key={device} style={{ gap: 10 }}>
+            <Text style={s.label}>
+              {title} · {mobile ? "4:3" : "16:9"}
+            </Text>
+            {id && images[id] && <Thumb value={images[id]} ratio={mobile ? 4 / 3 : 16 / 9} />}
+            <GhostButton
+              disabled={busy}
+              label={(id ? "Cambiar" : "Elegir") + " portada para " + title.toLowerCase()}
+              onPress={() => upload(key, (image) => change({ [key]: image }))}
+            />
+            {id && (
+              <GhostButton
+                label="Quitar portada"
+                disabled={busy}
+                onPress={() => change({ [key]: undefined })}
+              />
+            )}
+            <Chips
+              items={[
+                { key: "auto", label: "Plantilla" },
+                { key: "grid", label: "Tarjetas" },
+                { key: "list", label: "Lista" },
+              ]}
+              selected={profile[device]}
+              onPick={(value) => {
+                if (!busy) change({ [device]: value as Layout });
+              }}
+            />
+          </View>
+        );
+      })}
+    </>
+  );
+}
+export function ProductFields({
+  session,
+  item,
+  line,
+  change,
+  images,
+  busy,
+  upload,
+}: { session: Session; item: Product; line: Line; change: (patch: Partial<Line>) => void } & Media) {
+  return (
+    <>
+      <Field label="Precio web · USD">
+        <BusinessInput
+          value={line.price}
+          editable={!busy}
+          placeholder={money(item.price)}
+          accessibilityLabel="Precio web"
+          keyboardType="decimal-pad"
+          onChangeText={(price) => change({ price })}
+        />
+      </Field>
+      <Text style={s.small}>
+        Déjalo vacío para usar {money(item.price)}. Solo afecta a nuevas solicitudes web.
+      </Text>
+      <Field label="Descripción pública">
+        <BusinessInput
+          value={line.description}
+          editable={!busy}
+          maxLength={280}
+          multiline
+          accessibilityLabel="Descripción pública"
+          placeholder="Tamaño, materiales o presentación"
+          onChangeText={(description) => change({ description })}
+        />
+      </Field>
+      <Eyebrow>
+        {line.hiddenPhoto
+          ? "Sin foto en la web"
+          : line.image
+            ? "Foto exclusiva de la web"
+            : item.pictured
+              ? "Foto del producto"
+              : "Sin foto"}
+      </Eyebrow>
+      {!line.hiddenPhoto &&
+        (line.image
+          ? images[line.image] && <Thumb value={images[line.image]} />
+          : item.pictured && <Photo session={session} id={item.id} size={98} />)}
+      <GhostButton
+        label="Elegir foto para la web"
+        disabled={busy}
+        onPress={() => upload("photo", (image) => change({ image, hiddenPhoto: false }))}
+      />
+      {!line.hiddenPhoto && (item.pictured || line.image) && (
+        <GhostButton
+          label="Mostrar sin foto"
+          disabled={busy}
+          onPress={() => change({ image: undefined, hiddenPhoto: true })}
+        />
+      )}
+      {(line.hiddenPhoto || line.image) && item.pictured && (
+        <GhostButton
+          label="Usar foto original"
+          disabled={busy}
+          onPress={() => change({ hiddenPhoto: false, image: undefined })}
+        />
+      )}
+    </>
+  );
+}

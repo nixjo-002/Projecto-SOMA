@@ -3,7 +3,16 @@ export function localCatalog(code: string) {
   return process.env.SOMA_LOCAL_CATALOG === "1" && catalogId.test(code);
 }
 
-export const catalogThemes = ["miel", "bosque", "ebano", "lino", "brasa", "estudio"] as const;
+export const catalogThemes = [
+  "miel",
+  "bosque",
+  "ebano",
+  "lino",
+  "brasa",
+  "estudio",
+  "costa",
+  "tinta",
+] as const;
 export type Theme = (typeof catalogThemes)[number];
 
 export function previewTheme(value: string | string[] | undefined) {

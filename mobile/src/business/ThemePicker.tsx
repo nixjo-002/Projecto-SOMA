@@ -15,6 +15,8 @@ const art: Record<Theme, number> = {
   lino: require("../../assets/catalog/lino.webp"),
   brasa: require("../../assets/catalog/brasa.webp"),
   estudio: require("../../assets/catalog/estudio.webp"),
+  costa: require("../../assets/catalog/costa.webp"),
+  tinta: require("../../assets/catalog/tinta.webp"),
 };
 
 export function ThemePicker({

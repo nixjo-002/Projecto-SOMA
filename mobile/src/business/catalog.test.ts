@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { groupRequests, choices, toggleProduct } from "./catalog";
+import { editor, webSettings, groupRequests, choices, toggleProduct } from "./catalog";
 const p = {
   id: "a",
   family: "pan",
@@ -42,4 +42,20 @@ it("agrupa solo las líneas del mismo carrito y suma las pendientes en centavos"
     { id: "web", items: [first, second], total: 630 },
     { id: "c", items: [older], total: 300 },
   ]);
+});
+it("solo publica fichas elegidas y permite volver al precio interno", () => {
+  const draft = editor(null);
+  draft.lines.a = { price: "4,56", description: "Pan de masa madre", hiddenPhoto: true, image: "anterior" };
+  draft.lines.b = { price: "", description: "", hiddenPhoto: false };
+  draft.lines.c = { price: "-1", description: "Privado", hiddenPhoto: false };
+  const { listings } = webSettings(draft, ["b", "a"], products);
+  expect(listings.map((x) => x.price)).toEqual([undefined, 456]);
+  expect(listings[1].image).toBeUndefined();
+  expect(() => webSettings(draft, ["c"], products)).toThrow(/Precio web/);
+});
+it("valida contacto e inicia con la composición de la plantilla", () => {
+  const draft = editor(null);
+  expect(draft.profile.mobile).toBe("auto");
+  draft.profile.whatsapp = "099";
+  expect(() => webSettings(draft, [], products)).toThrow(/WhatsApp/);
 });

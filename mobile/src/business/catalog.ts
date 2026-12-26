@@ -1,4 +1,4 @@
-import { latest, type Product } from "./model";
+import { numberField, latest, type Product } from "./model";
 export const themes = [
   { id: "miel", name: "Miel", use: "Tonos cálidos y tarjetas de producto para panadería y repostería." },
   { id: "bosque", name: "Bosque", use: "Portada botánica y lista compacta para productos naturales." },
@@ -6,8 +6,13 @@ export const themes = [
   { id: "lino", name: "Lino", use: "Fotografías verticales y composición editorial para moda y artesanía." },
   { id: "brasa", name: "Brasa", use: "Carta de alto contraste para restaurantes y comida por encargo." },
   { id: "estudio", name: "Estudio", use: "Tipografía expresiva y lista de servicios para profesionales." },
+  { id: "costa", name: "Costa", use: "Azul marino y fondos claros para bienestar y decoración." },
+  { id: "tinta", name: "Tinta", use: "Contrastes de color y títulos gráficos para ilustración y papelería." },
 ] as const;
 export type Catalog = {
+  profile?: Partial<Profile>;
+  listings?: Record<string, Listing>;
+  images?: Record<string, string>;
   accent: string;
   logo: string;
   closed: string[];
@@ -57,4 +62,66 @@ export function groupRequests(requests: Inquiry[]) {
     items,
     total: items.reduce((n, i) => n + i.price * i.quantity, 0),
   }));
+}
+
+export type Layout = "auto" | "grid" | "list";
+export type Profile = {
+  name: string;
+  tagline: string;
+  story: string;
+  location: string;
+  hours: string;
+  whatsapp: string;
+  instagram: string;
+  desktop: Layout;
+  mobile: Layout;
+  cover?: string;
+  mobileCover?: string;
+};
+type Listing = { description: string; hiddenPhoto: boolean; price?: number; image?: string };
+export type Line = Omit<Listing, "price"> & { price: string };
+export const emptyLine: Line = { description: "", hiddenPhoto: false, price: "" };
+export function editor(saved: Catalog | null) {
+  const profile: Profile = {
+    name: "",
+    tagline: "",
+    story: "",
+    location: "",
+    hours: "",
+    whatsapp: "",
+    instagram: "",
+    desktop: "auto",
+    mobile: "auto",
+    ...saved?.profile,
+  };
+  const lines: Record<string, Line> = {};
+  for (const [key, line] of Object.entries(saved?.listings ?? {})) {
+    lines[key] = { ...line, price: line.price ? (line.price / 100).toFixed(2) : "" };
+  }
+  return { profile, lines };
+}
+export function webSettings(
+  { profile, lines }: ReturnType<typeof editor>,
+  ids: string[],
+  products: Product[],
+) {
+  if (profile.whatsapp && !/^[1-9]\d{6,14}$/.test(profile.whatsapp))
+    throw new Error("En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.");
+  if (!/^[a-zA-Z0-9_.]{0,30}$/.test(profile.instagram))
+    throw new Error("En Marca, indica solo el usuario de Instagram.");
+  return {
+    profile,
+    listings: ids.map((product) => {
+      const { price, description, hiddenPhoto, image } = lines[product] ?? emptyLine;
+      return {
+        product,
+        description,
+        hiddenPhoto,
+        image: hiddenPhoto ? undefined : image,
+        price: price.trim()
+          ? numberField(price, "Precio web de " + products.find((p) => p.id === product)?.name, true)
+          : undefined,
+      };
+    }),
+  };
 }

@@ -1,7 +1,8 @@
+import { PublicInfo, Devices, ProductFields } from "./CatalogFields";
 import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { pickImage } from "./pickImage";
 import { todayEcuador } from "../member/finance/input";
 import { ActivityIndicator, Image, View, Linking, Text } from "react-native";
@@ -21,7 +22,18 @@ import { useMovementDraft } from "../updateAccess";
 import { money, type Workshop } from "./model";
 import { when } from "./orders";
 import type { Task } from "./OrderSheet";
-import { groupRequests, choices, toggleProduct, type Catalog, type Inquiry, type Inbox } from "./catalog";
+import {
+  editor,
+  emptyLine,
+  webSettings,
+  type Profile,
+  groupRequests,
+  choices,
+  toggleProduct,
+  type Catalog,
+  type Inquiry,
+  type Inbox,
+} from "./catalog";
 
 type Props = {
   onEditing: (value: boolean) => void;
@@ -52,6 +64,22 @@ export function CatalogPanel(props: Props) {
 }
 function Editor({ session, data, open, initial, onEditing }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
+  const [section, show] = useState("design");
+  const [search, filterProducts] = useState("");
+  const [expanded, expand] = useState("");
+  const [draft, setDraft] = useState(() => editor(saved));
+  const [images, setImages] = useState(saved?.images ?? {});
+  const change = (patch: Partial<Profile>) =>
+    setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
+  function upload(kind: "cover" | "mobileCover" | "photo", apply: (id: string) => void) {
+    void send(async () => {
+      const image = await pickImage(kind);
+      if (!image) return;
+      const result = await api<{ id: string; thumb: string }>("business/catalog-image", session, { image });
+      setImages((prev) => ({ ...prev, [result.id]: result.thumb }));
+      apply(result.id);
+    });
+  }
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
   const [closed, setClosed] = useState(saved?.closed ?? []);
@@ -68,6 +96,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
   const [error, setError] = useState("");
   const groups = groupRequests(requests);
   const dirty =
+    JSON.stringify(draft) !== JSON.stringify(editor(saved)) ||
     logo !== undefined ||
     accent !== (saved?.accent ?? "") ||
     closed.join() !== (saved?.closed ?? []).join() ||
@@ -115,10 +144,11 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
     confirm(
       title,
       enabled
-        ? "Se mostrarán el nombre del negocio y los precios, nombres y fotos de los productos seleccionados en la web local."
+        ? "Quien tenga el enlace local podrá ver tu marca, los datos de contacto que escribiste y las fichas seleccionadas con sus precios web."
         : "El enlace dejará de aceptar solicitudes. Se conservarán las solicitudes recibidas.",
       async () => {
         const result = await api<Catalog>("business/catalog", session, {
+          ...(enabled ? webSettings(draft, ids, data.products) : {}),
           intro: enabled ? intro : (saved?.intro ?? ""),
           theme: enabled ? theme : (saved?.theme ?? theme),
           enabled,
@@ -134,6 +164,10 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
         });
         setSaved(result);
         if (enabled) {
+          expand("");
+          setDraft(editor(result));
+          setImages(result.images ?? {});
+          setIds(result.products);
           setIntro(result.intro);
           setLogo(undefined);
           setClosed(result.closed);
@@ -149,7 +183,20 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
     });
     open({ kind: "create", quote, request });
   }
-  const products = choices(data.products, ids);
+  const products = useMemo(
+    () =>
+      choices(data.products, ids).sort(
+        (a, b) => (ids.indexOf(a.id) + 1 || 31) - (ids.indexOf(b.id) + 1 || 31),
+      ),
+    [data.products, ids],
+  );
+  const visible = useMemo(
+    () =>
+      products.filter((p) =>
+        expanded ? p.id === expanded : p.name.toLowerCase().includes(search.toLowerCase().trim()),
+      ),
+    [products, expanded, search],
+  );
   return (
     <>
       <Segmented
@@ -292,126 +339,254 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               </>
             ) : (
               <Text style={s.text}>
-                Elige los productos que podrán solicitar tus clientes. Este enlace solo funciona en el entorno
-                de pruebas.
+                Configura tu tienda y elige qué ofrecer. Solo será visible en pruebas locales.
               </Text>
             )}
           </Card>
-          <Card>
-            <ThemePicker
-              theme={theme}
-              select={setTheme}
-              active={!!saved?.enabled}
-              busy={busy}
-              preview={(useSaved) =>
-                void send(async () => {
-                  await Linking.openURL(
-                    useSaved ? link + "?vista=" + theme : apiOrigin + "/catalogo/vista/" + theme,
-                  );
-                })
-              }
-            />
-          </Card>
-          <Card>
-            <Eyebrow>Identidad del negocio</Eyebrow>
-            <Text style={s.title}>{data.shop.name}</Text>
-            {!!(logo ?? saved?.logo) && (
-              <Image
-                accessibilityLabel="Logotipo"
-                style={{ width: 72, height: 72, borderRadius: 14 }}
-                source={{
-                  uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
-                }}
-              />
-            )}
-            <Text style={s.small}>
-              La primera foto disponible entre los productos elegidos será la portada.
-            </Text>
-            <Field label="Color principal">
-              <Chips
-                items={[
-                  { key: "", label: "De plantilla" },
-                  { key: "#1E4D2B", label: "Verde" },
-                  { key: "#903D22", label: "Terracota" },
-                  { key: "#283C70", label: "Azul" },
-                  { key: "#79345F", label: "Ciruela" },
-                ]}
-                selected={accent}
-                onPick={setAccent}
-              />
-            </Field>
-            <GhostButton
-              disabled={busy}
-              label={(logo ?? saved?.logo) ? "Cambiar logotipo" : "Agregar logotipo"}
-              onPress={() => void send(pickLogo)}
-            />
-            {!!(logo ?? saved?.logo) && (
-              <GhostButton label="Quitar logotipo" disabled={busy} onPress={() => setLogo("")} />
-            )}
-            <Field label="Presentación">
-              <BusinessInput
-                accessibilityLabel="Presentación"
-                editable={!busy}
-                value={intro}
-                onChangeText={setIntro}
-                multiline
-                maxLength={180}
-              />
-            </Field>
-          </Card>
-          <Card>
-            <Eyebrow>Fechas sin entrega</Eyebrow>
-            <Text style={s.small}>
-              Bloquea días completos para nuevas solicitudes web. Los pedidos acordados se conservan.
-            </Text>
-            <DateField value={day} onChange={pickDay} today={today} min={today} />
-            <GhostButton
-              label={closed.includes(day) ? "Fecha bloqueada" : "Bloquear fecha"}
-              disabled={busy || closed.includes(day) || closed.filter((d) => d >= today).length >= 365}
-              onPress={() => setClosed([...closed, day].sort())}
-            />
-            {closed
-              .filter((d) => d >= today)
-              .map((d) => (
-                <GhostButton
-                  key={d}
-                  label={"Reabrir " + d.split("-").reverse().join("/")}
-                  disabled={busy}
-                  onPress={() => setClosed(closed.filter((v) => v !== d))}
-                />
-              ))}
-          </Card>
-          <Text style={s.label}>Productos seleccionados · {ids.length} de 30</Text>
-          <Text style={s.small}>
-            Solo productos con receta. Elige en el orden que prefieras. Una versión nueva sustituye a la
-            anterior solo al seleccionarla y guardar.
-          </Text>
-          {products.map((p) => (
-            <Card key={p.id}>
-              <Eyebrow>
-                Versión {p.revision} · {p.pictured ? "Con foto" : "Sin foto"}
-              </Eyebrow>
-              <Text style={s.label}>
-                {p.name} · {money(p.price)}
-              </Text>
-              {ids.includes(p.id) && (
-                <Field label="Categoría opcional">
-                  <BusinessInput
-                    editable={!busy}
-                    accessibilityLabel={"Categoría de " + p.name}
-                    maxLength={32}
-                    value={categories[p.id] ?? ""}
-                    onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
+          <Segmented
+            adaptive
+            value={section}
+            onChange={show}
+            options={[
+              { value: "design", label: "Diseño" },
+              { value: "brand", label: "Marca" },
+              { value: "products", label: "Productos · " + ids.length },
+              { value: "days", label: "Fechas" },
+            ]}
+          />
+          <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
+            {section === "design" && (
+              <>
+                <Card>
+                  <ThemePicker
+                    theme={theme}
+                    select={setTheme}
+                    active={!!saved?.enabled}
+                    busy={busy}
+                    preview={(useSaved) =>
+                      void send(async () => {
+                        await Linking.openURL(
+                          useSaved ? link + "?vista=" + theme : apiOrigin + "/catalogo/vista/" + theme,
+                        );
+                      })
+                    }
                   />
-                </Field>
-              )}
-              <GhostButton
-                label={ids.includes(p.id) ? "Quitar del catálogo" : "Incluir producto"}
-                disabled={busy}
-                onPress={() => setIds(toggleProduct(data.products, ids, p))}
-              />
-            </Card>
-          ))}
+                </Card>
+                <Card>
+                  <Field label="Color principal">
+                    <Chips
+                      items={[
+                        { key: "", label: "De plantilla" },
+                        { key: "#1E4D2B", label: "Verde" },
+                        { key: "#903D22", label: "Terracota" },
+                        { key: "#283C70", label: "Azul" },
+                        { key: "#79345F", label: "Ciruela" },
+                      ]}
+                      selected={accent}
+                      onPick={setAccent}
+                    />
+                  </Field>
+                </Card>
+                <Card>
+                  <Devices
+                    profile={draft.profile}
+                    change={change}
+                    busy={busy}
+                    images={images}
+                    upload={upload}
+                  />
+                </Card>
+              </>
+            )}
+            {section === "brand" && (
+              <>
+                <Card>
+                  <Eyebrow>Identidad del negocio</Eyebrow>
+                  <Text style={s.title}>{data.shop.name}</Text>
+                  {!!(logo ?? saved?.logo) && (
+                    <Image
+                      accessibilityLabel="Logotipo"
+                      style={{ width: 72, height: 72, borderRadius: 14 }}
+                      source={{
+                        uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
+                      }}
+                    />
+                  )}
+                  <GhostButton
+                    disabled={busy}
+                    label={(logo ?? saved?.logo) ? "Cambiar logotipo" : "Agregar logotipo"}
+                    onPress={() => void send(pickLogo)}
+                  />
+                  {!!(logo ?? saved?.logo) && (
+                    <GhostButton label="Quitar logotipo" disabled={busy} onPress={() => setLogo("")} />
+                  )}
+                  <Field label="Presentación">
+                    <BusinessInput
+                      accessibilityLabel="Presentación"
+                      editable={!busy}
+                      value={intro}
+                      onChangeText={setIntro}
+                      multiline
+                      maxLength={180}
+                    />
+                  </Field>
+                </Card>
+                <Card>
+                  <Eyebrow>Información pública</Eyebrow>
+                  <Text style={s.small}>
+                    Solo se muestran los datos que completes. Si dejas el nombre vacío, se usará{" "}
+                    {data.shop.name}.
+                  </Text>
+                  <PublicInfo profile={draft.profile} change={change} busy={busy} name={data.shop.name} />
+                </Card>
+              </>
+            )}
+            {section === "days" && (
+              <Card>
+                <Eyebrow>Fechas sin entrega</Eyebrow>
+                <Text style={s.small}>
+                  Bloquea días completos para nuevas solicitudes web. Los pedidos acordados se conservan.
+                </Text>
+                <DateField value={day} onChange={pickDay} today={today} min={today} />
+                <GhostButton
+                  label={closed.includes(day) ? "Fecha bloqueada" : "Bloquear fecha"}
+                  disabled={busy || closed.includes(day) || closed.filter((d) => d >= today).length >= 365}
+                  onPress={() => setClosed([...closed, day].sort())}
+                />
+                {closed
+                  .filter((d) => d >= today)
+                  .map((d) => (
+                    <GhostButton
+                      key={d}
+                      label={"Reabrir " + d.split("-").reverse().join("/")}
+                      disabled={busy}
+                      onPress={() => setClosed(closed.filter((v) => v !== d))}
+                    />
+                  ))}
+              </Card>
+            )}
+            {section === "products" && (
+              <>
+                {!expanded && (
+                  <>
+                    <Text style={s.label}>{ids.length} de 30 productos elegidos</Text>
+                    <Text style={s.small}>
+                      Solo productos con receta. Elegir otra versión reemplaza la anterior al guardar.
+                    </Text>
+                    {products.length > 5 && (
+                      <BusinessInput
+                        accessibilityLabel="Buscar producto"
+                        placeholder="Buscar producto"
+                        value={search}
+                        onChangeText={filterProducts}
+                      />
+                    )}
+                    {!visible.length && (
+                      <Text style={s.small}>
+                        {search
+                          ? "No hay coincidencias."
+                          : "Vincula un producto a su receta para incluirlo aquí."}
+                      </Text>
+                    )}
+                  </>
+                )}
+                {visible.map((p) => {
+                  const index = ids.indexOf(p.id);
+                  const line = draft.lines[p.id] ?? emptyLine;
+                  const editing = index >= 0 && expanded === p.id;
+                  function move(step: number) {
+                    const order = ids.slice();
+                    order.splice(index, 1);
+                    order.splice(index + step, 0, p.id);
+                    setIds(order);
+                  }
+                  return (
+                    <Card key={p.id}>
+                      <Eyebrow>
+                        {index >= 0 ? "Posición " + (index + 1) + " · " : ""}Versión {p.revision}
+                      </Eyebrow>
+                      <Text style={s.label}>
+                        {p.name} · {index >= 0 && line.price ? "$" + line.price : money(p.price)}
+                      </Text>
+                      {index >= 0 && (
+                        <GhostButton
+                          label={editing ? "Volver a productos" : "Editar ficha web"}
+                          disabled={busy}
+                          onPress={() => expand(editing ? "" : p.id)}
+                        />
+                      )}
+                      {editing && (
+                        <>
+                          <Field label="Categoría opcional">
+                            <BusinessInput
+                              editable={!busy}
+                              accessibilityLabel={"Categoría de " + p.name}
+                              maxLength={32}
+                              value={categories[p.id] ?? ""}
+                              onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
+                            />
+                          </Field>
+                          <ProductFields
+                            session={session}
+                            item={p}
+                            line={line}
+                            busy={busy}
+                            images={images}
+                            upload={upload}
+                            change={(patch) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                lines: {
+                                  ...prev.lines,
+                                  [p.id]: { ...(prev.lines[p.id] ?? emptyLine), ...patch },
+                                },
+                              }))
+                            }
+                          />
+                          {ids.length > 1 && (
+                            <View style={{ flexDirection: "row", gap: 8 }}>
+                              <View style={{ flex: 1 }}>
+                                <GhostButton
+                                  label="Subir"
+                                  disabled={busy || index === 0}
+                                  onPress={() => move(-1)}
+                                />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <GhostButton
+                                  label="Bajar"
+                                  disabled={busy || index === ids.length - 1}
+                                  onPress={() => move(1)}
+                                />
+                              </View>
+                            </View>
+                          )}
+                        </>
+                      )}
+                      {(editing || index < 0) && (
+                        <GhostButton
+                          label={index >= 0 ? "Quitar del catálogo" : "Incluir producto"}
+                          disabled={
+                            busy ||
+                            (index < 0 &&
+                              ids.length >= 30 &&
+                              !products.some((other) => other.family === p.family && ids.includes(other.id)))
+                          }
+                          onPress={() => {
+                            setIds(toggleProduct(data.products, ids, p));
+                            expand(index >= 0 ? "" : p.id);
+                          }}
+                        />
+                      )}
+                    </Card>
+                  );
+                })}
+              </>
+            )}
+          </View>
+          {!ids.length && (
+            <Text style={s.small}>En Productos, incluye al menos una ficha para activar tu página.</Text>
+          )}
           <PrimaryButton
             label={saved?.enabled ? "Guardar cambios" : "Activar catálogo local"}
             disabled={!ids.length || ids.length > 30 || (!!saved?.enabled && !dirty)}
@@ -424,6 +599,10 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               disabled={busy}
               onPress={() =>
                 confirm("Descartar cambios", "Se recuperará el último diseño guardado.", async () => {
+                  setDraft(editor(saved));
+                  setImages(saved?.images ?? {});
+                  expand("");
+                  filterProducts("");
                   setIds(saved?.products ?? []);
                   setAccent(saved?.accent ?? "");
                   setLogo(undefined);
