@@ -73,3 +73,11 @@ Pasaron las 210 pruebas móviles, TypeScript, lint y la exportación Android de 
 4. En [Productos](impacto-reposicion.png), la caja de seis muestra una ganancia estimada de $2.62 por unidad al reponer ingredientes con los últimos precios. La cotización guardada mantiene sus $2.80 originales. Al cotizar se identifica el precio antiguo de la receta y se ofrecen los actuales.
 
 La migración local `1798254915201_business-item-icons` añade una clave de ilustración opcional a cada oferta y versión de producto. Se comprobó en una transacción de prueba que volver al modo automático conserva la selección de la versión previa. El selector reutiliza los archivos de la app. La exportación Android de Expo creció 15 496 bytes frente a la anterior.
+
+### Catálogo ampliado de ilustraciones
+
+El catálogo pasó de 30 a 102 ilustraciones en 11 categorías. En el emulador Android local, al escribir [«Vestido de fiesta»](registro-vestido.png), el formulario sugirió un vestido y el selector mostró primero [Moda](ilustraciones-moda.png). Al cambiar a «Empanadas de pollo» se priorizaron la empanada y [Comidas](ilustraciones-comidas.png). Buscar «sanduche» dentro de esa categoría encontró el sándwich.
+
+Desliza la fila de categorías para ver más opciones. «Todos» muestra inicialmente hasta 15 resultados y permite añadir 15 por vez con «Ver más». Las 72 imágenes nuevas son WebP transparentes de 180 × 180 px incluidas en la aplicación. La selección por nombre sigue siendo local y se puede corregir con el lápiz.
+
+Pasaron 235 pruebas móviles, TypeScript, lint y la exportación Android de Expo. La exportación aumentó 846 679 bytes frente a la anterior. No se modificó el esquema de datos en esta ampliación.
