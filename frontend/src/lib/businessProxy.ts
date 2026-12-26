@@ -4,7 +4,7 @@
  * Lista cerrada, como el pasaje de la app (`mobileGateway.ts` → `business/*`): la web solo
  * abre lo que ya dibuja. Devuelve null para cualquier otra ruta o método.
  */
-const READS = new Set(['', 'summary']);
+const READS = new Set(['', 'summary', 'catalog']);
 // Crear el negocio, avanzar un pedido, registrar un cobro o una devolución, y preparar un
 // pedido con el inventario: calcular el consumo (`preview`), iniciar (`produce`) y cerrar con el
 // costo real (`finish`, que con `confirm: false` solo calcula). Una venta de varios productos se
@@ -15,7 +15,10 @@ const READS = new Set(['', 'summary']);
 // (`offers`) y guardar una versión de receta (`recipes`). Productos y cotizaciones: guardar una
 // versión de producto (`products`), vincularle una receta (`products/<id>/link`) y calcular o
 // guardar una cotización (`quotes`), la caja (`cash`) y el informe del mes (`insights/AAAA-MM`).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash']);
+// Presencia digital: leer y guardar la tienda (`catalog`), su biblioteca de imágenes
+// (`catalog-media`, `catalog-image`) y sus métricas (`catalog-stats`). El backend solo la abre con
+// SOMA_LOCAL_CATALOG=1 (piloto local).
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

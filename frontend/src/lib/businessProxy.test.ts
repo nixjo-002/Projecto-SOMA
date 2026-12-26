@@ -62,7 +62,7 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
-    for (const route of ['catalog', 'catalog-offer', 'catalog-media', 'review']) expect(backendBusinessPath('POST', [route])).toBeNull();
+    for (const route of ['catalog-offer', 'review', 'sale-book', 'sale-preview']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre clientes, crear y reprogramar pedidos, solo por POST', () => {
@@ -85,5 +85,11 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['insights', '2026-12'])).toBe('/businesses/me/insights/2026-12');
     for (const month of ['2026-13', '2026-00', '1999-12', '2026-1', '2026-12/x']) expect(backendBusinessPath('GET', ['insights', ...month.split('/')])).toBeNull();
     expect(backendBusinessPath('POST', ['insights', '2026-12'])).toBeNull();
+  });
+
+  it('abre la tienda local, su biblioteca y sus métricas', () => {
+    expect(backendBusinessPath('GET', ['catalog'])).toBe('/businesses/me/catalog');
+    for (const route of ['catalog', 'catalog-media', 'catalog-image', 'catalog-stats']) expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+    expect(backendBusinessPath('GET', ['catalog-media'])).toBeNull();
   });
 });

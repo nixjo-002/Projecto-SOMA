@@ -1,4 +1,5 @@
 import type { Kind } from '@/lib/business/cash';
+import type { Catalog, Inbox } from '@/lib/business/catalog';
 import type { Report } from '@/lib/business/insights';
 import type { Outcome, Run } from '@/lib/business/inventory';
 import type { Product, Quote, Workshop } from '@/lib/business/model';
@@ -148,6 +149,12 @@ export type SupplierRecord = {
 export const recordCash = (b: { sequence: number; kind: Kind; label: string; cents: number; bill?: number; due?: string }) =>
     call<unknown>('cash', { sequence: b.sequence, kind: b.kind, label: b.label, cents: b.cents, ...(b.bill ? { bill: b.bill } : {}), ...(b.due ? { due: b.due } : {}) });
 export const fetchInsights = (month: string) => call<Report>(`insights/${month}`);
+// Presencia digital (piloto local): la tienda, su biblioteca de imágenes y sus métricas.
+export const fetchCatalog = () => call<Inbox>('catalog');
+export const saveCatalog = (body: object) => call<Catalog>('catalog', body);
+export const catalogMedia = <T = unknown>(body: object) => call<T>('catalog-media', body);
+export const uploadCatalogImage = (b: { image: string; kind: string; title: string }) => call<{ id: string; thumb: string }>('catalog-image', b);
+export const catalogStats = <T>(days: number) => call<T>('catalog-stats', { days });
 export const supplierRecord = (offer: string, before: number) => call<SupplierRecord>('supplier', { offer, before });
 export const saveSupplierContact = (b: { offer: string } & SupplierProfile) =>
     call<{ revision: number }>('contact', { offer: b.offer, revision: b.revision, contact: b.contact, phone: b.phone, notes: b.notes });

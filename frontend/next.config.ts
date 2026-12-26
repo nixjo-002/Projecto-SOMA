@@ -37,6 +37,13 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+const draftFrameHeaders = [
+  ...(process.env.NODE_ENV === "production"
+    ? [{ key: "Content-Security-Policy", value: contentSecurityPolicy.replace("frame-ancestors 'none'", "frame-ancestors 'self'") }]
+    : []),
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+];
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   // Sin optimizador de imágenes: /_next/image era una superficie pública (avisos de RCE y
@@ -47,6 +54,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // El borrador de la tienda se dibuja dentro del editor «Mi página» del propio sitio (la
+      // vista previa en vivo de Mi negocio): solo esa página acepta enmarcarse, y solo por SOMA.
+      { source: "/catalogo/borrador", headers: draftFrameHeaders },
       // El service worker de la PWA se revisa en cada visita: así un cambio en sw.js llega enseguida.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];

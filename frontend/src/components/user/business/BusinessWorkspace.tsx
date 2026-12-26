@@ -2,15 +2,15 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { BookOpen, Store } from 'lucide-react';
 import { ActionButton, InlineNotice, fieldClass } from '@/components/ui/BrandForm';
 import { SomaMascot } from '@/components/ui/SomaMascot';
-import { Card, Eyebrow, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
+import { Card, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { useStoredUser } from '@/components/user/profile/MemberAvatar';
 import { useCachedResource } from '@/lib/memoryCache';
 import type { Product, Workshop } from '@/lib/business/model';
 import type { Order } from '@/lib/business/orders';
 import { CashCard } from './CashPanel';
+import { CatalogCard } from './CatalogCard';
 import { businessKey, createBusiness, fetchDashboard } from './businessApi';
 import { OrderDetail } from './OrderDetail';
 import { InventoryCard } from './InventoryPanel';
@@ -27,13 +27,10 @@ import { TodayPanel, type SetupAction } from './TodayPanel';
 // Hoy y Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
 // preparación con inventario y las ventas de varios productos); el inventario (compras, bajas,
 // mínimos), los insumos, las recetas, los productos, las cotizaciones, los proveedores y sus
-// órdenes de compra, las compras del día, la caja y los resultados. El catálogo sigue en la app.
+// órdenes de compra, las compras del día, la caja y los resultados, y la Presencia digital (solo
+// donde el piloto está encendido: `localCatalog`, SOMA_LOCAL_CATALOG=1 en el backend).
 
 type Flow = { kind: 'start' } | { kind: 'quote'; product: Product } | { kind: 'schedule'; quote: SavedQuote };
-
-const IN_APP = [
-    { label: 'Presencia digital', icon: Store },
-];
 
 function CreateBusiness({ created }: { created: () => Promise<unknown> }) {
     const [name, setName] = useState('');
@@ -114,7 +111,7 @@ export function BusinessWorkspace() {
 
     return (
         <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
-            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, Caja y resultados, y al final lo que sigue en la app. PC: todo eso a la izquierda y Pedidos a la derecha. */}
+            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, Caja y resultados y, en el piloto local, Presencia digital. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
                     <TodayPanel data={data} open={setOrder} showOrders={showOrders} setupAction={setupAction} />
@@ -137,18 +134,11 @@ export function BusinessWorkspace() {
                 <div className="lg:col-start-1 lg:row-start-6">
                     <CashCard data={data} refresh={resource.refresh} orders={() => showOrders('due')} inventory={showInventory} />
                 </div>
-                <Card className="lg:col-start-1 lg:row-start-7">
-                    <Eyebrow>En la app SOMA</Eyebrow>
-                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí llevas tus pedidos, ventas, inventario, insumos, recetas, productos, cotizaciones, compras, proveedores, la caja y los resultados. Esto se maneja por ahora desde la app:</p>
-                    <ul className="mt-3 flex flex-wrap gap-2 [&>*]:min-w-[10.5rem] [&>*]:flex-1 [&>*]:basis-[calc(50%-0.5rem)]">
-                        {IN_APP.map(({ label, icon: Icon }) => (
-                            <li key={label} className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-3 text-[15px] font-bold text-[#13251A]">
-                                <Icon className="h-5 w-5 shrink-0 text-[#1E4D2B]" aria-hidden="true" />{label}
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="mt-3 flex items-center gap-2 text-sm text-[#4B5A50]"><BookOpen className="h-4 w-4" aria-hidden="true" />Los cambios que hagas en un lado se ven en el otro.</p>
-                </Card>
+                {data.localCatalog && (
+                    <div className="lg:col-start-1 lg:row-start-7">
+                        <CatalogCard data={data} refresh={resource.refresh} />
+                    </div>
+                )}
             </div>
             {flow?.kind === 'start' && (
                 <OrderStart data={data} close={() => setFlow(null)} manage={() => { setFlow(null); setSales('products'); }}
