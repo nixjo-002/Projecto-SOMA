@@ -138,3 +138,23 @@ Se creó Ahorro Las Orquídeas en la base local de pruebas, con ciclo 2026 y cua
 - [Resultados y conciliación](gestion-conciliacion.png). Se abrió el informe nativo desde Reportes con caja en cero.
 
 La consulta final en PostgreSQL confirmó cuatro cuotas pendientes de $45, $0 pagados y un comprobante sin asignar ni descartar. Se restauró la escala al 100 %. Pasaron TypeScript, lint, 272 pruebas móviles y la exportación Android. No se verificaron pagos confirmados, el envío de avisos ni el rendimiento en hardware físico.
+
+## Sistema de diseño y formularios · 26 de diciembre
+
+La primera etapa abarca acceso, controles nativos compartidos, confirmaciones, Caja, comprobantes y formularios de Mi negocio. Las páginas integradas mediante WebView conservan sus estilos.
+
+### Criterios de implementación
+
+- `mobile/src/brand.ts` define los colores, espaciados, radios, tamaños mínimos y estilos tipográficos. Las pruebas de contraste comparan etiquetas y fondos con una relación mínima de 4,5 a 1 y bordes de campos con 3 a 1.
+- `ActionButton` conserva la etiqueta accesible durante la espera. La acción principal ocupa al menos 56 dp de alto y la de texto, 48 dp. Las acciones destructivas de los diálogos mantienen la confirmación explícita.
+- `FieldInput` reserva 52 dp de altura mínima. El contorno de foco mantiene las dimensiones del campo. En importes, el signo de dólar queda fuera del valor editable.
+- `Field` muestra la validación debajo del campo mediante `InlineNotice`. Al resolver el error vuelve a aparecer la ayuda. Los avisos informativos comparten el mismo estilo sin añadir tarjetas.
+
+### Revisión en el emulador Android
+
+- [Acceso](sistema-acceso.png) y recuperación hasta la solicitud de código, sin enviarlo.
+- [Nuevo producto](sistema-producto.png), [selector de ilustraciones](sistema-ilustraciones.png) y [confirmación para descartar](sistema-confirmar.png). Se comprobó la sugerencia automática de brownie y se descartó el borrador.
+- Con fuente al 130 % se revisaron [precios de insumos](sistema-insumos-130.png), [validación del nombre](sistema-validacion.png) y [foto recortada](sistema-foto-130.png). Se restauró la escala al 100 %.
+- Al cambiar el tamaño de letra durante una sesión, Android perdió el registro del selector de imágenes. Se comprobó la selección después de reiniciar la aplicación. Si vuelve a ocurrir, los formularios de negocio indican cómo recuperarse. El cambio no corrige el fallo nativo de registro.
+
+Pasaron TypeScript, lint, 277 pruebas móviles y la exportación local de Expo para Android. Sin cambios de API, dependencias ni migraciones. No se midió rendimiento en un teléfono físico.
