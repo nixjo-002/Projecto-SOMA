@@ -253,6 +253,7 @@ export default function MemberFinance() {
             }}
             onMonth={(delta) => {
               const next = shiftPeriod(data.month, delta);
+              setMoves(previous => ({ ...previous, category: null }));
               selectMonth(next);
             }}
           />

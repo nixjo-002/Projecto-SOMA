@@ -1,3 +1,4 @@
+import { reservedAmount } from "./amountLabels";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -56,7 +57,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
         ) : null}
         {actions}
       </Hero>
-      <Card style={{ gap: 10 }}>
+      <Card style={{ gap: 6 }}>
         <View style={st.between}>
           <Eyebrow>{goals ? "Mi dinero libre" : "Mi dinero"}</Eyebrow>
           <Text style={[st.free, free < 0 && { color: COLOR.expense }]}>{money(free)}</Text>
@@ -67,9 +68,9 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
           <Text style={st.link}>{cash ? "Efectivo" : "Agregar efectivo"} ›</Text>
           <Text style={ui.label}>+ {money(cash?.cash ?? 0)}</Text>
         </Tap>
-        {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>− {money(goals.totalSaved)}</Text></View> : null}
+        {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>{reservedAmount(goals.totalSaved)}</Text></View> : null}
         <View style={[st.between, st.divider]}>
-          <Text style={ui.small}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
+          <Text style={[ui.small, { flex: 1 }]}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
         </View>
       </Card>
     </>

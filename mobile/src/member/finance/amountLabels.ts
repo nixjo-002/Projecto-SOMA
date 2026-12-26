@@ -1,0 +1,12 @@
+import { money } from "../format";
+import type { Transaction } from "./types";
+
+export function reservedAmount(value: number) {
+  return (value > 0 ? "− " : "") + money(value);
+}
+
+export function reversalEffect(t: Pick<Transaction, "kind" | "account" | "amount">) {
+  const account = t.account === "cash" ? "efectivo" : "el banco";
+  const change = t.kind === "income" ? "bajará" : "subirá";
+  return `Tu saldo en ${account} ${change} ${money(Number(t.amount))}.`;
+}

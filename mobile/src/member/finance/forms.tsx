@@ -1,3 +1,5 @@
+import { reversalEffect } from "./amountLabels";
+import { s as ui } from "../ui";
 import { feedback } from "../../components/SomaMascot";
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
@@ -525,38 +527,48 @@ function GroupsForm({ data, send, get, onClose, onDone, onSwitch }: Props) {
   );
 }
 
-function ConfirmForm({ dialog, send, onClose, onDone }: Props) {
+function ConfirmForm({ dialog, send, onClose, onDone, today }: Props) {
   const { saving, error, run } = useSubmit(onDone);
-  let copy: { title: string; text: string; button: string; danger?: boolean; go: () => Promise<unknown>; done: string };
+  let copy: { title: string; subject: string; detail?: string; text: string; button: string; danger?: boolean; go: () => Promise<unknown>; done: string };
   if (dialog.type === "void") {
     const t = dialog.transaction;
     copy = {
       title: "¿Eliminar movimiento?",
-      text: `${t.description} · ${longDay(dateOnly(t.occurred_on))}. Tu saldo en ${t.account === "cash" ? "efectivo" : "banco"} ${t.kind === "income" ? "bajará" : "subirá"} ${money(Number(t.amount))}. Se conserva el registro de la anulación.`,
+      subject: t.description,
+      detail: `${t.kind === "income" ? "Ingreso" : "Gasto"} · ${longDay(dateOnly(t.occurred_on), today)}`,
+      text: reversalEffect(t),
       button: "Sí, eliminar", danger: true, go: () => send(`transactions/${t.id}/void`, {}), done: "Movimiento eliminado. Saldo actualizado.",
     };
   } else if (dialog.type === "confirmObligation") {
     const o = dialog.obligation;
     const income = o.kind === "income";
-    copy = { title: income ? "¿Ya lo recibiste?" : "¿Ya pagaste esto?", text: `${o.description} · ${money(Number(o.amount))}, del ${longDay(dateOnly(o.due_on))}. Se ${income ? "suma a" : "resta de"} tu saldo bancario hoy.`, button: income ? "Sí, ya lo recibí" : "Sí, ya pagué", go: () => send(`obligations/${o.id}/confirm`, { dueOn: dateOnly(o.due_on) }), done: "Movimiento confirmado." };
+    copy = { title: income ? "¿Ya lo recibiste?" : "¿Ya pagaste esto?", subject: o.description, detail: "Vence el " + longDay(dateOnly(o.due_on), today), text: `Hoy se ${income ? "sumarán" : "restarán"} ${money(Number(o.amount))} ${income ? "a" : "de"} tu saldo bancario.`, button: income ? "Sí, ya lo recibí" : "Sí, ya pagué", go: () => send(`obligations/${o.id}/confirm`, { dueOn: dateOnly(o.due_on) }), done: "Movimiento confirmado." };
   } else if (dialog.type === "deleteObligation") {
     const o = dialog.obligation;
-    copy = { title: o.frequency === "one_time" ? "¿Quitar pendiente?" : "¿Detener la serie?", text: `${o.description} · ${money(Number(o.amount))}. Se quita el vencimiento del ${longDay(dateOnly(o.due_on))} y todas sus repeticiones futuras. Se conserva el historial.`, button: "Sí, quitar", danger: true, go: () => send(`obligations/${o.id}/deactivate`, { dueOn: dateOnly(o.due_on) }), done: "Pendiente quitado." };
+    copy = { title: o.frequency === "one_time" ? "¿Quitar pendiente?" : "¿Detener la serie?", subject: o.description, detail: money(Number(o.amount)) + " · " + longDay(dateOnly(o.due_on), today), text: o.frequency === "one_time" ? "Se quitará este vencimiento. Se conserva el historial." : "Se quitarán este vencimiento y todas sus repeticiones futuras. Se conserva el historial.", button: "Sí, quitar", danger: true, go: () => send(`obligations/${o.id}/deactivate`, { dueOn: dateOnly(o.due_on) }), done: "Pendiente quitado." };
   } else if (dialog.type === "cancelPlan") {
     const p = dialog.plan;
-    copy = { title: "¿Cancelar este plan?", text: `${p.description} · ${money(Number(p.amount))}. Tu saldo no cambia.`, button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
+    copy = { title: "¿Cancelar este plan?", subject: p.description, detail: money(Number(p.amount)) + " · " + longDay(dateOnly(p.planned_on), today), text: "Tu saldo no cambia.", button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
   } else if (dialog.type === "unlinkGroup") {
     const g = dialog.group;
-    copy = { title: `¿Quitar ${g.name}?`, text: `La caja de ${g.name} deja de sumarse a tu total bajo gestión. El grupo no cambia en nada.`, button: "Sí, quitarlo", danger: true, go: () => send(`groups/${g.id}/unlink`, {}), done: "Grupo quitado de tu total." };
+    copy = { title: "¿Desvincular grupo?", subject: g.name, text: "La caja del grupo dejará de sumarse a tu total administrado. Los datos del grupo se conservan.", button: "Sí, quitarlo", danger: true, go: () => send(`groups/${g.id}/unlink`, {}), done: "Grupo quitado de tu total." };
   } else if (dialog.type === "archiveGoal") {
     const g = dialog.goal;
-    copy = { title: `¿Archivar «${g.name}»?`, text: g.plan.saved > 0 ? `Los ${money(g.plan.saved)} apartados vuelven a quedar libres.` : "Deja de aparecer en tus metas.", button: "Sí, archivarla", danger: true, go: () => send(`goals/${g.id}/archive`, {}), done: "Meta archivada." };
+    copy = { title: "¿Archivar meta?", subject: g.name, text: g.plan.saved > 0 ? `Los ${money(g.plan.saved)} apartados vuelven a quedar libres.` : "Deja de aparecer en tus metas.", button: "Sí, archivarla", danger: true, go: () => send(`goals/${g.id}/archive`, {}), done: "Meta archivada." };
   } else {
     return null;
   }
   return (
     <Sheet visible title={copy.title} busy={saving} onClose={onClose}>
-      <Text style={{ fontSize: 16, color: "#4B5A50", lineHeight: 23 }}>{copy.text}</Text>
+      <View style={{ gap: 4 }}>
+        <Text style={ui.label}>{copy.subject}</Text>
+        {copy.detail && <Text style={ui.text}>{copy.detail}</Text>}
+      </View>
+      <View style={ui.divider} />
+      <View style={{ gap: 6 }}>
+        <Text style={ui.label}>{copy.text}</Text>
+        {dialog.type === "void" && <Text style={ui.small}>Se conserva el registro de la anulación.</Text>}
+      </View>
       <FormError text={error} />
       <View style={{ gap: 4 }}>
         <PrimaryButton label={copy.button} tone={copy.danger ? "danger" : "forest"} busy={saving} onPress={() => void run(copy.go, copy.done)} />
