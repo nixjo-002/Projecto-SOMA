@@ -64,3 +64,12 @@ En [insumos](iconos-insumos.png) se compararon dos ofertas de chocolate. Los 500
 En la [cotización guardada](iconos-comparacion.png) de dos cajas a $9 se verificaron el costo unitario de $6.20, la ganancia media de $2.80 y el resultado total de $5.60. La meta del 0 % no repite la barra del costo.
 
 Pasaron las 210 pruebas móviles, TypeScript, lint y la exportación Android de Expo. La exportación local aumentó de 10 416 038 a 10 981 490 bytes (552 KiB adicionales). Esta medición corresponde a los archivos exportados, no al tamaño de la APK instalada.
+
+### Selección de ilustraciones y seguimiento de precios
+
+1. Toca el lápiz en el formulario de producto o insumo. El [selector](selector-ilustraciones.png) permite buscar entre las 30 imágenes, filtrar por categoría y recuperar la sugerencia automática. La foto de un producto sigue teniendo prioridad.
+2. En Insumos, busca el nombre del ingrediente o de un proveedor. Se compara el último registro de cada combinación de proveedor y presentación. El precio destacado corresponde a la unidad de referencia. El desembolso por paquetes completos depende de la cantidad que se quiera comprar.
+3. Pulsa [Actualizar precio](actualizar-precio.png) para conservar proveedor, unidad y tamaño. En Casa Miel se registró la mezcla de 500 g a $3.96, un 10 % más que los $3.60 anteriores. El [historial](historial-precios.png) conserva ambas entradas. Para cambiar de presentación o proveedor, usa «Otra oferta».
+4. En [Productos](impacto-reposicion.png), la caja de seis muestra una ganancia estimada de $2.62 por unidad al reponer ingredientes con los últimos precios. La cotización guardada mantiene sus $2.80 originales. Al cotizar se identifica el precio antiguo de la receta y se ofrecen los actuales.
+
+La migración local `1798254915201_business-item-icons` añade una clave de ilustración opcional a cada oferta y versión de producto. Se comprobó en una transacción de prueba que volver al modo automático conserva la selección de la versión previa. El selector reutiliza los archivos de la app. La exportación Android de Expo creció 15 496 bytes frente a la anterior.

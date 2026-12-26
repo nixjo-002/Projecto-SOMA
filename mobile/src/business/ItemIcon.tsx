@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Image } from "react-native";
-import { iconFor, type IconKey } from "./itemMatching";
+import { iconFor, knownIcon, type IconKey } from "./itemMatching";
 
 const artwork: Record<IconKey, number> = {
   berry: require("../../assets/items/berry.webp"),
@@ -36,14 +36,16 @@ const artwork: Record<IconKey, number> = {
 };
 export const ItemIcon = memo(function ItemIcon({
   name,
+  icon,
   kind = "product",
   size = 62,
 }: {
   name: string;
+  icon?: string | null;
   kind?: "supply" | "product";
   size?: number;
 }) {
-  const key = iconFor(name, kind);
+  const key = knownIcon(icon) ?? iconFor(name, kind);
   return (
     <Image accessible={false} fadeDuration={0} source={artwork[key]} style={{ width: size, height: size }} />
   );

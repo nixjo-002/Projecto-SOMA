@@ -1,3 +1,8 @@
+import { changeLabel, currentIds } from "./offerHistory";
+import { IconPicker } from "./IconPicker";
+import { knownIcon } from "./itemMatching";
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { ItemIcon } from "./ItemIcon";
 import { Photo } from "./Photo";
 import { brand } from "../brand";
@@ -5,7 +10,7 @@ import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Image, Text, View } from "react-native";
 import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
@@ -13,6 +18,7 @@ import { s } from "../member/ui";
 import { Sheet, Chips, Field, FormError, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
 import {
   type Product,
+  type Offer,
   type Quote,
   type Workshop,
   numberField,
@@ -37,7 +43,9 @@ export type Edit = {
   product?: Product;
   recipe?: string;
   original?: Recipe;
+  prior?: Offer;
   ingredient?: string;
+  icon?: string | null;
   unit?: string;
   history?: Quote;
 };
@@ -61,9 +69,13 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
   useMovementDraft(!history);
   const editingProduct = kind === "product" ? product : undefined;
   const previous = editingProduct;
+  const [picking, setPicking] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
+    icon: knownIcon(previous?.icon ?? edit.icon) ?? "",
+    size: edit.prior ? String(edit.prior.size) : "",
+    supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
     name: previous?.name ?? edit.ingredient ?? "",
     recipe: editingProduct?.recipe ?? edit.recipe ?? "",
@@ -73,6 +85,10 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     quantity: "1",
     goal: "30",
   });
+  const current = useMemo(
+    () => (kind === "quote" && !history ? currentIds(data?.offers ?? []) : new Set<string>()),
+    [kind, history, data?.offers],
+  );
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
   const [available, setAvailable] = useState("");
   const [photo, setPhoto] = useState<string>();
@@ -146,6 +162,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
         case "offer":
           await api("business/offers", session, {
             name: required("name"),
+            icon: fields.icon || undefined,
             supplier: required("supplier"),
             unit: fields.unit,
             size: count("size", "Presentación", 1, 10000000),
@@ -157,6 +174,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             previous: editingProduct?.id,
             removePhoto,
             name: required("name"),
+            icon: fields.icon || undefined,
             recipe: fields.recipe || undefined,
             portions: count("portions", "Porciones"),
             packaging: usd("packaging", "Empaque"),
@@ -190,11 +208,33 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
       setBusy(false);
     }
   }
+  const iconKind = kind === "offer" ? "supply" : "product";
+  if (picking)
+    return (
+      <IconPicker
+        name={fields.name}
+        kind={iconKind}
+        selected={knownIcon(fields.icon)}
+        close={() => setPicking(false)}
+        pick={(key) => {
+          if (fields.icon !== (key ?? "")) update("icon", key ?? "");
+          setPicking(false);
+        }}
+      />
+    );
   return (
     <Sheet
       visible
       fullHeight={kind === "quote"}
-      title={history ? "Cotización guardada" : previous ? "Editar producto" : titles[kind]}
+      title={
+        history
+          ? "Cotización guardada"
+          : previous
+            ? "Editar producto"
+            : edit.prior
+              ? "Actualizar precio"
+              : titles[kind]
+      }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
       onClose={exit}
@@ -232,31 +272,72 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               ) : editingProduct?.pictured && !removePhoto ? (
                 <Photo session={session} id={editingProduct.id} size={74} />
               ) : (
-                <ItemIcon name={fields.name} kind={kind === "offer" ? "supply" : "product"} size={76} />
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel="Cambiar ilustración"
+                  onPress={() => setPicking(true)}
+                  style={{ padding: 5, borderRadius: 18, backgroundColor: brand.paper }}
+                >
+                  <ItemIcon name={fields.name} icon={fields.icon} kind={iconKind} size={64} />
+                  <View
+                    style={{
+                      position: "absolute",
+                      bottom: 0,
+                      right: 0,
+                      backgroundColor: brand.forest,
+                      borderRadius: 14,
+                      padding: 5,
+                    }}
+                  >
+                    <Ionicons name="pencil" size={14} color="white" />
+                  </View>
+                </Tap>
               )}
               <View style={{ flex: 1 }}>
-                {field("name", kind === "offer" ? "Nombre del insumo" : "Nombre del producto")}
+                {edit.prior ? (
+                  <View style={{ gap: 4 }}>
+                    <Text style={s.title}>{edit.prior.name}</Text>
+                    <Text style={s.text}>
+                      {edit.prior.supplier} · {edit.prior.size} {edit.prior.unit}
+                    </Text>
+                  </View>
+                ) : (
+                  field("name", kind === "offer" ? "Nombre del insumo" : "Nombre del producto")
+                )}
               </View>
             </View>
           )}
           {kind === "offer" && (
             <>
-              {field("supplier", "Proveedor")}
-              <Field label="Unidad base">
-                <Chips
-                  items={[
-                    { key: "g", label: "Gramos" },
-                    { key: "ml", label: "Mililitros" },
-                    { key: "u", label: "Unidades" },
-                  ]}
-                  selected={fields.unit}
-                  onPick={(v) => update("unit", v)}
-                />
-              </Field>
-              {field("size", "Cantidad en la presentación (" + fields.unit + ")", "number")}
-              {field("cents", "Precio del paquete (USD)", "money")}
+              {edit.prior ? (
+                <Text style={s.text}>
+                  Precio anterior · {money(edit.prior.cents)}. Se conservará en el historial.
+                </Text>
+              ) : (
+                <>
+                  {field("supplier", "Proveedor")}
+                  <Field label="Unidad base">
+                    <Chips
+                      items={[
+                        { key: "g", label: "Gramos" },
+                        { key: "ml", label: "Mililitros" },
+                        { key: "u", label: "Unidades" },
+                      ]}
+                      selected={fields.unit}
+                      onPick={(v) => update("unit", v)}
+                    />
+                  </Field>
+                  {field("size", "Cantidad en la presentación (" + fields.unit + ")", "number")}
+                </>
+              )}
+              {field(
+                "cents",
+                edit.prior ? "Nuevo precio del paquete (USD)" : "Precio del paquete (USD)",
+                "money",
+              )}
               {/^\d+$/.test(fields.size ?? "") &&
                 Number(fields.size) > 0 &&
+                Number(fields.cents?.replace(",", ".")) > 0 &&
                 /^\d+([.,]\d{1,2})?$/.test(fields.cents ?? "") && (
                   <View style={{ backgroundColor: brand.goldWash, padding: 14, borderRadius: 14, gap: 3 }}>
                     <Text style={s.small}>Precio comparable</Text>
@@ -267,16 +348,28 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
                         unit: fields.unit,
                       })}
                     </Text>
+                    {edit.prior && (
+                      <Text style={s.label}>
+                        {changeLabel(
+                          Math.round(Number(fields.cents.replace(",", ".")) * 100),
+                          edit.prior.cents,
+                        )}
+                      </Text>
+                    )}
                   </View>
                 )}
-              <Text style={s.small}>
-                {fields.unit === "g"
-                  ? "1 kg equivale a 1000 g. "
-                  : fields.unit === "ml"
-                    ? "1 litro equivale a 1000 ml. "
-                    : "En una docena hay 12 unidades. "}
-                Usa el mismo nombre y unidad para comparar proveedores.
-              </Text>
+              {edit.prior ? (
+                <Text style={s.small}>Las recetas y cotizaciones guardadas conservarán sus costos.</Text>
+              ) : (
+                <Text style={s.small}>
+                  {fields.unit === "g"
+                    ? "1 kg equivale a 1000 g. "
+                    : fields.unit === "ml"
+                      ? "1 litro equivale a 1000 ml. "
+                      : "En una docena hay 12 unidades. "}
+                  Usa el mismo nombre y unidad para comparar proveedores.
+                </Text>
+              )}
             </>
           )}
           {(kind === "product" || kind === "link") && (
@@ -299,9 +392,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               {field("packaging", "Empaque por producto (USD)", "money")}
               {field("price", "Precio de venta (USD)", "money")}
               {!editingProduct?.pictured && !photo && (
-                <Text style={s.small}>
-                  La ilustración se elige según el nombre. Puedes sustituirla con una foto del producto.
-                </Text>
+                <Text style={s.small}>Toca el lápiz para elegir una ilustración o agrega una foto.</Text>
               )}
               {editingProduct?.pictured && !photo && (
                 <Text style={s.small}>
@@ -330,7 +421,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
                 {product!.pictured ? (
                   <Photo size={62} id={product!.id} session={session} />
                 ) : (
-                  <ItemIcon name={product!.name} />
+                  <ItemIcon icon={product!.icon} name={product!.name} />
                 )}
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={s.label}>{product!.name}</Text>
@@ -355,8 +446,16 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
                 <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
                   <Choice
                     items={data!.offers
-                      .filter((o) => o.unit === line.unit && o.name.toLowerCase() === line.name.toLowerCase())
-                      .map((o) => ({ key: o.id, label: offerLabel(o) }))}
+                      .filter(
+                        (o) =>
+                          (o.id === line.id || current.has(o.id)) &&
+                          o.unit === line.unit &&
+                          o.name.toLowerCase() === line.name.toLowerCase(),
+                      )
+                      .map((o) => ({
+                        key: o.id,
+                        label: (current.has(o.id) ? "" : "Precio de la receta · ") + offerLabel(o),
+                      }))}
                     selected={offers[i]}
                     onPick={(id) => {
                       setOffers(offers.map((x, j) => (i === j ? id : x)));

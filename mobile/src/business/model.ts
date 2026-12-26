@@ -1,6 +1,7 @@
 import { money as formatMoney } from "../member/format";
 export type Item = { id: string; name: string };
 export type Offer = Item & {
+  icon?: string | null;
   supplier: string;
   unit: string;
   size: number;
@@ -19,6 +20,7 @@ export type Recipe = Version & {
   portions: number;
 };
 export type Product = Version & {
+  icon?: string | null;
   recipe: string | null;
   portions: number;
   price: number;

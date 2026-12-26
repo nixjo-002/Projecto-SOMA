@@ -1,6 +1,7 @@
+import { currentIds } from "./offerHistory";
 import { ItemIcon } from "./ItemIcon";
 import { Choice, Browse } from "./Browse";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -24,6 +25,7 @@ function describe(data: Workshop, l: Lot) {
   const offer = data.offers.find((o) => o.id === l.offer);
   const recipe = data.recipes.find((r) => r.id === l.recipe);
   return {
+    icon: offer?.icon,
     name: offer?.name ?? recipe?.name,
     origin: offer?.supplier ?? "Receta v" + recipe?.revision,
     unit: offer?.unit ?? "porciones",
@@ -78,7 +80,12 @@ export function Inventory(props: Props & { addOffer: () => void }) {
                     {item.origin} · {l.created}
                   </Eyebrow>
                   <View style={s.row}>
-                    <ItemIcon name={item.name ?? ""} kind={l.offer ? "supply" : "product"} size={52} />
+                    <ItemIcon
+                      icon={item.icon}
+                      name={item.name ?? ""}
+                      kind={l.offer ? "supply" : "product"}
+                      size={52}
+                    />
                     <Text style={[s.title, { flex: 1 }]}>{item.name}</Text>
                   </View>
                   <Text style={s.label}>
@@ -118,7 +125,8 @@ export function Inventory(props: Props & { addOffer: () => void }) {
 }
 function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot | null; close: () => void }) {
   useMovementDraft(true);
-  const [id, pick] = useState(data.offers[0]?.id ?? "");
+  const current = useMemo(() => currentIds(data.offers), [data.offers]);
+  const [id, pick] = useState(data.offers.find((o) => current.has(o.id))?.id ?? "");
   const offer = data.offers.find((o) => o.id === id);
   const item = lot ? describe(data, lot) : null;
   const [quantity, setQuantity] = useState(String(item?.amount ?? 1));
@@ -213,7 +221,9 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
           <Field label="Insumo y presentación">
             <Choice
               hint="Buscar insumo o proveedor"
-              items={data.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
+              items={data.offers
+                .filter((o) => current.has(o.id))
+                .map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
               selected={id}
               onPick={(v) => {
                 pick(v);

@@ -49,3 +49,63 @@ export function iconFor(name: string, kind: "supply" | "product"): IconKey {
   }
   return kind;
 }
+
+export const labels: Record<IconKey, string> = {
+  croissant: "Cruasán",
+  donut: "Dona",
+  icecream: "Helado",
+  brownie: "Brownie",
+  chocolate: "Chocolate",
+  cookie: "Galleta",
+  cupcake: "Cupcake",
+  cake: "Torta",
+  bread: "Pan",
+  flour: "Harina",
+  sugar: "Azúcar",
+  mix: "Mezcla",
+  milk: "Leche",
+  butter: "Mantequilla",
+  oil: "Aceite",
+  honey: "Miel",
+  cheese: "Queso",
+  egg: "Huevo",
+  coffee: "Café",
+  drink: "Bebida",
+  berry: "Fresa",
+  fruit: "Manzana",
+  lemon: "Limón",
+  carrot: "Zanahoria",
+  meat: "Carne",
+  fish: "Pescado",
+  plant: "Hierbas",
+  box: "Caja",
+  supply: "Cesta",
+  product: "Bolsa",
+};
+export const categories: Record<string, IconKey[]> = {
+  "Pan y dulces": [
+    "bread",
+    "croissant",
+    "donut",
+    "cookie",
+    "brownie",
+    "cake",
+    "cupcake",
+    "icecream",
+    "chocolate",
+  ],
+  Despensa: ["flour", "sugar", "mix", "milk", "butter", "oil", "honey", "cheese", "egg", "coffee", "drink"],
+  Frescos: ["berry", "fruit", "lemon", "carrot", "plant", "meat", "fish"],
+  Empaques: ["box", "product", "supply"],
+};
+export function knownIcon(value?: string | null): IconKey | undefined {
+  return value && Object.prototype.hasOwnProperty.call(labels, value) ? (value as IconKey) : undefined;
+}
+export function findIcons(query: string, category: string) {
+  const keys = categories[category] ?? Object.values(categories).flat();
+  const term = normalize(query);
+  return keys.filter((key) => {
+    const aliases = key === "supply" || key === "product" ? "" : names[key];
+    return normalize(labels[key] + " " + aliases).includes(term) || dictionary.get(term) === key;
+  });
+}

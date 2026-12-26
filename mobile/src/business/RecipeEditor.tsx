@@ -1,3 +1,4 @@
+import { currentIds } from "./offerHistory";
 import { useMemo, useState, useEffect } from "react";
 import { Keyboard, Text, View, Animated, AccessibilityInfo } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -36,10 +37,14 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   const [busy, setBusy] = useState(false);
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
   const offers = useMemo(() => new Map(data.offers.map((o) => [o.id, o])), [data.offers]);
+  const current = useMemo(() => currentIds(data.offers), [data.offers]);
+  const editingOffer = line && !line.part ? line.id : undefined;
   const options = useMemo(
     () =>
-      data.offers.map((o) => ({ key: o.id, label: o.name + " " + o.supplier + " " + o.size + " " + o.unit })),
-    [data.offers],
+      data.offers
+        .filter((o) => current.has(o.id) || o.id === editingOffer)
+        .map((o) => ({ key: o.id, label: o.name + " " + o.supplier + " " + o.size + " " + o.unit })),
+    [data.offers, current, editingOffer],
   );
   const selected = line && !line.part ? offers.get(line.id) : undefined;
   const selectedPart = line?.part ? line.id : undefined;
@@ -257,7 +262,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 ? undefined
                 : (key) => {
                     const o = offers.get(key)!;
-                    return o.name + " · " + offerLabel(o);
+                    return (current.has(key) ? "" : "Precio anterior · ") + o.name + " · " + offerLabel(o);
                   }
             }
             items={line.part ? subOptions : options}

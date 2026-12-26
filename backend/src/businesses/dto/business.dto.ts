@@ -1,6 +1,7 @@
 import { Type, Transform } from 'class-transformer';
 import {
   IsString,
+  Matches,
   Length,
   IsIn,
   IsInt,
@@ -34,7 +35,14 @@ function label() {
 export class BusinessDto {
   @label() name: string;
 }
+function illustration() {
+  return applyDecorators(
+    ValidateIf((_, v) => v !== undefined),
+    Matches(/^[a-z]{1,32}$/),
+  );
+}
 export class OfferDto extends BusinessDto {
+  @illustration() icon?: string;
   @label() supplier: string;
   @IsIn(['g', 'ml', 'u']) unit: string;
   @amount(1) size: number;
@@ -78,6 +86,7 @@ export class LinkDto {
   @IsUUID() recipe: string;
 }
 export class ProductDto extends VersionDto {
+  @illustration() icon?: string;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() removePhoto?: boolean;
   @ValidateIf((_, v) => v !== undefined) @IsUUID() recipe?: string;
   @amount(1, 10000) portions: number;

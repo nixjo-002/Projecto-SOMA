@@ -1,3 +1,4 @@
+import { OffersPanel } from "../../business/OffersPanel";
 import { Photo } from "../../business/Photo";
 import { ItemIcon } from "../../business/ItemIcon";
 import SomaDialog from "../../components/SomaDialog";
@@ -23,13 +24,17 @@ import { Hero, Card, Screen, Eyebrow, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
 import { Editor, type Edit } from "../../business/Editor";
-import { money, unitPrice, portions, latest, recipeName, type Workshop } from "../../business/model";
+import { money, portions, latest, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [recipeHistory, showRecipes] = useState(false);
+  const estimates = useMemo(
+    () => new Map(data?.priceReview?.map((line) => [line.id, line])),
+    [data?.priceReview],
+  );
   const [productHistory, showProducts] = useState(false);
   const recipes = useMemo(() => latest(data?.recipes ?? []), [data]);
   const products = useMemo(() => latest(data?.products ?? []), [data]);
@@ -171,45 +176,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "order" && <Agenda data={data} open={setTask} choose={() => setPage("quote")} />}
             {section === "customer" && <Customers data={data} open={setTask} />}
-            {section === "offer" && (
-              <>
-                <PrimaryButton label="Registrar precio" onPress={() => setEdit({ kind: "offer" })} />
-                {!data.offers.length && (
-                  <Text style={s.text}>
-                    Comienza por un ingrediente. Registra varias ofertas para comparar el precio por kilo,
-                    litro o unidad.
-                  </Text>
-                )}
-                <Browse
-                  items={data.offers}
-                  hint="Buscar insumo o proveedor"
-                  label={(o) => o.name + " " + o.supplier}
-                >
-                  {(o) => (
-                    <Card key={o.id}>
-                      <View style={s.row}>
-                        <ItemIcon name={o.name} kind="supply" />
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <Text style={s.title}>{o.name}</Text>
-                          <Text style={s.text}>
-                            {o.supplier} · {o.size} {o.unit}
-                          </Text>
-                        </View>
-                        <Text style={s.amount}>{money(o.cents)}</Text>
-                      </View>
-                      <Text style={s.label}>{unitPrice(o)}</Text>
-                      <Text style={s.small}>
-                        Registrado el {new Date(o.created_at).toLocaleDateString("es-EC")}
-                      </Text>
-                      <GhostButton
-                        label="Otra oferta"
-                        onPress={() => setEdit({ kind: "offer", ingredient: o.name, unit: o.unit })}
-                      />
-                    </Card>
-                  )}
-                </Browse>
-              </>
-            )}
+            {section === "offer" && <OffersPanel offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
               <>
                 {data.offers.length ? (
@@ -272,13 +239,14 @@ function Business({ session }: { session: Session }) {
                       </Eyebrow>
                       {p.pictured && <Photo session={session} id={p.id} />}
                       <View style={s.row}>
-                        {!p.pictured && <ItemIcon name={p.name} />}
+                        {!p.pictured && <ItemIcon icon={p.icon} name={p.name} />}
                         <Text style={[s.title, { flex: 1 }]}>{p.name}</Text>
                         <Text style={s.amount}>{money(p.price)}</Text>
                       </View>
                       <Text style={s.text}>
                         {recipeName(data.recipes, p.recipe)} · {portions(p.portions)}
                       </Text>
+                      <CostNotice estimate={estimates.get(p.id)} price={p.price} />
                       {p.recipe && !recipes.some((r) => r.id === p.recipe) && (
                         <Text
                           style={[
@@ -333,7 +301,9 @@ function Business({ session }: { session: Session }) {
                           {q.product.revision ?? 1}
                         </Eyebrow>
                         <View style={s.row}>
-                          {!q.product.pictured && <ItemIcon name={q.product.name} size={56} />}
+                          {!q.product.pictured && (
+                            <ItemIcon icon={q.product.icon} name={q.product.name} size={56} />
+                          )}
                           <Text style={[s.title, { flex: 1 }]}>
                             {q.quantity} × {q.product.name}
                           </Text>
@@ -512,5 +482,27 @@ function RecipeCard({
       {current && <GhostButton label="Editar receta" onPress={() => edit({ kind: "recipe", original: r })} />}
       <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
     </Card>
+  );
+}
+
+function CostNotice({
+  estimate,
+  price,
+}: {
+  estimate?: NonNullable<Workshop["priceReview"]>[number];
+  price: number;
+}) {
+  if (!estimate || estimate.cost <= estimate.original) return null;
+  const { quantity, cost, original } = estimate;
+  const net = quantity * price - cost;
+  return (
+    <View style={{ backgroundColor: brand.goldWash, padding: 14, gap: 4, borderRadius: 14 }}>
+      <Text style={s.label}>Subió el costo de reposición</Text>
+      <Text style={s.small}>
+        Con los últimos precios, producir {quantity} {quantity === 1 ? "unidad" : "unidades"} costaría{" "}
+        {money(cost - original)} más. {net < 0 ? "Pérdida" : "Ganancia"} estimada por unidad ·{" "}
+        {money(Math.abs(net) / quantity)}
+      </Text>
+    </View>
   );
 }

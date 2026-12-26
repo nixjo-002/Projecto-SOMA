@@ -111,12 +111,12 @@ export class BusinessesService {
         inventory(this.db, shop.id),
         agenda(this.db, shop.id),
         this.rows<Offer & { created_at: Date }>(
-          'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
+          'SELECT id,name,icon,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
           args,
         ),
         this.recipes(shop.id),
         this.rows<Product & { pictured: boolean }>(
-          'SELECT id,family,revision,name,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
+          'SELECT id,family,revision,name,icon,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
           args,
         ),
         this.rows<{ id: string; created_at: Date; snapshot: Production }>(
@@ -153,8 +153,8 @@ export class BusinessesService {
     const id = await this.business(owner);
     return (
       await this.rows<{ id: string }>(
-        'INSERT INTO business_offers(business_id,name,supplier,unit,size,cents) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-        [id, o.name, o.supplier, o.unit, o.size, o.cents],
+        'INSERT INTO business_offers(business_id,name,supplier,unit,size,cents,icon) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+        [id, o.name, o.supplier, o.unit, o.size, o.cents, o.icon ?? null],
       )
     )[0];
   }
@@ -235,8 +235,8 @@ export class BusinessesService {
     }
     const version = await this.next(id, 'business_products', p.previous);
     return this.insertVersion(
-      `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision)
-    VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::bytea,(SELECT photo FROM business_products WHERE business_id=$1 AND id=$8)),$9,$10)`,
+      `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision,icon)
+    VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::bytea,(SELECT photo FROM business_products WHERE business_id=$1 AND id=$8)),$9,$10,$11)`,
       [
         id,
         p.name,
@@ -248,6 +248,7 @@ export class BusinessesService {
         p.removePhoto ? null : (p.previous ?? null),
         version.family,
         version.revision,
+        p.icon ?? null,
       ],
     );
   }
@@ -273,7 +274,7 @@ export class BusinessesService {
   async quote(owner: string, q: QuoteDto) {
     const id = await this.business(owner);
     const [product] = await this.rows<Product>(
-      'SELECT id,family,revision,name,recipe,portions,packaging,price FROM business_products WHERE business_id=$1 AND id=$2',
+      'SELECT id,family,revision,name,icon,recipe,portions,packaging,price FROM business_products WHERE business_id=$1 AND id=$2',
       [id, q.product],
     );
     if (!product?.recipe)
