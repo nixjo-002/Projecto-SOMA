@@ -117,7 +117,17 @@ export class ProductDto extends PhotoVersionDto {
   @amount() packaging: number;
   @amount(1) price: number;
 }
+class SimulationDto {
+  @IsUUID() recipe: string;
+  @amount(1) list: number;
+  @amount(0, 99) discount: number;
+}
 export class QuoteDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SimulationDto)
+  simulation?: SimulationDto;
   @IsUUID() product: string;
   @amount(1, 10000) quantity: number;
   @amount(1) price: number;

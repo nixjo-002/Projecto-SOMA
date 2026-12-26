@@ -17,6 +17,10 @@ export function listPrice(cost: number, count: number, discount: number, goal: n
   return Math.ceil((target * 100 - 50) / (100 - discount));
 }
 
+export function discountedUnit(list: number, discount: number) {
+  return Math.floor((list * (100 - discount) + 50) / 100);
+}
+
 export function simulate(cost: number, count: number, fields: Omit<Scenario, "quantity">) {
   const { price, goal, discount } = fields;
   if (!/^\d{1,2}$/.test(discount) || !/^\d{1,2}$/.test(goal)) return null;
@@ -25,7 +29,7 @@ export function simulate(cost: number, count: number, fields: Omit<Scenario, "qu
   const suggested = listPrice(cost, count, off, Number(goal));
   const cents = Math.round(Number(price.replace(",", ".")) * 100);
   const valid = /^\d+([.,]\d{1,2})?$/.test(price) && cents >= 1 && cents <= 10000000;
-  const unit = valid ? Math.floor((cents * (100 - off) + 50) / 100) : 0;
+  const unit = valid ? discountedUnit(cents, off) : 0;
   if (!unit) return { minimum, suggested, result: null };
   const sale = unit * count;
   const net = sale - cost;

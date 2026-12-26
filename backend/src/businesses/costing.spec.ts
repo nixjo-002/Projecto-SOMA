@@ -1,6 +1,6 @@
 import { priceReview } from './price-review';
 import { shopping, shoppingFor } from './shopping';
-import { batchCost, calculate } from './costing';
+import { batchCost, calculate, simulationTerms } from './costing';
 const recipe = {
   name: 'Brownie',
   steps: '',
@@ -292,4 +292,29 @@ it('redondea al terminar de sumar las tandas y valida la cantidad vendida', () =
   expect(batchCost(tiny, [], 13).cost).toBe(1);
   for (const value of [0, -1, 1.5, 10001])
     expect(() => batchCost(recipe, [], value)).toThrow(/porciones/);
+});
+
+describe('Cotización desde una simulación', () => {
+  const source = { ...recipe, id: 'r' };
+  const pack = { portions: 6 };
+  const simulation = { recipe: 'r', list: 105, discount: 10 };
+  const quote = { simulation, offers: ['a'], quantity: 2, price: 570 };
+  it('conserva el redondeo por porción sin descontar dos veces', () => {
+    expect(simulationTerms(quote, pack, source)).toEqual(simulation);
+    expect(
+      simulationTerms({ ...quote, simulation: undefined }, pack, source),
+    ).toBeUndefined();
+  });
+  it('rechaza otra receta, ofertas alteradas, exceso de porciones y precios distintos', () => {
+    for (const patch of [
+      { simulation: { ...simulation, recipe: 'x' } },
+      { offers: ['otro'] },
+      { quantity: 1667 },
+      { price: 567 },
+    ]) {
+      expect(() =>
+        simulationTerms({ ...quote, ...patch }, pack, source),
+      ).toThrow(/simulación/);
+    }
+  });
 });

@@ -1,9 +1,10 @@
+import type { SalePlan } from "./quotePlan";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
 import { Eyebrow, Hero, s } from "../member/ui";
-import { Field, GhostButton, TextBox } from "../member/finance/kit";
+import { Field, GhostButton, PrimaryButton, TextBox } from "../member/finance/kit";
 import { money, portions, type Recipe } from "./model";
 import { marginLabel, defaultScenario, production, simulate, type Scenario } from "./simulation";
 
@@ -51,11 +52,13 @@ export function RecipeSimulator({
   recipe,
   session,
   fields,
+  quote,
   change,
 }: {
   recipe: Recipe;
   session: Session;
   fields: Scenario;
+  quote: (plan: SalePlan) => void;
   change: (values: Scenario) => void;
 }) {
   const [previous, remember] = useState<number>();
@@ -191,6 +194,21 @@ export function RecipeSimulator({
               />
             )}
           </View>
+          {result && (
+            <PrimaryButton
+              label="Preparar cotización"
+              onPress={() =>
+                quote({
+                  count: plan.count,
+                  list: result.list,
+                  unit: result.unit,
+                  profit: result.net,
+                  goal: Number(fields.goal),
+                  discount: Number(fields.discount),
+                })
+              }
+            />
+          )}
           <GhostButton
             label={details ? "Ocultar desglose" : "Desglosar costo · " + money(costs.cost)}
             onPress={() => show(!details)}

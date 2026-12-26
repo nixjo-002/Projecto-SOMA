@@ -106,3 +106,13 @@ En Casa Miel se probaron 13 brownies de una receta de 12 por tanda. Se necesitan
 | [Precio sugerido](simulador-meta.png) | $2.48 | 10 % | $2.23 | $28.99 | $8.77 | 30.3 % |
 
 «Volver a $1.50» recuperó el escenario inicial. «Restablecer simulación» devuelve los campos a sus valores predeterminados. El cambio de precio, descuento o margen se calcula en el teléfono. La consulta de costo al servidor se reutiliza mientras se mantenga el número de tandas.
+
+### Del simulador a la cotización y al pedido
+
+1. En Costos, introduce un precio y pulsa «Preparar cotización». Solo se ofrecen productos vigentes vinculados a esa versión exacta de la receta. Si hay varias opciones, elige una presentación. Para vender 12 porciones se pueden cotizar dos cajas de seis. Para vender 13, esa caja queda descartada. Puedes [registrar un producto por porción](venta-simulada-producto.png) con nombre y precio de lista precargados.
+2. [Revisa el empaque](venta-simulada-empaque.png). En Casa Miel, 13 brownies a $2.48 de lista con un 10 % de descuento se cobran a $2.23 cada uno. Con $0.15 de empaque por brownie, el costo aumenta de $20.22 a $22.17 y el margen baja al 23.5 %.
+3. [Prueba el ajuste para esta venta](venta-simulada-ajuste.png). La lista de $2.71 con el mismo descuento deja un precio de $2.44 por porción, un total de $31.72 y una ganancia estimada de $9.55. El margen llega al 30.1 %. El precio de catálogo sigue en $2.48. El [desglose guardado](venta-simulada-desglose.png) conserva los valores de la venta.
+4. «Guardar y continuar al pedido» abre la cotización recién guardada por su identificador. Elige cliente y entrega antes de [confirmar la reserva](venta-simulada-pedido.png). Se verificó en PostgreSQL local el pedido de prueba del 29 de diciembre, de 13:40 a 16:00, sin cobros.
+5. «Solo guardar cotización» permite volver después. Se comprobó con una segunda [cotización de 12 porciones](venta-simulada-cotizaciones.png) a $1.80, sin descuento, sin pedido y con $9.69 de ganancia estimada.
+
+El servidor valida receta, ofertas y precio final por presentación. El descuento se aplica una vez por porción antes de agrupar. Los datos de simulación se guardan en la instantánea de la cotización. No se requiere migración.

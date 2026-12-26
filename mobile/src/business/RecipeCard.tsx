@@ -1,3 +1,5 @@
+import { SimulationQuote } from "./SimulationQuote";
+import type { SalePlan } from "./quotePlan";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Session } from "../api";
@@ -19,14 +21,19 @@ export function RecipeCard({
   current,
   edit,
   session,
+  quoted,
+  added,
 }: {
   recipe: Recipe;
   data: Workshop;
   current: boolean;
   edit: (v: Edit) => void;
   session: Session;
+  quoted: (quote: Workshop["quotes"][number], order: boolean) => void;
+  added: (product: Workshop["products"][number]) => void;
 }) {
   const [tab, open] = useState<Tab>();
+  const [plan, setPlan] = useState<SalePlan>();
   const [scenario, setScenario] = useState(() => defaultScenario(r.portions));
   const version = "Versión " + r.revision + " · " + (current ? "Actual" : "Anterior");
   return (
@@ -68,84 +75,106 @@ export function RecipeCard({
           <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
         </View>
       </View>
-      {tab && (
-        <Sheet
-          visible
-          fullHeight
-          title={r.name}
-          subtitle={version + " · " + portions(r.portions)}
-          pageKey={tab}
-          onClose={() => open(undefined)}
-        >
-          <Segmented
-            adaptive
-            value={tab}
-            options={[
-              { value: "ingredients", label: "Ingredientes" },
-              { value: "work", label: "Preparación" },
-              { value: "cost", label: "Costos" },
-            ]}
-            onChange={open}
-          />
-          {tab === "ingredients" && (
-            <>
-              {r.pictured && <Photo session={session} source="recipes" id={r.id} />}
-              <Eyebrow>Para una tanda</Eyebrow>
-              {r.ingredients.map((item, i) => (
-                <View key={i} style={s.row}>
-                  <ItemIcon
-                    name={item.name}
-                    kind="supply"
-                    icon={item.icon ?? data.offers.find((o) => o.id === item.id)?.icon}
-                    size={50}
-                  />
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={s.label}>{item.name}</Text>
-                    <Text style={s.small}>
-                      {item.supplier}
-                      {item.waste ? " · Merma " + item.waste + " %" : ""}
+      {plan ? (
+        <SimulationQuote
+          recipe={r}
+          data={data}
+          session={session}
+          plan={plan}
+          added={added}
+          close={() => setPlan(undefined)}
+          saved={(quote, order) => {
+            setPlan(undefined);
+            open(undefined);
+            quoted(quote, order);
+          }}
+        />
+      ) : (
+        tab && (
+          <Sheet
+            visible
+            fullHeight
+            title={r.name}
+            subtitle={version + " · " + portions(r.portions)}
+            pageKey={tab}
+            onClose={() => open(undefined)}
+          >
+            <Segmented
+              adaptive
+              value={tab}
+              options={[
+                { value: "ingredients", label: "Ingredientes" },
+                { value: "work", label: "Preparación" },
+                { value: "cost", label: "Costos" },
+              ]}
+              onChange={open}
+            />
+            {tab === "ingredients" && (
+              <>
+                {r.pictured && <Photo session={session} source="recipes" id={r.id} />}
+                <Eyebrow>Para una tanda</Eyebrow>
+                {r.ingredients.map((item, i) => (
+                  <View key={i} style={s.row}>
+                    <ItemIcon
+                      name={item.name}
+                      kind="supply"
+                      icon={item.icon ?? data.offers.find((o) => o.id === item.id)?.icon}
+                      size={50}
+                    />
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={s.label}>{item.name}</Text>
+                      <Text style={s.small}>
+                        {item.supplier}
+                        {item.waste ? " · Merma " + item.waste + " %" : ""}
+                      </Text>
+                    </View>
+                    <Text style={s.label}>
+                      {item.quantity} {item.unit}
                     </Text>
                   </View>
-                  <Text style={s.label}>
-                    {item.quantity} {item.unit}
+                ))}
+                {r.components?.map((part) => (
+                  <View key={part.recipe} style={s.row}>
+                    <ItemIcon name={recipeName(data.recipes, part.recipe)} size={50} />
+                    <Text style={[s.text, { flex: 1 }]}>
+                      {recipeName(data.recipes, part.recipe)} · {portions(part.quantity)}
+                    </Text>
+                  </View>
+                ))}
+                {r.ingredients.some((i) => i.waste) && (
+                  <Text style={s.small}>Las cantidades son útiles. El costo incluye la merma.</Text>
+                )}
+              </>
+            )}
+            {tab === "work" && (
+              <>
+                <Hero>
+                  <Eyebrow light>Tiempo de esta preparación</Eyebrow>
+                  <Text style={[s.title, { color: "white" }]}>{r.active + r.waiting} min</Text>
+                  <Text style={[s.text, { color: "white" }]}>
+                    {r.active} min de trabajo · {r.waiting} min de espera
                   </Text>
-                </View>
-              ))}
-              {r.components?.map((part) => (
-                <View key={part.recipe} style={s.row}>
-                  <ItemIcon name={recipeName(data.recipes, part.recipe)} size={50} />
-                  <Text style={[s.text, { flex: 1 }]}>
-                    {recipeName(data.recipes, part.recipe)} · {portions(part.quantity)}
+                </Hero>
+                <StageList stages={r.stages} />
+                {!!r.steps.trim() && <Text style={s.text}>{r.steps}</Text>}
+                {!r.steps.trim() && !r.stages?.length && (
+                  <Text style={s.text}>
+                    Esta versión solo tiene tiempos totales. Puedes añadir instrucciones al editar la receta.
                   </Text>
-                </View>
-              ))}
-              {r.ingredients.some((i) => i.waste) && (
-                <Text style={s.small}>Las cantidades son útiles. El costo incluye la merma.</Text>
-              )}
-            </>
-          )}
-          {tab === "work" && (
-            <>
-              <Hero>
-                <Eyebrow light>Tiempo de esta preparación</Eyebrow>
-                <Text style={[s.title, { color: "white" }]}>{r.active + r.waiting} min</Text>
-                <Text style={[s.text, { color: "white" }]}>
-                  {r.active} min de trabajo · {r.waiting} min de espera
-                </Text>
-              </Hero>
-              <StageList stages={r.stages} />
-              {!!r.steps.trim() && <Text style={s.text}>{r.steps}</Text>}
-              {!r.steps.trim() && !r.stages?.length && (
-                <Text style={s.text}>
-                  Esta versión solo tiene tiempos totales. Puedes añadir instrucciones al editar la receta.
-                </Text>
-              )}
-            </>
-          )}
-          {tab === "cost" && (
-            <RecipeSimulator recipe={r} session={session} fields={scenario} change={setScenario} />
-          )}
-        </Sheet>
+                )}
+              </>
+            )}
+            {tab === "cost" && (
+              <RecipeSimulator
+                quote={setPlan}
+                recipe={r}
+                session={session}
+                fields={scenario}
+                change={setScenario}
+              />
+            )}
+          </Sheet>
+        )
       )}
     </Card>
   );

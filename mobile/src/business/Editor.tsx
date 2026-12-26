@@ -47,6 +47,7 @@ export type Edit = {
   icon?: string | null;
   unit?: string;
   history?: Quote;
+  perServing?: { name: string; list: number; created: (product: Product) => void };
 };
 type Props = { edit: Edit; data: Workshop | null; session: Session; close: () => void; saved: () => void };
 
@@ -76,11 +77,15 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     size: edit.prior ? String(edit.prior.size) : "",
     supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
-    name: previous?.name ?? edit.ingredient ?? "",
+    name: previous?.name ?? edit.ingredient ?? edit.perServing?.name ?? "",
     recipe: editingProduct?.recipe ?? edit.recipe ?? "",
     portions: String(previous?.portions ?? 1),
     packaging: ((editingProduct?.packaging ?? 0) / 100).toFixed(2),
-    price: product ? (product.price / 100).toFixed(2) : "",
+    price: product
+      ? (product.price / 100).toFixed(2)
+      : edit.perServing
+        ? (edit.perServing.list / 100).toFixed(2)
+        : "",
     quantity: "1",
     goal: "30",
   });
@@ -159,8 +164,8 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             cents: usd("cents", "Precio", 1),
           });
           break;
-        case "product":
-          await api("business/products", session, {
+        case "product": {
+          const body = {
             previous: editingProduct?.id,
             removePhoto,
             name: required("name"),
@@ -170,8 +175,27 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             packaging: usd("packaging", "Empaque"),
             price: usd("price", "Precio", 1),
             photo,
-          });
+          };
+          const created = await api<Pick<Product, "id" | "family" | "revision">>(
+            "business/products",
+            session,
+            body,
+          );
+          if (edit.perServing) {
+            edit.perServing.created({
+              ...created,
+              name: body.name,
+              price: body.price,
+              portions: body.portions,
+              packaging: body.packaging,
+              icon: body.icon,
+              recipe: body.recipe ?? null,
+              pictured: !!photo,
+            });
+            return;
+          }
           break;
+        }
         case "link":
           await api("business/products/" + product!.id + "/link", session, { recipe: required("recipe") });
           break;
@@ -362,7 +386,13 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               )}
             </>
           )}
-          {(kind === "product" || kind === "link") && (
+          {edit.perServing && (
+            <Text style={s.text}>
+              Se vinculará a {edit.perServing.name}. Cada producto equivale a una porción. El descuento solo
+              se aplica a la cotización.
+            </Text>
+          )}
+          {!edit.perServing && (kind === "product" || kind === "link") && (
             <Field label="Receta">
               <Choice
                 items={[
@@ -378,9 +408,13 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           )}
           {kind === "product" && (
             <>
-              {field("portions", "Porciones por producto (ej. caja de 6)", "number")}
+              {!edit.perServing && field("portions", "Porciones por producto (ej. caja de 6)", "number")}
               {field("packaging", "Empaque por producto (USD)", "money")}
-              {field("price", "Precio de venta (USD)", "money")}
+              {field(
+                "price",
+                edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
+                "money",
+              )}
               {!editingProduct?.pictured && !photo && (
                 <Text style={s.small}>Toca el lápiz para elegir una ilustración o agrega una foto.</Text>
               )}
@@ -479,15 +513,17 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           {!!error && <FormError text={error} />}
           <PrimaryButton
             label={
-              previous
-                ? "Guardar versión " + (previous.revision + 1)
-                : kind === "quote"
-                  ? preview
-                    ? "Guardar cotización"
-                    : "Calcular"
-                  : kind === "shop"
-                    ? "Crear mi negocio"
-                    : "Guardar"
+              edit.perServing
+                ? "Guardar producto y revisar cotización"
+                : previous
+                  ? "Guardar versión " + (previous.revision + 1)
+                  : kind === "quote"
+                    ? preview
+                      ? "Guardar cotización"
+                      : "Calcular"
+                    : kind === "shop"
+                      ? "Crear mi negocio"
+                      : "Guardar"
             }
             onPress={submit}
             disabled={kind === "link" && !fields.recipe}

@@ -24,6 +24,18 @@ export function Result({ q }: { q: Quote }) {
           Venta {money(q.sale)} · Costo {money(q.cost)}
         </Text>
       </Hero>
+      {q.simulation && (
+        <Text style={s.small}>
+          {q.simulation.discount
+            ? "Lista por porción · " +
+              money(q.simulation.list) +
+              " · Descuento " +
+              q.simulation.discount +
+              " % · Cobro " +
+              money(q.price / q.product.portions)
+            : "Sin descuento · " + money(q.simulation.list) + " por porción"}
+        </Text>
+      )}
       <Segmented
         adaptive
         value={tab}

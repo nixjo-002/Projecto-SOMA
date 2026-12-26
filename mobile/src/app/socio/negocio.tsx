@@ -206,6 +206,22 @@ function Business({ session }: { session: Session }) {
                     <RecipeCard
                       key={r.id}
                       recipe={r}
+                      added={(product) =>
+                        setData((prev) => (prev ? { ...prev, products: [product, ...prev.products] } : prev))
+                      }
+                      quoted={(quote, order) => {
+                        setPage("quote");
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                quotes: [quote, ...prev.quotes.filter((q) => q.id !== quote.id)].slice(0, 50),
+                              }
+                            : prev,
+                        );
+                        if (order) setTask({ kind: "create", quote });
+                        void load();
+                      }}
                       session={session}
                       data={data}
                       current={recipes.includes(r)}

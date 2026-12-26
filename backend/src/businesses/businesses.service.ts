@@ -21,6 +21,7 @@ import type {
   QuoteDto,
 } from './dto/business.dto';
 import {
+  simulationTerms,
   batchCost,
   calculate,
   dependencies,
@@ -96,9 +97,13 @@ export class BusinessesService {
   }
   // La clave única impide que dos editores creen sucesores de una misma versión.
   private async insertVersion(sql: string, args: unknown[]) {
-    const [row] = await this.rows<{ id: string; revision: number }>(
+    const [row] = await this.rows<{
+      id: string;
+      revision: number;
+      family: string;
+    }>(
       sql +
-        ' ON CONFLICT (business_id,family,revision) DO NOTHING RETURNING id,revision',
+        ' ON CONFLICT (business_id,family,revision) DO NOTHING RETURNING id,revision,family',
       args,
     );
     if (!row)
@@ -319,6 +324,7 @@ export class BusinessesService {
     const recipe = await this.findRecipe(id, product.recipe);
     if (q.offers.length !== recipe.ingredients.length)
       throw new BadRequestException('Revisa los insumos.');
+    const terms = simulationTerms(q, product, recipe);
     const offers = await this.offers(id, q.offers);
     recipe.ingredients = recipe.ingredients.map((item, i) => {
       const next = offers[i];
@@ -330,6 +336,7 @@ export class BusinessesService {
       return { ...next, quantity: item.quantity, waste: item.waste ?? 0 };
     });
     const snapshot = {
+      ...(terms && { simulation: terms }),
       product,
       recipe,
       quantity: q.quantity,
@@ -343,13 +350,12 @@ export class BusinessesService {
       ),
     };
     // Las ofertas y recetas son inmutables. El cliente solo elige sus identificadores.
-    if (q.save)
-      await this.db
-        .getPool()
-        .query(
-          'INSERT INTO business_quotes(business_id,product,snapshot) VALUES ($1,$2,$3)',
-          [id, q.product, JSON.stringify(snapshot)],
-        );
-    return { ...snapshot, shopping: shopping(snapshot) };
+    const result = { ...snapshot, shopping: shopping(snapshot) };
+    if (!q.save) return result;
+    const [saved] = await this.rows<{ id: string; created_at: Date }>(
+      'INSERT INTO business_quotes(business_id,product,snapshot) VALUES ($1,$2,$3) RETURNING id,created_at',
+      [id, q.product, JSON.stringify(snapshot)],
+    );
+    return { ...result, ...saved };
   }
 }

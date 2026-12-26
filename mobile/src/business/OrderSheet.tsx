@@ -305,6 +305,14 @@ function LineSheet({
                 <Text style={s.label}>
                   {money(quote.snapshot.sale)} · {minutes} min de producción
                 </Text>
+                {quote.snapshot.simulation && (
+                  <Text style={s.small}>
+                    Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
+                    {quote.snapshot.simulation.discount
+                      ? " · Descuento del " + quote.snapshot.simulation.discount + " % incluido"
+                      : ""}
+                  </Text>
+                )}
                 {quote.snapshot.profit < 0 && (
                   <Text style={s.fine}>Pérdida prevista de {money(-quote.snapshot.profit)}</Text>
                 )}

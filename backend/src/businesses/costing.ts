@@ -163,3 +163,25 @@ export function batchCost(
     materials: cost - labor - extras,
   };
 }
+
+// El descuento se redondea por porción antes de agrupar la presentación.
+export function simulationTerms(
+  q: Pick<QuoteDto, 'simulation' | 'offers' | 'quantity' | 'price'>,
+  product: Pick<ProductDto, 'portions'>,
+  recipe: Pick<StoredRecipe, 'id' | 'ingredients'>,
+) {
+  if (!q.simulation) return;
+  const { list, discount } = q.simulation;
+  const unit = Math.floor((list * (100 - discount) + 50) / 100);
+  if (
+    q.simulation.recipe !== recipe.id ||
+    q.quantity * product.portions > 10000 ||
+    q.price !== unit * product.portions ||
+    q.offers.length !== recipe.ingredients.length ||
+    recipe.ingredients.some((line, i) => line.id !== q.offers[i])
+  )
+    throw new BadRequestException(
+      'Revisa la versión, las porciones y el precio de la simulación.',
+    );
+  return { recipe: recipe.id, list, discount };
+}
