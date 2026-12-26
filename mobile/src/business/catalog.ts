@@ -88,7 +88,26 @@ export function moveEntry<T>(items: T[], index: number, step: number) {
   next.splice(index + step, 0, ...next.splice(index, 1));
   return next;
 }
+export type Campaign = {
+  kind: "auto" | "coupon" | "combo";
+  products: string[];
+  code: string;
+  percent: number;
+  margin: number;
+  start: string;
+  end: string;
+};
+export function checkCampaign(c: Campaign, ids: string[]) {
+  if (c.percent < 1 || c.percent > 90 || c.margin < 0 || c.margin > 99)
+    throw new Error("En Promociones, usa un descuento entre 1 y 90 % y un margen entre 0 y 99 %.");
+  if (c.kind === "coupon" && !/^[A-Z0-9-]{4,20}$/.test(c.code))
+    throw new Error("Usa un cupón de 4 a 20 letras, números o guiones.");
+  if (!c.start || !c.end || c.start > c.end) throw new Error("Revisa la vigencia en Promociones.");
+  if (c.products.length < (c.kind === "combo" ? 2 : 1) || c.products.some((id) => !ids.includes(id)))
+    throw new Error("En Promociones selecciona fichas actuales. Un combo necesita al menos dos productos.");
+}
 export type Profile = {
+  campaign?: Campaign;
   sections?: StoreSection[];
   logoId?: string;
   logoStyle?: "symbol" | "wide";
@@ -135,6 +154,7 @@ export function webSettings(
   ids: string[],
   products: Product[],
 ) {
+  if (profile.campaign) checkCampaign(profile.campaign, ids);
   if (profile.whatsapp && !/^[1-9]\d{6,14}$/.test(profile.whatsapp))
     throw new Error("En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.");
   if (!/^[a-zA-Z0-9_.]{0,30}$/.test(profile.instagram))

@@ -60,3 +60,17 @@ it("solo admite una plantilla conocida para la vista previa", async () => {
   for (const input of [undefined, ["miel", "bosque"], "__proto__", "constructor", "otra"])
     expect(previewTheme(input)).toBeUndefined();
 });
+
+it("valida el cupón sin enviar datos de contacto ni devolver secretos", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ valid: true, margin: 35 }));
+  const response = await POST(post(JSON.stringify({ checkCoupon: "CASA20", version: 2, phone: "privado" })), {
+    params,
+  });
+  expect(backendFetch).toHaveBeenCalledWith(
+    "/catalog/" + code + "/coupon",
+    { method: "POST", body: JSON.stringify({ version: 2, coupon: "CASA20" }) },
+    "",
+  );
+  expect(await response.json()).toEqual({ received: true });
+});

@@ -70,3 +70,22 @@ it("limita la entrega a la página de borrador y conserva los caracteres del neg
   expect(script).toContain("location.origin+location.pathname===" + JSON.stringify(url));
   expect(script).toContain("window.somaDraft(" + JSON.stringify(message) + ")");
 });
+
+it("simula campañas sin compartir el código ni el margen y exige combos completos", () => {
+  const input = sample();
+  input.draft.profile.campaign = {
+    kind: "coupon",
+    start: "2026-01-01",
+    end: "2026-12-31",
+    percent: 20,
+    margin: 25,
+    products: ["b"],
+    code: "CASA20",
+  };
+  const shop = previewShop(input);
+  expect(shop.offer?.percent).toBe(20);
+  expect(JSON.stringify(shop)).not.toMatch(/CASA20|margin/);
+  input.draft.profile.campaign.kind = "combo";
+  input.draft.profile.campaign.code = "";
+  expect(() => previewShop(input)).toThrow(/combo/);
+});

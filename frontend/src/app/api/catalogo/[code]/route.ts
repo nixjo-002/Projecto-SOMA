@@ -10,9 +10,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   try {
     const body = await readJsonLimited(request, 8192);
     const cart = body && typeof body === "object" && "items" in body;
+    const coupon = body && typeof body === "object" && "checkCoupon" in body;
     const response = await backendFetch(
-      "/catalog/" + code + (cart ? "/cart" : ""),
-      { method: "POST", body: JSON.stringify(body) },
+      "/catalog/" + code + (cart ? "/cart" : coupon ? "/coupon" : ""),
+      {
+        method: "POST",
+        body: JSON.stringify(
+          coupon && !cart
+            ? { version: Reflect.get(body, "version"), coupon: Reflect.get(body, "checkCoupon") }
+            : body,
+        ),
+      },
       "",
     );
     if (cart && response.ok) {

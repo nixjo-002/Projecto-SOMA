@@ -16,7 +16,7 @@ export type PreviewInput = {
 
 export function previewShop(input: PreviewInput) {
   const { name, draft, ids, products, theme, accent, intro, categories, logo } = input;
-  const { profile, listings } = webSettings(
+  const { profile: settings, listings } = webSettings(
     {
       ...draft,
       profile: {
@@ -27,6 +27,7 @@ export function previewShop(input: PreviewInput) {
     ids,
     products,
   );
+  const { campaign, ...profile } = settings;
   const items = listings.map(({ product, description, hiddenPhoto, image, price }) => {
     const p = products.find((item) => item.id === product);
     if (!p) throw new Error("Revisa la selección de productos.");
@@ -41,6 +42,9 @@ export function previewShop(input: PreviewInput) {
     };
   });
   return {
+    offer: campaign
+      ? { kind: campaign.kind, percent: campaign.percent, products: campaign.products, end: campaign.end }
+      : undefined,
     name: profile.name.trim() || name,
     theme,
     accent: checkAccent(accent),

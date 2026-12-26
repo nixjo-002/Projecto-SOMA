@@ -204,3 +204,9 @@ En el emulador Pixel 7 con datos simulados se comprobó la [galería](media-bibl
 Se probó añadir y retirar un carrusel con confirmación en el [editor Android](secciones-editor.png) con datos simulados. En Chrome se presentaron las cuatro secciones en las ocho plantillas a 320, 390, 768 y 1280 píxeles. Se verificaron el ancho del documento, las flechas del carrusel y el salto de un destacado a la ficha. Ejemplos de [móvil](secciones-movil.png) y [computadora](secciones-pc.png).
 
 En PostgreSQL temporal se rechazaron las referencias ajenas y los carruseles incompletos. Una campaña publicada protegió la imagen frente al borrado. Tras retirar la sección, la imagen dejó de ser accesible desde la tienda y permaneció en la biblioteca. Se conservaron las fichas con sus precios.
+
+### Promociones
+
+En el emulador Pixel 7 con un producto ficticio se revisó el [editor](oferta-editor.png), la selección de fichas y los campos de cupón. Chrome mostró un ahorro de $1,10 sobre $5,50 con las tres modalidades al 20 %. En la [simulación](oferta-carrito.png) se comprobó un ancho de 390 píxeles.
+
+En PostgreSQL temporal se contrastaron el costo unitario de $3,60 y la oferta de $4,80 con márgenes mínimos del 20 % y del 30 %. El segundo se rechazó. También se probaron códigos inválidos, cantidades desiguales en combos, solicitudes individuales y reintentos con importes distintos. La vigencia se comprobó en pruebas unitarias para la medianoche en Ecuador continental.

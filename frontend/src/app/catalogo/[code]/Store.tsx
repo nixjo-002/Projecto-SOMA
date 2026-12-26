@@ -1,6 +1,7 @@
 "use client";
 import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
+import { priceOffer, type Offer } from "@/lib/catalogOffer";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import styles from "./store.module.css";
@@ -26,6 +27,7 @@ type Product = {
   pictured: boolean;
 };
 export type Shop = {
+  offer?: Offer;
   profile?: {
     sections?: StoreSection[];
     logoStyle?: string;
@@ -210,8 +212,19 @@ export default function Store({
   draftImages?: Record<string, string>;
 }) {
   const profile = shop.profile ?? {};
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [coupon, setCoupon] = useState("");
+  const [entered, typeCoupon] = useState("");
+  const offer = shop.offer;
+  const items = priceOffer(shop.items, offer, cart, !!coupon);
+  const applies = offer?.products.some((id) => cart[id] > 0);
+  const names = items
+    .filter((p) => offer?.products.includes(p.id))
+    .map((p) => p.name)
+    .join(" · ");
+
   const media = (id: string) => (draftImages ? draftImages[id] : "/api/catalogo/" + code + "/" + id);
-  const feature = shop.items.find((p) => p.pictured) ?? shop.items[0];
+  const feature = items.find((p) => p.pictured) ?? items[0];
   const source = (p: Product) =>
     draftImages
       ? media(p.image ?? p.id)
@@ -223,16 +236,48 @@ export default function Store({
     setCategory("");
     requestAnimationFrame(() => document.getElementById("item-" + id)?.focus());
   };
-  const [cart, setCart] = useState<Record<string, number>>({});
+
   const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
   const [tracking, setTracking] = useState("");
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const key = useRef("");
-  const lines = shop.items.filter((p) => cart[p.id] !== undefined);
-  const total = money(lines.reduce((sum, p) => sum + p.price * cart[p.id], 0));
-  const filters = Array.from(new Set(shop.items.map((p) => p.category).filter(Boolean)));
+  const lines = items.filter((p) => cart[p.id] !== undefined);
+  const amount = lines.reduce((sum, p) => sum + p.price * cart[p.id], 0);
+  const total = money(amount);
+  const savings = lines.reduce((sum, p) => sum + (p.listPrice - p.price) * cart[p.id], 0);
+  async function validateCoupon() {
+    setError("");
+    if (preview) {
+      setCoupon("preview");
+      return;
+    }
+    const value = entered.trim().toUpperCase();
+    setBusy(true);
+    try {
+      const response = await fetch("/api/catalogo/" + code, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkCoupon: value, version: shop.version }),
+      });
+      if (!response.ok || !(await response.json()).received) {
+        setError(
+          response.status === 429
+            ? "Espera un minuto para volver a intentar."
+            : "Revisa el cupón y su vigencia.",
+        );
+        return;
+      }
+      setCoupon(value);
+    } catch {
+      setError("No se pudo comprobar el cupón.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filters = Array.from(new Set(items.map((p) => p.category).filter(Boolean)));
   function change(id: string, n: number) {
     setCart((old) => ({ ...old, [id]: n }));
   }
@@ -250,6 +295,8 @@ export default function Store({
   function close() {
     if (tracking) {
       setCart({});
+      setCoupon("");
+      typeCoupon("");
       setTracking("");
       key.current = "";
     }
@@ -258,6 +305,10 @@ export default function Store({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (preview || busy || !lines.length) return;
+    if (applies && offer?.kind === "coupon" && entered.trim() && !coupon) {
+      setError("Aplica el cupón o borra el código antes de enviar.");
+      return;
+    }
     const fields = new FormData(e.currentTarget);
     const delivery = String(fields.get("delivery"));
     if (
@@ -279,6 +330,8 @@ export default function Store({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: lines.map((p) => ({ product: p.id, quantity: cart[p.id] })),
+          expectedTotal: amount,
+          coupon: coupon && applies ? coupon : undefined,
           id: key.current,
           version: shop.version,
 
@@ -356,6 +409,23 @@ export default function Store({
       style={catalogColor(shop.accent) as CSSProperties}
     >
       <div className={styles.wrap}>
+        {offer && (
+          <div className={styles.deal}>
+            <b>
+              {offer.percent} %{" "}
+              {offer.kind === "coupon" ? "con cupón" : offer.kind === "combo" ? "en combo" : "de descuento"}
+            </b>
+            <span>{names}</span>
+            <small>
+              {offer.kind === "combo"
+                ? "Añade la misma cantidad de cada producto. "
+                : offer.kind === "coupon"
+                  ? "Aplica tu código en el carrito. "
+                  : ""}
+              Hasta el {offer.end.split("-").reverse().join("/")} · Ecuador continental
+            </small>
+          </div>
+        )}
         {profile.announcement?.trim() && (
           <div className={styles.announcement}>{profile.announcement.trim()}</div>
         )}
@@ -437,7 +507,7 @@ export default function Store({
           <Showcase
             key={i + "-" + block.kind}
             block={block}
-            products={shop.items}
+            products={items}
             media={media}
             visit={jump}
             source={source}
@@ -445,7 +515,7 @@ export default function Store({
         ))}
         <div className={styles.heading}>
           <h2 id="catalogo">{titles[shop.theme]}</h2>
-          <span>USD · {shop.items.filter((p) => !category || p.category === category).length}</span>
+          <span>USD · {items.filter((p) => !category || p.category === category).length}</span>
         </div>
         {!!filters.length && (
           <nav className={styles.filters} aria-label="Categorías">
@@ -457,7 +527,7 @@ export default function Store({
           </nav>
         )}
         <section className={styles.items}>
-          {shop.items
+          {items
             .filter((p) => !category || p.category === category)
             .map((p) => (
               <article key={p.id} id={"item-" + p.id} tabIndex={-1}>
@@ -477,7 +547,10 @@ export default function Store({
                     <h3>{p.name}</h3>
                     {p.description && <p className={styles.description}>{p.description}</p>}
                   </div>
-                  <strong>{money(p.price)}</strong>
+                  <strong>
+                    {p.listPrice > p.price && <del className={styles.before}>{money(p.listPrice)}</del>}
+                    {money(p.price)}
+                  </strong>
                 </div>
                 <button
                   disabled={cart[p.id] >= 10000}
@@ -555,6 +628,58 @@ export default function Store({
                   </div>
                 </div>
               ))}
+              {offer?.kind === "coupon" &&
+                applies &&
+                (coupon ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoupon("");
+                      setError("");
+                    }}
+                  >
+                    Quitar cupón
+                  </button>
+                ) : (
+                  <div className={styles.coupon}>
+                    {!preview && (
+                      <label>
+                        Cupón
+                        <input
+                          maxLength={20}
+                          autoComplete="off"
+                          value={entered}
+                          onChange={(e) => {
+                            typeCoupon(e.target.value);
+                            setError("");
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void validateCoupon();
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || (!preview && !entered.trim())}
+                      onClick={() => void validateCoupon()}
+                    >
+                      {preview ? "Simular cupón" : "Aplicar"}
+                    </button>
+                  </div>
+                ))}
+              {offer?.kind === "combo" && applies && !savings && (
+                <p>Para activar el combo, añade cantidades iguales de {names}.</p>
+              )}
+              {savings > 0 && (
+                <p role="status">
+                  <b>Ahorras {money(savings)}</b>
+                  <span>Total {total}</span>
+                </p>
+              )}
               {preview ? (
                 <p>Vista previa. Aquí puedes probar el carrito sin enviar solicitudes.</p>
               ) : (
@@ -604,7 +729,12 @@ export default function Store({
                     Usaremos tus datos para coordinar este pedido. La entrega queda pendiente de confirmación.
                   </p>
                   {error && <p role="alert">{error}</p>}
-                  <button type="submit">{busy ? "Enviando…" : "Enviar solicitud · " + total}</button>
+                  <button
+                    type="submit"
+                    disabled={!!(applies && offer?.kind === "coupon" && entered.trim() && !coupon)}
+                  >
+                    {busy ? "Enviando…" : "Enviar solicitud · " + total}
+                  </button>
                 </>
               )}
             </fieldset>

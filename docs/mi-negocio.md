@@ -215,6 +215,18 @@ En **Mi página → [Secciones](mi-negocio/secciones-editor.png)** añade hasta 
 
 Usa **Subir** y **Bajar** para ordenar las secciones o su contenido. La vista previa omite los bloques incompletos y el editor pide completarlos o retirarlos antes de guardar. Retirar una sección conserva los archivos en la biblioteca y los productos en el catálogo. Los cambios solo se muestran en la tienda al guardar.
 
+### Promociones del catálogo
+
+Abre **Mi negocio → Presencia digital → Mi página → [Promociones](mi-negocio/oferta-editor.png)**. Incluye primero los productos en el catálogo. Cada tienda admite una campaña por vez. El borrador propone un 10 % de descuento y un margen mínimo del 20 % para el día actual. Ajusta los porcentajes, los productos y ambas fechas antes de guardar. La vigencia abarca los dos días completos en Ecuador continental y se determina al solicitar el pedido.
+
+- **Automática** muestra el precio web rebajado en las fichas.
+- **Cupón** requiere un código de 4 a 20 letras, números o guiones. El negocio lo comparte por su cuenta y los clientes lo aplican en el carrito. Se puede reutilizar durante la campaña.
+- **Combo** aplica el porcentaje cuando todos los productos elegidos están presentes con la misma cantidad. Si falta uno o hay cantidades distintas, todos conservan su precio habitual. Los demás artículos siempre mantienen su precio.
+
+Pulsa **Comprobar margen**. SOMA calcula una unidad de cada ficha con las tandas completas, subrecetas, mano de obra, extras y empaque según la receta vinculada. Puede rechazar una promoción rentable solo por volumen. El descuento se redondea por unidad al centavo más cercano. Para guardar, cada precio rebajado debe bajar al menos un centavo, ser positivo y cubrir el margen solicitado. El servidor revisa de nuevo la cantidad real al enviar. Si cambió el total, recarga la página antes de continuar.
+
+La vista previa simula la oferta con independencia de su fecha y permite [probar el cupón](mi-negocio/oferta-carrito.png) sin revelar el código. Para finalizar una oferta, retírala del borrador y guarda. Los pedidos y solicitudes anteriores conservan su precio. Los banners son texto independiente y no se desactivan al vencer la oferta.
+
 ### Venta conjunta de un carrito
 
 1. En [Solicitudes](mi-negocio/venta-bandeja.png), pulsa **Revisar venta completa**. La APK crea o recupera una cotización por producto pendiente y conserva las cotizaciones originales. Las líneas ya confirmadas o archivadas quedan fuera. No se reserva tiempo hasta confirmar.

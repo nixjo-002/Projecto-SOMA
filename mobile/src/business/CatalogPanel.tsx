@@ -1,3 +1,4 @@
+import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
 import { CatalogPreview } from "./CatalogPreview";
 import { PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
@@ -366,6 +367,15 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               <GhostButton label="Biblioteca" disabled={busy} onPress={() => openLibrary({})} />
             </View>
           </View>
+          <GhostButton
+            label={
+              draft.profile.campaign
+                ? "Promociones · " + draft.profile.campaign.percent + " %"
+                : "Promociones"
+            }
+            disabled={busy}
+            onPress={() => show("campaign")}
+          />
           <CatalogPreview
             session={session}
             images={images}
@@ -381,6 +391,17 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
             logo={logoUri}
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
+            {section === "campaign" && (
+              <CampaignEditor
+                session={session}
+                ids={ids}
+                products={products}
+                draft={draft}
+                busy={busy}
+                today={today}
+                change={(campaign) => change({ campaign })}
+              />
+            )}
             {section === "sections" && (
               <SectionEditor
                 blocks={draft.profile.sections ?? []}
