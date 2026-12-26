@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
+import { AppState, Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
@@ -9,7 +9,7 @@ import { PrimaryButton } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
 import { labels, type Order } from "./orders";
 import { longDay, weekdayLong } from "../member/format";
-import { todayEcuador } from "../member/finance/input";
+import { deliveryClock, deliveryDay, watchDelivery } from "./deliveryClock";
 import { ItemIcon } from "./ItemIcon";
 import { overview, sections } from "./navigation";
 import type { Task } from "./OrderSheet";
@@ -77,7 +77,7 @@ function Delivery({
     data.quotes.find((q) => q.id === order.quote)?.snapshot.product ??
     data.olderPlans?.[order.quote]?.product;
   const day = order.delivery.slice(0, 10);
-  const date = day === today ? "Hoy" : longDay(day, today);
+  const date = deliveryDay(day, today);
   return (
     <Tap
       accessibilityRole="button"
@@ -86,7 +86,7 @@ function Delivery({
       style={styles.delivery}
     >
       <View style={styles.schedule}>
-        <Text style={[s.small, styles.caption, late && styles.late]}>
+        <Text accessibilityLiveRegion="polite" style={[s.small, styles.caption, late && styles.late]}>
           {late ? "Entrega atrasada" : "Próxima entrega"}
         </Text>
         <Text style={[s.label, late && styles.late]}>
@@ -102,17 +102,23 @@ function Delivery({
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.title}>{customer?.name ?? "Pedido"}</Text>
           <Text style={s.text}>{order.cart ? "Venta conjunta" : order.quantity + " × " + order.product}</Text>
-          {!order.cart && (
-            <Text style={styles.status}>
-              {order.status === "confirmed"
-                ? "Inicio previsto " +
-                  (order.starts.slice(0, 10) === day
-                    ? ""
-                    : "el " + longDay(order.starts.slice(0, 10), today) + " ") +
-                  "a las " +
-                  order.starts.slice(11)
-                : labels[order.status]}
+          {late ? (
+            <Text style={[styles.status, styles.late]}>
+              {order.cart ? "Revisar venta" : labels[order.status] + " · Revisar pedido"}
             </Text>
+          ) : (
+            !order.cart && (
+              <Text style={styles.status}>
+                {order.status === "confirmed"
+                  ? "Inicio previsto " +
+                    (order.starts.slice(0, 10) === day
+                      ? ""
+                      : "el " + longDay(order.starts.slice(0, 10), today) + " ") +
+                    "a las " +
+                    order.starts.slice(11)
+                  : labels[order.status]}
+              </Text>
+            )
           )}
         </View>
         <Ionicons name="chevron-forward" size={20} color={brand.forest} />
@@ -125,16 +131,19 @@ export function BusinessHome({ data, go, open }: Props & { open: (task: Task) =>
   const { count, next, due, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
   const [now, setNow] = useState(Date.now);
-  const today = useMemo(() => todayEcuador(new Date(now)), [now]);
-  const expires = next ? Date.parse(next.delivery + ":00-05:00") + 60000 : Infinity;
-  const late = now >= expires;
-  // La hora prometida se expresa en minutos de Ecuador continental.
+  const delivery = next?.delivery;
+  const { today, late } = useMemo(() => deliveryClock(delivery, now), [delivery, now]);
   useEffect(() => {
-    const midnight = Date.parse(today + "T00:00:00-05:00") + 86400000;
-    const change = !late && expires < midnight ? expires : midnight;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, change - Date.now()));
-    return () => clearTimeout(timer);
-  }, [today, late, expires]);
+    let stop = watchDelivery(delivery, setNow);
+    const sub = AppState.addEventListener("change", (state) => {
+      stop();
+      if (state === "active") stop = watchDelivery(delivery, setNow);
+    });
+    return () => {
+      sub.remove();
+      stop();
+    };
+  }, [delivery]);
   const stacked = width / fontScale < 300 || money(due).length > 11;
   return (
     <>

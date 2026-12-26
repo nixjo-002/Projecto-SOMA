@@ -69,3 +69,13 @@ En el [panel de Casa Miel](inicio-negocio.png) se probaron los accesos En curso,
 - **[Saldos](inicio-saldos.png).** Los $95.22 pendientes incluyen $16.00 de pedidos entregados y $79.22 de pedidos en curso. Se comprobó la navegación sin crear pedidos ni registrar cobros.
 - **[Pantalla compacta](inicio-130.png).** En 343 × 640 dp con texto al 130 % los indicadores se apilan y el directorio pasa a una columna. Se restauraron la escala y la resolución.
 - **Cobertura.** Se probaron en código el orden de entregas, los saldos sin entregas abiertas y la agrupación de carritos. No se observó en tiempo real la transición de medianoche ni el vencimiento de una entrega.
+
+## Vencimiento de entregas y cambio de día · 26 de diciembre
+
+Se usó un reloj de prueba temporal limitado al panel de Casa Miel en el emulador Android. La barra del sistema conserva la hora real del dispositivo. Se retiró la simulación antes de exportar la aplicación.
+
+- **[Entrega de las 15:00](entrega-atrasada.png).** Se mantuvo como próxima hasta las 15:00:59. Al comenzar las 15:01 pasó a «Entrega atrasada». Al tocarla se puede revisar el pedido. El aviso no cambia su estado comercial.
+- **[Paso de sábado a domingo](entrega-ayer.png).** Sin salir del panel cambiaron la fecha del encabezado y la etiqueta de Hoy a Ayer. Se usó la hora de Ecuador continental.
+- **Segundo plano.** Se comprobó la salida y el regreso a la app con hora real. Con temporizadores simulados se probó una pausa de dos días, una reprogramación, el cambio de año y el inicio sin entregas. El temporizador se cancela al salir y se programa de nuevo al regresar.
+
+Las capturas corresponden a datos ficticios. No se modificaron pedidos ni cobros.
