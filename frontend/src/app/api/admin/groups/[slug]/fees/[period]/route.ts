@@ -30,9 +30,9 @@ export async function PATCH(
 
         const data = await res.json();
         return NextResponse.json(data);
-    } catch (error: any) {
+    } catch (error) {
         console.error('Error proxying due date update:', error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: 'No se pudo actualizar la fecha de vencimiento.' }, { status: 500 });
     }
 }
 

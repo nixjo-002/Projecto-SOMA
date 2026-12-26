@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
+import type { MemberUpdate } from '@/app/admin/groups/[slug]/types';
+import { useState, useEffect, useMemo, useRef, useCallback, useEffectEvent } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTime } from '@/context/TimeContext';
@@ -15,10 +17,7 @@ export const useGroupPageLogic = () => {
     const activeTab = searchParams.get('tab') || 'overview';
     const focusedMemberId = searchParams.get('member');
     const { currentTime, now } = useTime();
-    // OPTIMIZATION: Stable day key to avoid recalculations every second
-    const stableDayKey = useMemo(() => {
-        return `${currentTime.getFullYear()}-${currentTime.getMonth() + 1}-${currentTime.getDate()}`;
-    }, [currentTime.getFullYear(), currentTime.getMonth(), currentTime.getDate()]);
+    const stableDayKey = `${currentTime.getFullYear()}-${currentTime.getMonth() + 1}-${currentTime.getDate()}`;
 
     const [group, setGroup] = useState<GroupDetails | null>(null);
     const [loading, setLoading] = useState(true);
@@ -26,12 +25,12 @@ export const useGroupPageLogic = () => {
     const [fees, setFees] = useState<Fee[]>([]);
     const [groupConfig, setGroupConfig] = useState<GroupConfig>({});
     const [savingConfig, setSavingConfig] = useState(false);
-    const [selectedModuleKey, setSelectedModuleKey] = useState<string | null>(null);
+
     const [showUnifiedConfig, setShowUnifiedConfig] = useState(false);
 
     // Modals State
     const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
-    const [loanToDelete, setLoanToDelete] = useState<any | null>(null);
+    const [loanToDelete, setLoanToDelete] = useState<LoanDeletion | null>(null);
     const [showAddModal, setShowAddModal] = useState(false);
     const [feeSearchQuery, setFeeSearchQuery] = useState('');
     const [selectedMonthDate, setSelectedMonthDate] = useState<Date>(currentTime);
@@ -61,7 +60,7 @@ export const useGroupPageLogic = () => {
     // Sync selectedMonthDate once when simulated time arrives from API
     // (currentTime starts as real new Date() until TimeContext API resolves)
     const monthSyncedRef = useRef(false);
-    useEffect(() => {
+    const syncInitialMonth = useEffectEvent(() => {
         if (!monthSyncedRef.current) {
             const initMonth = selectedMonthDate.getMonth();
             const simMonth = currentTime.getMonth();
@@ -73,7 +72,8 @@ export const useGroupPageLogic = () => {
                 monthSyncedRef.current = true;
             }
         }
-    }, [currentTime]);
+    });
+    useEffect(() => { syncInitialMonth(); }, [currentTime]);
 
 
     // Unified Data Fetching
@@ -83,7 +83,7 @@ export const useGroupPageLogic = () => {
 
         try {
             // Main requests that are always needed
-            const requests: Promise<any>[] = [
+            const requests: [Promise<GroupDetails>, Promise<{ fees?: Fee[] }>] = [
                 fetch(`/api/admin/groups/${params.slug}?t=${Date.now()}`).then(r => r.json()),
                 fetch(`/api/admin/groups/${params.slug}/fees?t=${Date.now()}`).then(r => r.json())
             ];
@@ -121,47 +121,29 @@ export const useGroupPageLogic = () => {
         } finally {
             if (isInitial) setLoading(false);
         }
-    }, [params.slug, activeTab, focusedMemberId]);
+    }, [params.slug, activeTab, focusedMemberId, currentTime]);
 
+    const loadGroup = useEffectEvent(() => { void fetchAllData(true); });
     useEffect(() => {
-        fetchAllData(true);
+        loadGroup();
     }, [params.slug]); // Only trigger full reload on slug change
 
-    useEffect(() => {
+    const loadTab = useEffectEvent(() => {
         if (!loading) {
             // When tab changes, we might need to fetch extra data if not already cached
             if (activeTab === 'prestamos' || activeTab === 'pagos' || activeTab === 'notificaciones' || activeTab === 'suspension' || (focusedMemberId && (activeTab === 'overview' || activeTab === 'reportes'))) {
                 fetchAllData(false);
             }
         }
-    }, [activeTab, focusedMemberId]);
+    });
+    useEffect(() => { loadTab(); }, [activeTab, focusedMemberId]);
 
     // Compatible legacy fetchers (in case other components use them)
     const fetchGroupDetails = () => fetchAllData(false);
     const fetchFees = () => fetchAllData(false);
 
     // Config Handlers
-    const handleConfigUpdate = async (moduleKey: string, newConfig: any) => {
-        const updatedConfig = { ...groupConfig, [moduleKey]: newConfig };
-        setSavingConfig(true);
-        try {
-            const res = await fetch(`/api/admin/groups/${params.slug}/config`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ config: updatedConfig, groupId: group?.id })
-            });
-            if (!res.ok) throw new Error((await res.json()).error || 'No se pudo guardar la configuración');
-            setGroupConfig(updatedConfig);
-            await fetchGroupDetails();
-        } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'No se pudo guardar la configuración');
-            console.error('Error updating config:', error);
-        } finally {
-            setSavingConfig(false);
-        }
-    };
-
-    const handleBulkConfigUpdate = async (newFullConfig: any) => {
+    const handleBulkConfigUpdate = async (newFullConfig: GroupConfig) => {
         setSavingConfig(true);
         try {
             const res = await fetch(`/api/admin/groups/${params.slug}/config`, {
@@ -206,7 +188,7 @@ export const useGroupPageLogic = () => {
         }
     };
 
-    const handleUpdateMember = async (userId: string, memberData: any) => {
+    const handleUpdateMember = async (userId: string, memberData: MemberUpdate) => {
         try {
             // 1. Update User Info
             const userRes = await fetch(`/api/admin/users/${userId}`, {
@@ -219,9 +201,9 @@ export const useGroupPageLogic = () => {
 
             toast.success('Información actualizada correctamente');
             fetchGroupDetails();
-        } catch (error: any) {
+        } catch (error) {
             console.error('Update error:', error);
-            toast.error(error.message || 'Error al actualizar información');
+            toast.error(apiErrorMessage(error, 'Error al actualizar información'));
             throw error;
         }
     };
@@ -275,9 +257,9 @@ export const useGroupPageLogic = () => {
             toast.success('Fecha de vencimiento actualizada para este mes');
             await fetchFees();
             setShowEditDueDateModal(false);
-        } catch (err: any) {
+        } catch (err) {
             console.error(err);
-            toast.error(err.message);
+            toast.error(apiErrorMessage(err, 'Error al actualizar la fecha'));
         } finally {
             setUpdatingDueDate(false);
         }
@@ -327,9 +309,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchGroupDetails(); // Refresh group structure
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || "Error asignando cabeza de familia");
+            toast.error(apiErrorMessage(e, "Error asignando cabeza de familia"));
             return { success: false };
         }
     };
@@ -347,9 +329,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchGroupDetails(); // Refresh group structure
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || "Error configurando el modo de notificación");
+            toast.error(apiErrorMessage(e, "Error configurando el modo de notificación"));
             return { success: false };
         }
     };
@@ -370,9 +352,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchGroupDetails();
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || "Error asignando administrador de grupo");
+            toast.error(apiErrorMessage(e, "Error asignando administrador de grupo"));
             return { success: false };
         }
     };
@@ -394,9 +376,9 @@ export const useGroupPageLogic = () => {
             toast.success(suspended ? 'Socio suspendido' : 'Socio reactivado');
             await fetchGroupDetails();
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || "Error actualizando la suspensión");
+            toast.error(apiErrorMessage(e, "Error actualizando la suspensión"));
             return { success: false };
         }
     };
@@ -426,9 +408,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchGroupDetails();
             return { success: true, ...result };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error eliminando aportes pendientes');
+            toast.error(apiErrorMessage(e, 'Error eliminando aportes pendientes'));
             return { success: false };
         }
     };
@@ -467,9 +449,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchAllData(false);
             return { success: true, ...result };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error liquidando ahorro');
+            toast.error(apiErrorMessage(e, 'Error liquidando ahorro'));
             return { success: false };
         }
     };
@@ -493,9 +475,9 @@ export const useGroupPageLogic = () => {
             toast.success(`Interés condonado en ${result.waivedCharges} cuota(s).`);
             await fetchAllData(false);
             return { success: true, ...result };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error condonando el interés');
+            toast.error(apiErrorMessage(e, 'Error condonando el interés'));
             return { success: false };
         }
     };
@@ -522,9 +504,9 @@ export const useGroupPageLogic = () => {
             }
             await fetchAllData(false);
             return { success: true, ...result };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error consolidando el capital');
+            toast.error(apiErrorMessage(e, 'Error consolidando el capital'));
             return { success: false };
         }
     };
@@ -544,9 +526,9 @@ export const useGroupPageLogic = () => {
             toast.success('Acción deshecha correctamente.');
             await fetchAllData(false);
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error deshaciendo la acción');
+            toast.error(apiErrorMessage(e, 'Error deshaciendo la acción'));
             return { success: false };
         }
     };
@@ -567,9 +549,9 @@ export const useGroupPageLogic = () => {
             }
             toast.success('Resumen de cierre enviado por WhatsApp.');
             return { success: true };
-        } catch (e: any) {
+        } catch (e) {
             console.error(e);
-            toast.error(e.message || 'Error enviando el resumen');
+            toast.error(apiErrorMessage(e, 'Error enviando el resumen'));
             return { success: false };
         }
     };
@@ -606,7 +588,7 @@ export const useGroupPageLogic = () => {
         }
     };
 
-    const handleLoanRequest = async (data: any) => {
+    const handleLoanRequest = async (data: LoanRequestInput) => {
         try {
             const res = await fetch(`/api/admin/loans/request`, {
                 method: 'POST',
@@ -687,22 +669,6 @@ export const useGroupPageLogic = () => {
         ]);
     };
 
-    const handleApproveLoan = async (loanId: string, approvedAmount: number) => {
-        try {
-            const res = await fetch(`/api/admin/loans/approve/${loanId}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ approvedAmount })
-            });
-            if (!res.ok) throw new Error('Error al aprobar préstamo');
-            toast.success('Préstamo aprobado');
-            fetchLoans();
-            fetchLiquidity();
-        } catch (error) {
-            toast.error('No se pudo aprobar el préstamo');
-        }
-    };
-
     const handleDeleteLoan = async () => {
         if (!loanToDelete) return;
         try {
@@ -723,7 +689,7 @@ export const useGroupPageLogic = () => {
     // Fine Calculation logic moved to src/utils/financialUtils.ts
 
     // Fees By Month Aggregation
-    const feesByMonth = useMemo(() => computeFeesByMonth({ currentTime, fees, members: group?.members, groupConfig, loans, stableDayKey }), [fees, stableDayKey, group?.members, loans, groupConfig]);
+    const feesByMonth = useMemo(() => computeFeesByMonth({ currentTime, fees, members: group?.members, groupConfig, loans, stableDayKey }), [currentTime, fees, stableDayKey, group?.members, loans, groupConfig]);
 
 
     // Period Data Logic
@@ -752,7 +718,6 @@ export const useGroupPageLogic = () => {
         fees, activeTab,
         groupConfig,
         savingConfig,
-        selectedModuleKey, setSelectedModuleKey,
         memberToRemove, setMemberToRemove,
         loanToDelete, setLoanToDelete,
         showAddModal, setShowAddModal,
@@ -772,7 +737,6 @@ export const useGroupPageLogic = () => {
         // Handlers
         fetchGroupDetails,
         fetchFees,
-        handleConfigUpdate,
         handleBulkConfigUpdate,
         handleRemoveMember,
         handleUpdateMember,

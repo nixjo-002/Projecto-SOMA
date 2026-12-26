@@ -1,3 +1,4 @@
+import { ruleFields } from '@/utils/financialUtils';
 import { roundMoney } from '@/utils/money';
 import { CONCEPTS, fmtMoney2, type ConceptKey, type EnrichedCharge, type LiveStatus, type LoanView } from './memberFinance';
 
@@ -229,7 +230,7 @@ const money = (v: unknown) => {
 };
 
 /** Cómo se cobra la multa de un módulo, en una frase. `base` nombra sobre qué se aplica. */
-export function describeFineRule(config: any, base = 'del valor'): string {
+export function describeFineRule(config: Record<string, unknown> | undefined, base = 'del valor'): string {
     switch (config?.fineType) {
         case 'fixed': return `${money(config.fineAmount)} de multa si te atrasas.`;
         case 'percentage_fixed': return `${pct(config.finePercentage)} ${base}, una sola vez, si te atrasas.`;
@@ -239,25 +240,25 @@ export function describeFineRule(config: any, base = 'del valor'): string {
     }
 }
 
-export function buildGroupRules(config: any, failedMonthsLimit = 0): GroupRule[] {
+export function buildGroupRules(config: unknown, failedMonthsLimit = 0): GroupRule[] {
     const rules: GroupRule[] = [];
-    const fees = config?.fees;
+    const fees = ruleFields(ruleFields(config).fees);
     if (fees?.enabled) {
         const day = fees.paymentDayOfMonth ? ` hasta el día ${fees.paymentDayOfMonth} de cada mes` : ' cada mes';
         const december = fees.skipDecember === true || fees.skipDecember === 'true' ? ' En diciembre no hay cuota.' : '';
         rules.push({ key: 'fees', badge: money(fees.amount), title: 'Cuota mensual', text: `Se paga${day}.${december} Es tu ahorro y se te devuelve al cierre del ciclo. ${describeFineRule(fees)}` });
     }
-    const agasajo = config?.agasajo;
+    const agasajo = ruleFields(ruleFields(config).agasajo);
     if (agasajo?.enabled) {
         const months = Number(agasajo.months) || 1;
         const until = months > 1 ? ` Tienes hasta ${MONTHS[months - 1]} para completarlo.` : '';
         rules.push({ key: 'agasajo', badge: money(agasajo.amount), title: 'Agasajo', text: `Una vez al año, también se suma a tu ahorro.${until} ${describeFineRule(agasajo)}` });
     }
-    const admin = config?.adminFee;
+    const admin = ruleFields(ruleFields(config).adminFee);
     if (admin?.enabled) {
         rules.push({ key: 'adminFee', badge: money(admin.amount), title: 'Gestión', text: 'Cubre los gastos del grupo, cada mes. No genera multa.' });
     }
-    const loans = config?.loans;
+    const loans = ruleFields(ruleFields(config).loans);
     if (loans?.enabled) {
         const max = Number(loans.maxAmount) > 0 ? ` Puedes pedir hasta ${money(loans.maxAmount)}.` : '';
         rules.push({ key: 'loans', badge: pct(loans.interestRate), title: 'Préstamos', text: `Interés mensual sobre lo prestado, pagado junto con el capital en cuotas iguales.${max} Si una cuota se atrasa: ${describeFineRule(loans, 'del interés de la cuota').replace(/^./, (c) => c.toLowerCase())} El capital no genera multa.` });

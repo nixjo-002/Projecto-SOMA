@@ -1,7 +1,8 @@
 "use client";
 
+import type { MemberUpdate } from '@/app/admin/groups/[slug]/types';
 import React, { useState, useEffect } from 'react';
-import { X, Save, Building2, User, Phone, CreditCard, RefreshCw } from 'lucide-react';
+import { X, Save, User, Phone, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { Member } from '@/app/admin/groups/[slug]/types';
 
@@ -9,7 +10,7 @@ interface MemberEditModalProps {
     isOpen: boolean;
     onClose: () => void;
     member: Member | null;
-    onSave: (userId: string, memberData: any) => Promise<void>;
+    onSave: (userId: string, memberData: MemberUpdate) => Promise<void>;
 }
 
 export default function MemberEditModal({ isOpen, onClose, member, onSave }: MemberEditModalProps) {

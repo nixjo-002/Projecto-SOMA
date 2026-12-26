@@ -11,7 +11,6 @@ import { useState } from 'react';
 import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import GroupHeader from '@/components/admin/groups/[slug]/GroupHeader';
 import { useGroupPageLogic } from './useGroupPageLogic';
-import { MODULES } from './constants';
 import { formatMemberName } from '@/lib/memberName';
 
 // Cada pestaña y cada modal se cargan cuando se abren (lazyComponent: sin Suspense, ver ahí por qué). Antes viajaban todas juntas en un
@@ -40,7 +39,6 @@ const InterestDistributionTab = lazyComponent(() => import('@/components/admin/g
 const SuspensionTab = lazyComponent(() => import('@/components/admin/groups/[slug]/SuspensionTab'), tabSkeleton);
 const CapitalTab = lazyComponent(() => import('@/components/admin/groups/[slug]/capital/CapitalTab'), tabSkeleton);
 const AddMembersModal = lazyComponent(() => import('@/components/admin/AddMembersModal'));
-const ModuleConfigModal = lazyComponent(() => import('@/components/admin/ModuleConfigModal'));
 const UnifiedConfigModal = lazyComponent(() => import('@/components/admin/UnifiedConfigModal'));
 const MemberChargesModal = lazyComponent(() => import('@/components/admin/groups/[slug]/MemberChargesModal'));
 const FineExplanationModal = lazyComponent(() => import('@/components/admin/groups/[slug]/FineExplanationModal'));
@@ -92,7 +90,6 @@ export default function GroupDetailPage() {
         group, loading, collapsed, setCollapsed,
         fees, activeTab,
         groupConfig, savingConfig,
-        selectedModuleKey, setSelectedModuleKey,
         showUnifiedConfig, setShowUnifiedConfig, // New state
         memberToRemove, setMemberToRemove,
         showAddModal, setShowAddModal,
@@ -110,7 +107,6 @@ export default function GroupDetailPage() {
         // Handlers
         fetchGroupDetails,
         fetchFees,
-        handleConfigUpdate,
         handleBulkConfigUpdate,
         handleRemoveMember,
         handleUpdateMember,
@@ -167,7 +163,7 @@ export default function GroupDetailPage() {
 
     if (!group) return <div>Group not found</div>;
 
-    const enabledModules = group.modules_config ? Object.keys(group.modules_config).filter(k => group.modules_config[k].enabled) : [];
+    const enabledModules = group.modules_config ? Object.keys(group.modules_config).filter(k => group.modules_config?.[k]?.enabled) : [];
     const focusedMemberId = searchParams.get('member');
     const profileMemberId = searchParams.get('profile');
     const profileMember = group.members.find(member => member.id === profileMemberId);
@@ -266,7 +262,7 @@ export default function GroupDetailPage() {
                     ) : showCash ? (
                         <PagosTab
                             fees={fees}
-                            members={sortedMembers as any}
+                            members={sortedMembers}
                             rosterMembers={group.members}
                             onOpenSuspensionDetails={openSuspensionDetails}
                             groupConfig={groupConfig}
@@ -282,7 +278,6 @@ export default function GroupDetailPage() {
                             selectedMonthDate={selectedMonthDate}
                             navigateMonth={navigateMonth}
                             getAvatarColor={getAvatarColor}
-                            setFineExplanation={setFineExplanation}
                             onChargesCreated={handleChargesCreated}
                             handleDeleteMonthlyCharges={handleDeleteMonthlyCharges}
                             setShowUnifiedConfig={setShowUnifiedConfig}
@@ -317,25 +312,9 @@ export default function GroupDetailPage() {
             </div>
 
             {/* Modals */}
-            {selectedModuleKey && (
-                <ModuleConfigModal
-                    isOpen={!!selectedModuleKey}
-                    onClose={() => setSelectedModuleKey(null)}
-                    title={MODULES[selectedModuleKey as keyof typeof MODULES].title}
-                    moduleKey={selectedModuleKey}
-                    schema={MODULES[selectedModuleKey as keyof typeof MODULES].schema}
-                    currentConfig={groupConfig[selectedModuleKey]}
-                    onSave={(key, config) => {
-                        handleConfigUpdate(key, config);
-                        setSelectedModuleKey(null);
-                    }}
-                    saving={savingConfig}
-                />
-            )}
-
             {showUnifiedConfig && (
                 <UnifiedConfigModal
-                    isOpen={showUnifiedConfig}
+                    key={JSON.stringify([group.id, initialConfigModule, groupConfig])}
                     initialModule={initialConfigModule}
                     onClose={() => setShowUnifiedConfig(false)}
                     groupConfig={groupConfig}

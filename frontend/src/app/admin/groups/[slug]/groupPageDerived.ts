@@ -5,6 +5,15 @@ import type { GroupConfig, LoanRecord } from './types';
 import { calculateFine, checkOverdue, calculateDaysOverdue, computeLoanSplit } from '@/utils/financialUtils';
 import { carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 
+type PeriodMember = Omit<Member, 'email' | 'created_at' | 'document_number'> & { totalAmount: number };
+type PeriodData<T> = {
+    period?: string;
+    members: Record<string, T>;
+    totalAmount: number;
+    paidAmount: number;
+    summary: Record<string, { amount: number; count: number }>;
+};
+
 export function computeFeesByMonth({
     currentTime,
     fees,
@@ -21,28 +30,28 @@ export function computeFeesByMonth({
     stableDayKey: string;
 }) {
     // PRE-CALCULATE MAPS TO AVOID O(N^2)
-    const memberMap = (members || []).reduce((m: any, gm: Member) => {
+    const memberMap = (members || []).reduce<Record<string, Member>>((m, gm) => {
         m[gm.id] = gm;
         return m;
-    }, {} as any);
+    }, {});
 
-    const loansMap = loans.reduce((m: any, l: any) => {
+    const loansMap = loans.reduce<Record<string, LoanRecord>>((m, l) => {
         m[l.id] = l;
         return m;
-    }, {} as any);
+    }, {});
 
     // Pre-indexed active loans by user_id
-    const userActiveLoanMap = loans.reduce((m: any, l: any) => {
+    const userActiveLoanMap = loans.reduce<Record<string, LoanRecord>>((m, l) => {
         if (l.status === 'active' || l.status === 'approved') {
             m[l.user_id] = l;
         }
         return m;
-    }, {} as any);
+    }, {});
 
     const today = new Date(stableDayKey);
     const currentTimeMonthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
-    return fees.reduce((acc: any, fee: Fee) => {
+    return fees.reduce<Record<string, PeriodData<PeriodMember>>>((acc, fee) => {
         const period = fee.period;
         const userId = fee.user_id;
 
@@ -218,8 +227,8 @@ export function computeGroupGlobalSummary({
                 if (f.type === 'loan_payment') {
                     const loanId = f.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1];
                     const associatedLoan = loanId
-                        ? loans.find((l: any) => l.id === loanId)
-                        : loans.find((l: any) => l.user_id === f.user_id && (l.status === 'active' || l.status === 'approved'));
+                        ? loans.find((l) => l.id === loanId)
+                        : loans.find((l) => l.user_id === f.user_id && (l.status === 'active' || l.status === 'approved'));
                     if (associatedLoan) {
                         const { interestPerMonth } = computeLoanSplit(associatedLoan);
                         finePending = calculateFine(interestPerMonth, new Date(f.due_date), f.type, f.rules_config ?? groupConfig, currentTime);
@@ -257,7 +266,7 @@ export function computePeriodData({
     feesByMonth: ReturnType<typeof computeFeesByMonth>;
     members: GroupDetails['members'] | undefined;
 }) {
-    let data: any = {
+    const data: PeriodData<Member & { totalAmount: number }> = {
         members: {},
         totalAmount: 0,
         paidAmount: 0,
@@ -308,17 +317,17 @@ export function computeMemberGlobalPending({
     stableDayKey: string;
 }) {
     // PRE-CALCULATE MAPS
-    const loansMap = loans.reduce((m: any, l: any) => {
+    const loansMap = loans.reduce<Record<string, LoanRecord>>((m, l) => {
         m[l.id] = l;
         return m;
-    }, {} as any);
+    }, {});
 
-    const userActiveLoanMap = loans.reduce((m: any, l: any) => {
+    const userActiveLoanMap = loans.reduce<Record<string, LoanRecord>>((m, l) => {
         if (l.status === 'active' || l.status === 'approved') {
             m[l.user_id] = l;
         }
         return m;
-    }, {} as any);
+    }, {});
 
     return fees.reduce((acc, fee) => {
         if (fee.status !== 'paid') {
@@ -367,13 +376,13 @@ export function computeSortedMembers({
     memberGlobalPending: Record<string, number>;
     periodMembers: ReturnType<typeof computePeriodData>['members'];
 }) {
-    return (Object.values(periodMembers) as any[])
-        .map((m: any) => {
+    return Object.values(periodMembers)
+        .map((m) => {
             // Calculate Monthly Pending (Only for current displayed month)
             const feeCharge = m.charges['fee'];
             // For Agasajo, filter all charges of that type
             // y la cuota de diciembre adelantada, que se arrastra igual.
-            const agasajoCharges = Object.values(m.charges).filter((c: any) => carriesForward(c));
+            const agasajoCharges = Object.values(m.charges).filter((c) => carriesForward(c));
             const adminCharge = m.charges['adminFee'] || m.charges['admin_fee'];
 
             let monthlyPending = 0;
@@ -391,7 +400,7 @@ export function computeSortedMembers({
                 monthlyPending += Math.max(0, Number(feeCharge.amount) - (Number(feeCharge.paid_amount || 0) - Number(feeCharge.fine_amount || 0))) + feeFine;
             }
 
-            agasajoCharges.forEach((agasajoCharge: any) => {
+            agasajoCharges.forEach((agasajoCharge) => {
                 const agasajoFine = agasajoCharge.status === 'paid' ? 0 : Number(agasajoCharge.fine || 0);
                 monthlyPending += Math.max(0, Number(agasajoCharge.amount) - (Number(agasajoCharge.paid_amount || 0) - Number(agasajoCharge.fine_amount || 0))) + agasajoFine;
             });
@@ -413,21 +422,21 @@ export function computeSortedMembers({
                 hasVoucher: !!mainCharge?.voucher_url,
                 voucher_url: mainCharge?.voucher_url,
                 paid_at: mainCharge?.paid_at,
-                chargeIds: Object.values(m.charges).map((c: any) => c.id),
+                chargeIds: Object.values(m.charges).map((c) => c.id),
                 vouchers: mainCharge?.vouchers || []
             };
         })
-        .filter((m: any) => {
+        .filter((m) => {
             if (!feeSearchQuery) return true;
             const fullName = `${m.last_name} ${m.second_last_name} ${m.first_name} ${m.middle_name}`.toLowerCase();
             const searchTerms = feeSearchQuery.toLowerCase().split(' ').filter(term => term.length > 0);
             return searchTerms.every(term => fullName.includes(term)) || (m.telefono || '').includes(feeSearchQuery);
         })
-        .sort((a: any, b: any) => {
+        .sort((a, b) => {
             const nameA = `${a.last_name} ${a.second_last_name} ${a.first_name} ${a.middle_name}`.toLowerCase();
             const nameB = `${b.last_name} ${b.second_last_name} ${b.first_name} ${b.middle_name}`.toLowerCase();
             return nameA.localeCompare(nameB);
-        }) as Member[];
+        });
 }
 
 export function computeLoanChargesMonthly({

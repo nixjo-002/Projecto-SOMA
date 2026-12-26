@@ -1,3 +1,4 @@
+import type { GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { PartyPopper, Plus, History as HistoryIcon } from 'lucide-react';
@@ -10,15 +11,27 @@ import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { ActivityAssignment, ExtraActivity } from './annual/activityTypes';
 import { useNow } from '@/context/TimeContext';
 
+interface ActivityResponse {
+    id: string;
+    name: string;
+    unit_label: string;
+    term_months: number;
+    payment_deadline_day: number;
+    investment_cost: string;
+    assignments?: { memberId: string; quantity: string; pricePerUnit: string }[];
+    created_at: string;
+    status: ExtraActivity['status'];
+}
+
 interface ActividadAnnualModalProps {
     cycleYear?: number;
     isOpen: boolean;
     onClose: () => void;
     groupId: string;
     slug: string;
-    members: any[];
+    members: Member[];
     fees: Fee[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember: (memberId: string) => void;
@@ -29,7 +42,7 @@ interface ActividadAnnualModalProps {
 const ACTIVIDAD_TYPES = ['extra_activity'];
 
 export default function ActividadAnnualModal({
-    isOpen, onClose, groupId, slug, members, fees, groupConfig, currentTime, cycleYear, getAvatarColor, onSelectMember, onDataChanged,
+    isOpen, onClose, groupId, members, fees, groupConfig, currentTime, cycleYear, getAvatarColor, onSelectMember, onDataChanged,
 }: ActividadAnnualModalProps) {
     const now = useNow();
     const [activities, setActivities] = useState<ExtraActivity[]>([]);
@@ -61,15 +74,15 @@ export default function ActividadAnnualModal({
         try {
             const res = await fetch(`/api/admin/extra-activities/group/${groupId}`);
             if (res.ok) {
-                const data = await res.json();
-                setActivities(data.map((a: any) => ({
+                const data: ActivityResponse[] = await res.json();
+                setActivities(data.map((a) => ({
                     id: a.id,
                     name: a.name,
                     unitLabel: a.unit_label,
                     termMonths: a.term_months || 1,
                     paymentDeadlineDay: a.payment_deadline_day,
                     investmentCost: parseFloat(a.investment_cost) || 0,
-                    assignments: (a.assignments || []).filter((x: any) => x.memberId).map((x: any) => ({
+                    assignments: (a.assignments || []).filter((x) => x.memberId).map((x) => ({
                         memberId: x.memberId,
                         quantity: parseFloat(x.quantity) || 0,
                         pricePerUnit: parseFloat(x.pricePerUnit) || 0,

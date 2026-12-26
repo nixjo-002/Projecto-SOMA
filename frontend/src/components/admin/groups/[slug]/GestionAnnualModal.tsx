@@ -1,3 +1,4 @@
+import type { GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import React from 'react';
 import { Briefcase, CalendarPlus, Settings } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
@@ -11,9 +12,9 @@ interface GestionAnnualModalProps {
     groupId?: string;
     isOpen: boolean;
     onClose: () => void;
-    members: any[];
+    members: Member[];
     fees: Fee[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember: (memberId: string) => void;

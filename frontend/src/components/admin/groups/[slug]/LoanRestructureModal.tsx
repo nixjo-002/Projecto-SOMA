@@ -1,23 +1,14 @@
+import type { LoanRecord } from '@/app/admin/groups/[slug]/types';
+import type { Fee } from '@/app/admin/groups/[slug]/types';
 import React, { useState, useEffect, useMemo } from 'react';
-import { XCircle, ArrowRight, Save, Loader2, TrendingUp, Calendar, CheckCircle2, Info } from 'lucide-react';
+import { XCircle, Save, Loader2, TrendingUp, Calendar, CheckCircle2, Info } from 'lucide-react';
 import { toast } from 'sonner';
-
-interface Loan {
-    id: string;
-    amount: number;
-    original_amount: number;
-    term_months: number;
-    interest_rate: number;
-    created_at: string;
-    member_name?: string;
-    user_id: string;
-}
 
 interface LoanRestructureModalProps {
     isOpen: boolean;
     onClose: () => void;
-    loan: Loan;
-    paidCharges: any[]; // History of paid installments
+    loan: LoanRecord;
+    paidCharges: Fee[]; // History of paid installments
     onSuccess: () => void;
 }
 
@@ -135,9 +126,9 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
             toast.success('Préstamo reestructurado correctamente');
             onSuccess();
             onClose();
-        } catch (error: any) {
+        } catch (error) {
             console.error(error);
-            toast.error(error.message || 'Error desconocido');
+            toast.error(error instanceof Error && error.message ? error.message : 'Error desconocido');
         } finally {
             setLoading(false);
         }

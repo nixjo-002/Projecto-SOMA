@@ -1,3 +1,5 @@
+import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
+import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
@@ -37,7 +39,7 @@ interface PendingReceiptSummary {
 interface PagosTabProps {
     fees: Fee[];
     members: Member[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     groupId?: string;
     cycleYear?: number;
@@ -46,14 +48,13 @@ interface PagosTabProps {
     slug?: string;
     groupName?: string;
     fetchFees?: () => void;
-    loans?: any[];
+    loans?: LoanRecord[];
     liquidity?: { totalPaid: number; totalApproved: number; availableLiquidity: number };
     selectedMonthDate: Date;
     navigateMonth: (direction: 'prev' | 'next') => void;
     getAvatarColor: (first: string, last: string) => string;
-    setFineExplanation: (exp: any) => void;
     // Roster crudo (group.members) para el modal de generar cuotas -- mismo shape que usa AportesTab.
-    rosterMembers?: any[];
+    rosterMembers?: Member[];
     onOpenSuspensionDetails?: (memberId: string) => void;
     // Después de «Crear valores del año»: recarga cargos y socios.
     onChargesCreated?: () => void;
@@ -68,10 +69,10 @@ interface PagosTabProps {
     handleUpdateDueDate?: () => void;
     showEditDueDateModal?: boolean;
     setShowEditDueDateModal?: (s: boolean) => void;
-    handleLoanRequest?: (data: any) => Promise<boolean | void>;
+    handleLoanRequest?: (data: LoanRequestInput) => Promise<boolean | void>;
     handleRestructureSuccess?: () => void;
-    loanToDelete?: any;
-    setLoanToDelete?: (loan: any) => void;
+    loanToDelete?: LoanDeletion | null;
+    setLoanToDelete?: (loan: LoanDeletion | null) => void;
     handleDeleteLoan?: () => Promise<void>;
     loanRequests?: AdminLoanRequest[];
     refreshLoanRequests?: () => void;
@@ -95,7 +96,6 @@ export default function PagosTab({
     selectedMonthDate,
     navigateMonth,
     getAvatarColor,
-    setFineExplanation,
     rosterMembers,
     onOpenSuspensionDetails,
     onChargesCreated,
@@ -164,7 +164,7 @@ export default function PagosTab({
     const [queueTick, setQueueTick] = useState(0);
     const [voucherRefreshTrigger, setVoucherRefreshTrigger] = useState(0);
     // Local fine explanation for this tab's own modal
-    const [localFineExplanation, setLocalFineExplanation] = useState<any>(null);
+    const [localFineExplanation, setLocalFineExplanation] = useState<React.ComponentProps<typeof FineExplanationModal>['fineExplanation']>(null);
     // Monthly collection summary from voucher data
     const [monthlySummary, setMonthlySummary] = useState({ cuotas: 0, gestion: 0, agasajo: 0, capital: 0, interes: 0, actividad: 0, multas: 0 });
     const [collectionsRefresh, setCollectionsRefresh] = useState(0);
@@ -315,18 +315,18 @@ export default function PagosTab({
             fineBaseAmount: number;
         }[] = [];
 
-        const loansMap = new Map(loans.map((l: any) => [l.id, l]));
-        const userActiveLoanMap = new Map();
-        loans.forEach((l: any) => {
+        const loansMap = new Map(loans.map((l) => [l.id, l]));
+        const userActiveLoanMap = new Map<string, LoanRecord>();
+        loans.forEach((l) => {
             if (l.status === 'active' || l.status === 'approved') {
                 userActiveLoanMap.set(l.user_id, l);
             }
         });
 
         // Collect ALL charges from members (sortedMembers already includes fee, agasajo, adminFee, and loan_payment)
-        members.forEach((m: any) => {
+        members.forEach((m) => {
             const charges = m.charges || {};
-            Object.values(charges).forEach((charge: any) => {
+            Object.values(charges).forEach((charge) => {
                 if (charge.status === 'paid') return;
 
                 // Deduplicate by charge ID
@@ -369,7 +369,7 @@ export default function PagosTab({
                     status: charge.status,
                     dueDate: charge.due_date || '',
                     daysOverdue: charge.daysOverdue || 0,
-                    isCarry: isAgasajoCarry,
+                    isCarry: Boolean(isAgasajoCarry),
                     chargeId: charge.id,
                     fineBaseAmount,
                 });
@@ -432,7 +432,7 @@ export default function PagosTab({
         });
 
         const lowerQuery = searchQuery.toLowerCase();
-        members.forEach((m: any) => {
+        members.forEach((m) => {
             const memberId = m.user_id || m.id;
             if (groupByMemberId.has(memberId)) return; // ya tiene cargos pendientes, ya está en la lista
 
@@ -1115,7 +1115,7 @@ export default function PagosTab({
                     onSelectMember={(id) => setSelectedMemberId(id)}
                     handleLoanRequest={handleLoanRequest}
                     handleRestructureSuccess={handleRestructureSuccess}
-                    loanToDelete={loanToDelete}
+                    loanToDelete={loanToDelete ?? null}
                     setLoanToDelete={setLoanToDelete}
                     handleDeleteLoan={handleDeleteLoan}
                     loanRequests={review ? [...loanRequests].sort((a, b) => Number(b.id === review) - Number(a.id === review)) : loanRequests}

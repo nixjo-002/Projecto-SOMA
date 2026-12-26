@@ -1,3 +1,4 @@
+import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { roundMoney } from '@/utils/money';
 import { useMemo } from 'react';
 import { calculateFine, checkOverdue } from '@/utils/financialUtils';
@@ -34,9 +35,9 @@ export function getFamilyMembers(memberId: string, allMembers: Member[]): Member
 
 // Extraído de useMemberSuspensionSummary para poder computar el mismo desglose
 // por cada miembro de una familia y sumarlos (useFamilySuspensionSummary).
-export function computeMemberSuspension(member: Member, fees: Fee[], loans: any[], groupConfig: any, currentTime: Date) {
+export function computeMemberSuspension(member: Member, fees: Fee[], loans: LoanRecord[], groupConfig: GroupConfig, currentTime: Date) {
     const memberFees = fees.filter(f => f.user_id === member.id);
-    const memberLoans = loans.filter((l: any) => l.user_id === member.id);
+    const memberLoans = loans.filter((l) => l.user_id === member.id);
 
     const result = {
             fee: { pending: 0, pendingCount: 0, favor: 0 },
@@ -92,8 +93,8 @@ export function computeMemberSuspension(member: Member, fees: Fee[], loans: any[
             if (f.type === 'loan_payment') {
                 const loanId = f.notes?.match(/Préstamo\s+([a-f0-9-]+)/i)?.[1];
                 const associatedLoan = loanId
-                    ? memberLoans.find((l: any) => l.id === loanId)
-                    : memberLoans.find((l: any) => l.status === 'active' || l.status === 'approved');
+                    ? memberLoans.find((l) => l.id === loanId)
+                    : memberLoans.find((l) => l.status === 'active' || l.status === 'approved');
 
                 let capitalPortion = remainingBase;
                 let interestPortion = 0;
@@ -146,8 +147,8 @@ export function computeMemberSuspension(member: Member, fees: Fee[], loans: any[
 
                 const loanId = f.loan_id || f.notes?.match(/Préstamo\s+([a-f0-9-]+)/i)?.[1];
                 const associatedLoan = loanId
-                    ? memberLoans.find((l: any) => l.id === loanId)
-                    : memberLoans.find((l: any) => l.status === 'active' || l.status === 'approved');
+                    ? memberLoans.find((l) => l.id === loanId)
+                    : memberLoans.find((l) => l.status === 'active' || l.status === 'approved');
                 if (associatedLoan && remainingBase > 0) {
                     loanInterestByLoan[associatedLoan.id] = (loanInterestByLoan[associatedLoan.id] || 0) + remainingBase;
                 }
@@ -187,13 +188,13 @@ export function computeMemberSuspension(member: Member, fees: Fee[], loans: any[
         const totalFavor = result.fee.favor + result.agasajo.favor;
 
         const loansWithPendingInterest = memberLoans
-            .filter((l: any) => (l.status === 'active' || l.status === 'approved') && loanInterestByLoan[l.id] > 0)
-            .map((l: any) => ({ ...l, pendingInterest: loanInterestByLoan[l.id], ownerName: displayName(member), ownerId: member.id }));
+            .filter((l) => (l.status === 'active' || l.status === 'approved') && loanInterestByLoan[l.id] > 0)
+            .map((l) => ({ ...l, pendingInterest: loanInterestByLoan[l.id], ownerName: displayName(member), ownerId: member.id }));
 
     return { ...result, totalPending, totalFavor, net: totalFavor - totalPending, loansWithPendingInterest };
 }
 
-export function useMemberSuspensionSummary(member: Member | null, fees: Fee[], loans: any[], groupConfig: any, currentTime: Date) {
+export function useMemberSuspensionSummary(member: Member | null, fees: Fee[], loans: LoanRecord[], groupConfig: GroupConfig, currentTime: Date) {
     return useMemo(() => {
         if (!member) return null;
         return computeMemberSuspension(member, fees, loans, groupConfig, currentTime);
@@ -203,24 +204,26 @@ export function useMemberSuspensionSummary(member: Member | null, fees: Fee[], l
 // Suma el desglose de computeMemberSuspension a través de todos los miembros de
 // una familia -- mismos campos que el resumen individual, más un desglose por
 // socio (memberBreakdown) para mostrar transparencia en la vista conjunta.
-export function useFamilySuspensionSummary(familyMembers: Member[], fees: Fee[], loans: any[], groupConfig: any, currentTime: Date) {
+export function useFamilySuspensionSummary(familyMembers: Member[], fees: Fee[], loans: LoanRecord[], groupConfig: GroupConfig, currentTime: Date) {
     return useMemo(() => {
         if (familyMembers.length === 0) return null;
 
         const perMember = familyMembers.map(m => ({ member: m, summary: computeMemberSuspension(m, fees, loans, groupConfig, currentTime) }));
 
-        const sum = (key: 'pending' | 'favor', bucket: 'fee' | 'agasajo' | 'adminFee' | 'loanCapital' | 'loanInterest' | 'fines') =>
-            perMember.reduce((acc, p) => acc + ((p.summary as any)[bucket]?.[key] || 0), 0);
+        const sumPending = (bucket: 'fee' | 'agasajo' | 'adminFee' | 'loanCapital' | 'loanInterest' | 'fines') =>
+            perMember.reduce((acc, p) => acc + (p.summary[bucket].pending || 0), 0);
+        const sumFavor = (bucket: 'fee' | 'agasajo') =>
+            perMember.reduce((acc, p) => acc + (p.summary[bucket].favor || 0), 0);
         const sumCount = (bucket: 'fee' | 'agasajo' | 'adminFee' | 'loanCapital' | 'loanInterest' | 'fines') =>
-            perMember.reduce((acc, p) => acc + ((p.summary as any)[bucket]?.pendingCount || 0), 0);
+            perMember.reduce((acc, p) => acc + p.summary[bucket].pendingCount, 0);
 
         const result = {
-            fee: { pending: sum('pending', 'fee'), pendingCount: sumCount('fee'), favor: sum('favor', 'fee') },
-            agasajo: { pending: sum('pending', 'agasajo'), pendingCount: sumCount('agasajo'), favor: sum('favor', 'agasajo') },
-            adminFee: { pending: sum('pending', 'adminFee'), pendingCount: sumCount('adminFee') },
-            loanCapital: { pending: sum('pending', 'loanCapital'), pendingCount: sumCount('loanCapital') },
-            loanInterest: { pending: sum('pending', 'loanInterest'), pendingCount: sumCount('loanInterest') },
-            fines: { pending: sum('pending', 'fines'), pendingCount: sumCount('fines') },
+            fee: { pending: sumPending('fee'), pendingCount: sumCount('fee'), favor: sumFavor('fee') },
+            agasajo: { pending: sumPending('agasajo'), pendingCount: sumCount('agasajo'), favor: sumFavor('agasajo') },
+            adminFee: { pending: sumPending('adminFee'), pendingCount: sumCount('adminFee') },
+            loanCapital: { pending: sumPending('loanCapital'), pendingCount: sumCount('loanCapital') },
+            loanInterest: { pending: sumPending('loanInterest'), pendingCount: sumCount('loanInterest') },
+            fines: { pending: sumPending('fines'), pendingCount: sumCount('fines') },
             finesPaid: perMember.reduce((acc, p) => acc + p.summary.finesPaid, 0),
         };
         const totalPending = perMember.reduce((acc, p) => acc + p.summary.totalPending, 0);
@@ -241,7 +244,7 @@ export interface ItemModalCharge {
 // puntualmente cuáles "Omitir" en vez de un botón de "eliminar todas". La multa se
 // calcula en vivo solo para mostrarla -- si tiene multa y se omite, el backend la
 // congela en un cargo type='fine' aparte (ver ChargesService.deletePendingFeesForMember).
-export function buildItemModalCharges(type: 'fee' | 'agasajo' | 'adminFee', people: Member[], fees: Fee[], groupConfig: any, currentTime: Date): { paid: ItemModalCharge[]; pending: ItemModalCharge[] } {
+export function buildItemModalCharges(type: 'fee' | 'agasajo' | 'adminFee', people: Member[], fees: Fee[], groupConfig: GroupConfig, currentTime: Date): { paid: ItemModalCharge[]; pending: ItemModalCharge[] } {
     const nameById = new Map(people.map(m => [m.id, displayName(m)]));
     const ids = new Set(people.map(m => m.id));
     const paid: ItemModalCharge[] = [];
@@ -277,18 +280,18 @@ export interface LoanInterestRow {
 // Igual desglose capital/interés por cuota que computeMemberSuspension, pero a
 // nivel de cada cargo individual (no sumado) -- necesario para que el modal
 // permita condonar el interés de una cuota puntual sin tocar las demás.
-export function buildLoanInterestRows(people: Member[], fees: Fee[], loans: any[], currentTime: Date): LoanInterestRow[] {
+export function buildLoanInterestRows(people: Member[], fees: Fee[], loans: LoanRecord[]): LoanInterestRow[] {
     const rows: LoanInterestRow[] = [];
     for (const member of people) {
-        const memberLoans = loans.filter((l: any) => l.user_id === member.id);
+        const memberLoans = loans.filter((l) => l.user_id === member.id);
 
         // Préstamos viejos: capital+interés combinados en un solo cargo, hay que partir.
         const legacyFees = fees.filter(f => f.user_id === member.id && f.type === 'loan_payment' && f.status !== 'paid' && !f.interest_waived);
         for (const f of legacyFees) {
             const loanIdMatch = f.loan_id || f.notes?.match(/Préstamo\s+([a-f0-9-]+)/i)?.[1];
             const associatedLoan = loanIdMatch
-                ? memberLoans.find((l: any) => l.id === loanIdMatch)
-                : memberLoans.find((l: any) => l.status === 'active' || l.status === 'approved');
+                ? memberLoans.find((l) => l.id === loanIdMatch)
+                : memberLoans.find((l) => l.status === 'active' || l.status === 'approved');
             if (!associatedLoan || !['active', 'approved'].includes(associatedLoan.status) || !(Number(associatedLoan.term_months) > 0)) continue;
 
             const remainingBase = Number(f.amount) - Number(f.paid_amount || 0);
@@ -313,8 +316,8 @@ export function buildLoanInterestRows(people: Member[], fees: Fee[], loans: any[
         for (const f of newInterestFees) {
             const loanId = f.loan_id || f.notes?.match(/Préstamo\s+([a-f0-9-]+)/i)?.[1];
             const associatedLoan = loanId
-                ? memberLoans.find((l: any) => l.id === loanId)
-                : memberLoans.find((l: any) => l.status === 'active' || l.status === 'approved');
+                ? memberLoans.find((l) => l.id === loanId)
+                : memberLoans.find((l) => l.status === 'active' || l.status === 'approved');
             if (!associatedLoan || !['active', 'approved'].includes(associatedLoan.status)) continue;
 
             const interestPortion = Number(f.amount) - Number(f.paid_amount || 0);
@@ -364,7 +367,7 @@ export const PAYABLE_TYPE_ORDER: PayableRow['type'][] = ['fee', 'agasajo', 'admi
 // (fineBase = interés teórico mensual del préstamo para loan_payment, si no, el
 // propio saldo pendiente) -- para que lo que ve el admin en el modal coincida
 // exactamente con lo que el backend va a cobrar al confirmar.
-export function buildPayableCharges(people: Member[], fees: Fee[], loans: any[], groupConfig: any, currentTime: Date): PayableRow[] {
+export function buildPayableCharges(people: Member[], fees: Fee[], loans: LoanRecord[], groupConfig: GroupConfig, currentTime: Date): PayableRow[] {
     const nameById = new Map(people.map(m => [m.id, displayName(m)]));
     const ids = new Set(people.map(m => m.id));
     const rows: PayableRow[] = [];
@@ -380,11 +383,11 @@ export function buildPayableCharges(people: Member[], fees: Fee[], loans: any[],
         if (!f.interest_waived && checkOverdue(f, currentTime)) {
             let fineBase = base;
             if (f.type === 'loan_payment') {
-                const memberLoans = loans.filter((l: any) => l.user_id === f.user_id);
+                const memberLoans = loans.filter((l) => l.user_id === f.user_id);
                 const loanIdMatch = f.notes?.match(/Préstamo\s+([a-f0-9-]+)/i)?.[1];
                 const associatedLoan = loanIdMatch
-                    ? memberLoans.find((l: any) => l.id === loanIdMatch)
-                    : memberLoans.find((l: any) => l.status === 'active' || l.status === 'approved');
+                    ? memberLoans.find((l) => l.id === loanIdMatch)
+                    : memberLoans.find((l) => l.status === 'active' || l.status === 'approved');
                 if (associatedLoan && Number(associatedLoan.amount) > 0) {
                     fineBase = Number(associatedLoan.amount) * (Number(associatedLoan.interest_rate) / 100);
                 }

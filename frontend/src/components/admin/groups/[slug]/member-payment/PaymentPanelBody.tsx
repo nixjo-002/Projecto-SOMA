@@ -179,7 +179,7 @@ export function PaymentPanelBody({
                     const isPast = period < currentPeriod;
                     const periodAllocated = charges.reduce((sum, c) => sum + (allocations[c.fee.id]?.amount || 0), 0);
                     const regularizationMinimum = charges.reduce((sum, c) =>
-                        sum + Number((c.fee as any).regularizationMinimum || 0), 0);
+                        sum + Number(c.fee.regularizationMinimum || 0), 0);
 
                     return (
                         <div key={period} className="border border-slate-200 rounded-xl overflow-hidden">
@@ -248,7 +248,7 @@ export function PaymentPanelBody({
                                                     </div>
                                                     {isSuspendedRegularization && (
                                                         <p className="text-xs font-bold text-violet-600 mt-0.5">
-                                                            Depósito mínimo del mes: ${Number((charge.fee as any).regularizationMinimum || 0).toFixed(2)}
+                                                            Depósito mínimo del mes: ${Number(charge.fee.regularizationMinimum || 0).toFixed(2)}
                                                         </p>
                                                     )}
                                                     {charge.fine > 0 && (

@@ -35,7 +35,7 @@ describe('computeMonthlyCashFlow', () => {
 });
 
 describe('computeGroupGlobalSummary', () => {
-    const config = { fees: { fineType: 'fixed', fineAmount: 2 } };
+    const config = { fees: { fineType: 'fixed' as const, fineAmount: 2 } };
 
     it('separa base y multa cobradas, e incluye la multa congelada (type=fine) en multas', () => {
         const fees = [
@@ -61,7 +61,7 @@ describe('computeGroupGlobalSummary', () => {
 describe('cuota de diciembre adelantada en enero (part 1)', () => {
     type Params = Parameters<typeof computeFeesByMonth>[0];
     type Charge = { id: string };
-    const config = { fees: { fineType: 'fixed', fineAmount: 2 } } as unknown as Params['groupConfig'];
+    const config = { fees: { fineType: 'fixed' as const, fineAmount: 2 } };
     const charges = [
         fee({ id: 'ene', user_id: 'u1', type: 'fee', period: '2027-01', amount: '20', paid_amount: '0', status: 'pending', due_date: '2027-01-13T04:59:59.999Z' }),
         fee({ id: 'dic', user_id: 'u1', type: 'fee', part: 1, period: '2027-01', amount: '20', paid_amount: '0', status: 'pending', due_date: '2027-02-13T04:59:59.999Z' }),

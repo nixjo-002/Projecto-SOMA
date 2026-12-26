@@ -1,3 +1,4 @@
+import type { GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import React, { useState } from 'react';
 import { Wallet, CalendarPlus, Trash2, CalendarClock, Settings } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
@@ -11,9 +12,9 @@ interface AportesAnnualModalProps {
     cycleYear?: number;
     isOpen: boolean;
     onClose: () => void;
-    members: any[];
+    members: Member[];
     fees: Fee[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     groupName: string;
     currentTime: Date;
     getAvatarColor: (first: string, last: string) => string;

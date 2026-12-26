@@ -1,10 +1,10 @@
 'use client';
 
+import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import ToExtraSavingsButton from './member-payment/ToExtraSavingsButton';
 import ToVoluntarySavingsButton, { showsVoluntarySavings } from './member-payment/ToVoluntarySavingsButton';
-import { Search } from 'lucide-react';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
 import { calculateFine, checkOverdue, computeLoanSplit } from '@/utils/financialUtils';
 import { r2, chargePendingMax, capAndOverflow } from '@/lib/paymentAllocation';
@@ -25,14 +25,14 @@ interface MemberPaymentPanelProps {
     onClose: () => void;
     fees: Fee[];
     members: Member[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     currentPeriod: string;
     // keepOpen=true cuando al miembro le quedan más comprobantes de WhatsApp por
     // resolver -- el padre no debería cerrar el panel en ese caso.
     onPaymentComplete?: (keepOpen?: boolean) => void;
     groupId?: string;
-    loans?: any[];
+    loans?: LoanRecord[];
     // Al venir de "Revisar Pagos" el miembro ya está elegido -- salta la pantalla de
     // selección y dispara el auto-fetch de un comprobante de WhatsApp pendiente.
     initialMemberId?: string;
@@ -292,19 +292,19 @@ export default function MemberPaymentPanel({
 
     // Get the correct base amount for fine calculation
     // For loan_payment: use only the interest portion, not the full installment
-    const getFineBaseAmount = (fee: Fee): number => {
+    const getFineBaseAmount = useCallback((fee: Fee): number => {
         if (fee.type === 'loan_payment') {
             const loanIdMatch = fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/i);
             const loanId = loanIdMatch?.[1];
             const loan = loanId
-                ? loans.find((l: any) => l.id === loanId)
-                : loans.find((l: any) => l.user_id === fee.user_id && (l.status === 'active' || l.status === 'approved'));
+                ? loans.find((l) => l.id === loanId)
+                : loans.find((l) => l.user_id === fee.user_id && (l.status === 'active' || l.status === 'approved'));
             if (loan) {
                 return computeLoanSplit(loan).interestPerMonth;
             }
         }
         return Number(fee.amount);
-    };
+    }, [loans]);
 
     // === Helpers ===
     const getMemberFullName = (member: Member | undefined) => {
@@ -312,31 +312,7 @@ export default function MemberPaymentPanel({
         return formatMemberName(member);
     };
 
-    const getMemberShortName = (member: Member | undefined) => {
-        if (!member) return '??';
-        return formatMemberName(member);
-    };
 
-    const getTypeLabel = (type: string, fee?: { type?: string; part?: number | string | null }) => {
-        if (fee && isAdvanceFee(fee)) return ADVANCE_FEE_LABEL;
-        const labels: Record<string, string> = {
-            'monthly': 'Aporte', 'fee': 'Aporte', 'Aporte': 'Aporte', 'Cuota': 'Aporte',
-            'agasajo': 'Agasajo', 'Agasajo': 'Agasajo',
-            'adminFee': 'Gestión', 'admin': 'Gestión', 'Gestión': 'Gestión',
-            'loan_payment': 'Préstamo',
-            'loan_capital': 'Capital Préstamo', 'loan_interest': 'Interés Préstamo',
-            'extra_activity': 'Actividad',
-            'extra_savings': 'Ahorro extra',
-            'fine': 'Multa',
-        };
-        return labels[type] || type;
-    };
-
-    const getTypeSortOrder = (type: string): number => {
-        const label = getTypeLabel(type);
-        const order: Record<string, number> = { 'Agasajo': 0, 'Aporte': 1, 'Gestión': 2, 'Préstamo': 3, 'Multa': 4 };
-        return order[label] ?? 4;
-    };
 
     const formatPeriodLabel = (period: string) => {
         const [year, month] = period.split('-');
@@ -357,15 +333,15 @@ export default function MemberPaymentPanel({
     }, [members]);
 
     // === Family info ===
-    const getFamilyInfo = (member: Member) => {
+    const getFamilyInfo = useCallback((member: Member) => {
         const isHead = members.some(m => m.family_head_id === member.id);
         const dependents = members.filter(m => m.family_head_id === member.id);
         const head = member.family_head_id ? members.find(m => m.id === member.family_head_id) : null;
         const hasFamily = isHead || !!member.family_head_id;
         return { isHead, dependents, head, hasFamily };
-    };
+    }, [members]);
 
-    const getFamilyMembers = (memberId: string): Member[] => {
+    const getFamilyMembers = useCallback((memberId: string): Member[] => {
         const member = members.find(m => m.id === memberId);
         if (!member) return [];
         const { isHead, dependents, head } = getFamilyInfo(member);
@@ -375,10 +351,10 @@ export default function MemberPaymentPanel({
             return [head, ...allDependents];
         }
         return [member];
-    };
+    }, [members, getFamilyInfo]);
 
     // === Get charges grouped by period with agasajo carry-forward ===
-    const getChargesByPeriod = (memberIds: string[]) => {
+    const getChargesByPeriod = useCallback((memberIds: string[]) => {
         const pendingFees = fees.filter(f =>
             memberIds.includes(f.user_id) && f.status !== 'paid'
         );
@@ -481,7 +457,7 @@ export default function MemberPaymentPanel({
                         amount: totalAmount,
                         paid_amount: totalPaid,
                         notes: `Acumulado de ${userFees.length} Agasajos`
-                    } as any;
+                    };
                     addChargeToGroup(virtualFee, period, totalFine);
                 }
             });
@@ -559,7 +535,7 @@ export default function MemberPaymentPanel({
                         amount: totalAmount,
                         paid_amount: totalPaid,
                         notes: `Capital consolidado de ${userFees.length} préstamos`,
-                    } as any;
+                    };
                     addChargeToGroup(virtualFee, period, 0);
                 }
             });
@@ -586,7 +562,7 @@ export default function MemberPaymentPanel({
                 charges: grouped[period],
                 total: grouped[period].reduce((sum, c) => sum + c.totalWithFine, 0),
             }));
-    };
+    }, [fees, members, groupConfig, currentPeriod, currentTime, getFineBaseAmount]);
 
     // === Search filter ===
     const filteredMembers = useMemo(() => {
@@ -602,19 +578,23 @@ export default function MemberPaymentPanel({
         const memberIds = familyMembers.map(m => m.id);
         const periodGroups = getChargesByPeriod(memberIds);
         return { familyMembers, periodGroups };
-    }, [selectedMemberId, fees, members, currentTime, currentPeriod]);
+    }, [selectedMemberId, getFamilyMembers, getChargesByPeriod]);
 
-    // === Auto-expand ===
-    useMemo(() => {
-        if (!selectedData) return;
-        const autoExpand = new Set<string>();
-        selectedData.periodGroups.forEach(pg => {
-            if (pg.period <= currentPeriod) autoExpand.add(pg.period);
-        });
-        setExpandedPeriods(autoExpand);
-        setAllocations({});
-        setEditingFeeId(null);
-    }, [selectedMemberId, selectedData?.periodGroups.length]);
+    // Se conserva la distribución manual al refrescar importes del mismo socio.
+    const scope = JSON.stringify([selectedMemberId, selectedData?.periodGroups.length]);
+    const [previousScope, setPreviousScope] = useState<string | null>(null);
+    if (scope !== previousScope) {
+        setPreviousScope(scope);
+        if (selectedData) {
+            const autoExpand = new Set<string>();
+            selectedData.periodGroups.forEach(pg => {
+                if (pg.period <= currentPeriod) autoExpand.add(pg.period);
+            });
+            setExpandedPeriods(autoExpand);
+            setAllocations({});
+            setEditingFeeId(null);
+        }
+    }
 
     // === Allocation tracking ===
     const totalAllocated = useMemo(() => {
@@ -904,3 +884,29 @@ export default function MemberPaymentPanel({
         </>
     );
 }
+
+const getTypeLabel = (type: string, fee?: { type?: string; part?: number | string | null }) => {
+    if (fee && isAdvanceFee(fee)) return ADVANCE_FEE_LABEL;
+    const labels: Record<string, string> = {
+        'monthly': 'Aporte', 'fee': 'Aporte', 'Aporte': 'Aporte', 'Cuota': 'Aporte',
+        'agasajo': 'Agasajo', 'Agasajo': 'Agasajo',
+        'adminFee': 'Gestión', 'admin': 'Gestión', 'Gestión': 'Gestión',
+        'loan_payment': 'Préstamo',
+        'loan_capital': 'Capital Préstamo', 'loan_interest': 'Interés Préstamo',
+        'extra_activity': 'Actividad',
+        'extra_savings': 'Ahorro extra',
+        'fine': 'Multa',
+    };
+    return labels[type] || type;
+};
+
+const getTypeSortOrder = (type: string): number => {
+    const label = getTypeLabel(type);
+    const order: Record<string, number> = { 'Agasajo': 0, 'Aporte': 1, 'Gestión': 2, 'Préstamo': 3, 'Multa': 4 };
+    return order[label] ?? 4;
+};
+
+const getMemberShortName = (member: Member | undefined) => {
+    if (!member) return '??';
+    return formatMemberName(member);
+};

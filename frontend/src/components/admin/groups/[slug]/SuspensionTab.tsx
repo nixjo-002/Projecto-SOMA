@@ -1,7 +1,8 @@
 "use client";
 
+import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffectEvent, useEffect, useMemo, useState } from 'react';
 import { UserMinus, Search, ChevronRight, Wallet, Gift, Briefcase, Landmark, Percent, AlertTriangle, PiggyBank, ArrowLeftRight, History, Undo2, CheckCircle2, X, MessageCircle } from 'lucide-react';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import MemberStatusBadge from '@/components/groups/MemberStatusBadge';
@@ -19,8 +20,8 @@ interface SuspensionTabProps {
     groupId: string;
     members: Member[];
     fees: Fee[];
-    loans: any[];
-    groupConfig: any;
+    loans: LoanRecord[];
+    groupConfig: GroupConfig;
     currentTime: Date;
     getAvatarColor: (firstName: string, lastName: string) => string;
     handleSetMemberSuspension: (memberId: string, suspended: boolean, reason?: string) => Promise<{ success: boolean }>;
@@ -140,10 +141,12 @@ export default function SuspensionTab({
         setLinkMode(false);
     }, [selectedMember?.id]);
 
-    useEffect(() => {
+    const scopeKey = JSON.stringify(historyScopeIds);
+    const loadActions = useEffectEvent(() => {
         if (selectedMember) fetchActions(historyScopeIds);
         else setActions([]);
-    }, [selectedMember?.id, activeLinkMode, extraLinkedIds.join(',')]);
+    });
+    useEffect(() => { loadActions(); }, [groupId, scopeKey]);
 
     const handleConfirm = async () => {
         if (!selectedMember || !confirmAction) return;
@@ -231,13 +234,13 @@ export default function SuspensionTab({
         setSendingReport(false);
     };
 
-    const Card = ({ icon: Icon, label, value, count, tone, onClick }: { icon: any; label: string; value: number; count?: number; tone: 'debt' | 'favor' | 'fine'; onClick?: () => void }) => {
+    const Card = ({ icon: Icon, label, value, count, tone, onClick }: { icon: import('lucide-react').LucideIcon; label: string; value: number; count?: number; tone: 'debt' | 'favor' | 'fine'; onClick?: () => void }) => {
         const styles = {
             debt: { bg: 'bg-white', border: 'border-slate-200', iconBg: 'bg-slate-100', iconText: 'text-slate-500', valueText: 'text-slate-800' },
             fine: { bg: 'bg-rose-50/60', border: 'border-rose-100', iconBg: 'bg-rose-100', iconText: 'text-rose-500', valueText: 'text-rose-700' },
             favor: { bg: 'bg-emerald-50/60', border: 'border-emerald-100', iconBg: 'bg-emerald-100', iconText: 'text-emerald-600', valueText: 'text-emerald-700' },
         }[tone];
-        const Tag: any = onClick ? 'button' : 'div';
+        const Tag = onClick ? 'button' : 'div';
         return (
             <Tag
                 onClick={onClick}
@@ -645,7 +648,6 @@ export default function SuspensionTab({
                     people={activeLinkMode ? linkedMembers : [selectedMember]}
                     fees={fees}
                     loans={loans}
-                    currentTime={closureDate}
                     isFamilyMode={activeLinkMode}
                     onClose={() => setLoanModalOpen(false)}
                     onOmit={handleOmitLoanInterest}

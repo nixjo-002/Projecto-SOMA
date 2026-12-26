@@ -1,3 +1,4 @@
+import type { MemberUpdate } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState } from 'react';
 import { ChevronDown, CopyPlus, PiggyBank, Calendar, Users, UserPlus, Trash2, UserCog, Edit2, Activity, Settings, UserMinus, Bell, Search, Shield, Loader2 } from 'lucide-react';
@@ -23,12 +24,12 @@ interface OverviewTabProps {
     setMemberToRemove: (member: Member | null) => void;
     getAvatarColor: (firstName: string, lastName: string) => string;
     calculateAge: (dateString?: string) => number | null;
-    onAssignFamilyHead: (memberId: string, headId: string | null) => Promise<any>;
-    onUpdateMember: (userId: string, memberData: any) => Promise<void>;
+    onAssignFamilyHead: (memberId: string, headId: string | null) => Promise<{ success: boolean }>;
+    onUpdateMember: (userId: string, memberData: MemberUpdate) => Promise<void>;
     onManageMemberStatus: (memberId: string) => void;
     onOpenMemberReport: (memberId: string) => void;
-    onSetNotificationMode: (memberId: string, mode: 'own' | 'head_only' | 'both') => Promise<any>;
-    onSetGroupAdmin: (memberId: string, isGroupAdmin: boolean) => Promise<any>;
+    onSetNotificationMode: (memberId: string, mode: 'own' | 'head_only' | 'both') => Promise<{ success: boolean }>;
+    onSetGroupAdmin: (memberId: string, isGroupAdmin: boolean) => Promise<{ success: boolean }>;
     notificationsEnabled: boolean;
     onRefresh?: () => void;
     /** Se creó una cuenta adicional: ofrecerle las cuotas del grupo, como a un socio nuevo. */
@@ -106,7 +107,7 @@ export default function OverviewTab({
         if (!ok) return;
         setSavingAdminId(memberId);
         try {
-            const result = await onSetGroupAdmin(memberId, !member.is_group_admin) as { success?: boolean } | undefined;
+            const result = await onSetGroupAdmin(memberId, !member.is_group_admin);
             if (result?.success) toast.success(member.is_group_admin ? `${name} ya no administra el grupo` : `${name} ahora administra el grupo`);
         } finally {
             setSavingAdminId(null);
@@ -119,7 +120,8 @@ export default function OverviewTab({
     ) : null;
     const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const suspendedCount = group.members.filter(member => member.status === 'suspended').length;
-    const filteredMembers = group.members.filter(member => (!showSuspendedOnly || member.status === 'suspended') && normalize(`${formatMemberName(member)} ${member.cedula} ${member.telefono || ''}`).includes(normalize(search.trim())));
+    const query = normalize(search.trim());
+    const filteredMembers = group.members.filter(member => (!showSuspendedOnly || member.status === 'suspended') && normalize(`${formatMemberName(member)} ${member.cedula} ${member.telefono || ''}`).includes(query));
     // Cada cuenta adicional va justo debajo de la persona a la que pertenece.
     const visibleMembers = nestUnderOwner(filteredMembers, (member) => member.id, extraAccountOwner);
     const ownerVisible = (member: Member) => !!member.is_extra_account && visibleMembers.some((m) => m.id === member.family_head_id);
@@ -132,8 +134,9 @@ export default function OverviewTab({
         <GroupAdminBanner />
             {/* Celular: el nombre del grupo ya está en la barra superior; aquí solo conteo + acción. */}
             <div className="mb-3 flex items-center gap-2 lg:hidden">
-                <p className="min-w-0 flex-1 text-sm font-semibold text-slate-600">
-                    <span className="font-black text-slate-900">{group.member_count}</span> miembros
+                <p role="status" className="min-w-0 flex-1 text-sm font-semibold text-slate-600">
+                    {(query || showSuspendedOnly) && <span>{visibleMembers.length} de </span>}
+                    <span className="font-black text-slate-900">{group.member_count}</span> {Number(group.member_count) === 1 ? 'miembro' : 'miembros'}
                 </p>
                 {suspendedCount > 0 && (
                     <button type="button" onClick={() => setShowSuspendedOnly(value => !value)} aria-pressed={showSuspendedOnly} className={`min-h-11 rounded-xl border px-3 text-sm font-bold ${showSuspendedOnly ? 'border-rose-300 bg-rose-100 text-rose-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>

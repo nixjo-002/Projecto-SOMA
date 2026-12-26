@@ -108,7 +108,7 @@ export function PaymentPanelFooter({
                         const originalFee = fees.find(f => f.id === alloc.feeId);
                         const liveFine = (originalFee?.type !== 'adminFee' && originalFee?.type !== 'loan_capital')
                             ? calculateFine(
-                                getFineBaseAmount(originalFee || { amount: 0, type: 'fee' } as any),
+                                originalFee ? getFineBaseAmount(originalFee) : 0,
                                 new Date(originalFee?.due_date || new Date()),
                                 originalFee?.type || 'fee',
                                 originalFee?.rules_config ?? groupConfig,

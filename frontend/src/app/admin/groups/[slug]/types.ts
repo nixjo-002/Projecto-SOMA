@@ -1,3 +1,9 @@
+import type { LoanLike } from '@/utils/financialUtils';
+
+export type MemberUpdate = Record<
+    'first_name' | 'middle_name' | 'last_name' | 'second_last_name' | 'cedula' | 'email' | 'telefono' | 'fecha_nacimiento',
+    string
+>;
 
 export interface Member {
     avatar?: string | null;
@@ -49,14 +55,17 @@ export interface Member {
             status: string;
             due_date: string;
             fine: number;
-            fine_type: string;
+            loan_id?: string;
+            fine_type?: string;
+            fine_amount?: string | number;
+            part?: string | number;
             type: string;
             period?: string; // Added period
             voucher_url?: string;
             paid_at?: string;
             notes?: string;
             daysOverdue?: number;
-            vouchers?: any[];
+            vouchers?: ChargeVoucher[];
         };
     };
 }
@@ -75,15 +84,16 @@ export interface GroupDetails {
     created_at: string;
     member_count: number;
     members: Member[];
-    modules_config?: any;
+    modules_config?: GroupConfig;
 }
 
 export interface Fee {
-    rules_config?: Record<string, any>;
+    rules_config?: import('@/utils/financialUtils').FineRules;
     id: string;
     user_id: string;
-    amount: string;
-    paid_amount: string;
+    amount: string | number;
+    paid_amount: string | number;
+    regularizationMinimum?: number;
     type: string;
     status: string;
     period: string;
@@ -92,7 +102,7 @@ export interface Fee {
     voucher_url?: string;
     notes?: string;
     loan_id?: string;
-    vouchers?: any[];
+    vouchers?: ChargeVoucher[];
     fine_amount?: string;
     /** 0 salvo la cuota de diciembre adelantada en enero (lib/advanceFee.ts). */
     part?: number | string;
@@ -127,8 +137,43 @@ export interface GroupGlobalSummary {
     };
 }
 
-// Formas sueltas que llegan del backend sin tipar todavía (modules_config del grupo y filas de
-// préstamos). Un solo alias en vez de repetir `any` en cada firma que las recibe
-// (useGroupPageLogic y groupPageDerived); tiparlas de verdad es una tarea aparte.
-export type GroupConfig = any;
-export type LoanRecord = any;
+export type GroupConfig = Record<string, {
+    enabled?: boolean;
+    fineType?: 'none' | 'fixed' | 'percentage_fixed' | 'daily_simple' | 'step_cumulative';
+    [key: string]: string | number | boolean | undefined;
+}>;
+
+export interface LoanRequestInput {
+    userId: string;
+    amount: number;
+    termMonths: number;
+    interestRate: number;
+    simulatedDate: string;
+}
+
+export type LoanDeletion = { id: string; memberName: string; amount: number };
+
+export interface LoanRecord extends LoanLike {
+    original_amount: number | string;
+    term_months: number;
+    created_at: string;
+    member_name?: string;
+    id: string;
+    user_id: string;
+    status: string;
+}
+
+export interface ChargeVoucher {
+    allocation_id?: string;
+    date?: string;
+    fine_amount?: string | number;
+    id?: string;
+    voucher_url?: string;
+    url?: string;
+    image_url?: string;
+    transaction_id?: string;
+    bank_name?: string;
+    origin_name?: string;
+    destination_name?: string;
+    amount?: number | string;
+}

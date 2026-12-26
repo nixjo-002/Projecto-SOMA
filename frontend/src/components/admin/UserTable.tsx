@@ -4,14 +4,15 @@ import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import React, { useState } from 'react';
 import {
-    MoreVertical, CheckSquare, Square, ChevronDown, ChevronUp,
-    Search, Filter, Download, Trash2, Edit2, ShieldCheck, Ban, Check, KeyRound
+    CheckSquare, Square,
+    Search, Trash2, Edit2, ShieldCheck, Ban, Check, KeyRound
 } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { useTime } from '@/context/TimeContext';
 import { formatMemberName } from '@/lib/memberName';
 
 interface UserData {
+    fecha_nacimiento?: string;
     avatar?: string | null;
     id: string;
     first_name: string;
@@ -25,7 +26,6 @@ interface UserData {
     is_active: boolean;
     created_at: string;
     group_names?: string[];
-    [key: string]: any;
 }
 
 interface UserTableProps {
@@ -43,7 +43,7 @@ interface UserTableProps {
     mode: 'pending' | 'active'; // New prop
 }
 
-export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsapp, onResetPassword, onEdit, onDelete, onBulkDelete, mode }: UserTableProps) {
+export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsapp, onResetPassword, onEdit, onDelete, onBulkDelete }: UserTableProps) {
     const { currentTime } = useTime(); // Hook into simulated time
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [filter, setFilter] = useState('');
@@ -68,6 +68,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                 return sortDir === 'asc' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
             }
 
+            if (valA == null || valB == null) return 0;
             if (valA < valB) return sortDir === 'asc' ? -1 : 1;
             if (valA > valB) return sortDir === 'asc' ? 1 : -1;
             return 0;

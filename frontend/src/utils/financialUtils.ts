@@ -2,13 +2,19 @@
 import { Fee } from '@/app/admin/groups/[slug]/types';
 
 // Types for configuration to avoid 'any' where possible
-interface FineConfig {
-    fineType: 'none' | 'fixed' | 'percentage_fixed' | 'daily_simple' | 'step_cumulative';
+export interface FineConfig {
+    fineType?: 'none' | 'fixed' | 'percentage_fixed' | 'daily_simple' | 'step_cumulative';
     fineAmount?: number | string;
     finePercentage?: number | string;
     fineDailyPercentage?: number | string;
     fineInitialPercentage?: number | string;
     fineDailyPercentageStep?: number | string;
+}
+
+export type FineRules = Record<string, unknown>;
+
+export function ruleFields(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
 export interface LoanLike {
@@ -44,18 +50,19 @@ export const computeLoanSplit = (loan: LoanLike): LoanSplit => {
 /**
  * Helper to get the correct fine configuration based on charge type.
  */
-export const getFineConfig = (chargeType: string, groupConfig: any): FineConfig => {
+export const getFineConfig = (chargeType: string, groupConfig: unknown): FineConfig => {
+    const rules = ruleFields(groupConfig);
     const type = chargeType.toLowerCase();
     // Una multa congelada (ver ChargesService.deletePendingFeesForMember en el backend)
     // es ya el monto final de la penalización -- no debe volver a generar multa sobre sí misma.
     if (type === 'fine') return { fineType: 'none' };
     // Un depósito de ahorro extra nunca es deuda: nunca genera multa (docs/ahorro-extra.md).
     if (type === 'extra_savings') return { fineType: 'none' };
-    if (type === 'agasajo') return groupConfig.agasajo || {};
-    if (type === 'loan_payment' || type === 'loan_interest' || type === 'préstamo' || type === 'prestamo') return groupConfig.loans || {};
-    if (type === 'extra_activity') return groupConfig.extraActivity || groupConfig.agasajo || {};
+    if (type === 'agasajo') return ruleFields(rules.agasajo);
+    if (type === 'loan_payment' || type === 'loan_interest' || type === 'préstamo' || type === 'prestamo') return ruleFields(rules.loans);
+    if (type === 'extra_activity') return ruleFields(rules.extraActivity || rules.agasajo);
     // Default to fees for 'fee', 'monthly', 'aporte', or unknowns (safest fallback)
-    return groupConfig.fees || {};
+    return ruleFields(rules.fees);
 };
 
 // Año/mes/día calendario en Ecuador (UTC-5) para un instante dado, sin importar en qué
@@ -81,7 +88,7 @@ const ecuadorYMD = (d: Date): { y: number; m: number; day: number } => {
  * Check if a fee is overdue relative to a specific time (usually global System Clock).
  * Returns true only if status is pending/partial AND current date > due date.
  */
-export const checkOverdue = (fee: Fee, currentTime: Date): boolean => {
+export const checkOverdue = (fee: Pick<Fee, 'type' | 'due_date' | 'status' | 'interest_waived'>, currentTime: Date): boolean => {
     if (fee.interest_waived) return false;
     if (fee.status !== 'pending' && fee.status !== 'partial') return false;
     if (fee.type === 'adminFee' || fee.type === 'Gestión' || fee.type === 'fine' || fee.type === 'loan_capital' || fee.type === 'extra_savings') return false; // Admin fees / multas congeladas no generan multa propia
@@ -163,7 +170,7 @@ export const calculateFine = (
     chargeAmount: number,
     dueDate: Date,
     chargeType: string,
-    groupConfig: any,
+    groupConfig: unknown,
     currentTime: Date
 ): number => {
     // 1. Get Config

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import Image from 'next/image';
+import React, { useState, useRef, useCallback, useEffect, useEffectEvent } from 'react';
 import { X, Upload, ClipboardPaste, Loader2, FileText, CheckCircle2, AlertCircle, Image as ImageIcon, RotateCcw } from 'lucide-react';
 
 interface ExtractedData {
@@ -45,6 +46,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
     }, [isOpen]);
 
     // === PASTE HANDLER (Ctrl+V) ===
+    const receivePaste = useEffectEvent((file: File) => handleImageReceived(file));
     useEffect(() => {
         if (!isOpen) return;
 
@@ -56,7 +58,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                 if (item.type.startsWith('image/')) {
                     e.preventDefault();
                     const file = item.getAsFile();
-                    if (file) handleImageReceived(file);
+                    if (file) receivePaste(file);
                     return;
                 }
             }
@@ -77,14 +79,14 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
         setIsDragOver(false);
     }, []);
 
-    const handleDrop = useCallback((e: React.DragEvent) => {
+    const handleDrop = (e: React.DragEvent) => {
         e.preventDefault();
         setIsDragOver(false);
         const file = e.dataTransfer.files[0];
         if (file && file.type.startsWith('image/')) {
             handleImageReceived(file);
         }
-    }, []);
+    };
 
     // === FILE INPUT ===
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -120,7 +122,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
             const Tesseract = (await import('tesseract.js')).default;
 
             const { data } = await Tesseract.recognize(file, 'spa', {
-                logger: (info: any) => {
+                logger: (info: { status: string; progress: number }) => {
                     if (info.status === 'recognizing text') {
                         setOcrProgress(Math.round(info.progress * 100));
                     }
@@ -394,7 +396,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                             {/* Image preview while processing */}
                             {imagePreview && (
                                 <div className="relative rounded-2xl overflow-hidden border border-slate-200">
-                                    <img src={imagePreview} alt="Comprobante" className="w-full max-h-72 object-contain bg-slate-50" />
+                                    <Image unoptimized width={0} height={0} src={imagePreview} alt="Comprobante" className="h-auto w-full max-h-72 object-contain bg-slate-50" />
                                     <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center">
                                         <div className="text-center">
                                             <Loader2 className="w-12 h-12 text-white animate-spin mx-auto mb-3" />
@@ -440,7 +442,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                             {/* Image preview (small) */}
                             {imagePreview && (
                                 <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
-                                    <img src={imagePreview} alt="Comprobante" className="w-full max-h-48 object-contain" />
+                                    <Image unoptimized width={0} height={0} src={imagePreview} alt="Comprobante" className="h-auto w-full max-h-48 object-contain" />
                                     <button
                                         onClick={handleReset}
                                         className="absolute top-3 right-3 p-2 bg-white/90 rounded-xl hover:bg-white shadow-sm transition-all"
