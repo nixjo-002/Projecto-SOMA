@@ -153,6 +153,7 @@ export class ProfileDto {
   @Matches(/^[a-zA-Z0-9_.]{0,30}$/) instagram: string;
   @ValidateIf((_, v) => v !== undefined) @IsUUID('4') cover?: string;
   @ValidateIf((_, v) => v !== undefined) @IsUUID('4') mobileCover?: string;
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') cardImage?: string;
   @IsIn(['auto', 'grid', 'list']) mobile: string;
   @IsIn(['auto', 'grid', 'list']) desktop: string;
 }

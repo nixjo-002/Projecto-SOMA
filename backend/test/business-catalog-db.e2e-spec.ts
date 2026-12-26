@@ -602,6 +602,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
       catalog.media(a, { action: 'delete', id: temp.id }),
     ).rejects.toThrow();
     await expect(catalog.photo(saved.code, asset.id)).rejects.toThrow();
+    const card = await catalog.image(a, photo, 'cover', 'Tarjeta');
+    await expect(catalog.photo(saved.code, card.id)).rejects.toThrow();
     const campaign = await catalog.image(a, photo, 'promo', 'Campaña');
     const profile = {
       sections: [
@@ -633,6 +635,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       mobile: 'list',
       desktop: 'grid',
       cover: banner.id,
+      cardImage: card.id,
     };
     await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
     for (const block of [
@@ -654,6 +657,13 @@ describeDb('Catálogo local con PostgreSQL', () => {
         ...updated,
         version: catalogVersion,
         profile: { ...profile, cover: foreign.id },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      catalog.save(a, {
+        ...updated,
+        version: catalogVersion,
+        profile: { ...profile, cardImage: foreign.id },
       }),
     ).rejects.toThrow();
     await catalog.save(a, {
@@ -690,7 +700,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
     );
     expect((await catalog.settings(a)).catalog?.logo).toEqual(branded.logo);
     expect(await catalog.photo(saved.code, campaign.id)).toBeInstanceOf(Buffer);
-    for (const id of [banner.id, asset.id, campaign.id])
+    expect(await catalog.photo(saved.code, card.id)).toBeInstanceOf(Buffer);
+    for (const id of [banner.id, asset.id, campaign.id, card.id])
       await expect(catalog.media(a, { action: 'delete', id })).rejects.toThrow(
         /catálogo/,
       );
@@ -721,6 +732,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       logo: undefined,
       version: catalogVersion,
     });
+    await expect(catalog.photo(saved.code, card.id)).rejects.toThrow();
     await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
     await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
     await expect(

@@ -58,6 +58,7 @@ function imageIds(
     profile?.logoId,
     profile?.cover,
     profile?.mobileCover,
+    profile?.cardImage,
     ...Object.values(listings).map((l) => l.image),
   ]
     .filter((id): id is string => !!id)
@@ -527,7 +528,7 @@ export class CatalogService {
  LEFT JOIN business_catalog_images i ON i.business_id=c.business_id AND i.id=(c.listings->p.id::text->>'image')::uuid
  WHERE c.code=$1 AND c.enabled AND p.id=$2 AND p.id=ANY(c.products) AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false' AND (i.id IS NOT NULL OR (p.photo IS NOT NULL AND c.listings->p.id::text->>'image' IS NULL))
  UNION ALL SELECT i.photo FROM business_catalogs c JOIN business_catalog_images i USING(business_id)
- WHERE c.code=$1 AND c.enabled AND i.id=$2 AND (i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover')
+ WHERE c.code=$1 AND c.enabled AND i.id=$2 AND (i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover',c.profile->>'cardImage')
  OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.profile->'sections') AS block WHERE block->>'kind' IN ('banner','carousel','gallery') AND (block->'refs') ? i.id::text))`,
       [code, product],
     );
