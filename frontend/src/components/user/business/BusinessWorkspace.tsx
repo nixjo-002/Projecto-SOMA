@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { BookOpen, Calculator, CookingPot, Package, Store, Wallet } from 'lucide-react';
+import { BookOpen, Calculator, Package, Store, Wallet } from 'lucide-react';
 import { ActionButton, InlineNotice, fieldClass } from '@/components/ui/BrandForm';
 import { SomaMascot } from '@/components/ui/SomaMascot';
 import { Card, Eyebrow, Hero, PanelError, PanelLoading } from '@/components/user/panel/ui';
@@ -13,14 +13,15 @@ import { businessKey, createBusiness, fetchDashboard } from './businessApi';
 import { OrderDetail } from './OrderDetail';
 import { InventoryCard } from './InventoryPanel';
 import { OrdersPanel } from './OrdersPanel';
+import { KitchenCard } from './RecipesPanel';
 import { TodayPanel } from './TodayPanel';
 
 // «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
-// Hoy y Pedidos, con cobros, entregas, cancelaciones, la preparación con inventario, las ventas de varios productos y el inventario (compras, bajas, mínimos). Lo demás (insumos,
-// recetas, productos, cotizaciones, compras, inventario, caja y catálogo) sigue en la app.
+// Hoy y Pedidos, con cobros, entregas, cancelaciones, la preparación con inventario y las ventas
+// de varios productos; el inventario (compras, bajas, mínimos), los insumos y las recetas. Lo demás
+// (productos, cotizaciones, órdenes a proveedores, caja y catálogo) sigue en la app.
 
 const IN_APP = [
-    { label: 'Insumos y recetas', icon: CookingPot },
     { label: 'Productos y cotizaciones', icon: Calculator },
     { label: 'Caja y resultados', icon: Wallet },
     { label: 'Presencia digital', icon: Store },
@@ -94,20 +95,23 @@ export function BusinessWorkspace() {
 
     return (
         <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
-            {/* Celular: Hoy, Pedidos, Inventario y al final lo que sigue en la app. PC: Hoy, Inventario y la app a la izquierda, Pedidos a la derecha. */}
+            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, y al final lo que sigue en la app. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
                     <TodayPanel data={data} open={setOrder} showOrders={showOrders} />
                 </div>
-                <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1">
+                <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
                     <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-2">
                     <InventoryCard data={data} refresh={resource.refresh} />
                 </div>
-                <Card className="lg:col-start-1 lg:row-start-3">
+                <div className="lg:col-start-1 lg:row-start-3">
+                    <KitchenCard data={data} refresh={resource.refresh} />
+                </div>
+                <Card className="lg:col-start-1 lg:row-start-4">
                     <Eyebrow>En la app SOMA</Eyebrow>
-                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí llevas tus pedidos, ventas e inventario. Esto se maneja por ahora desde la app:</p>
+                    <p className="mt-1 text-[15px] text-[#4B5A50]">Aquí llevas tus pedidos, ventas, inventario, insumos y recetas. Esto se maneja por ahora desde la app:</p>
                     <ul className="mt-3 flex flex-wrap gap-2 [&>*]:min-w-[10.5rem] [&>*]:flex-1 [&>*]:basis-[calc(50%-0.5rem)]">
                         {IN_APP.map(({ label, icon: Icon }) => (
                             <li key={label} className="flex min-h-12 items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-3 text-[15px] font-bold text-[#13251A]">

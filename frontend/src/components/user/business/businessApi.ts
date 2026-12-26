@@ -70,3 +70,29 @@ export const discardLot = (b: { version: number; lot: string; amount: number; re
     call<{ version: number }>('discard', { version: b.version, lot: b.lot, amount: b.amount, reason: b.reason });
 export const setMinimum = (b: { offer: string; previous: number; minimum: number }) =>
     call<unknown>('minimum', { offer: b.offer, previous: b.previous, minimum: b.minimum });
+
+// Insumos y recetas (mobile/src/business/Editor.tsx y RecipeEditor.tsx). Cada guardado crea una
+// versión nueva: el precio anterior y la receta anterior quedan en el historial.
+export const saveOffer = (b: { name: string; icon?: string; supplier: string; unit: string; size: number; cents: number }) =>
+    call<{ id: string }>('offers', { name: b.name, ...(b.icon ? { icon: b.icon } : {}), supplier: b.supplier, unit: b.unit, size: b.size, cents: b.cents });
+type RecipeBody = ReturnType<typeof import('@/lib/business/recipeDraft').recipeBody>;
+export const saveRecipe = (b: RecipeBody & { photo?: string; removePhoto?: boolean }) =>
+    call<{ id: string }>('recipes', {
+        ...(b.previous ? { previous: b.previous } : {}),
+        name: b.name,
+        portions: b.portions,
+        ingredients: b.ingredients.map((i) => ({ offer: i.offer, quantity: i.quantity, waste: i.waste })),
+        components: b.components.map((c) => ({ recipe: c.recipe, quantity: c.quantity })),
+        active: b.active,
+        waiting: b.waiting,
+        ...(b.stages ? { stages: b.stages.map((s) => ({ kind: s.kind, minutes: s.minutes, instruction: s.instruction })) } : {}),
+        hourly: b.hourly,
+        extras: b.extras,
+        steps: b.steps,
+        ...(b.photo ? { photo: b.photo } : {}),
+        ...(b.removePhoto ? { removePhoto: true } : {}),
+    });
+export type RecipeCosts = { cost: number; active: number; waiting: number; labor: number; materials: number; extras: number };
+/** Costo de las tandas que cubren `first` porciones (sin `first`, una tanda). */
+export const recipeCost = (id: string, first?: number) => call<RecipeCosts>(`recipes/${id}/cost${first && first > 1 ? '/' + first : ''}`);
+export const recipePhoto = (id: string) => call<{ photo: string }>(`recipes/${id}/photo`);

@@ -7,8 +7,8 @@ import { fitWithin } from '@/lib/memberReceipts';
 // hasta que entre (la app hace lo mismo con calidad 0.55 al elegir la foto).
 const MAX_BASE64 = 900_000;
 
-export async function proofBase64(file: File): Promise<string> {
-    if (!file.type.startsWith('image/')) throw new Error('Elige una foto o captura del comprobante.');
+export async function proofBase64(file: File, notImage = 'Elige una foto o captura del comprobante.'): Promise<string> {
+    if (!file.type.startsWith('image/')) throw new Error(notImage);
     const bitmap = await createImageBitmap(file);
     const { width, height } = fitWithin(bitmap.width, bitmap.height, 1600);
     const canvas = document.createElement('canvas');

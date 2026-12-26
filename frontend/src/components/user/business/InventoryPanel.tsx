@@ -12,6 +12,7 @@ import { normalize } from '@/lib/business/navigation';
 import { currentIds } from '@/lib/business/offerHistory';
 import { expired, horizon, replenishment } from '@/lib/business/replenishment';
 import { discardLot, purchaseStock, setMinimum } from './businessApi';
+import { ItemInitial } from './ItemInitial';
 
 // Inventario, con las reglas de la app (mobile/src/business/InventoryPanel.tsx y
 // ReplenishmentPanel.tsx): lo disponible en insumos y preparaciones, la reposición de los
@@ -36,14 +37,6 @@ function describe(data: Workshop, l: Lot) {
         unit: offer?.unit ?? 'porciones',
         amount: l.recipe ? l.remaining : l.remaining / 100,
     };
-}
-
-function Initial({ name, prepared }: { name: string; prepared: boolean }) {
-    return (
-        <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl font-display text-lg font-extrabold ${prepared ? 'bg-[#F5ECD3] text-[#7A5B12]' : 'bg-[#E7EFE6] text-[#1E4D2B]'}`}>
-            {name.trim().charAt(0).toUpperCase() || '·'}
-        </span>
-    );
 }
 
 function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
@@ -153,7 +146,7 @@ function InventorySheet({ data, refresh, initial, close }: Props & { initial: 'l
                                 return (
                                     <li key={l.id} className={`rounded-[22px] border p-4 ${old ? 'border-[#F0C7BF] bg-[#FDF5F3]' : 'border-[#E4E1D6] bg-white'}`}>
                                         <div className="flex items-start gap-3">
-                                            <Initial name={item.name} prepared={!l.offer} />
+                                            <ItemInitial name={item.name} prepared={!l.offer} />
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-[15px] font-bold text-[#13251A]">{item.name}</p>
                                                 <p className="text-sm text-[#4B5A50]">{item.origin} · {l.created}</p>
@@ -210,7 +203,7 @@ function RestockRow({ row: r, buy, minimum }: { row: Row; buy: () => void; minim
     return (
         <li className={`space-y-1.5 rounded-[22px] border p-4 ${r.low || r.beforeDelivery ? 'border-[#F0C7BF] bg-[#FDF5F3]' : 'border-[#E4E1D6] bg-white'}`}>
             <div className="flex items-start gap-3">
-                <Initial name={o.name} prepared={false} />
+                <ItemInitial name={o.name} prepared={false} />
                 <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#4B5A50]">{o.supplier} · {o.size} {o.unit}</p>
                     <p className="font-display text-lg font-extrabold text-[#13251A]">{o.name}</p>

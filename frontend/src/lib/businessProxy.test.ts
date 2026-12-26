@@ -42,4 +42,18 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['..', 'groups'])).toBeNull();
     expect(backendBusinessPath('GET', ['products', 'x', 'photo'])).toBeNull();
   });
+
+  it('abre registrar precios y recetas, y leer la foto y el costo de una receta', () => {
+    const id = '8632a904-1111-4222-8333-944455556666';
+    expect(backendBusinessPath('POST', ['offers'])).toBe('/businesses/me/offers');
+    expect(backendBusinessPath('POST', ['recipes'])).toBe('/businesses/me/recipes');
+    expect(backendBusinessPath('GET', ['recipes', id, 'photo'])).toBe(`/businesses/me/recipes/${id}/photo`);
+    expect(backendBusinessPath('GET', ['recipes', id, 'cost'])).toBe(`/businesses/me/recipes/${id}/cost`);
+    expect(backendBusinessPath('GET', ['recipes', id, 'cost', '13'])).toBe(`/businesses/me/recipes/${id}/cost/13`);
+    expect(backendBusinessPath('GET', ['recipes', id, 'cost', '0'])).toBeNull();
+    expect(backendBusinessPath('GET', ['recipes', '..', 'cost'])).toBeNull();
+    expect(backendBusinessPath('POST', ['recipes', id, 'photo'])).toBeNull();
+    expect(backendBusinessPath('GET', ['products', id, 'photo'])).toBeNull();
+    expect(backendBusinessPath('POST', ['products'])).toBeNull();
+  });
 });

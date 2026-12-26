@@ -11,11 +11,17 @@ const READS = new Set(['', 'summary']);
 // cobra (`sale-payment`), se entrega o cancela (`sale-status`) y muestra su comprobante
 // (`sale-receipt`) entera; crearla (`sale-book`) sigue en la app, desde el catálogo. Inventario:
 // registrar una compra, dar de baja un lote y fijar el mínimo de un insumo (las órdenes a
-// proveedores — `supply`, `receive` — siguen en la app).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum']);
+// proveedores — `supply`, `receive` — siguen en la app). Insumos y recetas: registrar un precio
+// (`offers`) y guardar una versión de receta (`recipes`).
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes']);
+// Lecturas de una receta: su foto y el costo de una tanda o de las tandas que cubren N porciones.
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const RECIPE_READ = new RegExp(`^recipes/${UUID}/(?:photo|cost(?:/[1-9]\\d{0,4})?)$`);
 
 export function backendBusinessPath(method: string, path: string[] | undefined): string | null {
   const parts = path ?? [];
+  const joined = parts.join('/');
+  if (method === 'GET' && RECIPE_READ.test(joined)) return '/businesses/me/' + joined;
   if (parts.length > 1) return null;
   const route = parts[0] ?? '';
   const allowed = method === 'GET' ? READS : method === 'POST' ? WRITES : null;
