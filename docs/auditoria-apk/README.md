@@ -126,3 +126,15 @@ Se habilitó el perfil financiero de Casa Miel en la base local de pruebas. Qued
 - [Foco de TalkBack](finanzas-talkback.png). Comprobación visual con teclado en el emulador durante la revisión, antes de añadir el rótulo de cuenta. Se recorrieron Registrar, las pestañas y las cuentas. No se evaluó la locución. Se restauraron TalkBack desactivado y fuente al 100 %.
 
 Pasaron TypeScript, lint, 270 pruebas y la exportación Android local. La base de pruebas no contiene grupos para verificar administración con permisos reales.
+
+## Administración de grupo · 26 de diciembre
+
+Se creó Ahorro Las Orquídeas en la base local de pruebas, con ciclo 2026 y cuatro socios ficticios. Casa Miel quedó como administradora del grupo. Ahora su inicio prioriza el grupo y mantiene el acceso compacto a Mi negocio.
+
+- [Caja](gestion-caja.png), [búsqueda](gestion-busqueda.png) y [lista al 130 %](gestion-socios-130.png). Se encontró a María buscando «maria». La lista conserva los apellidos primero y la búsqueda muestra el número de coincidencias.
+- [Ficha](gestion-ficha-130.png), [historial](gestion-historial-130.png) y [préstamos](gestion-prestamos-130.png). Se verificaron el nombre largo, la próxima cuota y las secciones vacías.
+- [Comprobante sin imagen](gestion-comprobante.png) y [registro manual](gestion-registro.png). Se revisó el reintento de carga y se volvió de la pantalla de descarte sin enviar el motivo.
+- [Imagen de prueba](gestion-imagen-130.png) y [ampliación](gestion-zoom-130.png). Se usó el logotipo de SOMA como archivo de prueba en el almacenamiento temporal local. Se comprobó la carga autenticada, el desplazamiento horizontal y el centrado al reducir la imagen.
+- [Resultados y conciliación](gestion-conciliacion.png). Se abrió el informe nativo desde Reportes con caja en cero.
+
+La consulta final en PostgreSQL confirmó cuatro cuotas pendientes de $45, $0 pagados y un comprobante sin asignar ni descartar. Se restauró la escala al 100 %. Pasaron TypeScript, lint, 272 pruebas móviles y la exportación Android. No se verificaron pagos confirmados, el envío de avisos ni el rendimiento en hardware físico.
