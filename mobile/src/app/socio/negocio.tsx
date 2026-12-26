@@ -1,3 +1,4 @@
+import { CatalogPanel } from "../../business/CatalogPanel";
 import { InsightsPanel } from "../../business/InsightsPanel";
 import { Inventory } from "../../business/InventoryPanel";
 import { Agenda, Customers } from "../../business/Agenda";
@@ -121,7 +122,10 @@ function Business({ session }: { session: Session }) {
               {upcoming && <Text style={s.heroText}>Próxima entrega {when(upcoming.delivery)}</Text>}
             </Hero>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {tabs.map((t) => (
+              {(data.localCatalog
+                ? [...tabs, { key: "catalog", label: "Catálogo y solicitudes" }]
+                : tabs
+              ).map((t) => (
                 <Tap
                   key={t.key}
                   accessibilityRole="tab"
@@ -145,6 +149,9 @@ function Business({ session }: { session: Session }) {
             </View>
             {section === "insights" && (
               <InsightsPanel data={data} session={session} inventory={() => setPage("stock")} />
+            )}
+            {section === "catalog" && data.localCatalog && (
+              <CatalogPanel data={data} session={session} open={setTask} />
             )}
             {section === "stock" && <Inventory data={data} session={session} refresh={load} />}
             {section === "order" && <Agenda data={data} open={setTask} choose={() => setPage("quote")} />}

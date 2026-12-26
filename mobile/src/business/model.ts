@@ -54,6 +54,7 @@ export type Quote = {
   suggested: number;
 };
 export type Workshop = {
+  localCatalog?: boolean;
   stock: import("./inventory").Stock;
   purchases: Record<string, NonNullable<Quote["shopping"]> & { count: number }>;
   olderPlans: Record<string, Quote>;

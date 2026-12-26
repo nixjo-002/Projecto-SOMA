@@ -34,7 +34,7 @@ import {
 } from "./orders";
 
 export type Task =
-  | { kind: "create"; quote: Workshop["quotes"][number] }
+  | { kind: "create"; quote: Workshop["quotes"][number]; request?: import("./catalog").Inquiry }
   | { kind: "detail"; order: Order }
   | { kind: "customer" };
 type Props = {
@@ -66,13 +66,14 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
   useMovementDraft(mode !== "detail");
   const order = task.kind === "detail" ? task.order : undefined;
   const quote = task.kind === "create" ? task.quote : undefined;
+  const request = task.kind === "create" ? task.request : undefined;
   const [customer, setCustomer] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [notes, setNotes] = useState("");
+  const [name, setName] = useState(request?.name ?? "");
+  const [phone, setPhone] = useState(request?.phone ?? "");
+  const [notes, setNotes] = useState(request?.notes ?? "");
   const today = todayEcuador();
-  const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? today);
-  const [hour, setHour] = useState(order?.delivery.slice(11) ?? "");
+  const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? today);
+  const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? "");
   const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"cash" | "transfer">("cash");
@@ -293,6 +294,20 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
                 </Text>
                 {quote.snapshot.profit < 0 && (
                   <Text style={s.fine}>Pérdida prevista de {money(-quote.snapshot.profit)}</Text>
+                )}
+                {request && (
+                  <Card>
+                    <Eyebrow>Solicitud web</Eyebrow>
+                    <Text style={s.label}>
+                      {request.name} · {request.phone}
+                    </Text>
+                    <Text style={s.text}>
+                      Costo previsto {money(quote.snapshot.cost)} · Resultado {money(quote.snapshot.profit)}
+                    </Text>
+                    <Text style={s.small}>
+                      Verifica el contacto y la entrega. Puedes elegir un cliente o crear uno con estos datos.
+                    </Text>
+                  </Card>
                 )}
                 <Field label="Cliente">
                   <Chips
