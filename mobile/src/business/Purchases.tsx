@@ -7,6 +7,8 @@ import { weekdayLong } from "../member/format";
 import { Card, Eyebrow, s } from "../member/ui";
 import { Browse, Choice } from "./Browse";
 import { supplyAlerts } from "./insights";
+import { SupplyForm } from "./SupplyOrdersPanel";
+import { pending } from "./supplyOrders";
 import { StockSheet } from "./InventoryPanel";
 import { ItemIcon } from "./ItemIcon";
 import { money, unitPrice, type Workshop } from "./model";
@@ -22,7 +24,17 @@ type Props = {
   initial?: string;
 };
 
-function Supply({ line, buy }: { line: Line; buy: (option?: Line["planned"]) => void }) {
+function Supply({
+  line,
+  buy,
+  order,
+  waiting,
+}: {
+  order: () => void;
+  waiting: number;
+  line: Line;
+  buy: (option?: Line["planned"]) => void;
+}) {
   const [expanded, toggle] = useState(false);
   const { planned, choices, unit } = line;
   const saving = planned ? planned.total - choices[0].total : 0;
@@ -53,11 +65,14 @@ function Supply({ line, buy }: { line: Line; buy: (option?: Line["planned"]) => 
           </Text>
         )}
       </View>
-      {planned ? (
+      {waiting ? (
+        <PrimaryButton label={"Recibir orden #" + waiting} onPress={order} />
+      ) : planned ? (
         <PrimaryButton label={"Registrar compra · " + money(line.estimate)} onPress={() => buy()} />
       ) : (
         <Text style={s.text}>Sin precio vigente. Revisa las ofertas en Insumos.</Text>
       )}
+      {!waiting && <GhostButton label="Crear orden de compra" onPress={order} />}
       {saving > 0 && (
         <Text style={typography.label}>
           Con {choices[0].supplier} pagarías {money(saving)} menos por esta cantidad.
@@ -100,7 +115,9 @@ function Supply({ line, buy }: { line: Line; buy: (option?: Line["planned"]) => 
                         {changeLabel(o.cents, o.previous.cents)} desde {money(o.previous.cents)} por paquete
                       </Text>
                     )}
-                    {o !== planned && <GhostButton label="Usar como sustituto" onPress={() => buy(o)} />}
+                    {!waiting && o !== planned && (
+                      <GhostButton label="Usar como sustituto" onPress={() => buy(o)} />
+                    )}
                   </View>
                 )}
               </Browse>
@@ -121,6 +138,11 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
   const lines = useMemo(
     () => alerts.filter((a) => a.date === date).map((a) => purchaseOptions(index, a)),
     [alerts, index, date],
+  );
+  const [ordering, setOrdering] = useState<Line>();
+  const active = useMemo(
+    () => new Map(data.stock.supplies?.filter(pending).map((o) => [o.offer, o.number])),
+    [data],
   );
   const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string }>();
   const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
@@ -158,6 +180,8 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
               <Supply
                 key={line.id}
                 line={line}
+                waiting={active.get(line.id) ?? 0}
+                order={() => (active.has(line.id) ? go("suppliers/orders") : setOrdering(line))}
                 buy={(option) =>
                   setBuy(
                     option
@@ -201,6 +225,15 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
       )}
       <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
       <GhostButton label="Proveedores y solicitudes" onPress={() => go("suppliers")} />
+      {!!ordering && (
+        <SupplyForm
+          initial={{ offer: ordering.id, packs: ordering.packs, expected: date }}
+          data={data}
+          session={session}
+          refresh={refresh}
+          close={() => setOrdering(undefined)}
+        />
+      )}
       {!!buy && (
         <StockSheet
           lot={null}

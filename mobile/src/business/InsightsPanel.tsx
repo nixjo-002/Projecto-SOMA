@@ -151,7 +151,7 @@ function Suppliers({ r }: { r: Report }) {
         <Eyebrow>Compras del mes</Eyebrow>
         <Text style={s.title}>{money(r.purchases)}</Text>
         <Text style={s.small}>
-          Último precio pagado en el mes frente a la compra anterior del mismo insumo y proveedor, incluso si
+          Último costo registrado en el mes frente a la compra anterior del mismo insumo y proveedor, incluso si
           fue en otro mes.
         </Text>
       </Card>

@@ -853,7 +853,7 @@ it.each(['member/panel', 'member/responsibilities'])('entrega en %s las multas i
 });
 
 describe('Mi negocio en la aplicación', () => {
-  it.each(['supplier', 'contact'])('limita %s a POST del negocio autenticado', async key => {
+  it.each(['supplier', 'contact', 'supply', 'receive'])('limita %s a POST del negocio autenticado', async key => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const path = 'business/' + key;
     expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);

@@ -22,6 +22,7 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
 }
 
 export type Stock = {
+  supplies?: import("./supplyOrders").SupplyOrder[];
   version: number;
   lots: Lot[];
   events: {

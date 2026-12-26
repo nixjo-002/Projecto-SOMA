@@ -64,3 +64,32 @@ it("arrastra deudas vencidas, resta anticipos y cubre compras antes de retirar",
   expect(result.customers).toHaveLength(3);
   expect(result.balance).toBe(4860);
 });
+
+it("no reconoce la deuda de inventario como un segundo gasto", () => {
+  expect(monthlyExpenses({ ...book, entries: [{ ...entry, supply: 4 }] }, "2026-12")).toBe(0);
+});
+it("reserva las órdenes parciales una sola vez y excluye lo cancelado", () => {
+  const item = {
+    id: "a",
+    size: 500,
+    unit: "g",
+    name: "Cacao",
+    supplier: "Sol",
+    packs: 1,
+    cost: 400,
+    gross: 300,
+  };
+  const supply = { number: 1, offer: "a", expected: "2026-12-26", packs: 3, received: 1, cancelled: false };
+  const data = {
+    orders: [],
+    offers: [{ ...item, cents: 400, created_at: "2026-12-25" }],
+    stock: { version: 1, lots: [], events: [], supplies: [supply] },
+    purchases: { "2026-12-28": { items: [item], count: 1, total: 400 } },
+  };
+  const result = forecast(book, data);
+  expect(result.plan.total).toBe(800);
+  expect(result.timeline.at(-1)).toMatchObject({ day: supply.expected, outgoing: 800 });
+  expect(forecast(book, { ...data, purchases: {} }).plan.total).toBe(800);
+  supply.cancelled = true;
+  expect(forecast(book, data).plan.total).toBe(400);
+});

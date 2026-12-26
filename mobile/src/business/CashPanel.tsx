@@ -20,6 +20,7 @@ import { shiftMonth } from "./insights";
 import { forecast, kinds, monthlyExpenses, type Kind, type Book, type Bill } from "./cash";
 
 type Props = {
+  bills?: boolean;
   book: Book;
   data: Workshop;
   session: Session;
@@ -152,8 +153,8 @@ function EntryForm({
   );
 }
 
-export function CashPanel({ book, data, session, reload, orders }: Props) {
-  const [tab, select] = useState<"day" | "bills" | "plan" | "month">("day");
+export function CashPanel({ bills, book, data, session, reload, orders }: Props) {
+  const [tab, select] = useState<"day" | "bills" | "plan" | "month">(bills ? "bills" : "day");
   const [action, open] = useState<Action>();
   const current = book.today.slice(0, 7);
   const [month, setMonth] = useState(current);
@@ -252,7 +253,7 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
           <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
           <Text style={s.title}>{money(f.balance)}</Text>
           <Text style={s.small}>
-            Proyección con cobros al entregar, pagos al vencer y compras al iniciar. Los atrasos cuentan hoy.
+            Proyección con cobros al entregar, pagos al vencer y compras al recibir o al iniciar. Los atrasos cuentan hoy.
             El saldo real solo cambia al registrar movimientos.
           </Text>
           {f.timeline.map((t) => (

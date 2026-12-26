@@ -148,3 +148,13 @@ En el emulador Android se abrió la ficha de Andes, se recorrieron [Pedido](prov
 En PostgreSQL desechable se probaron la revisión de la ficha, el aislamiento entre negocios, la paginación de 21 compras, los rechazos por nombre, unidad y falta de confirmación y la procedencia de un lote de sustitución. El lote completo queda disponible para las recetas de la oferta original. Su costo corresponde al pago registrado al proveedor real. La equivalencia se confirma manualmente.
 
 La migración 1798330000000_business-suppliers.ts añade contactos por negocio y nombre de proveedor en minúsculas, un índice de historial y el identificador opcional de la oferta comprada. Se aplicó únicamente en la base de pruebas temporal.
+
+## Órdenes de compra · 26 de diciembre
+
+Desde Compras se puede crear una orden para un faltante. En Proveedores se pueden crear órdenes manuales y revisar las abiertas y las últimas 50 registradas. Cada orden corresponde a una oferta y admite entregas parciales. Solo puede haber una orden abierta por oferta. Guardarla no envía un mensaje al proveedor.
+
+El [seguimiento](orden-seguimiento.png) muestra un paquete recibido de cuatro y una entrega atrasada. En la [recepción parcial](orden-recepcion.png) se introdujeron dos paquetes por $9,20 con un pago de $5. La [confirmación](orden-confirmacion.png) mostró $4,20 de deuda adicional. La prueba en el emulador Android utilizó datos simulados y terminó antes de confirmar.
+
+En una base temporal PostgreSQL, dos recepciones simultáneas de la misma entrega generaron un solo lote y una sola cuenta. Se verificaron la cancelación del remanente, el abono posterior y la recepción total al contado. La cuenta ligada a inventario no vuelve a sumarse como gasto en el cierre. La previsión semanal reserva el importe de las órdenes por recibir al precio de la oferta sin volver a reservar los mismos paquetes por los pedidos de producción.
+
+La migración 1798330100000_supply-orders.ts crea las órdenes y vincula las cuentas a sus entregas. Se aplicó únicamente a la base temporal.

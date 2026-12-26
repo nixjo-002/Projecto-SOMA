@@ -8,6 +8,8 @@ import { InventoryService } from './inventory.service';
 import {
   PurchaseDto,
   SupplierDto,
+  SupplyDto,
+  SupplyActionDto,
   ContactDto,
   DiscardDto,
   ProductionDto,
@@ -18,6 +20,15 @@ import {
 @Roles('user')
 export class InventoryController {
   constructor(private service: InventoryService) {}
+  @Post('supply') supply(@CurrentUser() u: AuthUser, @Body() d: SupplyDto) {
+    return this.service.supply(u.sub, d);
+  }
+  @Post('receive') receive(
+    @CurrentUser() u: AuthUser,
+    @Body() d: SupplyActionDto,
+  ) {
+    return this.service.receive(u.sub, d);
+  }
   @Post('supplier') supplier(
     @CurrentUser() u: AuthUser,
     @Body() d: SupplierDto,

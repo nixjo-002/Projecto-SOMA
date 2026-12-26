@@ -5,7 +5,7 @@ import type { CashDto } from './dto/cash.dto';
 import { lockBusiness } from './lock-business';
 import { monthlyInsights } from './insights';
 
-type Entry = CashDto & { day: string; snapshot: unknown };
+type Entry = CashDto & { supply?: number; day: string; snapshot: unknown };
 type Ledger = {
   today: string;
   entries: Entry[];
@@ -18,12 +18,12 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
     `
  WITH flows AS (
  SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents FROM business_collections WHERE business_id=$1
- UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,-(detail->>'cents')::bigint FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
+ UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,-coalesce(detail->>'paid',detail->>'cents')::bigint FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
  UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END FROM business_cash WHERE business_id=$1 AND kind NOT IN ('bill','close')
  ), daily AS (SELECT day,sum(greatest(cents,0)) AS incoming,sum(greatest(-cents,0)) AS outgoing FROM flows GROUP BY day)
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
- coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT sequence,kind,label,day,cents,due,bill,snapshot FROM business_cash WHERE business_id=$1) e),'[]') AS entries
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT sequence,kind,label,day,cents,due,bill,snapshot,supply FROM business_cash WHERE business_id=$1) e),'[]') AS entries
  `,
     [id],
   );
@@ -92,7 +92,7 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
         .filter(
           (e) =>
             e.day.startsWith(label) &&
-            (e.kind === 'expense' || e.kind === 'bill'),
+            (e.kind === 'expense' || (e.kind === 'bill' && !e.supply)),
         )
         .reduce((s, e) => s + e.cents, 0);
       const days = book.days.filter((d) => d.day.startsWith(label));

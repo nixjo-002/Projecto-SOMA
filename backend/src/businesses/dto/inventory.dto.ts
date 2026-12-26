@@ -87,3 +87,32 @@ export class ContactDto {
   phone: string;
   @IsString() @MaxLength(400) notes: string;
 }
+
+export class SupplyDto extends StockDto {
+  @IsInt() @Min(1) @Max(2147483647) number: number;
+  @IsUUID() offer: string;
+  @IsInt() @Min(1) @Max(100000) packs: number;
+  @Matches(/^20\d\d-\d\d-\d\d$/) expected: string;
+}
+export class SupplyActionDto extends StockDto {
+  @IsInt() @Min(1) @Max(2147483647) number: number;
+  @IsBoolean() cancel: boolean;
+  @ValidateIf((d: SupplyActionDto) => !d.cancel)
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  packs: number;
+  @ValidateIf((d: SupplyActionDto) => !d.cancel)
+  @IsInt()
+  @Min(1)
+  @Max(100000000)
+  cents: number;
+  @ValidateIf((d: SupplyActionDto) => !d.cancel)
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  paid: number;
+  @ValidateIf((d: SupplyActionDto) => !d.cancel && d.paid < d.cents)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  due?: string;
+}

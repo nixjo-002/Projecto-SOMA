@@ -1,5 +1,6 @@
 import type { Workshop } from "./model";
 import { due } from "./orders";
+import { supplyOrders } from "./supplyOrders";
 import { weekly } from "./planning";
 export const kinds = {
   expense: "Gasto pagado",
@@ -11,6 +12,7 @@ export const kinds = {
 };
 export type Kind = keyof typeof kinds;
 type Entry = {
+  supply?: number | null;
   sequence: number;
   day: string;
   label: string;
@@ -40,12 +42,28 @@ export type Book = {
 export function monthlyExpenses(book: Book | undefined, month: string) {
   return (
     book?.entries
-      .filter((e) => e.day.startsWith(month) && (e.kind === "expense" || e.kind === "bill"))
+      .filter((e) => e.day.startsWith(month) && (e.kind === "expense" || (e.kind === "bill" && !e.supply)))
       .reduce((s, e) => s + e.cents, 0) ?? 0
   );
 }
 export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "offers" | "purchases">) {
-  const plan = weekly(data, book.today);
+  const estimate = weekly(data, book.today);
+  // Reserva los paquetes en tránsito una vez, incluso si también cubren un faltante.
+  const committed = new Map<string, number>();
+  const purchases: { day: string; cost: number }[] = [];
+  for (const order of supplyOrders(data)) {
+    if (!order.left || order.expected > estimate.end) continue;
+    committed.set(order.offer, order.left);
+    purchases.push({ day: order.expected, cost: order.left * order.item.cents });
+  }
+  for (const item of estimate.items) {
+    const held = committed.get(item.id) ?? 0;
+    const covered = Math.min(held, item.packs);
+    committed.set(item.id, held - covered);
+    if (covered < item.packs)
+      purchases.push({ day: item.date, cost: (item.packs - covered) * (item.cost / item.packs) });
+  }
+  const plan = { ...estimate, total: purchases.reduce((sum, p) => sum + p.cost, 0) };
   const customers = data.orders
     .filter((o) => due(o) > 0)
     .sort((a, b) => a.delivery.localeCompare(b.delivery));
@@ -63,7 +81,7 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
   }
   for (const o of customers) add(o.delivery.slice(0, 10), due(o), 0);
   for (const b of bills) add(b.due, 0, b.remaining);
-  for (const i of plan.items) add(i.date, 0, i.cost);
+  for (const i of purchases) add(i.day, 0, i.cost);
   let balance = book.balance;
   const timeline = [...events.values()]
     .sort((a, b) => a.day.localeCompare(b.day))

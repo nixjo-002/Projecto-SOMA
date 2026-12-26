@@ -10,6 +10,7 @@ import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
 import { InsightsPanel } from "../../business/InsightsPanel";
+import { SupplyOrdersPanel } from "../../business/SupplyOrdersPanel";
 import { Suppliers } from "../../business/Suppliers";
 import { Purchases } from "../../business/Purchases";
 import { Inventory } from "../../business/InventoryPanel";
@@ -107,7 +108,7 @@ function Business({ session }: { session: Session }) {
       <Stack.Screen
         options={{
           headerShown: true,
-          title: section === "catalog" ? "Catálogo" : (active?.[1] ?? "Mi negocio"),
+          title: page === "suppliers/orders" ? "Órdenes de compra" : section === "catalog" ? "Catálogo" : (active?.[1] ?? "Mi negocio"),
           headerBackVisible: !active,
           headerLeft: active
             ? () => (
@@ -169,6 +170,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "cash" && data.cash && (
               <CashPanel
+                bills={page === "cash/bills"}
                 data={data}
                 book={data.cash}
                 session={session}
@@ -182,8 +184,11 @@ function Business({ session }: { session: Session }) {
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel onEditing={onEditing} data={data} session={session} open={setTask} />
             )}
-            {section === "suppliers" && (
-              <Suppliers data={data} session={session} add={() => setPage("offer")} />
+            {page === "suppliers/orders" && (
+              <SupplyOrdersPanel data={data} session={session} refresh={load} bills={() => setPage("cash/bills")} />
+            )}
+            {section === "suppliers" && page !== "suppliers/orders" && (
+              <Suppliers orders={() => setPage("suppliers/orders")} data={data} session={session} add={() => setPage("offer")} />
             )}
             {section === "purchases" && (
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />

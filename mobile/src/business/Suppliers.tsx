@@ -11,6 +11,7 @@ import { Browse, Choice } from "./Browse";
 import { money, unitPrice, type Workshop } from "./model";
 import { changeLabel } from "./offerHistory";
 import { supplyAlerts } from "./insights";
+import { pending } from "./supplyOrders";
 import { orderDraft, suppliers } from "./suppliers";
 
 type Supplier = ReturnType<typeof suppliers>[number];
@@ -35,10 +36,12 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
   const [attempt, retry] = useState(0);
   const [notice, notify] = useState("");
   useMovementDraft(!!draft);
-  const alerts = useMemo(
-    () => supplyAlerts(data).filter((i) => i.supplier.toLowerCase() === row.name.toLowerCase()),
-    [data, row],
-  );
+  const alerts = useMemo(() => {
+    const open = new Set(data.stock.supplies?.filter(pending).map((o) => o.offer));
+    return supplyAlerts(data).filter(
+      (i) => i.supplier.toLowerCase() === row.name.toLowerCase() && !open.has(i.id),
+    );
+  }, [data, row]);
   const dates = [...new Set(alerts.map((i) => i.date))];
   const [day, pick] = useState(dates[0]);
   const message = orderDraft(alerts, row.name, day);
@@ -138,7 +141,9 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
               <Text style={s.small}>Copiar no envía el pedido ni modifica las existencias.</Text>
             </>
           ) : (
-            <Text style={s.text}>Sin faltantes previstos para este proveedor.</Text>
+            <Text style={s.text}>
+              Sin nuevas solicitudes. Los insumos con una orden abierta se gestionan en Órdenes.
+            </Text>
           )}
           <Eyebrow>Últimos precios registrados</Eyebrow>
           <Browse items={row.lines} label={(l) => l.current.name} hint="Buscar insumo">
@@ -256,11 +261,15 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
     </Sheet>
   );
 }
-export function Suppliers({ data, session, add }: { add: () => void } & Props) {
+export function Suppliers({ data, session, add, orders }: { orders: () => void; add: () => void } & Props) {
   const rows = useMemo(() => suppliers(data.offers), [data.offers]);
   const [selected, open] = useState<Supplier>();
   return (
     <>
+      <PrimaryButton
+        label={"Órdenes de compra · " + (data.stock.supplies?.filter(pending).length ?? 0) + " pendientes"}
+        onPress={orders}
+      />
       <Browse
         items={rows}
         hint="Buscar proveedor o insumo"

@@ -248,24 +248,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
   });
 
   it('separa proveedores, conserva el origen del lote y pagina sin duplicados', async () => {
-    const id = randomUUID();
-    owners.push(id);
-    await pool.query(
-      "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Taller','Demo',$2,$3,'!')",
-      [
-        id,
-        String(Math.floor(Math.random() * 9e9) + 1e9),
-        id + '@example.invalid',
-      ],
-    );
-    await shop.create(id, 'Taller');
-    const item = {
-      name: 'Harina',
-      supplier: 'Trigal',
-      unit: 'g',
-      size: 500,
-      cents: 300,
-    };
+    const { id, item } = await supplierShop();
     const target = await shop.offer(id, item);
     const real = await shop.offer(id, { ...item, supplier: 'Sur', size: 250 });
     const other = await shop.offer(id, { ...item, unit: 'ml' });
@@ -329,5 +312,95 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     expect(
       (await stock.supplier(id, { offer: target.id, before: 0 })).history,
     ).toHaveLength(0);
+  });
+  async function supplierShop() {
+    const id = randomUUID();
+    owners.push(id);
+    await pool.query(
+      "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Taller','Demo',$2,$3,'!')",
+      [
+        id,
+        String(Math.floor(Math.random() * 9e9) + 1e9),
+        id + '@example.invalid',
+      ],
+    );
+    await shop.create(id, 'Taller');
+    const item = {
+      name: 'Harina',
+      supplier: 'Trigal',
+      unit: 'g',
+      size: 500,
+      cents: 300,
+    };
+    return { id, item };
+  }
+  it('recibe una sola vez, registra solo el pago en caja y conserva la deuda al cancelar el resto', async () => {
+    const { id, item } = await supplierShop();
+    const other = await supplierShop();
+    const offer = (await shop.offer(id, item)).id;
+    const order = {
+      offer,
+      number: 1,
+      version: 0,
+      packs: 4,
+      expected: '2026-12-29',
+    };
+    await expect(stock.supply(other.id, order)).rejects.toThrow();
+    await expect(
+      stock.supply(id, { ...order, expected: '2026-02-30' }),
+    ).rejects.toThrow();
+    await stock.supply(id, order);
+    await expect(stock.supply(id, { ...order, number: 2 })).rejects.toThrow();
+    const part = {
+      cancel: false,
+      number: 1,
+      version: 0,
+      packs: 2,
+      cents: 600,
+      paid: 150,
+      due: '2027-01-05',
+    };
+    await expect(stock.receive(id, { ...part, paid: 601 })).rejects.toThrow();
+    await expect(stock.receive(id, { ...part, packs: 5 })).rejects.toThrow();
+    await expect(
+      stock.receive(id, { ...part, due: '2027-02-30' }),
+    ).rejects.toThrow();
+    const results = await Promise.allSettled([
+      stock.receive(id, part),
+      stock.receive(id, part),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: {
+        version: 1,
+        lots: [{ remaining: 100000, value: 600 }],
+        supplies: [{ received: 2 }],
+      },
+      cash: { balance: -150, bills: [{ remaining: 450, supply: 1 }] },
+    });
+    await stock.receive(id, { ...part, version: 1, cancel: true });
+    await expect(stock.receive(id, { ...part, version: 1 })).rejects.toThrow();
+    await shop.cash(id, {
+      kind: 'payment',
+      sequence: 2,
+      bill: 1,
+      label: '#1 Trigal',
+      cents: 200,
+    });
+    expect(await shop.dashboard(id)).toMatchObject({
+      cash: { balance: -350, bills: [{ remaining: 250 }] },
+      stock: { supplies: [{ cancelled: true, received: 2 }] },
+    });
+    await stock.supply(id, { ...order, number: 2, version: 1, packs: 2 });
+    await stock.receive(id, { ...part, number: 2, version: 1, paid: 600 });
+    expect(await shop.dashboard(id)).toMatchObject({
+      cash: { balance: -950, bills: [{ remaining: 250 }] },
+      stock: {
+        supplies: [
+          { received: 2, cancelled: false },
+          { received: 2, cancelled: true },
+        ],
+      },
+    });
   });
 });
