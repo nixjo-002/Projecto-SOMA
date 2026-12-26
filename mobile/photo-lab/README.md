@@ -12,6 +12,10 @@ Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo 
 
 La vista se ajusta al panel. Los modos originales conservan la proporción de la foto, con un máximo de 2560 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
 
+## Versión 0.6 · Enfoque
+
+Pulsa **Enfoque** para suavizar el fondo original y realzar el contraste local del producto. **Nitidez** permite desactivar el realce de textura. **Retocar** permite recuperar o borrar zonas de la máscara. Comprueba los contornos al 100 %, especialmente en letras, asas y adornos delgados. La máscara automática puede omitir partes del producto o firmas ya impresas en la foto.
+
 ## Versión 0.5 · Producto
 
 Cada foto se abre en **Producto**, con el encuadre completo y nitidez suave. El ajuste realza los cambios de luminosidad que ya existen en la imagen, con un límite de 15 niveles por canal y sin sobrepasar los extremos de luminosidad vecinos. Desmarca **Nitidez** para comparar con el archivo decodificado. El editor vuelve a calcular cada versión desde la foto o el recorte base, sin acumular filtros.

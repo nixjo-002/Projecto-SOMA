@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 
 public final class Studio extends Activity {
   private final ExecutorService queue = Executors.newSingleThreadExecutor();
-  private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG",
+  private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG", "Enfoque",
       SetDesign.MORNING.title, SetDesign.PEARL.title, SetDesign.CLAY.title, SetDesign.WOOD.title,
       SetDesign.MARBLE.title};
   private final int[] colors = {0, 0, 0xfff6e7cd, 0xffc7dacf, 0xff202928, 0};
@@ -21,7 +21,7 @@ public final class Studio extends Activity {
   private LinearLayout tools, sets;
   private Button edit, restore, erase;
   private boolean editing;
-  private static final int SCENE = 1, PNG = 5, FIRST_SET = 6;
+  private static final int SCENE = 1, PNG = 5, FOCUS = 6, FIRST_SET = 7;
   private HorizontalScrollView scroll;
   private TextView info;
   private Button pick, save;
@@ -160,7 +160,7 @@ public final class Studio extends Activity {
         lp.setMargins(dp(2), 0, dp(2), dp(10));
         sets.addView(b, lp);
       } else
-        row.addView(b, lp);
+        row.addView(b, i == FOCUS ? 1 : -1, lp);
     }
     tools = new LinearLayout(this);
     tools.setOrientation(LinearLayout.VERTICAL);
@@ -544,6 +544,8 @@ public final class Studio extends Activity {
           result = original;
         else if (next == PRODUCT)
           result = sharpen ? Detail.enhance(original) : original;
+        else if (next == FOCUS)
+          result = Focus.render(original, cut, sharpen);
         else if (next == SCENE) {
           result = Detail.scene(original, sharpen);
         } else {
@@ -618,6 +620,7 @@ public final class Studio extends Activity {
                 : next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
                     + shown.getHeight() + " px · " + (active == null ? "Sin marca" : active.name)
                 : next == 0     ? "Foto original"
+                : next == FOCUS ? "Enfoque · Revisa los bordes en Retocar."
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
         if (next >= FIRST_SET) {

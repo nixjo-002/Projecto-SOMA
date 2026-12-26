@@ -103,7 +103,18 @@ public final class Measurements extends Instrumentation {
     flat.eraseColor(0);
     if (!Detail.enhance(flat).sameAs(flat))
       throw new AssertionError("Transparent background changed");
+    flat.eraseColor(0xff808080);
+    Bitmap matte = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888);
+    new Canvas(matte).drawRect(36, 36, 92, 92, new Paint());
+    Bitmap focused = Focus.render(flat, matte, true);
+    if (focused.getWidth() != 128 || focused.getHeight() != 128
+        || Color.green(focused.getPixel(64, 64)) <= Color.green(focused.getPixel(3, 3))
+        || flat.getPixel(64, 64) != 0xff808080)
+      throw new AssertionError("focus");
+    focused.recycle();
+    matte.recycle();
     flat.recycle();
+    record("focus=ok");
     try (Cutout engine = new Cutout(getTargetContext())) {
       for (String name : new String[] {"large", "food", "perfume", "ceramic"}) {
         Bitmap input = Cutout.decode(ImageDecoder.createSource(new File(dir, name + ".jpg")));
