@@ -173,3 +173,15 @@ Pasaron TypeScript, lint móvil, 278 pruebas móviles, la exportación Android d
 Se reinició el emulador tras un bloqueo gráfico durante la primera comprobación. En la segunda pasada se abrió una ficha, se volvió a la lista con la flecha y se verificó que la búsqueda seguía escrita al pulsar de nuevo Miembros. Se comprobó el paso de [Configuración](nav-configuracion.png) a [Caja](nav-caja.png) sin modificar reglas ni registrar pagos.
 
 Queda pendiente armonizar la ficha de socio, que conserva el encabezado turquesa y la coma decimal. El contador de Miembros muestra el total del grupo incluso durante una búsqueda.
+
+## Revisión del frontend integrado · 26 de diciembre
+
+El análisis inicial registró 259 errores y 81 advertencias de ESLint. De los errores, 229 eran usos explícitos de `any`. Se definieron tipos para los datos compartidos y se retiraron el formulario de configuración anterior y su selector. Las reglas de ESLint se mantuvieron activas.
+
+- [Búsqueda](ref-busqueda.png) muestra cuántos miembros coinciden con el filtro. [Ficha](ref-ficha.png) usa el verde y el formato de dólares de Caja dentro de la app.
+- [Configuración en consulta](ref-modulos.png) muestra el estado del módulo sin ofrecer activación. Se comprobó el cambio de Cuotas a Préstamos y la vuelta en el emulador. Las pruebas de componente también cubren la edición y el guardado explícito con permisos generales.
+- Eventos descarta respuestas tardías y permite reintentar consultas fallidas. Los comprobantes sin fecha válida bloquean la eliminación del préstamo y quedan fuera del total mensual hasta que se pueda determinar su mes.
+
+Pasaron 694 pruebas del frontend con `npm test`, TypeScript, la compilación de Next.js y `npm run lint -- --max-warnings=0`. Vitest usa el almacenamiento de jsdom en las versiones de Node que permiten desactivar su implementación nativa. Los mensajes de obsolescencia de Node y de navegación simulada de jsdom siguen apareciendo en la consola de pruebas.
+
+Las capturas se tomaron con el servidor de desarrollo y datos locales. Esta revisión no incluye una nueva compilación de APK ni mediciones en hardware físico.
