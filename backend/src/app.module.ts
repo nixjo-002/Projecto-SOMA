@@ -1,3 +1,4 @@
+import { BusinessesModule } from './businesses/businesses.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -43,6 +44,7 @@ import { TutorialsModule } from './tutorials/tutorials.module';
       signOptions: { expiresIn: '12h' },
     }),
     DatabaseModule,
+    BusinessesModule,
     MobileReleaseModule,
     TutorialsModule,
     TimeModule, AuthModule, GroupsModule, ChargesModule, HumanizationModule, LoansModule, LoanSuggestionsModule, ExtraActivitiesModule, ExtraSavingsModule, NotificationsModule, ReceiptsModule, EventsModule, PersonalManagementModule, FamiliesModule, ProfileModule,

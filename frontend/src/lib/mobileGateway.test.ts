@@ -851,3 +851,25 @@ it.each(['member/panel', 'member/responsibilities'])('entrega en %s las multas i
     { id: 'loan_interest', fine: 39, breakdown: [{ amount: 10 }, { amount: 29 }] },
   ] });
 });
+
+describe('Mi negocio en la aplicación', () => {
+  it('solo acepta el negocio de la sesión y una lista cerrada de rutas', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const denied = await mobileGateway(request('business', token('admin','admin')), ['business']);
+    expect(denied.status).toBe(403);
+    for (const path of ['business/other', 'business/products/another/photo', 'business/offers']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+    expect(fetchMock.mock.calls.every(([path]) => path === '/auth/session')).toBe(true);
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ shop: null }));
+    expect(await (await mobileGateway(request('business'), ['business'])).json()).toEqual({ shop: null });
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me', expect.anything(), token());
+  });
+  it('reenvía las cotizaciones al servidor con el token de la app', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ cost: 1240 }));
+    const body = JSON.stringify({ quantity: 12, save: false });
+    const post = new Request(request('business/quotes'), { method: 'POST', body });
+    expect((await mobileGateway(post, ['business', 'quotes'])).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes', expect.objectContaining({ method: 'POST', body }), token());
+  });
+});

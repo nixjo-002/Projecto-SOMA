@@ -15,7 +15,7 @@ import type { MemberCloseout } from './memberCloseout';
 import { formatMemberName, type MemberNameParts } from './memberName';
 import { buildCashView, type CashMember } from './mobileCashView';
 import { buildReceiptsView, type ReceiptRowInput } from './mobileReceiptsView';
-import { bodyErrorResponse, readJsonLimited } from './requestBody';
+import { API_BODY_LIMIT, bodyErrorResponse, readJsonLimited } from './requestBody';
 import { backendProfilePath } from './profileProxy';
 import { withMobileProfileView } from './profile';
 
@@ -189,6 +189,26 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts[0] === 'business') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
+      const route = '/businesses/me' + path.slice('business'.length);
+      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || (product && parts[3] === 'photo'))) {
+        return json(await upstream(route));
+      }
+      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes))?$/.test(path) || (product && parts[3] === 'link'))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      try {
+        const body = await readJsonLimited(request, API_BODY_LIMIT);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts.length === 3 && ['member', 'manage'].includes(parts[0]) && parts[1] === 'loan-changes' && UUID.test(parts[2])) {
       const target = `/loan-changes/${parts[0]}/${parts[2]}`;
       if (request.method === 'GET') return json(await upstream(target));

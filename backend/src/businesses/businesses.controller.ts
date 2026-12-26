@@ -1,0 +1,65 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import { Roles } from '../common/decorators/roles.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../common/decorators/current-user.decorator';
+import { BusinessesService } from './businesses.service';
+import {
+  BusinessDto,
+  OfferDto,
+  RecipeDto,
+  ProductDto,
+  LinkDto,
+  QuoteDto,
+} from './dto/business.dto';
+
+@Controller('businesses/me')
+@Roles('user')
+export class BusinessesController {
+  constructor(private service: BusinessesService) {}
+  @Get() dashboard(@CurrentUser() u: AuthUser) {
+    return this.service.dashboard(u.sub);
+  }
+  @Get('summary') async summary(@CurrentUser() u: AuthUser) {
+    return { shop: await this.service.summary(u.sub) };
+  }
+  @Post() create(@CurrentUser() u: AuthUser, @Body() dto: BusinessDto) {
+    return this.service.create(u.sub, dto.name);
+  }
+  @Post('offers') offer(@CurrentUser() u: AuthUser, @Body() dto: OfferDto) {
+    return this.service.offer(u.sub, dto);
+  }
+  @Post('recipes') recipe(@CurrentUser() u: AuthUser, @Body() dto: RecipeDto) {
+    return this.service.recipe(u.sub, dto);
+  }
+  @Post('products') product(
+    @CurrentUser() u: AuthUser,
+    @Body() dto: ProductDto,
+  ) {
+    return this.service.product(u.sub, dto);
+  }
+  @Get('products/:id/photo') photo(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.photo(u.sub, id);
+  }
+  @Post('products/:id/link') link(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: LinkDto,
+  ) {
+    return this.service.link(u.sub, id, dto.recipe);
+  }
+  @Post('quotes') quote(@CurrentUser() u: AuthUser, @Body() dto: QuoteDto) {
+    return this.service.quote(u.sub, dto);
+  }
+}
