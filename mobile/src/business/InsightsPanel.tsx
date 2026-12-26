@@ -1,3 +1,4 @@
+import { Balance, PlanPanel } from "./PlanPanel";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
@@ -44,6 +45,7 @@ function Sales({ r }: { r: Report }) {
           <Text style={s.small}>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Text>
         )}
       </Card>
+      <Balance r={r} />
       <Card>
         <Eyebrow>Cobros del mes</Eyebrow>
         <Amount label="Recibido" value={r.collected} />
@@ -182,7 +184,7 @@ function Suppliers({ r }: { r: Report }) {
 export function InsightsPanel({ session, data, inventory }: Props) {
   const now = todayEcuador().slice(0, 7);
   const [month, setMonth] = useState(now);
-  const [tab, setTab] = useState<"sales" | "suppliers" | "work">("sales");
+  const [tab, setTab] = useState<"sales" | "suppliers" | "work" | "plan">("sales");
   const [attempt, retry] = useState(0);
   const [loaded, setResult] = useState<{
     source: Workshop;
@@ -209,60 +211,67 @@ export function InsightsPanel({ session, data, inventory }: Props) {
   const r = result?.month === month ? result.report : undefined;
   return (
     <>
-      <View style={[s.row, { justifyContent: "space-between" }]}>
-        {([-1, 0, 1] as const).map((step) => {
-          if (!step)
-            return (
-              <Text key={step} style={[s.label, { textTransform: "capitalize" }]}>
-                {monthLong(Number(month.slice(5)) - 1)} {month.slice(0, 4)}
-              </Text>
-            );
-          const disabled = step === 1 ? month >= now : month <= "2000-01";
-          return (
-            <Tap
-              key={step}
-              disabled={disabled}
-              accessibilityRole="button"
-              accessibilityLabel={step === 1 ? "Mes siguiente" : "Mes anterior"}
-              accessibilityState={{ disabled }}
-              onPress={() => setMonth(shiftMonth(month, step))}
-              style={{
-                backgroundColor: "white",
-                borderRadius: 16,
-                width: 48,
-                height: 46,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: disabled ? 0.4 : 1,
-              }}
-            >
-              <Text style={s.title}>{step === 1 ? "›" : "‹"}</Text>
-            </Tap>
-          );
-        })}
-      </View>
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
+          { value: "plan", label: "Plan" },
           { value: "sales", label: "Ventas" },
           { value: "suppliers", label: "Precios" },
           { value: "work", label: "Taller" },
         ]}
       />
-      {result?.month === month && result.error ? (
-        <Card>
-          <FormError text={result.error} />
-          <GhostButton label="Reintentar" onPress={() => retry(attempt + 1)} />
-        </Card>
-      ) : !r ? (
-        <ActivityIndicator color={brand.forest} />
-      ) : tab === "sales" ? (
-        <Sales r={r} />
-      ) : tab === "suppliers" ? (
-        <Suppliers r={r} />
+      {tab === "plan" ? (
+        <PlanPanel data={data} inventory={inventory} />
       ) : (
-        <WorkshopReview r={r} data={data} inventory={inventory} />
+        <>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            {([-1, 0, 1] as const).map((step) => {
+              if (!step)
+                return (
+                  <Text key={step} style={[s.label, { textTransform: "capitalize" }]}>
+                    {monthLong(Number(month.slice(5)) - 1)} {month.slice(0, 4)}
+                  </Text>
+                );
+              const disabled = step === 1 ? month >= now : month <= "2000-01";
+              return (
+                <Tap
+                  key={step}
+                  disabled={disabled}
+                  accessibilityRole="button"
+                  accessibilityLabel={step === 1 ? "Mes siguiente" : "Mes anterior"}
+                  accessibilityState={{ disabled }}
+                  onPress={() => setMonth(shiftMonth(month, step))}
+                  style={{
+                    backgroundColor: "white",
+                    borderRadius: 16,
+                    width: 48,
+                    height: 46,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    opacity: disabled ? 0.4 : 1,
+                  }}
+                >
+                  <Text style={s.title}>{step === 1 ? "›" : "‹"}</Text>
+                </Tap>
+              );
+            })}
+          </View>
+          {result?.month === month && result.error ? (
+            <Card>
+              <FormError text={result.error} />
+              <GhostButton label="Reintentar" onPress={() => retry(attempt + 1)} />
+            </Card>
+          ) : !r ? (
+            <ActivityIndicator color={brand.forest} />
+          ) : tab === "sales" ? (
+            <Sales r={r} />
+          ) : tab === "suppliers" ? (
+            <Suppliers r={r} />
+          ) : (
+            <WorkshopReview r={r} data={data} inventory={inventory} />
+          )}
+        </>
       )}
     </>
   );
