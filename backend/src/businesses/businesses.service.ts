@@ -122,6 +122,7 @@ export class BusinessesService {
     for (const q of quotes) pending.delete(q.id);
     return {
       shop,
+      localCatalog: process.env.SOMA_LOCAL_CATALOG === '1',
       stock,
       ...agendaData,
       olderPlans: Object.fromEntries(

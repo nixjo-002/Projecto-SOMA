@@ -1,0 +1,62 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Public } from '../common/decorators/public.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../common/decorators/current-user.decorator';
+import { CatalogService } from './catalog.service';
+import { CatalogDto, InquiryDto, ReviewDto } from './dto/catalog.dto';
+
+@Controller('businesses/me')
+@Roles('user')
+export class CatalogController {
+  constructor(private service: CatalogService) {}
+  @Get('catalog') settings(@CurrentUser() u: AuthUser) {
+    return this.service.settings(u.sub);
+  }
+  @Post('catalog') save(@CurrentUser() u: AuthUser, @Body() d: CatalogDto) {
+    return this.service.save(u.sub, d);
+  }
+  @Post('review') review(@CurrentUser() u: AuthUser, @Body() d: ReviewDto) {
+    return this.service.review(u.sub, d);
+  }
+}
+
+@Controller('catalog/:code')
+@Public()
+@UseGuards(ThrottlerGuard)
+export class StorefrontController {
+  constructor(private service: CatalogService) {}
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  page(@Param('code', ParseUUIDPipe) code: string) {
+    return this.service.storefront(code);
+  }
+  @Get('photo/:product')
+  @Header('Cache-Control', 'no-store')
+  async photo(
+    @Param('code', ParseUUIDPipe) code: string,
+    @Param('product', ParseUUIDPipe) product: string,
+  ) {
+    return new StreamableFile(await this.service.photo(code, product), {
+      type: 'image/jpeg',
+    });
+  }
+  @Post()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  submit(@Param('code', ParseUUIDPipe) code: string, @Body() d: InquiryDto) {
+    return this.service.submit(code, d);
+  }
+}

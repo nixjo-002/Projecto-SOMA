@@ -1,3 +1,5 @@
+import { CatalogController, StorefrontController } from './catalog.controller';
+import { CatalogService } from './catalog.service';
 import { InventoryService } from './inventory.service';
 import { InventoryController } from './inventory.controller';
 import { OrdersController } from './orders.controller';
@@ -6,7 +8,18 @@ import { Module } from '@nestjs/common';
 import { BusinessesService } from './businesses.service';
 import { BusinessesController } from './businesses.controller';
 @Module({
-  controllers: [BusinessesController, OrdersController, InventoryController],
-  providers: [BusinessesService, OrdersService, InventoryService],
+  controllers: [
+    BusinessesController,
+    OrdersController,
+    InventoryController,
+    CatalogController,
+    StorefrontController,
+  ],
+  providers: [
+    BusinessesService,
+    OrdersService,
+    InventoryService,
+    CatalogService,
+  ],
 })
 export class BusinessesModule {}
