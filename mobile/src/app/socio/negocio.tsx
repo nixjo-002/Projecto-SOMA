@@ -492,6 +492,7 @@ function Business({ session }: { session: Session }) {
       )}
       {task && data && (
         <OrderSheet
+          refresh={load}
           open={setTask}
           task={task}
           session={session}

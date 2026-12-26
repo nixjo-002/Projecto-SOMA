@@ -187,3 +187,14 @@ Se verificaron 315 pruebas móviles, 34 unitarias del módulo, 11 integraciones 
 5. Se marcó listo y se registró la entrega. El [historial](primera-venta-historial.png) mostró el pedido entregado, pagado y sin saldo.
 
 Quedan por comprobar el formulario de compra en Android, el recorrido con autenticación y pasarela completas y la prueba presencial con una persona sin experiencia. El emulador permite detectar obstáculos de interfaz, pero la comprensión de los términos requiere observación directa.
+
+### Compra desde la preparación · 26 de diciembre
+
+Se verificó el formulario de compra en Android 15 con la aplicación de desarrollo, un pedido ficticio confirmado y los servicios de negocio conectados a PostgreSQL local. El pedido requería 250 g de harina y el negocio no tenía existencias.
+
+1. Al iniciar la preparación, SOMA indicó el [faltante de harina](compra-pedido-faltante.png) y sugirió un paquete de 1.000 g del proveedor de la receta.
+2. Se escribió un total de $3 y después se cambió la cantidad de uno a dos paquetes. El [resumen de compra](compra-pedido-confirmar.png) conservó el total del recibo. El importe se registra como salida de caja, por lo que solo corresponde a compras pagadas y no debe repetirse como gasto.
+3. Al guardar, la aplicación [volvió al mismo pedido](compra-pedido-actualizado.png) con los 250 g previstos. Se revisó y confirmó el consumo por separado.
+4. El [inventario restante](compra-pedido-stock.png) coincidió con la base local. De los 2.000 g ingresados quedaron 1.750 g. El consumo de $0,38 y los $2,62 restantes suman el total pagado. Se comprobó una única salida de $3 en caja.
+
+Las pruebas automáticas incluyen ingredientes compartidos entre etapas, cambios de cantidad, vencimientos y actualizaciones de precio del mismo proveedor. La sesión de prueba omitió la autenticación y la pasarela. Queda pendiente observar a una persona principiante y recorrer las compras a crédito y los pagos parciales a proveedores.

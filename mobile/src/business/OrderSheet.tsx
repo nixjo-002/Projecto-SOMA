@@ -50,6 +50,7 @@ type Props = {
   data: Workshop;
   task: Task;
   close: () => void;
+  refresh: () => Promise<void>;
   saved: (tab: string) => void;
 };
 type Mode = "run" | "plan" | "customer" | "create" | "detail" | "move" | "pay" | "refund";
@@ -79,6 +80,7 @@ function LineSheet({
   task,
   close,
   saved,
+  refresh,
   open,
 }: Omit<Props, "task"> & { task: LineTask; open: (task: Task) => void }) {
   const formRef = useRef<ScrollView>(null);
@@ -331,6 +333,7 @@ function LineSheet({
   if (mode === "run" && order)
     return (
       <RunSheet
+        refresh={refresh}
         session={session}
         data={data}
         order={order}

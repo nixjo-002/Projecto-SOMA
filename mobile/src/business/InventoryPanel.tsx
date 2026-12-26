@@ -24,7 +24,7 @@ import {
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, offerLabel, type Workshop } from "./model";
-import { stockValue, rawAmount, type Lot } from "./inventory";
+import { stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: "Costo del pedido" };
@@ -106,7 +106,12 @@ export function Inventory(props: Props & { addOffer: () => void; orders: () => v
         <ReplenishmentPanel {...props} today={today} rows={rows} />
       ) : mode === "lots" ? (
         <>
-          {!lots.length && <Text style={s.text}>Las compras y porciones guardadas aparecerán aquí.</Text>}
+          {!lots.length && (
+            <Text style={s.text}>
+              Registrar el precio de un insumo no agrega existencias. Cuando lo compres, registra la cantidad
+              que recibiste.
+            </Text>
+          )}
           <Browse
             items={lots}
             hint="Buscar existencia o proveedor"
@@ -214,10 +219,17 @@ export function StockSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
-  const suggested =
-    offer && /^\d{1,6}$/.test(quantity)
-      ? (((plan?.cents ?? offer.cents) * Number(quantity)) / 100).toFixed(2)
-      : "";
+  const unitCents = plan?.cents ?? offer?.cents ?? 0;
+  const suggested = /^\d{1,6}$/.test(quantity) ? ((unitCents * Number(quantity)) / 100).toFixed(2) : "";
+  function totals() {
+    if (!offer || lot) return;
+    try {
+      return purchaseTotals(quantity, price, offer.size, unitCents);
+    } catch {
+      return undefined;
+    }
+  }
+  const preview = totals();
   async function send(body: object) {
     setBusy(true);
     try {
@@ -252,8 +264,7 @@ export function StockSheet({
           reason.trim() +
           "\nSe descontará de este lote.";
       } else if (offer) {
-        const packs = numberField(quantity, "Paquetes", false, 1, 100000);
-        const cents = numberField(price || suggested, "Total", true, 1, 1e10);
+        const { packs, cents, amount } = purchaseTotals(quantity, price, offer.size, unitCents);
         body = {
           offer: id,
           packs,
@@ -271,9 +282,15 @@ export function StockSheet({
           offer.size +
           " " +
           offer.unit +
-          " · " +
+          "\nEntran " +
+          amount +
+          " " +
+          offer.unit +
+          " al inventario." +
+          "\nSalen " +
           money(cents) +
-          (expiry ? "\nCaducidad · " + expiry : "") +
+          " de caja. No registres otro gasto." +
+          (expiry ? "\nCaducidad · " + expiry.split("-").reverse().join("/") : "") +
           (target
             ? "\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de " +
               target.supplier +
@@ -300,7 +317,7 @@ export function StockSheet({
       setError((e as Error).message);
     }
   }
-  const label = item ? "Cantidad · " + item.unit : "Paquetes";
+  const label = item ? "Cantidad · " + item.unit : "Número de paquetes";
   return (
     <>
       <Sheet
@@ -348,12 +365,10 @@ export function StockSheet({
         <Field label={label}>
           <BusinessInput
             accessibilityLabel={label}
-            keyboardType="decimal-pad"
+            keyboardType={lot ? "decimal-pad" : "number-pad"}
+            selectTextOnFocus
             value={quantity}
-            onChangeText={(v) => {
-              setQuantity(v);
-              setPrice("");
-            }}
+            onChangeText={setQuantity}
           />
         </Field>
         {lot ? (
@@ -367,9 +382,18 @@ export function StockSheet({
           </Field>
         ) : (
           <>
-            <Field label="Total pagado · USD">
+            <Field
+              label="Total de la compra (USD)"
+              hint={
+                price.trim()
+                  ? "Comprueba el total si cambiaste la cantidad."
+                  : "Se usa el precio registrado. Escribe el total del recibo si fue distinto."
+              }
+            >
               <BusinessInput
                 accessibilityLabel="Total pagado"
+                currency
+                selectTextOnFocus
                 keyboardType="decimal-pad"
                 value={price}
                 placeholder={suggested}
@@ -379,11 +403,16 @@ export function StockSheet({
             <Field label="Caducidad del lote · opcional">
               <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
             </Field>
-            <Text style={s.small}>
-              {plan
-                ? "Si lo dejas vacío se usa el último precio registrado. El pago se aplica solo a este lote."
-                : "Si lo dejas vacío se aplica el precio de la oferta. Esta compra conserva su costo propio."}
-            </Text>
+            {preview && offer && (
+              <View style={{ gap: 4 }}>
+                <Text style={s.label}>
+                  Entran {preview.amount} {offer.unit} · Salen {money(preview.cents)} de caja
+                </Text>
+                <Text style={s.small}>
+                  Solo para compras ya pagadas. El precio de tus recetas se conserva.
+                </Text>
+              </View>
+            )}
           </>
         )}
         <FormError text={error} />

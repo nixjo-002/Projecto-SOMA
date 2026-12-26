@@ -52,6 +52,17 @@ export function bestPack(offers: Offer[], name: string, unit: string, amount: nu
   return comparePacks(priceIndex(offers).get(supplyKey(name, unit)) ?? [], amount)[0];
 }
 
+// El lote debe seguir vinculado a la oferta de la receta, aunque cambie su precio.
+export function purchaseForRun(offers: Offer[], offer: Offer, shortage: number) {
+  const lines = priceIndex(offers).get(supplyKey(offer.name, offer.unit)) ?? [];
+  const match = lines.find(
+    ({ current }) =>
+      current.size === offer.size && current.supplier.toLowerCase() === offer.supplier.toLowerCase(),
+  );
+  const [planned] = comparePacks([match ?? { current: offer, previous: [] }], shortage);
+  return { id: offer.id, packs: planned.packs, cents: planned.cents };
+}
+
 export function purchaseOptions(
   index: ReturnType<typeof priceIndex>,
   item: ReturnType<typeof supplyAlerts>[number],

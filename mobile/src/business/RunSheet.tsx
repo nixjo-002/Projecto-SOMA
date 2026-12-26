@@ -7,7 +7,9 @@ import { Card, Eyebrow, s } from "../member/ui";
 import { todayEcuador } from "../member/finance/input";
 import { DateField, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { money, numberField, type Workshop, type Quote } from "./model";
-import { rawAmount, type Run, type Outcome } from "./inventory";
+import { purchaseForRun } from "./planning";
+import { StockSheet } from "./InventoryPanel";
+import { missingSupplies, rawAmount, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
 
 export function CostSummary({ result: r, cancelled = false }: { result: Outcome; cancelled?: boolean }) {
@@ -50,9 +52,10 @@ type Props = {
   order: Order;
   plan?: Quote;
   close: () => void;
+  refresh: () => Promise<void>;
   saved: () => void;
 };
-export function RunSheet({ session, data, order, plan, close, saved }: Props) {
+export function RunSheet({ session, data, order, plan, close, saved, refresh }: Props) {
   const finish = !!order.production;
   const [run, setRun] = useState(order.production);
   const [reuse, select] = useState<string[]>([]);
@@ -61,6 +64,9 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [result, setResult] = useState<Outcome>();
+  const [buy, setBuy] = useState<{ id: string; packs: number; cents: number }>();
+  const [purchasedAt, setPurchasedAt] = useState<number>();
+  const pending = purchasedAt === data.stock.version;
   const base = { quote: order.quote, version: data.stock.version };
   const recipes = plan ? [plan.recipe, ...(plan.preparations ?? []).map((p) => p.recipe)] : [];
   const today = data.stock.today ?? todayEcuador();
@@ -74,6 +80,7 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
         <BusinessInput
           accessibilityLabel={label}
           keyboardType="decimal-pad"
+          selectTextOnFocus
           editable={!busy}
           value={value(id, n)}
           onChangeText={(text) => {
@@ -160,6 +167,30 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
       { ...body, confirm: true },
     );
   }
+  function shortages() {
+    if (!run || finish) return [];
+    try {
+      return missingSupplies(run, data.stock, today, fields);
+    } catch {
+      // El formulario valida las cantidades incompletas al pulsar Revisar.
+      return [];
+    }
+  }
+  const missing = shortages();
+  if (buy)
+    return (
+      <StockSheet
+        data={data}
+        session={session}
+        lot={null}
+        plan={buy}
+        close={() => setBuy(undefined)}
+        refresh={() => {
+          setPurchasedAt(data.stock.version);
+          void request(refresh);
+        }}
+      />
+    );
   return (
     <>
       <Sheet
@@ -207,7 +238,7 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
           <Text style={s.small}>
             {finish
               ? "Indica lo obtenido en cada etapa. Los excedentes sin guardar quedan como descarte en el costo del pedido."
-              : "Ajusta las cantidades antes de retirar. Se consumen primero los lotes más antiguos de cada oferta."}
+              : "Ajusta las cantidades antes de retirar. Se consumen primero los lotes que vencen antes."}
           </Text>
         )}
         {!result &&
@@ -250,36 +281,62 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
                 : t.supplies.map((i) => (
                     <React.Fragment key={i.offer}>
                       {field(t.recipe + i.offer, i.name + " · " + i.unit, i.amount / 100)}
-                      <Text style={s.small}>
-                        {i.supplier}
-                        {i.missing
-                          ? " · Con la receta faltan " +
-                            i.missing / 100 +
-                            " " +
-                            i.unit +
-                            ". Registra la compra en Inventario."
-                          : ""}
-                      </Text>
+                      <Text style={s.small}>{i.supplier}</Text>
                     </React.Fragment>
                   ))}
             </Card>
           ))}
         {!result && finish && run && field("pack", "Empaque total · USD", run.packaging / 100)}
         {result && <CostSummary result={result} />}
+        {purchasedAt !== undefined && (
+          <Text style={s.label} accessibilityLiveRegion="polite">
+            {pending
+              ? "Compra guardada. Actualiza las existencias antes de continuar."
+              : "Compra guardada · Inventario actualizado"}
+          </Text>
+        )}
+        {!pending &&
+          missing.map(({ id, shortage }) => {
+            const offer = data.offers.find((o) => o.id === id);
+            if (!offer) return null;
+            const packs = Math.ceil(Math.round(shortage * 100) / (offer.size * 100));
+            return (
+              <Card key={id}>
+                <Text style={s.label}>
+                  {offer.name} · Faltan {shortage} {offer.unit}
+                </Text>
+                <Text style={s.small}>
+                  {offer.supplier} · {packs === 1 ? "1 paquete" : packs + " paquetes"} de {offer.size}{" "}
+                  {offer.unit}
+                </Text>
+                <PrimaryButton
+                  disabled={busy}
+                  label="Registrar compra"
+                  onPress={() => setBuy(purchaseForRun(data.offers, offer, shortage))}
+                />
+              </Card>
+            );
+          })}
         <FormError text={error} />
-        <PrimaryButton
-          busy={busy}
-          label={
-            !run
-              ? "Calcular consumo"
-              : !finish
-                ? "Revisar consumo"
-                : result
-                  ? "Confirmar cierre"
-                  : "Calcular costo real"
-          }
-          onPress={() => void request(review)}
-        />
+        {pending ? (
+          <PrimaryButton busy={busy} label="Actualizar inventario" onPress={() => void request(refresh)} />
+        ) : (
+          !missing.length && (
+            <PrimaryButton
+              busy={busy}
+              label={
+                !run
+                  ? "Calcular consumo"
+                  : !finish
+                    ? "Revisar consumo"
+                    : result
+                      ? "Confirmar cierre"
+                      : "Calcular costo real"
+              }
+              onPress={() => void request(review)}
+            />
+          )
+        )}
         {result && (
           <GhostButton
             label="Ajustar preparación"

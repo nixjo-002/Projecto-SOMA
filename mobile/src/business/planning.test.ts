@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { priceIndex, purchaseOptions, bestPack, breakEven, weekly, review } from "./planning";
+import { purchaseForRun, priceIndex, purchaseOptions, bestPack, breakEven, weekly, review } from "./planning";
 import type { Order } from "./orders";
 
 it("redondea la meta hacia arriba e incluye bajas y cancelaciones una vez", () => {
@@ -115,4 +115,24 @@ it("desempata por menor sobrante y excluye coincidencias parciales", () => {
   const offers = [a, { ...a, id: "b", size: 500 }, { ...a, name: "Cacao dulce", cents: 1 }];
   expect(bestPack(offers, "Cacao", "g", 500)).toMatchObject({ id: "b", surplus: 0 });
   expect(bestPack(offers, "Cacao", "ml", 500)).toBeUndefined();
+});
+
+it("repone la oferta de la receta al último precio de ese proveedor y presentación", () => {
+  const offer = {
+    id: "original",
+    name: "Harina",
+    unit: "g",
+    size: 500,
+    supplier: "Molino",
+    cents: 100,
+    created_at: "2026-11-01",
+  };
+  const current = { ...offer, id: "actual", cents: 125, created_at: "2026-12-01" };
+  const offers = [
+    offer,
+    current,
+    { ...current, id: "otro", supplier: "Tienda", cents: 80 },
+    { ...current, id: "grande", size: 1000 },
+  ];
+  expect(purchaseForRun(offers, offer, 500.01)).toEqual({ id: "original", packs: 2, cents: 125 });
 });

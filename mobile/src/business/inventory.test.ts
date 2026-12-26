@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stockValue, netPurchases, rawAmount } from "./inventory";
+import { stockValue, netPurchases, rawAmount, missingSupplies, purchaseTotals, type Run } from "./inventory";
 it("respeta las centésimas y exige unidades enteras", () => {
   expect(rawAmount("12,35", "g", "Harina")).toBe(1235);
   expect(rawAmount("2", "u", "Huevos")).toBe(200);
@@ -47,4 +47,42 @@ it("suma el valor de cada lote en centavos aunque se repita el proveedor", () =>
 it("distingue un lote sin costo de un inventario vacío", () => {
   expect(stockValue([])).toEqual({ supplies: 0, prepared: 0, count: 0, total: 0 });
   expect(stockValue([{ offer: "a", value: 0 }]).count).toBe(1);
+});
+
+it("conserva el importe del recibo al cambiar paquetes y calcula el total solo si está vacío", () => {
+  expect(purchaseTotals("2", "3,75", 1000, 200)).toEqual({ packs: 2, cents: 375, amount: 2000 });
+  expect(purchaseTotals("3", "", 1000, 200)).toEqual({ packs: 3, cents: 600, amount: 3000 });
+  expect(() => purchaseTotals("1,5", "", 1000, 200)).toThrow();
+  expect(() => purchaseTotals("0", "10", 1000, 200)).toThrow();
+  expect(() => purchaseTotals("1", "0", 1000, 200)).toThrow();
+});
+
+it("suma el faltante de varias etapas, respeta las correcciones y excluye vencidos y otros proveedores", () => {
+  const lot = { id: "1", offer: "a", recipe: null, remaining: 10000, value: 80, created: "" };
+  const stock = {
+    version: 3,
+    events: [],
+    lots: [lot, { ...lot, id: "2", expiry: "2026-12-25" }, { ...lot, id: "3", offer: "b" }],
+  };
+  const run: Run = {
+    estimated: 0,
+    packaging: 0,
+    steps: ["masa", "crema"].map((recipe) => ({
+      recipe,
+      name: recipe,
+      revision: 1,
+      required: 1,
+      fresh: 1,
+      batches: 1,
+      produced: 1,
+      active: 1,
+      extras: 0,
+      supplies: [{ offer: "a", name: "Harina", supplier: "Molino", unit: "g", amount: 12000, missing: 0 }],
+    })),
+  };
+  const today = "2026-12-26";
+  expect(missingSupplies(run, stock, today, {})).toEqual([{ id: "a", shortage: 140 }]);
+  expect(missingSupplies(run, stock, today, { masaa: "10,25" })).toEqual([{ id: "a", shortage: 30.25 }]);
+  expect(missingSupplies(run, stock, today, { masaa: "50", cremaa: "50" })).toEqual([]);
+  expect(lot.remaining).toBe(10000);
 });
