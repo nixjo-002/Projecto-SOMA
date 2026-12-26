@@ -64,8 +64,7 @@ export type Quote = {
   suggested: number;
 };
 export type Workshop = {
-  // La caja vive en la app; la web solo lee las cuentas por pagar de las órdenes a proveedores.
-  cash?: { today?: string; bills?: { supply?: number | null; remaining: number }[] };
+  cash?: import("./cash").Book;
   priceReview?: { id: string; quantity: number; cost: number; original: number }[];
   salePayments?: import("./sales").Payment[];
   localCatalog?: boolean;

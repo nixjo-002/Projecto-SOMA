@@ -11,6 +11,8 @@ import { money, numberField, offerLabel, type Offer, type Workshop } from '@/lib
 import { normalize } from '@/lib/business/navigation';
 import { currentIds } from '@/lib/business/offerHistory';
 import { expired, horizon, replenishment } from '@/lib/business/replenishment';
+import { splitPurchase } from '@/lib/business/supplyOrders';
+import { initialPayment, PurchasePaymentFields } from './PurchasePaymentFields';
 import { discardLot, purchaseStock, setMinimum } from './businessApi';
 import { ItemInitial } from './ItemInitial';
 import { SupplyForm, SupplyOrdersSheet } from './SuppliersPanel';
@@ -269,6 +271,7 @@ function StockForm({ data, refresh, task, today, done, back = 'Volver al inventa
     const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
     const [price, setPrice] = useState('');
     const [expiry, setExpiry] = useState('');
+    const [payment, setPayment] = useState(initialPayment);
     const [reason, setReason] = useState(lot && expired(lot, today) ? 'Caducidad' : '');
     const { busy, error, setError, submit, version } = useSubmit(data, refresh, done);
     const target = plan?.replace;
@@ -283,11 +286,12 @@ function StockForm({ data, refresh, task, today, done, back = 'Volver al inventa
                 await submit('Dar de baja', `${item.name} · ${quantity} ${item.unit}\n${reason.trim()}\nSe descontará de este lote.`, () => discardLot({ version, lot: lot.id, amount, reason: reason.trim() }), true);
             } else if (offer) {
                 const packs = numberField(quantity, 'Paquetes', false, 1, 100000);
-                const cents = numberField(price || suggested, 'Total pagado', true, 1, 1e10);
+                const cents = numberField(price || suggested, 'Total de la compra', true, 1, 1e10);
+                const split = splitPurchase(cents, payment);
                 await submit(
                     target ? 'Aceptar y sustituir' : 'Registrar compra',
-                    `${offer.name} · ${offer.supplier}\n${packs} × ${offer.size} ${offer.unit} · ${money(cents)}${expiry ? `\nCaducidad · ${ymd(expiry)}` : ''}${target ? `\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de ${target.supplier} · ${target.size} ${target.unit}.` : ''}`,
-                    () => purchaseStock({ version, offer: offer.id, packs, cents, expiry: expiry || undefined, replace: target?.id }),
+                    `${offer.name} · ${offer.supplier}\n${packs} × ${offer.size} ${offer.unit} al inventario\nTotal · ${money(cents)}\nSalida de caja · ${money(split.paid)}${split.remaining ? `\nPor pagar · ${money(split.remaining)} hasta el ${ymd(payment.due)}` : ''}\nSOMA registra la compra una sola vez. No agregues otro gasto.${expiry ? `\nCaducidad · ${ymd(expiry)}` : ''}${target ? `\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de ${target.supplier} · ${target.size} ${target.unit}.` : ''}`,
+                    () => purchaseStock({ version, offer: offer.id, packs, cents, expiry: expiry || undefined, replace: target?.id, ...(split.remaining ? { paid: split.paid, due: split.due } : {}) }),
                 );
             } else {
                 setError('Elige el insumo que compraste.');
@@ -307,7 +311,7 @@ function StockForm({ data, refresh, task, today, done, back = 'Volver al inventa
             ) : (
                 <div>
                     <label htmlFor="stock-offer" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Insumo y presentación</label>
-                    <select id="stock-offer" className={fieldClass} value={id} onChange={(e) => { pick(e.target.value); setExpiry(''); setPrice(''); setError(''); }}>
+                    <select id="stock-offer" className={fieldClass} value={id} onChange={(e) => { pick(e.target.value); setPayment(initialPayment); setExpiry(''); setPrice(''); setError(''); }}>
                         {choices.map((o) => <option key={o.id} value={o.id}>{o.name} · {offerLabel(o)}</option>)}
                     </select>
                 </div>
@@ -324,7 +328,7 @@ function StockForm({ data, refresh, task, today, done, back = 'Volver al inventa
             ) : (
                 <>
                     <div>
-                        <label htmlFor="stock-price" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Total pagado</label>
+                        <label htmlFor="stock-price" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Total de la compra</label>
                         <MoneyInput id="stock-price" value={price} placeholder={suggested} onChange={(e) => { setPrice(e.target.value); setError(''); }} />
                         <InlineNotice>Si lo dejas vacío se aplica el precio registrado del insumo. Esta compra conserva su costo propio.</InlineNotice>
                     </div>
@@ -332,6 +336,8 @@ function StockForm({ data, refresh, task, today, done, back = 'Volver al inventa
                         <label htmlFor="stock-expiry" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">Caducidad del lote <span className="font-normal text-[#4B5A50]">(opcional)</span></label>
                         <input id="stock-expiry" type="date" className={fieldClass} min={today} value={expiry} onChange={(e) => setExpiry(e.target.value)} />
                     </div>
+                    <PurchasePaymentFields id="stock-payment" payment={payment} change={(p) => { setPayment(p); setError(''); }} today={today}
+                        total={/^\d+([.,]\d{1,2})?$/.test((price || suggested).trim()) ? Math.round(Number((price || suggested).replace(',', '.')) * 100) : undefined} />
                 </>
             )}
             {error && <InlineNotice error>{error}</InlineNotice>}

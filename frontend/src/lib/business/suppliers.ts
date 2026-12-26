@@ -1,5 +1,6 @@
 // Copia de mobile/src/business/suppliers.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
+import type { Bill } from "./cash";
 import type { Offer } from "./model";
 import { offerHistory, type PriceLine } from "./offerHistory";
 import type { supplyAlerts } from "./insights";
@@ -27,4 +28,19 @@ export function orderDraft(alerts: ReturnType<typeof supplyAlerts>, supplier: st
     ...lines.map((i) => "• " + i.name + " · " + i.packs + " × " + i.size + " " + i.unit),
     "Gracias.",
   ].join("\n");
+}
+
+export function supplierAccounts(bills: Bill[]) {
+  const accounts = new Map<string, { remaining: number; bills: Bill[] }>();
+  for (const bill of bills) {
+    if (!bill.supply || !bill.supplier || bill.remaining <= 0) continue;
+    const key = bill.supplier.toLowerCase();
+    const account = accounts.get(key) ?? { remaining: 0, bills: [] };
+    account.remaining += bill.remaining;
+    account.bills.push(bill);
+    accounts.set(key, account);
+  }
+  for (const account of accounts.values())
+    account.bills.sort((a, b) => a.due.localeCompare(b.due) || a.sequence - b.sequence);
+  return accounts;
 }

@@ -14,13 +14,25 @@ const READS = new Set(['', 'summary']);
 // proveedores — `supply`, `receive` — siguen en la app). Insumos y recetas: registrar un precio
 // (`offers`) y guardar una versión de receta (`recipes`). Productos y cotizaciones: guardar una
 // versión de producto (`products`), vincularle una receta (`products/<id>/link`) y calcular o
-// guardar una cotización (`quotes`).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact']);
+// guardar una cotización (`quotes`). De la Caja solo se abre el abono a la cuenta de un proveedor
+// (`cash` con `kind: 'payment'`, ver businessBodyAllowed); lo demás de la Caja sigue en la app.
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ITEM_READ = new RegExp(`^(?:recipes/${UUID}/(?:photo|cost(?:/[1-9]\\d{0,4})?)|products/${UUID}/photo)$`);
 const ITEM_WRITE = new RegExp(`^products/${UUID}/link$`);
+
+/** Del cuerpo de `cash` solo pasa un abono a una cuenta por pagar; el resto de rutas no se mira. */
+export function businessBodyAllowed(path: string[] | undefined, body: string): boolean {
+  if ((path ?? []).join('/') !== 'cash') return true;
+  try {
+    const parsed = JSON.parse(body) as { kind?: unknown; bill?: unknown };
+    return parsed.kind === 'payment' && Number.isInteger(parsed.bill);
+  } catch {
+    return false;
+  }
+}
 
 export function backendBusinessPath(method: string, path: string[] | undefined): string | null {
   const parts = path ?? [];

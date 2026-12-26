@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backendBusinessPath } from './businessProxy';
+import { backendBusinessPath, businessBodyAllowed } from './businessProxy';
 
 describe('backendBusinessPath', () => {
   it('abre el tablero, el resumen y las escrituras de pedidos', () => {
@@ -36,7 +36,6 @@ describe('backendBusinessPath', () => {
   it('cierra todo lo demás', () => {
     expect(backendBusinessPath('GET', ['status'])).toBeNull();
     expect(backendBusinessPath('POST', ['summary'])).toBeNull();
-    expect(backendBusinessPath('POST', ['cash'])).toBeNull();
     expect(backendBusinessPath('DELETE', [])).toBeNull();
     expect(backendBusinessPath('GET', ['..', 'groups'])).toBeNull();
     expect(backendBusinessPath('GET', ['products', 'x', 'photo'])).toBeNull();
@@ -63,7 +62,7 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
-    for (const route of ['catalog', 'catalog-offer', 'catalog-media', 'cash', 'review']) expect(backendBusinessPath('POST', [route])).toBeNull();
+    for (const route of ['catalog', 'catalog-offer', 'catalog-media', 'review']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre clientes, crear y reprogramar pedidos, solo por POST', () => {
@@ -78,5 +77,15 @@ describe('backendBusinessPath', () => {
       expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
       expect(backendBusinessPath('GET', [route])).toBeNull();
     }
+  });
+
+  it('de la Caja solo deja pasar el abono a una cuenta', () => {
+    expect(backendBusinessPath('POST', ['cash'])).toBe('/businesses/me/cash');
+    expect(backendBusinessPath('GET', ['cash'])).toBeNull();
+    expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind: 'payment', label: 'x', cents: 200, bill: 2 }))).toBe(true);
+    for (const kind of ['expense', 'bill', 'deposit', 'withdrawal', 'close']) expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind, label: 'x', cents: 200, bill: 2 }))).toBe(false);
+    expect(businessBodyAllowed(['cash'], JSON.stringify({ sequence: 3, kind: 'payment', label: 'x', cents: 200 }))).toBe(false);
+    expect(businessBodyAllowed(['cash'], 'no es json')).toBe(false);
+    expect(businessBodyAllowed(['purchase'], 'cualquier cosa')).toBe(true);
   });
 });
