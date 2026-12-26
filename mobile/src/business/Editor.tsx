@@ -1,3 +1,4 @@
+import { ActionButton } from "../components/ActionButton";
 import { BusinessInput } from "./BusinessInput";
 import { changeLabel, currentIds } from "./offerHistory";
 import { IconPicker } from "./IconPicker";
@@ -150,17 +151,10 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
     const next = order[order.indexOf(key) + 1];
     const warning = issue?.key === key ? issue.message : undefined;
     return (
-      <Field label={label}>
-        {warning && (
-          <Text
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            style={{ color: "#B42318", fontSize: 14, lineHeight: 19 }}
-          >
-            {warning}
-          </Text>
-        )}
+      <Field label={label} error={warning}>
         <BusinessInput
+          currency={type === "money"}
+          placeholder={type === "money" ? "0.00" : undefined}
           ref={(node) => {
             inputs.current[key] = node;
           }}
@@ -347,7 +341,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "shop" && field("name", "Nombre del negocio")}
           {(kind === "offer" || kind === "product") && (
-            <View style={[s.row, { alignItems: "flex-end" }]}>
+            <View style={[s.row, { alignItems: "flex-start" }]}>
               {photo ? (
                 <Image
                   accessibilityLabel="Nueva foto"
@@ -390,6 +384,38 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                   field("name", kind === "offer" ? "Nombre del insumo" : "Nombre del producto")
                 )}
               </View>
+            </View>
+          )}
+          {kind === "product" && (
+            <View style={{ borderBottomWidth: 1, borderColor: brand.line, paddingBottom: 4 }}>
+              {editingProduct?.pictured && !photo && (
+                <Text style={s.small}>
+                  {removePhoto ? "La nueva versión quedará sin foto." : "Se conservará la foto actual."}
+                </Text>
+              )}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {!photo && !editingProduct?.pictured && (
+                  <View style={{ flexGrow: 1, flexBasis: 145 }}>
+                    <ActionButton variant="text" icon="color-palette-outline"
+                      label="Ilustración" onPress={() => setPicking(true)} />
+                  </View>
+                )}
+                <View style={{ flexGrow: 1, flexBasis: 145 }}>
+                  <ActionButton variant="text" icon="camera-outline"
+                    label={photo || editingProduct?.pictured ? "Cambiar foto" : "Agregar foto"}
+                    onPress={choose} />
+                </View>
+              </View>
+              {photo ? (
+                <GhostButton label="Descartar foto nueva" onPress={() => setPhoto(undefined)} />
+              ) : (
+                editingProduct?.pictured && (
+                  <GhostButton
+                    label={removePhoto ? "Conservar foto" : "Quitar foto"}
+                    onPress={() => setRemovePhoto(!removePhoto)}
+                  />
+                )
+              )}
             </View>
           )}
           {kind === "offer" && (
@@ -479,34 +505,12 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "product" && (
             <>
-              {!edit.perServing && field("portions", "Porciones por producto (ej. caja de 6)", "number")}
+              {!edit.perServing && field("portions", "Porciones por producto", "number")}
               {field("packaging", "Empaque por producto (USD)", "money")}
               {field(
                 "price",
                 edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
                 "money",
-              )}
-              {!editingProduct?.pictured && !photo && (
-                <Text style={s.small}>Toca el lápiz para elegir una ilustración o agrega una foto.</Text>
-              )}
-              {editingProduct?.pictured && !photo && (
-                <Text style={s.small}>
-                  {removePhoto ? "La nueva versión quedará sin foto." : "Se conservará la foto actual."}
-                </Text>
-              )}
-              <GhostButton
-                label={photo || editingProduct?.pictured ? "Cambiar foto" : "Agregar foto"}
-                onPress={choose}
-              />
-              {photo ? (
-                <GhostButton label="Descartar foto nueva" onPress={() => setPhoto(undefined)} />
-              ) : (
-                editingProduct?.pictured && (
-                  <GhostButton
-                    label={removePhoto ? "Conservar foto" : "Quitar foto"}
-                    onPress={() => setRemovePhoto(!removePhoto)}
-                  />
-                )
               )}
             </>
           )}

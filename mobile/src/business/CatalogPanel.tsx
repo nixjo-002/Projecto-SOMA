@@ -1,7 +1,7 @@
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useState } from "react";
-import * as Picker from "expo-image-picker";
+import { pickImage } from "./pickImage";
 import { todayEcuador } from "../member/finance/input";
 import { ActivityIndicator, Image, View, Linking, Text } from "react-native";
 import { api, apiOrigin, type Session } from "../api";
@@ -102,18 +102,8 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
     });
   }
   async function pickLogo() {
-    const result = await Picker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      base64: true,
-      quality: 0.65,
-      allowsEditing: true,
-      aspect: [1, 1],
-    });
-    if (result.canceled) return;
-    const image = result.assets[0].base64;
-    if (!image || image.length > 900000)
-      throw Error("Recorta el logotipo o elige una imagen de hasta 675 kB.");
-    setLogo(image);
+    const image = await pickImage("logo");
+    if (image) setLogo(image);
   }
   function save(enabled: boolean) {
     const title = enabled

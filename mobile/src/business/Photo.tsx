@@ -1,4 +1,4 @@
-import * as Picker from "expo-image-picker";
+import { pickImage } from "./pickImage";
 import { useEffect, useState } from "react";
 import { Image, View, ActivityIndicator } from "react-native";
 import { api, type Session } from "../api";
@@ -69,17 +69,6 @@ export function Photo({
   );
 }
 
-export async function pickPhoto() {
-  const res = await Picker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    base64: true,
-    quality: 0.48,
-    allowsEditing: true,
-    aspect: [1, 1],
-  });
-  if (res.canceled) return;
-  const image = res.assets[0].base64;
-  if (!image || image.length > 900000)
-    throw new Error("Recorta la foto o elige una más pequeña (hasta 675 kB).");
-  return image;
+export function pickPhoto() {
+  return pickImage("photo");
 }

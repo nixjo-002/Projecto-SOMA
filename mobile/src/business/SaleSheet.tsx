@@ -2,7 +2,7 @@ import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { useRef, useState } from "react";
 import { Keyboard, Text, Image } from "react-native";
-import * as Picker from "expo-image-picker";
+import { pickImage } from "./pickImage";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
@@ -192,11 +192,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
     setMode("detail");
   }
   async function attach() {
-    const res = await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.55 });
-    if (res.canceled) return;
-    const value = res.assets[0].base64;
-    if (!value || value.length > 900000) throw Error("Elige una foto de hasta 675 kB.");
-    setProof(value);
+    const image = await pickImage("proof");
+    if (image) setProof(image);
   }
   const paymentFields = (
     <Card>
@@ -206,6 +203,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       </Eyebrow>
       <Field label={"Importe en USD · Máximo " + money(limit)}>
         <BusinessInput
+          currency
           accessibilityLabel={paymentLabel}
           value={amount}
           keyboardType="decimal-pad"

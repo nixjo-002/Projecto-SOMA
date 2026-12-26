@@ -73,15 +73,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
     };
   }
   function warning(key: string) {
-    return issue?.key === key ? (
-      <Text
-        accessibilityRole="alert"
-        accessibilityLiveRegion="polite"
-        style={{ color: "#B42318", fontSize: 14, lineHeight: 19 }}
-      >
-        {issue.message}
-      </Text>
-    ) : null;
+    return issue?.key === key ? issue.message : undefined;
   }
   const [busy, setBusy] = useState(false);
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
@@ -197,10 +189,10 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
     };
     const text = key === "steps" || key === "name";
     return (
-      <Field label={label} hint={hint}>
-        {warning(key)}
+      <Field label={label} hint={hint} error={warning(key)}>
         <BusinessInput
           {...controls(key, next[key])}
+          currency={key === "hourly" || key === "extras"}
           placeholder={key === "name" ? "Ej. Brownies" : undefined}
           accessibilityLabel={label}
           value={draft[key]}
@@ -388,8 +380,8 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 ? "Porciones necesarias"
                 : "Cantidad útil" + (selected ? " (" + selected.unit + ")" : "")
             }
+            error={warning("quantity")}
           >
-            {warning("quantity")}
             <BusinessInput
               {...controls("quantity", line.part ? undefined : "waste")}
               keyboardType="number-pad"
@@ -403,8 +395,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           </Field>
           {!line.part && (
             <>
-              <Field label="Merma (%)" hint="Deja 0 si aprovechas todo el ingrediente.">
-                {warning("waste")}
+              <Field label="Merma (%)" hint="Deja 0 si aprovechas todo el ingrediente." error={warning("waste")}>
                 <BusinessInput
                   {...controls("waste")}
                   keyboardType="number-pad"
