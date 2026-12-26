@@ -246,4 +246,88 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     await expect(shop.insights(a, '2026-13')).rejects.toThrow('Mes');
   });
+
+  it('separa proveedores, conserva el origen del lote y pagina sin duplicados', async () => {
+    const id = randomUUID();
+    owners.push(id);
+    await pool.query(
+      "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Taller','Demo',$2,$3,'!')",
+      [
+        id,
+        String(Math.floor(Math.random() * 9e9) + 1e9),
+        id + '@example.invalid',
+      ],
+    );
+    await shop.create(id, 'Taller');
+    const item = {
+      name: 'Harina',
+      supplier: 'Trigal',
+      unit: 'g',
+      size: 500,
+      cents: 300,
+    };
+    const target = await shop.offer(id, item);
+    const real = await shop.offer(id, { ...item, supplier: 'Sur', size: 250 });
+    const other = await shop.offer(id, { ...item, unit: 'ml' });
+    const wrong = await shop.offer(id, { ...item, name: 'Azúcar' });
+    const contact = {
+      offer: real.id,
+      revision: 0,
+      contact: 'Sol',
+      phone: '0999999999',
+      notes: 'Lunes',
+    };
+    await stock.contact(id, contact);
+    await expect(stock.contact(id, contact)).rejects.toThrow('cambió');
+    await expect(stock.contact(b, contact)).rejects.toThrow();
+    const body = {
+      offer: real.id,
+      replace: target.id,
+      version: 0,
+      packs: 2,
+      cents: 400,
+      equivalent: true,
+    };
+    for (const replace of [other.id, wrong.id, randomUUID()]) {
+      await expect(stock.purchase(id, { ...body, replace })).rejects.toThrow(
+        'equivalencia',
+      );
+    }
+    await expect(
+      stock.purchase(id, { ...body, equivalent: false }),
+    ).rejects.toThrow('equivalencia');
+    await stock.purchase(id, body);
+    expect(
+      (await inventory(db, (await shop.summary(id)).id)).lots[0],
+    ).toMatchObject({
+      offer: target.id,
+      purchasedOffer: real.id,
+      remaining: 50000,
+      value: 400,
+    });
+    for (let version = 1; version <= 20; version++)
+      await stock.purchase(id, {
+        offer: real.id,
+        packs: 1,
+        cents: 200,
+        version,
+      });
+    const first = await stock.supplier(id, { offer: real.id, before: 0 });
+    expect(first).toMatchObject({
+      profile: { contact: 'Sol', revision: 1 },
+      more: true,
+    });
+    expect(first.history).toHaveLength(20);
+    expect(
+      await stock.supplier(id, { offer: real.id, before: 2 }),
+    ).toMatchObject({
+      more: false,
+      history: [
+        { version: 1, detail: { supplier: 'Sur', replaces: target.id } },
+      ],
+    });
+    expect(
+      (await stock.supplier(id, { offer: target.id, before: 0 })).history,
+    ).toHaveLength(0);
+  });
 });

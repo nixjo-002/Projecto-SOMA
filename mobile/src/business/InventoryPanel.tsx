@@ -20,11 +20,14 @@ const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: 
 const lotCount = (count: number) => (count === 1 ? "1 lote" : count + " lotes");
 function describe(data: Workshop, l: Lot) {
   const offer = data.offers.find((o) => o.id === l.offer);
+  const actual = l.purchasedOffer && data.offers.find((o) => o.id === l.purchasedOffer);
   const recipe = data.recipes.find((r) => r.id === l.recipe);
   return {
     icon: offer?.icon,
     name: offer?.name ?? recipe?.name,
-    origin: offer?.supplier ?? "Receta v" + recipe?.revision,
+    origin: actual
+      ? actual.supplier + " · Sustituye a " + offer?.supplier
+      : (offer?.supplier ?? "Receta v" + recipe?.revision),
     unit: offer?.unit ?? "porciones",
     amount: l.recipe ? l.remaining : l.remaining / 100,
   };
@@ -147,7 +150,7 @@ export function StockSheet({
 }: Props & {
   lot: Lot | null;
   close: () => void;
-  plan?: { id: string; packs: number; cents: number };
+  plan?: { id: string; packs: number; cents: number; replace?: string };
 }) {
   useMovementDraft(true);
   const current = useMemo(
@@ -156,6 +159,7 @@ export function StockSheet({
   );
   const [id, pick] = useState(plan?.id ?? data.offers.find((o) => current.has(o.id))?.id ?? "");
   const offer = data.offers.find((o) => o.id === id);
+  const target = plan?.replace ? data.offers.find((o) => o.id === plan.replace) : undefined;
   const item = lot ? describe(data, lot) : null;
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
   const [price, setPrice] = useState("");
@@ -203,7 +207,7 @@ export function StockSheet({
       } else if (offer) {
         const packs = numberField(quantity, "Paquetes", false, 1, 100000);
         const cents = numberField(price || suggested, "Total", true, 1, 1e10);
-        body = { offer: id, packs, cents };
+        body = { offer: id, packs, cents, ...(target ? { replace: target.id, equivalent: true } : {}) };
         message =
           offer.name +
           " · " +
@@ -215,15 +219,24 @@ export function StockSheet({
           " " +
           offer.unit +
           " · " +
-          money(cents);
+          money(cents) +
+          (target
+            ? "\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de " +
+              target.supplier +
+              " · " +
+              target.size +
+              " " +
+              target.unit +
+              "."
+            : "");
       } else return;
       setDialog({
-        title: lot ? "Confirmar baja" : "Confirmar compra",
+        title: lot ? "Confirmar baja" : target ? "Confirmar sustitución" : "Confirmar compra",
         message,
         actions: [
           { label: "Volver", tone: "cancel" },
           {
-            label: lot ? "Dar de baja" : "Registrar compra",
+            label: lot ? "Dar de baja" : target ? "Aceptar y sustituir" : "Registrar compra",
             tone: lot ? "danger" : "primary",
             onPress: () => void send(body),
           },
@@ -255,6 +268,12 @@ export function StockSheet({
             <Text style={s.text}>
               {offer.size} {offer.unit} por paquete · {money(plan.cents)}
             </Text>
+            {target && (
+              <Text style={s.text}>
+                Sustituye a {target.supplier} · {target.size} {target.unit}. Comprueba composición, calidad y
+                alérgenos antes de continuar.
+              </Text>
+            )}
           </View>
         ) : (
           <Field label="Insumo y presentación">

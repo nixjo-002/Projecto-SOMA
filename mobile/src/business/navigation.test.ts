@@ -49,7 +49,8 @@ it("cuenta una sola entrega por carrito y conserva saldos de entregados y antici
 });
 it("solo ofrece áreas activas para el negocio", () => {
   const keys = sections({}).flatMap((g) => g.items.map((i) => i[0]));
-  expect(keys).toHaveLength(9);
+  expect(keys).toHaveLength(10);
+  expect(keys).toContain("suppliers");
   expect(keys).toContain("purchases");
   expect(keys).not.toContain("cash");
   expect(keys).not.toContain("catalog");

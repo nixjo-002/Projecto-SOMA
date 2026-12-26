@@ -2,6 +2,7 @@ import { numberField, type Workshop } from "./model";
 export type Lot = {
   id: string;
   offer: string | null;
+  purchasedOffer?: string | null;
   recipe: string | null;
   remaining: number;
   value: number;

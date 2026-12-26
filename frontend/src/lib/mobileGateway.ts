@@ -200,7 +200,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo') || recipeDetail)) {
         return json(await upstream(route));
       }
-      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule|purchase|discard|preview|produce|finish|catalog|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
+      if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule|supplier|contact|purchase|discard|preview|produce|finish|catalog|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
         return json({ message: 'Operación no disponible.' }, 404);
       }
       try {

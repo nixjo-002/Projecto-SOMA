@@ -853,6 +853,14 @@ it.each(['member/panel', 'member/responsibilities'])('entrega en %s las multas i
 });
 
 describe('Mi negocio en la aplicación', () => {
+  it.each(['supplier', 'contact'])('limita %s a POST del negocio autenticado', async key => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/' + key;
+    expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    const post = new Request(request(path), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + key, expect.objectContaining({ method: 'POST' }), token());
+  });
   it('solo acepta el negocio de la sesión y una lista cerrada de rutas', async () => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const denied = await mobileGateway(request('business', token('admin','admin')), ['business']);

@@ -10,6 +10,7 @@ import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
 import { InsightsPanel } from "../../business/InsightsPanel";
+import { Suppliers } from "../../business/Suppliers";
 import { Purchases } from "../../business/Purchases";
 import { Inventory } from "../../business/InventoryPanel";
 import { Agenda, Customers } from "../../business/Agenda";
@@ -180,6 +181,9 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel onEditing={onEditing} data={data} session={session} open={setTask} />
+            )}
+            {section === "suppliers" && (
+              <Suppliers data={data} session={session} add={() => setPage("offer")} />
             )}
             {section === "purchases" && (
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />

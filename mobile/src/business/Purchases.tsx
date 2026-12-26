@@ -22,7 +22,7 @@ type Props = {
   initial?: string;
 };
 
-function Supply({ line, buy }: { line: Line; buy: () => void }) {
+function Supply({ line, buy }: { line: Line; buy: (option?: Line["planned"]) => void }) {
   const [expanded, toggle] = useState(false);
   const { planned, choices, unit } = line;
   const saving = planned ? planned.total - choices[0].total : 0;
@@ -54,7 +54,7 @@ function Supply({ line, buy }: { line: Line; buy: () => void }) {
         )}
       </View>
       {planned ? (
-        <PrimaryButton label={"Registrar compra · " + money(line.estimate)} onPress={buy} />
+        <PrimaryButton label={"Registrar compra · " + money(line.estimate)} onPress={() => buy()} />
       ) : (
         <Text style={s.text}>Sin precio vigente. Revisa las ofertas en Insumos.</Text>
       )}
@@ -72,8 +72,8 @@ function Supply({ line, buy }: { line: Line; buy: () => void }) {
           {expanded && (
             <>
               <Text style={s.small}>
-                El pedido usa la oferta original. Para futuras recetas, verifica que las alternativas sean
-                equivalentes.
+                Verifica la equivalencia antes de sustituir. El costo real se registra en el lote y se
+                conserva la cotización.
               </Text>
               <Browse items={choices} hint="Buscar proveedor" label={(o) => o.supplier}>
                 {(o) => (
@@ -100,6 +100,7 @@ function Supply({ line, buy }: { line: Line; buy: () => void }) {
                         {changeLabel(o.cents, o.previous.cents)} desde {money(o.previous.cents)} por paquete
                       </Text>
                     )}
+                    {o !== planned && <GhostButton label="Usar como sustituto" onPress={() => buy(o)} />}
                   </View>
                 )}
               </Browse>
@@ -121,7 +122,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
     () => alerts.filter((a) => a.date === date).map((a) => purchaseOptions(index, a)),
     [alerts, index, date],
   );
-  const [buy, setBuy] = useState<Line>();
+  const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string }>();
   const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
   const total = lines.reduce((n, l) => n + l.estimate, 0);
   return (
@@ -153,7 +154,19 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
             hint="Buscar insumo o proveedor"
             label={(l) => l.name + " " + l.supplier}
           >
-            {(line) => <Supply key={line.id} line={line} buy={() => setBuy(line)} />}
+            {(line) => (
+              <Supply
+                key={line.id}
+                line={line}
+                buy={(option) =>
+                  setBuy(
+                    option
+                      ? { id: option.id, packs: option.packs, cents: option.cents, replace: line.id }
+                      : { id: line.id, packs: line.packs, cents: line.estimate / line.packs },
+                  )
+                }
+              />
+            )}
           </Browse>
         </>
       ) : (
@@ -187,10 +200,11 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
         </Card>
       )}
       <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
-      {!!buy?.planned && (
+      <GhostButton label="Proveedores y solicitudes" onPress={() => go("suppliers")} />
+      {!!buy && (
         <StockSheet
           lot={null}
-          plan={{ id: buy.id, packs: buy.packs, cents: buy.planned.cents }}
+          plan={buy}
           data={data}
           session={session}
           refresh={refresh}

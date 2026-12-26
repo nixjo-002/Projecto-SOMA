@@ -18,6 +18,8 @@ import {
 } from './production';
 import type {
   PurchaseDto,
+  SupplierDto,
+  ContactDto,
   DiscardDto,
   ProductionDto,
   StartDto,
@@ -27,7 +29,7 @@ import type {
 type Reader = Pick<Pool, 'query'>;
 async function readLots(c: Reader, id: string) {
   const { rows } = await c.query<Lot>(
-    `SELECT id,offer,recipe,source,amount::float8,remaining::float8,cents::float8,
+    `SELECT id,offer,purchased_offer AS "purchasedOffer",recipe,source,amount::float8,remaining::float8,cents::float8,
  to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created
  FROM business_lots WHERE business_id=$1 AND remaining>0 ORDER BY created_at,id`,
     [id],
@@ -88,6 +90,68 @@ export class InventoryService {
     );
     return row;
   }
+  private async supplierKey(c: Reader, id: string, offer: string) {
+    const {
+      rows: [row],
+    } = await c.query<{ key: string }>(
+      'SELECT lower(supplier) AS key FROM business_offers WHERE business_id=$1 AND id=$2',
+      [id, offer],
+    );
+    if (!row) throw new NotFoundException('Proveedor no disponible.');
+    return row.key;
+  }
+  async supplier(owner: string, d: SupplierDto) {
+    const pool = this.db.getPool();
+    const {
+      rows: [shop],
+    } = await pool.query<{ id: string }>(
+      'SELECT id FROM businesses WHERE owner_id=$1',
+      [owner],
+    );
+    if (!shop) throw new NotFoundException('Negocio no disponible.');
+    const key = await this.supplierKey(pool, shop.id, d.offer);
+    const args = [shop.id, key];
+    const {
+      rows: [profile],
+    } = await pool.query<{
+      contact: string;
+      phone: string;
+      notes: string;
+      revision: number;
+    }>(
+      'SELECT contact,phone,notes,revision FROM business_supplier_contacts WHERE business_id=$1 AND supplier=$2',
+      args,
+    );
+    const { rows } = await pool.query(
+      `SELECT version,detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events
+     WHERE business_id=$1 AND kind='purchase' AND lower(detail->>'supplier')=$2 AND ($3::int=0 OR version<$3) ORDER BY version DESC LIMIT 21`,
+      [...args, d.before],
+    );
+    return {
+      profile: profile ?? { contact: '', phone: '', notes: '', revision: 0 },
+      history: rows.slice(0, 20),
+      more: rows.length > 20,
+    };
+  }
+  contact(owner: string, d: ContactDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      const key = await this.supplierKey(c, id, d.offer);
+      const args = [id, key, d.contact.trim(), d.phone.trim(), d.notes.trim()];
+      const {
+        rows: [row],
+      } = await c.query<{ revision: number }>(
+        d.revision === 0
+          ? 'INSERT INTO business_supplier_contacts(business_id,supplier,contact,phone,notes) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING revision'
+          : 'UPDATE business_supplier_contacts SET contact=$3,phone=$4,notes=$5,revision=revision+1 WHERE business_id=$1 AND supplier=$2 AND revision=$6 RETURNING revision',
+        d.revision === 0 ? args : [...args, d.revision],
+      );
+      if (!row)
+        throw new ConflictException(
+          'La ficha cambió. Vuelve a abrirla antes de guardar.',
+        );
+      return row;
+    });
+  }
   purchase(owner: string, d: PurchaseDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       await this.verify(c, id, d.version);
@@ -103,15 +167,35 @@ export class InventoryService {
         [id, d.offer],
       );
       if (!offer) throw new NotFoundException('Oferta no disponible.');
+      if (d.replace) {
+        const {
+          rows: [target],
+        } = await c.query<{ name: string; unit: string }>(
+          'SELECT name,unit FROM business_offers WHERE business_id=$1 AND id=$2',
+          [id, d.replace],
+        );
+        if (
+          d.equivalent !== true ||
+          !target ||
+          d.replace === d.offer ||
+          target.unit !== offer.unit ||
+          target.name.toLowerCase() !== offer.name.toLowerCase()
+        )
+          throw new BadRequestException(
+            'Verifica el insumo, la unidad y la equivalencia.',
+          );
+      }
       const amount = offer.size * d.packs * 100;
       const {
         rows: [lot],
       } = await c.query<{ id: string }>(
-        'INSERT INTO business_lots(business_id,offer,amount,remaining,cents) VALUES($1,$2,$3,$3,$4) RETURNING id',
-        [id, d.offer, amount, d.cents],
+        'INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer) VALUES($1,$2,$3,$3,$4,$5) RETURNING id',
+        [id, d.replace ?? d.offer, amount, d.cents, d.replace ? d.offer : null],
       );
       return this.record(c, id, 'purchase', {
         ...offer,
+        purchasedOffer: d.offer,
+        replaces: d.replace,
         packs: d.packs,
         amount,
         cents: d.cents,

@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import {
   IsInt,
+  ValidateIf,
+  Equals,
   Min,
   Max,
   IsUUID,
@@ -18,6 +20,10 @@ export class StockDto {
   @IsInt() @Min(0) @Max(2147483646) version: number;
 }
 export class PurchaseDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID() replace?: string;
+  @ValidateIf((o: PurchaseDto) => !!o.replace)
+  @Equals(true)
+  equivalent?: boolean;
   @IsUUID() offer: string;
   @IsInt() @Min(1) @Max(100000) packs: number;
   @IsInt() @Min(1) @Max(10000000000) cents: number;
@@ -65,4 +71,19 @@ export class FinishDto extends StockDto {
   @ValidateNested({ each: true })
   @Type(() => YieldDto)
   yields: YieldDto[];
+}
+
+export class SupplierDto {
+  @IsUUID() offer: string;
+  @IsInt() @Min(0) @Max(2147483647) before: number;
+}
+export class ContactDto {
+  @IsUUID() offer: string;
+  @IsInt() @Min(0) @Max(2147483646) revision: number;
+  @IsString() @MaxLength(90) contact: string;
+  @IsString()
+  @MaxLength(32)
+  @Matches(/^(?:|\+?[0-9 ()-]*[0-9][0-9 ()-]*)$/)
+  phone: string;
+  @IsString() @MaxLength(400) notes: string;
 }

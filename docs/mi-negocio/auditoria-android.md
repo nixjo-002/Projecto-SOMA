@@ -140,3 +140,11 @@ En un emulador Android, la [vista de compras](compras-plan.png) de Casa Miel mos
 El [registro](compras-registro.png) conservó la oferta del pedido y propuso el último precio de esa presentación. La vista aislada usó datos ficticios y llegó hasta el diálogo de confirmación. El registro y el consumo de lotes se probaron por separado con PostgreSQL local desechable.
 
 Pasaron 286 pruebas móviles, 28 unitarias de negocio y 5 de integración con PostgreSQL, junto con TypeScript, lint y la exportación Android. Para la base temporal se compilaron las migraciones con tsconfig.migrations.json antes de aplicar los archivos JavaScript.
+
+## Proveedores · 26 de diciembre
+
+En el emulador Android se abrió la ficha de Andes, se recorrieron [Pedido](proveedor-pedido.png), [Compras](proveedor-compras.png) y [Contacto](proveedor-contacto.png) y se abrió el formulario de edición. La vista aislada usó datos y respuestas simuladas. La solicitud se genera por fecha y proveedor a partir de los faltantes. Copiarla no reserva existencias ni registra envíos.
+
+En PostgreSQL desechable se probaron la revisión de la ficha, el aislamiento entre negocios, la paginación de 21 compras, los rechazos por nombre, unidad y falta de confirmación y la procedencia de un lote de sustitución. El lote completo queda disponible para las recetas de la oferta original. Su costo corresponde al pago registrado al proveedor real. La equivalencia se confirma manualmente.
+
+La migración 1798330000000_business-suppliers.ts añade contactos por negocio y nombre de proveedor en minúsculas, un índice de historial y el identificador opcional de la oferta comprada. Se aplicó únicamente en la base de pruebas temporal.
