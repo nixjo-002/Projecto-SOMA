@@ -865,6 +865,19 @@ describe('Mi negocio en la aplicación', () => {
     expect(await (await mobileGateway(request('business'), ['business'])).json()).toEqual({ shop: null });
     expect(fetchMock).toHaveBeenCalledWith('/businesses/me', expect.anything(), token());
   });
+  it('solo permite leer la fotografía y el costo de una versión de receta', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const base = 'business/recipes/11111111-1111-4111-8111-111111111111/';
+    for (const path of [base + 'cost', base + 'photo']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(200);
+      expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + path.slice(9), expect.anything(), token());
+      const post = new Request(request(path), { method: 'POST', body: '{}' });
+      expect((await mobileGateway(post, path.split('/'))).status).toBe(404);
+    }
+    for (const path of [base + 'other', base + 'photo/extra', 'business/recipes/invalid/cost']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+  });
   it('consulta el mes del negocio autenticado', async () => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const path = 'business/insights/2026-12';

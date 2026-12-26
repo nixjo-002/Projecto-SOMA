@@ -4,7 +4,7 @@ import { knownIcon } from "./itemMatching";
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ItemIcon } from "./ItemIcon";
-import { Photo } from "./Photo";
+import { Photo, pickPhoto } from "./Photo";
 import { brand } from "../brand";
 import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
@@ -12,7 +12,6 @@ import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
 import { useState, useMemo } from "react";
 import { Image, Text, View } from "react-native";
-import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
 import { s } from "../member/ui";
 import { Sheet, Chips, Field, FormError, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
@@ -134,17 +133,8 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
   async function choose() {
     try {
       setError("");
-      const res = await Picker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        base64: true,
-        quality: 0.48,
-        allowsEditing: true,
-        aspect: [1, 1],
-      });
-      if (res.canceled) return;
-      const image = res.assets[0].base64;
-      if (!image || image.length > 900000)
-        throw new Error("Recorta la foto o elige una más pequeña (hasta 675 kB).");
+      const image = await pickPhoto();
+      if (!image) return;
       setPhoto(image);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo leer la imagen.");

@@ -56,6 +56,18 @@ export class BusinessesController {
   ) {
     return this.service.product(u.sub, dto);
   }
+  @Get('recipes/:id/photo') recipePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.photo(u.sub, id, 'business_recipes');
+  }
+  @Get('recipes/:id/cost') recipeCost(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.recipeCost(u.sub, id);
+  }
   @Get('products/:id/photo') photo(
     @CurrentUser() u: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,

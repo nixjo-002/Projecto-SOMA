@@ -60,7 +60,31 @@ export class IngredientDto {
   @IsUUID() offer: string;
   @amount(1) quantity: number;
 }
-export class RecipeDto extends VersionDto {
+class PhotoVersionDto extends VersionDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() removePhoto?: boolean;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBase64()
+  @MaxLength(900000)
+  photo?: string;
+}
+export class StageDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Length(1, 400)
+  instruction: string;
+  @IsIn(['active', 'waiting']) kind: 'active' | 'waiting';
+  @amount(0, 10080) minutes: number;
+}
+export class RecipeDto extends PhotoVersionDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @IsObject({ each: true })
+  @Type(() => StageDto)
+  stages?: StageDto[];
   @ValidateIf((_, v) => v !== undefined)
   @IsArray()
   @ArrayMaxSize(20)
@@ -85,17 +109,13 @@ export class RecipeDto extends VersionDto {
 export class LinkDto {
   @IsUUID() recipe: string;
 }
-export class ProductDto extends VersionDto {
+export class ProductDto extends PhotoVersionDto {
   @illustration() icon?: string;
-  @ValidateIf((_, v) => v !== undefined) @IsBoolean() removePhoto?: boolean;
+
   @ValidateIf((_, v) => v !== undefined) @IsUUID() recipe?: string;
   @amount(1, 10000) portions: number;
   @amount() packaging: number;
   @amount(1) price: number;
-  @ValidateIf((_, v) => v !== undefined)
-  @IsBase64()
-  @MaxLength(900000)
-  photo?: string;
 }
 export class QuoteDto {
   @IsUUID() product: string;

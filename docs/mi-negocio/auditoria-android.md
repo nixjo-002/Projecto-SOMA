@@ -81,3 +81,13 @@ El catálogo pasó de 30 a 102 ilustraciones en 11 categorías. En el emulador A
 Desliza la fila de categorías para ver más opciones. «Todos» muestra inicialmente hasta 15 resultados y permite añadir 15 por vez con «Ver más». Las 72 imágenes nuevas son WebP transparentes de 180 × 180 px incluidas en la aplicación. La selección por nombre sigue siendo local y se puede corregir con el lápiz.
 
 Pasaron 235 pruebas móviles, TypeScript, lint y la exportación Android de Expo. La exportación aumentó 846 679 bytes frente a la anterior. No se modificó el esquema de datos en esta ampliación.
+
+### Ficha de receta, etapas y simulación
+
+En el [listado](ficha-listado.png), abre «Ver ficha y costos» para consultar una versión concreta. El [detalle de ingredientes](ficha-ingredientes.png) muestra cantidades útiles, unidades, proveedor y merma. El selector de Android permitió recortar un JPEG de prueba de la ilustración del brownie y guardarlo con la segunda versión. La [foto de la ficha](ficha-foto.png) se muestra completa. Se comprobó también en PostgreSQL local que una nueva versión puede conservar o retirar la foto sin cambiar las anteriores.
+
+El [editor de etapas](ficha-editor.png) admite hasta 30 instrucciones. Al desglosar tiempos existentes, conserva los minutos de trabajo y espera como punto de partida. Si no se usan etapas, siguen disponibles los totales y la preparación en texto libre. En [Preparación](ficha-etapas.png) se verificaron 10 y 15 minutos de trabajo, 40 de espera y 5 de trabajo final. Solo los 30 minutos activos generan mano de obra.
+
+En [Costos](ficha-costos.png), una tanda de 12 brownies tiene $6.36 de ingredientes, $3 de trabajo y $0.75 de otros costos. La tanda cuesta $10.11. El promedio de $0.8425 se muestra redondeado a $0.84. Para cubrir costos hacen falta $0.85 por porción. Vender las 12 porciones a $1.50 deja $7.89 y un margen del 43.8 %. El simulador usa los precios de la versión guardada, incluye merma y tandas completas de subrecetas, supone que se vende toda la tanda y excluye el empaque del producto.
+
+Se aplicó únicamente en PostgreSQL local la migración `1798256119972_business-recipe-details`. La pasarela móvil permite consultar foto y costo por identificador de receta dentro del negocio autenticado. Se verificaron las rutas de lectura y el rechazo de identificadores inválidos, rutas adicionales y métodos de escritura.

@@ -20,7 +20,12 @@ import type {
   ProductDto,
   QuoteDto,
 } from './dto/business.dto';
-import { calculate, dependencies, type StoredRecipe } from './costing';
+import {
+  batchCost,
+  calculate,
+  dependencies,
+  type StoredRecipe,
+} from './costing';
 
 type Offer = OfferDto & { id: string };
 type Version = { family: string; revision: number };
@@ -72,7 +77,7 @@ export class BusinessesService {
   }
   private recipes(id: string) {
     return this.rows<StoredRecipe>(
-      'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,steps,ingredients,components FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
+      'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,steps,stages,photo IS NOT NULL AS pictured,ingredients,components FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
       [id],
     );
   }
@@ -173,6 +178,18 @@ export class BusinessesService {
     const id = await this.business(owner);
     if (!r.ingredients.length && !r.components?.length)
       throw new BadRequestException('Agrega un ingrediente o una subreceta.');
+    if (r.stages?.length) {
+      for (const kind of ['active', 'waiting'] as const) {
+        const total = r.stages.reduce(
+          (sum, s) => sum + (s.kind === kind ? s.minutes : 0),
+          0,
+        );
+        if (total !== r[kind])
+          throw new BadRequestException(
+            'Los tiempos no coinciden con las etapas.',
+          );
+      }
+    }
     const version = await this.next(id, 'business_recipes', r.previous);
     const offers = await this.offers(
       id,
@@ -190,7 +207,7 @@ export class BusinessesService {
         version.family,
       );
     return this.insertVersion(
-      'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+      'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision,stages,photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14::bytea,(SELECT photo FROM business_recipes WHERE business_id=$1 AND id=$15)))',
       [
         id,
         r.name,
@@ -204,7 +221,18 @@ export class BusinessesService {
         JSON.stringify(r.components ?? []),
         version.family,
         version.revision,
+        JSON.stringify(r.stages ?? []),
+        await this.preparePhoto(r),
+        r.removePhoto ? null : (r.previous ?? null),
       ],
+    );
+  }
+  async recipeCost(owner: string, key: string) {
+    const id = await this.business(owner);
+    const recipe = await this.findRecipe(id, key);
+    return batchCost(
+      recipe,
+      recipe.components?.length ? await this.recipes(id) : [],
     );
   }
   private async findRecipe(id: string, key: string) {
@@ -215,9 +243,7 @@ export class BusinessesService {
     if (!recipe) throw new BadRequestException('Receta no disponible.');
     return recipe;
   }
-  async product(owner: string, p: ProductDto) {
-    const id = await this.business(owner);
-    if (p.recipe) await this.findRecipe(id, p.recipe);
+  private async preparePhoto(p: Pick<ProductDto, 'photo'>) {
     let photo: Buffer | null = null;
     if (p.photo) {
       try {
@@ -233,6 +259,12 @@ export class BusinessesService {
         throw new BadRequestException('Selecciona otra foto JPEG.');
       }
     }
+    return photo;
+  }
+  async product(owner: string, p: ProductDto) {
+    const id = await this.business(owner);
+    if (p.recipe) await this.findRecipe(id, p.recipe);
+    const photo = await this.preparePhoto(p);
     const version = await this.next(id, 'business_products', p.previous);
     return this.insertVersion(
       `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision,icon)
@@ -252,9 +284,13 @@ export class BusinessesService {
       ],
     );
   }
-  async photo(owner: string, key: string) {
+  async photo(
+    owner: string,
+    key: string,
+    table: 'business_products' | 'business_recipes' = 'business_products',
+  ) {
     const [row] = await this.rows<{ photo: Buffer }>(
-      'SELECT photo FROM business_products WHERE business_id=$1 AND id=$2 AND photo IS NOT NULL',
+      `SELECT photo FROM ${table} WHERE business_id=$1 AND id=$2 AND photo IS NOT NULL`,
       [await this.business(owner), key],
     );
     if (!row) throw new NotFoundException();

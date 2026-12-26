@@ -1,3 +1,4 @@
+import { RecipeCard } from "../../business/RecipeCard";
 import { OffersPanel } from "../../business/OffersPanel";
 import { Photo } from "../../business/Photo";
 import { ItemIcon } from "../../business/ItemIcon";
@@ -205,6 +206,7 @@ function Business({ session }: { session: Session }) {
                     <RecipeCard
                       key={r.id}
                       recipe={r}
+                      session={session}
                       data={data}
                       current={recipes.includes(r)}
                       edit={setEdit}
@@ -433,56 +435,6 @@ function Business({ session }: { session: Session }) {
 export default function BusinessPage() {
   const { session } = useSession();
   return session ? <Business key={session.user.id} session={session} /> : null;
-}
-
-function RecipeCard({
-  recipe: r,
-  data,
-  current,
-  edit,
-}: {
-  recipe: Workshop["recipes"][number];
-  data: Workshop;
-  current: boolean;
-  edit: (e: Edit) => void;
-}) {
-  const [details, show] = useState(false);
-  return (
-    <Card>
-      <Eyebrow>
-        Versión {r.revision} · {current ? "Actual" : "Anterior"}
-      </Eyebrow>
-      <Text style={s.title}>{r.name}</Text>
-      <Text style={s.label}>
-        {portions(r.portions)} · {r.active + r.waiting} min
-        {r.components?.length ? " + subrecetas" : ""}
-      </Text>
-      <GhostButton
-        label={details ? "Ocultar preparación" : "Ver ingredientes y preparación"}
-        onPress={() => show(!details)}
-      />
-      {details && (
-        <>
-          {r.ingredients.map((i, j) => (
-            <Text key={j} style={s.text}>
-              {i.quantity} {i.unit} · {i.name} ({i.supplier}){i.waste ? " · Merma " + i.waste + " %" : ""}
-            </Text>
-          ))}
-          {r.components?.map((part) => (
-            <Text key={part.recipe} style={s.text}>
-              {portions(part.quantity)} de {recipeName(data.recipes, part.recipe)}
-            </Text>
-          ))}
-          <Text style={s.small}>
-            {r.active} min a {money(r.hourly)}/h · {r.waiting} min de espera · Extras {money(r.extras)}
-          </Text>
-          {!!r.steps && <Text style={s.text}>{r.steps}</Text>}
-        </>
-      )}
-      {current && <GhostButton label="Editar receta" onPress={() => edit({ kind: "recipe", original: r })} />}
-      <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
-    </Card>
-  );
 }
 
 function CostNotice({

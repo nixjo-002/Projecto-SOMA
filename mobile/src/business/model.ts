@@ -9,7 +9,10 @@ export type Offer = Item & {
   created_at: string;
 };
 export type Version = Item & { family: string; revision: number };
+export type Stage = { kind: "active" | "waiting"; minutes: number; instruction: string };
 export type Recipe = Version & {
+  pictured?: boolean;
+  stages?: Stage[];
   components: { recipe: string; quantity: number }[];
   ingredients: (Omit<Offer, "created_at"> & { quantity: number; waste?: number })[];
   active: number;

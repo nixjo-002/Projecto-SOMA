@@ -1,6 +1,6 @@
 import { priceReview } from './price-review';
 import { shopping, shoppingFor } from './shopping';
-import { calculate } from './costing';
+import { batchCost, calculate } from './costing';
 const recipe = {
   name: 'Brownie',
   steps: '',
@@ -229,4 +229,37 @@ describe('Revisión de precios', () => {
     ).toEqual([{ id: 'p', quantity: 12, original: 2000, cost: 2300 }]);
     expect(item.cents).toBe(800);
   });
+});
+
+it('reconcilia una tanda con merma y dos tandas de una subreceta', () => {
+  const child = {
+    ...recipe,
+    id: 'child',
+    family: 'base',
+    revision: 1,
+    ingredients: [{ ...recipe.ingredients[0], quantity: 270, waste: 10 }],
+  };
+  const root = {
+    ...recipe,
+    ingredients: [],
+    components: [{ recipe: child.id, quantity: 13 }],
+  };
+  expect(batchCost(root, [child])).toEqual({
+    cost: 2760,
+    materials: 480,
+    labor: 900,
+    extras: 1380,
+    active: 90,
+    waiting: 120,
+  });
+});
+it('reconcilia fracciones de centavo con el total de la cotización', () => {
+  const amount = batchCost({
+    ...recipe,
+    active: 1,
+    hourly: 30,
+    extras: 0,
+    ingredients: [{ ...recipe.ingredients[0], quantity: 1 }],
+  });
+  expect(amount).toMatchObject({ cost: 1, labor: 1, materials: 0 });
 });

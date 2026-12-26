@@ -1,6 +1,9 @@
+import { Photo, pickPhoto } from "./Photo";
+import { ItemIcon } from "./ItemIcon";
+import { StageList, StageEditor } from "./RecipeStages";
 import { currentIds } from "./offerHistory";
 import { useMemo, useState, useEffect } from "react";
-import { Keyboard, Text, View, Animated, AccessibilityInfo } from "react-native";
+import { Image, Keyboard, Text, View, Animated, AccessibilityInfo } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
@@ -31,6 +34,17 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   useMovementDraft(true);
   const [initial] = useState(() => draftFor(original));
   const [draft, setDraft] = useState(initial);
+  const [photo, setPhoto] = useState<string>();
+  const [removePhoto, remove] = useState(false);
+  async function choosePhoto() {
+    try {
+      fail("");
+      const image = await pickPhoto();
+      if (image) setPhoto(image);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "No se pudo abrir la foto.");
+    }
+  }
   const [step, setStep] = useState(0);
   const [line, edit] = useState<Editing>();
   const [error, fail] = useState("");
@@ -82,7 +96,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
         "Volver a ingredientes",
         () => page(1),
       );
-    if (draft !== initial)
+    if (draft !== initial || photo || removePhoto)
       return ask(
         "¿Descartar los cambios?",
         "Se perderán los cambios de los cuatro pasos.",
@@ -125,7 +139,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
         return;
       }
       setBusy(true);
-      await api("business/recipes", session, recipeBody(draft, original?.id));
+      await api("business/recipes", session, { ...recipeBody(draft, original?.id), photo, removePhoto });
       saved();
     } catch (e) {
       fail((e as Error).message);
@@ -133,7 +147,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       setBusy(false);
     }
   }
-  function field(key: Exclude<keyof Draft, "lines">, label: string, hint?: string) {
+  function field(key: Exclude<keyof Draft, "lines" | "stages">, label: string, hint?: string) {
     const text = key === "steps" || key === "name";
     return (
       <Field label={label} hint={hint}>
@@ -164,6 +178,28 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       (item.waste ? " · Merma " + item.waste + " %" : "")
     );
   }
+  function illustration(item: Line) {
+    const offer = "offer" in item ? offers.get(item.offer) : undefined;
+    return (
+      <ItemIcon
+        name={offer?.name ?? describe(item)}
+        icon={offer?.icon}
+        kind={offer ? "supply" : "product"}
+        size={40}
+      />
+    );
+  }
+  const cover = photo ? (
+    <Image
+      accessibilityLabel="Foto de la receta"
+      style={{ width: 74, height: 74, borderRadius: 16 }}
+      source={{ uri: "data:image/jpeg;base64," + photo }}
+    />
+  ) : original?.pictured && !removePhoto ? (
+    <Photo source="recipes" session={session} id={original.id} size={74} />
+  ) : (
+    <ItemIcon name={draft.name} size={68} />
+  );
   const key = line ? "line" : String(step);
   const opacity = useStepTransition(key);
   const total = step === 3 ? times(draft) : null;
@@ -206,7 +242,24 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               </Text>
             </View>
           )}
-          {field("name", "Nombre de la receta", "Por ejemplo, brownies de cacao.")}
+          <View style={s.row}>
+            {cover}
+            <View style={{ flex: 1 }}>{field("name", "Nombre de la receta", "Ej. Brownies de cacao")}</View>
+          </View>
+          <GhostButton
+            label={photo || original?.pictured ? "Cambiar foto" : "Agregar foto"}
+            onPress={choosePhoto}
+          />
+          {photo ? (
+            <GhostButton label="Descartar foto nueva" onPress={() => setPhoto(undefined)} />
+          ) : (
+            original?.pictured && (
+              <GhostButton
+                label={removePhoto ? "Conservar foto" : "Quitar foto"}
+                onPress={() => remove(!removePhoto)}
+              />
+            )
+          )}
           {field(
             "portions",
             "Porciones vendibles por tanda",
@@ -245,6 +298,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                     { minHeight: 52, padding: 12, backgroundColor: brand.paper, borderRadius: 14 },
                   ]}
                 >
+                  {illustration(item)}
                   <Text style={[s.label, { flex: 1 }]}>{describe(item)}</Text>
                   <Ionicons name="create-outline" color={brand.forest} size={21} />
                 </Tap>
@@ -318,21 +372,40 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       )}
       {step === 2 && (
         <>
-          {field("active", "Trabajo activo (min)", "Solo el tiempo que dedicas a esta preparación.")}
-          {field("hourly", "Valor de tu hora (USD)", "Escribe 0 si decides excluir tu tiempo.")}
-          {field(
-            "waiting",
-            "Horno, enfriado o espera (min)",
-            "La espera suma tiempo sin aumentar la mano de obra.",
+          {!draft.stages.length && (
+            <>
+              {field("active", "Trabajo activo (min)", "Solo el tiempo que dedicas a esta preparación.")}
+              {field(
+                "waiting",
+                "Horno, enfriado o espera (min)",
+                "La espera suma tiempo sin aumentar la mano de obra.",
+              )}
+            </>
           )}
+          <StageEditor
+            draft={draft}
+            update={update}
+            confirmRemove={(i, action) =>
+              ask(
+                "¿Quitar la etapa " + (i + 1) + "?",
+                "Se eliminarán su instrucción y sus minutos.",
+                "Quitar",
+                action,
+              )
+            }
+          />
+          {field("hourly", "Valor de tu hora (USD)", "Escribe 0 si decides excluir tu tiempo.")}
           {field("extras", "Energía y otros costos (USD)")}
-          {field("steps", "Preparación (opcional)")}
+          {field("steps", draft.stages.length ? "Notas adicionales (opcional)" : "Preparación (opcional)")}
         </>
       )}
       {total && (
         <>
           <Card style={{ backgroundColor: brand.paper }}>
-            <Text style={s.label}>{portions(Number(draft.portions))} por tanda</Text>
+            <View style={s.row}>
+              {cover}
+              <Text style={s.label}>{portions(Number(draft.portions))} por tanda</Text>
+            </View>
             <Text style={s.text}>
               Trabajo · {total.active} min a {money(total.hourly)}/h{"\n"}Espera · {total.waiting} min{"\n"}
               Otros costos · {money(total.extras)}
@@ -345,11 +418,13 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           <Eyebrow>Composición de la tanda</Eyebrow>
           <Browse items={draft.lines} label={describe} hint="Buscar en la tanda">
             {(item) => (
-              <Text key={draft.lines.indexOf(item)} style={s.text}>
-                {describe(item)}
-              </Text>
+              <View style={s.row} key={draft.lines.indexOf(item)}>
+                {illustration(item)}
+                <Text style={[s.text, { flex: 1 }]}>{describe(item)}</Text>
+              </View>
             )}
           </Browse>
+          <StageList stages={total.stages} />
           {!!draft.steps && <Text style={s.text}>{draft.steps}</Text>}
           <GhostButton label="Corregir ingredientes" disabled={busy} onPress={() => page(1)} />
         </>

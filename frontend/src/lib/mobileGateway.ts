@@ -192,8 +192,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (parts[0] === 'business') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
+      const recipeDetail = parts.length === 4 && parts[1] === 'recipes' && UUID.test(parts[2])
+        && (parts[3] === 'photo' || parts[3] === 'cost');
       const route = '/businesses/me' + path.slice('business'.length);
-      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo'))) {
+      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && parts[3] === 'photo') || recipeDetail)) {
         return json(await upstream(route));
       }
       if (request.method !== 'POST' || !(/^business(?:\/(?:offers|recipes|products|quotes|customers|orders|status|collections|reschedule|purchase|discard|preview|produce|finish|catalog|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|cash))?$/.test(path) || (product && parts[3] === 'link'))) {

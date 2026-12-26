@@ -129,3 +129,33 @@ export function calculate(
     preparations,
   };
 }
+
+// Una tanda sin empaque. La fracción de centavo se reconcilia en insumos.
+export function batchCost(recipe: Recipe, catalog: StoredRecipe[] = []) {
+  const { cost, minutes, preparations } = calculate(
+    recipe,
+    { portions: 1, packaging: 0 },
+    { quantity: recipe.portions, price: 0, goal: 0 },
+    catalog,
+  );
+  let active = 0,
+    extras = 0,
+    laborMinutes = 0;
+  for (const { recipe: r, batches } of [
+    { recipe, batches: 1 },
+    ...preparations,
+  ]) {
+    active += r.active * batches;
+    extras += r.extras * batches;
+    laborMinutes += r.hourly * r.active * batches;
+  }
+  const labor = Math.round(laborMinutes / 60);
+  return {
+    cost,
+    active,
+    waiting: minutes - active,
+    labor,
+    extras,
+    materials: cost - labor - extras,
+  };
+}
