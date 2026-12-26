@@ -14,6 +14,7 @@ export const next: Partial<Record<Status, Status>> = {
 };
 export type Order = {
   cart?: string | null;
+  webRequest?: boolean;
   discount?: number;
   estimated?: number;
   production?: import("./inventory").Run | null;

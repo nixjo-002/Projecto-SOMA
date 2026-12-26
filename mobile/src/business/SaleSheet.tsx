@@ -60,6 +60,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   const original = draft?.lines.reduce((s, q) => s + q.snapshot.sale, 0) ?? 0;
   const predicted = draft?.lines.reduce((s, q) => s + q.snapshot.cost, 0) ?? 0;
   const minutes = draft?.lines.reduce((s, q) => s + q.snapshot.minutes, 0) ?? 0;
+  const blocked = !!data.closedDays?.includes(day);
   const slot = previewSlot(day, hour, minutes, buffer);
   const conflict = slot && data.orders.some((o) => overlaps(slot, o));
   const suggested = slot && conflict ? earlierSlot(slot, data.orders) : null;
@@ -140,7 +141,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       if (draft) {
         const reduction = dollars(discount, original, "Descuento");
         if (!customer) throw Error("Selecciona un cliente o crea el contacto de la solicitud.");
-        if (!slot || conflict || net === undefined)
+        if (!slot || blocked || conflict || net === undefined)
           throw Error("Revisa la entrega y el tiempo de producción.");
         const name = customer === "new" ? draft.request.name + " (nuevo)" : customerName;
         confirm(
@@ -349,6 +350,11 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
             <Card>
               <Eyebrow>Entrega conjunta · Ecuador continental</Eyebrow>
               <DateField value={day} onChange={pickDay} today={today} min={today} />
+              {blocked && (
+                <Text accessibilityRole="alert" style={s.text}>
+                  Este día está bloqueado para entregas web. Elige otra fecha.
+                </Text>
+              )}
               <Field label="Hora de entrega">
                 <BusinessInput
                   accessibilityLabel="Hora de entrega"
@@ -384,7 +390,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               label="Revisar venta"
               onPress={review}
               busy={busy}
-              disabled={!!conflict || !slot || net === undefined}
+              disabled={blocked || !!conflict || !slot || net === undefined}
             />
           </>
         ) : mode !== "detail" ? (

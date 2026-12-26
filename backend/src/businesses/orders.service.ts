@@ -21,6 +21,7 @@ type Status = 'confirmed' | StatusDto['status'];
 type Entry = Omit<CollectionDto, 'quote'> & { created: string };
 type Order = {
   cart: string | null;
+  webRequest: boolean;
   production:
     | (import('./production').Run & {
         result?: ReturnType<typeof import('./production').closeRun>;
@@ -55,7 +56,7 @@ export async function agenda(db: DatabaseService, id: string) {
   );
   const orders = await pool.query<Order & { plan: Production | null }>(
     `
- SELECT o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ SELECT EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
  q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount+coalesce((SELECT sum(cents) FROM business_collections WHERE business_id=o.business_id AND quote=o.quote AND commercial),0))::float8 AS sale,
@@ -144,11 +145,18 @@ export class OrdersService {
   private async reserve(c: PoolClient, id: string, d: ScheduleDto) {
     const {
       rows: [q],
-    } = await c.query<{ snapshot: Total }>(
-      'SELECT snapshot FROM business_quotes WHERE business_id=$1 AND id=$2',
-      [id, d.quote],
+    } = await c.query<{ snapshot: Total; blocked: boolean }>(
+      `SELECT snapshot, EXISTS (
+        SELECT 1 FROM business_inquiries i JOIN business_catalogs c USING(business_id)
+        WHERE i.business_id=$1 AND i.quote=$2 AND NOT i.archived AND $3=ANY(c.closed)
+      ) AS blocked FROM business_quotes WHERE business_id=$1 AND id=$2`,
+      [id, d.quote, d.delivery.slice(0, 10)],
     );
     if (!q) throw new NotFoundException('Cotización no disponible.');
+    if (q.blocked)
+      throw new ConflictException(
+        'Fecha bloqueada para pedidos web. Elige otro día.',
+      );
     const slot = timeSlot(d, q.snapshot.minutes);
     if (q.snapshot.minutes > 0) {
       const {

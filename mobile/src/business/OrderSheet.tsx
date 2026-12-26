@@ -118,6 +118,8 @@ function LineSheet({
     : (q?.minutes ?? 0);
   const slot = previewSlot(day, hour, minutes, buffer);
   const conflict = slot ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
+  const closed = data.closedDays?.includes(day);
+  const blocked = !!closed && !!(request || order?.webRequest);
   const editingSlot = mode === "create" || mode === "move";
   const past = editingSlot && !!slot && startsInPast(slot);
   const suggested =
@@ -229,6 +231,7 @@ function LineSheet({
       (invalidBuffer ? bufferRef : hourRef).current?.focus();
       return;
     }
+    if (blocked) return setError("Elige otra fecha para este pedido web.");
     if (startsInPast(slot) || conflict) {
       setError("Revisa el horario de producción antes de continuar.");
       Keyboard.dismiss();
@@ -456,6 +459,13 @@ function LineSheet({
                 min={today}
               />
             </Field>
+            {closed && (
+              <Text accessibilityRole="alert" style={s.text}>
+                {blocked
+                  ? "Este día está bloqueado para entregas web. Elige otra fecha."
+                  : "Este día está bloqueado en tu tienda. Confirma tu disponibilidad antes de aceptar este pedido manual."}
+              </Text>
+            )}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               <View style={{ flexBasis: 126, flexGrow: 1 }}>
                 <Field label="Hora (24 h)">
@@ -558,7 +568,7 @@ function LineSheet({
             <PrimaryButton
               label="Revisar pedido"
               busy={busy}
-              disabled={!!conflict || past}
+              disabled={!!conflict || past || blocked}
               onPress={schedule}
             />
           </>
@@ -627,7 +637,10 @@ function LineSheet({
               )}
             </Card>
             {order.production?.result && (
-              <CostSummary result={{ ...order.production.result, profit: order.sale - order.production.result.total }} cancelled={order.status === "cancelled"} />
+              <CostSummary
+                result={{ ...order.production.result, profit: order.sale - order.production.result.total }}
+                cancelled={order.status === "cancelled"}
+              />
             )}
             {order.cart && (
               <GhostButton

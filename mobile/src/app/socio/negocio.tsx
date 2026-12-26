@@ -63,6 +63,7 @@ function Business({ session }: { session: Session }) {
     },
     [setPage],
   );
+  const [savedDays, setSavedDays] = useState<string[]>();
   const [readingHistory, setReadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState("");
   async function earlierQuotes() {
@@ -90,6 +91,8 @@ function Business({ session }: { session: Session }) {
     try {
       const result = await api<Workshop | { shop: null }>("business", session);
       if (request !== loadId.current || editing.current) return;
+      setSavedDays(undefined);
+      setHistoryError("");
       setData(result.shop ? (result as Workshop) : null);
     } catch (e) {
       if (request !== loadId.current) return;
@@ -200,6 +203,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel
+                calendarSaved={setSavedDays}
                 archived={(id) =>
                   setData((prev) => prev && ({
                     ...prev,
@@ -491,7 +495,7 @@ function Business({ session }: { session: Session }) {
           open={setTask}
           task={task}
           session={session}
-          data={data}
+          data={savedDays ? { ...data, closedDays: savedDays } : data}
           close={() => {
             setTask(null);
             void load();

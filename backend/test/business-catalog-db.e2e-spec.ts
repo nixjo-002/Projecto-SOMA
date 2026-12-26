@@ -503,14 +503,33 @@ describeDb('Catálogo local con PostgreSQL', () => {
       action: 'quote',
     });
     if (!('id' in order)) throw Error('Sin cotización');
-    await orders.order(a, {
+    const webBooking = {
       inquiry: lines.find((x) => x.product === product.id)!.id,
       quote: order.id,
       customer: customer.id,
       delivery: cart.delivery,
       buffer: 0,
       notes: '',
-    });
+    };
+    const blocked = '2090-01-11T13:00';
+    await expect(
+      orders.order(a, { ...webBooking, delivery: blocked }),
+    ).rejects.toThrow('bloqueada');
+    await orders.order(a, webBooking);
+    await expect(
+      orders.move(a, {
+        quote: order.id,
+        delivery: blocked,
+        previous: cart.delivery,
+        previousBuffer: 0,
+        buffer: 0,
+      }),
+    ).rejects.toThrow('bloqueada');
+    expect(
+      (await catalog.track(saved.code, first.tracking)).items.find(
+        (x) => x.status === 'confirmed',
+      )?.delivery,
+    ).toBe(cart.delivery);
     await catalog.review(a, {
       id: lines.find((x) => x.product === extra.id)!.id,
       action: 'archive',

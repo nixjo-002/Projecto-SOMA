@@ -48,6 +48,7 @@ import {
 
 type Props = {
   archived: (quote: string) => void;
+  calendarSaved: (days: string[]) => void;
   onEditing: (value: boolean) => void;
   session: Session;
   data: Workshop;
@@ -74,7 +75,7 @@ export function CatalogPanel(props: Props) {
     return <FormError text={loaded.error ?? "Actualiza la pantalla para volver a intentar."} />;
   return <Editor {...props} initial={loaded.inbox} />;
 }
-function Editor({ session, data, open, initial, onEditing, archived }: Props & { initial: Inbox }) {
+function Editor({ session, data, open, initial, onEditing, archived, calendarSaved }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
   const [sharing, setSharing] = useState<"card" | "studio">();
   const [slug, setSlug] = useState(saved?.slug ?? "");
@@ -176,6 +177,7 @@ function Editor({ session, data, open, initial, onEditing, archived }: Props & {
           version: saved?.version ?? 0,
         });
         setSaved(result);
+        calendarSaved(result.closed);
         if (enabled) {
           expand("");
           setDraft(editor(result));
@@ -679,7 +681,7 @@ function Editor({ session, data, open, initial, onEditing, archived }: Props & {
               <Card>
                 <Eyebrow>Fechas sin entrega</Eyebrow>
                 <Text style={s.small}>
-                  Bloquea días completos para nuevas solicitudes web. Los pedidos acordados se conservan.
+                  Las solicitudes web nuevas y los cambios de entrega deberán usar otro día. Los pedidos ya confirmados se conservan.
                 </Text>
                 <DateField value={day} onChange={pickDay} today={today} min={today} />
                 <GhostButton

@@ -130,12 +130,10 @@ export class BusinessesService {
     );
     return {
       moreQuotes: rows.length > 50,
-      quotes: rows
-        .slice(0, 50)
-        .map((q) => ({
-          ...q,
-          snapshot: { ...q.snapshot, shopping: shopping(q.snapshot) },
-        })),
+      quotes: rows.slice(0, 50).map((q) => ({
+        ...q,
+        snapshot: { ...q.snapshot, shopping: shopping(q.snapshot) },
+      })),
     };
   }
   async earlierQuotes(owner: string, before: string) {
@@ -145,7 +143,7 @@ export class BusinessesService {
     const shop = await this.summary(owner);
     if (!shop) return { shop: null };
     const args = [shop.id];
-    const [stock, schedule, offers, recipes, products, history] =
+    const [stock, schedule, offers, recipes, products, history, calendar] =
       await Promise.all([
         inventory(this.db, shop.id),
         agenda(this.db, shop.id),
@@ -159,6 +157,10 @@ export class BusinessesService {
           args,
         ),
         this.quotePage(shop.id),
+        this.rows<{ closed: string[] }>(
+          'SELECT closed FROM business_catalogs WHERE business_id=$1',
+          args,
+        ),
       ]);
     const { pending, ...agendaData } = schedule;
     for (const q of history.quotes) pending.delete(q.id);
@@ -180,6 +182,7 @@ export class BusinessesService {
       recipes,
       products,
       ...history,
+      closedDays: calendar[0]?.closed ?? [],
     };
   }
   async offer(owner: string, o: OfferDto) {

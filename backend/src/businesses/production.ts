@@ -4,6 +4,7 @@ import type { StoredRecipe } from './costing';
 import type { FinishDto, UseDto } from './dto/inventory.dto';
 
 export type Lot = {
+  expiry?: string | null;
   id: string;
   offer: string | null;
   recipe: string | null;
