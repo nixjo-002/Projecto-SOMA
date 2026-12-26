@@ -1,5 +1,7 @@
 # SOMA · Mi negocio
 
+[Auditoría de experiencia en la APK, recorridos y mediciones](mi-negocio/auditoria-android.md)
+
 Propuesta local del 25 de diciembre de 2026. [Abrir la maqueta](maquetas/mi-negocio.html) en el navegador. Los datos son ficticios. La maqueta explora tres momentos del flujo y descarta los cambios al recargar.
 
 ## La decisión que debe resolver SOMA

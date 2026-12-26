@@ -1,0 +1,45 @@
+# Mi negocio · Auditoría de la APK
+
+25 de diciembre de 2026 · Android 15 · Casa Miel · Datos ficticios en la infraestructura local.
+
+El primer pedido empezaba a unos 2.000 píxeles del borde superior en una pantalla de 2.400. El menú ocupaba el mismo espacio tras cada elección. Ahora la ficha empieza a unos 850 píxeles y ambas entregas del ejemplo caben con sus acciones. El inicio agrega un toque para entrar a la lista completa y permite abrir la próxima entrega directamente.
+
+| Antes | Inicio nuevo | Pedidos |
+| --- | --- | --- |
+| ![Menú anterior](ux-antes.png) | ![Resumen del negocio](ux-inicio.png) | ![Agenda después del cambio](ux-pedidos.png) |
+
+## Recorrido paso a paso
+
+| Paso | Hallazgo y cambio | Cómo comprobarlo |
+| --- | --- | --- |
+| 1. Entrada | El acceso solo mencionaba una parte del negocio. Se amplió el área táctil y se aclara qué se puede gestionar. | Entrar desde la cuenta de prueba y comprobar el nombre del negocio. |
+| 2. Alta | No había una indicación persistente del siguiente paso. Se incorporó una guía que parte del primer insumo y termina en el primer pedido. | En una cuenta vacía crear el negocio. Registrar un insumo, crear una receta y vincular el producto. Si el producto ya existe sin receta, la guía sigue pidiendo el vínculo. La lógica se probó con datos simulados. |
+| 3. Inicio | La sección inicial dependía de los datos. Ahora se ve un resumen estable y un [menú con tres grupos](ux-menu.png). | Comprobar que dos líneas de la misma venta cuentan como una entrega. El saldo incluye también entregas con cobro pendiente. Usar la flecha o Atrás de Android para volver al resumen. |
+| 4. Insumos | Comparar presentaciones requería guardar primero. El [precio normalizado](ux-precio.png) aparece al escribir cantidad y precio. | Probar 500 g a $4,50. Debe indicar $9 por kg. La comparación no modifica el registro. |
+| 5. Recetas | Las instrucciones completas y todos los proveedores se repetían en cada ficha. Se pueden desplegar los [detalles](ux-recetas.png) y buscar entre más de cuatro opciones. | Abrir una subreceta. Escribir en el editor y tocar cerrar. Comprobar que [seguir editando](ux-proteccion.png) mantiene el formulario. |
+| 6. Productos | El aviso de versión anterior parecía un error y las fotos podían cambiar la altura al llegar. | Consultar una versión previa. Verificar que la receta original se conserva y que las fotos tienen espacio reservado y opción de reintento. |
+| 7. Cotizaciones | Una cifra negativa se confundía con los demás importes. Se separaron venta, costo y [resultado previsto](ux-cotizaciones.png). | Buscar cacao. La cotización de 13 unidades muestra $19,50 de venta, $22,60 de costo y $3,10 de pérdida. Una venta conjunta abre el detalle de la venta. |
+| 8. Clientes | El listado recorría los pedidos completos por cada cliente. Ahora se agrupan por cliente una vez al cambiar los pedidos. | Buscar por teléfono o por varias palabras, con o sin tildes. Abrir el historial y contrastar el saldo. |
+| 9. Pedidos y taller | Los estados eran difíciles de distinguir y las listas extensas se montaban enteras. | Revisar entregas, taller, saldos e historial. Al cambiar de filtro se reinicia el límite de ocho fichas. |
+| 10. Inventario | Faltaba un camino directo al primer insumo y era difícil encontrar un lote. | Probar el acceso cuando no hay ofertas, buscar lotes por proveedor y consultar movimientos. |
+| 11. Caja y resultados | Con letra grande se partían palabras en las pestañas. Los controles de Mi negocio ajustan la distribución al espacio disponible. | Comparar [inicio al 135 %](ux-texto-grande.png) y [pestañas al 135 %](ux-pedidos-grande.png). En Caja y Resultados se verificaron las cifras de la demostración. |
+| 12. Catálogo | Salir o refrescar podía descartar el diseño. Se protege la edición y se confirma la salida. | Cambiar la plantilla y pulsar Atrás. Seguir editando o descartar. Las solicitudes no se publican ni se modifican durante la prueba. |
+
+Se reutilizaron las ilustraciones de SOMA, la paleta, la tipografía y los controles de la aplicación. La mascota respeta las preferencias de movimiento. No se añadieron bibliotecas a la APK. La búsqueda se hace en los datos ya recibidos. Mostrar ocho fichas inicialmente reduce el trabajo visual y las solicitudes iniciales de fotos, pero el servidor sigue enviando las colecciones del negocio.
+
+## Comprobaciones y alcance
+
+Se inspeccionaron las diez secciones de Casa Miel en el emulador. Se probaron la navegación, el filtro de cotizaciones, el detalle desplegable, el cierre del editor y la protección de cambios del catálogo. El alta completa desde cero y todas las mutaciones comerciales no se repitieron manualmente en esta ronda. Las pruebas automatizadas cubren la secuencia inicial, los permisos de visualización según datos disponibles, las ventas agrupadas y la búsqueda sobre 1.001 registros. Esta última prueba mide corrección, no rendimiento gráfico.
+
+### Rendimiento observado
+
+En la APK de desarrollo se reiniciaron las estadísticas con `adb shell dumpsys gfxinfo site.bancasoma.app.local reset` y se realizaron tres pares de gestos verticales de 465 ms en Pedidos por muestra. Se consultaron `gfxinfo` y `meminfo` al finalizar. Se restauró la escala de letra a 1,0. El conjunto de pedidos fue el mismo. La distancia útil de desplazamiento cambió por la nueva distribución.
+
+| Medida | Antes | Después, tres muestras |
+| --- | ---: | ---: |
+| Tiempo por fotograma en el percentil 95 | 16 ms | 16 / 16 / 16 ms |
+| Fotogramas lentos según Android | 5 de 291 | 5 de 270, 3 de 274, 3 de 274 |
+| Memoria proporcional del proceso, KiB | 386.056 | 375.143 / 374.413 / 377.861 |
+| Código Hermes exportado para Android, bytes | 4.267.590 | 4.289.313 |
+
+La exportación añade 21.723 bytes de código. La medición de memoria depende del estado del proceso y de las recargas de Metro. Las muestras finales se tomaron tras reiniciar la aplicación. Una muestra previa al cambio y tres posteriores en emulador no permiten afirmar una mejora general de rendimiento. Queda por contrastar en un teléfono físico con un catálogo grande de fotografías y con TalkBack.
