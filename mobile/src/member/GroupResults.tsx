@@ -830,7 +830,12 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
   const [open, set] = useState(false);
   return (
     <>
-      <GhostButton label="Resultados y conciliación" onPress={() => set(true)} />
+      <Tap accessibilityRole="button" accessibilityLabel="Abrir resultados y conciliación del ciclo"
+        onPress={() => set(true)} style={[s.row, { backgroundColor: "white", paddingHorizontal: 16, paddingVertical: 12, minHeight: 56, borderBottomWidth: 1, borderColor: brand.line }]}>
+        <Ionicons name="bar-chart-outline" size={22} color={brand.forest} />
+        <Text style={[s.label, { color: brand.forest, flex: 1 }]}>Resultados y conciliación</Text>
+        <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+      </Tap>
       <Sheet fullHeight visible={open} title="Resultados del ciclo" onClose={() => set(false)}>
         {open && (
           <Read<Summary> key={slug} session={session} path={"manage/results/" + slug}>
