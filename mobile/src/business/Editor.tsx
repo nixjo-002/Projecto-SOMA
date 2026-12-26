@@ -11,8 +11,9 @@ import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
-import { useState, useMemo } from "react";
-import { Image, Text, View } from "react-native";
+import { FieldIssue, readAmount, requiredText } from "./editorFields";
+import { useState, useMemo, useRef } from "react";
+import { Image, Text, View, type ScrollView, type TextInput } from "react-native";
 import { api, type Session } from "../api";
 import { s } from "../member/ui";
 import { Sheet, Chips, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
@@ -21,7 +22,6 @@ import {
   type Offer,
   type Quote,
   type Workshop,
-  numberField,
   unitPrice,
   offerLabel,
   money,
@@ -95,7 +95,31 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     [kind, history, data?.offers],
   );
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
-  const [available, setAvailable] = useState("");
+  const available = fields.available ?? "";
+  const inputs = useRef<Record<string, TextInput | null>>({});
+  const scroll = useRef<ScrollView>(null);
+  const form = useRef<View>(null);
+  function revealIssue(key: string) {
+    const input = inputs.current[key];
+    if (!form.current || !input?.isFocused()) return;
+    // Android desplaza solo el control. Deja sitio para su etiqueta y el aviso.
+    input.measureLayout(form.current, (_, y) => {
+      if (input.isFocused()) scroll.current?.scrollTo({ y: Math.max(0, y - 94), animated: false });
+    });
+  }
+  const [issue, setIssue] = useState<FieldIssue>();
+  const order =
+    kind === "offer"
+      ? edit.prior
+        ? ["cents"]
+        : ["name", "supplier", "size", "cents"]
+      : kind === "product"
+        ? edit.perServing
+          ? ["name", "packaging", "price"]
+          : ["name", "portions", "packaging", "price"]
+        : kind === "quote"
+          ? ["quantity", "price", "goal", "available"]
+          : ["name"];
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,39 +127,52 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
   const [initial] = useState({ fields, offers });
   const [discard, askDiscard] = useState(false);
   function exit() {
-    if (
-      !history &&
-      (initial.fields !== fields || initial.offers !== offers || photo || removePhoto || available)
-    )
+    if (!history && (initial.fields !== fields || initial.offers !== offers || photo || removePhoto))
       askDiscard(true);
     else close();
   }
   function update(key: string, value: string) {
+    if (issue?.key === key) setIssue(undefined);
     setFields({ ...fields, [key]: value });
     setPreview(undefined);
     setError("");
   }
-  function field(key: string, label: string, type: "text" | "number" | "money" | "steps" = "text") {
+  function field(key: string, label: string, type: "text" | "number" | "money" = "text") {
+    const next = order[order.indexOf(key) + 1];
+    const warning = issue?.key === key ? issue.message : undefined;
     return (
       <Field label={label}>
+        {warning && (
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={{ color: "#B42318", fontSize: 14, lineHeight: 19 }}
+          >
+            {warning}
+          </Text>
+        )}
         <BusinessInput
+          ref={(node) => {
+            inputs.current[key] = node;
+          }}
           accessibilityLabel={label}
+          accessibilityHint={warning}
+          invalid={!!warning}
           value={fields[key] ?? ""}
           onChangeText={(v) => update(key, v)}
-          multiline={type === "steps"}
-          maxLength={type === "steps" ? 2000 : 90}
+          maxLength={90}
+          returnKeyType={next ? "next" : "done"}
+          submitBehavior={next ? "submit" : "blurAndSubmit"}
+          onSubmitEditing={next ? () => inputs.current[next]?.focus() : undefined}
+          selectTextOnFocus={type !== "text"}
           keyboardType={type === "money" ? "decimal-pad" : type === "number" ? "number-pad" : "default"}
         />
       </Field>
     );
   }
-  function required(key: string) {
-    if (!fields[key]?.trim()) throw new Error("Completa el nombre y los datos requeridos.");
-    return fields[key].trim();
-  }
-  const usd = (key: string, label: string, min = 0) => numberField(fields[key] ?? "", label, true, min);
-  const count = (key: string, label: string, min = 1, max = 10000) =>
-    numberField(fields[key] ?? "", label, false, min, max);
+  const required = (key: string) => requiredText(key, fields[key]);
+  const usd = (key: string, min = 0) => readAmount(key, fields[key], true, min);
+  const count = (key: string, min = 1, max = 10000) => readAmount(key, fields[key], false, min, max);
   async function choose() {
     try {
       setError("");
@@ -161,8 +198,8 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             icon: fields.icon || undefined,
             supplier: required("supplier"),
             unit: fields.unit,
-            size: count("size", "Presentación", 1, 10000000),
-            cents: usd("cents", "Precio", 1),
+            size: count("size", 1, 10000000),
+            cents: usd("cents", 1),
           });
           break;
         case "product": {
@@ -172,9 +209,9 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
             name: required("name"),
             icon: fields.icon || undefined,
             recipe: fields.recipe || undefined,
-            portions: count("portions", "Porciones"),
-            packaging: usd("packaging", "Empaque"),
-            price: usd("price", "Precio", 1),
+            portions: count("portions"),
+            packaging: usd("packaging"),
+            price: usd("price", 1),
             photo,
           };
           const created = await api<Pick<Product, "id" | "family" | "revision">>(
@@ -198,16 +235,20 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           break;
         }
         case "link":
-          await api("business/products/" + product!.id + "/link", session, { recipe: required("recipe") });
+          if (!fields.recipe?.trim()) throw new Error("Elige una receta.");
+          await api("business/products/" + product!.id + "/link", session, { recipe: fields.recipe.trim() });
           break;
         case "quote": {
-          if (available) numberField(available, "Tiempo disponible");
+          const quantity = count("quantity");
+          const price = usd("price", 1);
+          const goal = count("goal", 0, 99);
+          if (available) readAmount("available", available);
           const quote = await api<Quote>("business/quotes", session, {
             product: product!.id,
             offers,
-            price: usd("price", "Precio", 1),
-            quantity: count("quantity", "Cantidad"),
-            goal: count("goal", "Margen", 0, 99),
+            quantity,
+            price,
+            goal,
             save: !!preview,
           });
           if (!preview) {
@@ -218,7 +259,13 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
       }
       saved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      if (e instanceof FieldIssue) {
+        setIssue(e);
+        requestAnimationFrame(() => {
+          inputs.current[e.key]?.focus();
+          requestAnimationFrame(() => revealIssue(e.key));
+        });
+      } else setError(e instanceof Error ? e.message : "No se pudo guardar.");
     } finally {
       setBusy(false);
     }
@@ -239,6 +286,8 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
     );
   return (
     <Sheet
+      scrollRef={scroll}
+      onResize={issue ? () => requestAnimationFrame(() => revealIssue(issue.key)) : undefined}
       visible
       fullHeight={kind === "quote"}
       title={
@@ -262,7 +311,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           <Result q={history} />
         </>
       ) : (
-        <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
+        <View ref={form} collapsable={false} pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
           {previous && (
             <Text style={s.text}>
               Vas a crear la versión {previous.revision + 1}. Las cotizaciones anteriores conservarán su
@@ -456,17 +505,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               {field("quantity", "Cantidad de productos", "number")}
               {field("price", "Precio por producto (USD)", "money")}
               {field("goal", "Margen objetivo (%)", "number")}
-              <Field label="Minutos disponibles (opcional)">
-                <BusinessInput
-                  value={available}
-                  accessibilityLabel="Minutos disponibles"
-                  keyboardType="number-pad"
-                  onChangeText={(v) => {
-                    setAvailable(v);
-                    setPreview(undefined);
-                  }}
-                />
-              </Field>
+              {field("available", "Minutos disponibles (opcional)", "number")}
               {source?.ingredients.map((line, i) => (
                 <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
                   <Choice

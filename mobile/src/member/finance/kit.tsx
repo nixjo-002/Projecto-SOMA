@@ -12,7 +12,7 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ scrollRef, onResize, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { scrollRef?: React.Ref<ScrollView>; onResize?: () => void; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
@@ -33,8 +33,8 @@ export function Sheet({ pageKey, viewport, fullHeight, visible, title, subtitle,
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
-          <ScrollView key={pageKey} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
-            onLayout={viewport && (e => viewport(0, e.nativeEvent.layout.height))}
+          <ScrollView ref={scrollRef} key={pageKey} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
+            onLayout={e => { viewport?.(0, e.nativeEvent.layout.height); onResize?.(); }}
             scrollEventThrottle={80}
             onScroll={viewport && (({nativeEvent:e}) => viewport(e.contentOffset.y, e.layoutMeasurement.height))}>
             {children}

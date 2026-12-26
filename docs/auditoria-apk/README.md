@@ -27,3 +27,13 @@
 ## Validación local
 
 TypeScript, Expo lint, 247 pruebas de Vitest en 51 archivos y exportación de Android con Expo. La exportación comprueba el empaquetado de los recursos y JavaScript. No se generó un instalador firmado.
+
+## Formularios en pantalla compacta · 26 de diciembre
+
+Prueba adicional con Gboard acoplado en Android, 900 × 1680 píxeles a 420 dpi (343 × 640 dp). Se restauró el tamaño original al terminar.
+
+- **Productos.** Al intentar guardar sin nombre desde el final del formulario, el foco volvió al [nombre del producto](nombre-compacto.png). Con un [precio de cero](precio-compacto.png) se mostraron el mínimo, el valor seleccionado y la etiqueta encima del teclado. Se comprobó el paso por porciones y empaque con Siguiente.
+- **Insumos.** Se comprobó el [proveedor obligatorio](proveedor-compacto.png). El recorrido con Siguiente pasó de nombre a proveedor, cantidad y precio. Para 500 g a $2.50 la vista previa mostró $5.00 por kg. Se descartaron los borradores.
+- **Alcance.** La cotización y el alta del negocio comparten el editor. Falta recorrer esos dos flujos con teclado y TalkBack, además de recetas y pedidos. Durante la automatización con ADB hubo dos recargas del cliente de desarrollo al escribir Sierra. El recorrido se completó con Molino. No se comprobó el comportamiento en una versión de distribución.
+
+La validación posterior pasó TypeScript, lint, 250 pruebas móviles y exportación Android.
