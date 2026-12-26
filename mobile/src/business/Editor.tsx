@@ -151,11 +151,11 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
     setPreview(undefined);
     setError("");
   }
-  function field(key: string, label: string, type: "text" | "number" | "money" = "text") {
+  function field(key: string, label: string, type: "text" | "number" | "money" = "text", hint?: string) {
     const next = order[order.indexOf(key) + 1];
     const warning = issue?.key === key ? issue.message : undefined;
     return (
-      <Field label={label} error={warning}>
+      <Field label={label} error={warning} hint={hint}>
         <BusinessInput
           currency={type === "money"}
           placeholder={type === "money" ? "0.00" : undefined}
@@ -448,7 +448,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                 </Text>
               ) : (
                 <>
-                  {field("supplier", "Proveedor")}
+                  {field("supplier", "Proveedor", "text", "La tienda o persona que te vende este ingrediente.")}
                   <Field label="Unidad base">
                     <Chips
                       items={[
@@ -460,7 +460,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                       onPick={(v) => update("unit", v)}
                     />
                   </Field>
-                  {field("size", "Cantidad en la presentación (" + fields.unit + ")", "number")}
+                  {field("size", "Cantidad total del paquete (" + fields.unit + ")", "number")}
                 </>
               )}
               {field(
@@ -500,7 +500,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                     : fields.unit === "ml"
                       ? "1 litro equivale a 1000 ml. "
                       : "En una docena hay 12 unidades. "}
-                  Usa el mismo nombre y unidad para comparar proveedores.
+                  Guardar el precio no suma existencias. Cuando compres, registra la entrada en Inventario.
                 </Text>
               )}
             </>
@@ -527,8 +527,8 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "product" && (
             <>
-              {!edit.perServing && field("portions", "Porciones por producto", "number")}
-              {field("packaging", "Empaque por producto (USD)", "money")}
+              {!edit.perServing && field("portions", "Porciones por producto", "number", "Si vendes una caja de 4 brownies, escribe 4. Si vendes uno suelto, escribe 1.")}
+              {field("packaging", "Empaque por producto (USD)", "money", "Suma caja, bolsa y etiqueta para una unidad de venta.")}
               {field(
                 "price",
                 edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
@@ -553,7 +553,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                   </View>
                   {field("quantity", "Cantidad de productos", "number")}
                   {field("price", "Precio por producto (USD)", "money")}
-                  {field("goal", "Margen objetivo (%)", "number")}
+                  {field("goal", "Margen objetivo (%)", "number", "Con un margen del 30 %, buscas que te queden $3 de cada $10 de venta después de cubrir los costos calculados.")}
                   {field("available", "Minutos disponibles (opcional)", "number")}
                   {source?.ingredients.map((line, i) => (
                     <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>

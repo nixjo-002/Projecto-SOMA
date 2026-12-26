@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
@@ -13,6 +13,7 @@ import { DayAgenda } from "./DayAgenda";
 import { dayPlan } from "./dayPlan";
 import { useScheduleTime } from "./WorkshopTimeline";
 import { overview, sections } from "./navigation";
+import type { Edit } from "./Editor";
 import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; go: (key: string) => void };
@@ -70,7 +71,9 @@ export function BusinessHome({
   go,
   open,
   startOrder,
-}: Props & { startOrder: () => void; open: (task: Task) => void }) {
+  edit,
+}: Props & { edit: (action: Edit) => void; startOrder: () => void; open: (task: Task) => void }) {
+  const [showExample, toggleExample] = useState(false);
   const { count, due, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
   const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
@@ -81,10 +84,12 @@ export function BusinessHome({
   return (
     <>
       <View style={styles.summary}>
-        <Hero dots={false} style={plan.first && styles.joined}>
+        <Hero dots={false} style={plan.first || setup ? styles.joined : undefined}>
           <View style={s.row}>
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.date}>{setup ? "Primeros pasos" : weekdayLong(today)}</Text>
+              <Text style={styles.date}>
+                {setup ? `Primera venta · Paso ${setup.step} de ${setup.total}` : weekdayLong(today)}
+              </Text>
               <Text accessibilityRole="header" style={s.heroTitle}>
                 {data.shop.name}
               </Text>
@@ -122,9 +127,6 @@ export function BusinessHome({
           )}
           {setup && (
             <>
-              <Text style={s.heroText}>
-                Paso {setup.step} de {setup.total}
-              </Text>
               <View style={s.row}>
                 {Array.from({ length: setup.total }, (_, i) => (
                   <View
@@ -141,6 +143,45 @@ export function BusinessHome({
             </>
           )}
         </Hero>
+        {setup && (
+          <View style={styles.lesson}>
+            <Text accessibilityRole="header" style={s.title}>
+              {setup.title}
+            </Text>
+            <Text style={s.text}>{setup.help}</Text>
+            <Tap
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showExample }}
+              style={styles.create}
+              onPress={() => toggleExample(!showExample)}
+            >
+              <Ionicons name="bulb-outline" size={20} color={brand.forest} />
+              <Text style={[styles.createText, { flex: 1 }]}>
+                {showExample ? "Ocultar ejemplo" : "Ver ejemplo con brownies"}
+              </Text>
+              <Ionicons name={showExample ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+            </Tap>
+            {showExample && <Text style={s.text}>{setup.example}</Text>}
+            <PrimaryButton
+              label={setup.label}
+              onPress={() => {
+                const action = setup.action;
+                if (action.kind === "page") go(action.key);
+                else if (action.kind === "create") open(action);
+                else edit(action);
+              }}
+            />
+            {setup.step === 2 && (
+              <Tap
+                accessibilityRole="button"
+                style={styles.secondary}
+                onPress={() => edit({ kind: "offer" })}
+              >
+                <Text style={styles.createText}>Agregar otro insumo</Text>
+              </Tap>
+            )}
+          </View>
+        )}
         {plan.first && (
           <DayAgenda
             buy={(date) => go("purchases/" + date)}
@@ -151,12 +192,13 @@ export function BusinessHome({
           />
         )}
       </View>
-      {setup && <PrimaryButton label={setup.title} onPress={() => go(setup.key)} />}
       <Directory data={data} go={go} startOrder={startOrder} />
     </>
   );
 }
 const styles = StyleSheet.create({
+  lesson: { padding: 18, gap: 10 },
+  secondary: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   summary: { backgroundColor: "white", borderRadius: 24, overflow: "hidden" },
   joined: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 16 },
   date: { fontSize: 14, fontWeight: "600", color: brand.goldSoft },

@@ -140,3 +140,9 @@ Referencias en `mobile/src/business/replenishment.ts:22-52`, `cash.ts:48-92` y `
 3. Incorporar la fecha efectiva de abastecimiento a caja y distinguir reintegros de correcciones de cobro.
 4. Resolver recuperación de presupuestos, sobrantes, identificación de variantes y calendario.
 5. Ejecutar las seis escenas presenciales, documentar capturas y tiempos y volver a evaluar la salida.
+
+## Seguimiento local · 26 de diciembre
+
+**A1 corregido en el entorno local.** Se conserva la cotización archivada para uso interno. El seguimiento y las estadísticas excluyen los pedidos posteriores asociados a esa cotización. Mientras la solicitud está activa, la confirmación individual exige identificarla desde la bandeja. El servidor rechaza una confirmación desactualizada o un archivo posterior a la reserva. Las versiones anteriores de la APK necesitan actualizarse para confirmar solicitudes web individuales.
+
+**Primera venta guiada.** El panel calcula el paso pendiente con los registros guardados. Una persona puede consultar el [ejemplo del primer insumo](primera-venta-insumo.png), agregar más ingredientes, preparar su receta y definir [cómo venderla por cajas](primera-venta-producto.png). El cálculo del precio precede a la reserva. Las cotizaciones web pendientes se mantienen en la bandeja. Las capturas corresponden al emulador Android con datos ficticios. Queda pendiente observar a una persona que use SOMA por primera vez sin ayuda.

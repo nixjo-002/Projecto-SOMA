@@ -156,8 +156,7 @@ function Business({ session }: { session: Session }) {
             <Card>
               <Text style={s.label}>De la receta al precio</Text>
               <Text style={s.text}>
-                1. Anota cuánto cuesta cada insumo.{"\n"}2. Define cantidades y tiempo por tanda.{"\n"}3. Crea
-                productos y cotiza sin afectar tus ahorros.
+                Empieza con el nombre de tu negocio y el precio de un ingrediente. Te guiaremos hasta tu primer pedido con un ejemplo de brownies. Puedes volver cuando quieras.
               </Text>
               <PrimaryButton label="Crear mi negocio" onPress={() => setEdit({ kind: "shop" })} />
             </Card>
@@ -166,7 +165,7 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             {!section && (
-              <BusinessHome data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -500,7 +499,8 @@ function Business({ session }: { session: Session }) {
               edit.kind === "shop" ||
               (!data?.orders.length &&
                 !data?.quotes.length &&
-                ((edit.kind === "offer" && !data?.offers.length) ||
+                ((edit.kind === "offer" && !recipes.length) ||
+                  edit.kind === "quote" ||
                   (edit.kind === "recipe" && !recipes.length) ||
                   ((edit.kind === "product" || edit.kind === "link") && !products.some((p) => p.recipe))));
             setPage(firstStep ? "results" : edit.kind === "link" ? "product" : edit.kind);

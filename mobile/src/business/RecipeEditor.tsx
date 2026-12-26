@@ -378,7 +378,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
             label={
               line.part
                 ? "Porciones necesarias"
-                : "Cantidad útil" + (selected ? " (" + selected.unit + ")" : "")
+                : "Cantidad que usas por tanda" + (selected ? " (" + selected.unit + ")" : "")
             }
             error={warning("quantity")}
           >
@@ -395,7 +395,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           </Field>
           {!line.part && (
             <>
-              <Field label="Merma (%)" hint="Deja 0 si aprovechas todo el ingrediente." error={warning("waste")}>
+              <Field label="Merma (%)" hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0." error={warning("waste")}>
                 <BusinessInput
                   {...controls("waste")}
                   keyboardType="number-pad"
@@ -445,7 +445,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               )
             }
           />
-          {field("hourly", "Valor de tu hora (USD)", "Escribe 0 si decides excluir tu tiempo.")}
+          {field("hourly", "Valor de tu hora (USD)", "Si tu hora vale $6, 20 minutos de trabajo cuestan $2. Con 0 dejas fuera tu tiempo.")}
           {field("extras", "Energía y otros costos (USD)")}
           {field("steps", draft.stages.length ? "Notas adicionales (opcional)" : "Preparación (opcional)")}
         </>
