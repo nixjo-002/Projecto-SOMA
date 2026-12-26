@@ -1,5 +1,7 @@
+import { Choice } from "./Browse";
+import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Image, Text, View } from "react-native";
 import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
@@ -75,6 +77,26 @@ export function Editor({ edit, data, session, close, saved }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Quote | undefined>(history);
+  const offerOptions = useMemo(
+    () => data?.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) })) ?? [],
+    [data],
+  );
+  const [initial] = useState({ fields, lines, parts, offers });
+  const [discard, askDiscard] = useState(false);
+  function exit() {
+    if (
+      !history &&
+      (initial.fields !== fields ||
+        initial.lines !== lines ||
+        initial.parts !== parts ||
+        initial.offers !== offers ||
+        photo ||
+        removePhoto ||
+        available)
+    )
+      askDiscard(true);
+    else close();
+  }
   function update(key: string, value: string) {
     setFields({ ...fields, [key]: value });
     setPreview(undefined);
@@ -217,7 +239,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
       }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
-      onClose={close}
+      onClose={exit}
     >
       {history ? (
         <>
@@ -261,13 +283,30 @@ export function Editor({ edit, data, session, close, saved }: Props) {
               </Field>
               {field("size", "Cantidad en la presentación (" + fields.unit + ")", "number")}
               {field("cents", "Precio del paquete (USD)", "money")}
+              {/^\d+$/.test(fields.size ?? "") &&
+                Number(fields.size) > 0 &&
+                /^\d+([.,]\d{1,2})?$/.test(fields.cents ?? "") && (
+                  <Text style={s.label}>
+                    {money(
+                      (Number(fields.cents.replace(",", ".")) * 100 * (fields.unit === "u" ? 1 : 1000)) /
+                        Number(fields.size),
+                    )}{" "}
+                    por {fields.unit === "u" ? "unidad" : fields.unit === "ml" ? "litro" : "kg"}
+                  </Text>
+                )}
               <Text style={s.small}>
-                Para 1 kg registra 1000 g. Conserva el mismo nombre y unidad para comparar proveedores.
+                {fields.unit === "g"
+                  ? "1 kg equivale a 1000 g. "
+                  : fields.unit === "ml"
+                    ? "1 litro equivale a 1000 ml. "
+                    : "En una docena hay 12 unidades. "}
+                Usa el mismo nombre y unidad para comparar proveedores.
               </Text>
             </>
           )}
           {kind === "recipe" && (
             <>
+              <Eyebrow>Rendimiento e ingredientes</Eyebrow>
               {field("portions", "Porciones vendibles por tanda", "number")}
               {lines.map((line, index) => {
                 const selected = data?.offers.find((o) => o.id === line.offer);
@@ -277,8 +316,9 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                 return (
                   <View key={index} style={{ gap: 10 }}>
                     <Eyebrow>Ingrediente {index + 1}</Eyebrow>
-                    <Chips
-                      items={data!.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
+                    <Choice
+                      hint="Buscar insumo o proveedor"
+                      items={offerOptions}
                       selected={line.offer}
                       onPick={(offer) => change({ offer })}
                     />
@@ -323,7 +363,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                 return (
                   <View key={index} style={{ gap: 10 }}>
                     <Eyebrow>Subreceta {index + 1}</Eyebrow>
-                    <Chips
+                    <Choice
                       items={recipeChoices(data!.recipes, part.recipe, original?.family)}
                       selected={part.recipe}
                       onPick={(recipe) => change({ recipe })}
@@ -354,6 +394,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                   Registra solo el trabajo adicional. SOMA sumará las tandas y los tiempos de las subrecetas.
                 </Text>
               )}
+              <Eyebrow>Tiempo y costos por tanda</Eyebrow>
               {field("active", "Trabajo activo (min)", "number")}
               {field("hourly", "Valor de tu hora (USD)", "money")}
               {field("waiting", "Espera, horno o enfriado (min)", "number")}
@@ -363,7 +404,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
           )}
           {(kind === "product" || kind === "link") && (
             <Field label="Receta">
-              <Chips
+              <Choice
                 items={[
                   ...(kind === "product"
                     ? [{ key: "", label: editingProduct?.recipe ? "Dejar sin receta" : "Vincular después" }]
@@ -425,7 +466,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
               </Field>
               {source?.ingredients.map((line, i) => (
                 <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
-                  <Chips
+                  <Choice
                     items={data!.offers
                       .filter((o) => o.unit === line.unit && o.name.toLowerCase() === line.name.toLowerCase())
                       .map((o) => ({ key: o.id, label: offerLabel(o) }))}
@@ -477,6 +518,20 @@ export function Editor({ edit, data, session, close, saved }: Props) {
             busy={busy}
           />
         </View>
+      )}
+      {discard && (
+        <SomaDialog
+          spec={{
+            title: "¿Descartar los cambios?",
+            message: "Si sales ahora se perderá lo que has escrito.",
+            tone: "danger",
+            actions: [
+              { label: "Descartar cambios", tone: "danger", onPress: close },
+              { label: "Seguir editando", tone: "cancel" },
+            ],
+          }}
+          onClose={() => askDiscard(false)}
+        />
       )}
     </Sheet>
   );

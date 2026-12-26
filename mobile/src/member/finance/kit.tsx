@@ -1,6 +1,6 @@
 import { SomaMascot } from "../../components/SomaMascot";
 import React, { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
+import { useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { brand, display } from "../../brand";
@@ -79,13 +79,16 @@ export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChan
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange, adaptive }: { adaptive?: boolean; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = adaptive && (width - 52) / fontScale < options.length * Math.max(84, Math.max(...options.map(o => o.label.length)) * 8.5 + 10);
+  const pair = options.length === 4 && (width - 52) / fontScale >= 180;
   return (
-    <View style={k.segment} accessibilityRole="tablist">
+    <View style={[k.segment, compact && { flexWrap: "wrap" }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, on && k.segmentOn]}>
+          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, adaptive && { minHeight: 48 }, compact && { flexBasis: pair ? "46%" : "100%", paddingVertical: 6 }, on && k.segmentOn]}>
             <Text style={[k.segmentText, on && k.segmentTextOn]}>{option.label}</Text>
           </Tap>
         );

@@ -213,6 +213,7 @@ export function InsightsPanel({ session, data, inventory }: Props) {
   return (
     <>
       <Segmented
+        adaptive
         value={tab}
         onChange={setTab}
         options={[

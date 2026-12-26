@@ -29,12 +29,16 @@ export function BusinessEntry({ home = false }: { home?: boolean }) {
   if (!session || (home && (session.offline || active?.owner !== session.user.id))) return null;
   return (
     <Card>
-      <Tap accessibilityRole="button" onPress={() => router.push("/socio/negocio")} style={s.row}>
+      <Tap
+        accessibilityRole="button"
+        onPress={() => router.push("/socio/negocio")}
+        style={[s.row, { minHeight: 48 }]}
+      >
         <Ionicons name="storefront-outline" size={25} color={brand.forest} />
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.label}>{home ? active?.shop.name : "Mi negocio"}</Text>
           <Text style={s.small}>
-            {home ? "Mi negocio · Pedidos y cotizaciones" : "Clientes, pedidos, recetas y productos"}
+            {home ? "Mi negocio · Ventas, producción y caja" : "Clientes, pedidos, recetas y productos"}
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color={brand.muted} />

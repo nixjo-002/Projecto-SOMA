@@ -1,3 +1,4 @@
+import { Choice } from "./Browse";
 import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
@@ -7,7 +8,6 @@ import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import {
-  Chips,
   DateField,
   Field,
   FormError,
@@ -323,7 +323,8 @@ function LineSheet({
                   </Card>
                 )}
                 <Field label="Cliente">
-                  <Chips
+                  <Choice
+                    hint="Buscar cliente o teléfono"
                     items={customers.map((c) => ({
                       key: c.id,
                       label: c.name + (c.phone ? " · " + c.phone : ""),
@@ -482,6 +483,7 @@ function LineSheet({
             </Field>
             <GhostButton label={"Usar " + money(limit)} onPress={() => setAmount((limit / 100).toFixed(2))} />
             <Segmented
+              adaptive
               value={method}
               onChange={setMethod}
               options={[

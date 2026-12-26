@@ -21,7 +21,12 @@ import { when } from "./orders";
 import type { Task } from "./OrderSheet";
 import { groupRequests, choices, toggleProduct, type Catalog, type Inquiry, type Inbox } from "./catalog";
 
-type Props = { session: Session; data: Workshop; open: (task: Task) => void };
+type Props = {
+  onEditing: (value: boolean) => void;
+  session: Session;
+  data: Workshop;
+  open: (task: Task) => void;
+};
 export function CatalogPanel(props: Props) {
   const { session, data } = props;
   const [loaded, setLoaded] = useState<{ source: Workshop; inbox?: Inbox; error?: string }>();
@@ -43,7 +48,7 @@ export function CatalogPanel(props: Props) {
     return <FormError text={loaded.error ?? "Actualiza la pantalla para volver a intentar."} />;
   return <Editor {...props} initial={loaded.inbox} />;
 }
-function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
+function Editor({ session, data, open, initial, onEditing }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
@@ -69,6 +74,10 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
     theme !== (saved?.theme ?? "miel") ||
     ids.join() !== (saved?.products ?? []).join();
   useMovementDraft(dirty || busy);
+  useEffect(() => {
+    onEditing(dirty || busy);
+    return () => onEditing(false);
+  }, [dirty, busy, onEditing]);
   const link = apiOrigin + "/catalogo/" + saved?.code;
   async function send(action: () => Promise<void>) {
     setError("");
@@ -152,6 +161,7 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
   return (
     <>
       <Segmented
+        adaptive
         value={tab}
         options={[
           { value: "design", label: "Catálogo web" },
@@ -275,6 +285,7 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
           <Card>
             <Eyebrow>Plantilla</Eyebrow>
             <Segmented
+              adaptive
               value={theme}
               options={[
                 { value: "miel", label: "Miel" },
@@ -391,15 +402,17 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
             <GhostButton
               label="Descartar cambios"
               disabled={busy}
-              onPress={() => {
-                setIds(saved?.products ?? []);
-                setAccent(saved?.accent ?? "");
-                setLogo(undefined);
-                setClosed(saved?.closed ?? []);
-                setCategories(saved?.categories ?? {});
-                setTheme(saved?.theme ?? "miel");
-                setIntro(saved?.intro ?? "");
-              }}
+              onPress={() =>
+                confirm("Descartar cambios", "Se recuperará el último diseño guardado.", async () => {
+                  setIds(saved?.products ?? []);
+                  setAccent(saved?.accent ?? "");
+                  setLogo(undefined);
+                  setClosed(saved?.closed ?? []);
+                  setCategories(saved?.categories ?? {});
+                  setTheme(saved?.theme ?? "miel");
+                  setIntro(saved?.intro ?? "");
+                })
+              }
             />
           )}
         </>

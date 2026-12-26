@@ -1,3 +1,4 @@
+import { Choice } from "./Browse";
 import { useRef, useState } from "react";
 import { Text, Image } from "react-native";
 import * as Picker from "expo-image-picker";
@@ -5,7 +6,6 @@ import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import {
-  Chips,
   Field,
   FormError,
   GhostButton,
@@ -207,6 +207,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         />
       </Field>
       <Segmented
+        adaptive
         options={[
           { label: "Efectivo", value: "cash" },
           { label: "Transferencia", value: "transfer" },
@@ -313,7 +314,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               )}
             </Card>
             <Field label="Cliente">
-              <Chips
+              <Choice
+                hint="Buscar cliente o teléfono"
                 items={[
                   { key: "new", label: "Crear · " + draft.request.name },
                   ...data.customers.map((c) => ({

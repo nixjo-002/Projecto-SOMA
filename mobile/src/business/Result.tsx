@@ -23,6 +23,7 @@ export function Result({ q }: { q: Quote }) {
         </Text>
       </Hero>
       <Segmented
+        adaptive
         value={tab}
         onChange={setTab}
         options={[

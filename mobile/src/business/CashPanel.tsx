@@ -172,6 +172,7 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
         </Text>
       </Hero>
       <Segmented
+        adaptive
         value={tab}
         onChange={select}
         options={[

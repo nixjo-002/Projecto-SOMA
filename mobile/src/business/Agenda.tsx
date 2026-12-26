@@ -1,20 +1,38 @@
+import { Browse } from "./Browse";
+import { brand } from "../brand";
 import { saleTotals, saleRows } from "./sales";
 import { netPurchases } from "./inventory";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Card, s, Eyebrow } from "../member/ui";
-import { GhostButton, PrimaryButton, Segmented, TextBox } from "../member/finance/kit";
+import { GhostButton, PrimaryButton, Segmented } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
 import { due, paid, labels, openOrder, when, type Order } from "./orders";
 import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; open: (task: Task) => void };
+function Stage({ order, title }: { order: Order; title: string }) {
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        backgroundColor:
+          order.status === "ready" ? "#E4F2E6" : openOrder(order) ? brand.goldWash : brand.paper,
+      }}
+    >
+      <Text style={[s.label, { color: brand.forest, fontSize: 14 }]}>{title}</Text>
+    </View>
+  );
+}
 function Summary({ order: o, data, open }: Props & { order: Order }) {
   return (
     <Card>
       <View style={s.row}>
         <View style={{ flex: 1 }}>
-          <Eyebrow>{labels[o.status]}</Eyebrow>
+          <Stage order={o} title={labels[o.status]} />
         </View>
         <Text style={s.label}>{money(o.sale)}</Text>
       </View>
@@ -39,7 +57,7 @@ function SaleSummary({ order, data, open }: Props & { order: Order }) {
   const state = lines.every((l) => l.status === order.status) ? labels[order.status] : "En curso";
   return (
     <Card>
-      <Eyebrow>Venta · {state}</Eyebrow>
+      <Stage order={order} title={"Venta · " + state} />
       <Text style={s.title}>{data.customers.find((c) => c.id === order.customer)?.name}</Text>
       <Text style={s.label}>
         {lines.length} productos · {money(totals.net)}
@@ -83,6 +101,7 @@ function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
 }
 export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">("open");
+  const [limit, more] = useState(8);
   const byStart = filter === "work";
   const purchases = byStart ? netPurchases(data) : {};
   const matching = data.orders.filter((o) =>
@@ -101,11 +120,12 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
   const pending = data.orders.reduce((sum, o) => sum + due(o), 0);
   return (
     <>
-      <PrimaryButton label="Nuevo pedido desde cotización" onPress={choose} />
+      <PrimaryButton label="Nuevo pedido" onPress={choose} />
       <Text style={s.label}>
         {saleRows(data.orders.filter(openOrder)).length} en curso · {money(pending)} por cobrar
       </Text>
       <Segmented
+        adaptive
         value={filter}
         options={[
           { label: "Entregas", value: "open" },
@@ -113,16 +133,19 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
           { label: "Saldos", value: "due" },
           { label: "Historial", value: "history" },
         ]}
-        onChange={select}
+        onChange={(v) => {
+          select(v);
+          more(8);
+        }}
       />
       {!orders.length && (
         <Text style={s.text}>
           {data.orders.length
             ? "No hay pedidos en esta sección."
-            : "Abre una cotización guardada para elegir el cliente y reservar el horario de preparación."}
+            : "Para crear un pedido, elige una cotización guardada y reserva la hora de entrega."}
         </Text>
       )}
-      {orders.map((o, i) => (
+      {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>
           {(!i || time(orders[i - 1]).slice(0, 10) !== time(o).slice(0, 10)) && (
             <>
@@ -141,57 +164,67 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
           )}
         </View>
       ))}
+      {orders.length > limit && (
+        <GhostButton label={"Ver más · " + limit + " de " + orders.length} onPress={() => more(limit + 8)} />
+      )}
     </>
   );
 }
 export function Customers({ data, open }: Props) {
-  const [filter, setFilter] = useState("");
   const [expanded, expand] = useState("");
-  const rows = data.customers.filter((c) =>
-    (c.name + " " + c.phone).toLowerCase().includes(filter.trim().toLowerCase()),
-  );
+  const byCustomer = useMemo(() => {
+    const index = new Map<string, Order[]>();
+    for (let i = data.orders.length - 1; i >= 0; i--) {
+      const o = data.orders[i];
+      const list = index.get(o.customer) ?? [];
+      list.push(o);
+      index.set(o.customer, list);
+    }
+    return index;
+  }, [data.orders]);
   return (
     <>
       <PrimaryButton label="Nuevo cliente" onPress={() => open({ kind: "customer" })} />
-      {!!data.customers.length && (
-        <TextBox
-          placeholder="Buscar por nombre o teléfono"
-          accessibilityLabel="Buscar clientes"
-          value={filter}
-          onChangeText={setFilter}
-        />
+      {!data.customers.length && (
+        <Text style={s.text}>Registra un cliente para consultar aquí sus pedidos y su saldo.</Text>
       )}
-      {!rows.length && <Text style={s.text}>No hay clientes para mostrar.</Text>}
-      {rows.map((c) => {
-        const matching = data.orders.filter((o) => o.customer === c.id).reverse();
-        const orders = saleRows(matching);
-        return (
-          <View key={c.id} style={{ gap: 8 }}>
-            <Card>
-              <Text style={s.title}>{c.name}</Text>
-              {!!c.phone && <Text style={s.text}>{c.phone}</Text>}
-              <Text style={s.label}>
-                {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} ·{" "}
-                {money(matching.reduce((sum, o) => sum + due(o), 0))} por cobrar
-              </Text>
-              {!!orders.length && (
-                <GhostButton
-                  label={expanded === c.id ? "Ocultar pedidos" : "Ver pedidos"}
-                  onPress={() => expand(expanded === c.id ? "" : c.id)}
-                />
-              )}
-            </Card>
-            {expanded === c.id &&
-              orders.map((o) =>
-                o.cart ? (
-                  <SaleSummary key={o.quote} order={o} data={data} open={open} />
-                ) : (
-                  <Summary key={o.quote} order={o} data={data} open={open} />
-                ),
-              )}
-          </View>
-        );
-      })}
+      <Browse
+        alwaysSearch
+        items={data.customers}
+        hint="Buscar por nombre o teléfono"
+        label={(c) => c.name + " " + c.phone}
+      >
+        {(c) => {
+          const matching = byCustomer.get(c.id) ?? [];
+          const orders = saleRows(matching);
+          return (
+            <View key={c.id} style={{ gap: 8 }}>
+              <Card>
+                <Text style={s.title}>{c.name}</Text>
+                {!!c.phone && <Text style={s.text}>{c.phone}</Text>}
+                <Text style={s.label}>
+                  {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} ·{" "}
+                  {money(matching.reduce((sum, o) => sum + due(o), 0))} por cobrar
+                </Text>
+                {!!orders.length && (
+                  <GhostButton
+                    label={expanded === c.id ? "Ocultar pedidos" : "Ver pedidos"}
+                    onPress={() => expand(expanded === c.id ? "" : c.id)}
+                  />
+                )}
+              </Card>
+              {expanded === c.id &&
+                orders.map((o) =>
+                  o.cart ? (
+                    <SaleSummary key={o.quote} order={o} data={data} open={open} />
+                  ) : (
+                    <Summary key={o.quote} order={o} data={data} open={open} />
+                  ),
+                )}
+            </View>
+          );
+        }}
+      </Browse>
     </>
   );
 }

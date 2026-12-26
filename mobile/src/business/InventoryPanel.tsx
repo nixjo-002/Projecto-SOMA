@@ -1,10 +1,10 @@
+import { Choice, Browse } from "./Browse";
 import { useState } from "react";
 import { Text } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import {
-  Chips,
   Field,
   FormError,
   GhostButton,
@@ -29,7 +29,7 @@ function describe(data: Workshop, l: Lot) {
     amount: l.recipe ? l.remaining : l.remaining / 100,
   };
 }
-export function Inventory(props: Props) {
+export function Inventory(props: Props & { addOffer: () => void }) {
   const { data } = props;
   const { lots, events } = data.stock;
   const [mode, setMode] = useState<"lots" | "events">("lots");
@@ -46,10 +46,11 @@ export function Inventory(props: Props) {
         {data.offers.length ? (
           <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
         ) : (
-          <Text style={s.text}>Agrega primero un insumo con su proveedor.</Text>
+          <GhostButton label="Registrar el primer insumo" onPress={props.addOffer} />
         )}
       </Card>
       <Segmented
+        adaptive
         value={mode}
         options={[
           { value: "lots", label: "Existencias" },
@@ -60,40 +61,51 @@ export function Inventory(props: Props) {
       {mode === "lots" ? (
         <>
           {!lots.length && <Text style={s.text}>Las compras y porciones guardadas aparecerán aquí.</Text>}
-          {lots.map((l) => {
-            const item = describe(data, l);
-            return (
-              <Card key={l.id}>
-                <Eyebrow>
-                  {item.origin} · {l.created}
-                </Eyebrow>
-                <Text style={s.title}>{item.name}</Text>
-                <Text style={s.label}>
-                  {item.amount} {item.unit} · {money(l.value)}
-                </Text>
-                <GhostButton label="Dar de baja" onPress={() => setEdit(l)} />
-              </Card>
-            );
-          })}
+          <Browse
+            items={lots}
+            hint="Buscar existencia o proveedor"
+            label={(l) => {
+              const i = describe(data, l);
+              return i.name + " " + i.origin;
+            }}
+          >
+            {(l) => {
+              const item = describe(data, l);
+              return (
+                <Card key={l.id}>
+                  <Eyebrow>
+                    {item.origin} · {l.created}
+                  </Eyebrow>
+                  <Text style={s.title}>{item.name}</Text>
+                  <Text style={s.label}>
+                    {item.amount} {item.unit} · {money(l.value)}
+                  </Text>
+                  <GhostButton label="Dar de baja" onPress={() => setEdit(l)} />
+                </Card>
+              );
+            }}
+          </Browse>
         </>
       ) : (
         <>
           <Text style={s.small}>Últimos 50 movimientos. El costo del pedido ya incluye los consumos.</Text>
-          {events.map(({ version, created, kind, detail: v }) => (
-            <Card key={version}>
-              <Eyebrow>
-                {labels[kind]} · {created}
-              </Eyebrow>
-              <Text style={s.label}>
-                {v.name} · {money(v.cents)}
-              </Text>
-              {!!v.amount && (
-                <Text style={s.text}>
-                  {v.prepared ? v.amount : v.amount / 100} {v.unit} · {v.reason ?? v.supplier}
+          <Browse items={events} hint="Buscar movimiento" label={(e) => e.detail.name + " " + labels[e.kind]}>
+            {({ version, created, kind, detail: v }) => (
+              <Card key={version}>
+                <Eyebrow>
+                  {labels[kind]} · {created}
+                </Eyebrow>
+                <Text style={s.label}>
+                  {v.name} · {money(v.cents)}
                 </Text>
-              )}
-            </Card>
-          ))}
+                {!!v.amount && (
+                  <Text style={s.text}>
+                    {v.prepared ? v.amount : v.amount / 100} {v.unit} · {v.reason ?? v.supplier}
+                  </Text>
+                )}
+              </Card>
+            )}
+          </Browse>
         </>
       )}
       {edit && <StockSheet {...props} lot={edit === "buy" ? null : edit} close={() => setEdit(null)} />}
@@ -195,7 +207,8 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
           </Text>
         ) : (
           <Field label="Insumo y presentación">
-            <Chips
+            <Choice
+              hint="Buscar insumo o proveedor"
               items={data.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
               selected={id}
               onPick={(v) => {
