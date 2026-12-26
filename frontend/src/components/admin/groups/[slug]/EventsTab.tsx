@@ -22,7 +22,7 @@ interface EventsTabProps {
 // Íconos/colores por tipo -- puramente visual, ver backend/src/events/events.service.ts
 // para de dónde sale cada tipo (unión de vouchers/notification_logs/voucher_deletions,
 // de solo lectura, no toca la lógica de multas/vencimientos en absoluto).
-const EVENT_STYLES: Record<GroupEvent['type'], { icon: any; bg: string; text: string; border: string }> = {
+const EVENT_STYLES: Record<GroupEvent['type'], { icon: typeof Wallet; bg: string; text: string; border: string }> = {
     payment_full: { icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-100' },
     payment_partial: { icon: Wallet, bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-100' },
     receipt_processing_failed: { icon: AlertTriangle, bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-100' },
@@ -32,26 +32,7 @@ const EVENT_STYLES: Record<GroupEvent['type'], { icon: any; bg: string; text: st
 };
 
 export default function EventsTab({ groupId, selectedMonthDate, navigateMonth, refreshTrigger }: EventsTabProps) {
-    const [events, setEvents] = useState<GroupEvent[]>([]);
-    const [loading, setLoading] = useState(true);
-
     const period = `${selectedMonthDate.getFullYear()}-${String(selectedMonthDate.getMonth() + 1).padStart(2, '0')}`;
-
-    useEffect(() => {
-        if (!groupId) return;
-        setLoading(true);
-        fetch(`/api/admin/events/group/${groupId}?period=${period}`, { cache: 'no-store' })
-            .then(res => (res.ok ? res.json() : []))
-            .then(data => setEvents(Array.isArray(data) ? data : []))
-            .catch(() => setEvents([]))
-            .finally(() => setLoading(false));
-    }, [groupId, period, refreshTrigger]);
-
-    const formatTime = (iso: string) => {
-        const d = new Date(iso);
-        if (isNaN(d.getTime())) return '';
-        return d.toLocaleString('es-EC', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-    };
 
     return (
         // El título «Eventos» lo pone el modal (EventsModal); aquí iba repetido.
@@ -80,38 +61,77 @@ export default function EventsTab({ groupId, selectedMonthDate, navigateMonth, r
                     </button>
                 </div>
 
-                <div className="divide-y divide-slate-50">
-                    {loading ? (
-                        <div className="py-16 text-center text-slate-400 font-medium">Cargando eventos...</div>
-                    ) : events.length === 0 ? (
-                        <div className="py-24 text-center flex flex-col items-center opacity-30">
-                            <Activity className="w-16 h-16 mb-4" />
-                            <p className="text-xl font-bold">Sin eventos este mes</p>
-                        </div>
-                    ) : (
-                        events.map((event) => {
-                            const style = EVENT_STYLES[event.type] || EVENT_STYLES.voucher_deleted;
-                            const Icon = style.icon;
-                            return (
-                                <div key={event.id} className="p-5 flex items-start gap-4 hover:bg-slate-50/60 transition-all">
-                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${style.bg} ${style.text} ${style.border}`}>
-                                        <Icon className="w-5 h-5" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-3">
-                                            <p className="font-bold text-slate-800 text-sm">{event.title}</p>
-                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-                                                {formatTime(event.occurredAt)}
-                                            </span>
-                                        </div>
-                                        <p className="text-sm text-slate-500 mt-1">{event.subtitle}</p>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </div>
+                {groupId && <EventList key={JSON.stringify([groupId, period, refreshTrigger])} groupId={groupId} period={period} />}
             </div>
+        </div>
+    );
+}
+
+
+function EventList({ groupId, period }: { groupId: string; period: string }) {
+    const [events, setEvents] = useState<GroupEvent[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        fetch(`/api/admin/events/group/${groupId}?period=${period}`, { cache: 'no-store', signal })
+            .then(async response => {
+                if (!response.ok) throw new Error('No se pudo consultar el historial');
+                const data = await response.json();
+                if (!Array.isArray(data)) throw new Error('Respuesta inesperada');
+                if (!signal.aborted) setEvents(data);
+            })
+            .catch(() => { if (!signal.aborted) setFailed(true); });
+        return () => controller.abort();
+    }, [groupId, period, attempt]);
+
+    if (failed) return (
+        <div role="alert" className="p-5 text-center text-sm text-slate-700">
+            <p>No se pudieron cargar los eventos de este mes.</p>
+            <button type="button" className="min-h-12 px-4 font-bold text-[#1E4D2B]"
+                onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Reintentar</button>
+        </div>
+    );
+
+    const formatTime = (iso: string) => {
+        const date = new Date(iso);
+        if (isNaN(date.getTime())) return '';
+        return date.toLocaleString('es-EC', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    };
+
+    return (
+        <div className="divide-y divide-slate-50">
+            {events === null ? (
+                <div className="py-16 text-center text-slate-400 font-medium">Cargando eventos...</div>
+            ) : events.length === 0 ? (
+                <div className="py-24 text-center flex flex-col items-center text-slate-600">
+                    <Activity className="w-16 h-16 mb-4" />
+                    <p className="text-xl font-bold">Sin eventos este mes</p>
+                </div>
+            ) : (
+                events.map((event) => {
+                    const style = EVENT_STYLES[event.type] || EVENT_STYLES.voucher_deleted;
+                    const Icon = style.icon;
+                    return (
+                        <div key={event.id} className="p-5 flex items-start gap-4 hover:bg-slate-50/60 transition-all">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${style.bg} ${style.text} ${style.border}`}>
+                                <Icon className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-3">
+                                    <p className="font-bold text-slate-800 text-sm">{event.title}</p>
+                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
+                                        {formatTime(event.occurredAt)}
+                                    </span>
+                                </div>
+                                <p className="text-sm text-slate-500 mt-1">{event.subtitle}</p>
+                            </div>
+                        </div>
+                    );
+                })
+            )}
         </div>
     );
 }
