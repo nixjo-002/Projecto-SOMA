@@ -86,7 +86,7 @@ export async function agenda(db: DatabaseService, id: string) {
   const purchases = Object.fromEntries(
     Array.from(days, ([day, plans]) => [
       day,
-      { ...shoppingFor(plans, true), count: plans.length },
+      { ...shoppingFor(plans), count: plans.length },
     ]),
   );
   return {

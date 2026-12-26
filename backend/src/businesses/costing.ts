@@ -1,3 +1,4 @@
+import { requiredHundredths } from './shopping';
 import { BadRequestException } from '@nestjs/common';
 import type {
   OfferDto,
@@ -83,11 +84,11 @@ export function calculate(
       denominator * times * BigInt(r.hourly * r.active + r.extras * 60);
     denominator *= 60n;
     for (const item of r.ingredients) {
-      const usable = BigInt(item.size * (100 - (item.waste ?? 0)));
+      const pack = BigInt(item.size) * 100n;
       numerator =
-        numerator * usable +
-        BigInt(item.quantity * item.cents) * 100n * times * denominator;
-      denominator *= usable;
+        numerator * pack +
+        requiredHundredths(item, count) * BigInt(item.cents) * denominator;
+      denominator *= pack;
     }
     for (const line of r.components ?? [])
       needs.set(
@@ -119,6 +120,7 @@ export function calculate(
   const divisor = BigInt(quantity * (100 - goal));
   const suggested = Number((BigInt(cost) * 100n + divisor - 1n) / divisor);
   return {
+    roundedUsage: true,
     batches,
     spare: batches * recipe.portions - demand,
     minutes,

@@ -165,8 +165,8 @@ export function CampaignEditor({ draft, products, ids, change, busy, today, sess
       <Card>
         <Eyebrow>Rentabilidad por unidad</Eyebrow>
         <Text style={s.small}>
-          Calculamos una unidad de cada producto con las tandas completas de su receta y el empaque. El precio
-          debe cubrir el margen en cada ficha.
+          Para una unidad contamos las tandas completas y el empaque. Usamos el último precio registrado para
+          el mismo proveedor y tamaño de paquete. Revisamos el margen de nuevo al recibir el pedido.
         </Text>
         <PrimaryButton
           label="Comprobar margen"

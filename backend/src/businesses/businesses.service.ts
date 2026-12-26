@@ -121,7 +121,7 @@ export class BusinessesService {
         inventory(this.db, shop.id),
         agenda(this.db, shop.id),
         this.rows<Offer & { created_at: Date }>(
-          'SELECT id,name,icon,supplier,unit,size,cents,minimum::float8,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
+          'SELECT id,name,icon,supplier,unit,size,cents,minimum::float8,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
           args,
         ),
         this.recipes(shop.id),

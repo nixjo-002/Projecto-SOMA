@@ -10,7 +10,9 @@ type Product = {
   packaging: number;
   price: number;
 };
-type Offer = Omit<Ingredient, 'quantity' | 'waste'> & { created_at: Date };
+export type Offer = Omit<Ingredient, 'quantity' | 'waste'> & {
+  created_at: Date;
+};
 const key = (o: Omit<Offer, 'created_at'>) =>
   JSON.stringify([
     o.name.toLowerCase(),
@@ -29,19 +31,7 @@ export function priceReview(
   for (const p of products)
     if ((current.get(p.family)?.revision ?? 0) < p.revision)
       current.set(p.family, p);
-  const prices = new Map<string, Offer>();
-  for (const o of offers) {
-    const k = key(o);
-    const prior = prices.get(k);
-    if (!prior || prior.created_at < o.created_at) prices.set(k, o);
-  }
-  const updated = recipes.map((r) => ({
-    ...r,
-    ingredients: r.ingredients.map((i) => ({
-      ...i,
-      cents: prices.get(key(i))?.cents ?? i.cents,
-    })),
-  }));
+  const updated = replacementRecipes(recipes, offers);
   const estimates = [];
   for (const p of current.values()) {
     const idx = recipes.findIndex((r) => r.id === p.recipe);
@@ -66,4 +56,20 @@ export function priceReview(
     }
   }
   return estimates;
+}
+
+export function replacementRecipes(recipes: StoredRecipe[], offers: Offer[]) {
+  const prices = new Map<string, Offer>();
+  for (const o of offers) {
+    const k = key(o);
+    const prior = prices.get(k);
+    if (!prior || prior.created_at < o.created_at) prices.set(k, o);
+  }
+  return recipes.map((r) => ({
+    ...r,
+    ingredients: r.ingredients.map((i) => ({
+      ...i,
+      cents: prices.get(key(i))?.cents ?? i.cents,
+    })),
+  }));
 }

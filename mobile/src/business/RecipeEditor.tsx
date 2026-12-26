@@ -19,6 +19,7 @@ import { Browse, Choice } from "./Browse";
 import { money, unitPrice, portions, recipeChoices, recipeName, type Recipe, type Workshop } from "./model";
 import {
   basics,
+  grossAmount,
   draftFor,
   ingredients,
   readLine,
@@ -413,8 +414,8 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 Number(line.quantity) <= 1e7 &&
                 /^\d{1,2}$/.test(line.waste) && (
                   <Text style={s.label}>
-                    Antes de la merma ·{" "}
-                    {((Number(line.quantity) * 100) / (100 - Number(line.waste))).toFixed(2)} {selected.unit}
+                    Necesitas por tanda ·{" "}
+                    {grossAmount(Number(line.quantity), selected.unit, Number(line.waste))} {selected.unit}
                   </Text>
                 )}
             </>

@@ -8,42 +8,32 @@ export type Production = Batch & { preparations?: Batch[] };
 export function shopping(plan: Production) {
   return shoppingFor([plan]);
 }
-function gcd(a: bigint, b: bigint) {
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a;
+// El inventario reserva centésimas por preparación y unidades enteras para piezas.
+export function requiredHundredths(item: Ingredient, batches: number) {
+  const usable = BigInt(100 - (item.waste ?? 0));
+  const step = item.unit === 'u' ? 100n : 1n;
+  const divisor = usable * step;
+  const amount = BigInt(item.quantity) * BigInt(batches) * 10000n;
+  return ((amount + divisor - 1n) / divisor) * step;
 }
-export function shoppingFor(plans: Production[], roundEachStage = false) {
-  const totals = new Map<
-    string,
-    { item: Ingredient; units: bigint; scale: bigint }
-  >();
+
+export function shoppingFor(plans: Production[]) {
+  const totals = new Map<string, { item: Ingredient; units: bigint }>();
   for (const { recipe, batches } of plans.flatMap((plan) => [
     plan,
     ...(plan.preparations ?? []),
   ])) {
     for (const item of recipe.ingredients) {
-      const use = totals.get(item.id) ?? { item, units: 0n, scale: 1n };
-      const usable = BigInt(100 - (item.waste ?? 0));
-      const gross = BigInt(item.quantity) * BigInt(batches) * 100n;
-      // En la agenda cada etapa se retira por separado. Una fracción de huevo
-      // necesaria en dos pedidos requiere dos unidades, aunque entren en un paquete.
-      const scale = roundEachStage ? (item.unit === 'u' ? 1n : 100n) : usable;
-      const units = (gross * scale + usable - 1n) / usable;
-      use.units = use.units * scale + use.scale * units;
-      use.scale *= scale;
-      const common = gcd(use.units, use.scale);
-      use.units /= common;
-      use.scale /= common;
+      const use = totals.get(item.id) ?? { item, units: 0n };
+      use.units += requiredHundredths(item, batches);
       totals.set(item.id, use);
     }
   }
-  const items = Array.from(totals.values(), ({ item, units, scale }) => {
+  const items = Array.from(totals.values(), ({ item, units }) => {
     const { id, name, unit, size, supplier, cents } = item;
-    const pack = scale * BigInt(size);
+    const pack = 100n * BigInt(size);
     const packs = Number((units + pack - 1n) / pack);
-    const precision = unit === 'u' ? 1n : 100n;
-    const gross =
-      Number((units * precision + scale - 1n) / scale) / Number(precision);
+    const gross = Number(units) / 100;
     return {
       id,
       name,

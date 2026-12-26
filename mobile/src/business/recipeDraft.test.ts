@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { basics, draftFor, ingredients, readLine, recipeBody, times } from "./recipeDraft";
+import { basics, grossAmount, draftFor, ingredients, readLine, recipeBody, times } from "./recipeDraft";
 import type { Recipe } from "./model";
 
 it("valida cada paso antes de guardar", () => {
@@ -101,4 +101,11 @@ it("indica qué campo necesita corrección sin perder la etapa de edición", () 
   expect(() => readLine(false, "a", "", "0")).toThrow(expect.objectContaining({ key: "quantity" }));
   expect(() => readLine(false, "a", "50", "100")).toThrow(expect.objectContaining({ key: "waste" }));
   expect(() => times({ ...draft, active: "20" })).toThrow(expect.objectContaining({ key: "hourly" }));
+});
+
+it("muestra el retiro real por preparación con merma", () => {
+  expect(grossAmount(1, "u", 10)).toBe(2);
+  expect(grossAmount(1, "u", 10, 9)).toBe(10);
+  expect(grossAmount(1, "g", 10)).toBe(1.12);
+  expect(grossAmount(250, "ml")).toBe(250);
 });

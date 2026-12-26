@@ -191,6 +191,37 @@ describeDb('Catálogo local con PostgreSQL', () => {
             : { sale: 1750, cost: 560 },
       });
     }
+    const promo = {
+      campaign: {
+        kind: 'auto' as const,
+        percent: 20,
+        margin: 20,
+        code: '',
+        start: '2020-01-01',
+        end: '2090-01-01',
+        products: [small.id],
+      },
+      listings: settings.listings,
+    };
+    expect(await catalog.inspect(owner, promo)).toMatchObject([
+      { sale: 760, cost: 380, valid: true },
+    ]);
+    await shop.offer(owner, {
+      name: 'Harina',
+      supplier: 'Molino',
+      unit: 'g',
+      size: 1000,
+      cents: 1200,
+    });
+    expect(await catalog.inspect(owner, promo)).toMatchObject([
+      { sale: 760, cost: 830, valid: false },
+    ]);
+    const panel = await shop.dashboard(owner);
+    if (!panel.shop) throw Error('Falta negocio');
+    expect(
+      panel.quotes.find((q) => q.snapshot.recipe.name === 'Caja de 6')
+        ?.snapshot,
+    ).toMatchObject({ cost: 380, sale: 950 });
   });
   it('selecciona versiones, mantiene privados los costos y solo agenda tras la confirmación', async () => {
     const ingredient = await shop.offer(a, {

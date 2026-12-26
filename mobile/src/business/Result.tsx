@@ -1,3 +1,4 @@
+import { grossAmount } from "./recipeDraft";
 import { FinancialSummary, AmountRow } from "./FinancialSummary";
 import { brand } from "../brand";
 import { useState } from "react";
@@ -21,6 +22,15 @@ export function Result({ q }: { q: Quote }) {
         goal={q.goal}
         packaging={q.product.packaging * q.quantity}
       />
+      {!q.roundedUsage &&
+        [r, ...(q.preparations ?? []).map((p) => p.recipe)].some((recipe) =>
+          recipe.ingredients.some((item) => item.waste),
+        ) && (
+          <Text style={s.small}>
+            Esta cotización conserva el costo anterior. La lista de compras usa el redondeo actual. Vuelve a
+            cotizar para revisar el margen antes de vender.
+          </Text>
+        )}
       {!!q.simulation?.discount && (
         <AmountRow
           label={"Lista por porción · " + q.simulation.discount + " % de descuento"}
@@ -91,8 +101,8 @@ export function Result({ q }: { q: Quote }) {
           <Eyebrow>Compra de insumos desde cero</Eyebrow>
           <Text style={s.title}>{money(q.shopping.total)}</Text>
           <Text style={s.text}>
-            Si no tienes existencias, compra paquetes completos. El costo de producción solo incluye lo
-            consumido.
+            Aquí pagas paquetes completos. Al calcular tu ganancia solo contamos lo que usas. Si necesitas
+            parte de un huevo, contamos el huevo entero.
           </Text>
           {q.shopping.items.map((item) => (
             <View key={item.id} style={{ gap: 5 }}>
@@ -125,7 +135,7 @@ export function Result({ q }: { q: Quote }) {
                 Se necesitan {portions(part.required)}.
                 {part.spare ? " Excedente de " + portions(part.spare) + "." : ""}
               </Text>
-              <Breakdown r={part.recipe} />
+              <Breakdown r={part.recipe} batches={part.batches} rounded={q.roundedUsage} />
               <View style={s.divider} />
             </View>
           ))}
@@ -133,7 +143,7 @@ export function Result({ q }: { q: Quote }) {
             {r.name} · {q.batches} {q.batches === 1 ? "tanda" : "tandas"} ·{" "}
             {q.batches * (r.active + r.waiting)} min
           </Text>
-          <Breakdown r={r} />
+          <Breakdown r={r} batches={q.batches} rounded={q.roundedUsage} />
           <Text style={s.small}>
             Empaque por producto {money(q.product.packaging)}. Los componentes se muestran redondeados.
           </Text>
@@ -143,26 +153,30 @@ export function Result({ q }: { q: Quote }) {
   );
 }
 
-function Breakdown({ r }: { r: Recipe }) {
+function Breakdown({ r, batches, rounded }: { r: Recipe; batches: number; rounded?: boolean }) {
   return (
     <>
       <Eyebrow>
-        {r.name} · v{r.revision ?? 1} · Por tanda
+        {r.name} · v{r.revision ?? 1} · Total de esta preparación
       </Eyebrow>
       {r.ingredients.map((o, i) => {
-        const gross = (o.quantity * 100) / (100 - (o.waste ?? 0));
+        const gross = rounded
+          ? grossAmount(o.quantity, o.unit, o.waste, batches)
+          : (o.quantity * batches * 100) / (100 - (o.waste ?? 0));
         return (
           <Text key={i} style={s.text}>
             {o.name} · {o.supplier} · {money((o.cents * gross) / o.size)}
             {"\n"}
-            {o.waste ? gross.toFixed(2) + " " + o.unit + " con " + o.waste + " % de merma para obtener " : ""}
-            {o.quantity} {o.unit}
+            {o.waste
+              ? Number(gross.toFixed(2)) + " " + o.unit + " con " + o.waste + " % de merma para obtener "
+              : ""}
+            {o.quantity * batches} {o.unit}
           </Text>
         );
       })}
       {!!r.steps && <Text style={s.text}>{r.steps}</Text>}
       <Text style={s.text}>
-        Trabajo {money((r.hourly * r.active) / 60)} · Otros {money(r.extras)}
+        Trabajo {money((r.hourly * r.active * batches) / 60)} · Otros {money(r.extras * batches)}
       </Text>
     </>
   );

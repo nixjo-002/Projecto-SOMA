@@ -144,9 +144,11 @@ describeDb('Mi negocio con PostgreSQL', () => {
         })
       ).cost,
     ).toBe(2060);
-    expect((await service.dashboard(a)).quotes).toMatchObject([
-      { snapshot: { cost: 1240 } },
-    ]);
-    expect((await service.dashboard(b)).quotes).toEqual([]);
+    const owner = await service.dashboard(a);
+    const otherPanel = await service.dashboard(b);
+    if (!owner.shop || !otherPanel.shop)
+      throw Error('Falta un negocio de prueba');
+    expect(owner.quotes).toMatchObject([{ snapshot: { cost: 1240 } }]);
+    expect(otherPanel.quotes).toEqual([]);
   });
 });

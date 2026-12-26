@@ -92,3 +92,11 @@ export function times(d: Draft) {
 export function recipeBody(d: Draft, previous?: string) {
   return { previous, ...basics(d), ...ingredients(d.lines), ...times(d) };
 }
+
+// Misma precisión que el retiro de inventario. Redondear después de sumar las tandas.
+export function grossAmount(quantity: number, unit: string, waste = 0, batches = 1) {
+  const scale = unit === "u" ? 1n : 100n;
+  const usable = BigInt(100 - waste);
+  const need = BigInt(quantity) * BigInt(batches) * 100n * scale;
+  return Number((need + usable - 1n) / usable) / Number(scale);
+}

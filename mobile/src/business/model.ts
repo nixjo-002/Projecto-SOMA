@@ -32,6 +32,7 @@ export type Product = Version & {
   pictured: boolean;
 };
 export type Quote = {
+  roundedUsage?: boolean;
   simulation?: { recipe: string; list: number; discount: number };
   shopping?: {
     items: {

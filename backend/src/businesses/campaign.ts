@@ -1,3 +1,4 @@
+import { replacementRecipes, type Offer } from './price-review';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { calculate, type StoredRecipe } from './costing';
@@ -52,12 +53,17 @@ async function items(db: PoolClient, id: string, ids: string[]) {
   return rows;
 }
 async function recipes(db: PoolClient, id: string) {
-  return (
+  const book = (
     await db.query<StoredRecipe>(
       'SELECT id,name,family,revision,steps,portions,active,waiting,hourly,extras,ingredients,components FROM business_recipes WHERE business_id=$1',
       [id],
     )
   ).rows;
+  const { rows } = await db.query<Offer>(
+    'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
+    [id],
+  );
+  return replacementRecipes(book, rows);
 }
 function evaluate(
   product: Item,

@@ -184,7 +184,7 @@ it('la agenda cubre los retiros enteros de cada pedido con merma', () => {
     },
     batches: 1,
   };
-  expect(shoppingFor([plan, plan], true).items[0]).toMatchObject({
+  expect(shoppingFor([plan, plan]).items[0]).toMatchObject({
     gross: 4,
     packs: 2,
   });
@@ -315,6 +315,65 @@ describe('Cotización desde una simulación', () => {
       expect(() =>
         simulationTerms({ ...quote, ...patch }, pack, source),
       ).toThrow(/simulación/);
+    }
+  });
+});
+
+describe('Consumo previsto de ingredientes con merma', () => {
+  const egg = {
+    ...recipe.ingredients[0],
+    name: 'Huevo',
+    unit: 'u',
+    quantity: 1,
+    waste: 10,
+    cents: 100,
+    size: 1,
+  };
+  const base = {
+    ...recipe,
+    ingredients: [egg],
+    active: 0,
+    extras: 0,
+    portions: 1,
+  };
+  const box = { portions: 1, packaging: 0 };
+  const sale = { quantity: 1, price: 150, goal: 20 };
+  it('cotiza lo que se retirará y redondea una sola vez por preparación', () => {
+    expect(calculate(base, box, sale)).toMatchObject({
+      cost: 200,
+      suggested: 250,
+      profit: -50,
+    });
+    expect(calculate(base, box, { ...sale, quantity: 9 })).toMatchObject({
+      cost: 1000,
+    });
+    expect(
+      batchCost({ ...base, ingredients: [{ ...egg, waste: 0 }] }).cost,
+    ).toBe(100);
+  });
+  it('suma los retiros de cada etapa antes de comprar paquetes', () => {
+    const child = { ...base, id: 'sub', family: 'f', revision: 1 };
+    const root = { ...base, components: [{ recipe: child.id, quantity: 1 }] };
+    const result = calculate(root, box, sale, [child]);
+    const plan = { recipe: root, ...result };
+    expect(result.cost).toBe(400);
+    expect(shopping(plan)).toMatchObject({
+      items: [{ gross: 4, packs: 4 }],
+      total: 400,
+    });
+    expect(shopping(plan)).toEqual(shoppingFor([plan]));
+  });
+  it('cobra solo el consumo del paquete y conserva centésimas de gramos y mililitros', () => {
+    for (const unit of ['g', 'ml']) {
+      const r = {
+        ...base,
+        ingredients: [{ ...egg, unit, size: 10, cents: 1000 }],
+      };
+      expect(batchCost(r).cost).toBe(112);
+      expect(shopping({ recipe: r, batches: 1 })).toMatchObject({
+        items: [{ gross: 1.12, packs: 1 }],
+        total: 1000,
+      });
     }
   });
 });
