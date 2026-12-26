@@ -1,0 +1,508 @@
+import { useRef, useState } from "react";
+import { Text, Image } from "react-native";
+import * as Picker from "expo-image-picker";
+import { api, type Session } from "../api";
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import { Card, Eyebrow, s } from "../member/ui";
+import {
+  Chips,
+  Field,
+  FormError,
+  GhostButton,
+  PrimaryButton,
+  Sheet,
+  TextBox,
+  DateField,
+  Segmented,
+} from "../member/finance/kit";
+import { todayEcuador } from "../member/finance/input";
+import { useMovementDraft } from "../updateAccess";
+import { money, numberField, type Workshop } from "./model";
+import { when, labels, overlaps, previewSlot, earlierSlot } from "./orders";
+import { paymentReceipt, saleTotals, type SaleTask } from "./sales";
+import type { Task } from "./OrderSheet";
+
+type Props = {
+  task: SaleTask;
+  data: Workshop;
+  session: Session;
+  open: (task: Task) => void;
+  close: () => void;
+  saved: (tab: string) => void;
+};
+function dollars(value: string, max: number, label: string) {
+  return numberField(value || "0", label, true, 0, max);
+}
+export function SaleSheet({ task, data, session, open, close, saved }: Props) {
+  const { cart, draft } = task;
+  const [mode, setMode] = useState<"detail" | "pay" | "refund">("detail");
+  const [dialog, show] = useState<SomaDialogSpec | null>(null);
+  const [customer, pick] = useState("");
+  const today = todayEcuador();
+  const [day, pickDay] = useState(draft?.request.delivery.slice(0, 10) ?? today);
+  const [hour, setHour] = useState(draft?.request.delivery.slice(11) ?? "");
+  const [buffer, setBuffer] = useState("0");
+  const [discount, setDiscount] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<"cash" | "transfer">("cash");
+  const [reference, setReference] = useState("");
+  const [proof, setProof] = useState<string>();
+  const [receipt, setReceipt] = useState<string>();
+  const [image, view] = useState<string>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  useMovementDraft(!!draft || mode !== "detail" || busy);
+  const lines = data.orders.filter((l) => l.cart === cart).sort((a, b) => a.starts.localeCompare(b.starts));
+  const total = saleTotals(lines);
+  const entries = (data.salePayments ?? []).filter((e) => e.cart === cart);
+  const original = draft?.lines.reduce((s, q) => s + q.snapshot.sale, 0) ?? 0;
+  const predicted = draft?.lines.reduce((s, q) => s + q.snapshot.cost, 0) ?? 0;
+  const minutes = draft?.lines.reduce((s, q) => s + q.snapshot.minutes, 0) ?? 0;
+  const slot = previewSlot(day, hour, minutes, buffer);
+  const conflict = slot && data.orders.some((o) => overlaps(slot, o));
+  const suggested = slot && conflict ? earlierSlot(slot, data.orders) : null;
+  const customerName = data.customers.find((c) => c.id === (draft ? customer : lines[0]?.customer))?.name;
+  const refund = mode === "refund";
+  let net: number | undefined;
+  try {
+    net = draft ? original - dollars(discount, original, "Descuento") : total.net;
+  } catch {
+    net = undefined;
+  }
+  const limit = draft ? (net ?? 0) : refund ? total.received : total.due;
+  const paymentLabel = draft ? "Anticipo recibido" : refund ? "Devolución" : "Cobro";
+  const consistent = entries.reduce((n, e) => n + e.cents, 0) === total.received;
+  async function run(fn: () => Promise<void>) {
+    if (sending.current) return;
+    setBusy(true);
+    sending.current = true;
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  function confirm(title: string, message: string, path: string, body: object) {
+    show({
+      title,
+      message,
+      actions: [
+        { label: "Volver", tone: "cancel" },
+        {
+          label: title,
+          tone: title.includes("Cancelar") || title.includes("pérdida") ? "danger" : "primary",
+          onPress: () =>
+            void run(async () => {
+              await api("business/" + path, session, { cart, ...body });
+              saved("order");
+            }),
+        },
+      ],
+    });
+  }
+  function review() {
+    try {
+      const cents = dollars(amount, limit, paymentLabel);
+      if (!cents && (!draft || proof || reference.trim())) throw Error("Indica el importe del movimiento.");
+      const payment = { cents: refund ? -cents : cents, method, reference: reference.trim(), proof };
+      const detail = cents
+        ? "\n" +
+          paymentLabel +
+          " · " +
+          money(cents) +
+          " · " +
+          (method === "cash" ? "Efectivo" : "Transferencia") +
+          (proof ? " · Con comprobante" : "")
+        : "";
+      if (draft) {
+        const reduction = dollars(discount, original, "Descuento");
+        if (!customer) throw Error("Selecciona un cliente o crea el contacto de la solicitud.");
+        if (!slot || conflict || net === undefined)
+          throw Error("Revisa la entrega y el tiempo de producción.");
+        const name = customer === "new" ? draft.request.name + " (nuevo)" : customerName;
+        confirm(
+          net < predicted ? "Confirmar con pérdida" : "Confirmar venta",
+          name +
+            "\n" +
+            draft.lines.length +
+            (draft.lines.length === 1 ? " producto · Entrega " : " productos · Entrega ") +
+            when(slot.delivery) +
+            "\nDescuento " +
+            money(reduction) +
+            " · Total " +
+            money(net) +
+            detail +
+            "\nPor cobrar " +
+            money(net - cents) +
+            (net < predicted
+              ? "\nPérdida prevista " + money(predicted - net)
+              : "\nResultado previsto " + money(net - predicted)) +
+            "\nSe reservarán todas las tandas.",
+          "sale-book",
+          {
+            customer,
+            delivery: slot.delivery,
+            buffer: Number(buffer),
+            discount: reduction,
+            quotes: draft.lines.map((q) => q.id),
+            advance: cents ? payment : undefined,
+          },
+        );
+      } else {
+        confirm(
+          refund ? "Registrar devolución" : "Registrar cobro",
+          customerName + detail + "\nSaldo después del movimiento · " + money(total.due - payment.cents),
+          "sale-payment",
+          { sequence: entries.length + 1, payment },
+        );
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function back() {
+    if (receipt) {
+      setReceipt(undefined);
+      return;
+    }
+    if (image) {
+      view(undefined);
+      return;
+    }
+    if (mode === "detail") {
+      close();
+      return;
+    }
+    setAmount("");
+    setReference("");
+    setProof(undefined);
+    setError("");
+    setMode("detail");
+  }
+  async function attach() {
+    const res = await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.55 });
+    if (res.canceled) return;
+    const value = res.assets[0].base64;
+    if (!value || value.length > 900000) throw Error("Elige una foto de hasta 675 kB.");
+    setProof(value);
+  }
+  const paymentFields = (
+    <Card>
+      <Eyebrow>
+        {paymentLabel}
+        {draft ? " · Opcional" : ""}
+      </Eyebrow>
+      <Field label={"Importe en USD · Máximo " + money(limit)}>
+        <TextBox
+          accessibilityLabel={paymentLabel}
+          value={amount}
+          keyboardType="decimal-pad"
+          onChangeText={setAmount}
+          placeholder="0.00"
+        />
+      </Field>
+      <Segmented
+        options={[
+          { label: "Efectivo", value: "cash" },
+          { label: "Transferencia", value: "transfer" },
+        ]}
+        value={method}
+        onChange={setMethod}
+      />
+      <Field label="Referencia opcional">
+        <TextBox
+          value={reference}
+          onChangeText={setReference}
+          maxLength={100}
+          accessibilityLabel="Referencia"
+        />
+      </Field>
+      {proof && (
+        <Image
+          source={{ uri: "data:image/jpeg;base64," + proof }}
+          style={{ height: 160 }}
+          resizeMode="contain"
+        />
+      )}
+      <GhostButton
+        label={proof ? "Quitar comprobante" : "Adjuntar comprobante"}
+        onPress={() => (proof ? setProof(undefined) : void run(attach))}
+        disabled={busy}
+      />
+      <Text style={s.small}>Registra solo dinero ya recibido o devuelto. La foto queda en el negocio.</Text>
+    </Card>
+  );
+  return (
+    <>
+      <Sheet
+        visible
+        fullHeight
+        busy={busy}
+        title={
+          receipt
+            ? "Recibo"
+            : image
+              ? "Comprobante"
+              : draft
+                ? "Venta del carrito"
+                : mode === "detail"
+                  ? "Venta completa"
+                  : paymentLabel
+        }
+        subtitle={draft?.request.name ?? customerName ?? data.shop.name}
+        onClose={back}
+      >
+        {receipt ? (
+          <Card>
+            <Text selectable style={[s.text, { lineHeight: 24 }]}>
+              {receipt}
+            </Text>
+            <Text style={s.small}>Mantén pulsado para copiar el recibo.</Text>
+            <GhostButton label="Volver a la venta" onPress={back} />
+          </Card>
+        ) : image ? (
+          <Image
+            source={{ uri: "data:image/jpeg;base64," + image }}
+            style={{ height: 490 }}
+            resizeMode="contain"
+          />
+        ) : draft ? (
+          <>
+            <Card>
+              <Eyebrow>Solicitud web · {draft.request.phone}</Eyebrow>
+              {draft.lines.map((q) => (
+                <Text style={s.label} key={q.id}>
+                  {q.snapshot.quantity} × {q.snapshot.product.name} · {money(q.snapshot.sale)}
+                </Text>
+              ))}
+              {!!draft.request.notes && <Text style={s.small}>{draft.request.notes}</Text>}
+              <Text style={s.text}>
+                Subtotal {money(original)} · Costo previsto {money(predicted)}
+              </Text>
+              <Field label="Descuento total en USD">
+                <TextBox
+                  accessibilityLabel="Descuento"
+                  keyboardType="decimal-pad"
+                  value={discount}
+                  onChangeText={setDiscount}
+                  placeholder="0.00"
+                />
+              </Field>
+              {net === undefined ? (
+                <FormError text="El descuento debe estar entre cero y el subtotal." />
+              ) : (
+                <>
+                  <Text style={s.title}>Total {money(net)}</Text>
+                  {net < predicted ? (
+                    <FormError
+                      text={
+                        "Pérdida prevista de " +
+                        money(predicted - net) +
+                        ". Revisa el precio y el rendimiento de las tandas."
+                      }
+                    />
+                  ) : (
+                    <Text style={s.label}>Resultado previsto · {money(net - predicted)}</Text>
+                  )}
+                </>
+              )}
+            </Card>
+            <Field label="Cliente">
+              <Chips
+                items={[
+                  { key: "new", label: "Crear · " + draft.request.name },
+                  ...data.customers.map((c) => ({
+                    key: c.id,
+                    label: c.name + (c.phone ? " · " + c.phone : ""),
+                  })),
+                ]}
+                selected={customer}
+                onPick={pick}
+              />
+            </Field>
+            <Card>
+              <Eyebrow>Entrega conjunta · Ecuador continental</Eyebrow>
+              <DateField value={day} onChange={pickDay} today={today} min={today} />
+              <Field label="Hora de entrega">
+                <TextBox
+                  accessibilityLabel="Hora de entrega"
+                  value={hour}
+                  onChangeText={setHour}
+                  maxLength={5}
+                  keyboardType="number-pad"
+                />
+              </Field>
+              <Field label="Minutos entre producción y entrega">
+                <TextBox
+                  accessibilityLabel="Anticipación"
+                  value={buffer}
+                  onChangeText={setBuffer}
+                  keyboardType="number-pad"
+                />
+              </Field>
+              {slot && (
+                <Text style={s.label}>
+                  {minutes} min · Inicio {when(slot.starts)}
+                </Text>
+              )}
+              {!!conflict && <FormError text="Se cruza con otro pedido." />}
+              {suggested && (
+                <GhostButton
+                  label={"Iniciar " + when(suggested.start)}
+                  onPress={() => setBuffer(String(suggested.buffer))}
+                />
+              )}
+            </Card>
+            {paymentFields}
+            <PrimaryButton
+              label="Revisar venta"
+              onPress={review}
+              busy={busy}
+              disabled={!!conflict || !slot || net === undefined}
+            />
+          </>
+        ) : mode !== "detail" ? (
+          <>
+            {paymentFields}
+            <PrimaryButton label="Revisar movimiento" onPress={review} busy={busy} />
+          </>
+        ) : (
+          <>
+            <Card>
+              <Eyebrow>{total.cancelled ? "Venta cancelada" : "Entrega " + when(lines[0].delivery)}</Eyebrow>
+              <Text style={s.text}>
+                Subtotal {money(total.gross)} · Descuento {money(total.discount)}
+              </Text>
+              <Text style={s.title}>Total {money(total.net)}</Text>
+              {!total.cancelled && (
+                <>
+                  <Text style={s.label}>
+                    Recibido {money(total.received)} · Falta {money(total.due)}
+                  </Text>
+                  <Text style={s.text}>
+                    {total.closed ? "Costo real" : "Costo previsto"} · {money(total.cost)}
+                  </Text>
+                  <Text style={s.label}>
+                    {total.closed ? "Resultado real" : "Resultado previsto"} · {money(total.profit)}
+                    {total.net > 0
+                      ? " · " + ((total.profit * 100) / total.net).toFixed(1).replace(".", ",") + " %"
+                      : ""}
+                  </Text>
+                </>
+              )}
+            </Card>
+            {!consistent && <FormError text="Los movimientos cambiaron. Cierra y actualiza la agenda." />}
+            {consistent && !total.cancelled && (
+              <>
+                {total.due > 0 && (
+                  <PrimaryButton label="Registrar cobro" busy={busy} onPress={() => setMode("pay")} />
+                )}
+                {total.received > 0 && (
+                  <GhostButton
+                    label="Registrar devolución"
+                    disabled={busy}
+                    onPress={() => setMode("refund")}
+                  />
+                )}
+                {lines.every((l) => l.status === "ready") && (
+                  <PrimaryButton
+                    label="Registrar entrega conjunta"
+                    busy={busy}
+                    onPress={() =>
+                      confirm(
+                        "Registrar entrega",
+                        customerName +
+                          " · " +
+                          lines.length +
+                          " productos\nPendiente de cobro " +
+                          money(total.due),
+                        "sale-status",
+                        { status: "delivered", payments: entries.length },
+                      )
+                    }
+                  />
+                )}
+              </>
+            )}
+            {lines.map((l) => (
+              <Card key={l.quote}>
+                <Eyebrow>
+                  {labels[l.status]} · {money(l.sale)}
+                </Eyebrow>
+                <Text style={s.label}>
+                  {l.quantity} × {l.product}
+                </Text>
+                <Text style={s.small}>Inicio {when(l.starts)}</Text>
+                <GhostButton label="Ver preparación" onPress={() => open({ kind: "detail", order: l })} />
+              </Card>
+            ))}
+            {entries.map((e) => (
+              <Card key={e.sequence}>
+                <Eyebrow>
+                  Movimiento {e.sequence} · {when(e.created)}
+                </Eyebrow>
+                <Text selectable style={s.label}>
+                  {e.method === "transfer" ? "Transferencia" : "Efectivo"} · {money(e.cents)}
+                </Text>
+                {!!e.reference && (
+                  <Text selectable style={s.text}>
+                    {e.reference}
+                  </Text>
+                )}
+                <GhostButton
+                  disabled={busy || !consistent}
+                  label="Ver recibo"
+                  onPress={() =>
+                    setReceipt(paymentReceipt(data.shop.name, customerName ?? "", lines, entries, e))
+                  }
+                />
+                {e.pictured && (
+                  <GhostButton
+                    disabled={busy}
+                    label="Ver comprobante"
+                    onPress={() =>
+                      void run(async () =>
+                        view(
+                          (
+                            await api<{ photo: string }>("business/sale-receipt", session, {
+                              cart,
+                              sequence: e.sequence,
+                            })
+                          ).photo,
+                        ),
+                      )
+                    }
+                  />
+                )}
+              </Card>
+            ))}
+            {consistent &&
+              !total.cancelled &&
+              !total.received &&
+              lines.every((l) => l.status !== "delivered") && (
+                <GhostButton
+                  label="Cancelar venta"
+                  disabled={busy}
+                  onPress={() =>
+                    confirm(
+                      "Cancelar venta",
+                      "Se cancelarán todos los productos y se liberará la agenda. Los consumos registrados se conservan.",
+                      "sale-status",
+                      { status: "cancelled", payments: entries.length },
+                    )
+                  }
+                />
+              )}
+          </>
+        )}
+        <FormError text={error} />
+      </Sheet>
+      <SomaDialog spec={dialog} onClose={() => show(null)} />
+    </>
+  );
+}

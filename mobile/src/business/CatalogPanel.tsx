@@ -181,11 +181,28 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
                 </Text>
                 {!!first.notes && <Text style={s.text}>{first.notes}</Text>}
                 <Text style={s.label}>Por revisar · {money(total)}</Text>
-                {items.length > 1 && (
-                  <Text style={s.small}>
-                    Carrito con {items.length} productos pendientes. Confirma cada preparación por separado y
-                    ajusta la anticipación para mantener la misma entrega.
-                  </Text>
+                {first.cart && (
+                  <>
+                    <PrimaryButton
+                      label="Revisar venta completa"
+                      disabled={dirty}
+                      busy={busy}
+                      onPress={() =>
+                        void send(async () => {
+                          const { lines } = await api<{ lines: Workshop["quotes"] }>(
+                            "business/sale-preview",
+                            session,
+                            { cart: first.cart },
+                          );
+                          open({ kind: "sale", cart: first.cart!, draft: { lines, request: first } });
+                        })
+                      }
+                    />
+                    <Text style={s.small}>
+                      Cotiza los productos pendientes y reserva una sola entrega. También puedes tramitar cada
+                      producto por separado.
+                    </Text>
+                  </>
                 )}
                 {items.map((r) => (
                   <View

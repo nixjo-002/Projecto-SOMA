@@ -1,3 +1,4 @@
+import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
 import { useRef, useState } from "react";
@@ -33,7 +34,8 @@ import {
   type Status,
 } from "./orders";
 
-export type Task =
+export type Task = LineTask | import("./sales").SaleTask;
+type LineTask =
   | { kind: "create"; quote: Workshop["quotes"][number]; request?: import("./catalog").Inquiry }
   | { kind: "detail"; order: Order }
   | { kind: "customer" };
@@ -61,7 +63,18 @@ const actions: Partial<Record<Status, string>> = {
   delivered: "Registrar entrega",
   cancelled: "Cancelar pedido",
 };
-export function OrderSheet({ session, data, task, close, saved }: Props) {
+export function OrderSheet(props: Props & { open: (task: Task) => void }) {
+  if (props.task.kind === "sale") return <SaleSheet {...props} task={props.task} />;
+  return <LineSheet {...props} task={props.task} />;
+}
+function LineSheet({
+  session,
+  data,
+  task,
+  close,
+  saved,
+  open,
+}: Omit<Props, "task"> & { task: LineTask; open: (task: Task) => void }) {
   const [mode, setMode] = useState<Mode>(task.kind);
   useMovementDraft(mode !== "detail");
   const order = task.kind === "detail" ? task.order : undefined;
@@ -387,7 +400,12 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
               Producción de {when(order.starts)} a {when(order.finishes)}
             </Text>
             {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
-            {plan && <GhostButton label="Ver tandas, costos y compras" onPress={() => change("plan")} />}
+            {plan && (
+              <GhostButton
+                label={order.cart ? "Ver cotización antes del descuento" : "Ver tandas, costos y compras"}
+                onPress={() => change("plan")}
+              />
+            )}
             <Card>
               <Text style={s.label}>
                 Total {money(order.sale)} · Recibido {money(paid(order))}
@@ -404,17 +422,23 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
                   {when(e.created)} · {e.method === "cash" ? "Efectivo" : "Transferencia"} · {money(e.cents)}
                 </Text>
               ))}
-              {due(order) > 0 && (
+              {!order.cart && due(order) > 0 && (
                 <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
               )}
-              {paid(order) > 0 && (
+              {!order.cart && paid(order) > 0 && (
                 <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
               )}
             </Card>
             {order.production?.result && (
               <CostSummary result={order.production.result} cancelled={order.status === "cancelled"} />
             )}
-            {next[order.status] && (
+            {order.cart && (
+              <GhostButton
+                label="Ver venta completa"
+                onPress={() => open({ kind: "sale", cart: order.cart! })}
+              />
+            )}
+            {next[order.status] && !(order.cart && order.status === "ready") && (
               <PrimaryButton
                 label={actions[next[order.status]!]!}
                 busy={busy}
@@ -425,10 +449,11 @@ export function OrderSheet({ session, data, task, close, saved }: Props) {
                 }
               />
             )}
-            {order.status === "confirmed" && (
+            {!order.cart && order.status === "confirmed" && (
               <GhostButton label="Reprogramar" onPress={() => change("move")} disabled={busy} />
             )}
-            {openOrder(order) &&
+            {!order.cart &&
+              openOrder(order) &&
               (paid(order) > 0 ? (
                 <Text style={s.small}>
                   Para cancelar, devuelve primero el importe recibido y registra la devolución.

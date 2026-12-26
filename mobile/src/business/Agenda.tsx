@@ -1,3 +1,4 @@
+import { saleTotals, saleRows } from "./sales";
 import { netPurchases } from "./inventory";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -32,6 +33,27 @@ function Summary({ order: o, data, open }: Props & { order: Order }) {
     </Card>
   );
 }
+function SaleSummary({ order, data, open }: Props & { order: Order }) {
+  const lines = data.orders.filter((l) => l.cart === order.cart);
+  const totals = saleTotals(lines);
+  const state = lines.every((l) => l.status === order.status) ? labels[order.status] : "En curso";
+  return (
+    <Card>
+      <Eyebrow>Venta · {state}</Eyebrow>
+      <Text style={s.title}>{data.customers.find((c) => c.id === order.customer)?.name}</Text>
+      <Text style={s.label}>
+        {lines.length} productos · {money(totals.net)}
+      </Text>
+      <Text style={s.text}>Entrega {when(order.delivery)}</Text>
+      {!totals.cancelled && (
+        <Text style={s.label}>
+          Recibido {money(totals.received)} · Falta {money(totals.due)}
+        </Text>
+      )}
+      <GhostButton label="Ver venta completa" onPress={() => open({ kind: "sale", cart: order.cart! })} />
+    </Card>
+  );
+}
 function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
   const [show, toggle] = useState(false);
   return (
@@ -63,7 +85,7 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">("open");
   const byStart = filter === "work";
   const purchases = byStart ? netPurchases(data) : {};
-  const orders = data.orders.filter((o) =>
+  const matching = data.orders.filter((o) =>
     byStart
       ? o.status === "confirmed" || o.status === "preparing"
       : filter === "open"
@@ -72,6 +94,7 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
           ? due(o) > 0
           : !openOrder(o),
   );
+  const orders = byStart ? matching : saleRows(matching);
   if (byStart) orders.sort((a, b) => a.starts.localeCompare(b.starts));
   if (filter === "history") orders.reverse();
   const time = (o: Order) => (byStart ? o.starts : o.delivery);
@@ -80,7 +103,7 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
     <>
       <PrimaryButton label="Nuevo pedido desde cotización" onPress={choose} />
       <Text style={s.label}>
-        {data.orders.filter(openOrder).length} en curso · {money(pending)} por cobrar
+        {saleRows(data.orders.filter(openOrder)).length} en curso · {money(pending)} por cobrar
       </Text>
       <Segmented
         value={filter}
@@ -111,7 +134,11 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
               )}
             </>
           )}
-          <Summary order={o} data={data} open={open} />
+          {o.cart && !byStart ? (
+            <SaleSummary order={o} data={data} open={open} />
+          ) : (
+            <Summary order={o} data={data} open={open} />
+          )}
         </View>
       ))}
     </>
@@ -136,7 +163,8 @@ export function Customers({ data, open }: Props) {
       )}
       {!rows.length && <Text style={s.text}>No hay clientes para mostrar.</Text>}
       {rows.map((c) => {
-        const orders = data.orders.filter((o) => o.customer === c.id).reverse();
+        const matching = data.orders.filter((o) => o.customer === c.id).reverse();
+        const orders = saleRows(matching);
         return (
           <View key={c.id} style={{ gap: 8 }}>
             <Card>
@@ -144,7 +172,7 @@ export function Customers({ data, open }: Props) {
               {!!c.phone && <Text style={s.text}>{c.phone}</Text>}
               <Text style={s.label}>
                 {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} ·{" "}
-                {money(orders.reduce((sum, o) => sum + due(o), 0))} por cobrar
+                {money(matching.reduce((sum, o) => sum + due(o), 0))} por cobrar
               </Text>
               {!!orders.length && (
                 <GhostButton
@@ -154,7 +182,13 @@ export function Customers({ data, open }: Props) {
               )}
             </Card>
             {expanded === c.id &&
-              orders.map((o) => <Summary key={o.quote} order={o} data={data} open={open} />)}
+              orders.map((o) =>
+                o.cart ? (
+                  <SaleSummary key={o.quote} order={o} data={data} open={open} />
+                ) : (
+                  <Summary key={o.quote} order={o} data={data} open={open} />
+                ),
+              )}
           </View>
         );
       })}

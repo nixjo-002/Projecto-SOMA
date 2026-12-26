@@ -319,6 +319,7 @@ function Business({ session }: { session: Session }) {
       </Screen>
       {task && data && (
         <OrderSheet
+          open={setTask}
           task={task}
           session={session}
           data={data}
