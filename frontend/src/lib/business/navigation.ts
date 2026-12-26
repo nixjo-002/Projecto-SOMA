@@ -52,20 +52,78 @@ export function balances(orders: Order[]) {
   return { due: pending, delivered };
 }
 
-export function overview(data: Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">) {
+type SetupData = Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">;
+export function firstSale(data: SetupData) {
+  if (data.orders.length) return null;
   const products = latest(data.products);
-  const steps = [
-    { key: "offer", title: "Registra tu primer insumo", done: !!data.offers.length },
-    { key: "recipe", title: "Crea una receta", done: !!data.recipes.length },
+  const recipes = latest(data.recipes);
+  const ready = products.filter((p) => p.recipe);
+  const quotes = data.quotes.filter((q) => !q.webRequest);
+  const steps: {
+    title: string;
+    help: string;
+    example: string;
+    label: string;
+    done: boolean;
+    action:
+      | { kind: "offer" | "recipe" }
+      | { kind: "product"; recipe?: string }
+      | { kind: "link" | "quote"; product: Workshop["products"][number] }
+      | { kind: "create"; quote: Workshop["quotes"][number] }
+      | { kind: "page"; key: string };
+  }[] = [
     {
-      key: "product",
-      title: products.length ? "Vincula un producto a su receta" : "Crea un producto",
-      done: products.some((p) => p.recipe),
+      title: "¿Qué compras para producir?",
+      help: "Un insumo es algo que usas para preparar lo que vendes. Ten a mano el precio y el tamaño del paquete.",
+      example: "Una bolsa de harina de 1 kg cuesta $2. Registra 1000 g y $2 por la bolsa completa.",
+      label: "Registrar mi primer insumo",
+      done: !!data.offers.length,
+      action: { kind: "offer" },
     },
-    { key: "product", title: "Elige un producto para cotizar", done: !!data.quotes.length },
-    { key: "quote", title: "Crea tu primer pedido", done: !!data.orders.length },
+    {
+      title: "¿Cuánto usas cada vez?",
+      help: "Una tanda es lo que preparas de una sola vez. Anota cuánto usas de cada ingrediente y cuántas piezas salen.",
+      example: "Si preparas 12 brownies con 250 g de harina, esa tanda usa $0,50 de la bolsa de $2.",
+      label: "Crear mi primera receta",
+      done: !!recipes.length,
+      action: { kind: "recipe" },
+    },
+    {
+      title: "¿Cómo lo vendes?",
+      help: "El producto es lo que recibe el cliente. Elige la receta, cuántas piezas incluye y cuánto cuesta el empaque.",
+      example: "De una tanda de 12 brownies salen 3 cajas de 4. Cada caja es un producto con 4 porciones.",
+      label: products.length ? "Vincular una receta" : "Crear mi primer producto",
+      done: !!ready.length,
+      action:
+        products.length > 1
+          ? { kind: "page", key: "product" }
+          : products.length
+            ? { kind: "link", product: products[0] }
+            : { kind: "product", recipe: recipes.length === 1 ? recipes[0].id : undefined },
+    },
+    {
+      title: "¿Cuánto cobrarías?",
+      help: "Una cotización muestra cuánto cuesta preparar una venta y cuánto te queda. Puedes guardarla sin comprometerte con un cliente.",
+      example: "Para vender 3 cajas de 4 brownies, escribe 3 en cantidad y el precio de una sola caja.",
+      label: ready.length === 1 ? "Calcular mi precio" : "Elegir un producto para cotizar",
+      done: !!quotes.length,
+      action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "page", key: "product" },
+    },
+    {
+      title: "¿Ya te confirmaron la compra?",
+      help: "Cuando el cliente acepte el precio, elige su nombre y la entrega. Puedes revisar todo antes de confirmar.",
+      example:
+        "Al confirmar reservas tiempo para preparar las cajas. Registra el anticipo solo cuando recibas el dinero.",
+      label: quotes.length === 1 ? "Preparar mi primer pedido" : "Elegir una cotización",
+      done: false,
+      action: quotes.length === 1 ? { kind: "create", quote: quotes[0] } : { kind: "page", key: "quote" },
+    },
   ];
   const index = steps.findIndex((s) => !s.done);
+  return { ...steps[index], step: index + 1, total: steps.length };
+}
+
+export function overview(data: SetupData) {
   const open = saleRows(data.orders.filter(openOrder));
   let next: Order | undefined;
   for (const order of open) {
@@ -75,7 +133,7 @@ export function overview(data: Pick<Workshop, "offers" | "recipes" | "products" 
     count: open.length,
     next,
     ...balances(data.orders),
-    setup: data.orders.length || index < 0 ? null : { ...steps[index], step: index + 1, total: steps.length },
+    setup: firstSale(data),
   };
 }
 export const normalize = (s: string) =>

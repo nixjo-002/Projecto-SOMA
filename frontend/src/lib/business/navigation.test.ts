@@ -1,3 +1,5 @@
+// Copia de mobile/src/business/navigation.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones; la prueba de los atajos de la app no aplica).
 import { expect, it } from "vitest";
 import { overview, sections, searchRows } from "./navigation";
 import type { Workshop, Product } from "./model";
@@ -22,7 +24,7 @@ it("guía el primer pedido sin saltar el vínculo de la receta", () => {
   expect(overview(empty).setup?.step).toBe(1);
   const inputs = { ...empty, offers: [{}] as Workshop["offers"] };
   expect(overview(inputs).setup?.step).toBe(2);
-  const recipes = { ...inputs, recipes: [{}] as Workshop["recipes"] };
+  const recipes = { ...inputs, recipes: [{ id: "r", family: "r", revision: 1 }] as Workshop["recipes"] };
   expect(overview(recipes).setup?.step).toBe(3);
   const p = { id: "1", recipe: "r", family: "p", revision: 1 } as Product;
   expect(
@@ -83,4 +85,22 @@ it("mantiene el saldo de un pedido entregado sin anunciar una entrega pendiente"
     delivered: 250,
     next: undefined,
   });
+});
+
+it("abre directamente el siguiente formulario y pide elegir si hay varias opciones", () => {
+  const recipe = { id: "r", family: "r", revision: 1 } as Workshop["recipes"][number];
+  const product = { id: "p", family: "p", revision: 1, recipe: "r" } as Product;
+  const base = { ...empty, offers: [{}] as Workshop["offers"], recipes: [recipe] };
+  expect(overview(base).setup?.action).toEqual({ kind: "product", recipe: "r" });
+  const data = { ...base, products: [product] };
+  expect(overview(data).setup?.action).toEqual({ kind: "quote", product });
+  const other = { ...product, family: "otra", id: "p2" };
+  expect(overview({ ...data, products: [product, other] }).setup?.action).toEqual({
+    kind: "page", key: "product",
+  });
+  const web = { id: "web", webRequest: true } as Workshop["quotes"][number];
+  const manual = { id: "manual" } as Workshop["quotes"][number];
+  expect(overview({ ...data, quotes: [web] }).setup?.step).toBe(4);
+  expect(overview({ ...data, quotes: [web, manual] }).setup?.action).toEqual({ kind: "create", quote: manual });
+  expect(overview({ ...data, orders: [sample] }).setup).toBeNull();
 });

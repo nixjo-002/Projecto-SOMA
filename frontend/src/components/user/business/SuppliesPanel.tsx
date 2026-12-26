@@ -34,6 +34,15 @@ export function SearchField({ value, onChange, label }: { value: string; onChang
     );
 }
 
+/** Solo el formulario de un insumo nuevo (primeros pasos): al guardar o volver se cierra. */
+export function OfferSheet({ refresh, close }: Pick<Props, 'refresh'> & { close: () => void }) {
+    return (
+        <Sheet title="Registrar precio" onClose={close}>
+            <OfferForm form={{}} refresh={refresh} done={close} back="Volver al inicio" />
+        </Sheet>
+    );
+}
+
 export function SuppliesSheet({ data, refresh, close }: Props & { close: () => void }) {
     const [form, setForm] = useState<Form | null>(null);
     const [query, setQuery] = useState('');
@@ -119,7 +128,7 @@ function PriceRow({ line, best, update }: { line: PriceLine; best: boolean; upda
     );
 }
 
-function OfferForm({ form, refresh, done }: { form: Form; refresh: () => Promise<unknown>; done: () => void }) {
+function OfferForm({ form, refresh, done, back = 'Volver a insumos' }: { form: Form; refresh: () => Promise<unknown>; done: () => void; back?: string }) {
     const { prior } = form;
     const [fields, setFields] = useState({
         name: form.ingredient ?? '',
@@ -212,7 +221,7 @@ function OfferForm({ form, refresh, done }: { form: Form; refresh: () => Promise
             )}
             {error && <InlineNotice error>{error}</InlineNotice>}
             <ActionButton label={prior ? 'Guardar precio' : 'Registrar precio'} busy={busy} onClick={submit} className="w-full" />
-            <ActionButton label="Volver a insumos" variant="text" disabled={busy} onClick={done} className="w-full" />
+            <ActionButton label={back} variant="text" disabled={busy} onClick={done} className="w-full" />
         </div>
     );
 }

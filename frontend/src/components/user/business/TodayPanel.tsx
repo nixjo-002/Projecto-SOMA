@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronRight, ShoppingBag, ArrowRight } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, Lightbulb, ShoppingBag, ArrowRight } from 'lucide-react';
 import { SomaMascot } from '@/components/ui/SomaMascot';
-import { Eyebrow, Hero, Segmented, Sheet } from '@/components/user/panel/ui';
+import { ActionButton } from '@/components/ui/BrandForm';
+import { Hero, Segmented, Sheet } from '@/components/user/panel/ui';
 import { dayPlan, type Moment } from '@/lib/business/dayPlan';
 import { deliveryDay } from '@/lib/business/deliveryClock';
 import { weekdayLong } from '@/lib/business/format';
@@ -96,29 +97,31 @@ function DayDetails({ plan, index, open, close }: { plan: ReturnType<typeof dayP
     );
 }
 
-export function TodayPanel({ data, open, showOrders }: { data: Workshop; open: (order: Order) => void; showOrders: (filter: 'open' | 'due') => void }) {
+export type SetupAction = NonNullable<ReturnType<typeof overview>['setup']>['action'];
+
+export function TodayPanel({ data, open, showOrders, setupAction }: { data: Workshop; open: (order: Order) => void; showOrders: (filter: 'open' | 'due') => void; setupAction: (action: SetupAction) => void }) {
     const { count, due, setup } = useMemo(() => overview(data), [data]);
     const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
     const now = useScheduleTime(lines);
     const plan = useMemo(() => dayPlan(lines, now), [lines, now]);
     const index = useMemo<Index>(() => ({ customers: new Map(data.customers.map((c) => [c.id, c.name])) }), [data.customers]);
     const [expanded, setExpanded] = useState(false);
+    const [showExample, toggleExample] = useState(false);
     const upcoming = plan.todayRows.length + plan.tomorrowRows.length > 0;
 
     return (
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_1px_0_rgba(19,37,26,0.06),0_8px_20px_-12px_rgba(19,37,26,0.25)]">
-            <Hero className={plan.first ? '!rounded-b-none' : ''}>
+            <Hero className={plan.first || setup ? '!rounded-b-none' : ''}>
                 <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[#E9D9AE]">{setup ? 'Primeros pasos' : weekdayLong(plan.today)}</p>
+                        <p className="text-sm font-semibold text-[#E9D9AE]">{setup ? `Primera venta · Paso ${setup.step} de ${setup.total}` : weekdayLong(plan.today)}</p>
                         <h1 className="mt-1 font-display text-[26px] font-extrabold leading-tight tracking-tight text-white">{data.shop.name}</h1>
                     </div>
                     <SomaMascot pose={setup ? 'notebook' : 'calendar'} size={68} />
                 </div>
                 {setup ? (
                     <div className="mt-4">
-                        <p className="text-[15px] text-[#F6F5F0]">Paso {setup.step} de {setup.total} · {setup.title}</p>
-                        <div className="mt-2 flex gap-1.5" aria-hidden="true">
+                        <div className="flex gap-1.5" aria-hidden="true">
                             {Array.from({ length: setup.total }, (_, i) => (
                                 <span key={i} className={`h-[5px] flex-1 rounded-full ${i < setup.step ? 'bg-[#E9D9AE]' : 'bg-[#163A20]'}`} />
                             ))}
@@ -154,9 +157,17 @@ export function TodayPanel({ data, open, showOrders }: { data: Workshop; open: (
             )}
             {expanded && <DayDetails plan={plan} index={index} open={open} close={() => setExpanded(false)} />}
             {setup && (
-                <div className="p-4 sm:px-6">
-                    <Eyebrow>Siguiente paso</Eyebrow>
-                    <p className="mt-1 text-[15px] text-[#13251A]">{setup.title}. Los insumos, las recetas, los productos y las cotizaciones se crean por ahora en la app SOMA; aquí ves tus pedidos.</p>
+                <div className="space-y-3 p-[18px] sm:px-6">
+                    <h2 className="font-display text-xl font-extrabold text-[#13251A]">{setup.title}</h2>
+                    <p className="text-[15px] text-[#4B5A50]">{setup.help}</p>
+                    <button type="button" aria-expanded={showExample} onClick={() => toggleExample(!showExample)} className="press flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-4 text-left text-[15px] font-bold text-[#1E4D2B]">
+                        <Lightbulb className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        <span className="flex-1">{showExample ? 'Ocultar ejemplo' : 'Ver ejemplo con brownies'}</span>
+                        <ChevronDown className={`h-[18px] w-[18px] transition-transform ${showExample ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    </button>
+                    {showExample && <p className="text-[15px] text-[#13251A]">{setup.example}</p>}
+                    <ActionButton label={setup.label} onClick={() => setupAction(setup.action)} className="w-full" />
+                    {setup.step === 2 && <ActionButton label="Agregar otro insumo" variant="text" onClick={() => setupAction({ kind: 'offer' })} className="w-full" />}
                 </div>
             )}
         </div>

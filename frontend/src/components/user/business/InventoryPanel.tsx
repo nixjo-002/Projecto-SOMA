@@ -136,7 +136,7 @@ function InventorySheet({ data, refresh, initial, close }: Props & { initial: 'l
             <div className="space-y-4">
                 {data.offers.length > 0
                     ? <ActionButton label="Registrar compra" icon={<PackagePlus className="h-5 w-5" aria-hidden="true" />} onClick={() => setTask({ kind: 'buy' })} className="w-full" />
-                    : <InlineNotice>Registra tus insumos en la app SOMA para empezar a comprar.</InlineNotice>}
+                    : <InlineNotice>Registra tus insumos en «Insumos y recetas» para empezar a comprar.</InlineNotice>}
                 <Segmented label="Sección del inventario" value={mode} onChange={(m) => { setMode(m); setQuery(''); }} options={[{ value: 'lots', label: 'Lotes' }, { value: 'restock', label: 'Reponer' }, { value: 'events', label: 'Historial' }]} />
                 {count > 5 && <SearchBox value={query} onChange={setQuery} label={mode === 'lots' ? 'Buscar existencia o proveedor' : mode === 'restock' ? 'Buscar insumo o proveedor' : 'Buscar movimiento'} />}
 

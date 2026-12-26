@@ -15,10 +15,12 @@ import { OrderDetail } from './OrderDetail';
 import { InventoryCard } from './InventoryPanel';
 import { OrdersPanel } from './OrdersPanel';
 import { OrderStart, OrderSchedule, type SavedQuote } from './OrderCreate';
-import { QuoteForm, SalesCard, type SalesView } from './ProductsPanel';
+import { LinkForm, ProductForm, QuoteForm, SalesCard, type SalesView } from './ProductsPanel';
+import { RecipeEditor } from './RecipeEditor';
+import { OfferSheet } from './SuppliesPanel';
 import { KitchenCard } from './RecipesPanel';
 import { SuppliersCard } from './SuppliersPanel';
-import { TodayPanel } from './TodayPanel';
+import { TodayPanel, type SetupAction } from './TodayPanel';
 
 // «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
 // Hoy y Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
@@ -85,6 +87,8 @@ export function BusinessWorkspace() {
     const [ordersView, setOrdersView] = useState<{ key: number; filter: 'open' | 'due' }>({ key: 0, filter: 'open' });
     const [flow, setFlow] = useState<Flow | null>(null);
     const [sales, setSales] = useState<SalesView>(null);
+    // Primeros pasos: el botón abre directamente el formulario que sigue, como en la app.
+    const [setup, setSetup] = useState<Exclude<SetupAction, { kind: 'page' | 'create' }> | null>(null);
 
     if (!resource.data) {
         if (resource.error) return <PanelError message={resource.error} />;
@@ -97,6 +101,11 @@ export function BusinessWorkspace() {
     // Como en la app: «En curso» abre las entregas y «Por cobrar» los saldos.
     // Toda cotización guardada para un pedido termina aquí: cliente, entrega y franja.
     const schedule = (quote: SavedQuote) => setFlow({ kind: 'schedule', quote });
+    const setupAction = (action: SetupAction) => {
+        if (action.kind === 'page') setSales(action.key === 'quote' ? 'quotes' : 'products');
+        else if (action.kind === 'create') schedule(action.quote);
+        else setSetup(action);
+    };
     const showOrders = (filter: 'open' | 'due') => {
         setOrdersView((view) => ({ key: view.key + 1, filter }));
         document.getElementById('business-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -107,7 +116,7 @@ export function BusinessWorkspace() {
             {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, y al final lo que sigue en la app. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
-                    <TodayPanel data={data} open={setOrder} showOrders={showOrders} />
+                    <TodayPanel data={data} open={setOrder} showOrders={showOrders} setupAction={setupAction} />
                 </div>
                 <div className="lg:col-start-2 lg:row-span-6 lg:row-start-1">
                     <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} start={() => setFlow({ kind: 'start' })} />
@@ -146,6 +155,11 @@ export function BusinessWorkspace() {
                 <OrderSchedule data={data} quote={flow.quote} close={() => setFlow(null)}
                     saved={() => { setFlow(null); void resource.refresh(); toast.success('Pedido confirmado', { description: `Entrega ${flow.quote.snapshot.quantity} × ${flow.quote.snapshot.product.name}` }); showOrders('open'); }} />
             )}
+            {setup?.kind === 'offer' && <OfferSheet refresh={resource.refresh} close={() => setSetup(null)} />}
+            {setup?.kind === 'recipe' && <RecipeEditor data={data} refresh={resource.refresh} done={() => setSetup(null)} />}
+            {setup?.kind === 'product' && <ProductForm data={data} refresh={resource.refresh} recipe={setup.recipe} done={() => setSetup(null)} />}
+            {setup?.kind === 'quote' && <QuoteForm data={data} refresh={resource.refresh} product={setup.product} back={() => setSetup(null)} backLabel="Volver al inicio" saved={() => setSetup(null)} />}
+            {setup?.kind === 'link' && <LinkForm data={data} refresh={resource.refresh} product={setup.product} done={() => setSetup(null)} />}
             {current && <OrderDetail order={current} data={data} close={() => setOrder(null)} saved={resource.refresh} />}
         </main>
     );

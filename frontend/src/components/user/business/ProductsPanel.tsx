@@ -268,7 +268,7 @@ export function ProductForm({ data, refresh, product, recipe, perServing, done, 
     );
 }
 
-function LinkForm({ data, refresh, product, done }: Props & { product: Product; done: () => void }) {
+export function LinkForm({ data, refresh, product, done }: Props & { product: Product; done: () => void }) {
     const [recipe, setRecipe] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -309,7 +309,7 @@ function LinkForm({ data, refresh, product, done }: Props & { product: Product; 
 }
 
 /** Cotizar un producto. Con `continueOrder` es el primer paso de un pedido nuevo (el «forOrder» de la app). */
-export function QuoteForm({ data, refresh, product, back, saved, continueOrder }: Props & { product: Product; back: () => void; saved?: () => void; continueOrder?: CreateOrder }) {
+export function QuoteForm({ data, refresh, product, back, saved, continueOrder, backLabel }: Props & { product: Product; back: () => void; saved?: () => void; continueOrder?: CreateOrder; backLabel?: string }) {
     const source = data.recipes.find((r) => r.id === product.recipe);
     const current = useMemo(() => currentIds(data.offers), [data.offers]);
     const f = useFields({ quantity: '1', price: (product.price / 100).toFixed(2), goal: '30', available: '' });
@@ -404,7 +404,7 @@ export function QuoteForm({ data, refresh, product, back, saved, continueOrder }
                 {f.error && <InlineNotice error>{f.error}</InlineNotice>}
                 {continueOrder && preview && <p className="text-sm text-[#4B5A50]">Se guardará la cotización. Confirmarás el pedido después de elegir cliente y entrega.</p>}
                 <ActionButton label={preview ? (continueOrder ? 'Guardar y elegir cliente' : 'Guardar cotización') : 'Calcular'} busy={f.busy} onClick={submit} className="w-full" />
-                <ActionButton label={continueOrder ? 'Volver' : 'Volver a productos'} variant="text" tone="muted" disabled={f.busy} onClick={back} className="w-full" />
+                <ActionButton label={backLabel ?? (continueOrder ? 'Volver' : 'Volver a productos')} variant="text" tone="muted" disabled={f.busy} onClick={back} className="w-full" />
             </div>
         </Sheet>
     );

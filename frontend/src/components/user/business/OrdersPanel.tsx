@@ -137,7 +137,7 @@ export function OrdersPanel({ data, open, start, initialFilter = 'open' }: { dat
                 </Card>
             )}
             {filter === 'work' ? <Workshop data={data} open={open} /> : !orders.length ? (
-                <p className="text-[15px] text-[#4B5A50]">{data.orders.length ? 'No hay pedidos en esta sección.' : 'Aún no tienes pedidos. Se crean desde una cotización guardada en la app SOMA.'}</p>
+                <p className="text-[15px] text-[#4B5A50]">{data.orders.length ? 'No hay pedidos en esta sección.' : 'Aún no tienes pedidos. Crea uno con «Nuevo pedido» desde un producto o una cotización.'}</p>
             ) : (
                 <div className="grid gap-3 xl:grid-cols-2">
                     {orders.slice(0, limit).map((order) => <OrderCard key={order.cart ?? order.quote} order={order} data={data} open={open} />)}
