@@ -158,3 +158,18 @@ La primera etapa abarca acceso, controles nativos compartidos, confirmaciones, C
 - Al cambiar el tamaño de letra durante una sesión, Android perdió el registro del selector de imágenes. Se comprobó la selección después de reiniciar la aplicación. Si vuelve a ocurrir, los formularios de negocio indican cómo recuperarse. El cambio no corrige el fallo nativo de registro.
 
 Pasaron TypeScript, lint, 277 pruebas móviles y la exportación local de Expo para Android. Sin cambios de API, dependencias ni migraciones. No se midió rendimiento en un teléfono físico.
+
+## Navegación de gestión · 26 de diciembre
+
+La cabecera identifica el grupo y la sección. La barra de navegación anuncia la pestaña seleccionada. Pulsar de nuevo la misma ruta conserva la vista montada. Cuando se abre una ficha o un pago, su ruta es distinta y la pestaña permite volver a la lista.
+
+- [Miembros](nav-miembros.png) presenta los permisos bajo un desplegable. El buscador marca el foco y las filas comparten una sola superficie. Se mantienen las señales de suspensión y la sangría de cuentas adicionales.
+- [Reportes](nav-reportes.png) muestra el ciclo del grupo y usa el formato de dólares de Caja en el resumen y en el estado de cuenta. Los cambios afectan a la presentación integrada. Se conservaron los cálculos y las acciones del cierre.
+
+Las capturas corresponden al administrador de un grupo de prueba en Android. La N de la esquina pertenece al servidor de desarrollo de Next.js. No se comprobó el rol de administrador general en el emulador ni el rendimiento en un dispositivo físico.
+
+Pasaron TypeScript, lint móvil, 278 pruebas móviles, la exportación Android de Expo y la compilación web. Las 687 pruebas web pasaron con `NODE_OPTIONS=--no-experimental-webstorage` en Node 26. Sin ese ajuste, ocho pruebas de caché fallaron al acceder a `localStorage`. El lint web informó 259 errores y 81 advertencias. Al comparar los archivos editados con su versión previa no se encontraron diagnósticos nuevos.
+
+Se reinició el emulador tras un bloqueo gráfico durante la primera comprobación. En la segunda pasada se abrió una ficha, se volvió a la lista con la flecha y se verificó que la búsqueda seguía escrita al pulsar de nuevo Miembros. Se comprobó el paso de [Configuración](nav-configuracion.png) a [Caja](nav-caja.png) sin modificar reglas ni registrar pagos.
+
+Queda pendiente armonizar la ficha de socio, que conserva el encabezado turquesa y la coma decimal. El contador de Miembros muestra el total del grupo incluso durante una búsqueda.
