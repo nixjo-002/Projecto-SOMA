@@ -75,5 +75,6 @@ it("solo permite reutilizar cotizaciones sin pedido, incluso si hubo cancelació
     { ...order, quote: "a", status: "cancelled" },
     { ...order, quote: "b" },
   ];
-  expect(unusedQuotes({ quotes, orders })).toEqual([quotes[2]]);
+  const pending = { ...quotes[2], id: "web", webRequest: true };
+  expect(unusedQuotes({ quotes: [...quotes, pending], orders })).toEqual([quotes[2]]);
 });

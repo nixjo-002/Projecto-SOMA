@@ -134,7 +134,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       ...settings,
       version: 0,
     });
-    await catalog.cart(code, {
+    const submitted = await catalog.cart(code, {
       version,
       id: randomUUID(),
       name: 'Sol',
@@ -157,6 +157,33 @@ describeDb('Catálogo local con PostgreSQL', () => {
         id: request.id,
         action: 'quote',
       });
+      if (!('id' in quote)) throw Error('Falta la cotización web');
+      const { id: customer } = await orders.customer(owner, {
+        name: 'Bea',
+        phone: '',
+      });
+      const booking = {
+        quote: quote.id,
+        customer,
+        delivery: '2090-01-12T13:00',
+        buffer: 0,
+        notes: '',
+      };
+      await expect(orders.order(owner, booking)).rejects.toThrow('bandeja');
+      await expect(
+        orders.order(owner, { ...booking, inquiry: randomUUID() }),
+      ).rejects.toThrow('bandeja');
+      if (request.product === small.id) {
+        await catalog.review(owner, { id: request.id, action: 'archive' });
+        await expect(
+          orders.order(owner, { ...booking, inquiry: request.id }),
+        ).rejects.toThrow('bandeja');
+        await orders.order(owner, booking);
+        const tracked = await catalog.track(code, submitted.tracking);
+        expect(tracked.items.find((i) => i.name === 'Caja de 6')).toMatchObject(
+          { status: 'declined', delivery: '2090-01-10T12:00', discount: 0 },
+        );
+      }
       expect(quote).toMatchObject({
         snapshot:
           request.product === small.id
@@ -316,6 +343,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       phone: form.phone,
     });
     await orders.order(a, {
+      inquiry: id,
       quote: q.id,
       customer: customer.id,
       delivery: form.delivery,
@@ -324,6 +352,9 @@ describeDb('Catálogo local con PostgreSQL', () => {
     });
     expect((await catalog.settings(a)).requests).toHaveLength(0);
     await expect(catalog.review(a, review)).rejects.toThrow();
+    await expect(catalog.review(a, { id, action: 'archive' })).rejects.toThrow(
+      'pedido',
+    );
     const extra = await shop.product(a, {
       ...item,
       name: 'Pan dulce',
@@ -442,6 +473,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     });
     if (!('id' in order)) throw Error('Sin cotización');
     await orders.order(a, {
+      inquiry: lines.find((x) => x.product === product.id)!.id,
       quote: order.id,
       customer: customer.id,
       delivery: cart.delivery,
@@ -609,6 +641,9 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await catalog.cart(saved.code, partial);
     const original = await sales.preview(a, partial.id);
     await orders.order(a, {
+      inquiry: (
+        (await catalog.settings(a)).requests as { id: string; quote: string }[]
+      ).find((x) => x.quote === original.lines[0].id)!.id,
       quote: original.lines[0].id,
       customer: customer.id,
       delivery: partial.delivery,

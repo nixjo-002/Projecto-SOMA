@@ -122,7 +122,7 @@ export async function trackCart(pool: Pool, code: string, tracking: string) {
  FROM business_carts b JOIN business_catalogs c USING(business_id)
  JOIN business_inquiries i ON i.business_id=b.business_id AND i.cart=b.id
  JOIN business_products p ON p.business_id=i.business_id AND p.id=i.product
- LEFT JOIN business_orders o ON o.business_id=i.business_id AND o.quote=i.quote
+ LEFT JOIN business_orders o ON NOT i.archived AND o.business_id=i.business_id AND o.quote=i.quote
  WHERE c.code=$1 AND b.tracking=$2 ORDER BY p.name,p.id`,
     [code, tracking],
   );

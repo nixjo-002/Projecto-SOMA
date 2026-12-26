@@ -74,7 +74,7 @@ export type Workshop = {
   offers: Offer[];
   recipes: Recipe[];
   products: Product[];
-  quotes: { id: string; created_at: string; snapshot: Quote }[];
+  quotes: { webRequest?: boolean; id: string; created_at: string; snapshot: Quote }[];
 };
 export const money = (cents: number) => formatMoney(cents / 100);
 export const portions = (n: number) => (n === 1 ? "1 porción" : n + " porciones");

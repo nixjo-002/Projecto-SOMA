@@ -182,7 +182,18 @@ function Business({ session }: { session: Session }) {
               <InsightsPanel plan={page === "insights/plan"} data={data} session={session} inventory={() => setPage("stock")} />
             )}
             {section === "catalog" && data.localCatalog && (
-              <CatalogPanel onEditing={onEditing} data={data} session={session} open={setTask} />
+              <CatalogPanel
+                archived={(id) =>
+                  setData((prev) => prev && ({
+                    ...prev,
+                    quotes: prev.quotes.map((q) => q.id === id ? { ...q, webRequest: false } : q),
+                  }))
+                }
+                onEditing={onEditing}
+                data={data}
+                session={session}
+                open={setTask}
+              />
             )}
             {page === "suppliers/orders" && (
               <SupplyOrdersPanel data={data} session={session} refresh={load} bills={() => setPage("cash/bills")} />
@@ -387,16 +398,17 @@ function Business({ session }: { session: Session }) {
                           onPress={() => setEdit({ kind: "quote", history: q })}
                         />
                         <PrimaryButton
-                          label={order ? "Ver pedido" : "Crear pedido"}
-                          onPress={() =>
+                          label={order ? "Ver pedido" : quote.webRequest ? "Revisar en la bandeja web" : "Crear pedido"}
+                          onPress={() => {
+                            if (!order && quote.webRequest) return setPage("catalog");
                             setTask(
                               order?.cart
                                 ? { kind: "sale", cart: order.cart }
                                 : order
                                   ? { kind: "detail", order }
                                   : { kind: "create", quote },
-                            )
-                          }
+                            );
+                          }}
                         />
                       </Card>
                     );

@@ -177,6 +177,16 @@ export class OrdersService {
         throw new ConflictException(
           'Esta cotización ya tiene un pedido. Actualiza la agenda.',
         );
+      const {
+        rows: [source],
+      } = await c.query<{ id: string }>(
+        'SELECT id FROM business_inquiries WHERE business_id=$1 AND quote=$2 AND NOT archived',
+        [id, d.quote],
+      );
+      if (source?.id !== d.inquiry)
+        throw new ConflictException(
+          'Esta solicitud cambió o pertenece a la tienda. Revisa la bandeja de Presencia digital.',
+        );
       const customer = await c.query(
         'SELECT 1 FROM business_customers WHERE business_id=$1 AND id=$2',
         [id, d.customer],

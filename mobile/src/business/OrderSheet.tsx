@@ -257,7 +257,7 @@ function LineSheet({
         "Confirmar pedido",
         message,
         "orders",
-        { ...common, quote: quote!.id, customer, notes },
+        { ...common, quote: quote!.id, inquiry: request?.id, customer, notes },
         false,
         details,
         "Se reservará la franja. Los cobros se registran aparte.",
@@ -398,7 +398,7 @@ function LineSheet({
                       Costo previsto {money(quote.snapshot.cost)} · Resultado {money(quote.snapshot.profit)}
                     </Text>
                     <Text style={s.small}>
-                      Verifica el contacto y la entrega. Puedes elegir un cliente o crear uno con estos datos.
+                      El enlace de {request.name} mostrará el estado y la fecha de este pedido. Verifica que el cliente sea el correcto.
                     </Text>
                   </Card>
                 )}

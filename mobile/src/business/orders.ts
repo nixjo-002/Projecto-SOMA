@@ -80,7 +80,7 @@ export function earlierSlot(
 // Una cotización vinculada sigue ocupada aunque se cancele el pedido.
 export function unusedQuotes({ quotes, orders }: Pick<import("./model").Workshop, "quotes" | "orders">) {
   const used = new Set(orders.map((order) => order.quote));
-  return quotes.filter((quote) => !used.has(quote.id));
+  return quotes.filter((quote) => !quote.webRequest && !used.has(quote.id));
 }
 
 type Slot = NonNullable<ReturnType<typeof previewSlot>>;

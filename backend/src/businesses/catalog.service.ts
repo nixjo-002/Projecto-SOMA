@@ -665,10 +665,13 @@ export class CatalogService {
     if (!request || request.archived)
       throw new NotFoundException('Solicitud no disponible.');
     if (d.action === 'archive') {
-      await c.query(
-        'UPDATE business_inquiries SET archived=true WHERE business_id=$1 AND id=$2',
+      const archived = await c.query(
+        `UPDATE business_inquiries i SET archived=true WHERE business_id=$1 AND id=$2
+         AND NOT EXISTS (SELECT 1 FROM business_orders o WHERE o.business_id=i.business_id AND o.quote=i.quote)`,
         [id, d.id],
       );
+      if (!archived.rowCount)
+        throw new ConflictException('Ya existe un pedido para esta solicitud.');
       return { archived: true };
     }
     if (!request.quote) {

@@ -129,8 +129,16 @@ export class BusinessesService {
           'SELECT id,family,revision,name,icon,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
           args,
         ),
-        this.rows<{ id: string; created_at: Date; snapshot: Production }>(
-          'SELECT id,created_at,snapshot FROM business_quotes WHERE business_id=$1 ORDER BY created_at DESC LIMIT 50',
+        this.rows<{
+          id: string;
+          created_at: Date;
+          snapshot: Production;
+          webRequest: boolean;
+        }>(
+          `SELECT q.*, EXISTS (SELECT 1 FROM business_inquiries i
+            WHERE i.business_id=$1 AND i.quote=q.id AND NOT i.archived) AS "webRequest"
+           FROM (SELECT id,created_at,snapshot FROM business_quotes WHERE business_id=$1 ORDER BY created_at DESC LIMIT 50) q
+           ORDER BY q.created_at DESC`,
           args,
         ),
       ]);

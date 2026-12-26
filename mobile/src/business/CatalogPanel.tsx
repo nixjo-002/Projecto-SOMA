@@ -47,6 +47,7 @@ import {
 } from "./catalog";
 
 type Props = {
+  archived: (quote: string) => void;
   onEditing: (value: boolean) => void;
   session: Session;
   data: Workshop;
@@ -73,7 +74,7 @@ export function CatalogPanel(props: Props) {
     return <FormError text={loaded.error ?? "Actualiza la pantalla para volver a intentar."} />;
   return <Editor {...props} initial={loaded.inbox} />;
 }
-function Editor({ session, data, open, initial, onEditing }: Props & { initial: Inbox }) {
+function Editor({ session, data, open, initial, onEditing, archived }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
   const [sharing, setSharing] = useState<"card" | "studio">();
   const [slug, setSlug] = useState(saved?.slug ?? "");
@@ -334,6 +335,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                               async () => {
                                 await api("business/review", session, { id: r.id, action: "archive" });
                                 setRequests(requests.filter((i) => i.id !== r.id));
+                                if (r.quote) archived(r.quote);
                               },
                             )
                           }

@@ -3,6 +3,7 @@ import {
   IsInt,
   IsString,
   IsUUID,
+  ValidateIf,
   Matches,
   Min,
   Max,
@@ -20,6 +21,7 @@ export class ScheduleDto {
   @IsInt() @Min(0) @Max(1440) buffer: number;
 }
 export class OrderDto extends ScheduleDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID() inquiry?: string;
   @IsUUID() customer: string;
   @IsString() @MaxLength(500) notes: string;
 }

@@ -38,7 +38,7 @@ export async function catalogStats(db: Pool, owner: string, days: number) {
  SELECT i.product,coalesce(i.cart,i.id) AS ticket,i.visit,i.promo_kind,
  (i.list_price-i.price)::bigint*i.quantity AS saved,
  CASE WHEN o.status<>'cancelled' THEN i.price::bigint*i.quantity-o.discount END AS amount
- FROM business_inquiries i LEFT JOIN business_orders o ON o.business_id=i.business_id AND o.quote=i.quote
+ FROM business_inquiries i LEFT JOIN business_orders o ON NOT i.archived AND o.business_id=i.business_id AND o.quote=i.quote
  WHERE i.business_id=(SELECT id FROM shop) AND i.created_at>=(SELECT start FROM period)
  ),
  views AS (SELECT product,count(*) AS views,count(*) FILTER(WHERE product=ANY(added)) AS adds FROM visits CROSS JOIN LATERAL unnest(seen) AS product GROUP BY product),
