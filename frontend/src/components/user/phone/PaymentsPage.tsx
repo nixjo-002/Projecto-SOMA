@@ -9,6 +9,7 @@ import { DueList, PaidList, PaymentDue, YearCalendar } from '@/components/user/p
 import HowToPay from '@/components/user/panel/HowToPay';
 import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import { useMemberCloseout } from '@/app/(user)/groups/[slug]/useMemberCloseout';
 import MemberReceipts from '@/components/user/panel/MemberReceipts';
 import StatementDownload from '@/components/user/panel/StatementDownload';
 
@@ -24,6 +25,8 @@ function destinationOf(config: unknown): { account: string; name: string } | und
 // pagar primero, subir el comprobante, el calendario del año (plegado), y Por pagar / Pagados.
 export default function MemberPaymentsPagePhone() {
     const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
+    // Con el cierre aprobado ya no se reciben comprobantes (el backend también lo rechaza).
+    const closeoutData = useMemberCloseout(slug, extraAccount?.id ?? null);
     const [tab, setTab] = useState<Tab>('porPagar');
     const [howToPay, setHowToPay] = useState(false);
 
@@ -49,6 +52,7 @@ export default function MemberPaymentsPagePhone() {
                     groupName={group.name}
                     destination={destinationOf(groupConfig)}
                     onApplied={() => { void refresh(); }}
+                    closed={closeoutData?.status === 'frozen'}
                 />
             )}
 

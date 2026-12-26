@@ -79,12 +79,14 @@ function ReceiptRow({ receipt }: { receipt: MemberReceipt }) {
     );
 }
 
-export default function MemberReceipts({ groupId, groupName, destination, onApplied }: {
+export default function MemberReceipts({ groupId, groupName, destination, onApplied, closed = false }: {
     groupId: string;
     groupName: string;
     destination?: { account: string; name: string };
     /** Un envío quedó registrado: hay que volver a leer los cargos. */
     onApplied: () => void;
+    /** Cierre del ciclo aprobado: ya no se reciben comprobantes (como la app, 0.9.1). */
+    closed?: boolean;
 }) {
     const [history, setHistory] = useState<MemberReceipt[]>([]);
     const [limit, setLimit] = useState(3);
@@ -192,7 +194,10 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
 
     return (
         <Card>
-            <Eyebrow>Transferencias</Eyebrow>
+            <Eyebrow>{closed ? 'Ciclo cerrado' : 'Transferencias'}</Eyebrow>
+            {closed ? (
+                <p className="mt-1 text-sm leading-relaxed text-[#4B5A50]">Puedes consultar los pagos de este ciclo. Ya no se reciben comprobantes.</p>
+            ) : (<>
             <h2 className="mt-1 font-display text-xl font-extrabold text-[#13251A]">¿Ya transferiste?</h2>
             <p className="mt-1 text-sm leading-relaxed text-[#4B5A50]">Sube la foto o captura del comprobante y SOMA lo registra, igual que si lo enviaras por WhatsApp.</p>
 
@@ -219,6 +224,7 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
             </div>
             <input ref={gallery} type="file" accept="image/*" className="hidden" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
             <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
+            </>)}
 
             {message && (
                 <p role="status" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#E7EFE6] px-4 py-3 text-sm font-semibold text-[#1E4D2B]">

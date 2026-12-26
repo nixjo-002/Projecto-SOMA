@@ -11,6 +11,7 @@ import HowToPay from '@/components/user/panel/HowToPay';
 import { PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import { fmtMoney2 } from '@/lib/memberFinance';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
+import { useMemberCloseout } from '@/app/(user)/groups/[slug]/useMemberCloseout';
 import MemberReceipts from '@/components/user/panel/MemberReceipts';
 import StatementDownload from '@/components/user/panel/StatementDownload';
 
@@ -26,6 +27,8 @@ function destinationOf(config: unknown): { account: string; name: string } | und
 // mes a mes. Reemplaza "Lo que debo", "Próximos vencimientos" y la matriz anual del Resumen.
 export default function MemberPaymentsPage() {
     const { slug, loading, error, savedAt, updateFailed, today, due, paidHistory, months, year, group, groupConfig, extraAccount, refresh } = useMemberFinance();
+    // Con el cierre aprobado ya no se reciben comprobantes (el backend también lo rechaza).
+    const closeoutData = useMemberCloseout(slug, extraAccount?.id ?? null);
     const [tab, setTab] = useState<Tab>('porPagar');
     const [howToPay, setHowToPay] = useState(false);
 
@@ -89,6 +92,7 @@ export default function MemberPaymentsPage() {
                     groupName={group.name}
                     destination={destinationOf(groupConfig)}
                     onApplied={() => { void refresh(); }}
+                    closed={closeoutData?.status === 'frozen'}
                 />
             )}
 
