@@ -134,7 +134,7 @@ function DayDetails({
             {!!deliveries.length && (
               <Text style={styles.kind}>
                 {balance
-                  ? money(balance) + " por cobrar en estas entregas"
+                  ? money(balance) + " pendientes en estos pedidos"
                   : "Todas las entregas están pagadas"}
               </Text>
             )}

@@ -15,10 +15,11 @@ import {
   Segmented,
 } from "../member/finance/kit";
 import { money, numberField, type Workshop } from "./model";
-import { due } from "./orders";
+import { paymentLabel } from "./orders";
 import { shiftMonth } from "./insights";
 import {
   cashSources,
+  receivables,
   cashPeriod,
   forecast,
   kinds,
@@ -254,8 +255,8 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             </Text>
           ))}
           <Text style={s.small}>
-            Solo podrás cobrar al entregar si consigues los insumos a tiempo. La proyección mantiene también
-            la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.
+            Un retraso podría afectar la entrega y el cobro. La proyección mantiene también la compra
+            original. Revisa la fecha con tu proveedor antes de comprar de nuevo.
           </Text>
         </View>
       )}
@@ -317,16 +318,17 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             <Eyebrow>Saldos de clientes</Eyebrow>
             <Amount label="Ya entregado" value={f.outstanding} strong />
             <Amount label="Pendiente de entrega" value={f.expected} />
-            {[...f.delivered, ...f.upcoming].map((o) => (
+            {receivables(f.customers).map(({ order: o, balance }) => (
               <View key={o.quote} style={{ gap: 4 }}>
                 <View style={s.divider} />
-                <Amount label={names.get(o.customer) ?? "Cliente"} value={due(o)} />
+                <Amount label={names.get(o.customer) ?? "Cliente"} value={balance} />
                 <Text style={s.small}>
-                  {o.product} ·{" "}
+                  {o.cart ? "Venta conjunta" : o.product} ·{" "}
                   {o.status === "delivered"
                     ? "Entregado"
                     : "Entrega prevista el " + date(o.delivery.slice(0, 10))}
                 </Text>
+                {o.paymentDue && <Text style={s.label}>{paymentLabel(o.paymentDue, book.today)}</Text>}
               </View>
             ))}
             <GhostButton label="Ver pedidos y registrar cobros" onPress={orders} />
@@ -338,8 +340,8 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
           <Text style={s.title}>{money(f.balance)}</Text>
           <Text style={s.small}>
-            Se supone que hoy cobras lo ya entregado y pagas las cuentas vencidas. El resto se proyecta según
-            las fechas de entrega, compra y pago.
+            Los cobros se proyectan para la fecha acordada o, si falta, para la entrega. Lo vencido y las
+            entregas realizadas sin fecha de cobro se estiman para hoy.
           </Text>
           {f.timeline.map((t) => (
             <View key={t.day} style={{ gap: 7 }}>

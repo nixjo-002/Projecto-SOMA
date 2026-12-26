@@ -10,7 +10,8 @@ import { Text, View } from "react-native";
 import { Card, s, Eyebrow } from "../member/ui";
 import { GhostButton, PrimaryButton, Segmented } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
-import { due, paid, labels, openOrder, when, type Order } from "./orders";
+import { todayEcuador } from "../member/finance/input";
+import { paymentLabel, collectionDay, due, paid, labels, openOrder, when, type Order } from "./orders";
 import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; open: (task: Task) => void };
@@ -50,6 +51,9 @@ function Summary({ order: o, data, open }: Props & { order: Order }) {
           {due(o) ? "Recibido " + money(paid(o)) + " · Falta " + money(due(o)) : "Pagado"}
         </Text>
       )}
+      {due(o) > 0 && o.paymentDue && (
+        <Text style={s.label}>{paymentLabel(o.paymentDue, data.cash?.today ?? todayEcuador())}</Text>
+      )}
       <GhostButton label="Ver pedido" onPress={() => open({ kind: "detail", order: o })} />
     </Card>
   );
@@ -71,6 +75,9 @@ function SaleSummary({ order, data, open }: Props & { order: Order }) {
           Recibido {money(totals.received)} · Falta {money(totals.due)}
         </Text>
       )}
+      {totals.due > 0 && order.paymentDue && (
+        <Text style={s.label}>{paymentLabel(order.paymentDue, data.cash?.today ?? todayEcuador())}</Text>
+      )}
       <GhostButton label="Ver venta completa" onPress={() => open({ kind: "sale", cart: order.cart! })} />
     </Card>
   );
@@ -91,7 +98,10 @@ export function Agenda({
             filter === "open" ? openOrder(o) : filter === "due" ? due(o) > 0 : !openOrder(o),
           ),
         );
-  if (filter === "open" || filter === "due") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
+  const today = data.cash?.today ?? todayEcuador();
+  const groupDay = (o: Order) => (filter === "due" ? collectionDay(o, today) : o.delivery.slice(0, 10));
+  if (filter === "due") orders.sort((a, b) => groupDay(a).localeCompare(groupDay(b)));
+  if (filter === "open") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
   if (filter === "history") orders.reverse();
   const { due: pending, delivered } = balances(data.orders);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
@@ -142,8 +152,10 @@ export function Agenda({
       )}
       {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>
-          {(!i || orders[i - 1].delivery.slice(0, 10) !== o.delivery.slice(0, 10)) && (
-            <Eyebrow>Entrega · {when(o.delivery).slice(0, 10)}</Eyebrow>
+          {(!i || groupDay(orders[i - 1]) !== groupDay(o)) && (
+            <Eyebrow>
+              {filter === "due" ? "Cobro previsto" : "Entrega"} · {groupDay(o).split("-").reverse().join("/")}
+            </Eyebrow>
           )}
           {o.cart ? (
             <SaleSummary order={o} data={data} open={open} />

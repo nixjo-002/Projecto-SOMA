@@ -226,4 +226,13 @@ Prueba local en Android 15 con sesión ficticia y datos preparados mediante los 
 | [Flujo](finanzas-flujo.png) | La proyección supone que se cobran hoy los $12 de lo entregado, luego $6 al entregar el pedido en curso y se pagan $3 al proveedor. El saldo previsto de $35 no cambia el efectivo registrado. |
 | [Resultados](finanzas-resultados.png) | La ganancia de $13 se obtiene al descontar de la venta entregada los $4 de producción y $1 de transporte. El aporte de $20 aumenta la caja sin contribuir a la ganancia. |
 
-El flujo de siete días usa la fecha prevista para pedidos abiertos. Si la entrega ya ocurrió, supone que se cobra hoy lo que queda pendiente, incluso cuando se entregó antes de la fecha prevista. El sistema aún no contempla una fecha de cobro pactada por separado. La revisión visual omitió autenticación y pasarela. Queda pendiente validar la comprensión con usuarios principiantes.
+El flujo de siete días usa la fecha prevista para pedidos abiertos. Si la entrega ya ocurrió, supone que se cobra hoy lo que queda pendiente, incluso cuando se entregó antes de la fecha prevista. Este supuesto se aplica cuando no hay una fecha de pago acordada. La revisión visual omitió autenticación y pasarela. Queda pendiente validar la comprensión con usuarios principiantes.
+
+### Ventas a crédito · 26 de diciembre
+
+1. En **Mi negocio → Por cobrar**, abre el pedido o la venta completa. Si el cliente pagará otro día, toca **Fecha de pago acordada** y elige el día. En la [confirmación](credito-acuerdo.png) se revisan el saldo y la fecha. Para deshacer el acuerdo abre el calendario y elige **Quitar fecha**.
+2. En [Saldos](credito-saldos.png) los cobros se ordenan por la fecha prevista. La entrega del pedido conserva su propia fecha. Las ventas conjuntas tienen un solo acuerdo para todos sus productos.
+3. Cuando recibas dinero, usa **Registrar cobro**. En la [prueba de abonos](credito-abonos.png), de una venta de $18 se recibieron $6 y luego $4. Quedaron $8 para el 31 de diciembre y otros $6 por un pedido diferente.
+4. En Caja, el flujo de siete días usa el saldo pendiente. Un vencimiento pasado se estima para hoy y una fecha posterior a la semana queda fuera de la proyección. Registrar el acuerdo no genera un movimiento de dinero.
+
+La fecha es opcional, puede ser desde hoy y es independiente de la entrega. No se generan cuotas ni se cobra automáticamente. Se probó en Android con un negocio ficticio, servicios locales y PostgreSQL de pruebas. Se omitieron autenticación y pasarela en la sesión visual. Se recreó el escenario con el acuerdo guardado para probar el segundo abono. Las pruebas de integración cubren cambios de saldo, conflictos de fecha, aislamiento entre negocios y ventas conjuntas.

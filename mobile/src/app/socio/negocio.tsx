@@ -195,7 +195,7 @@ function Business({ session }: { session: Session }) {
                 book={data.cash}
                 session={session}
                 reload={load}
-                orders={() => setPage("order")}
+                orders={() => setPage("balances")}
               />
             )}
             {section === "insights" && (
@@ -503,7 +503,7 @@ function Business({ session }: { session: Session }) {
           }}
           saved={(tab) => {
             setTask(null);
-            setPage(tab);
+            setPage(page === "balances" && tab === "order" && (task.kind === "detail" || task.kind === "sale") ? "balances" : tab);
             void load();
           }}
         />

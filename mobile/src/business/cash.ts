@@ -1,5 +1,5 @@
 import type { Workshop } from "./model";
-import { due } from "./orders";
+import { collectionDay, due, type Order } from "./orders";
 import { supplyOrders } from "./supplyOrders";
 import { weekly } from "./planning";
 export const kinds = {
@@ -113,7 +113,7 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
   const plan = { ...estimate, total: purchases.reduce((sum, p) => sum + p.cost, 0) };
   const customers = data.orders
     .filter((o) => due(o) > 0)
-    .sort((a, b) => a.delivery.localeCompare(b.delivery));
+    .sort((a, b) => collectionDay(a, book.today).localeCompare(collectionDay(b, book.today)));
   const delivered = customers.filter((o) => o.status === "delivered");
   const upcoming = customers.filter((o) => o.status !== "delivered");
   const outstanding = delivered.reduce((sum, o) => sum + due(o), 0);
@@ -130,8 +130,7 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
     line.outgoing += outgoing;
     events.set(day, line);
   }
-  if (outstanding) add(book.today, outstanding, 0);
-  for (const o of upcoming) add(o.delivery.slice(0, 10), due(o), 0);
+  for (const o of customers) add(collectionDay(o, book.today), due(o), 0);
   for (const b of bills) add(b.due, 0, b.remaining);
   for (const i of purchases) add(i.day, 0, i.cost);
   let balance = book.balance;
@@ -156,4 +155,19 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
     balance,
     delays,
   };
+}
+
+export function receivables(customers: Order[]) {
+  const rows: { order: Order; balance: number }[] = [];
+  const carts = new Map<string, (typeof rows)[number]>();
+  for (const order of customers) {
+    const current = order.cart && carts.get(order.cart);
+    if (current) current.balance += due(order);
+    else {
+      const row = { order, balance: due(order) };
+      rows.push(row);
+      if (order.cart) carts.set(order.cart, row);
+    }
+  }
+  return rows;
 }

@@ -1,3 +1,4 @@
+import { PaymentAgreement } from "./PaymentAgreement";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
@@ -113,8 +114,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
           tone: title.includes("Cancelar") || title.includes("pérdida") ? "danger" : "primary",
           onPress: () =>
             void run(async () => {
-              await api("business/" + path, session, { cart, ...body });
-              saved("order");
+              await api("business/" + path, session, path === "payment-due" ? body : { cart, ...body });
+              saved(path === "payment-due" ? "balances" : "order");
             }),
         },
       ],
@@ -427,7 +428,15 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
             {consistent && !total.cancelled && (
               <>
                 {total.due > 0 && (
-                  <PrimaryButton label="Registrar cobro" busy={busy} onPress={() => setMode("pay")} />
+                  <>
+                    <PrimaryButton label="Registrar cobro" busy={busy} onPress={() => setMode("pay")} />
+                    <PaymentAgreement
+                      order={lines[0]}
+                      balance={total.due}
+                      today={data.cash?.today ?? today}
+                      confirm={confirm}
+                    />
+                  </>
                 )}
                 {total.received > 0 && (
                   <GhostButton

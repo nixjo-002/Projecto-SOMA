@@ -1,3 +1,4 @@
+import { PaymentAgreement } from "./PaymentAgreement";
 import { ItemIcon } from "./ItemIcon";
 import { AmountRow } from "./FinancialSummary";
 import { ItemAction } from "./ItemAction";
@@ -191,7 +192,7 @@ function LineSheet({
         });
         return;
       }
-      saved(path === "customers" ? "customer" : "order");
+      saved(path === "customers" ? "customer" : path === "payment-due" ? "balances" : "order");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar.");
     } finally {
@@ -652,7 +653,15 @@ function LineSheet({
                 </Text>
               ))}
               {!order.cart && due(order) > 0 && (
-                <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+                <>
+                  <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+                  <PaymentAgreement
+                    order={order}
+                    balance={due(order)}
+                    today={data.cash?.today ?? today}
+                    confirm={review}
+                  />
+                </>
               )}
               {!order.cart && paid(order) > 0 && (
                 <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
