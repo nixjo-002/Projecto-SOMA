@@ -42,3 +42,14 @@ it("evita almacenar las fotografías del catálogo", async () => {
   expect(await img.text()).toBe("image");
   expect(backendFetch).toHaveBeenCalledWith("/catalog/" + code + "/photo/" + product, expect.anything(), "");
 });
+it("solo devuelve el enlace privado del carrito y evita guardar el acuse", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const body = JSON.stringify({ items: [{ product, quantity: 2 }] });
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ tracking: product, phone: "privado" }));
+  const response = await POST(post(body), { params });
+  expect(backendFetch).toHaveBeenCalledWith("/catalog/" + code + "/cart", { method: "POST", body }, "");
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({ received: true, tracking: product });
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ tracking: "../other" }));
+  expect((await POST(post(body), { params })).status).toBe(502);
+});

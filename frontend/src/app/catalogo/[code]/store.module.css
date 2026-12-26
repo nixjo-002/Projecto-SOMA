@@ -249,3 +249,95 @@
     padding: 18px;
   }
 }
+.logo {
+  width: clamp(62px, 20%, 144px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: white;
+  border-radius: 22%;
+  padding: 6px;
+}
+.filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.store .filters button[aria-pressed="false"] {
+  background: var(--wash);
+  color: var(--ink);
+}
+.basket {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  margin: 18px auto 0;
+  max-width: 580px;
+}
+.basket button,
+.track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 18px;
+  width: 100%;
+  border-radius: 16px;
+  color: white;
+  background: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 8px 24px #0002;
+}
+.line {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.line input {
+  max-width: 108px;
+}
+.line div {
+  flex: none;
+  white-space: nowrap;
+  display: grid;
+  text-align: right;
+}
+.line div button {
+  background: none;
+  color: var(--accent);
+  padding: 6px;
+  text-decoration: underline;
+}
+.store summary {
+  cursor: pointer;
+}
+.receipt {
+  max-width: 640px;
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 36px);
+  margin: auto;
+}
+.receipt header {
+  padding: 26px;
+}
+.receipt h2,
+.receipt h3 {
+  margin: 10px 0;
+}
+.receipt section {
+  background: white;
+  padding: 22px;
+  border-radius: 18px;
+}
+.receipt strong {
+  color: var(--accent);
+  background: var(--wash);
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 14px;
+}
