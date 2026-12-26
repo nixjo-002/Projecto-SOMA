@@ -1,3 +1,4 @@
+import { initialSection } from "../../business/shortcuts";
 import { OrderStart } from "../../business/OrderStart";
 import { ItemAction } from "../../business/ItemAction";
 import { AmountRow } from "../../business/FinancialSummary";
@@ -17,7 +18,7 @@ import { BusinessHome, Directory } from "../../business/BusinessHome";
 import { sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Stack, useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, useRef, useMemo } from "react";
 import { BackHandler, Text, View, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -45,7 +46,8 @@ function Business({ session }: { session: Session }) {
   const products = useMemo(() => latest(data?.products ?? []), [data]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const { page, setPage, scrollRef } = useGroupPage();
+  const { section: entry } = useLocalSearchParams<{ section?: string }>();
+  const { page, setPage, scrollRef } = useGroupPage(initialSection(entry));
   const editing = useRef(false);
   const onEditing = useCallback((value: boolean) => {
     editing.current = value;

@@ -9,9 +9,9 @@ import { moneyParts } from "./format";
 // blancos redondeados, héroes verde bosque con puntos dorados, cifras en Bricolage).
 
 /** Conserva la cabecera y el desplazable nativo al cambiar la sección del grupo. */
-export function useGroupPage() {
+export function useGroupPage(initialPage = "results") {
   const scrollRef = React.useRef<ScrollView>(null);
-  const [page, select] = React.useState("results");
+  const [page, select] = React.useState(initialPage);
   const setPage = React.useCallback((next: string) => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     select(next);

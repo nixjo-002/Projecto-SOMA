@@ -1,3 +1,4 @@
+import { initialSection, shortcuts } from "./shortcuts";
 import { expect, it } from "vitest";
 import { overview, sections, searchRows } from "./navigation";
 import type { Workshop, Product } from "./model";
@@ -81,4 +82,15 @@ it("mantiene el saldo de un pedido entregado sin anunciar una entrega pendiente"
     delivered: 250,
     next: undefined,
   });
+});
+
+it("solo abre secciones disponibles para cualquier negocio desde Inicio", () => {
+  const visible = sections({}).flatMap(group => group.items.map(([key]) => key));
+  for (const [key] of shortcuts) {
+    expect(visible).toContain(key);
+    expect(initialSection(key)).toBe(key);
+  }
+  for (const input of [undefined, "catalog", "cash", ["order", "quote"], "unknown"]) {
+    expect(initialSection(input)).toBe("results");
+  }
 });
