@@ -1,3 +1,4 @@
+import { SectionEditor } from "./SectionEditor";
 import { CatalogPreview } from "./CatalogPreview";
 import { PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
 import { ThemePicker } from "./ThemePicker";
@@ -26,6 +27,7 @@ import type { Task } from "./OrderSheet";
 import {
   editor,
   emptyLine,
+  sectionImages,
   logoSource,
   checkAccent,
   webSettings,
@@ -352,7 +354,18 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               { value: "days", label: "Fechas" },
             ]}
           />
-          <GhostButton label="Biblioteca multimedia" disabled={busy} onPress={() => openLibrary({})} />
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            <View style={{ flex: 1 }}>
+              <GhostButton
+                label={"Secciones · " + (draft.profile.sections?.length ?? 0)}
+                disabled={busy}
+                onPress={() => show("sections")}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <GhostButton label="Biblioteca" disabled={busy} onPress={() => openLibrary({})} />
+            </View>
+          </View>
           <CatalogPreview
             session={session}
             images={images}
@@ -368,6 +381,17 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
             logo={logoUri}
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
+            {section === "sections" && (
+              <SectionEditor
+                blocks={draft.profile.sections ?? []}
+                change={(sections) => change({ sections: sections.length ? sections : undefined })}
+                ids={ids}
+                products={products}
+                images={images}
+                choose={(apply) => upload("promo", apply)}
+                busy={busy}
+              />
+            )}
             {section === "design" && (
               <>
                 <Card>
@@ -699,6 +723,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           protectedIds={
             new Set(
               [
+                ...sectionImages(draft.profile),
                 draft.profile.logoId,
                 draft.profile.cover,
                 draft.profile.mobileCover,

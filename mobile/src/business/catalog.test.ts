@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import {
   logoSource,
+  moveEntry,
+  sectionImages,
+  completeSection,
   checkAccent,
   editor,
   webSettings,
@@ -76,4 +79,18 @@ it("preserva transparencia y distingue quitar el logo de conservarlo", () => {
 it("valida el código de marca también antes de la vista previa", () => {
   expect(checkAccent("#fFaA45")).toBe("#fFaA45");
   expect(() => checkAccent("#44")).toThrow(/color/);
+});
+
+it("ordena secciones sin modificar el original y protege solo las imágenes", () => {
+  const draft = editor(null);
+  draft.profile.sections = [
+    { kind: "carousel", title: "", text: "", refs: ["x", "y"] },
+    { kind: "featured", title: "", text: "", refs: ["a"] },
+  ];
+  expect(sectionImages(draft.profile)).toEqual(["x", "y"]);
+  expect(moveEntry(draft.profile.sections, 1, -1)[0].kind).toBe("featured");
+  expect(draft.profile.sections[0].kind).toBe("carousel");
+  expect(() => webSettings(draft, ["b"], products)).toThrow(/sección 2/);
+  expect(completeSection({ ...draft.profile.sections[0], refs: ["x"] }, [])).toBe(false);
+  expect(completeSection({ ...draft.profile.sections[0], refs: ["x", "x"] }, [])).toBe(false);
 });

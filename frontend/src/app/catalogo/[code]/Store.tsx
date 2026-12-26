@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -27,6 +27,7 @@ type Product = {
 };
 export type Shop = {
   profile?: {
+    sections?: StoreSection[];
     logoStyle?: string;
     logoBackground?: string;
     announcement?: string;
@@ -107,6 +108,96 @@ function Seal({ theme }: { theme: Theme }) {
     </svg>
   );
 }
+type StoreSection = {
+  kind: "gallery" | "carousel" | "banner" | "featured";
+  refs: string[];
+  title: string;
+  text: string;
+};
+function Showcase({
+  block,
+  products,
+  source,
+  media,
+  visit,
+}: {
+  block: StoreSection;
+  products: Product[];
+  source: (item: Product) => string;
+  media: (id: string) => string;
+  visit: (id: string) => void;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const carousel = block.kind === "carousel";
+  function slide(step: number) {
+    const el = track.current;
+    if (!el) return;
+    const width = el.children[1]?.getBoundingClientRect().left - el.children[0]?.getBoundingClientRect().left;
+    if (!width) return;
+    const index = (Math.round(el.scrollLeft / width) + step + el.children.length) % el.children.length;
+    el.scrollTo({
+      left: width * index,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }
+  const label =
+    block.title.trim() ||
+    { banner: "Promoción", carousel: "Carrusel", gallery: "Galería", featured: "Destacados" }[block.kind];
+  return (
+    <section className={styles.showcase} data-kind={block.kind} aria-label={label}>
+      <div className={styles.sectionCopy}>
+        <div>
+          {block.title.trim() && <h2>{block.title}</h2>}
+          {block.text.trim() && <p>{block.text}</p>}
+          {block.kind === "banner" && (
+            <a href="#catalogo">
+              Ver catálogo <ArrowDown size={16} />
+            </a>
+          )}
+        </div>
+        {carousel && (
+          <div className={styles.arrows}>
+            <button type="button" aria-label="Imagen anterior" onClick={() => slide(-1)}>
+              <ChevronLeft />
+            </button>
+            <button type="button" aria-label="Siguiente imagen" onClick={() => slide(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        )}
+      </div>
+      <div className={styles.tiles} ref={track} tabIndex={carousel ? 0 : undefined}>
+        {block.refs.map((id, i) => {
+          if (block.kind !== "featured")
+            return (
+              <div key={id} className={styles.frame}>
+                {media(id) && (
+                  <Image
+                    fill
+                    unoptimized
+                    src={media(id)}
+                    alt={label + " · " + (i + 1) + " de " + block.refs.length}
+                  />
+                )}
+              </div>
+            );
+          const p = products.find((product) => product.id === id);
+          return (
+            p && (
+              <button type="button" key={id} onClick={() => visit(id)}>
+                <span className={styles.frame}>
+                  {p.pictured ? <Image unoptimized fill alt="" src={source(p)} /> : p.name.slice(0, 1)}
+                </span>
+                <span>{p.name}</span>
+                <strong>{money(p.price)} ↗</strong>
+              </button>
+            )
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 export default function Store({
   code,
   shop,
@@ -128,9 +219,9 @@ export default function Store({
         ? "/catalog-demo/" + p.id + ".webp"
         : "/api/catalogo/" + code + "/" + p.id;
   const seal = <Seal theme={shop.theme} />;
-  const jump = () => {
+  const jump = (id: string) => {
     setCategory("");
-    requestAnimationFrame(() => document.getElementById("item-" + feature.id)?.focus());
+    requestAnimationFrame(() => document.getElementById("item-" + id)?.focus());
   };
   const [cart, setCart] = useState<Record<string, number>>({});
   const [category, setCategory] = useState("");
@@ -321,7 +412,11 @@ export default function Store({
             </picture>
           ) : (
             feature && (
-              <button className={styles.feature} onClick={jump} aria-label={"Ver " + feature.name}>
+              <button
+                className={styles.feature}
+                onClick={() => jump(feature.id)}
+                aria-label={"Ver " + feature.name}
+              >
                 <div className={styles.art}>{seal}</div>
                 <div className={styles.cover}>
                   {feature.pictured ? (
@@ -338,6 +433,16 @@ export default function Store({
           )}
         </header>
         {profile.infoPosition !== "bottom" && information}
+        {profile.sections?.map((block, i) => (
+          <Showcase
+            key={i + "-" + block.kind}
+            block={block}
+            products={shop.items}
+            media={media}
+            visit={jump}
+            source={source}
+          />
+        ))}
         <div className={styles.heading}>
           <h2 id="catalogo">{titles[shop.theme]}</h2>
           <span>USD · {shop.items.filter((p) => !category || p.category === category).length}</span>

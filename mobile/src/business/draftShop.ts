@@ -1,4 +1,4 @@
-import { checkAccent, type Catalog, type editor, webSettings } from "./catalog";
+import { completeSection, checkAccent, type Catalog, type editor, webSettings } from "./catalog";
 import type { Product } from "./model";
 
 export type PreviewInput = {
@@ -16,7 +16,17 @@ export type PreviewInput = {
 
 export function previewShop(input: PreviewInput) {
   const { name, draft, ids, products, theme, accent, intro, categories, logo } = input;
-  const { profile, listings } = webSettings(draft, ids, products);
+  const { profile, listings } = webSettings(
+    {
+      ...draft,
+      profile: {
+        ...draft.profile,
+        sections: draft.profile.sections?.filter((block) => completeSection(block, ids)),
+      },
+    },
+    ids,
+    products,
+  );
   const items = listings.map(({ product, description, hiddenPhoto, image, price }) => {
     const p = products.find((item) => item.id === product);
     if (!p) throw new Error("Revisa la selección de productos.");

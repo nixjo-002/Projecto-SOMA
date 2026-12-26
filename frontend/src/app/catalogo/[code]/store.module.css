@@ -1287,3 +1287,136 @@
 .signature[data-backdrop="dark"] img {
   background: #16211b;
 }
+
+.showcase {
+  margin: clamp(32px, 5vw, 68px) 0;
+}
+.sectionCopy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.sectionCopy h2 {
+  font-size: clamp(26px, 3.4vw, 42px);
+}
+.sectionCopy p {
+  line-height: 1.5;
+  max-width: 60ch;
+  margin: 10px 0 0;
+  white-space: pre-line;
+}
+.arrows {
+  display: flex;
+  gap: 6px;
+}
+.showcase .arrows button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 44px;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--rule);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(135px, 24vw, 270px)), 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--wash);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4/3;
+  font: 700 44px var(--title);
+}
+.frame img {
+  object-fit: cover;
+}
+.showcase .tiles button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+  font-size: 17px;
+}
+.tiles button .frame {
+  width: 100%;
+}
+.tiles button strong {
+  font-size: 15px;
+}
+.showcase[data-kind="carousel"] .tiles {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  padding-bottom: 8px;
+  overscroll-behavior-x: contain;
+}
+.showcase[data-kind="carousel"] .frame {
+  flex: 0 0 80%;
+  aspect-ratio: 2.25;
+  scroll-snap-align: start;
+}
+.showcase[data-kind="carousel"] .frame:last-child {
+  margin-right: 20%;
+}
+.showcase[data-kind="banner"] {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  align-items: center;
+  background: var(--wash);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.showcase[data-kind="banner"] .sectionCopy {
+  padding: clamp(20px, 4vw, 58px);
+}
+.showcase[data-kind="banner"] .tiles {
+  margin: 0;
+  height: 100%;
+  display: block;
+}
+.showcase[data-kind="banner"] .frame {
+  border-radius: 0;
+  width: 100%;
+  min-height: 100%;
+  aspect-ratio: 1.9;
+}
+.sectionCopy a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  margin-top: 20px;
+  color: inherit;
+}
+@media (max-width: 650px) {
+  .showcase[data-kind="banner"] {
+    grid-template-columns: 1fr;
+  }
+  .showcase[data-kind="banner"] .tiles {
+    grid-row: 1;
+  }
+  .showcase[data-kind="carousel"] .frame {
+    flex-basis: 88%;
+    aspect-ratio: 1.25;
+  }
+  .showcase[data-kind="carousel"] .frame:last-child {
+    margin-right: 12%;
+  }
+  .tiles {
+    gap: 10px;
+  }
+}

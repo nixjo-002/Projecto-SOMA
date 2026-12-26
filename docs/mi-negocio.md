@@ -199,10 +199,21 @@ La migración local `1798248370862_business-cart.ts` conserva las solicitudes an
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.
 
-1. Abre **Mi negocio → Presencia digital → Mi página → [Biblioteca multimedia](mi-negocio/media-biblioteca.png)**. En **Añadir imagen** elige Productos, Portadas, Logos o Promociones. Ponle un nombre y súbela desde la galería. Si ya tenías un logo guardado fuera de la biblioteca, puedes copiarlo desde aquí.
+1. Abre **Mi negocio → Presencia digital → Mi página → [Biblioteca](mi-negocio/media-biblioteca.png)**. En **Añadir imagen** elige Productos, Portadas, Logos o Promociones. Ponle un nombre y súbela desde la galería. Si ya tenías un logo guardado fuera de la biblioteca, puedes copiarlo desde aquí.
 2. Busca por nombre o filtra por categoría, [favoritas](mi-negocio/media-favoritas.png) o imágenes sin usar. Toca una miniatura para renombrarla, marcarla como favorita o eliminarla con confirmación. Estos cambios y las subidas son independientes del borrador de la tienda.
 3. En Marca, Diseño o una ficha de producto, pulsa el botón para cambiar la imagen. Puedes [elegir un recurso existente](mi-negocio/media-elegir.png) o subir uno nuevo. Las categorías ayudan a organizar y permiten reutilizar una imagen en varios lugares. Las promociones se pueden usar como portadas. Guarda el catálogo para aplicar los cambios.
 4. Para borrar una imagen en uso, primero quítala de todas las ubicaciones y guarda. La biblioteca es privada. Una tienda activa muestra las imágenes vinculadas. Al pausar, se conservan las asignaciones y la protección de borrado.
+
+### Secciones de la tienda
+
+En **Mi página → [Secciones](mi-negocio/secciones-editor.png)** añade hasta seis bloques entre la portada y el catálogo. El orden se comparte en [móvil](mi-negocio/secciones-movil.png) y [computadora](mi-negocio/secciones-pc.png). Cada bloque admite un título y un mensaje opcionales.
+
+- **Destacados** enlaza hasta seis productos seleccionados con sus fichas y muestra su precio web. Si retiras o sustituyes una versión, revisa los destacados antes de guardar.
+- **Banner** combina una imagen con un enlace al catálogo. El texto de una oferta es informativo y no modifica los precios.
+- **Carrusel** admite de dos a seis imágenes. El visitante puede deslizar o usar las flechas.
+- **Galería** organiza de una a seis imágenes en columnas según el espacio disponible.
+
+Usa **Subir** y **Bajar** para ordenar las secciones o su contenido. La vista previa omite los bloques incompletos y el editor pide completarlos o retirarlos antes de guardar. Retirar una sección conserva los archivos en la biblioteca y los productos en el catálogo. Los cambios solo se muestran en la tienda al guardar.
 
 ### Venta conjunta de un carrito
 

@@ -47,6 +47,9 @@ function imageIds(
   listings: Settings['listings'],
 ) {
   return [
+    ...(profile?.sections ?? []).flatMap((section) =>
+      section.kind === 'featured' ? [] : section.refs,
+    ),
     profile?.logoId,
     profile?.cover,
     profile?.mobileCover,
@@ -315,6 +318,17 @@ export class CatalogService {
           'Elige una versión por producto con receta.',
         );
       const profile = d.profile ?? prior?.profile;
+      for (const section of profile?.sections ?? []) {
+        if (
+          (section.kind === 'banner' && section.refs.length !== 1) ||
+          (section.kind === 'carousel' && section.refs.length < 2) ||
+          (section.kind === 'featured' &&
+            section.refs.some((ref) => !d.products.includes(ref)))
+        )
+          throw new BadRequestException(
+            'Revisa las imágenes y productos de tus secciones.',
+          );
+      }
       if (profile?.logoId) {
         if (d.logo !== undefined) {
           if (d.profile)
@@ -416,7 +430,8 @@ export class CatalogService {
  LEFT JOIN business_catalog_images i ON i.business_id=c.business_id AND i.id=(c.listings->p.id::text->>'image')::uuid
  WHERE c.code=$1 AND c.enabled AND p.id=$2 AND p.id=ANY(c.products) AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false' AND (i.id IS NOT NULL OR (p.photo IS NOT NULL AND c.listings->p.id::text->>'image' IS NULL))
  UNION ALL SELECT i.photo FROM business_catalogs c JOIN business_catalog_images i USING(business_id)
- WHERE c.code=$1 AND c.enabled AND i.id=$2 AND i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover')`,
+ WHERE c.code=$1 AND c.enabled AND i.id=$2 AND (i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover')
+ OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.profile->'sections') AS block WHERE block->>'kind' IN ('banner','carousel','gallery') AND (block->'refs') ? i.id::text))`,
       [code, product],
     );
     if (!row) throw new NotFoundException();

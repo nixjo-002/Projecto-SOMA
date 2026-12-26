@@ -577,7 +577,22 @@ describeDb('Catálogo local con PostgreSQL', () => {
       catalog.media(a, { action: 'delete', id: temp.id }),
     ).rejects.toThrow();
     await expect(catalog.photo(saved.code, asset.id)).rejects.toThrow();
+    const campaign = await catalog.image(a, photo, 'promo', 'Campaña');
     const profile = {
+      sections: [
+        {
+          kind: 'carousel' as const,
+          title: 'Novedades',
+          text: '',
+          refs: [campaign.id, banner.id],
+        },
+        {
+          kind: 'featured' as const,
+          title: 'Destacados',
+          text: '',
+          refs: [extra.id],
+        },
+      ],
       name: 'Casa Sol',
       logoStyle: 'wide',
       logoBackground: 'dark',
@@ -594,6 +609,20 @@ describeDb('Catálogo local con PostgreSQL', () => {
       desktop: 'grid',
       cover: banner.id,
     };
+    await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
+    for (const block of [
+      { ...profile.sections[0], refs: [campaign.id, foreign.id] },
+      { ...profile.sections[1], refs: [foreign.id] },
+      { ...profile.sections[0], refs: [campaign.id] },
+    ]) {
+      await expect(
+        catalog.save(a, {
+          ...updated,
+          version: catalogVersion,
+          profile: { ...profile, sections: [block] },
+        }),
+      ).rejects.toThrow();
+    }
     await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
     await expect(
       catalog.save(a, {
@@ -635,7 +664,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
       await catalog.photo(saved.code, extra.id),
     );
     expect((await catalog.settings(a)).catalog?.logo).toEqual(branded.logo);
-    for (const id of [banner.id, asset.id])
+    expect(await catalog.photo(saved.code, campaign.id)).toBeInstanceOf(Buffer);
+    for (const id of [banner.id, asset.id, campaign.id])
       await expect(catalog.media(a, { action: 'delete', id })).rejects.toThrow(
         /catálogo/,
       );
@@ -666,6 +696,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       logo: undefined,
       version: catalogVersion,
     });
+    await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
     await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
     await expect(
       catalog.media(a, { action: 'delete', id: asset.id }),
@@ -673,6 +704,19 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(
       await catalog.media(a, { action: 'list', filter: 'unused' }),
     ).toMatchObject({ total: 1, items: [{ title: 'Logotipo' }] });
+    await catalog.save(a, {
+      ...updated,
+      version: catalogVersion + 1,
+      profile: { ...profile, sections: [], logoId: asset.id },
+      logo: undefined,
+    });
+    await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
+    expect(
+      await catalog.media(a, { action: 'list', search: 'Campaña' }),
+    ).toMatchObject({ items: [{ id: campaign.id, used: false }] });
+    expect(await catalog.storefront(saved.code)).toMatchObject({
+      items: [{ price: 175 }, { price: 220 }],
+    });
     expect(await catalog.track(saved.code, first.tracking)).toEqual({
       items: [
         {

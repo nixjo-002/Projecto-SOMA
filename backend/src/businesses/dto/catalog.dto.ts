@@ -75,7 +75,26 @@ export class ListingDto {
   @Max(10000000)
   price?: number;
 }
+class StoreSectionDto {
+  @IsIn(['banner', 'carousel', 'gallery', 'featured']) kind:
+    'banner' | 'carousel' | 'gallery' | 'featured';
+  @IsString() @MaxLength(64) title: string;
+  @IsString() @MaxLength(180) text: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(6)
+  @IsUUID('4', { each: true })
+  @ArrayUnique()
+  refs: string[];
+}
 export class ProfileDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => StoreSectionDto)
+  sections?: StoreSectionDto[];
   @ValidateIf((_, v) => v !== undefined) @IsUUID('4') logoId?: string;
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(['symbol', 'wide'])

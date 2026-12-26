@@ -198,3 +198,9 @@ Se seleccionó el PNG horizontal de SOMA desde la galería del emulador como eje
 ### Biblioteca multimedia
 
 En el emulador Pixel 7 con datos simulados se comprobó la [galería](media-biblioteca.png), el [filtro de favoritas](media-favoritas.png) y la [reutilización de una portada como logotipo](media-elegir.png). La pantalla de detalle ocultó la opción de borrar un recurso en uso. En PostgreSQL temporal se verificaron el aislamiento por negocio, la búsqueda por nombre, los favoritos, dos páginas de promociones, la copia del logotipo anterior y la protección de recursos en una tienda pausada.
+
+### Secciones de la tienda
+
+Se probó añadir y retirar un carrusel con confirmación en el [editor Android](secciones-editor.png) con datos simulados. En Chrome se presentaron las cuatro secciones en las ocho plantillas a 320, 390, 768 y 1280 píxeles. Se verificaron el ancho del documento, las flechas del carrusel y el salto de un destacado a la ficha. Ejemplos de [móvil](secciones-movil.png) y [computadora](secciones-pc.png).
+
+En PostgreSQL temporal se rechazaron las referencias ajenas y los carruseles incompletos. Una campaña publicada protegió la imagen frente al borrado. Tras retirar la sección, la imagen dejó de ser accesible desde la tienda y permaneció en la biblioteca. Se conservaron las fichas con sus precios.

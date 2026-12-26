@@ -1,3 +1,4 @@
+import { sectionImages } from "./catalog";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import WebView from "react-native-webview";
@@ -54,7 +55,12 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
       report("");
       if (logo && logo !== lastLogo.current) inject({ id: "logo", uri: logo });
       lastLogo.current = logo;
-      const keys = [shop.profile.cover, shop.profile.mobileCover, ...shop.items.map((item) => item.image)];
+      const keys = [
+        ...sectionImages(shop.profile),
+        shop.profile.cover,
+        shop.profile.mobileCover,
+        ...shop.items.map((item) => item.image),
+      ];
       for (const id of keys) {
         if (!id || !images[id] || sent.current.has(id)) continue;
         inject({ id, uri: "data:image/webp;base64," + images[id] });

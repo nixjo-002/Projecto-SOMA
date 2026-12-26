@@ -12,7 +12,10 @@ import { pickImage } from "./pickImage";
 
 const labels = { photo: "Productos", cover: "Portadas", logo: "Logos", promo: "Promociones" };
 type Kind = keyof typeof labels;
-export type MediaTarget = { kind: "photo" | "cover" | "mobileCover" | "logo"; apply: (id: string) => void };
+export type MediaTarget = {
+  kind: "photo" | "cover" | "mobileCover" | "logo" | "promo";
+  apply: (id: string) => void;
+};
 type Asset = { id: string; thumb: string; title: string; kind: Kind; used: boolean; favorite: boolean };
 type Page = { items: Asset[]; total: number; count: number };
 const filters = (values: Record<string, string>) =>
@@ -143,6 +146,7 @@ export function MediaLibrary({
   const destination =
     target &&
     {
+      promo: "imagen de la sección",
       photo: "foto del producto",
       logo: "logotipo",
       cover: "portada de computadora",

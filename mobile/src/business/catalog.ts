@@ -65,7 +65,31 @@ export function groupRequests(requests: Inquiry[]) {
 }
 
 export type Layout = "auto" | "grid" | "list";
+export type StoreSection = {
+  kind: "banner" | "carousel" | "featured" | "gallery";
+  title: string;
+  text: string;
+  refs: string[];
+};
+export function sectionImages(profile: Partial<Profile>) {
+  return profile.sections?.flatMap((block) => (block.kind === "featured" ? [] : block.refs)) ?? [];
+}
+export function completeSection(block: StoreSection, ids: string[]) {
+  return (
+    block.refs.length >= (block.kind === "carousel" ? 2 : 1) &&
+    block.refs.length <= (block.kind === "banner" ? 1 : 6) &&
+    new Set(block.refs).size === block.refs.length &&
+    (block.kind !== "featured" || block.refs.every((id) => ids.includes(id)))
+  );
+}
+export function moveEntry<T>(items: T[], index: number, step: number) {
+  const next = items.slice();
+  if (index < 0 || index >= items.length || index + step < 0 || index + step >= items.length) return next;
+  next.splice(index + step, 0, ...next.splice(index, 1));
+  return next;
+}
 export type Profile = {
+  sections?: StoreSection[];
   logoId?: string;
   logoStyle?: "symbol" | "wide";
   logoBackground?: "plain" | "light" | "dark";
@@ -115,6 +139,19 @@ export function webSettings(
     throw new Error("En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.");
   if (!/^[a-zA-Z0-9_.]{0,30}$/.test(profile.instagram))
     throw new Error("En Marca, indica solo el usuario de Instagram.");
+  profile.sections?.forEach((block, i) => {
+    if (!completeSection(block, ids))
+      throw new Error(
+        "Revisa la sección " +
+          (i + 1) +
+          " en Secciones. " +
+          (block.kind === "carousel"
+            ? "Elige al menos dos imágenes."
+            : block.kind === "featured"
+              ? "Selecciona productos del catálogo actual."
+              : "Elige una imagen."),
+      );
+  });
   return {
     profile,
     listings: ids.map((product) => {
