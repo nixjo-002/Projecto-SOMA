@@ -1,3 +1,6 @@
+import { ItemIcon } from "./ItemIcon";
+import { Photo } from "./Photo";
+import { brand } from "../brand";
 import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
@@ -13,6 +16,7 @@ import {
   type Quote,
   type Workshop,
   numberField,
+  unitPrice,
   offerLabel,
   money,
   recipeChoices,
@@ -34,6 +38,7 @@ export type Edit = {
   recipe?: string;
   original?: Recipe;
   ingredient?: string;
+  unit?: string;
   history?: Quote;
 };
 type Props = { edit: Edit; data: Workshop | null; session: Session; close: () => void; saved: () => void };
@@ -59,7 +64,7 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
-    unit: "g",
+    unit: edit.unit ?? "g",
     name: previous?.name ?? edit.ingredient ?? "",
     recipe: editingProduct?.recipe ?? edit.recipe ?? "",
     portions: String(previous?.portions ?? 1),
@@ -215,9 +220,25 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               tus ahorros.
             </Text>
           )}
-          {kind !== "quote" &&
-            kind !== "link" &&
-            field("name", kind === "offer" ? "Insumo" : kind === "shop" ? "Nombre del negocio" : "Nombre")}
+          {kind === "shop" && field("name", "Nombre del negocio")}
+          {(kind === "offer" || kind === "product") && (
+            <View style={[s.row, { alignItems: "flex-end" }]}>
+              {photo ? (
+                <Image
+                  accessibilityLabel="Nueva foto"
+                  source={{ uri: "data:image/jpeg;base64," + photo }}
+                  style={{ width: 74, height: 74, borderRadius: 18 }}
+                />
+              ) : editingProduct?.pictured && !removePhoto ? (
+                <Photo session={session} id={editingProduct.id} size={74} />
+              ) : (
+                <ItemIcon name={fields.name} kind={kind === "offer" ? "supply" : "product"} size={76} />
+              )}
+              <View style={{ flex: 1 }}>
+                {field("name", kind === "offer" ? "Nombre del insumo" : "Nombre del producto")}
+              </View>
+            </View>
+          )}
           {kind === "offer" && (
             <>
               {field("supplier", "Proveedor")}
@@ -237,13 +258,16 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               {/^\d+$/.test(fields.size ?? "") &&
                 Number(fields.size) > 0 &&
                 /^\d+([.,]\d{1,2})?$/.test(fields.cents ?? "") && (
-                  <Text style={s.label}>
-                    {money(
-                      (Number(fields.cents.replace(",", ".")) * 100 * (fields.unit === "u" ? 1 : 1000)) /
-                        Number(fields.size),
-                    )}{" "}
-                    por {fields.unit === "u" ? "unidad" : fields.unit === "ml" ? "litro" : "kg"}
-                  </Text>
+                  <View style={{ backgroundColor: brand.goldWash, padding: 14, borderRadius: 14, gap: 3 }}>
+                    <Text style={s.small}>Precio comparable</Text>
+                    <Text style={s.title}>
+                      {unitPrice({
+                        cents: Math.round(Number(fields.cents.replace(",", ".")) * 100),
+                        size: Number(fields.size),
+                        unit: fields.unit,
+                      })}
+                    </Text>
+                  </View>
                 )}
               <Text style={s.small}>
                 {fields.unit === "g"
@@ -274,11 +298,10 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
               {field("portions", "Porciones por producto (ej. caja de 6)", "number")}
               {field("packaging", "Empaque por producto (USD)", "money")}
               {field("price", "Precio de venta (USD)", "money")}
-              {photo && (
-                <Image
-                  source={{ uri: "data:image/jpeg;base64," + photo }}
-                  style={{ width: 120, height: 120, borderRadius: 16 }}
-                />
+              {!editingProduct?.pictured && !photo && (
+                <Text style={s.small}>
+                  La ilustración se elige según el nombre. Puedes sustituirla con una foto del producto.
+                </Text>
               )}
               {editingProduct?.pictured && !photo && (
                 <Text style={s.small}>
@@ -303,6 +326,17 @@ function ItemEditor({ edit, data, session, close, saved }: Props) {
           )}
           {kind === "quote" && (
             <>
+              <View style={[s.row, { backgroundColor: brand.paper, padding: 12, borderRadius: 18 }]}>
+                {product!.pictured ? (
+                  <Photo size={62} id={product!.id} session={session} />
+                ) : (
+                  <ItemIcon name={product!.name} />
+                )}
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={s.label}>{product!.name}</Text>
+                  <Text style={s.text}>Precio de lista · {money(product!.price)}</Text>
+                </View>
+              </View>
               {field("quantity", "Cantidad de productos", "number")}
               {field("price", "Precio por producto (USD)", "money")}
               {field("goal", "Margen objetivo (%)", "number")}

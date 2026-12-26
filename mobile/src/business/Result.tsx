@@ -1,12 +1,14 @@
+import { brand } from "../brand";
 import { useState } from "react";
 import { Segmented } from "../member/finance/kit";
 import { Text, View } from "react-native";
 import { Hero, BigMoney, Eyebrow, s } from "../member/ui";
-import { money, type Quote, type Recipe, portions } from "./model";
+import { priceComparison, money, type Quote, type Recipe, portions } from "./model";
 
 export function Result({ q }: { q: Quote }) {
   const r = q.recipe;
   const [tab, setTab] = useState<"summary" | "work" | "buy">("summary");
+  const { bars, netPerUnit } = priceComparison(q);
   const active =
     r.active * q.batches + (q.preparations ?? []).reduce((sum, p) => sum + p.batches * p.recipe.active, 0);
 
@@ -34,7 +36,47 @@ export function Result({ q }: { q: Quote }) {
       />
       {tab === "summary" && (
         <>
-          <Text style={s.label}>Costo por producto {money(q.cost / q.quantity)}</Text>
+          <Eyebrow>Comparación por unidad</Eyebrow>
+          {bars.map(({ label, value, width }, index) => (
+            <View key={label} style={{ gap: 6 }}>
+              <View style={s.row}>
+                <Text style={[s.text, { flex: 1 }]}>{label}</Text>
+                <Text style={s.label}>{money(value)}</Text>
+              </View>
+              <View style={{ height: 7, borderRadius: 8, backgroundColor: brand.line }}>
+                <View
+                  style={{
+                    height: 7,
+                    borderRadius: 8,
+                    backgroundColor: [brand.muted, brand.forest, brand.gold][index],
+                    width: `${width}%`,
+                  }}
+                />
+              </View>
+            </View>
+          ))}
+          <View
+            style={{
+              padding: 12,
+              borderRadius: 14,
+              gap: 5,
+              backgroundColor: netPerUnit < 0 ? brand.goldWash : "#E3F2EB",
+            }}
+          >
+            <Text style={s.label}>
+              {netPerUnit === 0
+                ? "El precio cubre justo el costo."
+                : (netPerUnit < 0 ? "Pérdida" : "Ganancia") +
+                  " media por unidad · " +
+                  (Math.abs(netPerUnit) < 0.5 ? "menos de $0.01" : money(Math.abs(netPerUnit)))}
+            </Text>
+            {q.suggested > q.price && (
+              <Text style={s.text}>
+                {q.goal ? "Para alcanzar tu margen" : "Para cubrir el costo"}, sube{" "}
+                {money(q.suggested - q.price)} por unidad.
+              </Text>
+            )}
+          </View>
           <Text style={s.label}>
             {q.minutes} min en serie · {active} min de trabajo y {q.minutes - active} min de espera
           </Text>
@@ -46,14 +88,6 @@ export function Result({ q }: { q: Quote }) {
                 : "Se vende toda la producción final. "}
             Solo se empaca lo vendido.
           </Text>
-          <Text style={s.label}>
-            Para un margen de {q.goal} % necesitas {money(q.suggested)} por producto.
-          </Text>
-          {q.suggested > q.price && (
-            <Text style={s.fine}>
-              {q.profit < 0 ? "Este pedido genera una pérdida." : "El precio queda por debajo de tu meta."}
-            </Text>
-          )}
         </>
       )}
       {tab === "buy" && q.shopping && (

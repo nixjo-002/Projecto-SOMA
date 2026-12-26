@@ -1,3 +1,5 @@
+import { Photo } from "../../business/Photo";
+import { ItemIcon } from "../../business/ItemIcon";
 import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
@@ -11,8 +13,8 @@ import { sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState, useRef, useMemo } from "react";
-import { BackHandler, Image, Text, View, ActivityIndicator } from "react-native";
+import { useCallback, useState, useRef, useMemo } from "react";
+import { BackHandler, Text, View, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
 import { api, type Session } from "../../api";
@@ -21,47 +23,8 @@ import { Hero, Card, Screen, Eyebrow, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
 import { Editor, type Edit } from "../../business/Editor";
-import { money, offerLabel, portions, latest, recipeName, type Workshop } from "../../business/model";
+import { money, unitPrice, portions, latest, recipeName, type Workshop } from "../../business/model";
 
-function Photo({ session, id }: { session: Session; id: string }) {
-  const [url, setUrl] = useState("");
-  const [failed, fail] = useState(false);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    let live = true;
-    api<{ photo: string }>("business/products/" + id + "/photo", session)
-      .then(({ photo }) => {
-        if (live) setUrl("data:image/jpeg;base64," + photo);
-      })
-      .catch(() => {
-        if (live) fail(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [id, session, attempt]);
-  if (failed)
-    return (
-      <GhostButton
-        label="Reintentar cargar foto"
-        onPress={() => {
-          fail(false);
-          retry(attempt + 1);
-        }}
-      />
-    );
-  return url ? (
-    <Image
-      accessibilityLabel="Foto del producto"
-      style={{ width: "100%", height: 180, borderRadius: 16 }}
-      source={{ uri: url }}
-    />
-  ) : (
-    <View style={{ height: 180, justifyContent: "center", backgroundColor: brand.paper, borderRadius: 16 }}>
-      <ActivityIndicator color={brand.forest} accessibilityLabel="Cargando foto" />
-    </View>
-  );
-}
 function Business({ session }: { session: Session }) {
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
@@ -224,14 +187,23 @@ function Business({ session }: { session: Session }) {
                 >
                   {(o) => (
                     <Card key={o.id}>
-                      <Text style={s.title}>{o.name}</Text>
-                      <Text style={s.text}>{offerLabel(o)}</Text>
+                      <View style={s.row}>
+                        <ItemIcon name={o.name} kind="supply" />
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={s.title}>{o.name}</Text>
+                          <Text style={s.text}>
+                            {o.supplier} · {o.size} {o.unit}
+                          </Text>
+                        </View>
+                        <Text style={s.amount}>{money(o.cents)}</Text>
+                      </View>
+                      <Text style={s.label}>{unitPrice(o)}</Text>
                       <Text style={s.small}>
                         Registrado el {new Date(o.created_at).toLocaleDateString("es-EC")}
                       </Text>
                       <GhostButton
                         label="Otra oferta"
-                        onPress={() => setEdit({ kind: "offer", ingredient: o.name })}
+                        onPress={() => setEdit({ kind: "offer", ingredient: o.name, unit: o.unit })}
                       />
                     </Card>
                   )}
@@ -300,6 +272,7 @@ function Business({ session }: { session: Session }) {
                       </Eyebrow>
                       {p.pictured && <Photo session={session} id={p.id} />}
                       <View style={s.row}>
+                        {!p.pictured && <ItemIcon name={p.name} />}
                         <Text style={[s.title, { flex: 1 }]}>{p.name}</Text>
                         <Text style={s.amount}>{money(p.price)}</Text>
                       </View>
@@ -359,9 +332,12 @@ function Business({ session }: { session: Session }) {
                           {new Date(created_at).toLocaleDateString("es-EC")} · Producto v
                           {q.product.revision ?? 1}
                         </Eyebrow>
-                        <Text style={s.title}>
-                          {q.quantity} × {q.product.name}
-                        </Text>
+                        <View style={s.row}>
+                          {!q.product.pictured && <ItemIcon name={q.product.name} size={56} />}
+                          <Text style={[s.title, { flex: 1 }]}>
+                            {q.quantity} × {q.product.name}
+                          </Text>
+                        </View>
                         <Text style={s.text}>
                           Venta {money(q.sale)} · Costo {money(q.cost)}
                         </Text>

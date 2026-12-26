@@ -54,3 +54,13 @@ La creación y la edición comparten cuatro pasos. Cada cambio de paso vuelve al
 4. **[Revisión](receta-revision.png).** Comprueba los datos antes de guardar. Puedes volver a los ingredientes sin perder los tiempos. Al cotizar se calculan las tandas de las subrecetas y el costo completo para la cantidad solicitada.
 
 En el emulador se creó «Brownies de cacao» en Casa Miel. Para obtener 270 g útiles de chocolate con 10 % de merma se requieren 300 g. Desde la revisión se añadió la mezcla y se guardó la receta. Se verificaron en PostgreSQL local las 12 porciones, dos ingredientes, 10 % de merma del chocolate, 30 minutos activos a $6 por hora y 40 de espera. En otra receta se comprobó el [aviso por subreceta duplicada](receta-duplicada.png) y se descartó el cambio. La prueba de 80 ingredientes y 20 subrecetas corresponde a la validación automatizada del formulario.
+
+### Ilustraciones y comparación de precios
+
+En Casa Miel se comprobó que escribir «Torta de fresas» en el [registro](iconos-registro.png) muestra una porción de torta. En [productos](iconos-productos.png) la foto propia tiene prioridad. La selección por nombre funciona localmente con 30 ilustraciones WebP. Si el nombre no se reconoce, aparece una bolsa o una cesta según el tipo de registro.
+
+En [insumos](iconos-insumos.png) se compararon dos ofertas de chocolate. Los 500 g a $4.50 equivalen a $9 por kg y los 1000 g a $8 equivalen a $8 por kg. En [inventario](iconos-inventario.png) se mantiene la ilustración junto a la cantidad disponible.
+
+En la [cotización guardada](iconos-comparacion.png) de dos cajas a $9 se verificaron el costo unitario de $6.20, la ganancia media de $2.80 y el resultado total de $5.60. La meta del 0 % no repite la barra del costo.
+
+Pasaron las 210 pruebas móviles, TypeScript, lint y la exportación Android de Expo. La exportación local aumentó de 10 416 038 a 10 981 490 bytes (552 KiB adicionales). Esta medición corresponde a los archivos exportados, no al tamaño de la APK instalada.

@@ -83,22 +83,13 @@ export function numberField(text: string, label: string, decimal = false, min = 
     );
   return value;
 }
-export function offerLabel(o: Offer) {
+export function unitPrice(o: Pick<Offer, "unit" | "cents" | "size">) {
   const scale = o.unit === "u" ? 1 : 1000;
   const unit = o.unit === "g" ? "kg" : o.unit === "ml" ? "L" : "unidad";
-  return (
-    o.supplier +
-    " · " +
-    money(o.cents) +
-    " / " +
-    o.size +
-    " " +
-    o.unit +
-    " · " +
-    money((o.cents * scale) / o.size) +
-    " por " +
-    unit
-  );
+  return money((o.cents * scale) / o.size) + " por " + unit;
+}
+export function offerLabel(o: Offer) {
+  return o.supplier + " · " + money(o.cents) + " / " + o.size + " " + o.unit + " · " + unitPrice(o);
 }
 
 export function latest<T extends Version>(items: T[]) {
@@ -117,4 +108,17 @@ export function recipeChoices(recipes: Recipe[], selected: string, exclude?: str
   return recipes
     .filter((r) => r.family !== exclude && (r.id === selected || current.includes(r)))
     .map((r) => ({ key: r.id, label: r.name + " · v" + r.revision + " · " + portions(r.portions) }));
+}
+
+// El mínimo se redondea hacia arriba para cubrir la tanda al vender todas las unidades.
+export function priceComparison(q: Pick<Quote, "price" | "cost" | "quantity" | "suggested" | "goal">) {
+  const minimum = Math.ceil(q.cost / q.quantity);
+  const values = [
+    { label: "Cubrir el costo", value: minimum },
+    { label: "Tu precio", value: q.price },
+  ];
+  if (q.goal > 0) values.push({ label: "Meta del " + q.goal + " %", value: q.suggested });
+  const peak = Math.max(1, ...values.map((i) => i.value));
+  const net = q.price * q.quantity - q.cost;
+  return { bars: values.map((i) => ({ ...i, width: (100 * i.value) / peak })), netPerUnit: net / q.quantity };
 }

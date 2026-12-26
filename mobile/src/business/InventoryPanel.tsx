@@ -1,6 +1,7 @@
+import { ItemIcon } from "./ItemIcon";
 import { Choice, Browse } from "./Browse";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
@@ -76,7 +77,10 @@ export function Inventory(props: Props & { addOffer: () => void }) {
                   <Eyebrow>
                     {item.origin} · {l.created}
                   </Eyebrow>
-                  <Text style={s.title}>{item.name}</Text>
+                  <View style={s.row}>
+                    <ItemIcon name={item.name ?? ""} kind={l.offer ? "supply" : "product"} size={52} />
+                    <Text style={[s.title, { flex: 1 }]}>{item.name}</Text>
+                  </View>
                   <Text style={s.label}>
                     {item.amount} {item.unit} · {money(l.value)}
                   </Text>
