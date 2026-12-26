@@ -1,5 +1,5 @@
 "use client";
-import { catalogCards } from "@/lib/catalogVariants";
+import { catalogCards, variantLabel } from "@/lib/catalogVariants";
 import TrackingLink from "./TrackingLink";
 import { useCatalogVisit } from "./useCatalogVisit";
 import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
@@ -198,7 +198,7 @@ function Showcase({
                 <span className={styles.frame}>
                   {p.pictured ? <Image unoptimized fill alt="" src={source(p)} /> : p.name.slice(0, 1)}
                 </span>
-                <span>{p.name}</span>
+                <span>{variantLabel(p)}</span>
                 <strong>{money(p.price)} ↗</strong>
               </button>
             )
@@ -233,7 +233,7 @@ export default function Store({
   const applies = offer?.products.some((id) => cart[id] > 0);
   const names = items
     .filter((p) => offer?.products.includes(p.id))
-    .map((p) => p.name)
+    .map((p) => variantLabel(p))
     .join(" · ");
 
   const media = (id: string) => (draftImages ? draftImages[id] : "/api/catalogo/" + code + "/" + id);
@@ -352,7 +352,7 @@ export default function Store({
       (p) => [instructions[p.id]?.trim(), notes].filter(Boolean).join("\n").length > 500,
     );
     if (tooLong) {
-      setError("Las indicaciones de " + tooLong.name + " y las generales juntas admiten 500 caracteres.");
+      setError("Las indicaciones de " + variantLabel(tooLong) + " y las generales juntas admiten 500 caracteres.");
       return;
     }
     const delivery = String(fields.get("delivery"));
@@ -535,7 +535,7 @@ export default function Store({
               <button
                 className={styles.feature}
                 onClick={() => jump(feature.id)}
-                aria-label={"Ver " + feature.name}
+                aria-label={"Ver " + variantLabel(feature)}
               >
                 <div className={styles.art}>{seal}</div>
                 <div className={styles.cover}>
@@ -546,7 +546,7 @@ export default function Store({
                   )}
                 </div>
                 <div className={styles.caption}>
-                  {feature.name} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
+                  {variantLabel(feature)} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
                 </div>
               </button>
             )
@@ -590,7 +590,7 @@ export default function Store({
                   <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
                 )}
                 {p.pictured ? (
-                  <Image unoptimized fill alt={p.name} src={card(p)} />
+                  <Image unoptimized fill alt={variantLabel(p)} src={card(p)} />
                 ) : (
                   <>
                     {seal}
@@ -645,7 +645,7 @@ export default function Store({
                 <button
                   disabled={cart[p.id] >= 10000}
                   onClick={() => change(p.id, (cart[p.id] ?? 0) + 1)}
-                  aria-label={"Agregar " + p.name}
+                  aria-label={"Agregar " + variantLabel(p)}
                 >
                   {cart[p.id] ? "En carrito · " + cart[p.id] : "Agregar"}
                   <Plus size={18} aria-hidden />
@@ -690,7 +690,7 @@ export default function Store({
                     unoptimized
                     fill
                     src={views[view] ?? views[0]}
-                    alt={current.name + " · Vista " + (view + 1)}
+                    alt={variantLabel(current) + " · Vista " + (view + 1)}
                   />
                 </div>
                 {views.length > 1 && (
@@ -711,7 +711,7 @@ export default function Store({
               </div>
             )}
             <div className={styles.productInfo}>
-              <h2 id="product-title">{activeCard?.title ?? current.name}</h2>
+              <h2 id="product-title">{activeCard?.title ?? variantLabel(current)}</h2>
               {activeCard?.grouped && (
                 <div className={styles.variants} role="group" aria-label="Elige una variante">
                   {activeCard.options.map((option) => (
@@ -803,9 +803,9 @@ export default function Store({
                 <div key={p.id} className={styles.lineGroup}>
                   <div className={styles.line}>
                     <label>
-                      {p.name} · {money(p.price)} c/u
+                      {variantLabel(p)} · {money(p.price)} c/u
                       <input
-                        aria-label={"Cantidad de " + p.name}
+                        aria-label={"Cantidad de " + variantLabel(p)}
                         type="number"
                         required
                         min="1"
@@ -816,20 +816,20 @@ export default function Store({
                     </label>
                     <div>
                       <strong>{money(p.price * cart[p.id])}</strong>
-                      <button type="button" aria-label={"Quitar " + p.name} onClick={() => remove(p.id)}>
+                      <button type="button" aria-label={"Quitar " + variantLabel(p)} onClick={() => remove(p.id)}>
                         Quitar
                       </button>
                     </div>
                   </div>
                   <details>
                     <summary>
-                      Indicaciones para {p.name}
+                      Indicaciones para {variantLabel(p)}
                       {instructions[p.id]?.trim() ? " ✓" : ""}
                     </summary>
                     <textarea
                       rows={2}
                       maxLength={160}
-                      aria-label={"Indicaciones para " + p.name}
+                      aria-label={"Indicaciones para " + variantLabel(p)}
                       placeholder="Color, presentación o mensaje especial"
                       value={instructions[p.id] ?? ""}
                       onChange={(e) => setInstructions({ ...instructions, [p.id]: e.target.value })}

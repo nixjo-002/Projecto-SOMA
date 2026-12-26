@@ -33,6 +33,7 @@ type Settings = Omit<CatalogDto, 'categories' | 'listings'> & {
   categories: Record<string, string>;
 };
 type Inquiry = InquiryDto & {
+  variantGroup: string | null;
   quote: string | null;
   price: number;
   archived: boolean;
@@ -89,7 +90,7 @@ export class CatalogService {
         [id],
       );
       const { rows: requests } = await c.query(
-        `SELECT i.id,i.cart,i.name,i.phone,i.product,i.quantity,i.price,i.notes,i.quote,
+        `SELECT i.id,i.cart,i.variant_group AS "variantGroup",i.name,i.phone,i.product,i.quantity,i.price,i.notes,i.quote,
  to_char(i.delivery,'YYYY-MM-DD"T"HH24:MI') AS delivery
  FROM business_inquiries i LEFT JOIN business_orders o USING(business_id,quote)
  WHERE i.business_id=$1 AND NOT i.archived AND o.quote IS NULL ORDER BY i.created_at DESC,i.cart,i.product`,
@@ -608,8 +609,8 @@ export class CatalogService {
         d,
       );
       const result = await db.query(
-        `INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes,visit,promo_kind,list_price)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        `INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes,visit,promo_kind,list_price,variant_group)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
  ON CONFLICT(business_id,id) DO UPDATE SET id=i.id WHERE
  i.cart IS NULL AND i.price=excluded.price AND (i.product,i.quantity,i.name,i.phone,i.delivery,i.notes)=(excluded.product,excluded.quantity,excluded.name,excluded.phone,excluded.delivery,excluded.notes)`,
         [
@@ -625,6 +626,7 @@ export class CatalogService {
           d.visit,
           line.promo,
           line.list,
+          store.listings[product]?.variantGroup ?? null,
         ],
       );
       if (!result.rowCount)
@@ -659,7 +661,7 @@ export class CatalogService {
     const {
       rows: [request],
     } = await c.query<Inquiry>(
-      'SELECT product,quantity,quote,price,archived FROM business_inquiries WHERE business_id=$1 AND id=$2 FOR UPDATE',
+      'SELECT variant_group AS "variantGroup",product,quantity,quote,price,archived FROM business_inquiries WHERE business_id=$1 AND id=$2 FOR UPDATE',
       [id, d.id],
     );
     if (!request || request.archived)
@@ -693,7 +695,9 @@ export class CatalogService {
         goal: 0,
       };
       const snapshot = {
-        product,
+        product: request.variantGroup
+          ? { ...product, name: request.variantGroup + ' · ' + product.name }
+          : product,
         recipe,
         ...inputs,
         ...calculate(recipe, product, inputs, recipes),

@@ -30,7 +30,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
       closed: string[];
       products: string[];
       profile: ProfileDto;
-      listings: Record<string, { price?: number }>;
+      listings: Record<string, { price?: number; variantGroup?: string }>;
     }>(
       'SELECT business_id,version,closed,products,profile,listings FROM business_catalogs WHERE code=$1 AND enabled FOR UPDATE',
       [code],
@@ -40,6 +40,7 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     const lines = d.items.map((i) => ({
       product: i.product.toLowerCase(),
       quantity: i.quantity,
+      variant: store.listings[i.product.toLowerCase()]?.variantGroup,
       notes: [i.instruction?.trim(), d.notes.trim()].filter(Boolean).join('\n'),
     }));
     if (lines.some((line) => line.notes.length > 500))
@@ -89,9 +90,9 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     );
     const priced = await priceLines(c, id, store, lines, d);
     const saved = await c.query(
-      `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes,visit,promo_kind,list_price)
- SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,x.notes,$7,x.promo,x.list
- FROM jsonb_to_recordset($6::jsonb) x(product uuid,quantity int,price int,promo text,list int,notes text)
+      `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes,visit,promo_kind,list_price,variant_group)
+ SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,x.notes,$7,x.promo,x.list,x.variant
+ FROM jsonb_to_recordset($6::jsonb) x(product uuid,quantity int,price int,promo text,list int,notes text,variant text)
  JOIN business_products p ON p.business_id=$1 AND p.id=x.product`,
       [id, d.id, d.name, d.phone, d.delivery, JSON.stringify(priced), d.visit],
     );
@@ -117,7 +118,7 @@ export async function trackCart(pool: Pool, code: string, tracking: string) {
     delivery: string;
   }>(
     `
- SELECT p.name,i.quantity,i.price,coalesce(o.discount,0)::float8 AS discount,COALESCE(o.status,CASE WHEN i.archived THEN 'declined' ELSE 'pending' END) AS status,
+ SELECT concat_ws(' · ',i.variant_group,p.name) AS name,i.quantity,i.price,coalesce(o.discount,0)::float8 AS discount,COALESCE(o.status,CASE WHEN i.archived THEN 'declined' ELSE 'pending' END) AS status,
  to_char(coalesce(o.delivery AT TIME ZONE 'America/Guayaquil',i.delivery),'YYYY-MM-DD"T"HH24:MI') AS delivery
  FROM business_carts b JOIN business_catalogs c USING(business_id)
  JOIN business_inquiries i ON i.business_id=b.business_id AND i.cart=b.id

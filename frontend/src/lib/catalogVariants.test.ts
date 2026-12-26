@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { catalogCards } from "./catalogVariants";
+import { catalogCards, variantLabel } from "./catalogVariants";
 import { priceOffer } from "./catalogOffer";
 
 const small = {
@@ -32,11 +32,18 @@ it("reúne las variantes y conserva los precios y las identidades de cada línea
     ["a", 500],
     ["b", 400],
   ]);
-  expect(catalogCards(items, "Individual")[0].product.id).toBe("a");
+  expect(catalogCards(items, "Individual")[0]).toMatchObject({
+    grouped: false, title: "Torta · Mini", minimum: 500, options: [{ id: "a" }],
+  });
   expect(catalogCards(items, "Otra")).toHaveLength(0);
 });
 
 it("no fuerza un selector si solo queda una variante ni agrupa productos sin título compartido", () => {
-  expect(catalogCards([small])[0]).toMatchObject({ grouped: false, title: "Mini" });
+  expect(catalogCards([small])[0]).toMatchObject({ grouped: false, title: "Torta · Mini" });
   expect(catalogCards([small, large].map((p) => ({ ...p, variantGroup: "" })))).toHaveLength(2);
+});
+
+it("distingue tamaños iguales de productos diferentes", () => {
+  expect(["Torta", "Pan", ""].map((variantGroup) => variantLabel({ variantGroup, name: "Grande" })))
+    .toEqual(["Torta · Grande", "Pan · Grande", "Grande"]);
 });

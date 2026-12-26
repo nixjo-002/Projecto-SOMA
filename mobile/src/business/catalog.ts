@@ -26,6 +26,7 @@ export type Catalog = {
   products: string[];
 };
 export type Inquiry = {
+  variantGroup?: string | null;
   cart?: string | null;
   id: string;
   product: string;
@@ -48,6 +49,14 @@ export function toggleProduct(products: Product[], ids: string[], item: Product)
   if (ids.includes(item.id)) return ids.filter((id) => id !== item.id);
   const older = products.find((p) => p.family === item.family && ids.includes(p.id));
   return older ? ids.map((id) => (id === older.id ? item.id : id)) : [...ids, item.id];
+}
+
+export function inquiryLabel(
+  request: Pick<Inquiry, "variantGroup" | "product">,
+  products: Pick<Product, "id" | "name">[],
+) {
+  const name = products.find((p) => p.id === request.product)?.name ?? "Producto";
+  return request.variantGroup ? request.variantGroup + " · " + name : name;
 }
 
 export function groupRequests(requests: Inquiry[]) {

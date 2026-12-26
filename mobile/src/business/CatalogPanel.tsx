@@ -39,6 +39,7 @@ import {
   webSettings,
   type Profile,
   groupRequests,
+  inquiryLabel,
   choices,
   toggleProduct,
   type Catalog,
@@ -249,7 +250,7 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
                   .filter((item) => item.notes)
                   .map(
                     (item) =>
-                      (data.products.find((p) => p.id === item.product)?.name ?? "Producto") +
+                      inquiryLabel(item, data.products) +
                       " · " +
                       item.notes,
                   )
@@ -290,7 +291,7 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
                   </>
                 )}
                 {items.map((r) => {
-                  const name = data.products.find((p) => p.id === r.product)?.name ?? "Producto";
+                  const name = inquiryLabel(r, data.products);
                   const label = r.quote ? "Retomar pedido" : "Cotizar y revisar";
                   const review = () => void send(() => quote(r));
                   return (

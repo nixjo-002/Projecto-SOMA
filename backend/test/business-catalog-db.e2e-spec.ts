@@ -147,7 +147,11 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await catalog.save(owner, {
       ...settings,
       version,
-      listings: settings.listings.map((line) => ({ ...line, price: 2000 })),
+      listings: settings.listings.map((line) => ({
+        ...line,
+        variantGroup: 'Nuevo grupo',
+        price: 2000,
+      })),
     });
     const inbox = await catalog.settings(owner);
     const requests = inbox.requests as { id: string; product: string }[];
@@ -158,6 +162,14 @@ describeDb('Catálogo local con PostgreSQL', () => {
         action: 'quote',
       });
       if (!('id' in quote)) throw Error('Falta la cotización web');
+      expect(quote.snapshot).toMatchObject({
+        product: {
+          name:
+            request.product === small.id
+              ? 'Brownies · Caja de 6'
+              : 'Brownies · Caja de 12',
+        },
+      });
       const { id: customer } = await orders.customer(owner, {
         name: 'Bea',
         phone: '',
@@ -180,9 +192,13 @@ describeDb('Catálogo local con PostgreSQL', () => {
         ).rejects.toThrow('bandeja');
         await orders.order(owner, booking);
         const tracked = await catalog.track(code, submitted.tracking);
-        expect(tracked.items.find((i) => i.name === 'Caja de 6')).toMatchObject(
-          { status: 'declined', delivery: '2090-01-10T12:00', discount: 0 },
-        );
+        expect(
+          tracked.items.find((i) => i.name === 'Brownies · Caja de 6'),
+        ).toMatchObject({
+          status: 'declined',
+          delivery: '2090-01-10T12:00',
+          discount: 0,
+        });
       }
       expect(quote).toMatchObject({
         snapshot:
@@ -1023,7 +1039,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(await catalog.track(saved.code, first.tracking)).toEqual({
       items: [
         {
-          name: 'Pan',
+          name: 'Panes de casa · Pan',
           quantity: 3,
           price: 150,
           discount: 0,
@@ -1031,7 +1047,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           delivery: cart.delivery,
         },
         {
-          name: 'Pan dulce',
+          name: 'Panes de casa · Pan dulce',
           quantity: 2,
           price: 220,
           discount: 0,

@@ -7,6 +7,11 @@ type Option = {
   variantGroup?: string;
 };
 
+export function variantLabel(item: Pick<Option, "name" | "variantGroup">) {
+  const group = item.variantGroup?.trim().replace(/\s+/g, " ");
+  return group ? group + " · " + item.name : item.name;
+}
+
 export function catalogCards<T extends Option>(items: T[], category = "") {
   const groups = new Map<string, T[]>();
   for (const item of items) {
@@ -20,14 +25,14 @@ export function catalogCards<T extends Option>(items: T[], category = "") {
     const matches = category ? options.filter((item) => item.category === category) : options;
     if (!matches.length) return [];
     const product = matches.find((item) => item.pictured) ?? matches[0];
-    const grouped = options.length > 1;
+    const grouped = matches.length > 1;
     return [
       {
         product,
-        options,
+        options: matches,
         grouped,
-        title: grouped ? options[0].variantGroup! : product.name,
-        minimum: Math.min(...options.map((item) => item.price)),
+        title: grouped ? options[0].variantGroup! : variantLabel(product),
+        minimum: Math.min(...matches.map((item) => item.price)),
       },
     ];
   });

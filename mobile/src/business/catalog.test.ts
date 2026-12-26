@@ -10,6 +10,7 @@ import {
   editor,
   webSettings,
   groupRequests,
+  inquiryLabel,
   choices,
   toggleProduct,
 } from "./catalog";
@@ -121,4 +122,10 @@ it("publica solo variantes elegidas y exige nombres distintos en la misma ficha"
   expect(webSettings(draft, ["a"], products).listings[0].variantGroup).toBe("Pan artesanal");
   const named = [p, { ...other, name: "Pan de semillas" }];
   expect(webSettings(draft, ["a", "b"], named).listings).toHaveLength(2);
+});
+
+it("usa el grupo de la solicitud y admite pedidos antiguos", () => {
+  const products = [{ id: "1", name: "Grande" }];
+  expect(inquiryLabel({ product: "1", variantGroup: "Torta" }, products)).toBe("Torta · Grande");
+  expect(inquiryLabel({ product: "1" }, products)).toBe("Grande");
 });
