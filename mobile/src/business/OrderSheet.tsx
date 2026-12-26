@@ -1,0 +1,443 @@
+import { Result } from "./Result";
+import { useRef, useState } from "react";
+import { Text } from "react-native";
+import { api, type Session } from "../api";
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import { Card, Eyebrow, s } from "../member/ui";
+import {
+  Chips,
+  DateField,
+  Field,
+  FormError,
+  GhostButton,
+  PrimaryButton,
+  Segmented,
+  Sheet,
+  TextBox,
+} from "../member/finance/kit";
+import { todayEcuador } from "../member/finance/input";
+import { useMovementDraft } from "../updateAccess";
+import { money, numberField, type Workshop } from "./model";
+import {
+  due,
+  paid,
+  labels,
+  next,
+  openOrder,
+  when,
+  previewSlot,
+  overlaps,
+  earlierSlot,
+  type Order,
+  type Status,
+} from "./orders";
+
+export type Task =
+  | { kind: "create"; quote: Workshop["quotes"][number] }
+  | { kind: "detail"; order: Order }
+  | { kind: "customer" };
+type Props = {
+  session: Session;
+  data: Workshop;
+  task: Task;
+  close: () => void;
+  saved: (tab: string) => void;
+};
+type Mode = "plan" | "customer" | "create" | "detail" | "move" | "pay" | "refund";
+const titles = {
+  plan: "Producción y costos",
+  customer: "Nuevo cliente",
+  create: "Confirmar pedido",
+  detail: "Detalle del pedido",
+  move: "Reprogramar",
+  pay: "Registrar cobro",
+  refund: "Registrar devolución",
+};
+const actions: Partial<Record<Status, string>> = {
+  preparing: "Iniciar preparación",
+  ready: "Marcar listo",
+  delivered: "Registrar entrega",
+  cancelled: "Cancelar pedido",
+};
+export function OrderSheet({ session, data, task, close, saved }: Props) {
+  const [mode, setMode] = useState<Mode>(task.kind);
+  useMovementDraft(mode !== "detail");
+  const order = task.kind === "detail" ? task.order : undefined;
+  const quote = task.kind === "create" ? task.quote : undefined;
+  const [customer, setCustomer] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const today = todayEcuador();
+  const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? today);
+  const [hour, setHour] = useState(order?.delivery.slice(11) ?? "");
+  const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<"cash" | "transfer">("cash");
+  const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [error, setError] = useState("");
+  const [customers, setCustomers] = useState(data.customers);
+  const selected = customers.find((c) => c.id === (order?.customer ?? customer));
+  const q = quote?.snapshot;
+  const product = q
+    ? q.quantity + " × " + q.product.name
+    : order
+      ? order.quantity + " × " + order.product
+      : "";
+  const minutes = order
+    ? (Date.parse(order.finishes + ":00Z") - Date.parse(order.starts + ":00Z")) / 60000
+    : (q?.minutes ?? 0);
+  const slot = previewSlot(day, hour, minutes, buffer);
+  const conflict = slot ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
+  const suggested = slot && conflict ? earlierSlot(slot, data.orders, order?.quote) : null;
+  const plan = order
+    ? (data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote])
+    : undefined;
+  const refund = mode === "refund";
+  const limit = order ? (refund ? paid(order) : due(order)) : 0;
+  function change(m: Mode) {
+    setMode(m);
+    setError("");
+    setAmount("");
+  }
+  function back() {
+    if (mode === task.kind) close();
+    else change(task.kind);
+  }
+  async function send(path: string, body: unknown) {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ id?: string; repeated?: boolean }>("business/" + path, session, body);
+      if (path === "customers" && quote && result.id) {
+        setCustomers([...customers, { name: name.trim(), phone, id: result.id }]);
+        setCustomer(result.id);
+        setPhone("");
+        setName("");
+        change("create");
+        return;
+      }
+      if (result.repeated) {
+        setDialog({
+          title: "Movimiento ya registrado",
+          message: "No se volvió a registrar el importe. Revisa el saldo actualizado.",
+          actions: [{ label: "Ver pedidos", onPress: () => saved("order") }],
+        });
+        return;
+      }
+      saved(path === "customers" ? "customer" : "order");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  function review(title: string, message: string, path: string, body: unknown, danger = false) {
+    setDialog({
+      title,
+      message,
+      tone: danger ? "danger" : "forest",
+      actions: [
+        { label: "Volver", tone: "cancel" },
+        { label: title, tone: danger ? "danger" : "primary", onPress: () => void send(path, body) },
+      ],
+    });
+  }
+  function schedule() {
+    if (!slot) {
+      setError("Escribe la hora en formato 24 h (ej. 16:30) y una anticipación entre 0 y 1440 minutos.");
+      return;
+    }
+    if (!selected) {
+      setError("Elige un cliente.");
+      return;
+    }
+    const common = { delivery: slot.delivery, buffer: Number(buffer) };
+    const message =
+      selected.name +
+      " · " +
+      product +
+      "\nProducción desde " +
+      when(slot.starts) +
+      "\nEntrega " +
+      when(slot.delivery) +
+      "\nTotal " +
+      money(q?.sale ?? order!.sale);
+    if (order)
+      review("Reprogramar pedido", message, "reschedule", {
+        ...common,
+        previous: order.delivery,
+        previousBuffer: order.buffer,
+        quote: order.quote,
+      });
+    else
+      review(
+        "Confirmar pedido",
+        message + "\nSe reservará la franja. Los cobros se registran aparte.",
+        "orders",
+        { ...common, quote: quote!.id, customer, notes },
+      );
+  }
+  function collect(o: Order) {
+    try {
+      const cents = numberField(amount, "Importe", true, 1, 100000000000);
+      if (cents > limit) throw new Error("El máximo es " + money(limit) + ".");
+      review(
+        refund ? "Confirmar devolución" : "Confirmar cobro",
+        selected?.name +
+          " · " +
+          product +
+          "\n" +
+          money(cents) +
+          " · " +
+          (method === "cash" ? "Efectivo" : "Transferencia") +
+          "\nSaldo posterior " +
+          money(due(o) + (refund ? cents : -cents)) +
+          "\nRegistra solo dinero que ya cambió de manos.",
+        "collections",
+        { quote: o.quote, sequence: o.entries.length + 1, cents: refund ? -cents : cents, method },
+        refund,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function advance(o: Order, status: Status) {
+    review(
+      actions[status]!,
+      selected?.name +
+        " · " +
+        product +
+        "\n" +
+        when(o.delivery) +
+        "\n" +
+        (status === "cancelled"
+          ? "Se libera la franja y se conserva el historial."
+          : status === "delivered"
+            ? "Pendiente de cobro " + money(due(o))
+            : "Nuevo estado · " + labels[status]),
+      "status",
+      { quote: o.quote, status },
+      status === "cancelled",
+    );
+  }
+  return (
+    <>
+      <Sheet
+        visible
+        title={titles[mode]}
+        subtitle={mode === "customer" ? data.shop.name : product}
+        busy={busy}
+        onClose={back}
+      >
+        {mode === "customer" && (
+          <>
+            <Field label="Nombre del cliente">
+              <TextBox
+                accessibilityLabel="Nombre del cliente"
+                value={name}
+                onChangeText={setName}
+                maxLength={90}
+              />
+            </Field>
+            <Field label="Teléfono (opcional)">
+              <TextBox
+                accessibilityLabel="Teléfono"
+                value={phone}
+                keyboardType="phone-pad"
+                onChangeText={setPhone}
+                maxLength={20}
+              />
+            </Field>
+            <PrimaryButton
+              label="Guardar cliente"
+              busy={busy}
+              disabled={!name.trim()}
+              onPress={() => {
+                const digits = phone.replace(/[\s()-]/g, "");
+                if (!/^(?:[+]?[0-9]{7,15})?$/.test(digits)) {
+                  setError("Revisa el teléfono (7 a 15 dígitos).");
+                  return;
+                }
+                void send("customers", { name: name.trim(), phone: digits });
+              }}
+            />
+          </>
+        )}
+        {(mode === "create" || mode === "move") && (
+          <>
+            {quote && (
+              <>
+                <Text style={s.label}>
+                  {money(quote.snapshot.sale)} · {minutes} min de producción
+                </Text>
+                {quote.snapshot.profit < 0 && (
+                  <Text style={s.fine}>Pérdida prevista de {money(-quote.snapshot.profit)}</Text>
+                )}
+                <Field label="Cliente">
+                  <Chips
+                    items={customers.map((c) => ({
+                      key: c.id,
+                      label: c.name + (c.phone ? " · " + c.phone : ""),
+                    }))}
+                    selected={customer}
+                    onPick={setCustomer}
+                  />
+                </Field>
+                <GhostButton label="Nuevo cliente" onPress={() => change("customer")} />
+              </>
+            )}
+            <Field label="Fecha de entrega">
+              <DateField value={day} onChange={setDay} today={today} min={today} />
+            </Field>
+            <Field label="Hora de entrega · Ecuador continental">
+              <TextBox
+                accessibilityLabel="Hora de entrega"
+                placeholder="16:30 o 1630"
+                keyboardType="number-pad"
+                value={hour}
+                onChangeText={setHour}
+                maxLength={5}
+              />
+            </Field>
+            <Field label="Minutos entre producción y entrega">
+              <TextBox
+                accessibilityLabel="Minutos de anticipación"
+                value={buffer}
+                onChangeText={setBuffer}
+                keyboardType="number-pad"
+              />
+            </Field>
+            {slot && (
+              <Card>
+                <Eyebrow>Reserva del taller</Eyebrow>
+                <Text style={s.label}>Empezar {when(slot.starts)}</Text>
+                <Text style={s.text}>Terminar {when(slot.finishes)}</Text>
+                {conflict && (
+                  <Text style={s.fine}>
+                    Coincide con {conflict.product} de {when(conflict.starts)} a {when(conflict.finishes)}.
+                    Cambia la hora o la anticipación.
+                  </Text>
+                )}
+                {suggested && (
+                  <GhostButton
+                    label={"Empezar antes · " + when(suggested.start)}
+                    onPress={() => setBuffer(String(suggested.buffer))}
+                  />
+                )}
+              </Card>
+            )}
+            {quote && (
+              <Field label="Entrega, dirección o indicaciones">
+                <TextBox
+                  multiline
+                  accessibilityLabel="Indicaciones"
+                  maxLength={500}
+                  value={notes}
+                  onChangeText={setNotes}
+                />
+              </Field>
+            )}
+            <PrimaryButton label="Revisar pedido" busy={busy} disabled={!!conflict} onPress={schedule} />
+          </>
+        )}
+        {mode === "plan" && plan && <Result q={plan} />}
+        {mode === "detail" && order && (
+          <>
+            <Eyebrow>{labels[order.status]}</Eyebrow>
+            <Text style={s.title}>{selected?.name}</Text>
+            {!!selected?.phone && <Text style={s.text}>{selected.phone}</Text>}
+            <Text style={s.label}>Entrega {when(order.delivery)}</Text>
+            <Text style={s.text}>
+              Producción de {when(order.starts)} a {when(order.finishes)}
+            </Text>
+            {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
+            {plan && <GhostButton label="Ver tandas, costos y compras" onPress={() => change("plan")} />}
+            <Card>
+              <Text style={s.label}>
+                Total {money(order.sale)} · Recibido {money(paid(order))}
+              </Text>
+              <Text style={s.title}>
+                {order.status === "cancelled"
+                  ? "Cancelado"
+                  : due(order)
+                    ? "Por cobrar " + money(due(order))
+                    : "Pagado"}
+              </Text>
+              {order.entries.map((e) => (
+                <Text key={e.sequence} style={s.small}>
+                  {when(e.created)} · {e.method === "cash" ? "Efectivo" : "Transferencia"} · {money(e.cents)}
+                </Text>
+              ))}
+              {due(order) > 0 && (
+                <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+              )}
+              {paid(order) > 0 && (
+                <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
+              )}
+            </Card>
+            {next[order.status] && (
+              <PrimaryButton
+                label={actions[next[order.status]!]!}
+                busy={busy}
+                onPress={() => advance(order, next[order.status]!)}
+              />
+            )}
+            {order.status === "confirmed" && (
+              <GhostButton label="Reprogramar" onPress={() => change("move")} disabled={busy} />
+            )}
+            {openOrder(order) &&
+              (paid(order) > 0 ? (
+                <Text style={s.small}>
+                  Para cancelar, devuelve primero el importe recibido y registra la devolución.
+                </Text>
+              ) : (
+                <GhostButton
+                  label="Cancelar pedido"
+                  disabled={busy}
+                  onPress={() => advance(order, "cancelled")}
+                />
+              ))}
+          </>
+        )}
+        {(mode === "pay" || refund) && order && (
+          <>
+            <Text style={s.label}>
+              {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
+            </Text>
+            <Field label="Importe (USD)">
+              <TextBox
+                accessibilityLabel="Importe"
+                keyboardType="decimal-pad"
+                value={amount}
+                onChangeText={setAmount}
+              />
+            </Field>
+            <GhostButton label={"Usar " + money(limit)} onPress={() => setAmount((limit / 100).toFixed(2))} />
+            <Segmented
+              value={method}
+              onChange={setMethod}
+              options={[
+                { value: "cash", label: "Efectivo" },
+                { value: "transfer", label: "Transferencia" },
+              ]}
+            />
+            <Text style={s.small}>Este registro no mueve dinero en el banco ni modifica los ahorros.</Text>
+            <PrimaryButton
+              busy={busy}
+              label={refund ? "Revisar devolución" : "Revisar cobro"}
+              onPress={() => collect(order)}
+            />
+          </>
+        )}
+        {!!error && <FormError text={error} />}
+      </Sheet>
+      <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
+    </>
+  );
+}

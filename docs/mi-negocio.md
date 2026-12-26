@@ -100,7 +100,7 @@ En cada etapa probar dos negocios y dos cuentas, pérdida de red y regresión de
 
 La rama incorpora la línea móvil de 0.9.1 (22). El acceso está en **Perfil → Mi negocio** con una sesión de socio. Al crear el negocio aparece también en Inicio. La pantalla requiere conexión al servidor local. El administrador y la consulta de cuentas a cargo quedan fuera del módulo.
 
-Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. La siguiente, `1798243442689_business-versions.ts`, asigna una familia y versión inicial a cada receta y producto existentes y agrega la lista de subrecetas. Conserva las cotizaciones guardadas. Las pruebas de integración crean dos cuentas ficticias y las eliminan al terminar.
+Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. La siguiente, `1798243442689_business-versions.ts`, asigna una familia y versión inicial a cada receta y producto existentes y agrega la lista de subrecetas. Conserva las cotizaciones guardadas. La migración `1798244242613_business-orders.ts` añade clientes, pedidos y movimientos de cobro. Las pruebas de integración crean cuentas ficticias y las eliminan al terminar.
 
 ```bash
 bash scripts/copia-local.sh db
@@ -109,7 +109,7 @@ export DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=soma_negocios_test DB_USER=soma
 export DATABASE_URL=postgresql://soma@127.0.0.1:5433/soma_negocios_test
 node_modules/.bin/tsc -p tsconfig.migrations.json
 node_modules/.bin/node-pg-migrate up -m dist/migrations
-TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- --runInBand businesses-db
+TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- --runInBand business
 ```
 
 La base debe existir antes de migrar. Para probar con el emulador, apuntar el backend a esa misma base, desactivar las salidas de mensajería según la guía local y usar la web como intermediaria. La app local necesita los módulos nativos de 0.9.1, incluido ExpoNetwork. La instalación de desarrollo necesita Metro. La sesión de prueba debe pertenecer a esta base.
@@ -140,6 +140,18 @@ En el editor, agregar una subreceta y anotar las porciones que requiere cada tan
 
 La lista de compras agrupa por oferta, redondea a paquetes completos después de combinar los consumos y no incluye empaque, trabajo ni otros gastos. Se deriva de cada cotización sin reescribir los importes históricos.
 
+### Clientes y pedidos en el piloto
+
+En **Cotizaciones → Crear pedido**, elegir un cliente existente o darlo de alta con nombre y teléfono opcional. El cliente queda guardado al pulsar «Guardar cliente», incluso si después se abandona el pedido. Se puede buscar por nombre o teléfono en Clientes y consultar sus pedidos y saldo.
+
+1. Indicar fecha, hora de Ecuador continental y minutos entre el final de la preparación y la entrega. La [confirmación del pedido](mi-negocio/confirmar-pedido.png) muestra la hora de inicio, la entrega y el importe congelado. Una cotización admite un solo pedido. Para repetir una venta se guarda otra cotización.
+2. **Pedidos → Entregas** presenta los pedidos activos en orden de entrega. En **Taller** se agrupan por día de inicio de producción. Cada negocio tiene una sola franja de trabajo a la vez. Se incluyen los tiempos de espera y se rechazan inicios pasados. Si se solapan dos franjas, la app ofrece adelantar la nueva cuando encuentra un hueco dentro de las 24 horas previas a la entrega. El servidor vuelve a comprobar el horario dentro de una transacción con bloqueo por negocio.
+3. Se puede reprogramar mientras el pedido está confirmado. Al iniciar la preparación, la reserva sigue vigente hasta marcar el pedido listo. Después se puede registrar la entrega aunque falte dinero por cobrar. **Saldos** incluye los pedidos entregados con deuda. **Historial** muestra entregas y cancelaciones.
+4. El [detalle del pedido](mi-negocio/detalle-pedido.png) registra efectivo o transferencias ya realizados. Revisar el [anticipo y el saldo resultante](mi-negocio/anticipo.png) antes de confirmar. Cada movimiento tiene una secuencia por pedido. Reenviar la misma secuencia, importe y medio devuelve el movimiento ya registrado. Un contenido distinto en la misma posición exige actualizar. Los importes no pueden superar el saldo ni dejar el neto cobrado por debajo de cero. Las devoluciones se registran por separado y vuelven a abrir saldo. Para cancelar hay que devolver primero todo lo recibido. Una entrega finalizada no se puede cancelar.
+5. [Compras del día](mi-negocio/compras-del-dia.png) suma necesidades de los pedidos confirmados que aún no han empezado, agrupadas por oferta y día de inicio. Redondea después de sumar. La lista asume existencias iniciales nulas. No modifica costos, no fusiona tandas entre pedidos y no registra una compra real.
+
+**Prueba en Casa Miel.** El [26 de diciembre de 2026](mi-negocio/entregas.png) se programaron dos entregas ficticias. Para la venta de $18, la producción se reservó de 13:00 a 14:10. Para la de $24, de 14:18 a 16:00. Después del anticipo de $8 quedan $34 por cobrar. Ambas preparaciones requieren 875 g de chocolate y 1.000 g de mezcla. Comprando juntos se necesitan $15,20 en lugar de dos compras de $11,60 cada una.
+
 ### Límites actuales
 
-Una cuenta puede crear un negocio. Las cantidades son enteras en gramos, mililitros o unidades y la merma se indica en porcentajes enteros entre 0 y 99. Cada oferta registra proveedor y fecha. Una receta admite hasta 80 ingredientes, 20 subrecetas directas y 60 preparaciones dependientes en total. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Guardar no reserva insumos ni cobra. Siguen pendientes los borradores sin conexión, inventario, pedidos confirmados y publicación de páginas.
+Una cuenta puede crear un negocio. Las cantidades son enteras en gramos, mililitros o unidades y la merma se indica en porcentajes enteros entre 0 y 99. Cada oferta registra proveedor y fecha. Una receta admite hasta 80 ingredientes, 20 subrecetas directas y 60 preparaciones dependientes en total. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Confirmar un pedido reserva tiempo. La disponibilidad de insumos y los horarios laborales quedan a cargo del usuario. Los cobros solo afectan al registro del negocio. Siguen pendientes los borradores sin conexión, el inventario, las devoluciones comerciales con ajuste de la venta y la publicación de páginas.

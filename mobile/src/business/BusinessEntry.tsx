@@ -34,7 +34,7 @@ export function BusinessEntry({ home = false }: { home?: boolean }) {
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={s.label}>{home ? active?.shop.name : "Mi negocio"}</Text>
           <Text style={s.small}>
-            {home ? "Mi negocio · Cotizar productos" : "Insumos, recetas, productos y cotizaciones"}
+            {home ? "Mi negocio · Pedidos y cotizaciones" : "Clientes, pedidos, recetas y productos"}
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color={brand.muted} />

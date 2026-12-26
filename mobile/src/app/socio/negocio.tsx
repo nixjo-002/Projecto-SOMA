@@ -1,3 +1,6 @@
+import { Agenda, Customers } from "../../business/Agenda";
+import { OrderSheet, type Task } from "../../business/OrderSheet";
+import { openOrder, when } from "../../business/orders";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image, Text, View, ActivityIndicator } from "react-native";
@@ -29,12 +32,15 @@ function Photo({ session, id }: { session: Session; id: string }) {
   ) : null;
 }
 const tabs = [
+  { key: "order", label: "Pedidos" },
+  { key: "customer", label: "Clientes" },
   { key: "offer", label: "Insumos" },
   { key: "recipe", label: "Recetas" },
   { key: "product", label: "Productos" },
   { key: "quote", label: "Cotizaciones" },
 ];
 function Business({ session }: { session: Session }) {
+  const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [recipeHistory, showRecipes] = useState(false);
@@ -61,7 +67,9 @@ function Business({ session }: { session: Session }) {
       void load();
     }, [load]),
   );
-  const section = page === "results" ? (data?.products.length ? "product" : "offer") : page;
+  const upcoming = data?.orders?.find(openOrder);
+  const section =
+    page === "results" ? (upcoming ? "order" : data?.products.length ? "product" : "offer") : page;
   return (
     <SafeAreaView edges={["bottom", "left", "right"]} style={s.screen}>
       <Stack.Screen
@@ -100,12 +108,13 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             <Hero>
-              <Eyebrow light>Taller</Eyebrow>
+              <Eyebrow light>Mi negocio</Eyebrow>
               <Text style={[s.title, { color: "white", fontSize: 26 }]}>{data.shop.name}</Text>
               <Text style={s.heroText}>
                 {recipes.length} {recipes.length === 1 ? "receta" : "recetas"} · {products.length}{" "}
                 {products.length === 1 ? "producto" : "productos"}
               </Text>
+              {upcoming && <Text style={s.heroText}>Próxima entrega {when(upcoming.delivery)}</Text>}
             </Hero>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {tabs.map((t) => (
@@ -130,6 +139,8 @@ function Business({ session }: { session: Session }) {
                 </Tap>
               ))}
             </View>
+            {section === "order" && <Agenda data={data} open={setTask} choose={() => setPage("quote")} />}
+            {section === "customer" && <Customers data={data} open={setTask} />}
             {section === "offer" && (
               <>
                 <PrimaryButton label="Registrar precio" onPress={() => setEdit({ kind: "offer" })} />
@@ -260,28 +271,53 @@ function Business({ session }: { session: Session }) {
                 <Text style={s.small}>
                   Últimas 50 cotizaciones. Los costos se conservan al cambiar de proveedor.
                 </Text>
-                {data.quotes.map(({ id, snapshot: q, created_at }) => (
-                  <Card key={id}>
-                    <Eyebrow>
-                      {new Date(created_at).toLocaleDateString("es-EC")} · Producto v{q.product.revision ?? 1}
-                    </Eyebrow>
-                    <Text style={s.title}>
-                      {q.quantity} × {q.product.name}
-                    </Text>
-                    <Text style={s.label}>
-                      Venta {money(q.sale)} · Resultado {money(q.profit)}
-                    </Text>
-                    <GhostButton
-                      label="Ver desglose"
-                      onPress={() => setEdit({ kind: "quote", history: q })}
-                    />
-                  </Card>
-                ))}
+                {data.quotes.map((quote) => {
+                  const { id, snapshot: q, created_at } = quote;
+                  const order = data.orders.find((o) => o.quote === id);
+                  return (
+                    <Card key={id}>
+                      <Eyebrow>
+                        {new Date(created_at).toLocaleDateString("es-EC")} · Producto v
+                        {q.product.revision ?? 1}
+                      </Eyebrow>
+                      <Text style={s.title}>
+                        {q.quantity} × {q.product.name}
+                      </Text>
+                      <Text style={s.label}>
+                        Venta {money(q.sale)} · Resultado {money(q.profit)}
+                      </Text>
+                      <GhostButton
+                        label="Ver desglose"
+                        onPress={() => setEdit({ kind: "quote", history: q })}
+                      />
+                      <PrimaryButton
+                        label={order ? "Ver pedido" : "Crear pedido"}
+                        onPress={() => setTask(order ? { kind: "detail", order } : { kind: "create", quote })}
+                      />
+                    </Card>
+                  );
+                })}
               </>
             )}
           </>
         )}
       </Screen>
+      {task && data && (
+        <OrderSheet
+          task={task}
+          session={session}
+          data={data}
+          close={() => {
+            setTask(null);
+            void load();
+          }}
+          saved={(tab) => {
+            setTask(null);
+            setPage(tab);
+            void load();
+          }}
+        />
+      )}
       {edit && (
         <Editor
           edit={edit}

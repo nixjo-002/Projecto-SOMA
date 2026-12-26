@@ -54,6 +54,10 @@ export type Quote = {
   suggested: number;
 };
 export type Workshop = {
+  purchases: Record<string, NonNullable<Quote["shopping"]> & { count: number }>;
+  olderPlans: Record<string, Quote>;
+  orders: import("./orders").Order[];
+  customers: import("./orders").Customer[];
   shop: Item;
   offers: Offer[];
   recipes: Recipe[];
