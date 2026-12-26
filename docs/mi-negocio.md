@@ -100,7 +100,7 @@ En cada etapa probar dos negocios y dos cuentas, pérdida de red y regresión de
 
 La rama incorpora la línea móvil de 0.9.1 (22). El acceso está en **Perfil → Mi negocio** con una sesión de socio. Al crear el negocio aparece también en Inicio. La pantalla requiere conexión al servidor local. El administrador y la consulta de cuentas a cargo quedan fuera del módulo.
 
-Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. Las pruebas de integración crean dos cuentas ficticias y las eliminan al terminar.
+Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. La siguiente, `1798243442689_business-versions.ts`, asigna una familia y versión inicial a cada receta y producto existentes y agrega la lista de subrecetas. Conserva las cotizaciones guardadas. Las pruebas de integración crean dos cuentas ficticias y las eliminan al terminar.
 
 ```bash
 bash scripts/copia-local.sh db
@@ -122,6 +122,24 @@ La base debe existir antes de migrar. Para probar con el emulador, apuntar el ba
 4. Cotizar 12 unidades y guardar. Probar 13 con 120 minutos disponibles. Verificar pérdida de $3,10 y faltante de 20 minutos. Cambiar a Valle y volver a calcular 12. Debe subir el costo de $12,40 a $12,70. La primera cotización sigue en $12,40.
 5. Reabrir el desglose desde Cotizaciones. Verificar que apagar la red impide nuevas escrituras y que otra cuenta no muestra el negocio.
 
+### Edición, subrecetas y compras
+
+En **Recetas** o **Productos**, editar la ficha actual crea una nueva versión. «Ver versiones anteriores» recupera las fichas previas. Si dos personas parten de la misma versión, la segunda escritura se rechaza. La receta elegida por un producto sigue vigente hasta editar la ficha y seleccionar otra versión. El producto puede conservar, reemplazar o quitar su foto. Las versiones anteriores retienen la suya.
+
+Cada ingrediente expresa la cantidad útil. Para obtener 300 g con una merma del 20 %, la preparación requiere 375 g. Si ya anotaste el peso bruto, deja la merma en cero. El rendimiento es el número de porciones vendibles al terminar la tanda.
+
+En el editor, agregar una subreceta y anotar las porciones que requiere cada tanda. Si el montaje solo lleva subrecetas, quitar la fila vacía de ingredientes después de elegir la primera preparación. Cada subreceta conserva sus ofertas y su versión. Dos usos de la misma versión comparten las tandas necesarias. Se rechazan referencias cruzadas entre negocios y dependencias circulares. El orden de trabajo empieza por las preparaciones necesarias para las demás.
+
+**Caso de prueba en Casa Miel.** La v2 de Brownies usa 20 % de merma en el chocolate. Una tanda de ocho coberturas requiere 100 g de chocolate, cinco minutos activos a $6 por hora y cinco de espera. Cada brownie decorado consume una porción de cada receta, un minuto adicional a $6 por hora y $0,20 de empaque.
+
+| Vista en Android | Resultado para 12 brownies con cobertura |
+|---|---|
+| [Precio](mi-negocio/precio.png) | Costo $16,80. A $1,90 quedan $6. Con $2 se alcanza el 30 % de margen y quedan $7,20. |
+| [Tandas](mi-negocio/tandas.png) | Una tanda de brownies, dos de cobertura y doce montajes. 52 minutos activos y 50 de espera. Sobran cuatro coberturas. |
+| [Compras](mi-negocio/compras.png) | Los 375 g de chocolate y los 200 g de las coberturas comparten un paquete de 1 kg. Sumando la mezcla, comprar los insumos desde cero exige $11,60. |
+
+La lista de compras agrupa por oferta, redondea a paquetes completos después de combinar los consumos y no incluye empaque, trabajo ni otros gastos. Se deriva de cada cotización sin reescribir los importes históricos.
+
 ### Límites actuales
 
-Una cuenta puede crear un negocio. Las cantidades son enteras en gramos, mililitros o unidades. Cada oferta registra proveedor y fecha. Las recetas y ofertas son inmutables. El producto admite vinculación posterior una sola vez. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Guardar no reserva insumos ni cobra. No hay edición de fichas, borradores sin conexión, inventario, pedidos confirmados ni publicación de páginas en este piloto.
+Una cuenta puede crear un negocio. Las cantidades son enteras en gramos, mililitros o unidades y la merma se indica en porcentajes enteros entre 0 y 99. Cada oferta registra proveedor y fecha. Una receta admite hasta 80 ingredientes, 20 subrecetas directas y 60 preparaciones dependientes en total. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Guardar no reserva insumos ni cobra. Siguen pendientes los borradores sin conexión, inventario, pedidos confirmados y publicación de páginas.

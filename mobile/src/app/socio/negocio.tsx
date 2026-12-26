@@ -9,7 +9,7 @@ import { Hero, Card, Screen, Eyebrow, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError } from "../../member/finance/kit";
 import { Editor, type Edit } from "../../business/Editor";
-import { money, offerLabel, portions, type Workshop } from "../../business/model";
+import { money, offerLabel, portions, latest, recipeName, type Workshop } from "../../business/model";
 
 function Photo({ session, id }: { session: Session; id: string }) {
   const [url, setUrl] = useState("");
@@ -37,6 +37,10 @@ const tabs = [
 function Business({ session }: { session: Session }) {
   const [data, setData] = useState<Workshop | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
+  const [recipeHistory, showRecipes] = useState(false);
+  const [productHistory, showProducts] = useState(false);
+  const recipes = latest(data?.recipes ?? []);
+  const products = latest(data?.products ?? []);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const { page, setPage, scrollRef } = useGroupPage();
@@ -99,8 +103,8 @@ function Business({ session }: { session: Session }) {
               <Eyebrow light>Taller</Eyebrow>
               <Text style={[s.title, { color: "white", fontSize: 26 }]}>{data.shop.name}</Text>
               <Text style={s.heroText}>
-                {data.recipes.length} {data.recipes.length === 1 ? "receta" : "recetas"} ·{" "}
-                {data.products.length} {data.products.length === 1 ? "producto" : "productos"}
+                {recipes.length} {recipes.length === 1 ? "receta" : "recetas"} · {products.length}{" "}
+                {products.length === 1 ? "producto" : "productos"}
               </Text>
             </Hero>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -157,15 +161,31 @@ function Business({ session }: { session: Session }) {
                 ) : (
                   <GhostButton label="Registra un insumo primero" onPress={() => setPage("offer")} />
                 )}
-                {data.recipes.map((r) => (
+                {data.recipes.length > recipes.length && (
+                  <GhostButton
+                    label={recipeHistory ? "Ocultar versiones anteriores" : "Ver versiones anteriores"}
+                    onPress={() => showRecipes(!recipeHistory)}
+                  />
+                )}
+                {(recipeHistory ? data.recipes : recipes).map((r) => (
                   <Card key={r.id}>
+                    <Eyebrow>
+                      Versión {r.revision} · {recipes.includes(r) ? "Actual" : "Anterior"}
+                    </Eyebrow>
                     <Text style={s.title}>{r.name}</Text>
                     <Text style={s.label}>
                       {portions(r.portions)} · {r.active + r.waiting} min
+                      {r.components?.length ? " + subrecetas" : ""}
                     </Text>
                     {r.ingredients.map((i, j) => (
                       <Text key={j} style={s.text}>
                         {i.quantity} {i.unit} · {i.name} ({i.supplier})
+                        {i.waste ? " · Merma " + i.waste + " %" : ""}
+                      </Text>
+                    ))}
+                    {r.components?.map((part) => (
+                      <Text key={part.recipe} style={s.text}>
+                        {portions(part.quantity)} de {recipeName(data.recipes, part.recipe)}
                       </Text>
                     ))}
                     <Text style={s.small}>
@@ -173,6 +193,12 @@ function Business({ session }: { session: Session }) {
                       {money(r.extras)}
                     </Text>
                     {!!r.steps && <Text style={s.text}>{r.steps}</Text>}
+                    {recipes.includes(r) && (
+                      <GhostButton
+                        label="Editar receta"
+                        onPress={() => setEdit({ kind: "recipe", original: r })}
+                      />
+                    )}
                     <GhostButton
                       label="Crear producto"
                       onPress={() => setEdit({ kind: "product", recipe: r.id })}
@@ -184,20 +210,39 @@ function Business({ session }: { session: Session }) {
             {section === "product" && (
               <>
                 <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
-                {data.products.map((p) => (
+                {data.products.length > products.length && (
+                  <GhostButton
+                    label={productHistory ? "Ocultar versiones anteriores" : "Ver versiones anteriores"}
+                    onPress={() => showProducts(!productHistory)}
+                  />
+                )}
+                {(productHistory ? data.products : products).map((p) => (
                   <Card key={p.id}>
+                    <Eyebrow>
+                      Versión {p.revision} · {products.includes(p) ? "Actual" : "Anterior"}
+                    </Eyebrow>
                     {p.pictured && <Photo session={session} id={p.id} />}
                     <View style={s.row}>
                       <Text style={[s.title, { flex: 1 }]}>{p.name}</Text>
                       <Text style={s.amount}>{money(p.price)}</Text>
                     </View>
                     <Text style={s.text}>
-                      {data.recipes.find((r) => r.id === p.recipe)?.name ?? "Costo incompleto"} ·{" "}
-                      {portions(p.portions)}
+                      {recipeName(data.recipes, p.recipe)} · {portions(p.portions)}
                     </Text>
+                    {p.recipe && !recipes.some((r) => r.id === p.recipe) && (
+                      <Text style={s.fine}>
+                        Hay una versión más reciente de la receta. Esta ficha conserva su versión.
+                      </Text>
+                    )}
+                    {products.includes(p) && (
+                      <GhostButton
+                        label="Editar producto"
+                        onPress={() => setEdit({ kind: "product", product: p })}
+                      />
+                    )}
                     {p.recipe ? (
                       <GhostButton label="Cotizar" onPress={() => setEdit({ kind: "quote", product: p })} />
-                    ) : data.recipes.length ? (
+                    ) : !products.includes(p) ? null : recipes.length ? (
                       <GhostButton
                         label="Vincular receta"
                         onPress={() => setEdit({ kind: "link", product: p })}
@@ -217,7 +262,9 @@ function Business({ session }: { session: Session }) {
                 </Text>
                 {data.quotes.map(({ id, snapshot: q, created_at }) => (
                   <Card key={id}>
-                    <Eyebrow>{new Date(created_at).toLocaleDateString("es-EC")}</Eyebrow>
+                    <Eyebrow>
+                      {new Date(created_at).toLocaleDateString("es-EC")} · Producto v{q.product.revision ?? 1}
+                    </Eyebrow>
                     <Text style={s.title}>
                       {q.quantity} × {q.product.name}
                     </Text>

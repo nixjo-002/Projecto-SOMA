@@ -7,8 +7,10 @@ export type Offer = Item & {
   cents: number;
   created_at: string;
 };
-export type Recipe = Item & {
-  ingredients: (Omit<Offer, "created_at"> & { quantity: number })[];
+export type Version = Item & { family: string; revision: number };
+export type Recipe = Version & {
+  components: { recipe: string; quantity: number }[];
+  ingredients: (Omit<Offer, "created_at"> & { quantity: number; waste?: number })[];
   active: number;
   waiting: number;
   hourly: number;
@@ -16,7 +18,7 @@ export type Recipe = Item & {
   steps: string;
   portions: number;
 };
-export type Product = Item & {
+export type Product = Version & {
   recipe: string | null;
   portions: number;
   price: number;
@@ -24,6 +26,20 @@ export type Product = Item & {
   pictured: boolean;
 };
 export type Quote = {
+  shopping?: {
+    items: {
+      id: string;
+      name: string;
+      unit: string;
+      size: number;
+      supplier: string;
+      packs: number;
+      gross: number;
+      cost: number;
+    }[];
+    total: number;
+  };
+  preparations?: { recipe: Recipe; required: number; batches: number; minutes: number; spare: number }[];
   product: Product;
   recipe: Recipe;
   price: number;
@@ -74,4 +90,22 @@ export function offerLabel(o: Offer) {
     " por " +
     unit
   );
+}
+
+export function latest<T extends Version>(items: T[]) {
+  const current = new Map<string, T>();
+  for (const item of items) {
+    if ((current.get(item.family)?.revision ?? 0) < item.revision) current.set(item.family, item);
+  }
+  return [...current.values()];
+}
+export function recipeName(recipes: Recipe[], id: string | null) {
+  const recipe = recipes.find((r) => r.id === id);
+  return recipe ? recipe.name + " · v" + recipe.revision : "Costo incompleto";
+}
+export function recipeChoices(recipes: Recipe[], selected: string, exclude?: string) {
+  const current = latest(recipes);
+  return recipes
+    .filter((r) => r.family !== exclude && (r.id === selected || current.includes(r)))
+    .map((r) => ({ key: r.id, label: r.name + " · v" + r.revision + " · " + portions(r.portions) }));
 }

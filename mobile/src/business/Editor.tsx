@@ -5,7 +5,16 @@ import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
 import { s, Eyebrow } from "../member/ui";
 import { Sheet, Chips, Field, FormError, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
-import { type Product, type Quote, type Workshop, numberField, offerLabel, money, portions } from "./model";
+import {
+  type Product,
+  type Quote,
+  type Workshop,
+  numberField,
+  offerLabel,
+  money,
+  recipeChoices,
+  type Recipe,
+} from "./model";
 import { Result } from "./Result";
 
 const titles = {
@@ -20,6 +29,7 @@ export type Edit = {
   kind: keyof typeof titles;
   product?: Product;
   recipe?: string;
+  original?: Recipe;
   ingredient?: string;
   history?: Quote;
 };
@@ -28,21 +38,38 @@ type Props = { edit: Edit; data: Workshop | null; session: Session; close: () =>
 export function Editor({ edit, data, session, close, saved }: Props) {
   const { kind, product, history } = edit;
   useMovementDraft(!history);
+  const original = edit.original;
+  const editingProduct = kind === "product" ? product : undefined;
+  const previous = original ?? editingProduct;
+  const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
     unit: "g",
-    name: edit.ingredient ?? "",
-    recipe: edit.recipe ?? "",
-    portions: "1",
-    waiting: "0",
-    extras: "0",
-    packaging: "0",
+    name: previous?.name ?? edit.ingredient ?? "",
+    recipe: editingProduct?.recipe ?? edit.recipe ?? "",
+    portions: String(previous?.portions ?? 1),
+    active: original ? String(original.active) : "",
+    hourly: original ? (original.hourly / 100).toFixed(2) : "",
+    steps: original?.steps ?? "",
+    waiting: String(original?.waiting ?? 0),
+    extras: ((original?.extras ?? 0) / 100).toFixed(2),
+    packaging: ((editingProduct?.packaging ?? 0) / 100).toFixed(2),
     price: product ? (product.price / 100).toFixed(2) : "",
     quantity: "1",
     goal: "30",
   });
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
-  const [lines, setLines] = useState([{ offer: "", quantity: "" }]);
+  const emptyLine = { offer: "", quantity: "", waste: "0" };
+  const [lines, setLines] = useState(
+    original?.ingredients.map((i) => ({
+      offer: i.id,
+      quantity: String(i.quantity),
+      waste: String(i.waste ?? 0),
+    })) ?? [emptyLine],
+  );
+  const [parts, setParts] = useState(
+    original?.components?.map((i) => ({ recipe: i.recipe, quantity: String(i.quantity) })) ?? [],
+  );
   const [available, setAvailable] = useState("");
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState("");
@@ -112,8 +139,18 @@ export function Editor({ edit, data, session, close, saved }: Props) {
           });
           break;
         case "recipe": {
+          if (!lines.length && !parts.length)
+            throw new Error("Agrega al menos un ingrediente o una subreceta.");
+          if (parts.some((p) => !p.recipe)) throw new Error("Selecciona cada subreceta.");
+          if (new Set(parts.map((p) => p.recipe)).size !== parts.length)
+            throw new Error("Suma las porciones de la misma subreceta en una sola línea.");
           if (lines.some((l) => !l.offer)) throw new Error("Elige la oferta de cada ingrediente.");
           await api("business/recipes", session, {
+            previous: original?.id,
+            components: parts.map((p) => ({
+              recipe: p.recipe,
+              quantity: numberField(p.quantity, "Porciones de subreceta", false, 1, 10000),
+            })),
             name: required("name"),
             portions: count("portions", "Rendimiento"),
             active: count("active", "Tiempo activo", 0, 10080),
@@ -123,6 +160,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
             steps: fields.steps ?? "",
             ingredients: lines.map((l) => ({
               offer: l.offer,
+              waste: numberField(l.waste, "Merma", false, 0, 99),
               quantity: numberField(l.quantity, "Cantidad de insumo"),
             })),
           });
@@ -130,6 +168,8 @@ export function Editor({ edit, data, session, close, saved }: Props) {
         }
         case "product":
           await api("business/products", session, {
+            previous: editingProduct?.id,
+            removePhoto,
             name: required("name"),
             recipe: fields.recipe || undefined,
             portions: count("portions", "Porciones"),
@@ -167,7 +207,14 @@ export function Editor({ edit, data, session, close, saved }: Props) {
   return (
     <Sheet
       visible
-      title={history ? "Cotización guardada" : titles[kind]}
+      fullHeight={kind === "quote"}
+      title={
+        history
+          ? "Cotización guardada"
+          : previous
+            ? "Editar " + (original ? "receta" : "producto")
+            : titles[kind]
+      }
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
       onClose={close}
@@ -181,6 +228,14 @@ export function Editor({ edit, data, session, close, saved }: Props) {
         </>
       ) : (
         <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
+          {previous && (
+            <Text style={s.text}>
+              Vas a crear la versión {previous.revision + 1}.{" "}
+              {original
+                ? "Los productos y otras recetas conservarán su versión hasta que los edites."
+                : "Las cotizaciones anteriores conservarán su precio y receta."}
+            </Text>
+          )}
           {kind === "shop" && (
             <Text style={s.text}>
               Crea tu espacio privado para calcular costos y cotizar en dólares. Los datos quedan separados de
@@ -213,7 +268,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
           )}
           {kind === "recipe" && (
             <>
-              {field("portions", "Porciones por tanda", "number")}
+              {field("portions", "Porciones vendibles por tanda", "number")}
               {lines.map((line, index) => {
                 const selected = data?.offers.find((o) => o.id === line.offer);
                 function change(patch: Partial<typeof line>) {
@@ -227,7 +282,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                       selected={line.offer}
                       onPick={(offer) => change({ offer })}
                     />
-                    <Field label={"Cantidad usada (" + (selected?.unit ?? "elige oferta") + ")"}>
+                    <Field label={"Cantidad útil (" + (selected?.unit ?? "elige oferta") + ")"}>
                       <TextBox
                         accessibilityLabel={"Cantidad usada " + (index + 1)}
                         keyboardType="number-pad"
@@ -235,7 +290,21 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                         onChangeText={(quantity) => change({ quantity })}
                       />
                     </Field>
-                    {lines.length > 1 && (
+                    <Field label="Merma del insumo (%)">
+                      <TextBox
+                        keyboardType="number-pad"
+                        accessibilityLabel={"Merma " + (index + 1)}
+                        value={line.waste}
+                        onChangeText={(waste) => change({ waste })}
+                      />
+                    </Field>
+                    {Number(line.waste) > 0 && Number(line.waste) < 100 && Number(line.quantity) > 0 && (
+                      <Text style={s.small}>
+                        Necesitas {((Number(line.quantity) * 100) / (100 - Number(line.waste))).toFixed(2)}{" "}
+                        {selected?.unit} antes de la merma.
+                      </Text>
+                    )}
+                    {(lines.length > 1 || parts.length > 0) && (
                       <GhostButton
                         label="Quitar ingrediente"
                         onPress={() => setLines(lines.filter((_, i) => i !== index))}
@@ -245,10 +314,45 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                 );
               })}
               {lines.length < 80 && (
+                <GhostButton label="Agregar ingrediente" onPress={() => setLines([...lines, emptyLine])} />
+              )}
+              {parts.map((part, index) => {
+                function change(patch: Partial<typeof part>) {
+                  setParts(parts.map((p, i) => (index === i ? { ...p, ...patch } : p)));
+                }
+                return (
+                  <View key={index} style={{ gap: 10 }}>
+                    <Eyebrow>Subreceta {index + 1}</Eyebrow>
+                    <Chips
+                      items={recipeChoices(data!.recipes, part.recipe, original?.family)}
+                      selected={part.recipe}
+                      onPick={(recipe) => change({ recipe })}
+                    />
+                    <Field label="Porciones necesarias por tanda">
+                      <TextBox
+                        accessibilityLabel={"Porciones de subreceta " + (index + 1)}
+                        keyboardType="number-pad"
+                        value={part.quantity}
+                        onChangeText={(quantity) => change({ quantity })}
+                      />
+                    </Field>
+                    <GhostButton
+                      label="Quitar subreceta"
+                      onPress={() => setParts(parts.filter((_, i) => i !== index))}
+                    />
+                  </View>
+                );
+              })}
+              {parts.length < 20 && data?.recipes.some((r) => r.family !== original?.family) && (
                 <GhostButton
-                  label="Agregar ingrediente"
-                  onPress={() => setLines([...lines, { offer: "", quantity: "" }])}
+                  label="Agregar subreceta"
+                  onPress={() => setParts([...parts, { recipe: "", quantity: "1" }])}
                 />
+              )}
+              {parts.length > 0 && (
+                <Text style={s.text}>
+                  Registra solo el trabajo adicional. SOMA sumará las tandas y los tiempos de las subrecetas.
+                </Text>
               )}
               {field("active", "Trabajo activo (min)", "number")}
               {field("hourly", "Valor de tu hora (USD)", "money")}
@@ -261,11 +365,10 @@ export function Editor({ edit, data, session, close, saved }: Props) {
             <Field label="Receta">
               <Chips
                 items={[
-                  ...(kind === "product" ? [{ key: "", label: "Vincular después" }] : []),
-                  ...(data?.recipes ?? []).map((r) => ({
-                    key: r.id,
-                    label: r.name + " · " + portions(r.portions),
-                  })),
+                  ...(kind === "product"
+                    ? [{ key: "", label: editingProduct?.recipe ? "Dejar sin receta" : "Vincular después" }]
+                    : []),
+                  ...recipeChoices(data?.recipes ?? [], fields.recipe),
                 ]}
                 selected={fields.recipe}
                 onPick={(v) => update("recipe", v)}
@@ -283,7 +386,25 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                   style={{ width: 120, height: 120, borderRadius: 16 }}
                 />
               )}
-              <GhostButton label={photo ? "Cambiar foto" : "Agregar foto"} onPress={choose} />
+              {editingProduct?.pictured && !photo && (
+                <Text style={s.small}>
+                  {removePhoto ? "La nueva versión quedará sin foto." : "Se conservará la foto actual."}
+                </Text>
+              )}
+              <GhostButton
+                label={photo || editingProduct?.pictured ? "Cambiar foto" : "Agregar foto"}
+                onPress={choose}
+              />
+              {photo ? (
+                <GhostButton label="Descartar foto nueva" onPress={() => setPhoto(undefined)} />
+              ) : (
+                editingProduct?.pictured && (
+                  <GhostButton
+                    label={removePhoto ? "Conservar foto" : "Quitar foto"}
+                    onPress={() => setRemovePhoto(!removePhoto)}
+                  />
+                )
+              )}
             </>
           )}
           {kind === "quote" && (
@@ -341,13 +462,15 @@ export function Editor({ edit, data, session, close, saved }: Props) {
           {!!error && <FormError text={error} />}
           <PrimaryButton
             label={
-              kind === "quote"
-                ? preview
-                  ? "Guardar cotización"
-                  : "Calcular"
-                : kind === "shop"
-                  ? "Crear mi negocio"
-                  : "Guardar"
+              previous
+                ? "Guardar versión " + (previous.revision + 1)
+                : kind === "quote"
+                  ? preview
+                    ? "Guardar cotización"
+                    : "Calcular"
+                  : kind === "shop"
+                    ? "Crear mi negocio"
+                    : "Guardar"
             }
             onPress={submit}
             disabled={kind === "link" && !fields.recipe}
