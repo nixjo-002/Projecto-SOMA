@@ -1,3 +1,5 @@
+import { Amount } from "./MoneyRows";
+import { balances } from "./navigation";
 import { Browse } from "./Browse";
 import { brand } from "../brand";
 import { saleTotals, saleRows } from "./sales";
@@ -99,8 +101,13 @@ function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
     </Card>
   );
 }
-export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
-  const [filter, select] = useState<"open" | "work" | "due" | "history">("open");
+export function Agenda({
+  data,
+  open,
+  choose,
+  initialFilter = "open",
+}: { choose: () => void; initialFilter?: "open" | "due" } & Props) {
+  const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
   const byStart = filter === "work";
   const purchases = byStart ? netPurchases(data) : {};
@@ -115,15 +122,24 @@ export function Agenda({ data, open, choose }: { choose: () => void } & Props) {
   );
   const orders = byStart ? matching : saleRows(matching);
   if (byStart) orders.sort((a, b) => a.starts.localeCompare(b.starts));
+  if (filter === "open" || filter === "due") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
   if (filter === "history") orders.reverse();
   const time = (o: Order) => (byStart ? o.starts : o.delivery);
-  const pending = data.orders.reduce((sum, o) => sum + due(o), 0);
+  const { due: pending, delivered } = balances(data.orders);
   return (
     <>
       <PrimaryButton label="Nuevo pedido" onPress={choose} />
-      <Text style={s.label}>
-        {saleRows(data.orders.filter(openOrder)).length} en curso · {money(pending)} por cobrar
-      </Text>
+      {filter === "due" ? (
+        <View style={{ gap: 5 }}>
+          <Text style={s.title}>{money(pending)} por cobrar</Text>
+          <Amount label="Pedidos entregados" value={delivered} />
+          <Amount label="Pedidos en curso" value={pending - delivered} />
+        </View>
+      ) : (
+        <Text style={s.label}>
+          {saleRows(data.orders.filter(openOrder)).length} en curso · {money(pending)} por cobrar
+        </Text>
+      )}
       <Segmented
         adaptive
         value={filter}

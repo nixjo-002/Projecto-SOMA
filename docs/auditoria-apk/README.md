@@ -60,3 +60,12 @@ Prueba con Casa Miel en Android local, a escala normal y en pantalla compacta de
 - **[Simulación](resultado-simulado.png).** Con $10 de gastos adicionales el resultado registrado se mantuvo en $5.82. El simulado pasó a −$4.18 y faltaron $13.71 en ventas para alcanzar la meta de $37.71. Se salió sin guardar movimientos.
 
 Pasaron TypeScript, lint, 253 pruebas móviles y la exportación Android. Quedan sin comprobación visual el cierre mensual guardado y las comparaciones entre varios productos con pérdidas. No se midieron tiempos de cuadro en un dispositivo físico.
+
+## Inicio de Mi negocio · 26 de diciembre
+
+En el [panel de Casa Miel](inicio-negocio.png) se probaron los accesos En curso, Por cobrar, Próxima entrega y Nuevo pedido. Abren Entregas, Saldos, el detalle correspondiente y Cotizaciones, respectivamente. El directorio conserva las secciones habilitadas por la API. Catálogo estaba deshabilitado en esta ejecución.
+
+- **Agenda.** El panel selecciona la entrega abierta más temprana. Mantiene visibles las entregas atrasadas y distingue la hora de inicio de la hora prometida. Las ventas conjuntas abren su detalle completo.
+- **[Saldos](inicio-saldos.png).** Los $95.22 pendientes incluyen $16.00 de pedidos entregados y $79.22 de pedidos en curso. Se comprobó la navegación sin crear pedidos ni registrar cobros.
+- **[Pantalla compacta](inicio-130.png).** En 343 × 640 dp con texto al 130 % los indicadores se apilan y el directorio pasa a una columna. Se restauraron la escala y la resolución.
+- **Cobertura.** Se probaron en código el orden de entregas, los saldos sin entregas abiertas y la agrupación de carritos. No se observó en tiempo real la transición de medianoche ni el vencimiento de una entrega.

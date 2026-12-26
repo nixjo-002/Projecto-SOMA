@@ -1,5 +1,5 @@
 import { latest, type Workshop } from "./model";
-import { due, openOrder } from "./orders";
+import { due, openOrder, type Order } from "./orders";
 import { saleRows } from "./sales";
 
 export const groups = [
@@ -37,6 +37,17 @@ export function sections(data: Pick<Workshop, "cash" | "localCatalog">) {
     ),
   }));
 }
+export function balances(orders: Order[]) {
+  let pending = 0;
+  let delivered = 0;
+  for (const order of orders) {
+    const amount = due(order);
+    pending += amount;
+    if (order.status === "delivered") delivered += amount;
+  }
+  return { due: pending, delivered };
+}
+
 export function overview(data: Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">) {
   const products = latest(data.products);
   const steps = [
@@ -52,10 +63,14 @@ export function overview(data: Pick<Workshop, "offers" | "recipes" | "products" 
   ];
   const index = steps.findIndex((s) => !s.done);
   const open = saleRows(data.orders.filter(openOrder));
+  let next: Order | undefined;
+  for (const order of open) {
+    if (!next || order.delivery < next.delivery) next = order;
+  }
   return {
     count: open.length,
-    next: open[0],
-    due: data.orders.reduce((n, o) => n + due(o), 0),
+    next,
+    ...balances(data.orders),
     setup: data.orders.length || index < 0 ? null : { ...steps[index], step: index + 1, total: steps.length },
   };
 }

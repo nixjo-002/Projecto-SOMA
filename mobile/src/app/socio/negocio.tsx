@@ -83,7 +83,7 @@ function Business({ session }: { session: Session }) {
     data &&
     sections(data)
       .flatMap((g) => g.items)
-      .find(([key]) => key === page);
+      .find(([key]) => key === (page === "balances" ? "order" : page));
   const section = active?.[0];
   const home = useCallback(() => go("results"), [go]);
   useFocusEffect(
@@ -177,7 +177,15 @@ function Business({ session }: { session: Session }) {
             {section === "stock" && (
               <Inventory addOffer={() => setPage("offer")} data={data} session={session} refresh={load} />
             )}
-            {section === "order" && <Agenda data={data} open={setTask} choose={() => setPage("quote")} />}
+            {section === "order" && (
+              <Agenda
+                key={page}
+                initialFilter={page === "balances" ? "due" : "open"}
+                data={data}
+                open={setTask}
+                choose={() => setPage("quote")}
+              />
+            )}
             {section === "customer" && <Customers data={data} open={setTask} />}
             {section === "offer" && <OffersPanel offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
