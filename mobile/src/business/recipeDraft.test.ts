@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import { basics, draftFor, ingredients, readLine, recipeBody, times } from "./recipeDraft";
+import type { Recipe } from "./model";
+
+it("valida cada paso antes de guardar", () => {
+  const draft = draftFor();
+  expect(() => basics(draft)).toThrow(/nombre/);
+  expect(() => basics({ ...draft, name: "Pan", portions: "0" })).toThrow(/Porciones/);
+  expect(() => ingredients([])).toThrow(/Agrega/);
+  expect(() => readLine(false, "", "100", "0")).toThrow(/proveedor/);
+  expect(() => readLine(false, "a", "100", "100")).toThrow(/Merma/);
+  expect(() => readLine(true, "b", "10001", "0")).toThrow(/Porciones/);
+  expect(() => times({ ...draft, active: "30", hourly: "-6" })).toThrow();
+  expect(() => times({ ...draft, active: "10081", hourly: "0" })).toThrow();
+});
+it("conserva las revisiones y el valor en centavos sin modificar la receta de origen", () => {
+  const recipe: Recipe = {
+    id: "base",
+    family: "x",
+    revision: 2,
+    name: "Pan",
+    portions: 12,
+    active: 30,
+    waiting: 40,
+    hourly: 605,
+    extras: 15,
+    steps: "Hornear",
+    components: [{ recipe: "masa-v1", quantity: 1 }],
+    ingredients: [
+      {
+        name: "Harina",
+        id: "h",
+        unit: "g",
+        supplier: "Sol",
+        quantity: 270,
+        waste: 10,
+        size: 500,
+        cents: 150,
+      },
+    ],
+  };
+  const d = draftFor(recipe);
+  const body = recipeBody({ ...d, extras: "1,25" }, recipe.id);
+  expect(body).toEqual({
+    name: "Pan",
+    previous: "base",
+    portions: 12,
+    active: 30,
+    waiting: 40,
+    hourly: 605,
+    extras: 125,
+    steps: "Hornear",
+    ingredients: [{ offer: "h", quantity: 270, waste: 10 }],
+    components: [{ recipe: "masa-v1", quantity: 1 }],
+  });
+  expect(recipe.extras).toBe(15);
+});
+it("admite exclusivamente subrecetas y evita duplicarlas", () => {
+  const part = readLine(true, "a", "2", "0");
+  expect(ingredients([part])).toEqual({ ingredients: [], components: [{ recipe: "a", quantity: 2 }] });
+  expect(() => ingredients([part, part])).toThrow(/incluida/);
+});
+it("acepta los límites del servidor sin truncar la tanda", () => {
+  const raw = Array.from({ length: 80 }, (_, i) => readLine(false, String(i), "100", "0"));
+  const parts = Array.from({ length: 20 }, (_, i) => readLine(true, String(i), "1", "0"));
+  const lines = [...raw, ...parts];
+  const body = recipeBody({ ...draftFor(), name: "Prueba", active: "0", hourly: "0", lines });
+  expect(body.ingredients).toHaveLength(80);
+  expect(body.components).toHaveLength(20);
+  expect(() => ingredients([...lines, raw[0]])).toThrow(/80/);
+  expect(() => ingredients([...lines, readLine(true, "extra", "1", "0")])).toThrow(/20/);
+});

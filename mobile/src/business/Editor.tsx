@@ -1,11 +1,12 @@
+import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
-import { s, Eyebrow } from "../member/ui";
+import { s } from "../member/ui";
 import { Sheet, Chips, Field, FormError, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
 import {
   type Product,
@@ -37,12 +38,24 @@ export type Edit = {
 };
 type Props = { edit: Edit; data: Workshop | null; session: Session; close: () => void; saved: () => void };
 
-export function Editor({ edit, data, session, close, saved }: Props) {
+export function Editor(props: Props) {
+  if (props.edit.kind === "recipe" && props.data)
+    return (
+      <RecipeEditor
+        data={props.data}
+        session={props.session}
+        original={props.edit.original}
+        close={props.close}
+        saved={props.saved}
+      />
+    );
+  return <ItemEditor {...props} />;
+}
+function ItemEditor({ edit, data, session, close, saved }: Props) {
   const { kind, product, history } = edit;
   useMovementDraft(!history);
-  const original = edit.original;
   const editingProduct = kind === "product" ? product : undefined;
-  const previous = original ?? editingProduct;
+  const previous = editingProduct;
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
@@ -50,49 +63,23 @@ export function Editor({ edit, data, session, close, saved }: Props) {
     name: previous?.name ?? edit.ingredient ?? "",
     recipe: editingProduct?.recipe ?? edit.recipe ?? "",
     portions: String(previous?.portions ?? 1),
-    active: original ? String(original.active) : "",
-    hourly: original ? (original.hourly / 100).toFixed(2) : "",
-    steps: original?.steps ?? "",
-    waiting: String(original?.waiting ?? 0),
-    extras: ((original?.extras ?? 0) / 100).toFixed(2),
     packaging: ((editingProduct?.packaging ?? 0) / 100).toFixed(2),
     price: product ? (product.price / 100).toFixed(2) : "",
     quantity: "1",
     goal: "30",
   });
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
-  const emptyLine = { offer: "", quantity: "", waste: "0" };
-  const [lines, setLines] = useState(
-    original?.ingredients.map((i) => ({
-      offer: i.id,
-      quantity: String(i.quantity),
-      waste: String(i.waste ?? 0),
-    })) ?? [emptyLine],
-  );
-  const [parts, setParts] = useState(
-    original?.components?.map((i) => ({ recipe: i.recipe, quantity: String(i.quantity) })) ?? [],
-  );
   const [available, setAvailable] = useState("");
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Quote | undefined>(history);
-  const offerOptions = useMemo(
-    () => data?.offers.map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) })) ?? [],
-    [data],
-  );
-  const [initial] = useState({ fields, lines, parts, offers });
+  const [initial] = useState({ fields, offers });
   const [discard, askDiscard] = useState(false);
   function exit() {
     if (
       !history &&
-      (initial.fields !== fields ||
-        initial.lines !== lines ||
-        initial.parts !== parts ||
-        initial.offers !== offers ||
-        photo ||
-        removePhoto ||
-        available)
+      (initial.fields !== fields || initial.offers !== offers || photo || removePhoto || available)
     )
       askDiscard(true);
     else close();
@@ -160,34 +147,6 @@ export function Editor({ edit, data, session, close, saved }: Props) {
             cents: usd("cents", "Precio", 1),
           });
           break;
-        case "recipe": {
-          if (!lines.length && !parts.length)
-            throw new Error("Agrega al menos un ingrediente o una subreceta.");
-          if (parts.some((p) => !p.recipe)) throw new Error("Selecciona cada subreceta.");
-          if (new Set(parts.map((p) => p.recipe)).size !== parts.length)
-            throw new Error("Suma las porciones de la misma subreceta en una sola línea.");
-          if (lines.some((l) => !l.offer)) throw new Error("Elige la oferta de cada ingrediente.");
-          await api("business/recipes", session, {
-            previous: original?.id,
-            components: parts.map((p) => ({
-              recipe: p.recipe,
-              quantity: numberField(p.quantity, "Porciones de subreceta", false, 1, 10000),
-            })),
-            name: required("name"),
-            portions: count("portions", "Rendimiento"),
-            active: count("active", "Tiempo activo", 0, 10080),
-            waiting: count("waiting", "Espera", 0, 10080),
-            hourly: usd("hourly", "Valor de tu hora"),
-            extras: usd("extras", "Otros costos"),
-            steps: fields.steps ?? "",
-            ingredients: lines.map((l) => ({
-              offer: l.offer,
-              waste: numberField(l.waste, "Merma", false, 0, 99),
-              quantity: numberField(l.quantity, "Cantidad de insumo"),
-            })),
-          });
-          break;
-        }
         case "product":
           await api("business/products", session, {
             previous: editingProduct?.id,
@@ -230,13 +189,7 @@ export function Editor({ edit, data, session, close, saved }: Props) {
     <Sheet
       visible
       fullHeight={kind === "quote"}
-      title={
-        history
-          ? "Cotización guardada"
-          : previous
-            ? "Editar " + (original ? "receta" : "producto")
-            : titles[kind]
-      }
+      title={history ? "Cotización guardada" : previous ? "Editar producto" : titles[kind]}
       subtitle={history?.product.name ?? product?.name ?? data?.shop.name}
       busy={busy}
       onClose={exit}
@@ -252,10 +205,8 @@ export function Editor({ edit, data, session, close, saved }: Props) {
         <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
           {previous && (
             <Text style={s.text}>
-              Vas a crear la versión {previous.revision + 1}.{" "}
-              {original
-                ? "Los productos y otras recetas conservarán su versión hasta que los edites."
-                : "Las cotizaciones anteriores conservarán su precio y receta."}
+              Vas a crear la versión {previous.revision + 1}. Las cotizaciones anteriores conservarán su
+              precio y receta.
             </Text>
           )}
           {kind === "shop" && (
@@ -302,104 +253,6 @@ export function Editor({ edit, data, session, close, saved }: Props) {
                     : "En una docena hay 12 unidades. "}
                 Usa el mismo nombre y unidad para comparar proveedores.
               </Text>
-            </>
-          )}
-          {kind === "recipe" && (
-            <>
-              <Eyebrow>Rendimiento e ingredientes</Eyebrow>
-              {field("portions", "Porciones vendibles por tanda", "number")}
-              {lines.map((line, index) => {
-                const selected = data?.offers.find((o) => o.id === line.offer);
-                function change(patch: Partial<typeof line>) {
-                  setLines(lines.map((l, i) => (index === i ? { ...l, ...patch } : l)));
-                }
-                return (
-                  <View key={index} style={{ gap: 10 }}>
-                    <Eyebrow>Ingrediente {index + 1}</Eyebrow>
-                    <Choice
-                      hint="Buscar insumo o proveedor"
-                      items={offerOptions}
-                      selected={line.offer}
-                      onPick={(offer) => change({ offer })}
-                    />
-                    <Field label={"Cantidad útil (" + (selected?.unit ?? "elige oferta") + ")"}>
-                      <TextBox
-                        accessibilityLabel={"Cantidad usada " + (index + 1)}
-                        keyboardType="number-pad"
-                        value={line.quantity}
-                        onChangeText={(quantity) => change({ quantity })}
-                      />
-                    </Field>
-                    <Field label="Merma del insumo (%)">
-                      <TextBox
-                        keyboardType="number-pad"
-                        accessibilityLabel={"Merma " + (index + 1)}
-                        value={line.waste}
-                        onChangeText={(waste) => change({ waste })}
-                      />
-                    </Field>
-                    {Number(line.waste) > 0 && Number(line.waste) < 100 && Number(line.quantity) > 0 && (
-                      <Text style={s.small}>
-                        Necesitas {((Number(line.quantity) * 100) / (100 - Number(line.waste))).toFixed(2)}{" "}
-                        {selected?.unit} antes de la merma.
-                      </Text>
-                    )}
-                    {(lines.length > 1 || parts.length > 0) && (
-                      <GhostButton
-                        label="Quitar ingrediente"
-                        onPress={() => setLines(lines.filter((_, i) => i !== index))}
-                      />
-                    )}
-                  </View>
-                );
-              })}
-              {lines.length < 80 && (
-                <GhostButton label="Agregar ingrediente" onPress={() => setLines([...lines, emptyLine])} />
-              )}
-              {parts.map((part, index) => {
-                function change(patch: Partial<typeof part>) {
-                  setParts(parts.map((p, i) => (index === i ? { ...p, ...patch } : p)));
-                }
-                return (
-                  <View key={index} style={{ gap: 10 }}>
-                    <Eyebrow>Subreceta {index + 1}</Eyebrow>
-                    <Choice
-                      items={recipeChoices(data!.recipes, part.recipe, original?.family)}
-                      selected={part.recipe}
-                      onPick={(recipe) => change({ recipe })}
-                    />
-                    <Field label="Porciones necesarias por tanda">
-                      <TextBox
-                        accessibilityLabel={"Porciones de subreceta " + (index + 1)}
-                        keyboardType="number-pad"
-                        value={part.quantity}
-                        onChangeText={(quantity) => change({ quantity })}
-                      />
-                    </Field>
-                    <GhostButton
-                      label="Quitar subreceta"
-                      onPress={() => setParts(parts.filter((_, i) => i !== index))}
-                    />
-                  </View>
-                );
-              })}
-              {parts.length < 20 && data?.recipes.some((r) => r.family !== original?.family) && (
-                <GhostButton
-                  label="Agregar subreceta"
-                  onPress={() => setParts([...parts, { recipe: "", quantity: "1" }])}
-                />
-              )}
-              {parts.length > 0 && (
-                <Text style={s.text}>
-                  Registra solo el trabajo adicional. SOMA sumará las tandas y los tiempos de las subrecetas.
-                </Text>
-              )}
-              <Eyebrow>Tiempo y costos por tanda</Eyebrow>
-              {field("active", "Trabajo activo (min)", "number")}
-              {field("hourly", "Valor de tu hora (USD)", "money")}
-              {field("waiting", "Espera, horno o enfriado (min)", "number")}
-              {field("extras", "Energía y otros costos por tanda (USD)", "money")}
-              {field("steps", "Preparación (opcional)", "steps")}
             </>
           )}
           {(kind === "product" || kind === "link") && (

@@ -65,10 +65,12 @@ export function Browse<T>({
 export function Choice({
   items,
   selected,
+  displayLabel,
   onPick,
   hint = "Buscar opción",
 }: {
   items: { key: string; label: string }[];
+  displayLabel?: (key: string) => string;
   selected: string;
   onPick: (key: string) => void;
   hint?: string;
@@ -76,10 +78,18 @@ export function Choice({
   const [expanded, show] = useState(false);
   const current = items.find((i) => i.key === selected);
   if (!items.length) return <Text style={s.small}>Sin opciones disponibles.</Text>;
-  if (items.length <= 4) return <Chips items={items} selected={selected} onPick={onPick} />;
+  const title = (i: { key: string; label: string }) => displayLabel?.(i.key) ?? i.label;
+  if (items.length <= 4)
+    return (
+      <Chips
+        items={displayLabel ? items.map((i) => ({ ...i, label: title(i) })) : items}
+        selected={selected}
+        onPick={onPick}
+      />
+    );
   return (
     <View style={{ gap: 8 }}>
-      {current && <Text style={s.label}>{current.label}</Text>}
+      {current && <Text style={s.label}>{title(current)}</Text>}
       <GhostButton
         label={
           expanded
@@ -108,7 +118,7 @@ export function Choice({
                 show(false);
               }}
             >
-              <Text style={s.text}>{i.label}</Text>
+              <Text style={s.text}>{title(i)}</Text>
             </Tap>
           )}
         </Browse>

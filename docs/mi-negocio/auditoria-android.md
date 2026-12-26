@@ -43,3 +43,14 @@ En la APK de desarrollo se reiniciaron las estadísticas con `adb shell dumpsys 
 | Código Hermes exportado para Android, bytes | 4.267.590 | 4.289.313 |
 
 La exportación añade 21.723 bytes de código. La medición de memoria depende del estado del proceso y de las recargas de Metro. Las muestras finales se tomaron tras reiniciar la aplicación. Una muestra previa al cambio y tres posteriores en emulador no permiten afirmar una mejora general de rendimiento. Queda por contrastar en un teléfono físico con un catálogo grande de fotografías y con TalkBack.
+
+## Segunda ronda · Editor de recetas
+
+La creación y la edición comparten cuatro pasos. Cada cambio de paso vuelve al principio del contenido y conserva el borrador en memoria mientras el editor esté abierto. La cabecera aparece con una transición de 150 ms que respeta la preferencia de animación de SOMA y la reducción de movimiento del sistema.
+
+1. **[Rendimiento](receta-inicio.png).** Escribe un nombre y las porciones vendibles que salen de una tanda. Si editas una receta, se indica la versión que se creará.
+2. **[Ingredientes](receta-ingredientes.png).** Agrega uno por vez, con proveedor, unidad, cantidad útil y [merma](receta-merma.png). Las subrecetas se eligen por versión. Se puede buscar entre más de cuatro opciones. La lista y la revisión muestran hasta ocho registros iniciales y permiten ver más. Quitar un ingrediente requiere confirmación.
+3. **Tiempo y costos.** Separa el trabajo activo de la espera. Si usas subrecetas, introduce únicamente el trabajo adicional de la preparación principal.
+4. **[Revisión](receta-revision.png).** Comprueba los datos antes de guardar. Puedes volver a los ingredientes sin perder los tiempos. Al cotizar se calculan las tandas de las subrecetas y el costo completo para la cantidad solicitada.
+
+En el emulador se creó «Brownies de cacao» en Casa Miel. Para obtener 270 g útiles de chocolate con 10 % de merma se requieren 300 g. Desde la revisión se añadió la mezcla y se guardó la receta. Se verificaron en PostgreSQL local las 12 porciones, dos ingredientes, 10 % de merma del chocolate, 30 minutos activos a $6 por hora y 40 de espera. En otra receta se comprobó el [aviso por subreceta duplicada](receta-duplicada.png) y se descartó el cambio. La prueba de 80 ingredientes y 20 subrecetas corresponde a la validación automatizada del formulario.

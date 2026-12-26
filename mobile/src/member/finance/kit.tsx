@@ -11,7 +11,7 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
@@ -32,7 +32,7 @@ export function Sheet({ viewport, fullHeight, visible, title, subtitle, busy, on
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
+          <ScrollView key={pageKey} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
             onLayout={viewport && (e => viewport(0, e.nativeEvent.layout.height))}
             scrollEventThrottle={80}
             onScroll={viewport && (({nativeEvent:e}) => viewport(e.contentOffset.y, e.layoutMeasurement.height))}>
