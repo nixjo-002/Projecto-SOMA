@@ -124,3 +124,11 @@ En [Revisar cotización](diseno-revision.png), el producto encabeza la pantalla.
 Con los 13 brownies de Casa Miel se probó el cambio de $2.48 a [$2.71 de lista](diseno-ajuste.png) y la vuelta al valor inicial. El [listado de cotizaciones](diseno-cotizaciones.png) muestra venta, costo y ganancia sin recuadros interiores. Se abrió el [formulario de pedido](diseno-pedido.png) y se seleccionó un cliente sin guardar. Se verificaron el listado y el [detalle guardado con letra al 130 %](diseno-letra-grande.png) y se restableció la escala original.
 
 Los campos de Mi negocio comparten tamaño, borde de foco y formato de números. Las opciones largas se muestran en filas. La selección única ya elegida se presenta como texto. El cambio se limita a la interfaz móvil.
+
+## Agenda de Mi negocio · 26 de diciembre
+
+Se probó el componente del [inicio](agenda-inicio.png) en un emulador Android con una vista previa aislada y datos ficticios de Casa Miel. El escenario tiene tres ventas abiertas con $64.50 pendientes. [Hoy](agenda-hoy.png) hay dos entregas por $38.50 y [mañana](agenda-manana-130.png) una por $26.00. La foto de mañana muestra texto al 130 %. Se restauró la escala al terminar.
+
+Cada preparación abre su línea de pedido. La entrega de una venta conjunta reúne todas las líneas abiertas y descuenta anticipos. Al vencer una entrega se muestra una sola acción para revisarla. La agenda usa la hora de Ecuador continental y conserva los pendientes de días anteriores. La [lista de compras](agenda-compras.png) corresponde a la fecha seleccionada y considera el inventario y las compras previstas anteriores. Se verificó la copia al portapapeles sin precios ni nombres de clientes.
+
+La vista de prueba registró la acción al pulsar una fila. No se completaron ventas ni se modificaron existencias. Pasaron 284 pruebas móviles, TypeScript, lint y la exportación local de Expo para Android. Queda pendiente probar el recorrido con la sesión y la API en un teléfono físico.
