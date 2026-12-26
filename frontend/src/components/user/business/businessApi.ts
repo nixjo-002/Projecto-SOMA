@@ -131,3 +131,21 @@ export const createOrder = (b: { quote: string; customer: string; delivery: stri
     call<{ quote: string }>('orders', { quote: b.quote, customer: b.customer, delivery: b.delivery, buffer: b.buffer, notes: b.notes });
 export const moveOrder = (b: { quote: string; delivery: string; buffer: number; previous: string; previousBuffer: number }) =>
     call<{ quote: string }>('reschedule', { quote: b.quote, delivery: b.delivery, buffer: b.buffer, previous: b.previous, previousBuffer: b.previousBuffer });
+
+// Proveedores y órdenes de compra (mobile/src/business/Suppliers.tsx y SupplyOrdersPanel.tsx).
+// Una orden no mueve caja ni inventario; recibirla crea el lote y la salida de caja (o la deuda).
+export type SupplierProfile = { revision: number; contact: string; phone: string; notes: string };
+export type SupplierRecord = {
+    profile: SupplierProfile;
+    more: boolean;
+    history: { version: number; created: string; detail: { name: string; size: number; unit: string; packs: number; cents: number } }[];
+};
+export const supplierRecord = (offer: string, before: number) => call<SupplierRecord>('supplier', { offer, before });
+export const saveSupplierContact = (b: { offer: string } & SupplierProfile) =>
+    call<{ revision: number }>('contact', { offer: b.offer, revision: b.revision, contact: b.contact, phone: b.phone, notes: b.notes });
+export const createSupplyOrder = (b: { version: number; number: number; offer: string; packs: number; expected: string }) =>
+    call<unknown>('supply', { version: b.version, number: b.number, offer: b.offer, packs: b.packs, expected: b.expected });
+export type ReceiveBody = { version: number; number: number; cancel: true } | { version: number; number: number; cancel: false; packs: number; cents: number; paid: number; expiry?: string; due?: string };
+export const receiveSupplyOrder = (b: ReceiveBody) => call<unknown>('receive', b.cancel
+    ? { version: b.version, number: b.number, cancel: true }
+    : { version: b.version, number: b.number, cancel: false, packs: b.packs, cents: b.cents, paid: b.paid, expiry: b.expiry, due: b.due });

@@ -15,7 +15,7 @@ const READS = new Set(['', 'summary']);
 // (`offers`) y guardar una versión de receta (`recipes`). Productos y cotizaciones: guardar una
 // versión de producto (`products`), vincularle una receta (`products/<id>/link`) y calcular o
 // guardar una cotización (`quotes`).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule']);
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

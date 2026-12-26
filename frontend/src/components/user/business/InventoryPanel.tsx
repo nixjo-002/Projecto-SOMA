@@ -13,6 +13,7 @@ import { currentIds } from '@/lib/business/offerHistory';
 import { expired, horizon, replenishment } from '@/lib/business/replenishment';
 import { discardLot, purchaseStock, setMinimum } from './businessApi';
 import { ItemInitial } from './ItemInitial';
+import { SupplyForm, SupplyOrdersSheet } from './SuppliersPanel';
 
 // Inventario, con las reglas de la app (mobile/src/business/InventoryPanel.tsx y
 // ReplenishmentPanel.tsx): lo disponible en insumos y preparaciones, la reposición de los
@@ -20,7 +21,7 @@ import { ItemInitial } from './ItemInitial';
 // un insumo. Las órdenes a proveedores (con su cuenta por pagar) siguen en la app.
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
-type Task = { kind: 'buy'; offer?: Offer; packs?: number } | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer };
+type Task = { kind: 'buy'; offer?: Offer; packs?: number } | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer } | { kind: 'order'; offer: Offer; packs: number } | { kind: 'orders' };
 type Row = ReturnType<typeof replenishment>[number];
 
 const EVENT_LABELS = { purchase: 'Compra', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido' } as const;
@@ -109,6 +110,8 @@ function InventorySheet({ data, refresh, initial, close }: Props & { initial: 'l
     const inv = useInventory(data);
     const { lots, events } = data.stock;
 
+    if (task?.kind === 'order') return <SupplyForm data={data} refresh={refresh} initial={{ offer: task.offer.id, packs: task.packs, expected: inv.today }} close={() => setTask(null)} />;
+    if (task?.kind === 'orders') return <SupplyOrdersSheet data={data} refresh={refresh} close={() => setTask(null)} />;
     if (task) {
         const titles = { buy: 'Registrar compra', discard: 'Dar de baja', minimum: 'Reserva mínima' } as const;
         return (
@@ -173,7 +176,7 @@ function InventorySheet({ data, refresh, initial, close }: Props & { initial: 'l
                         <InlineNotice>Próximos 7 días. Para mantener tu reserva se cubren los pedidos o el consumo semanal de los últimos 28 días, lo que sea mayor.</InlineNotice>
                         {data.offers.length > 0 && <ActionButton label="Definir mínimo" variant="text" onClick={() => setTask({ kind: 'minimum' })} className="w-full" />}
                         {!inv.rows.length && <p className="text-[15px] font-bold text-[#13251A]">Sin reposiciones previstas.</p>}
-                        <ul className="space-y-2">{shownRows.map((r) => <RestockRow key={r.offer.id} row={r} buy={() => setTask({ kind: 'buy', offer: r.offer, packs: r.packs })} minimum={() => setTask({ kind: 'minimum', offer: r.offer })} />)}</ul>
+                        <ul className="space-y-2">{shownRows.map((r) => <RestockRow key={r.offer.id} row={r} order={() => setTask({ kind: 'order', offer: r.offer, packs: r.packs })} orders={() => setTask({ kind: 'orders' })} minimum={() => setTask({ kind: 'minimum', offer: r.offer })} />)}</ul>
                     </>
                 )}
 
@@ -198,7 +201,7 @@ function InventorySheet({ data, refresh, initial, close }: Props & { initial: 'l
     );
 }
 
-function RestockRow({ row: r, buy, minimum }: { row: Row; buy: () => void; minimum: () => void }) {
+function RestockRow({ row: r, order, orders, minimum }: { row: Row; order: () => void; orders: () => void; minimum: () => void }) {
     const o = r.offer;
     return (
         <li className={`space-y-1.5 rounded-[22px] border p-4 ${r.low || r.beforeDelivery ? 'border-[#F0C7BF] bg-[#FDF5F3]' : 'border-[#E4E1D6] bg-white'}`}>
@@ -211,13 +214,13 @@ function RestockRow({ row: r, buy, minimum }: { row: Row; buy: () => void; minim
             </div>
             <p className={`text-[15px] font-semibold ${r.low ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{r.available} {o.unit} disponibles · Mínimo {r.minimum} {o.unit}</p>
             <p className="text-sm text-[#4B5A50]">Pedidos · {r.booked} {o.unit} · Promedio semanal · {r.weekly} {o.unit}</p>
-            {!!r.order && <p className="text-sm text-[#4B5A50]">Orden #{r.order.number} · {r.arriving ? `${r.arriving} paquetes previstos` : 'Fuera del plazo de esta semana'} · Se revisa en la app SOMA.</p>}
+            {!!r.order && <p className="text-sm text-[#4B5A50]">Orden #{r.order.number} · {r.arriving ? `${r.arriving} paquetes previstos` : 'Fuera del plazo de esta semana'}</p>}
             {!!r.beforeDelivery && <p className="text-[15px] font-semibold text-[#B42318]">Faltarán existencias el {ymd(r.beforeDelivery)}, antes de la entrega.</p>}
             {r.packs > 0 && <p className="text-[15px] font-bold text-[#13251A]">Compra sugerida · {r.packs} × {o.size} {o.unit}</p>}
-            <div className="flex flex-wrap gap-x-2 [&>*]:flex-1">
-                {!r.order && r.packs > 0 && <ActionButton label="Registrar compra" variant="text" onClick={buy} />}
-                <ActionButton label="Ajustar mínimo" variant="text" tone="muted" onClick={minimum} />
-            </div>
+            {r.order
+                ? <ActionButton label="Revisar orden abierta" variant="text" onClick={orders} className="w-full rounded-2xl bg-white" />
+                : r.packs > 0 && <ActionButton label="Preparar orden" onClick={order} className="w-full" />}
+            <ActionButton label="Ajustar mínimo" variant="text" tone="muted" onClick={minimum} className="w-full" />
         </li>
     );
 }

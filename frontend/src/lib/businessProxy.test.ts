@@ -17,12 +17,11 @@ describe('backendBusinessPath', () => {
     }
   });
 
-  it('abre compra, baja y mínimo del inventario, no las órdenes a proveedores', () => {
+  it('abre compra, baja y mínimo del inventario', () => {
     for (const route of ['purchase', 'discard', 'minimum']) {
       expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
       expect(backendBusinessPath('GET', [route])).toBeNull();
     }
-    for (const route of ['supply', 'receive', 'supplier', 'contact']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre la gestión de una venta, no su creación', () => {
@@ -64,11 +63,18 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
-    for (const route of ['catalog', 'catalog-offer', 'cash', 'supply', 'receive']) expect(backendBusinessPath('POST', [route])).toBeNull();
+    for (const route of ['catalog', 'catalog-offer', 'catalog-media', 'cash', 'review']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre clientes, crear y reprogramar pedidos, solo por POST', () => {
     for (const route of ['customers', 'orders', 'reschedule']) {
+      expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+      expect(backendBusinessPath('GET', [route])).toBeNull();
+    }
+  });
+
+  it('abre órdenes de compra y la ficha del proveedor, solo por POST', () => {
+    for (const route of ['supply', 'receive', 'supplier', 'contact']) {
       expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
       expect(backendBusinessPath('GET', [route])).toBeNull();
     }
