@@ -23,7 +23,9 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  ), daily AS (SELECT day,sum(greatest(cents,0)) AS incoming,sum(greatest(-cents,0)) AS outgoing FROM flows GROUP BY day)
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
- coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT sequence,kind,label,day,cents,due,bill,snapshot,supply FROM business_cash WHERE business_id=$1) e),'[]') AS entries
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,o.supplier,o.name AS item
+ FROM business_cash b LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
+ LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE b.business_id=$1) e),'[]') AS entries
  `,
     [id],
   );

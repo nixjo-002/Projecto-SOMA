@@ -377,6 +377,84 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     };
     return { id, item };
   }
+  it('separa compras directas a crédito, abonos y órdenes pendientes del mismo proveedor', async () => {
+    const { id, item } = await supplierShop();
+    const offer = (await shop.offer(id, item)).id;
+    await stock.supply(id, {
+      offer,
+      number: 1,
+      version: 0,
+      packs: 3,
+      expected: '2027-01-03',
+    });
+    const purchase = {
+      offer,
+      version: 0,
+      packs: 2,
+      cents: 600,
+      paid: 150,
+      due: '2027-01-04',
+    };
+    for (const invalid of [
+      { paid: 601 },
+      { paid: -1 },
+      { due: undefined },
+      { due: '2027-02-30' },
+      { paid: 600 },
+    ])
+      await expect(
+        stock.purchase(id, { ...purchase, ...invalid }),
+      ).rejects.toThrow();
+    const results = await Promise.allSettled([
+      stock.purchase(id, purchase),
+      stock.purchase(id, purchase),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    await stock.purchase(id, { ...purchase, version: 1, paid: 0 });
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: {
+        version: 2,
+        supplies: [
+          { number: 3, received: 2 },
+          { number: 2, received: 2 },
+          { number: 1, received: 0 },
+        ],
+      },
+      cash: {
+        balance: -150,
+        bills: [
+          {
+            supply: 2,
+            remaining: 450,
+            supplier: item.supplier,
+            item: item.name,
+          },
+          { supply: 3, remaining: 600 },
+        ],
+      },
+    });
+    const payment = {
+      kind: 'payment' as const,
+      sequence: 3,
+      bill: 1,
+      label: '#2 ' + item.supplier,
+      cents: 200,
+    };
+    await shop.cash(id, payment);
+    await shop.cash(id, payment);
+    await expect(
+      shop.cash(id, { ...payment, sequence: 4, cents: 251 }),
+    ).rejects.toThrow();
+    await shop.cash(id, { ...payment, sequence: 4, cents: 250 });
+    expect((await stock.supplier(id, { offer, before: 0 })).totals).toEqual({
+      purchased: 1200,
+      remaining: 600,
+    });
+    expect(await shop.dashboard(id)).toMatchObject({
+      cash: { balance: -600, bills: [{ supply: 3, remaining: 600 }] },
+    });
+  });
+
   it('recibe una sola vez, registra solo el pago en caja y conserva la deuda al cancelar el resto', async () => {
     const { id, item } = await supplierShop();
     const other = await supplierShop();

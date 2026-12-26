@@ -21,6 +21,14 @@ export class StockDto {
 }
 export class PurchaseDto extends StockDto {
   @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(10000000000)
+  paid?: number;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  due?: string;
+  @ValidateIf((_, v) => v !== undefined)
   @Matches(/^20\d\d-\d\d-\d\d$/)
   expiry?: string;
   @ValidateIf((_, v) => v !== undefined) @IsUUID() replace?: string;

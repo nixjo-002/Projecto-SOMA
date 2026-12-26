@@ -166,7 +166,27 @@ export class InventoryService {
      WHERE business_id=$1 AND kind='purchase' AND lower(detail->>'supplier')=$2 AND ($3::int=0 OR version<$3) ORDER BY version DESC LIMIT 21`,
       [...args, d.before],
     );
+    // El historial se pagina, los totales incluyen todas las entregas de este proveedor.
+    const totals =
+      d.before === 0
+        ? (
+            await pool.query<{ purchased: number; remaining: number }>(
+              `SELECT
+       (SELECT coalesce(sum((detail->>'cents')::bigint),0)::float8 FROM business_stock_events
+        WHERE business_id=$1 AND kind='purchase' AND lower(detail->>'supplier')=$2) AS purchased,
+       (SELECT coalesce(sum(b.cents - coalesce(p.paid,0)),0)::float8
+        FROM business_cash b
+        JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
+        JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer
+        LEFT JOIN (SELECT bill,sum(cents) AS paid FROM business_cash
+                   WHERE business_id=$1 AND kind='payment' GROUP BY bill) p ON p.bill=b.sequence
+        WHERE b.business_id=$1 AND b.kind='bill' AND lower(o.supplier)=$2) AS remaining`,
+              [shop.id, key],
+            )
+          ).rows[0]
+        : undefined;
     return {
+      totals,
       profile: profile ?? { contact: '', phone: '', notes: '', revision: 0 },
       history: rows.slice(0, 20),
       more: rows.length > 20,
@@ -231,9 +251,8 @@ export class InventoryService {
         offer: string;
         packs: number;
         received: number;
-        supplier: string;
       }>(
-        `SELECT s.offer,s.packs,s.received,o.supplier FROM business_supply_orders s JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE s.business_id=$1 AND s.number=$2 AND NOT s.cancelled AND s.received<s.packs FOR UPDATE OF s`,
+        `SELECT s.offer,s.packs,s.received FROM business_supply_orders s WHERE s.business_id=$1 AND s.number=$2 AND NOT s.cancelled AND s.received<s.packs FOR UPDATE OF s`,
         [id, d.number],
       );
       if (!line) throw new ConflictException('Orden cerrada o no disponible.');
@@ -248,20 +267,6 @@ export class InventoryService {
         throw new BadRequestException(
           'Revisa los paquetes pendientes y el importe pagado.',
         );
-      if (d.paid < d.cents) {
-        checkDay(d.due);
-        await c.query(
-          `INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,supply)
-          SELECT $1,coalesce(max(sequence),0)+1,'bill',$2,$3,$4,$5 FROM business_cash WHERE business_id=$1`,
-          [
-            id,
-            '#' + d.number + ' ' + line.supplier,
-            d.cents - d.paid,
-            d.due,
-            d.number,
-          ],
-        );
-      }
       await c.query(
         'UPDATE business_supply_orders SET received=received+$3 WHERE business_id=$1 AND number=$2',
         [id, d.number, d.packs],
@@ -272,11 +277,13 @@ export class InventoryService {
         {
           version: d.version,
           offer: line.offer,
+          paid: d.paid,
+          due: d.paid < d.cents ? d.due : undefined,
           expiry: d.expiry,
           packs: d.packs,
           cents: d.cents,
         },
-        { supply: d.number, paid: d.paid },
+        d.number,
       );
     });
   }
@@ -290,7 +297,7 @@ export class InventoryService {
     c: PoolClient,
     id: string,
     d: PurchaseDto,
-    receipt?: { supply: number; paid: number },
+    supply?: number,
   ) {
     const {
       rows: [offer],
@@ -323,6 +330,40 @@ export class InventoryService {
         );
     }
     if (d.expiry !== undefined) checkDay(d.expiry);
+    const paid = d.paid === undefined ? d.cents : d.paid;
+    if (
+      !Number.isSafeInteger(paid) ||
+      paid < 0 ||
+      paid > d.cents ||
+      (paid === d.cents && d.due !== undefined)
+    )
+      throw new BadRequestException('Revisa el pago y el vencimiento.');
+    if (paid < d.cents) {
+      checkDay(d.due);
+      if (d.cents - paid > 100000000)
+        throw new BadRequestException('El saldo supera el máximo por cuenta.');
+      // Una compra directa a crédito ya fue recibida. No modifica las órdenes pendientes.
+      if (supply === undefined) {
+        const result = await c.query<{ number: number }>(
+          `INSERT INTO business_supply_orders(business_id,number,offer,packs,received,expected)
+           SELECT $1,coalesce(max(number),0)+1,$2,$3,$3,(clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date
+           FROM business_supply_orders WHERE business_id=$1 RETURNING number`,
+          [id, d.offer, d.packs],
+        );
+        supply = result.rows[0].number;
+      }
+      await c.query(
+        `INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,supply)
+         SELECT $1,coalesce(max(sequence),0)+1,'bill',$2,$3,$4,$5 FROM business_cash WHERE business_id=$1`,
+        [
+          id,
+          '#' + supply + ' ' + offer.supplier,
+          d.cents - paid,
+          d.due,
+          supply,
+        ],
+      );
+    }
     const amount = offer.size * d.packs * 100;
     const {
       rows: [lot],
@@ -339,7 +380,7 @@ export class InventoryService {
     );
     return this.record(c, id, 'purchase', {
       ...offer,
-      ...receipt,
+      ...(supply === undefined ? {} : { supply, paid }),
       purchasedOffer: d.offer,
       expiry: d.expiry,
       replaces: d.replace,
