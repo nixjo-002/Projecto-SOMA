@@ -7,11 +7,19 @@ import Link from 'next/link';
 import AdminFeePayoutPanel from '@/components/admin/groups/[slug]/admin-fee/AdminFeePayoutPanel';
 import AdminSidebar from '@/components/admin/Sidebar';
 import SomaSelect from '@/components/ui/SomaSelect';
-import { somaConfirm } from '@/components/ui/SomaDialog';
+import { somaConfirm, somaPrompt } from '@/components/ui/SomaDialog';
 import { formatMemberName, type MemberNameParts } from '@/lib/memberName';
 
 type Code = 'group' | 'business' | 'personal' | 'web';
-type Plan = { code: Code; title: string; service: string; months: number; cents: number; revision: number };
+type Plan = {
+  grace: number;
+  code: Code;
+  title: string;
+  service: string;
+  months: number;
+  cents: number;
+  revision: number;
+};
 type Entry = {
   id: string;
   plan: Code;
@@ -22,11 +30,21 @@ type Entry = {
   units: number;
   starts: string;
   ends: string;
+  accessUntil: string;
   reference: string;
   created: string;
   recordedOn: string;
 };
 type Data = {
+  pending: {
+    id: string;
+    target: string;
+    plan: Code;
+    reference: string;
+    cents: number;
+    months: number;
+    submitted: string;
+  }[];
   today: string;
   plans: Plan[];
   events: Entry[];
@@ -83,12 +101,12 @@ export default function Subscriptions() {
       });
     return () => controller.abort();
   }, [version]);
-  async function save(body: object, message: string, edit = false) {
+  async function save(body: object, message: string, edit: boolean | 'review' = false) {
     fail('');
     notify('');
     setBusy(true);
     try {
-      const res = await fetch(route + (edit ? '?edit=plan' : ''), {
+      const res = await fetch(route + (edit === 'review' ? '?edit=review' : edit ? '?edit=plan' : ''), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -161,6 +179,9 @@ export default function Subscriptions() {
             </p>
           )}
           {!data && !error && <p>Cargando servicios…</p>}
+          {data && data.pending.length > 0 && (
+            <Reviews data={data} busy={busy} submit={(body, message) => save(body, message, 'review')} />
+          )}
           {data && summary && <Income data={data} manage={manage} />}
           {!summary && (
             <>
@@ -234,6 +255,7 @@ function Account({
 }) {
   const [editing, edit] = useState(false);
   const [price, setPrice] = useState('');
+  const [grace, setGrace] = useState('0');
   const [months, setMonths] = useState('');
   const [target, choose] = useState(initial);
   const [search, find] = useState('');
@@ -249,6 +271,9 @@ function Account({
   const current = last && last.ends > data.today;
   const paused = last?.action === 'pause';
   const other = current && last.plan !== plan.code;
+  const pending = data.pending.some(
+    (p) => p.target === target && data.plans.some((x) => x.code === p.plan && x.service === plan.service),
+  );
   const planName = (code: Code) => data.plans.find((p) => p.code === code)?.title;
   const total = plan.cents * (account?.units ?? 0);
   const cents = Math.round(Number(price.replace(',', '.')) * 100);
@@ -264,14 +289,16 @@ function Account({
           money(cents) +
           ' cada ' +
           period(Number(months)) +
-          '. Se aplicará a los próximos cobros.',
+          ' · ' +
+          grace +
+          ' días de gracia. Se aplicará a los próximos cobros.',
         confirmText: 'Guardar tarifa',
       }))
     )
       return;
     if (
       await save(
-        { plan: plan.code, cents, months: Number(months), revision: plan.revision },
+        { plan: plan.code, cents, months: Number(months), grace: Number(grace), revision: plan.revision },
         'Tarifa actualizada.',
         true,
       )
@@ -298,7 +325,7 @@ function Account({
           '. Confirma que ya recibiste el dinero. El acceso se activa al guardar.'
         : action === 'pause'
           ? 'Se interrumpe el acceso. La fecha de renovación se mantiene.'
-          : 'Se habilita el periodo ya pagado.');
+          : 'Se restablece el acceso hasta el corte previsto.');
     if (!(await somaConfirm({ title, message, confirmText: title, danger: action === 'pause' }))) return;
     if (
       await save(
@@ -335,13 +362,14 @@ function Account({
               edit(!editing);
               setPrice((plan.cents / 100).toFixed(2));
               setMonths(String(plan.months));
+              setGrace(String(plan.grace));
             }}
           >
             {editing ? 'Cancelar' : 'Editar tarifa'}
           </button>
         </div>
         {editing && (
-          <div className="mt-5 grid items-end gap-4 md:grid-cols-3">
+          <div className="mt-5 grid items-end gap-4 md:grid-cols-4">
             <label>
               Precio en USD
               <input
@@ -359,6 +387,15 @@ function Account({
                 label: 'Cada ' + period(i + 1),
               }))}
               onChange={setMonths}
+            />
+            <SomaSelect
+              label="Días de gracia"
+              value={grace}
+              onChange={setGrace}
+              options={Array.from({ length: 31 }, (_, n) => ({
+                value: String(n),
+                label: n === 0 ? 'Sin gracia' : n === 1 ? '1 día' : n + ' días',
+              }))}
             />
             <button className={primary} disabled={busy || !valid} onClick={tariff}>
               Guardar tarifa
@@ -409,13 +446,15 @@ function Account({
               <h2 className="text-lg font-bold">
                 {!last
                   ? 'Sin suscripción registrada'
-                  : !current
+                  : !current && last.accessUntil <= data.today
                     ? 'Vencida'
-                    : paused
-                      ? 'Suspendida'
-                      : 'Activa'}
+                    : !current && !paused
+                      ? 'En gracia hasta el ' + day(last.accessUntil) + ' (sin incluir)'
+                      : paused
+                        ? 'Suspendida'
+                        : 'Activa'}
               </h2>
-              {current && !other && (
+              {last && last.accessUntil > data.today && last.plan === plan.code && (
                 <button
                   role="switch"
                   aria-label="Acceso al servicio"
@@ -438,7 +477,11 @@ function Account({
             ) : (
               <p className="text-sm text-slate-600">Se mantiene el acceso anterior hasta el primer cobro.</p>
             )}
-            {other ? (
+            {pending ? (
+              <p>
+                Hay un comprobante pendiente. Revísalo en la parte superior antes de registrar otro cobro.
+              </p>
+            ) : other ? (
               <p>
                 Para gestionar el acceso elige {planName(last.plan)}. Podrás cambiar de plan al vencer el
                 periodo.
@@ -589,7 +632,7 @@ function Income({ data, manage }: { data: Data; manage: (plan: Code, target: str
   const groups = new Map(data.groups.map((g) => [g.id, g.name]));
   const [expired, toggle] = useState(false);
   const [limit, more] = useState(5);
-  const accounts = expired ? report.expired : report.soon;
+  const accounts = expired ? report.expired : [...report.grace, ...report.soon];
   const categories = [
     { title: 'Gestión de grupos', value: report.groups },
     ...data.plans
@@ -696,10 +739,11 @@ function Income({ data, manage }: { data: Data; manage: (plan: Code, target: str
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="font-semibold">Suscripciones individuales</h3>
           <p className="text-sm text-slate-600">
-            {report.active} activas · {report.paused} suspendidas · {report.expired.length} vencidas
+            {report.active} activas · {report.grace.length} en gracia · {report.paused} suspendidas ·{' '}
+            {report.expired.length} vencidas
           </p>
           <div className="flex flex-wrap gap-2">
-            {['Próximos 7 días', 'Vencidas'].map((label, i) => (
+            {['En gracia y próximos 7 días', 'Vencidas'].map((label, i) => (
               <button
                 key={label}
                 className={
@@ -734,7 +778,10 @@ function Income({ data, manage }: { data: Data; manage: (plan: Code, target: str
                   {data.plans.find((p) => p.code === a.plan)?.title}
                 </span>
               </span>
-              <span className="text-emerald-900">{day(a.ends)} ›</span>
+              <span className="text-emerald-900">
+                {a.ends <= data.today && a.accessUntil > data.today ? 'En gracia · ' : ''}
+                {day(a.ends)} ›
+              </span>
             </button>
           ))}
           {accounts.length > limit && (
@@ -745,5 +792,122 @@ function Income({ data, manage }: { data: Data; manage: (plan: Code, target: str
         </section>
       </div>
     </div>
+  );
+}
+
+function Reviews({
+  data,
+  busy,
+  submit,
+}: {
+  data: Data;
+  busy: boolean;
+  submit: (body: object, message: string) => Promise<boolean>;
+}) {
+  const [photo, setPhoto] = useState<{ id: string; src: string }>();
+  const [error, fail] = useState('');
+  const [loading, load] = useState(false);
+  async function view(id: string) {
+    load(true);
+    fail('');
+    setPhoto(undefined);
+    try {
+      const r = await fetch(route + '?proof=' + id, { cache: 'no-store' });
+      if (!r.ok) throw Error();
+      setPhoto({ id, src: 'data:image/jpeg;base64,' + (await r.json()).photo });
+    } catch {
+      fail('No se pudo abrir el comprobante. Actualiza el panel.');
+    } finally {
+      load(false);
+    }
+  }
+  async function decide(item: Data['pending'][number], name: string, approve: boolean) {
+    const reason = approve
+      ? ''
+      : await somaPrompt({
+          title: 'Solicitar corrección',
+          message: 'El cliente verá este motivo en la aplicación.',
+          label: '¿Qué debe corregir?',
+          confirmText: 'Devolver comprobante',
+        });
+    if (!approve && !reason?.trim()) return;
+    if (
+      approve &&
+      !(await somaConfirm({
+        title: 'Validar pago y renovar',
+        message:
+          name +
+          ' · ' +
+          money(item.cents) +
+          ' · ' +
+          item.reference +
+          '. Confirma que recibiste el dinero. Se registrará el ingreso y se renovará el servicio.',
+        confirmText: 'Confirmar ingreso',
+      }))
+    )
+      return;
+    if (
+      await submit(
+        { id: item.id, decision: approve ? 'approve' : 'reject', reason: reason?.trim() ?? '' },
+        approve ? 'Pago validado y servicio renovado.' : 'Comprobante devuelto al cliente.',
+      )
+    )
+      setPhoto(undefined);
+  }
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      <h2 className="text-lg font-bold">Comprobantes por revisar · {data.pending.length}</h2>
+      {error && <p role="alert">{error}</p>}
+      {data.pending.map((item) => {
+        const user = data.users.find((u) => u.id === item.target);
+        const paused =
+          data.events.find((e) => e.target === item.target && e.plan === item.plan)?.action === 'pause';
+        const name = user ? formatMemberName(user) + ' · ' + user.cedula : 'Cuenta no disponible';
+        return (
+          <div key={item.id} className="mt-3 space-y-3 border-t border-amber-200 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 break-words">
+                <strong>{name}</strong>
+                <p>
+                  {data.plans.find((p) => p.code === item.plan)?.title} · {money(item.cents)} por{' '}
+                  {period(item.months)}
+                </p>
+                <p className="text-sm">
+                  Referencia {item.reference} ·{' '}
+                  {new Date(item.submitted).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' })}
+                </p>
+              </div>
+              <button
+                className={secondary}
+                disabled={busy || loading}
+                onClick={() => (photo?.id === item.id ? setPhoto(undefined) : view(item.id))}
+              >
+                {photo?.id === item.id ? 'Cerrar imagen' : 'Revisar comprobante'}
+              </button>
+            </div>
+            {photo?.id === item.id && (
+              <>
+                <div className="max-h-[65vh] overflow-auto">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className="mx-auto max-w-full" src={photo.src} alt={'Comprobante de ' + name} />
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    className={primary}
+                    disabled={busy || !user || paused}
+                    onClick={() => decide(item, name, true)}
+                  >
+                    {paused ? 'Reactiva la cuenta antes de validar' : 'Validar pago y renovar'}
+                  </button>
+                  <button className={secondary} disabled={busy} onClick={() => decide(item, name, false)}>
+                    Solicitar corrección
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }

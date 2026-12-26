@@ -40,3 +40,17 @@ El corte respeta el importe de cada cargo, aunque cambie la tarifa. En la prueba
 - El primer cobro incorpora cada combinación de cuenta y servicio al control de suscripciones. Sin registros se conserva el acceso previo, incluso para cuentas nuevas.
 - El registro manual documenta dinero recibido. Los servicios individuales se registran por separado de la gestión de grupos.
 - La migración local es `1798331100000_service-subscriptions.ts`. El catálogo mantiene la condición de entorno `SOMA_LOCAL_CATALOG`. Las capturas se hicieron con una sesión simulada, el panel web, un adaptador local del servicio y datos ficticios en PostgreSQL. Se probaron los permisos por separado.
+
+## Renovación de planes individuales
+
+El primer pago se registra desde Administración. Los siguientes pueden revisarse con comprobantes de la APK.
+
+1. En **Gestionar servicios → Editar tarifa**, configura de 0 a 30 días de gracia. El valor inicial es cero. Cada cobro conserva las condiciones con las que se registró. Por ejemplo, si el plan vence el 26 de diciembre y tiene tres días de gracia, el acceso continúa los días 26, 27 y 28. El corte es al comenzar el 29 en Ecuador continental.
+2. El socio consulta sus planes en **Perfil → Mis servicios**. Desde siete días antes del vencimiento también aparece el aviso en Inicio. Los avisos se consultan al abrir las pantallas con internet. No se envían mensajes externos.
+3. Después de hacer el pago, el socio escribe la referencia y elige una [imagen del comprobante](renovacion-android.png) de hasta 675 kB. Conviene ocultar los datos ajenos a la operación. El envío queda pendiente y el plazo sigue corriendo.
+4. En **Administración → Servicios**, [abre el comprobante](revision-web.png) y comprueba el ingreso en la cuenta de destino. Si hay errores, solicita una corrección con el motivo. El socio puede reenviarlo. La validación es manual. No se realizan débitos ni se verifica el banco automáticamente.
+5. Al aprobar, el sistema registra un solo cobro con las condiciones enviadas y renueva desde el fin del periodo pagado o desde hoy si ya venció. Una suspensión manual requiere reactivación previa. La [confirmación](renovado-android.png) aparece durante 24 horas. El socio puede consultar la nueva fecha en Perfil.
+
+La migración local es `1798331200000_service-renewals.ts`. Los comprobantes se almacenan en PostgreSQL y solo el administrador principal puede abrir imágenes pendientes. Aún no hay eliminación programada de imágenes revisadas. Antes del despliegue conviene definir el plazo de conservación.
+
+Se verificó el recorrido con una pantalla aislada del componente móvil en el emulador Android, el panel web en Chrome, sesiones de prueba y un adaptador local del servicio conectado a una copia de PostgreSQL. La pasarela móvil se probó por separado. Las capturas muestran datos ficticios.

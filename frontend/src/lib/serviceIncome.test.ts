@@ -53,3 +53,23 @@ it('distingue renovaciones anticipadas, cambios de plan y vencimientos sin sumar
   });
   expect(report.amounts.get('web')).toBe(1500);
 });
+
+it('distingue gracia, suspensión y corte en el primer día sin acceso', () => {
+  const report = serviceIncome(
+    '2027-01-03',
+    '2027-01',
+    [
+      { ...e, accessUntil: '2027-01-04' },
+      { ...e, target: 'b', accessUntil: '2027-01-03' },
+      { ...e, target: 'c', action: 'pause', accessUntil: '2027-01-04' },
+    ],
+    [],
+  );
+  expect(report).toMatchObject({
+    active: 0,
+    paused: 1,
+    grace: [{ target: 'user' }],
+    expired: [{ target: 'b' }],
+    total: 0,
+  });
+});

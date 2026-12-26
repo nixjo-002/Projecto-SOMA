@@ -1,3 +1,4 @@
+import { Renewals } from "../../../member/Renewals";
 import { BusinessEntry } from "../../../business/BusinessEntry";
 import { MascotOptions } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useState } from "react";
@@ -159,6 +160,7 @@ export default function MemberProfileScreen() {
               {profile.since ? <Text style={[ui.heroText, { fontSize: 14 }]}>{profile.since}</Text> : null}
             </View>
           </Hero>
+          {session && !offline && <Renewals key={session.user.id} session={session} />}
           <BusinessEntry />
 
           <Card>

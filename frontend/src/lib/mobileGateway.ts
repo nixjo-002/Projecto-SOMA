@@ -189,6 +189,19 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (path === 'renewals') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      if (request.method === 'GET') return json(await upstream('/subscriptions/me'));
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 404);
+      try {
+        const body = await readJsonLimited(request, API_BODY_LIMIT);
+        return json(await upstream('/subscriptions/me', { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts[0] === 'business') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);

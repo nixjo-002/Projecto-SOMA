@@ -4,6 +4,7 @@ export type ServicePayment = {
   service: string;
   plan: string;
   ends: string;
+  accessUntil?: string;
   action: 'payment' | 'pause' | 'resume';
   recordedOn: string;
   cents: number;
@@ -54,7 +55,11 @@ export function serviceIncome<E extends ServicePayment, P extends GroupIncome>(
   const through = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
   const accounts = [...latest.values()].sort((a, b) => a.ends.localeCompare(b.ends));
   const active = accounts.filter((e) => e.ends > today && e.action !== 'pause');
+  const grace = accounts.filter(
+    (e) => e.action !== 'pause' && e.ends <= today && (e.accessUntil ?? e.ends) > today,
+  );
   return {
+    grace,
     months: [...months].sort().reverse(),
     paid,
     amounts,
@@ -64,8 +69,8 @@ export function serviceIncome<E extends ServicePayment, P extends GroupIncome>(
     savings,
     fund,
     active: active.length,
-    paused: accounts.filter((e) => e.ends > today && e.action === 'pause').length,
-    expired: accounts.filter((e) => e.ends <= today).reverse(),
+    paused: accounts.filter((e) => (e.accessUntil ?? e.ends) > today && e.action === 'pause').length,
+    expired: accounts.filter((e) => (e.accessUntil ?? e.ends) <= today).reverse(),
     soon: active.filter((e) => e.ends <= through),
   };
 }

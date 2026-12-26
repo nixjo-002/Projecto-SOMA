@@ -921,3 +921,10 @@ describe('Agenda del negocio en Android', () => {
     expect((await mobileGateway(invalid, [...path.split('/'), 'otro'])).status).toBe(404);
   });
 });
+
+it.each(['POST', 'GET'])('limita %s de renovaciones a la sesión del socio', async method => {
+  fetchMock.mockImplementation(async () => Response.json({ active: true }));
+  const req = new Request(request('renewals'), { method, body: method === 'POST' ? '{}' : undefined });
+  expect((await mobileGateway(req, ['renewals'])).status).toBe(200);
+  expect(fetchMock).toHaveBeenLastCalledWith('/subscriptions/me', expect.anything(), token());
+});
