@@ -129,7 +129,7 @@ export type Profile = {
   mobileCover?: string;
   cardImage?: string;
 };
-type Listing = { description: string; hiddenPhoto: boolean; price?: number; image?: string };
+type Listing = { gallery?: string[]; description: string; hiddenPhoto: boolean; price?: number; image?: string };
 export type Line = Omit<Listing, "price"> & { price: string };
 export const emptyLine: Line = { description: "", hiddenPhoto: false, price: "" };
 export function editor(saved: Catalog | null) {
@@ -177,12 +177,13 @@ export function webSettings(
   return {
     profile,
     listings: ids.map((product) => {
-      const { price, description, hiddenPhoto, image } = lines[product] ?? emptyLine;
+      const { price, description, hiddenPhoto, image, gallery } = lines[product] ?? emptyLine;
       return {
         product,
         description,
         hiddenPhoto,
         image: hiddenPhoto ? undefined : image,
+        gallery: hiddenPhoto || !gallery?.length ? undefined : gallery,
         price: price.trim()
           ? numberField(price, "Precio web de " + products.find((p) => p.id === product)?.name, true)
           : undefined,

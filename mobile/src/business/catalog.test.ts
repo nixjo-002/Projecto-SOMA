@@ -58,11 +58,19 @@ it("agrupa solo las líneas del mismo carrito y suma las pendientes en centavos"
 });
 it("solo publica fichas elegidas y permite volver al precio interno", () => {
   const draft = editor(null);
-  draft.lines.a = { price: "4,56", description: "Pan de masa madre", hiddenPhoto: true, image: "anterior" };
-  draft.lines.b = { price: "", description: "", hiddenPhoto: false };
+  draft.lines.a = {
+    price: "4,56",
+    description: "Pan de masa madre",
+    hiddenPhoto: true,
+    image: "anterior",
+    gallery: ["oculta"],
+  };
+  draft.lines.b = { gallery: ["corte", "caja"], price: "", description: "", hiddenPhoto: false };
   draft.lines.c = { price: "-1", description: "Privado", hiddenPhoto: false };
   const { listings } = webSettings(draft, ["b", "a"], products);
   expect(listings.map((x) => x.price)).toEqual([undefined, 456]);
+  expect(listings[0].gallery).toEqual(["corte", "caja"]);
+  expect(listings[1].gallery).toBeUndefined();
   expect(listings[1].image).toBeUndefined();
   expect(() => webSettings(draft, ["c"], products)).toThrow(/Precio web/);
 });

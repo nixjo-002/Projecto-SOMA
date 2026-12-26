@@ -40,13 +40,16 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     const lines = d.items.map((i) => ({
       product: i.product.toLowerCase(),
       quantity: i.quantity,
+      notes: [i.instruction?.trim(), d.notes.trim()].filter(Boolean).join('\n'),
     }));
+    if (lines.some((line) => line.notes.length > 500))
+      throw new BadRequestException('Reduce las indicaciones del pedido.');
     const {
       rows: [prior],
     } = await c.query<{ tracking: string; same: boolean }>(
       `
- SELECT b.tracking, count(*)=$3 AND ($9::bigint IS NULL OR sum(i.price::bigint*i.quantity)=$9) AND bool_and(i.name=$4 AND i.phone=$5 AND i.delivery=$6 AND i.notes=$7 AND
-   EXISTS(SELECT 1 FROM jsonb_to_recordset($8::jsonb) x(product uuid,quantity int) WHERE x.product=i.product AND x.quantity=i.quantity)) AS same
+ SELECT b.tracking, count(*)=$3 AND ($8::bigint IS NULL OR sum(i.price::bigint*i.quantity)=$8) AND bool_and(i.name=$4 AND i.phone=$5 AND i.delivery=$6 AND
+   EXISTS(SELECT 1 FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int,notes text) WHERE x.product=i.product AND x.quantity=i.quantity AND x.notes=i.notes)) AS same
  FROM business_carts b JOIN business_inquiries i ON i.business_id=b.business_id AND i.cart=b.id
  WHERE b.business_id=$1 AND b.id=$2 GROUP BY b.tracking
  `,
@@ -57,7 +60,6 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
         d.name,
         d.phone,
         d.delivery,
-        d.notes.trim(),
         JSON.stringify(lines),
         d.expectedTotal,
       ],
@@ -88,19 +90,10 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     const priced = await priceLines(c, id, store, lines, d);
     const saved = await c.query(
       `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes,visit,promo_kind,list_price)
- SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,$6,$8,x.promo,x.list
- FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int,price int,promo text,list int)
+ SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,x.price,$3,$4,$5,x.notes,$7,x.promo,x.list
+ FROM jsonb_to_recordset($6::jsonb) x(product uuid,quantity int,price int,promo text,list int,notes text)
  JOIN business_products p ON p.business_id=$1 AND p.id=x.product`,
-      [
-        id,
-        d.id,
-        d.name,
-        d.phone,
-        d.delivery,
-        d.notes.trim(),
-        JSON.stringify(priced),
-        d.visit,
-      ],
+      [id, d.id, d.name, d.phone, d.delivery, JSON.stringify(priced), d.visit],
     );
     if (saved.rowCount !== lines.length)
       throw new ConflictException('Productos no disponibles.');

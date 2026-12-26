@@ -49,7 +49,12 @@ it('entrega tarjetas ligeras sin degradar la foto principal', async () => {
       .toBuffer();
     query.mockResolvedValue({ rows: [{ photo }] });
     const service = new CatalogService(db);
-    const card = await service.photo('shop', 'item', true);
+    const thumb = await service.photo('shop', 'item', 'thumb');
+    expect(await sharp(thumb).metadata()).toMatchObject({
+      width: 180,
+      height: 120,
+    });
+    const card = await service.photo('shop', 'item', 'card');
     expect(card.length).toBeLessThan(photo.length);
     expect(await sharp(card).metadata()).toMatchObject({
       width: 960,

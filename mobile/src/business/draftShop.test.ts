@@ -31,8 +31,20 @@ function sample(): PreviewInput {
 it("proyecta solo las fichas seleccionadas con el orden y los precios del borrador", () => {
   const input = sample();
   input.draft.profile.name = "Casa Sol";
-  input.draft.lines.b = { description: "Crema", hiddenPhoto: false, image: "portada", price: "4,50" };
-  input.draft.lines.a = { description: "", hiddenPhoto: true, image: "foto anterior", price: "" };
+  input.draft.lines.b = {
+    description: "Crema",
+    hiddenPhoto: false,
+    image: "portada",
+    gallery: ["otra"],
+    price: "4,50",
+  };
+  input.draft.lines.a = {
+    description: "",
+    hiddenPhoto: true,
+    image: "foto anterior",
+    gallery: ["privada"],
+    price: "",
+  };
   const shop = previewShop(input);
   expect(shop.name).toBe("Casa Sol");
   expect(shop.items).toEqual([
@@ -44,6 +56,7 @@ it("proyecta solo las fichas seleccionadas con el orden y los precios del borrad
       category: "",
       pictured: true,
       image: "portada",
+      gallery: ["otra"],
     },
     {
       id: "a",

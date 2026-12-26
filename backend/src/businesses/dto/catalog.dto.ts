@@ -65,6 +65,12 @@ export class CatalogImageDto {
   @IsBase64() @MaxLength(900000) image: string;
 }
 export class ListingDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(4)
+  @IsUUID('4', { each: true })
+  @ArrayUnique()
+  gallery?: string[];
   @IsUUID('4') product: string;
   @IsString() @MaxLength(280) description: string;
   @IsBoolean() hiddenPhoto: boolean;
@@ -262,6 +268,10 @@ export class ReviewDto {
 }
 
 class CartLine {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(160)
+  instruction?: string;
   @IsUUID('4') product: string;
   @IsInt() @Min(1) @Max(10000) quantity: number;
 }

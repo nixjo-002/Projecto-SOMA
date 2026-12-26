@@ -1,3 +1,4 @@
+import TrackingLink from "../../TrackingLink";
 import { notFound } from "next/navigation";
 import { backendFetch } from "@/lib/backendFetch";
 import { catalogId, localCatalog } from "@/lib/localCatalog";
@@ -76,6 +77,7 @@ export default async function Page({ params }: { params: Promise<{ code: string;
           </section>
         )}
         <p>Horarios de Ecuador continental</p>
+        <TrackingLink path={"/catalogo/" + code + "/seguimiento/" + tracking} />
         <a className={styles.track} href={"/catalogo/" + code + "/seguimiento/" + tracking}>
           Actualizar estado
         </a>

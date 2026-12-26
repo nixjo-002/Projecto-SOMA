@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { Eyebrow, s } from "../member/ui";
 import { Chips, Field, GhostButton } from "../member/finance/kit";
@@ -112,6 +113,10 @@ export function ProductFields({
   busy,
   upload,
 }: { session: Session; item: Product; line: Line; change: (patch: Partial<Line>) => void } & Media) {
+  const gallery = line.gallery ?? [];
+  const [duplicate, warn] = useState(false);
+  const primary = (image: string) =>
+    change({ image, hiddenPhoto: false, gallery: gallery.filter((id) => id !== image) });
   return (
     <>
       <Field label="Precio web · USD">
@@ -151,16 +156,12 @@ export function ProductFields({
         (line.image
           ? images[line.image] && <Thumb value={images[line.image]} />
           : item.pictured && <Photo session={session} id={item.id} size={98} />)}
-      <GhostButton
-        label="Elegir foto para la web"
-        disabled={busy}
-        onPress={() => upload("photo", (image) => change({ image, hiddenPhoto: false }))}
-      />
+      <GhostButton label="Elegir foto para la web" disabled={busy} onPress={() => upload("photo", primary)} />
       {!line.hiddenPhoto && (item.pictured || line.image) && (
         <GhostButton
           label="Mostrar sin foto"
           disabled={busy}
-          onPress={() => change({ image: undefined, hiddenPhoto: true })}
+          onPress={() => change({ image: undefined, gallery: [], hiddenPhoto: true })}
         />
       )}
       {(line.hiddenPhoto || line.image) && item.pictured && (
@@ -169,6 +170,51 @@ export function ProductFields({
           disabled={busy}
           onPress={() => change({ hiddenPhoto: false, image: undefined })}
         />
+      )}
+      {!line.hiddenPhoto && (item.pictured || line.image) && (
+        <>
+          <Eyebrow>Galería · {gallery.length} de 4</Eyebrow>
+          <Text style={s.small}>
+            Muestra el producto por dentro, su tamaño o el empaque. Estas fotos aparecen al abrir la ficha.
+          </Text>
+          {gallery.map((id, index) => (
+            <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              {images[id] && <Thumb value={images[id]} />}
+              <View style={{ flex: 1 }}>
+                {index > 0 && (
+                  <GhostButton
+                    label="Mover al inicio"
+                    disabled={busy}
+                    onPress={() => change({ gallery: [id, ...gallery.filter((x) => x !== id)] })}
+                  />
+                )}
+                <GhostButton
+                  label={"Quitar foto " + (index + 1)}
+                  disabled={busy}
+                  onPress={() => change({ gallery: gallery.filter((x) => x !== id) })}
+                />
+              </View>
+            </View>
+          ))}
+          {duplicate && (
+            <Text accessibilityLiveRegion="polite" style={s.small}>
+              Esta foto ya está en la ficha. Elige otra vista.
+            </Text>
+          )}
+          {gallery.length < 4 && (
+            <GhostButton
+              label="Añadir otra vista"
+              disabled={busy}
+              onPress={() => {
+                warn(false);
+                upload("photo", (id) => {
+                  if (id === line.image || gallery.includes(id)) warn(true);
+                  else change({ gallery: [...gallery, id] });
+                });
+              }}
+            />
+          )}
+        </>
       )}
     </>
   );

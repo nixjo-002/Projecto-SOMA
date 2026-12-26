@@ -59,7 +59,7 @@ function imageIds(
     profile?.cover,
     profile?.mobileCover,
     profile?.cardImage,
-    ...Object.values(listings).map((l) => l.image),
+    ...Object.values(listings).flatMap((l) => [l.image, ...(l.gallery ?? [])]),
   ]
     .filter((id): id is string => !!id)
     .map((id) => id.toLowerCase());
@@ -374,7 +374,15 @@ export class CatalogService {
         if (!d.listings && old) listings[key] = old;
       }
       for (const { product, ...line } of d.listings ?? []) {
-        if (!d.products.includes(product) || (line.hiddenPhoto && line.image))
+        const gallery = (line.gallery ?? []).map((id) => id.toLowerCase());
+        if (line.gallery) line.gallery = gallery;
+        if (
+          !d.products.includes(product) ||
+          (line.hiddenPhoto && (line.image || gallery.length)) ||
+          gallery.length > 4 ||
+          new Set(gallery).size !== gallery.length ||
+          (line.image && gallery.includes(line.image.toLowerCase()))
+        )
           throw new BadRequestException('Revisa el producto y su imagen.');
         listings[product.toLowerCase()] = line;
       }
@@ -494,7 +502,7 @@ export class CatalogService {
       profile: ProfileDto;
     }>(
       `
- SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
+ SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile-'logoId' AS profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'gallery',coalesce(c.listings->p.id::text->'gallery','[]'::jsonb),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
  ORDER BY array_position(c.products,p.id)) AS items
  FROM business_catalogs c JOIN businesses b ON b.id=c.business_id
  JOIN business_products p ON p.business_id=c.business_id AND p.id=ANY(c.products)
@@ -519,7 +527,7 @@ export class CatalogService {
         : {}),
     };
   }
-  async photo(code: string, product: string, card = false) {
+  async photo(code: string, product: string, size?: 'card' | 'thumb') {
     available();
     const {
       rows: [row],
@@ -529,11 +537,20 @@ export class CatalogService {
  WHERE c.code=$1 AND c.enabled AND p.id=$2 AND p.id=ANY(c.products) AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false' AND (i.id IS NOT NULL OR (p.photo IS NOT NULL AND c.listings->p.id::text->>'image' IS NULL))
  UNION ALL SELECT i.photo FROM business_catalogs c JOIN business_catalog_images i USING(business_id)
  WHERE c.code=$1 AND c.enabled AND i.id=$2 AND (i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover',c.profile->>'cardImage')
+ OR EXISTS (SELECT 1 FROM unnest(c.products) AS chosen(pid)
+   WHERE (c.listings->chosen.pid::text->'gallery') ? i.id::text
+     AND coalesce(c.listings->chosen.pid::text->>'hiddenPhoto','false')='false')
  OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.profile->'sections') AS block WHERE block->>'kind' IN ('banner','carousel','gallery') AND (block->'refs') ? i.id::text))`,
       [code, product],
     );
     if (!row) throw new NotFoundException();
-    if (card && row.photo.length > 120000) {
+    if (size === 'thumb') {
+      return sharp(row.photo)
+        .resize(180, 180, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 82 })
+        .toBuffer();
+    }
+    if (size === 'card' && row.photo.length > 120000) {
       const small = await sharp(row.photo)
         .resize(960, 960, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 87 })

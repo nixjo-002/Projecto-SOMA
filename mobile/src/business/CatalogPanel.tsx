@@ -239,6 +239,10 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           )}
           {groups.map(({ id, items, total }) => {
             const first = items[0];
+            const sameNotes = items.every((item) => item.notes === first.notes);
+            const notes = sameNotes ? first.notes : items.filter((item) => item.notes).map((item) =>
+              (data.products.find((p) => p.id === item.product)?.name ?? "Producto") + " · " + item.notes
+            ).join("\n");
             return (
               <Card key={id}>
                 <Eyebrow>Entrega solicitada · {when(first.delivery)}</Eyebrow>
@@ -246,7 +250,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                 <Text selectable style={s.text}>
                   {first.phone}
                 </Text>
-                {!!first.notes && <Text style={s.text}>{first.notes}</Text>}
+                {sameNotes && !!first.notes && <Text style={s.text}>{first.notes}</Text>}
                 <Text style={s.label}>Por revisar · {money(total)}</Text>
                 {first.cart && (
                   <>
@@ -261,7 +265,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                             session,
                             { cart: first.cart },
                           );
-                          open({ kind: "sale", cart: first.cart!, draft: { lines, request: first } });
+                          open({ kind: "sale", cart: first.cart!, draft: { lines, request: { ...first, notes } } });
                         })
                       }
                     />
@@ -282,7 +286,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                       <Text style={s.label}>
                         {r.quantity} × {name} · {money(r.quantity * r.price)}
                       </Text>
-
+                      {!sameNotes && !!r.notes && <Text style={s.text}>{r.notes}</Text>}
                       <View
                         style={
                           first.cart
@@ -848,7 +852,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                 draft.profile.cover,
                 draft.profile.mobileCover,
                 draft.profile.cardImage,
-                ...ids.map((id) => draft.lines[id]?.image),
+                ...ids.flatMap((id) => [draft.lines[id]?.image, ...(draft.lines[id]?.gallery ?? [])]),
               ].filter((id): id is string => !!id),
             )
           }

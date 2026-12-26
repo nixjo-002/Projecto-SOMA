@@ -1,4 +1,5 @@
 "use client";
+import TrackingLink from "./TrackingLink";
 import { useCatalogVisit } from "./useCatalogVisit";
 import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
@@ -19,6 +20,7 @@ const titles: Record<Theme, string> = {
   estudio: "Servicios",
 };
 type Product = {
+  gallery?: string[];
   image?: string;
   description?: string;
   id: string;
@@ -218,6 +220,10 @@ export default function Store({
   const visit = useCatalogVisit(code, shop.version, preview);
   const profile = shop.profile ?? {};
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [instructions, setInstructions] = useState<Record<string, string>>({});
+  const [selected, select] = useState("");
+  const [view, setView] = useState(0);
+  const detail = useRef<HTMLDialogElement>(null);
   const [coupon, setCoupon] = useState("");
   const [entered, typeCoupon] = useState("");
   const offer = shop.offer;
@@ -238,6 +244,12 @@ export default function Store({
         : "/api/catalogo/" + code + "/" + p.id;
   const card = (p: Product) =>
     draftImages || (preview && !code) || p === feature ? source(p) : source(p) + "?size=card";
+  const current = items.find((p) => p.id === selected);
+  const views = current
+    ? [current.pictured && source(current), ...(current.gallery ?? []).map(media)].filter(
+        (url): url is string => !!url,
+      )
+    : [];
   const seal = <Seal theme={shop.theme} />;
   const jump = (id: string) => {
     setCategory("");
@@ -293,6 +305,7 @@ export default function Store({
   function remove(id: string) {
     const next = { ...cart };
     delete next[id];
+    setInstructions((old) => ({ ...old, [id]: "" }));
     setCart(next);
     if (!Object.keys(next).length) dialog.current?.close();
   }
@@ -304,6 +317,7 @@ export default function Store({
   function close() {
     if (tracking) {
       setCart({});
+      setInstructions({});
       setCoupon("");
       typeCoupon("");
       setTracking("");
@@ -319,6 +333,14 @@ export default function Store({
       return;
     }
     const fields = new FormData(e.currentTarget);
+    const notes = String(fields.get("notes")).trim();
+    const tooLong = lines.find(
+      (p) => [instructions[p.id]?.trim(), notes].filter(Boolean).join("\n").length > 500,
+    );
+    if (tooLong) {
+      setError("Las indicaciones de " + tooLong.name + " y las generales juntas admiten 500 caracteres.");
+      return;
+    }
     const delivery = String(fields.get("delivery"));
     if (
       !Number.isFinite(Date.parse(delivery + ":00-05:00")) ||
@@ -338,7 +360,11 @@ export default function Store({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: lines.map((p) => ({ product: p.id, quantity: cart[p.id] })),
+          items: lines.map((p) => ({
+            product: p.id,
+            quantity: cart[p.id],
+            instruction: instructions[p.id]?.trim() || undefined,
+          })),
           expectedTotal: amount,
           visit: visit.current?.visit,
           coupon: coupon && applies ? coupon : undefined,
@@ -348,7 +374,7 @@ export default function Store({
           name: String(fields.get("name")).trim(),
           phone: String(fields.get("phone")).trim(),
           delivery,
-          notes: String(fields.get("notes")).trim(),
+          notes,
         }),
       });
       if (!response.ok) {
@@ -543,6 +569,9 @@ export default function Store({
             .map((p) => (
               <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
                 <div className={styles.photo}>
+                  {!!p.gallery?.length && (
+                    <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
+                  )}
                   {p.pictured ? (
                     <Image unoptimized fill alt={p.name} src={card(p)} />
                   ) : (
@@ -555,7 +584,22 @@ export default function Store({
                 <div className={styles.detail}>
                   <div>
                     {p.category && <small>{p.category}</small>}
-                    <h3>{p.name}</h3>
+                    <h3>
+                      <button
+                        type="button"
+                        className={styles.showProduct}
+                        aria-label={"Ver detalles de " + p.name}
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          select(p.id);
+                          setView(0);
+                          detail.current?.showModal();
+                          detail.current?.scrollTo(0, 0);
+                        }}
+                      >
+                        {p.name} <ArrowUpRight size={16} aria-hidden />
+                      </button>
+                    </h3>
                     {p.description && <p className={styles.description}>{p.description}</p>}
                   </div>
                   <strong>
@@ -577,7 +621,9 @@ export default function Store({
         {!!lines.length && (
           <div className={styles.basket}>
             <button onClick={open}>
-              <span>Ver carrito · {units} {units === 1 ? "ud." : "uds."}</span>
+              <span>
+                Ver carrito · {units} {units === 1 ? "ud." : "uds."}
+              </span>
               <strong aria-live="polite">{total} →</strong>
             </button>
           </div>
@@ -587,6 +633,81 @@ export default function Store({
           Gestionado con <b>SOMA</b> · Catálogo local de prueba
         </footer>
       </div>
+      <dialog
+        className={styles.productSheet}
+        ref={detail}
+        aria-labelledby="product-title"
+        onClose={() => select("")}
+      >
+        <div className={styles.heading}>
+          <span>{current?.category || shop.name}</span>
+          <button type="button" aria-label="Cerrar ficha" onClick={() => detail.current?.close()}>
+            ×
+          </button>
+        </div>
+        {current && (
+          <div className={styles.productBody}>
+            {views.length > 0 && (
+              <div>
+                <div className={styles.largePhoto}>
+                  <Image
+                    unoptimized
+                    fill
+                    src={views[view] ?? views[0]}
+                    alt={current.name + " · Vista " + (view + 1)}
+                  />
+                </div>
+                {views.length > 1 && (
+                  <div className={styles.angles} aria-label="Fotos del producto" role="group">
+                    {views.map((uri, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={"Ver foto " + (i + 1) + " de " + views.length}
+                        aria-pressed={view === i}
+                        onClick={() => setView(i)}
+                      >
+                        <Image unoptimized fill src={preview || !code ? uri : uri + "?size=thumb"} alt="" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className={styles.productInfo}>
+              <h2 id="product-title">{current.name}</h2>
+              <strong>
+                {current.listPrice > current.price && <del>{money(current.listPrice)} </del>}
+                {money(current.price)}
+              </strong>
+              {current.description && <p>{current.description}</p>}
+              <button
+                type="button"
+                disabled={cart[current.id] >= 10000}
+                onClick={() => {
+                  change(current.id, (cart[current.id] ?? 0) + 1);
+                  detail.current?.close();
+                  open();
+                }}
+              >
+                {cart[current.id] ? "Agregar otra unidad" : "Agregar al carrito"}
+              </button>
+              {!!cart[current.id] && (
+                <button
+                  type="button"
+                  className={styles.reviewCart}
+                  onClick={() => {
+                    detail.current?.close();
+                    open();
+                  }}
+                >
+                  Ver carrito · {cart[current.id]} de este producto
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </dialog>
       <dialog
         ref={dialog}
         aria-labelledby="title"
@@ -612,31 +733,49 @@ export default function Store({
             <a className={styles.track} href={"/catalogo/" + code + "/seguimiento/" + tracking}>
               Seguir mi pedido →
             </a>
+            <TrackingLink path={"/catalogo/" + code + "/seguimiento/" + tracking} />
             <button onClick={close}>Volver al catálogo</button>
           </div>
         ) : (
           <form onSubmit={submit}>
             <fieldset disabled={busy}>
               {lines.map((p) => (
-                <div className={styles.line} key={p.id}>
-                  <label>
-                    {p.name} · {money(p.price)} c/u
-                    <input
-                      aria-label={"Cantidad de " + p.name}
-                      type="number"
-                      required
-                      min="1"
-                      max="10000"
-                      value={cart[p.id] || ""}
-                      onChange={(e) => change(p.id, Number(e.target.value))}
-                    />
-                  </label>
-                  <div>
-                    <strong>{money(p.price * cart[p.id])}</strong>
-                    <button type="button" aria-label={"Quitar " + p.name} onClick={() => remove(p.id)}>
-                      Quitar
-                    </button>
+                <div key={p.id} className={styles.lineGroup}>
+                  <div className={styles.line}>
+                    <label>
+                      {p.name} · {money(p.price)} c/u
+                      <input
+                        aria-label={"Cantidad de " + p.name}
+                        type="number"
+                        required
+                        min="1"
+                        max="10000"
+                        value={cart[p.id] || ""}
+                        onChange={(e) => change(p.id, Number(e.target.value))}
+                      />
+                    </label>
+                    <div>
+                      <strong>{money(p.price * cart[p.id])}</strong>
+                      <button type="button" aria-label={"Quitar " + p.name} onClick={() => remove(p.id)}>
+                        Quitar
+                      </button>
+                    </div>
                   </div>
+                  <details>
+                    <summary>
+                      Indicaciones para {p.name}
+                      {instructions[p.id]?.trim() ? " ✓" : ""}
+                    </summary>
+                    <textarea
+                      rows={2}
+                      maxLength={160}
+                      aria-label={"Indicaciones para " + p.name}
+                      placeholder="Color, presentación o mensaje especial"
+                      value={instructions[p.id] ?? ""}
+                      onChange={(e) => setInstructions({ ...instructions, [p.id]: e.target.value })}
+                    />
+                    <small>Se aplican a todas sus unidades. El negocio confirmará si es posible.</small>
+                  </details>
                 </div>
               ))}
               {offer?.kind === "coupon" &&
@@ -731,7 +870,7 @@ export default function Store({
                     />
                   </label>
                   <label>
-                    Indicaciones opcionales
+                    Indicaciones generales del pedido
                     <textarea name="notes" rows={2} maxLength={500} />
                   </label>
                   <p>

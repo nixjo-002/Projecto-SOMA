@@ -1456,3 +1456,102 @@
   padding: 12px 0;
   border-block: 1px solid var(--rule);
 }
+
+.store .items article {
+  position: relative;
+  isolation: isolate;
+}
+.store[data-theme] .items article .detail .showProduct {
+  display: block;
+  text-align: left;
+  padding: 0;
+  min-height: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  white-space: normal;
+}
+.showProduct::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.store .items article > button {
+  position: relative;
+  z-index: 2;
+}
+.store dialog.productSheet:has(.largePhoto) {
+  width: min(840px, 94vw);
+}
+.productBody, .productInfo {
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.productInfo strong { font-size: 22px; }
+.productInfo del { font-size: 16px; opacity: .7; }
+.store .productInfo p { white-space: pre-line; font-size: 16px; }
+.largePhoto {
+  position: relative;
+  height: min(40svh, 400px);
+  background: var(--bg);
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.largePhoto img { object-fit: contain; }
+.angles {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.store .angles button {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.angles img { object-fit: cover; }
+.angles [aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.store .reviewCart, .lineGroup { background: var(--bg); color: var(--ink); }
+.lineGroup { border-radius: 14px; }
+.lineGroup details { padding: 0 12px 8px; }
+.lineGroup summary { padding-block: 12px; cursor: pointer; font-size: 14px; }
+.lineGroup small { display: block; margin-block: 6px; }
+@media (min-width: 720px) {
+  .productBody:has(.largePhoto) {
+    grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
+    gap: 32px;
+  }
+  .largePhoto { height: min(50svh, 430px); }
+}
+@media (max-width: 520px) {
+  .store dialog.productSheet { padding: 16px; }
+  .productInfo { gap: 12px; }
+}
+.store .privateLink { display: grid; gap: 8px; margin-block: 12px; }
+.store .privateLink button { color: var(--ink); background: var(--wash); }
+.store .privateLink span:empty { display: none; }
+.viewCount {
+  position: absolute;
+  inset: auto 10px 10px auto;
+  z-index: 1;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #161411cf;
+  color: #fff;
+  font: 600 12px/1.4 var(--sans);
+  pointer-events: none;
+}

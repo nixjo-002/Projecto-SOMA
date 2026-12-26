@@ -242,3 +242,13 @@ ZBar leyó el enlace al producto y la plantilla en 36 PNG generados por Next loc
 El 26 de diciembre se probó en el Pixel 7 con Casa Miel simulada y la ilustración de croissant incluida en el catálogo de ejemplo. Se compararon el [original](foto-antes.png) y el [resultado con Luminoso](foto-luminosa.png), se eligió [Fondo suave](foto-encuadre.png) y se revisaron los [ajustes manuales](foto-ajustes.png). Al aplicar los cambios, la vista previa de la publicación mostró el resultado y conservó el precio de $2,00 y la promoción del 20 %.
 
 Se decodificó el QR de 15 PNG generados por Next, uno por combinación de plantilla y formato, con ajustes de luz, color y detalle. La comprobación usó zoom y desplazamiento en cuadrado y fondo suave en horizontal e historia. Las pruebas automatizadas incluyen imágenes sintéticas con brillo bajo y zonas de color para comprobar el encuadre. No se usaron fotos privadas ni se compartieron archivos fuera del entorno local.
+
+### Fichas de la tienda y pedidos personalizados · 26 de diciembre de 2026
+
+En **Mi página → Productos → Editar ficha web**, elige una foto principal y hasta cuatro vistas adicionales desde la biblioteca. [Mover al inicio](galeria-propietario.png) cambia el orden de las vistas adicionales. Quitar una foto de la ficha conserva el archivo en la biblioteca. Mostrar sin foto retira también la galería de la ficha.
+
+Al pulsar la foto o el nombre se abre la ficha [en móvil](galeria-movil.png) o [en escritorio](galeria-escritorio.png). En el [carrito](carrito-indicaciones.png) cada producto admite 160 caracteres de indicaciones compartidas por todas sus unidades. La nota general y las indicaciones se guardan juntas en cada línea, con un máximo de 500 caracteres incluido el salto de línea. El propietario puede leerlas en la bandeja y en la revisión de la venta. Las indicaciones requieren confirmación del negocio y no modifican el precio.
+
+La confirmación y el seguimiento permiten copiar el enlace privado. Cualquier persona con ese enlace puede ver los productos y su estado. No se incluyen las indicaciones ni los datos de contacto en el seguimiento.
+
+Se revisaron ocho plantillas a 360 y 1440 px con datos de muestra, la galería del propietario en Android 15 con respuestas simuladas y los permisos, reintentos y pedidos en PostgreSQL local. Las capturas utilizan imágenes de demostración.

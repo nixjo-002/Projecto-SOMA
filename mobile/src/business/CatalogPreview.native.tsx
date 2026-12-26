@@ -59,7 +59,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         ...sectionImages(shop.profile),
         shop.profile.cover,
         shop.profile.mobileCover,
-        ...shop.items.map((item) => item.image),
+        ...shop.items.flatMap((item) => [item.image, ...(item.gallery ?? [])]),
       ];
       for (const id of keys) {
         if (!id || !images[id] || sent.current.has(id)) continue;

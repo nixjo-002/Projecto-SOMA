@@ -28,7 +28,7 @@ export function previewShop(input: PreviewInput) {
     products,
   );
   const { campaign, ...profile } = settings;
-  const items = listings.map(({ product, description, hiddenPhoto, image, price }) => {
+  const items = listings.map(({ product, description, hiddenPhoto, image, price, gallery }) => {
     const p = products.find((item) => item.id === product);
     if (!p) throw new Error("Revisa la selección de productos.");
     return {
@@ -39,6 +39,7 @@ export function previewShop(input: PreviewInput) {
       category: categories[p.id]?.trim() ?? "",
       pictured: !hiddenPhoto && !!(image || p.pictured),
       image,
+      gallery,
     };
   });
   return {

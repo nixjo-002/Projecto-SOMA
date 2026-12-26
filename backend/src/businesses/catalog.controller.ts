@@ -93,7 +93,11 @@ export class StorefrontController {
     @Query('size') size?: string,
   ) {
     return new StreamableFile(
-      await this.service.photo(code, product, size === 'card'),
+      await this.service.photo(
+        code,
+        product,
+        size === 'card' || size === 'thumb' ? size : undefined,
+      ),
       {
         type: 'image/jpeg',
       },

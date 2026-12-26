@@ -8,8 +8,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return new Response(null, { status: 415 });
   try {
-    const body = await readJsonLimited(request, 8192);
-    const cart = body && typeof body === "object" && "items" in body;
+    // Up to 30 lines, each with 160 characters of instructions.
+    const body = await readJsonLimited(request, 40 * 1024);
+    const cart = typeof body === "object" && body !== null && "items" in body;
+    if (!cart || !Array.isArray(body.items)) {
+      if (new TextEncoder().encode(JSON.stringify(body)).length > 8192)
+        return new Response(null, { status: 413 });
+    }
     const coupon = body && typeof body === "object" && "checkCoupon" in body;
     const response = await backendFetch(
       "/catalog/" + code + (cart ? "/cart" : coupon ? "/coupon" : ""),

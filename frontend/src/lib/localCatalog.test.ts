@@ -90,3 +90,16 @@ it("envía solo la actividad de la vitrina local sin credenciales ni datos de co
     "",
   );
 });
+
+it("acepta indicaciones por producto y limita el tamaño total del carrito", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const items = Array.from({ length: 30 }, () => ({
+    product: crypto.randomUUID(), quantity: 1, instruction: "á".repeat(160),
+  }));
+  const body = JSON.stringify({ items });
+  vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ tracking: product }));
+  expect((await POST(post(body), { params })).status).toBe(200);
+  expect(backendFetch).toHaveBeenCalledWith("/catalog/" + code + "/cart", { method: "POST", body }, "");
+  expect((await POST(post(JSON.stringify({ items, extra: "x".repeat(41000) })), { params })).status).toBe(413);
+  expect(backendFetch).toHaveBeenCalledTimes(1);
+});

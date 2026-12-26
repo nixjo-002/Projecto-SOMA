@@ -157,6 +157,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           id: product.id,
           price: 150,
           pictured: true,
+          gallery: [],
         },
       ],
     });
@@ -303,10 +304,27 @@ describeDb('Catálogo local con PostgreSQL', () => {
       }),
     ).rejects.toThrow();
     expect((await catalog.settings(a)).requests).toHaveLength(0);
+    const custom = {
+      ...cart,
+      items: [
+        { ...cart.items[0], instruction: 'Letras doradas' },
+        cart.items[1],
+      ],
+    };
     const [first, retry] = await Promise.all([
-      catalog.cart(saved.code, cart),
-      catalog.cart(saved.code, cart),
+      catalog.cart(saved.code, custom),
+      catalog.cart(saved.code, custom),
     ]);
+    await expect(catalog.cart(saved.code, cart)).rejects.toThrow('otros datos');
+    expect((await catalog.settings(a)).requests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          product: product.id,
+          notes: 'Letras doradas\nCaja',
+        }),
+        expect.objectContaining({ product: extra.id, notes: 'Caja' }),
+      ]),
+    );
     expect(first).toEqual(retry);
     await expect(
       catalog.cart(saved.code, { ...cart, items: [cart.items[0]] }),
@@ -602,6 +620,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
       catalog.media(a, { action: 'delete', id: temp.id }),
     ).rejects.toThrow();
     await expect(catalog.photo(saved.code, asset.id)).rejects.toThrow();
+    const detail = await catalog.image(a, photo, 'photo', 'Detalle');
+    await expect(catalog.photo(saved.code, detail.id)).rejects.toThrow();
     const card = await catalog.image(a, photo, 'cover', 'Tarjeta');
     await expect(catalog.photo(saved.code, card.id)).rejects.toThrow();
     const campaign = await catalog.image(a, photo, 'promo', 'Campaña');
@@ -666,6 +686,28 @@ describeDb('Catálogo local con PostgreSQL', () => {
         profile: { ...profile, cardImage: foreign.id },
       }),
     ).rejects.toThrow();
+    for (const gallery of [
+      [foreign.id],
+      [detail.id, detail.id],
+      [banner.id],
+      [detail.id, card.id, campaign.id, asset.id, banner.id],
+    ]) {
+      await expect(
+        catalog.save(a, {
+          ...updated,
+          version: catalogVersion,
+          listings: [
+            {
+              product: extra.id,
+              description: '',
+              hiddenPhoto: false,
+              image: banner.id,
+              gallery,
+            },
+          ],
+        }),
+      ).rejects.toThrow();
+    }
     await catalog.save(a, {
       ...updated,
       version: catalogVersion++,
@@ -683,6 +725,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           description: '',
           hiddenPhoto: false,
           image: banner.id,
+          gallery: [detail.id],
         },
       ],
     });
@@ -691,7 +734,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       profile,
       items: [
         { price: 175, description: 'Integral', pictured: false },
-        { pictured: true, price: 220 },
+        { pictured: true, price: 220, gallery: [detail.id] },
       ],
     });
     await expect(catalog.photo(saved.code, product.id)).rejects.toThrow();
@@ -701,7 +744,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect((await catalog.settings(a)).catalog?.logo).toEqual(branded.logo);
     expect(await catalog.photo(saved.code, campaign.id)).toBeInstanceOf(Buffer);
     expect(await catalog.photo(saved.code, card.id)).toBeInstanceOf(Buffer);
-    for (const id of [banner.id, asset.id, campaign.id, card.id])
+    expect(await catalog.photo(saved.code, detail.id)).toBeInstanceOf(Buffer);
+    for (const id of [detail.id, banner.id, asset.id, campaign.id, card.id])
       await expect(catalog.media(a, { action: 'delete', id })).rejects.toThrow(
         /catálogo/,
       );
@@ -733,6 +777,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       version: catalogVersion,
     });
     await expect(catalog.photo(saved.code, card.id)).rejects.toThrow();
+    await expect(catalog.photo(saved.code, detail.id)).rejects.toThrow();
     await expect(catalog.photo(saved.code, campaign.id)).rejects.toThrow();
     await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
     await expect(
