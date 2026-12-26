@@ -1,3 +1,4 @@
+import { InsightsPanel } from "../../business/InsightsPanel";
 import { Inventory } from "../../business/InventoryPanel";
 import { Agenda, Customers } from "../../business/Agenda";
 import { OrderSheet, type Task } from "../../business/OrderSheet";
@@ -40,6 +41,7 @@ const tabs = [
   { key: "product", label: "Productos" },
   { key: "quote", label: "Cotizaciones" },
   { key: "stock", label: "Inventario" },
+  { key: "insights", label: "Resultados" },
 ];
 function Business({ session }: { session: Session }) {
   const [task, setTask] = useState<Task | null>(null);
@@ -141,6 +143,9 @@ function Business({ session }: { session: Session }) {
                 </Tap>
               ))}
             </View>
+            {section === "insights" && (
+              <InsightsPanel data={data} session={session} inventory={() => setPage("stock")} />
+            )}
             {section === "stock" && <Inventory data={data} session={session} refresh={load} />}
             {section === "order" && <Agenda data={data} open={setTask} choose={() => setPage("quote")} />}
             {section === "customer" && <Customers data={data} open={setTask} />}

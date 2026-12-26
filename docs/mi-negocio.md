@@ -163,6 +163,18 @@ En la base de pruebas local se aplicó la migración `1798244850713_business-inv
 
 **Prueba local con Casa Miel.** Se registraron $9 de chocolate y $7,20 de mezcla. El pedido de 12 brownies con cobertura consumió $8,78 en insumos. Sumando $5,20 de trabajo, $1 de extras y $2,40 de empaque y descontando $0,70 por cuatro porciones guardadas, el costo fue $16,68 frente a $16,80 estimados. La venta de $24 deja $7,32 de resultado y $16 por cobrar tras el anticipo. Quedan 425 g de chocolate, 500 g de mezcla y cuatro porciones de cobertura por un valor conjunto de $8,12.
 
+### Resultados mensuales
+
+En **Mi negocio → Resultados** se puede consultar un mes por vez. El informe usa la hora de Ecuador continental. La aplicación pide el resumen al servidor solo al abrir esta sección, cambiar de mes o actualizar los datos. El servidor usa el negocio de la sesión y consulta el historial completo, incluso cuando el movimiento ya salió de la lista de los 50 más recientes.
+
+- [Ventas y productos](mi-negocio/resultados.png). Una venta entra en el mes en que se registra la entrega. El resultado suma ventas con costo conocido y resta su costo de producción. El margen se calcula sobre esas mismas ventas. Se agrupan las revisiones de un producto y se ordenan por resultado total. El informe identifica entregas sin costo y entregas anteriores sin fecha verificable. Los anticipos, cobros y devoluciones se agrupan por fecha de movimiento.
+- [Precios de compra](mi-negocio/precios-mes.png). Para cada combinación de insumo, proveedor y unidad, se compara el último precio pagado en el mes con la compra anterior. Se normaliza por kilo, litro o unidad. Los nombres se comparan sin distinguir mayúsculas. Un cambio de nombre inicia otra serie.
+- [Taller](mi-negocio/taller-mes.png). Las bajas y el costo conocido de cancelaciones se presentan por separado. Las porciones descartadas al cerrar una tanda ya están incluidas en su costo. La alerta de faltantes utiliza las existencias actuales y todos los pedidos confirmados, aunque se consulte un mes anterior.
+
+**Validación en Casa Miel.** Tras registrar la entrega ficticia el 25 de diciembre, el informe de diciembre muestra $24 de venta, $16,68 de costo, $7,32 de resultado y 30,5 % de margen. El cobro neto del mes es $8. Las compras por $16,20 incluyen insumos aún disponibles y no se vuelven a restar del resultado.
+
+La migración local `1798246855697_business-order-completion.ts` agrega la fecha de entrega o cancelación y los índices de consulta. Conserva las filas antiguas sin asignarles fechas supuestas.
+
 ### Límites actuales
 
 Una cuenta puede crear un negocio. Las cantidades de las recetas son enteras en gramos, mililitros o unidades y la merma se indica en porcentajes enteros entre 0 y 99. Cada oferta registra proveedor y fecha. Una receta admite hasta 80 ingredientes, 20 subrecetas directas y 60 preparaciones dependientes en total. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Confirmar un pedido reserva tiempo. Las existencias se verifican al iniciar cada preparación. Los horarios laborales quedan a cargo del usuario. Los cobros solo afectan al registro del negocio. Siguen pendientes los borradores sin conexión, las devoluciones comerciales con ajuste de la venta y la publicación de páginas.
