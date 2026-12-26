@@ -1,8 +1,18 @@
 "use client";
+import { ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import styles from "./store.module.css";
 
+import type { Theme } from "@/lib/localCatalog";
+const titles: Record<Theme, string> = {
+  miel: "Nuestro catálogo",
+  bosque: "El catálogo",
+  ebano: "La colección",
+  lino: "Colección",
+  brasa: "La carta",
+  estudio: "Servicios",
+};
 type Product = { id: string; name: string; price: number; category: string; pictured: boolean };
 type Shop = {
   logo: string;
@@ -11,12 +21,55 @@ type Shop = {
   name: string;
   intro: string;
   version: number;
-  theme: "miel" | "bosque";
+  theme: Theme;
   items: Product[];
 };
 const money = (n: number) => "$" + (n / 100).toFixed(2);
 
-function Seal() {
+function Seal({ theme }: { theme: Theme }) {
+  if (theme === "bosque")
+    return (
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+        <path d="M16 89 Q41 40 85 14 M22 78 Q-5 18 89 8 Q84 104 22 78Z" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <path
+            key={i}
+            d={`M${24 + 12 * i} ${70 - 12 * i} l-1 ${-30 + 4 * i} M${24 + 12 * i} ${76 - 12 * i} l${32 - 3 * i} -4`}
+          />
+        ))}
+      </svg>
+    );
+  if (theme === "ebano")
+    return (
+      <svg viewBox="0 0 100 100" stroke="currentColor" fill="none" strokeWidth="1.5" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <path key={i} d="M50 2 69 50 50 98 31 50Z" transform={`rotate(${i * 22.5} 50 50)`} />
+        ))}
+      </svg>
+    );
+  if (theme === "brasa")
+    return (
+      <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+        <path d="M45 98C-11 80 39 39 24 24Q44 33 42 47Q62 24 50 1Q84 22 69 54Q81 49 84 31C109 89 67 96 57 98Q75 80 56 56Q54 66 46 72Q35 81 45 98" />
+      </svg>
+    );
+  if (theme === "estudio")
+    return (
+      <svg viewBox="0 0 100 100" stroke="currentColor" strokeWidth="10" aria-hidden="true">
+        {[0, 30, 60, 90, 120, 150].map((i) => (
+          <path key={i} d="M50 1V99" transform={`rotate(${i} 50 50)`} />
+        ))}
+      </svg>
+    );
+  if (theme === "lino")
+    return (
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        {Array.from({ length: 7 }, (_, i) => (
+          <ellipse key={i} cx="50" cy="50" rx="24" ry="48" transform={`rotate(${i * 10 - 30} 50 50)`} />
+        ))}
+      </svg>
+    );
+
   return (
     <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" aria-hidden="true">
       {Array.from({ length: 16 }, (_, i) => (
@@ -26,7 +79,23 @@ function Seal() {
     </svg>
   );
 }
-export default function Store({ code, shop }: { code: string; shop: Shop }) {
+export default function Store({
+  code,
+  shop,
+  preview = false,
+}: {
+  code: string;
+  shop: Shop;
+  preview?: boolean;
+}) {
+  const feature = shop.items.find((p) => p.pictured) ?? shop.items[0];
+  const source = (p: Product) =>
+    preview && !code ? "/catalog-demo/" + p.id + ".webp" : "/api/catalogo/" + code + "/" + p.id;
+  const seal = <Seal theme={shop.theme} />;
+  const jump = () => {
+    setCategory("");
+    requestAnimationFrame(() => document.getElementById("item-" + feature.id)?.focus());
+  };
   const [cart, setCart] = useState<Record<string, number>>({});
   const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +117,7 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
   }
   function open() {
     setError("");
-    if (!key.current) key.current = crypto.randomUUID();
+    if (!preview && !key.current) key.current = crypto.randomUUID();
     dialog.current?.showModal();
   }
   function close() {
@@ -61,7 +130,7 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !lines.length) return;
+    if (preview || busy || !lines.length) return;
     const fields = new FormData(e.currentTarget);
     const delivery = String(fields.get("delivery"));
     if (
@@ -118,31 +187,54 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
     <main
       className={styles.store}
       data-theme={shop.theme}
-      style={shop.accent ? ({ "--ink": shop.accent, "--accent": shop.accent } as CSSProperties) : undefined}
+      data-demo={(preview && !code) || undefined}
+      style={shop.accent ? ({ "--accent": shop.accent } as CSSProperties) : undefined}
     >
       <div className={styles.wrap}>
-        <header>
-          <div>
-            <span>Catálogo por encargo</span>
-            <h1>{shop.name}</h1>
-            <p>{shop.intro || "Elige tu producto y solicita una fecha de entrega."}</p>
+        <div className={styles.mast}>
+          <div className={styles.signature}>
+            {shop.logo ? (
+              <Image unoptimized alt="" width={50} height={50} src={"data:image/webp;base64," + shop.logo} />
+            ) : (
+              seal
+            )}
+            <span>{shop.name}</span>
           </div>
-          {shop.logo ? (
-            <Image
-              className={styles.logo}
-              alt={"Logotipo de " + shop.name}
-              width={144}
-              height={144}
-              unoptimized
-              src={"data:image/webp;base64," + shop.logo}
-            />
-          ) : (
-            <Seal />
+          {preview && <small>Vista previa</small>}
+          <button type="button" onClick={open} disabled={!lines.length} aria-label={"Carrito · " + total}>
+            <ShoppingBag size={19} aria-hidden />
+            {lines.reduce((n, p) => n + cart[p.id], 0)}
+          </button>
+        </div>
+        <header className={styles.hero}>
+          <div className={styles.copy}>
+            <span>{shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo"}</span>
+            <h1>{shop.name}</h1>
+            <p>{shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}</p>
+            <a href="#catalogo">
+              Ver {shop.theme === "brasa" ? "la carta" : shop.theme === "estudio" ? "servicios" : "catálogo"}{" "}
+              <ArrowDown size={17} aria-hidden />
+            </a>
+          </div>
+          {feature && (
+            <button className={styles.feature} onClick={jump} aria-label={"Ver " + feature.name}>
+              <div className={styles.art}>{seal}</div>
+              <div className={styles.cover}>
+                {feature.pictured ? (
+                  <Image unoptimized fill loading="eager" alt="" src={source(feature)} />
+                ) : (
+                  seal
+                )}
+              </div>
+              <div className={styles.caption}>
+                {feature.name} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
+              </div>
+            </button>
           )}
         </header>
         <div className={styles.heading}>
-          <h2>Productos</h2>
-          <span>Precios en USD</span>
+          <h2 id="catalogo">{titles[shop.theme]}</h2>
+          <span>USD · {shop.items.filter((p) => !category || p.category === category).length}</span>
         </div>
         {!!filters.length && (
           <nav className={styles.filters} aria-label="Categorías">
@@ -157,19 +249,22 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
           {shop.items
             .filter((p) => !category || p.category === category)
             .map((p) => (
-              <article key={p.id}>
+              <article key={p.id} id={"item-" + p.id} tabIndex={-1}>
                 <div className={styles.photo}>
                   {p.pictured ? (
-                    <Image unoptimized fill alt={p.name} src={"/api/catalogo/" + code + "/" + p.id} />
+                    <Image unoptimized fill alt={p.name} src={source(p)} />
                   ) : (
                     <>
-                      <Seal />
+                      {seal}
                       <b>{p.name.slice(0, 1)}</b>
                     </>
                   )}
                 </div>
                 <div className={styles.detail}>
-                  <h3>{p.name}</h3>
+                  <div>
+                    {p.category && <small>{p.category}</small>}
+                    <h3>{p.name}</h3>
+                  </div>
                   <strong>{money(p.price)}</strong>
                 </div>
                 <button
@@ -178,7 +273,7 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
                   aria-label={"Agregar " + p.name}
                 >
                   {cart[p.id] ? "En carrito · " + cart[p.id] : "Agregar"}
-                  <span aria-hidden>＋</span>
+                  <Plus size={18} aria-hidden />
                 </button>
               </article>
             ))}
@@ -247,52 +342,58 @@ export default function Store({ code, shop }: { code: string; shop: Shop }) {
                   </div>
                 </div>
               ))}
-              {!!shop.closed.length && (
-                <details>
-                  <summary>Fechas sin entrega ({shop.closed.length})</summary>
-                  {shop.closed.map((d) => d.split("-").reverse().join("/")).join(" · ")}
-                </details>
+              {preview ? (
+                <p>Vista previa. Aquí puedes probar el carrito sin enviar solicitudes.</p>
+              ) : (
+                <>
+                  {!!shop.closed.length && (
+                    <details>
+                      <summary>Fechas sin entrega ({shop.closed.length})</summary>
+                      {shop.closed.map((d) => d.split("-").reverse().join("/")).join(" · ")}
+                    </details>
+                  )}
+                  <label>
+                    Entrega deseada · Ecuador continental
+                    <input
+                      required
+                      name="delivery"
+                      type="datetime-local"
+                      onChange={(e) =>
+                        setError(
+                          shop.closed.includes(e.target.value.slice(0, 10))
+                            ? "Sin entregas ese día. Elige otra fecha."
+                            : "",
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    Nombre
+                    <input name="name" autoComplete="name" required maxLength={90} pattern=".*\S.*" />
+                  </label>
+                  <label>
+                    Teléfono de contacto
+                    <input
+                      name="phone"
+                      autoComplete="tel"
+                      type="tel"
+                      required
+                      pattern="[+]?[0-9]{7,15}"
+                      placeholder="0991234567"
+                      title="Entre 7 y 15 dígitos sin espacios"
+                    />
+                  </label>
+                  <label>
+                    Indicaciones opcionales
+                    <textarea name="notes" rows={2} maxLength={500} />
+                  </label>
+                  <p>
+                    Usaremos tus datos para coordinar este pedido. La entrega queda pendiente de confirmación.
+                  </p>
+                  {error && <p role="alert">{error}</p>}
+                  <button type="submit">{busy ? "Enviando…" : "Enviar solicitud · " + total}</button>
+                </>
               )}
-              <label>
-                Entrega deseada · Ecuador continental
-                <input
-                  required
-                  name="delivery"
-                  type="datetime-local"
-                  onChange={(e) =>
-                    setError(
-                      shop.closed.includes(e.target.value.slice(0, 10))
-                        ? "Sin entregas ese día. Elige otra fecha."
-                        : "",
-                    )
-                  }
-                />
-              </label>
-              <label>
-                Nombre
-                <input name="name" autoComplete="name" required maxLength={90} pattern=".*\S.*" />
-              </label>
-              <label>
-                Teléfono de contacto
-                <input
-                  name="phone"
-                  autoComplete="tel"
-                  type="tel"
-                  required
-                  pattern="[+]?[0-9]{7,15}"
-                  placeholder="0991234567"
-                  title="Entre 7 y 15 dígitos sin espacios"
-                />
-              </label>
-              <label>
-                Indicaciones opcionales
-                <textarea name="notes" rows={2} maxLength={500} />
-              </label>
-              <p>
-                Usaremos tus datos para coordinar este pedido. La entrega queda pendiente de confirmación.
-              </p>
-              {error && <p role="alert">{error}</p>}
-              <button type="submit">{busy ? "Enviando…" : "Enviar solicitud · " + total}</button>
             </fieldset>
           </form>
         )}

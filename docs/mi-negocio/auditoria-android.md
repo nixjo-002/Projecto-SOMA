@@ -168,3 +168,11 @@ La fecha opcional se registra al comprar o recibir insumos. El lote se considera
 Para proyectar siete días, SOMA usa el mayor entre los pedidos pendientes y el consumo semanal medio de pedidos entregados durante 28 días. Descuenta los lotes utilizables por fecha y los paquetes pendientes de entrega dentro del período. Avisa si la entrega llega después del primer faltante. Historial muestra el costo de bajas registradas en los últimos 28 días.
 
 La migración 1798330200000_business-stock-alerts.ts se aplicó únicamente en PostgreSQL temporal. Se probaron el aislamiento por negocio, cambios simultáneos de mínimo, fechas inválidas, orden de caducidad, consumo bloqueado para lotes vencidos y vigencia durante el día de caducidad.
+
+## Presencia digital · 26 de diciembre
+
+La [galería Android](plantillas-apk.png) permite elegir [Miel](plantilla-miel.png), [Bosque](plantilla-bosque.png), [Ébano](plantilla-ebano.png), [Lino](plantilla-lino.png), [Brasa](plantilla-brasa.png) o [Estudio](plantilla-estudio.png). En el emulador se probó el selector con datos ficticios. El enlace abrió Chrome, donde apareció su configuración inicial. Las páginas se comprobaron por separado en Chrome de escritorio con emulación de tamaños de pantalla.
+
+Las tiendas de ejemplo en /catalogo/vista/[theme] solo se habilitan con SOMA_LOCAL_CATALOG=1 y usan copias de ilustraciones de mobile/assets/items. No incluyen datos de negocios. Las miniaturas de la APK son capturas comprimidas de estas páginas. Para el catálogo activo se mantiene el control local del código. El parámetro vista cambia únicamente la plantilla sin enviar datos del borrador. En las dos vistas previas se ocultan los campos de contacto y se bloquea el envío.
+
+Se comprobaron los filtros, el carrito y la presentación sin fotos con nombres largos. Se corrigió el desbordamiento en el encabezado del carrito y se comprobó su ancho a 320, 360, 390, 768 y 1280 píxeles en los seis diseños. La migración 1798330300000_catalog-themes.ts se probó en PostgreSQL temporal guardando y leyendo los seis valores. La reversión exige que solo se usen las dos plantillas originales.

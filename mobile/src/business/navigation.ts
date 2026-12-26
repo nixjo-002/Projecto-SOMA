@@ -9,7 +9,7 @@ export const groups = [
       ["order", "Pedidos", "bag-handle-outline"],
       ["customer", "Clientes", "people-outline"],
       ["quote", "Cotizaciones", "calculator-outline"],
-      ["catalog", "Catálogo y solicitudes", "storefront-outline"],
+      ["catalog", "Presencia digital", "storefront-outline"],
     ],
   },
   {

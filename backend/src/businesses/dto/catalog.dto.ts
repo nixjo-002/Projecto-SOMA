@@ -24,6 +24,7 @@ class LabelDto {
   @IsUUID('4') product: string;
   @IsString() @MaxLength(32) label: string;
 }
+const themes = ['miel', 'bosque', 'ebano', 'lino', 'brasa', 'estudio'] as const;
 export class CatalogDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(['', '#1E4D2B', '#903D22', '#283C70', '#79345F'])
@@ -48,7 +49,7 @@ export class CatalogDto {
   closed?: string[];
   @IsBoolean() enabled: boolean;
   @IsInt() @Min(0) @Max(2147483646) version: number;
-  @IsIn(['miel', 'bosque']) theme: 'miel' | 'bosque';
+  @IsIn(themes) theme: (typeof themes)[number];
   @IsString() @MaxLength(180) intro: string;
   @IsArray()
   @IsUUID('4', { each: true })

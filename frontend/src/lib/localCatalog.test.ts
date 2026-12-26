@@ -53,3 +53,10 @@ it("solo devuelve el enlace privado del carrito y evita guardar el acuse", async
   vi.mocked(backendFetch).mockResolvedValueOnce(Response.json({ tracking: "../other" }));
   expect((await POST(post(body), { params })).status).toBe(502);
 });
+
+it("solo admite una plantilla conocida para la vista previa", async () => {
+  const { previewTheme, catalogThemes } = await import("./localCatalog");
+  for (const theme of catalogThemes) expect(previewTheme(theme)).toBe(theme);
+  for (const input of [undefined, ["miel", "bosque"], "__proto__", "constructor", "otra"])
+    expect(previewTheme(input)).toBeUndefined();
+});

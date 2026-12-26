@@ -1,3 +1,4 @@
+import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useState } from "react";
@@ -155,7 +156,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
         adaptive
         value={tab}
         options={[
-          { value: "design", label: "Catálogo web" },
+          { value: "design", label: "Mi página" },
           { value: "inbox", label: "Solicitudes · " + groups.length },
         ]}
         onChange={setTab}
@@ -297,30 +298,35 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
             )}
           </Card>
           <Card>
-            <Eyebrow>Plantilla</Eyebrow>
-            <Segmented
-              adaptive
-              value={theme}
-              options={[
-                { value: "miel", label: "Miel" },
-                { value: "bosque", label: "Bosque" },
-              ]}
-              onChange={setTheme}
+            <ThemePicker
+              theme={theme}
+              select={setTheme}
+              active={!!saved?.enabled}
+              busy={busy}
+              preview={(useSaved) =>
+                void send(async () => {
+                  await Linking.openURL(
+                    useSaved ? link + "?vista=" + theme : apiOrigin + "/catalogo/vista/" + theme,
+                  );
+                })
+              }
             />
-            <Card style={{ backgroundColor: accent || (theme === "miel" ? "#482617" : "#14362d") }}>
-              {!!(logo ?? saved?.logo) && (
-                <Image
-                  accessibilityLabel="Logotipo"
-                  style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: "white" }}
-                  source={{
-                    uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
-                  }}
-                />
-              )}
-              <Eyebrow light>{theme === "miel" ? "Miel · Tarjetas" : "Bosque · Lista compacta"}</Eyebrow>
-              <Text style={[s.title, { color: "white" }]}>{data.shop.name}</Text>
-              <Text style={s.heroText}>{intro || "Elige tu producto y solicita una fecha de entrega."}</Text>
-            </Card>
+          </Card>
+          <Card>
+            <Eyebrow>Identidad del negocio</Eyebrow>
+            <Text style={s.title}>{data.shop.name}</Text>
+            {!!(logo ?? saved?.logo) && (
+              <Image
+                accessibilityLabel="Logotipo"
+                style={{ width: 72, height: 72, borderRadius: 14 }}
+                source={{
+                  uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
+                }}
+              />
+            )}
+            <Text style={s.small}>
+              La primera foto disponible entre los productos elegidos será la portada.
+            </Text>
             <Field label="Color principal">
               <Chips
                 items={[

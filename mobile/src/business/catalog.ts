@@ -1,4 +1,12 @@
 import { latest, type Product } from "./model";
+export const themes = [
+  { id: "miel", name: "Miel", use: "Tonos cálidos y tarjetas de producto para panadería y repostería." },
+  { id: "bosque", name: "Bosque", use: "Portada botánica y lista compacta para productos naturales." },
+  { id: "ebano", name: "Ébano", use: "Fondo oscuro y detalles dorados para joyería y piezas de autor." },
+  { id: "lino", name: "Lino", use: "Fotografías verticales y composición editorial para moda y artesanía." },
+  { id: "brasa", name: "Brasa", use: "Carta de alto contraste para restaurantes y comida por encargo." },
+  { id: "estudio", name: "Estudio", use: "Tipografía expresiva y lista de servicios para profesionales." },
+] as const;
 export type Catalog = {
   accent: string;
   logo: string;
@@ -6,7 +14,7 @@ export type Catalog = {
   categories: Record<string, string>;
   code: string;
   version: number;
-  theme: "bosque" | "miel";
+  theme: (typeof themes)[number]["id"];
   intro: string;
   enabled: boolean;
   products: string[];

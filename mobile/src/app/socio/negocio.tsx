@@ -108,7 +108,7 @@ function Business({ session }: { session: Session }) {
       <Stack.Screen
         options={{
           headerShown: true,
-          title: page === "suppliers/orders" ? "Órdenes de compra" : section === "catalog" ? "Catálogo" : (active?.[1] ?? "Mi negocio"),
+          title: page === "suppliers/orders" ? "Órdenes de compra" : section === "catalog" ? "Presencia digital" : (active?.[1] ?? "Mi negocio"),
           headerBackVisible: !active,
           headerLeft: active
             ? () => (

@@ -491,7 +491,25 @@ describeDb('Catálogo local con PostgreSQL', () => {
     expect(after.orders.find((l) => l.quote === rest.lines[0].id)?.status).toBe(
       'cancelled',
     );
-    await catalog.save(a, { ...updated, enabled: false, version: 4 });
+    let catalogVersion = 4;
+    for (const theme of [
+      'bosque',
+      'ebano',
+      'lino',
+      'brasa',
+      'estudio',
+    ] as const) {
+      await catalog.save(a, { ...updated, theme, version: catalogVersion++ });
+      expect(await catalog.storefront(saved.code)).toMatchObject({
+        theme,
+        version: catalogVersion,
+      });
+    }
+    await catalog.save(a, {
+      ...updated,
+      enabled: false,
+      version: catalogVersion,
+    });
     expect(await catalog.track(saved.code, first.tracking)).toEqual({
       items: [
         {
