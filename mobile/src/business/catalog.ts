@@ -66,6 +66,7 @@ export function groupRequests(requests: Inquiry[]) {
 
 export type Layout = "auto" | "grid" | "list";
 export type Profile = {
+  logoId?: string;
   logoStyle?: "symbol" | "wide";
   logoBackground?: "plain" | "light" | "dark";
   announcement?: string;

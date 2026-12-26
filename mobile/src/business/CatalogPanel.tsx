@@ -4,7 +4,7 @@ import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useMemo, useState } from "react";
-import { pickImage } from "./pickImage";
+import { MediaLibrary, type MediaTarget } from "./MediaLibrary";
 import { todayEcuador } from "../member/finance/input";
 import { ActivityIndicator, View, Linking, Text } from "react-native";
 import { api, apiOrigin, type Session } from "../api";
@@ -74,14 +74,9 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
   const [images, setImages] = useState(saved?.images ?? {});
   const change = (patch: Partial<Profile>) =>
     setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
-  function upload(kind: "cover" | "mobileCover" | "photo", apply: (id: string) => void) {
-    void send(async () => {
-      const image = await pickImage(kind);
-      if (!image) return;
-      const result = await api<{ id: string; thumb: string }>("business/catalog-image", session, { image });
-      setImages((prev) => ({ ...prev, [result.id]: result.thumb }));
-      apply(result.id);
-    });
+  const [library, openLibrary] = useState<{ target?: MediaTarget }>();
+  function upload(kind: MediaTarget["kind"], apply: MediaTarget["apply"]) {
+    openLibrary({ target: { kind, apply } });
   }
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
@@ -134,10 +129,10 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
       ],
     });
   }
-  async function pickLogo() {
-    const image = await pickImage("logo");
-    if (image) setLogo(image);
-  }
+  const logoUri =
+    draft.profile.logoId && draft.profile.logoId !== saved?.profile?.logoId
+      ? logoSource(undefined, images[draft.profile.logoId])
+      : logoSource(logo, saved?.logo);
   function save(enabled: boolean) {
     const title = enabled
       ? saved?.enabled
@@ -357,6 +352,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               { value: "days", label: "Fechas" },
             ]}
           />
+          <GhostButton label="Biblioteca multimedia" disabled={busy} onPress={() => openLibrary({})} />
           <CatalogPreview
             session={session}
             images={images}
@@ -369,7 +365,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
             intro={intro}
             categories={categories}
             focus={section === "products" ? expanded : ""}
-            logo={logoSource(logo, saved?.logo)}
+            logo={logoUri}
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
             {section === "design" && (
@@ -484,10 +480,18 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                     profile={draft.profile}
                     change={change}
                     name={draft.profile.name.trim() || data.shop.name}
-                    uri={logoSource(logo, saved?.logo)}
+                    uri={logoUri}
                     busy={busy}
-                    choose={() => void send(pickLogo)}
-                    remove={() => setLogo("")}
+                    choose={() =>
+                      upload("logo", (logoId) => {
+                        setLogo(undefined);
+                        change({ logoId });
+                      })
+                    }
+                    remove={() => {
+                      change({ logoId: undefined });
+                      setLogo("");
+                    }}
                   />
                   <Field label="Presentación">
                     <BusinessInput
@@ -686,6 +690,29 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
         </>
       )}
       <FormError text={error} />
+      {library && (
+        <MediaLibrary
+          session={session}
+          target={library.target}
+          close={() => openLibrary(undefined)}
+          legacyLogo={!!saved?.logo && !saved.profile?.logoId}
+          protectedIds={
+            new Set(
+              [
+                draft.profile.logoId,
+                draft.profile.cover,
+                draft.profile.mobileCover,
+                ...ids.map((id) => draft.lines[id]?.image),
+              ].filter((id): id is string => !!id),
+            )
+          }
+          selected={(id, thumb) => {
+            setImages((prev) => ({ ...prev, [id]: thumb }));
+            library.target?.apply(id);
+            openLibrary(undefined);
+          }}
+        />
+      )}
       <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
     </>
   );

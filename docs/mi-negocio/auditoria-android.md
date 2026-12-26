@@ -183,7 +183,7 @@ En el emulador Pixel 7, con datos simulados, se revisaron la [navegación del ed
 
 En Chrome local se probaron las ocho plantillas con datos simulados, nombres largos, portada móvil y portada de computadora en anchos de 320, 390, 768 y 1280 píxeles. Se verificaron la selección de imagen, los filtros, el carrito y el ancho del documento. Se guardaron ejemplos de [Costa](plantilla-costa.png), [Tinta en móvil](plantilla-tinta.png) y [Tinta en computadora](tinta-escritorio.png).
 
-Las pruebas de PostgreSQL se hicieron por separado en una base temporal. Una imagen se guarda al subirla y queda privada hasta que se vincula a una tienda activa. Cada negocio admite 128 imágenes web. Al subir otra, se limpian las imágenes sin vínculo creadas hace más de 24 horas.
+Las pruebas de PostgreSQL se hicieron por separado en una base temporal. Una imagen se guarda al subirla y queda privada hasta que se vincula a una tienda activa. Cada negocio admite 128 imágenes web. Con la biblioteca multimedia, las imágenes sin vínculo permanecen disponibles hasta su eliminación manual.
 
 ### Borrador en vivo en la APK
 
@@ -194,3 +194,7 @@ La ruta local `/catalogo/borrador` carga una página vacía. La APK le entrega l
 ### Identidad y logotipo del catálogo
 
 Se seleccionó el PNG horizontal de SOMA desde la galería del emulador como ejemplo de [marca](logo-marca.png). Se revisó el [borrador](logo-tienda.png) en móvil y computadora sin activar la tienda. La carga usa el archivo original para conservar el canal alfa. El servidor almacena una versión WebP que cabe en 384 × 384 píxeles. En PostgreSQL se verificó por separado que un PNG transparente de 640 × 160 se guarda como WebP de 384 × 96 con transparencia y que el otro negocio no recibe ese logo.
+
+### Biblioteca multimedia
+
+En el emulador Pixel 7 con datos simulados se comprobó la [galería](media-biblioteca.png), el [filtro de favoritas](media-favoritas.png) y la [reutilización de una portada como logotipo](media-elegir.png). La pantalla de detalle ocultó la opción de borrar un recurso en uso. En PostgreSQL temporal se verificaron el aislamiento por negocio, la búsqueda por nombre, los favoritos, dos páginas de promociones, la copia del logotipo anterior y la protección de recursos en una tienda pausada.

@@ -3,6 +3,7 @@ import { launchImageLibraryAsync } from "expo-image-picker";
 
 const settings = {
   photo: { quality: 0.48, allowsEditing: true },
+  promo: { quality: 0.65, allowsEditing: false },
   cover: { quality: 0.52, allowsEditing: true },
   mobileCover: { quality: 0.52, allowsEditing: true },
   logo: { quality: 1, allowsEditing: false },

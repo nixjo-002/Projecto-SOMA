@@ -195,6 +195,15 @@ La migración local `1798248370862_business-cart.ts` conserva las solicitudes an
 
 **Prueba anterior de un solo producto.** Se solicitaron 12 brownies con cobertura por $24 para el 28 de diciembre a las 16:30. La APK mostró 102 minutos de producción, costo estimado de $16,80 y resultado previsto de $7,20. La solicitud ficticia quedó cotizada y pendiente de confirmación.
 
+### Biblioteca multimedia
+
+La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.
+
+1. Abre **Mi negocio → Presencia digital → Mi página → [Biblioteca multimedia](mi-negocio/media-biblioteca.png)**. En **Añadir imagen** elige Productos, Portadas, Logos o Promociones. Ponle un nombre y súbela desde la galería. Si ya tenías un logo guardado fuera de la biblioteca, puedes copiarlo desde aquí.
+2. Busca por nombre o filtra por categoría, [favoritas](mi-negocio/media-favoritas.png) o imágenes sin usar. Toca una miniatura para renombrarla, marcarla como favorita o eliminarla con confirmación. Estos cambios y las subidas son independientes del borrador de la tienda.
+3. En Marca, Diseño o una ficha de producto, pulsa el botón para cambiar la imagen. Puedes [elegir un recurso existente](mi-negocio/media-elegir.png) o subir uno nuevo. Las categorías ayudan a organizar y permiten reutilizar una imagen en varios lugares. Las promociones se pueden usar como portadas. Guarda el catálogo para aplicar los cambios.
+4. Para borrar una imagen en uso, primero quítala de todas las ubicaciones y guarda. La biblioteca es privada. Una tienda activa muestra las imágenes vinculadas. Al pausar, se conservan las asignaciones y la protección de borrado.
+
 ### Venta conjunta de un carrito
 
 1. En [Solicitudes](mi-negocio/venta-bandeja.png), pulsa **Revisar venta completa**. La APK crea o recupera una cotización por producto pendiente y conserva las cotizaciones originales. Las líneas ya confirmadas o archivadas quedan fuera. No se reserva tiempo hasta confirmar.
