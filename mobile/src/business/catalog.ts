@@ -10,6 +10,7 @@ export const themes = [
   { id: "tinta", name: "Tinta", use: "Contrastes de color y títulos gráficos para ilustración y papelería." },
 ] as const;
 export type Catalog = {
+  slug?: string | null;
   profile?: Partial<Profile>;
   listings?: Record<string, Listing>;
   images?: Record<string, string>;
@@ -198,4 +199,19 @@ export function checkAccent(value: string) {
   if (value && !/^#[0-9A-F]{6}$/i.test(value))
     throw new Error("Revisa el color en Diseño. Usa seis dígitos hexadecimales, por ejemplo #283C70.");
   return value;
+}
+
+export function suggestAddress(name: string) {
+  const value = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 32)
+    .replace(/-$/, "");
+  return validAddress(value) ? value : "";
+}
+export function validAddress(value: string) {
+  return /^(?!vista$|borrador$)(?=.{3,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }

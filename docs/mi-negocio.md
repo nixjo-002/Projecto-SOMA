@@ -195,6 +195,16 @@ La migración local `1798248370862_business-cart.ts` conserva las solicitudes an
 
 **Prueba anterior de un solo producto.** Se solicitaron 12 brownies con cobertura por $24 para el 28 de diciembre a las 16:30. La APK mostró 102 minutos de producción, costo estimado de $16,80 y resultado previsto de $7,20. La solicitud ficticia quedó cotizada y pendiente de confirmación.
 
+### Enlace, tarjeta y QR de la tienda
+
+En **Mi página → Marca** elige una dirección corta como `casa-miel` y guarda. La sugerencia usa el nombre de la tienda. Se aceptan de 3 a 32 letras minúsculas sin tildes, números y guiones entre palabras. Las rutas `vista` y `borrador` están reservadas. Si otra tienda ya eligió esa dirección, se cancela el guardado completo para que puedas corregirla.
+
+La migración local `1798330700000_catalog-address.ts` conserva el identificador original y las direcciones anteriores. Los QR impresos siguen abriendo la misma tienda después de cambiar de dirección. Pausar el catálogo bloquea todas las rutas y la generación de nuevas imágenes. Las copias que ya se compartieron quedan en los dispositivos de los destinatarios.
+
+Con la tienda activa, abre **Compartir tarjeta, QR o enlace**. La [tarjeta](mi-negocio/compartir-tienda.png) usa el logotipo o la inicial, el color y la frase guardados. Puedes compartir el [QR](mi-negocio/qr-tienda.png) por separado o enviar un mensaje con el enlace desde el menú del teléfono.
+
+Para probar entre dos dispositivos, configura `EXPO_PUBLIC_API_URL` con la IP privada HTTP y el puerto del servidor Next accesible por ambos en la red local. Una dirección con `localhost` solo funciona desde el dispositivo que tiene acceso a ese servidor en su propio puerto local. La vista previa Open Graph necesita un servidor accesible para la plataforma de mensajería. El piloto permanece cerrado con `SOMA_LOCAL_CATALOG` desactivado.
+
 ### Biblioteca multimedia
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.

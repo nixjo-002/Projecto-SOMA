@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import {
+  suggestAddress,
+  validAddress,
   logoSource,
   moveEntry,
   sectionImages,
@@ -93,4 +95,11 @@ it("ordena secciones sin modificar el original y protege solo las imágenes", ()
   expect(() => webSettings(draft, ["b"], products)).toThrow(/sección 2/);
   expect(completeSection({ ...draft.profile.sections[0], refs: ["x"] }, [])).toBe(false);
   expect(completeSection({ ...draft.profile.sections[0], refs: ["x", "x"] }, [])).toBe(false);
+});
+
+it("sugiere direcciones y evita rutas reservadas", () => {
+  expect(suggestAddress("  Café & Piña • Loja ")).toBe("cafe-pina-loja");
+  expect(suggestAddress("a".repeat(31) + " b")).toBe("a".repeat(31));
+  for (const value of ["borrador", "vista", "a--b", "xy", "x/abc", "-pan", "pan-", "a".repeat(33)])
+    expect(validAddress(value)).toBe(false);
 });

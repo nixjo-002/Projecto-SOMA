@@ -216,3 +216,7 @@ En PostgreSQL temporal se contrastaron el costo unitario de $3,60 y la oferta de
 En el emulador Pixel 7 se revisaron la [conversión y los pedidos](metricas.png) y el [detalle de fichas y promociones](metricas-productos.png). Los datos son simulados. De 240 visitas, 42 enviaron al menos una solicitud, lo que equivale al 17,5 %.
 
 En Chrome con una API local simulada, la prueba de plantilla no generó eventos. La tienda emitió la apertura, la visualización de dos fichas y la incorporación de una al carrito con el mismo identificador. Se probaron el envío agrupado y la deduplicación. En PostgreSQL temporal se comprobaron el aislamiento por negocio, la diferencia entre 7 y 30 días, los reintentos, el descuento al confirmar una venta y la cancelación parcial de un carrito. El total de una venta de $8,90 con $0,51 de descuento fue $8,39.
+
+### Compartir la tienda
+
+El 26 de diciembre se probó el panel de Casa Miel en el Pixel 7 con datos simulados y el servidor Next local. La [tarjeta](compartir-tienda.png) y el [QR centrado](qr-tienda.png) se leen desde las capturas con ZBar. Ambos devuelven `http://localhost:3037/catalogo/casa-miel`. Android abrió el selector de aplicaciones con el PNG y con el mensaje. Se cancelaron ambos envíos. No se probó la recepción en WhatsApp.

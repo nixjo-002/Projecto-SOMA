@@ -1,3 +1,4 @@
+import { CatalogShare } from "./CatalogShare";
 import { CatalogStats } from "./CatalogStats";
 import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
@@ -28,6 +29,8 @@ import { when } from "./orders";
 import type { Task } from "./OrderSheet";
 import {
   editor,
+  validAddress,
+  suggestAddress,
   emptyLine,
   sectionImages,
   logoSource,
@@ -71,10 +74,14 @@ export function CatalogPanel(props: Props) {
 }
 function Editor({ session, data, open, initial, onEditing }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
+  const [sharing, setSharing] = useState(false);
+  const [slug, setSlug] = useState(saved?.slug ?? "");
+  const invalidSlug = (!!slug || !!saved?.slug) && !validAddress(slug);
   const [section, show] = useState("design");
   const [search, filterProducts] = useState("");
   const [expanded, expand] = useState("");
   const [draft, setDraft] = useState(() => editor(saved));
+  const suggestion = suggestAddress(draft.profile.name.trim() || data.shop.name);
   const [images, setImages] = useState(saved?.images ?? {});
   const change = (patch: Partial<Profile>) =>
     setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
@@ -98,6 +105,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
   const [error, setError] = useState("");
   const groups = groupRequests(requests);
   const dirty =
+    slug !== (saved?.slug ?? "") ||
     JSON.stringify(draft) !== JSON.stringify(editor(saved)) ||
     logo !== undefined ||
     accent !== (saved?.accent ?? "") ||
@@ -111,7 +119,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
     onEditing(dirty || busy);
     return () => onEditing(false);
   }, [dirty, busy, onEditing]);
-  const link = apiOrigin + "/catalogo/" + saved?.code;
+  const link = apiOrigin + "/catalogo/" + (saved?.slug || saved?.code);
   async function send(action: () => Promise<void>) {
     setError("");
     setBusy(true);
@@ -151,6 +159,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
       async () => {
         const result = await api<Catalog>("business/catalog", session, {
           ...(enabled ? webSettings(draft, ids, data.products) : {}),
+          slug: enabled && slug ? slug : undefined,
           intro: enabled ? intro : (saved?.intro ?? ""),
           theme: enabled ? theme : (saved?.theme ?? theme),
           enabled,
@@ -170,6 +179,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           setDraft(editor(result));
           setImages(result.images ?? {});
           setIds(result.products);
+          setSlug(result.slug ?? "");
           setIntro(result.intro);
           setLogo(undefined);
           setClosed(result.closed);
@@ -342,6 +352,20 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                     })
                   }
                 />
+                <GhostButton
+                  label="Compartir tarjeta, QR o enlace"
+                  disabled={busy}
+                  onPress={() => setSharing(true)}
+                />
+                {sharing && (
+                  <CatalogShare
+                    link={link}
+                    catalog={saved}
+                    name={data.shop.name}
+                    close={() => setSharing(false)}
+                  />
+                )}
+                {dirty && <Text style={s.small}>Se comparte la última versión guardada.</Text>}
                 <GhostButton label="Pausar catálogo" disabled={busy} onPress={() => save(false)} />
               </>
             ) : (
@@ -527,6 +551,39 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               <>
                 <Card>
                   <Eyebrow>Identidad del negocio</Eyebrow>
+                  <Field label="Dirección de tu tienda">
+                    <BusinessInput
+                      accessibilityLabel="Dirección de tu tienda"
+                      value={slug}
+                      editable={!busy}
+                      maxLength={32}
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      placeholder={suggestion || "mi-tienda"}
+                      invalid={invalidSlug}
+                      onChangeText={(value) => setSlug(value.toLowerCase())}
+                    />
+                    {invalidSlug ? (
+                      <FormError text="Usa de 3 a 32 letras sin tildes, números o guiones entre palabras. Vista y borrador están reservados." />
+                    ) : (
+                      <Text style={s.small}>
+                        {slug ? "/catalogo/" + slug : "Opcional. Puedes conservar el enlace automático."}
+                      </Text>
+                    )}
+                    {suggestion && !slug && (
+                      <GhostButton
+                        label={"Usar " + suggestion}
+                        disabled={busy}
+                        onPress={() => setSlug(suggestion)}
+                      />
+                    )}
+                    {!!slug && slug !== saved?.slug && (
+                      <Text style={s.small}>
+                        Al guardar, esta dirección quedará asociada a tu negocio. Tus enlaces anteriores
+                        seguirán funcionando.
+                      </Text>
+                    )}
+                  </Field>
                   <LogoSettings
                     profile={draft.profile}
                     change={change}
@@ -713,7 +770,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           )}
           <PrimaryButton
             label={saved?.enabled ? "Guardar cambios" : "Activar catálogo local"}
-            disabled={!ids.length || ids.length > 30 || (!!saved?.enabled && !dirty)}
+            disabled={invalidSlug || !ids.length || ids.length > 30 || (!!saved?.enabled && !dirty)}
             busy={busy}
             onPress={() => save(true)}
           />
@@ -733,6 +790,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                   setClosed(saved?.closed ?? []);
                   setCategories(saved?.categories ?? {});
                   setTheme(saved?.theme ?? "miel");
+                  setSlug(saved?.slug ?? "");
                   setIntro(saved?.intro ?? "");
                 })
               }

@@ -1,27 +1,41 @@
 import { notFound } from "next/navigation";
-import { backendFetch } from "@/lib/backendFetch";
-import { localCatalog, previewTheme } from "@/lib/localCatalog";
+import { headers } from "next/headers";
+import { previewTheme } from "@/lib/localCatalog";
+import { catalogOrigin, publicShop, tagline } from "./publicShop";
 import Store from "./Store";
 
-export const metadata = {
-  title: "Catálogo · SOMA",
-  description: "Productos por encargo",
-  robots: { index: false, follow: false },
-};
 export const dynamic = "force-dynamic";
-export default async function Page({
-  params,
-  searchParams,
-}: {
+type Props = {
   params: Promise<{ code: string }>;
   searchParams: Promise<{ vista?: string | string[] }>;
-}) {
+};
+export async function generateMetadata({ params }: Props) {
   const { code } = await params;
-  if (!localCatalog(code)) notFound();
-  const response = await backendFetch("/catalog/" + code, { cache: "no-store" }, "");
-  if (response.status === 404) notFound();
-  if (!response.ok) throw new Error("No se pudo abrir el catálogo.");
-  const shop = await response.json();
+  const data = await publicShop(code);
+  const robots = { index: false, follow: false };
+  if (!data) return { robots, title: "Catálogo no disponible" };
+  const { shop } = data;
+  const url = catalogOrigin((await headers()).get("host")) + "/catalogo/" + code;
+  const title = shop.name;
+  const description = tagline(shop);
+  const image = url + "/tarjeta?v=" + shop.version;
+  return {
+    title: { absolute: title },
+    description,
+    robots,
+    openGraph: {
+      title,
+      description,
+      url,
+      images: [{ url: image, width: 1200, height: 630, alt: "Catálogo de " + title }],
+    },
+    twitter: { card: "summary_large_image" as const, title, description, images: [image] },
+  };
+}
+export default async function Page({ params, searchParams }: Props) {
+  const result = await publicShop((await params).code);
+  if (!result) notFound();
+  const { code, shop } = result;
   const theme = previewTheme((await searchParams).vista);
   return <Store code={code} preview={!!theme} shop={theme ? { ...shop, theme } : shop} />;
 }
