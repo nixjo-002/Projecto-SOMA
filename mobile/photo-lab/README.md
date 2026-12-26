@@ -10,9 +10,21 @@ Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo 
 
  **Guardar PNG** abre el selector de destino de Android. Elige almacenamiento local para trabajar sin conexión. La app carece de permiso de Internet. Los proveedores de documentos externos pueden sincronizar archivos por su cuenta.
 
-La vista se ajusta al panel. El archivo conserva la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
+La vista se ajusta al panel. Los modos originales conservan la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
 
 [Captura del editor](../../docs/mi-negocio/retoque-android.png)
+
+## Versión 0.3 · Estudio cuadrado
+
+Selecciona **Mañana** para luz cálida de ventana, **Perla** para un pedestal nacarado o **Arcilla** para una pared con arco. Los tres exportan un cuadrado cuyo lado corresponde al mayor de la foto decodificada, con un máximo de 1440 px. El editor reutiliza el recorte, ajusta la escala y sitúa la sombra según la parte inferior de la silueta. Conserva el color del producto sin aplicar una curva de luz adicional. Un objeto pequeño puede perder nitidez al ampliarse.
+
+![Selección de las tres escenas](../../docs/mi-negocio/estudio-seleccion.webp)
+
+En los panqueques se usó **Retocar → Borrar** para retirar la mancha del lado derecho. El perfume y la taza muestran el resultado automático. Las superficies transparentes pueden conservar reflejos del fondo original. [Ver el editor](../../docs/mi-negocio/estudio-interfaz.png) y [comparar los nueve resultados automáticos](../../docs/mi-negocio/estudio-movil.webp).
+
+Para repetir el ensayo ejecuta `./sets.sh` con el mismo entorno que el resto de pruebas. Descarga al equipo las fotos de [panqueques](https://images.pexels.com/photos/376464/pexels-photo-376464.jpeg?auto=compress&cs=tinysrgb&w=900), [perfume](https://images.unsplash.com/photo-1541643600914-78b084683601?w=900&q=85&fm=jpg) y [taza](https://images.pexels.com/photos/1566308/pexels-photo-1566308.jpeg?auto=compress&cs=tinysrgb&w=900). Los PNG se generan dentro del emulador y se copian a `build/sets`. Vuelve a instalar la variante de vista previa al terminar.
+
+La prueba verifica el formato cuadrado, una esquina opaca y que el recorte no cambie al generar los tres estilos. [Registro de la prueba](measurements-sets.txt) con foto, estilo, tiempo en ms, ancho y preferencia por Escena. La composición tardó entre 31 y 66 ms (mediana de 39 ms). Se midió una vez por combinación, sin incluir segmentación, interfaz ni escritura del PNG.
 
 ## Versión 0.2
 

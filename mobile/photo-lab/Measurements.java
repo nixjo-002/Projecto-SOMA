@@ -6,10 +6,11 @@ import android.os.*;
 import java.io.*;
 
 public final class Measurements extends Instrumentation {
-  private boolean full;
+  private boolean full, sets;
   public void onCreate(Bundle options) {
     super.onCreate(options);
     full = options != null && "full".equals(options.getString("model"));
+    sets = options != null && "sets".equals(options.getString("model"));
     start();
   }
   private static long now() {
@@ -60,9 +61,41 @@ public final class Measurements extends Instrumentation {
         || source.getPixel(100, 70) != Color.RED)
       throw new AssertionError("erase");
   }
+  private void checkSets(File dir) throws Exception {
+    try (Cutout engine = new Cutout(getTargetContext())) {
+      for (String name : new String[] {"food", "perfume", "ceramic"}) {
+        Bitmap input = Cutout.decode(ImageDecoder.createSource(new File(dir, name + ".jpg")));
+        Bitmap cut = engine.isolate(input);
+        Bitmap saved = cut.copy(Bitmap.Config.ARGB_8888, false);
+        for (SetDesign style : SetDesign.values()) {
+          long start = now();
+          Bitmap photo = engine.studio(cut, style);
+          record(name + "," + style + "," + (now() - start) + "," + photo.getWidth() + ","
+              + engine.preferScene());
+          if (!saved.sameAs(cut) || photo.getWidth() != photo.getHeight()
+              || Color.alpha(photo.getPixel(0, 0)) != 255)
+            throw new AssertionError("studio");
+          try (
+              OutputStream out = new FileOutputStream(new File(dir, name + "-" + style + ".png"))) {
+            if (!photo.compress(Bitmap.CompressFormat.PNG, 100, out))
+              throw new IOException();
+          }
+          photo.recycle();
+        }
+        saved.recycle();
+        cut.recycle();
+        input.recycle();
+      }
+    }
+  }
   public void onStart() {
     File dir = getTargetContext().getFilesDir();
     try {
+      if (sets) {
+        checkSets(new File(dir, "sets"));
+        finish(-1, new Bundle());
+        return;
+      }
       long baseline = Debug.getPss();
       java.util.concurrent.atomic.AtomicLong high = new java.util.concurrent.atomic.AtomicLong();
       Thread sampler = new Thread(() -> {

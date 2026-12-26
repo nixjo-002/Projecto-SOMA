@@ -13,14 +13,15 @@ import java.util.concurrent.*;
 
 public final class Studio extends Activity {
   private final ExecutorService queue = Executors.newSingleThreadExecutor();
-  private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG"};
+  private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG",
+      SetDesign.MORNING.title, SetDesign.PEARL.title, SetDesign.CLAY.title};
   private final int[] colors = {0, 0, 0xfff6e7cd, 0xffc7dacf, 0xff202928, 0};
   private final Button[] controls = new Button[labels.length];
   private RetouchView image;
-  private LinearLayout tools;
+  private LinearLayout tools, sets;
   private Button edit, restore, erase;
   private boolean editing;
-  private static final int SCENE = 1, PNG = 5;
+  private static final int SCENE = 1, PNG = 5, FIRST_SET = 6;
   private HorizontalScrollView scroll;
   private TextView info;
   private Button pick, save;
@@ -110,6 +111,8 @@ public final class Studio extends Activity {
     LinearLayout row = new LinearLayout(this);
     scroll.addView(row);
     root.addView(scroll);
+    sets = new LinearLayout(this);
+    root.addView(sets);
     for (int i = 0; i < labels.length; i++) {
       int index = i;
       Button b = button(labels[i], v -> display(index));
@@ -120,7 +123,13 @@ public final class Studio extends Activity {
       controls[i] = b;
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48), 1);
       lp.setMargins(dp(1), dp(5), dp(1), dp(8));
-      row.addView(b, lp);
+      if (i >= FIRST_SET) {
+        b.setTextSize(15);
+        lp.width = 0;
+        lp.setMargins(dp(2), 0, dp(2), dp(10));
+        sets.addView(b, lp);
+      } else
+        row.addView(b, lp);
     }
     tools = new LinearLayout(this);
     tools.setOrientation(LinearLayout.VERTICAL);
@@ -176,6 +185,7 @@ public final class Studio extends Activity {
     style(pick, true);
     save.setVisibility(View.GONE);
     scroll.setVisibility(View.GONE);
+    sets.setVisibility(View.GONE);
     info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     busy(false);
     setContentView(root);
@@ -206,6 +216,7 @@ public final class Studio extends Activity {
     image.setBackgroundColor(0xffdeded6);
     image.setClipToOutline(false);
     scroll.setVisibility(View.GONE);
+    sets.setVisibility(View.GONE);
     save.setVisibility(View.GONE);
     ((View) edit.getParent()).setVisibility(View.GONE);
     tools.setVisibility(View.VISIBLE);
@@ -232,13 +243,26 @@ public final class Studio extends Activity {
   private void display(int next) {
     mode = next;
     busy(true);
-    for (int i = 0; i < controls.length; i++) style(controls[i], i == mode);
+    for (int i = 0; i < controls.length; i++) {
+      Button b = controls[i];
+      style(b, i == mode);
+      b.setSelected(i == mode);
+      if (i >= FIRST_SET) {
+        int[] tones = {0xff985317, 0xff754b71, 0xff883c27};
+        int[] tints = {0xffffe6bc, 0xffefdeee, 0xfff5d6c6};
+        int k = i - FIRST_SET;
+        ((android.graphics.drawable.GradientDrawable) b.getBackground())
+            .setColor(i == mode ? tones[k] : tints[k]);
+        b.setTextColor(i == mode ? Color.WHITE : tones[k]);
+      }
+    }
     queue.execute(() -> {
       Bitmap result;
       try {
-        result = next == 0  ? original
-            : next == SCENE ? Finish.light(original)
-                            : engine.compose(cut, colors[next]);
+        result = next == 0      ? original
+            : next == SCENE     ? Finish.light(original)
+            : next >= FIRST_SET ? engine.studio(cut, SetDesign.values()[next - FIRST_SET])
+                                : engine.compose(cut, colors[next]);
       } catch (OutOfMemoryError e) {
         runOnUiThread(() -> {
           if (!isDestroyed())
@@ -271,11 +295,14 @@ public final class Studio extends Activity {
         style(pick, false);
         edit.setVisibility(next >= 2 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
+        sets.setVisibility(View.VISIBLE);
         save.setVisibility(View.VISIBLE);
         shown = result;
         image.setImageBitmap(shown);
         image.invalidateOutline();
-        info.setText(next == 0  ? "Foto original"
+        info.setText(next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
+                    + shown.getHeight() + " px · Color original"
+                : next == 0     ? "Foto original"
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
         busy(false);

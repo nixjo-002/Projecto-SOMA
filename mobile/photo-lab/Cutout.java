@@ -118,6 +118,10 @@ final class Cutout implements AutoCloseable {
         subject.union(i % N, i / N, i % N + 1, i / N + 1);
   }
 
+  Bitmap studio(Bitmap cut, SetDesign design) {
+    return design.render(cut, subject, N, pixels);
+  }
+
   Bitmap compose(Bitmap cut, int background) {
     if (background == 0)
       return cut;
