@@ -1,12 +1,12 @@
 import { CatalogPreview } from "./CatalogPreview";
-import { PublicInfo, Devices, ProductFields } from "./CatalogFields";
+import { PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
 import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useMemo, useState } from "react";
 import { pickImage } from "./pickImage";
 import { todayEcuador } from "../member/finance/input";
-import { ActivityIndicator, Image, View, Linking, Text } from "react-native";
+import { ActivityIndicator, View, Linking, Text } from "react-native";
 import { api, apiOrigin, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
@@ -26,6 +26,8 @@ import type { Task } from "./OrderSheet";
 import {
   editor,
   emptyLine,
+  logoSource,
+  checkAccent,
   webSettings,
   type Profile,
   groupRequests,
@@ -154,7 +156,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
           theme: enabled ? theme : (saved?.theme ?? theme),
           enabled,
           products: enabled ? ids : (saved?.products ?? []),
-          accent: enabled ? accent : saved?.accent,
+          accent: enabled ? checkAccent(accent) : saved?.accent,
           logo: enabled ? logo : undefined,
           categories: (enabled ? ids : (saved?.products ?? [])).map((product) => ({
             product,
@@ -367,15 +369,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
             intro={intro}
             categories={categories}
             focus={section === "products" ? expanded : ""}
-            logo={
-              logo !== undefined
-                ? logo
-                  ? "data:image/jpeg;base64," + logo
-                  : ""
-                : saved?.logo
-                  ? "data:image/webp;base64," + saved.logo
-                  : ""
-            }
+            logo={logoSource(logo, saved?.logo)}
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
             {section === "design" && (
@@ -408,6 +402,67 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                       selected={accent}
                       onPick={setAccent}
                     />
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <View
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 17,
+                          borderWidth: 1,
+                          borderColor: "#BBB",
+                          backgroundColor: /^#[a-f0-9]{6}$/i.test(accent) ? accent : "transparent",
+                        }}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <BusinessInput
+                          accessibilityLabel="Color personalizado"
+                          placeholder="#RRGGBB"
+                          maxLength={7}
+                          autoCapitalize="characters"
+                          autoCorrect={false}
+                          editable={!busy}
+                          value={accent}
+                          onChangeText={(text) => {
+                            const hex = text.replace(/^#/, "").toUpperCase().slice(0, 6);
+                            setAccent(hex ? "#" + hex : "");
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <Text style={s.small}>
+                      Introduce el código de tu marca. Si es muy claro, los botones usan un tono más oscuro.
+                    </Text>
+                  </Field>
+                  <Field label="Tipografía de títulos">
+                    <Chips
+                      items={[
+                        { key: "auto", label: "Plantilla" },
+                        { key: "serif", label: "Clásica" },
+                        { key: "sans", label: "Moderna" },
+                      ]}
+                      selected={draft.profile.titleFont ?? "auto"}
+                      onPick={(key) => change({ titleFont: key as Profile["titleFont"] })}
+                    />
+                  </Field>
+                  <Field label="Anuncio superior">
+                    <BusinessInput
+                      accessibilityLabel="Anuncio superior"
+                      value={draft.profile.announcement ?? ""}
+                      editable={!busy}
+                      onChangeText={(announcement) => change({ announcement })}
+                      maxLength={120}
+                      placeholder="Envíos gratuitos los viernes"
+                    />
+                  </Field>
+                  <Field label="Datos y contacto">
+                    <Chips
+                      items={[
+                        { key: "top", label: "Tras la portada" },
+                        { key: "bottom", label: "Al final" },
+                      ]}
+                      selected={draft.profile.infoPosition ?? "top"}
+                      onPick={(key) => change({ infoPosition: key as Profile["infoPosition"] })}
+                    />
                   </Field>
                 </Card>
                 <Card>
@@ -425,24 +480,15 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               <>
                 <Card>
                   <Eyebrow>Identidad del negocio</Eyebrow>
-                  <Text style={s.title}>{data.shop.name}</Text>
-                  {!!(logo ?? saved?.logo) && (
-                    <Image
-                      accessibilityLabel="Logotipo"
-                      style={{ width: 72, height: 72, borderRadius: 14 }}
-                      source={{
-                        uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
-                      }}
-                    />
-                  )}
-                  <GhostButton
-                    disabled={busy}
-                    label={(logo ?? saved?.logo) ? "Cambiar logotipo" : "Agregar logotipo"}
-                    onPress={() => void send(pickLogo)}
+                  <LogoSettings
+                    profile={draft.profile}
+                    change={change}
+                    name={draft.profile.name.trim() || data.shop.name}
+                    uri={logoSource(logo, saved?.logo)}
+                    busy={busy}
+                    choose={() => void send(pickLogo)}
+                    remove={() => setLogo("")}
                   />
-                  {!!(logo ?? saved?.logo) && (
-                    <GhostButton label="Quitar logotipo" disabled={busy} onPress={() => setLogo("")} />
-                  )}
                   <Field label="Presentación">
                     <BusinessInput
                       accessibilityLabel="Presentación"

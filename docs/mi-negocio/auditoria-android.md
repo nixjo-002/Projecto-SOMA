@@ -190,3 +190,7 @@ Las pruebas de PostgreSQL se hicieron por separado en una base temporal. Una ima
 Con una tienda inactiva simulada en Pixel 7 se probó el cambio de Miel a Bosque, la visualización de fotos web y el paso de [378 píxeles](borrador-movil.png) a [1280 píxeles](borrador-pc.png) y de vuelta. Un croissant en el carrito pasó de $4,50 a $4,95 al editar su precio sin guardar. La ficha y el total coincidieron. El carrito de prueba no ofrecía envío de pedidos.
 
 La ruta local `/catalogo/borrador` carga una página vacía. La APK le entrega los campos de presentación en memoria, sin credenciales ni parámetros en la URL. La edición reutiliza la carga privada de imágenes del catálogo. La vista usa miniaturas de portadas y fotos web, y solicita las fotos originales de productos visibles bajo la sesión de la APK cuando corresponde.
+
+### Identidad y logotipo del catálogo
+
+Se seleccionó el PNG horizontal de SOMA desde la galería del emulador como ejemplo de [marca](logo-marca.png). Se revisó el [borrador](logo-tienda.png) en móvil y computadora sin activar la tienda. La carga usa el archivo original para conservar el canal alfa. El servidor almacena una versión WebP que cabe en 384 × 384 píxeles. En PostgreSQL se verificó por separado que un PNG transparente de 640 × 160 se guarda como WebP de 384 × 96 con transparencia y que el otro negocio no recibe ese logo.

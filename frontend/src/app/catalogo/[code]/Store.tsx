@@ -1,5 +1,6 @@
 "use client";
 import { ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
+import { catalogColor } from "@/lib/catalogColor";
 import Image from "next/image";
 import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import styles from "./store.module.css";
@@ -26,6 +27,11 @@ type Product = {
 };
 export type Shop = {
   profile?: {
+    logoStyle?: string;
+    logoBackground?: string;
+    announcement?: string;
+    titleFont?: string;
+    infoPosition?: string;
     cover?: string;
     mobileCover?: string;
     tagline?: string;
@@ -213,22 +219,65 @@ export default function Store({
       setBusy(false);
     }
   }
+  const information = (profile.story ||
+    profile.location ||
+    profile.hours ||
+    profile.instagram ||
+    profile.whatsapp) && (
+    <section aria-label="Información del negocio" className={styles.identity}>
+      {profile.location && <span>{profile.location}</span>}
+      {profile.hours && <span>{profile.hours}</span>}
+      {profile.whatsapp && (
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href={draftImages ? undefined : "https://wa.me/" + profile.whatsapp}
+        >
+          WhatsApp ↗
+        </a>
+      )}
+      {profile.instagram && (
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href={draftImages ? undefined : "https://www.instagram.com/" + profile.instagram + "/"}
+        >
+          Instagram ↗
+        </a>
+      )}
+      {profile.story && (
+        <details>
+          <summary>Nuestra historia</summary>
+          <p>{profile.story}</p>
+        </details>
+      )}
+    </section>
+  );
+  const wide = !!shop.logo && profile.logoStyle === "wide";
   return (
     <main
       className={styles.store}
       data-theme={shop.theme}
+      data-font={profile.titleFont}
       data-mobile={profile.mobile}
       data-desktop={profile.desktop}
       data-demo={(preview && !code && !draftImages) || undefined}
-      style={shop.accent ? ({ "--accent": shop.accent } as CSSProperties) : undefined}
+      style={catalogColor(shop.accent) as CSSProperties}
     >
       <div className={styles.wrap}>
+        {profile.announcement?.trim() && (
+          <div className={styles.announcement}>{profile.announcement.trim()}</div>
+        )}
         <div className={styles.mast}>
-          <div className={styles.signature}>
+          <div
+            className={styles.signature}
+            data-wide={wide || undefined}
+            data-backdrop={profile.logoBackground}
+          >
             {shop.logo ? (
               <Image
                 unoptimized
-                alt=""
+                alt={wide ? shop.name : ""}
                 width={50}
                 height={50}
                 src={draftImages ? shop.logo : "data:image/webp;base64," + shop.logo}
@@ -236,7 +285,7 @@ export default function Store({
             ) : (
               seal
             )}
-            <span>{shop.name}</span>
+            {!wide && <span>{shop.name}</span>}
           </div>
           {preview && <small>Vista previa</small>}
           <button type="button" onClick={open} disabled={!lines.length} aria-label={"Carrito · " + total}>
@@ -288,36 +337,7 @@ export default function Store({
             )
           )}
         </header>
-        {(profile.story || profile.location || profile.hours || profile.instagram || profile.whatsapp) && (
-          <section aria-label="Información del negocio" className={styles.identity}>
-            {profile.location && <span>{profile.location}</span>}
-            {profile.hours && <span>{profile.hours}</span>}
-            {profile.whatsapp && (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={draftImages ? undefined : "https://wa.me/" + profile.whatsapp}
-              >
-                WhatsApp ↗
-              </a>
-            )}
-            {profile.instagram && (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={draftImages ? undefined : "https://www.instagram.com/" + profile.instagram + "/"}
-              >
-                Instagram ↗
-              </a>
-            )}
-            {profile.story && (
-              <details>
-                <summary>Nuestra historia</summary>
-                <p>{profile.story}</p>
-              </details>
-            )}
-          </section>
-        )}
+        {profile.infoPosition !== "bottom" && information}
         <div className={styles.heading}>
           <h2 id="catalogo">{titles[shop.theme]}</h2>
           <span>USD · {shop.items.filter((p) => !category || p.category === category).length}</span>
@@ -373,6 +393,7 @@ export default function Store({
             </button>
           </div>
         )}
+        {profile.infoPosition === "bottom" && information}
         <footer>
           Gestionado con <b>SOMA</b> · Catálogo local de prueba
         </footer>

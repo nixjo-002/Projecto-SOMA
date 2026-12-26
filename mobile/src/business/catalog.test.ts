@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { editor, webSettings, groupRequests, choices, toggleProduct } from "./catalog";
+import {
+  logoSource,
+  checkAccent,
+  editor,
+  webSettings,
+  groupRequests,
+  choices,
+  toggleProduct,
+} from "./catalog";
 const p = {
   id: "a",
   family: "pan",
@@ -58,4 +66,14 @@ it("valida contacto e inicia con la composición de la plantilla", () => {
   expect(draft.profile.mobile).toBe("auto");
   draft.profile.whatsapp = "099";
   expect(() => webSettings(draft, [], products)).toThrow(/WhatsApp/);
+});
+it("preserva transparencia y distingue quitar el logo de conservarlo", () => {
+  expect(logoSource("iVBORw0KGgoXYZ")).toBe("data:image/png;base64,iVBORw0KGgoXYZ");
+  expect(logoSource(undefined, "previo")).toBe("data:image/webp;base64,previo");
+  expect(logoSource("", "previo")).toBe("");
+  expect(logoSource("/9j/ABC")).toBe("data:image/jpeg;base64,/9j/ABC");
+});
+it("valida el código de marca también antes de la vista previa", () => {
+  expect(checkAccent("#fFaA45")).toBe("#fFaA45");
+  expect(() => checkAccent("#44")).toThrow(/color/);
 });

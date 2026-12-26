@@ -1,4 +1,4 @@
-import { type Catalog, type editor, webSettings } from "./catalog";
+import { checkAccent, type Catalog, type editor, webSettings } from "./catalog";
 import type { Product } from "./model";
 
 export type PreviewInput = {
@@ -33,7 +33,7 @@ export function previewShop(input: PreviewInput) {
   return {
     name: profile.name.trim() || name,
     theme,
-    accent,
+    accent: checkAccent(accent),
     intro,
     profile,
     items,

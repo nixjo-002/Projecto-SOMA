@@ -1257,3 +1257,33 @@
     grid-column: auto;
   }
 }
+
+.store[data-font="serif"] {
+  --title: Georgia, "Times New Roman", serif;
+}
+.store[data-font="sans"] {
+  --title: var(--sans);
+}
+.announcement {
+  background: var(--brand, var(--accent));
+  color: var(--brand-text, #fff);
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+  padding: 10px 16px;
+  border-radius: 0 0 12px 12px;
+}
+.signature[data-wide] img {
+  width: clamp(110px, 35vw, 230px);
+  max-width: 100%;
+  height: clamp(48px, 12vw, 72px);
+}
+.signature:is([data-backdrop="light"], [data-backdrop="dark"]) img {
+  padding: 4px;
+  border-radius: 9px;
+  background: white;
+}
+.signature[data-backdrop="dark"] img {
+  background: #16211b;
+}

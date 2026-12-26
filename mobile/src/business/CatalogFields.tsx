@@ -173,3 +173,79 @@ export function ProductFields({
     </>
   );
 }
+
+export function LogoSettings({
+  profile,
+  change,
+  name,
+  uri,
+  busy,
+  choose,
+  remove,
+}: Brand & { name: string; uri: string; busy: boolean; choose: () => void; remove: () => void }) {
+  const wide = profile.logoStyle === "wide";
+  return (
+    <>
+      {uri ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            justifyContent: wide ? "center" : "flex-start",
+          }}
+        >
+          <Image
+            source={{ uri }}
+            accessibilityLabel={"Logotipo de " + name}
+            resizeMode="contain"
+            style={{
+              width: wide ? "90%" : 56,
+              height: wide ? 80 : 56,
+              borderRadius: 10,
+              backgroundColor:
+                profile.logoBackground === "dark"
+                  ? "#16211b"
+                  : profile.logoBackground === "light"
+                    ? "#fff"
+                    : "transparent",
+            }}
+          />
+          {!wide && <Text style={[s.title, { flex: 1 }]}>{name}</Text>}
+        </View>
+      ) : (
+        <Text style={s.title}>{name}</Text>
+      )}
+      <Text style={s.small}>
+        PNG transparente o JPEG de hasta 675 kB. Conservamos las proporciones del logo.
+      </Text>
+      <GhostButton disabled={busy} label={uri ? "Cambiar logotipo" : "Agregar logotipo"} onPress={choose} />
+      {!!uri && (
+        <>
+          <Field label="Encabezado">
+            <Chips
+              items={[
+                { key: "symbol", label: "Logo y nombre" },
+                { key: "wide", label: "Solo logo" },
+              ]}
+              selected={profile.logoStyle ?? "symbol"}
+              onPick={(key) => change({ logoStyle: key as Profile["logoStyle"] })}
+            />
+          </Field>
+          <Field label="Fondo del logo">
+            <Chips
+              items={[
+                { key: "plain", label: "Sin fondo" },
+                { key: "light", label: "Blanco" },
+                { key: "dark", label: "Oscuro" },
+              ]}
+              selected={profile.logoBackground ?? "plain"}
+              onPick={(key) => change({ logoBackground: key as Profile["logoBackground"] })}
+            />
+          </Field>
+          <GhostButton disabled={busy} label="Quitar logotipo" onPress={remove} />
+        </>
+      )}
+    </>
+  );
+}

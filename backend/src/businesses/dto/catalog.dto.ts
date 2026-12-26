@@ -39,6 +39,22 @@ export class ListingDto {
   price?: number;
 }
 export class ProfileDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['symbol', 'wide'])
+  logoStyle?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['plain', 'light', 'dark'])
+  logoBackground?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['auto', 'serif', 'sans'])
+  titleFont?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(120)
+  announcement?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['top', 'bottom'])
+  infoPosition?: string;
   @IsString() @MaxLength(90) name: string;
   @IsString() @MaxLength(64) tagline: string;
   @IsString() @MaxLength(500) story: string;
@@ -78,7 +94,7 @@ export class CatalogDto {
   @Type(() => ListingDto)
   listings?: ListingDto[];
   @ValidateIf((_, v) => v !== undefined)
-  @IsIn(['', '#1E4D2B', '#903D22', '#283C70', '#79345F'])
+  @Matches(/^(?:#[0-9a-fA-F]{6})?$/)
   accent?: string;
   @ValidateIf((_, v) => v !== undefined && v !== '')
   @IsBase64()

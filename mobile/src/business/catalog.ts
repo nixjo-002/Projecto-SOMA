@@ -66,6 +66,11 @@ export function groupRequests(requests: Inquiry[]) {
 
 export type Layout = "auto" | "grid" | "list";
 export type Profile = {
+  logoStyle?: "symbol" | "wide";
+  logoBackground?: "plain" | "light" | "dark";
+  announcement?: string;
+  titleFont?: "auto" | "serif" | "sans";
+  infoPosition?: "top" | "bottom";
   name: string;
   tagline: string;
   story: string;
@@ -124,4 +129,15 @@ export function webSettings(
       };
     }),
   };
+}
+
+export function logoSource(upload: string | undefined, stored?: string) {
+  if (upload === undefined) return stored ? "data:image/webp;base64," + stored : "";
+  if (!upload) return "";
+  return "data:image/" + (upload.startsWith("iVBORw0KGgo") ? "png" : "jpeg") + ";base64," + upload;
+}
+export function checkAccent(value: string) {
+  if (value && !/^#[0-9A-F]{6}$/i.test(value))
+    throw new Error("Revisa el color en Diseño. Usa seis dígitos hexadecimales, por ejemplo #283C70.");
+  return value;
 }

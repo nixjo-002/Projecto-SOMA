@@ -248,7 +248,24 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await expect(
       catalog.save(a, { ...updated, logo: 'AAAA' }),
     ).rejects.toThrow();
-    await catalog.save(a, updated);
+    const wideLogo = await sharp({
+      create: {
+        width: 640,
+        height: 160,
+        channels: 4,
+        background: { r: 90, g: 40, b: 20, alpha: 0.4 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const branded = await catalog.save(a, {
+      ...updated,
+      logo: wideLogo.toString('base64'),
+    });
+    expect(
+      await sharp(Buffer.from(branded.logo ?? '', 'base64')).metadata(),
+    ).toMatchObject({ format: 'webp', width: 384, height: 96, hasAlpha: true });
+    expect((await catalog.settings(b)).catalog?.logo).not.toBe(branded.logo);
     const visible = await catalog.storefront(saved.code);
     expect(visible).toMatchObject({
       accent: '#283C70',
@@ -513,6 +530,11 @@ describeDb('Catálogo local con PostgreSQL', () => {
     const foreign = await catalog.image(b, photo);
     const profile = {
       name: 'Casa Sol',
+      logoStyle: 'wide',
+      logoBackground: 'dark',
+      titleFont: 'serif',
+      announcement: 'Envíos los viernes',
+      infoPosition: 'bottom',
       tagline: 'De casa',
       story: '',
       location: 'Cuenca',
