@@ -36,6 +36,13 @@ export class BusinessesController {
   ) {
     return this.service.insights(u.sub, month);
   }
+  @Get('quotes/:before')
+  earlierQuotes(
+    @CurrentUser() u: AuthUser,
+    @Param('before', ParseUUIDPipe) before: string,
+  ) {
+    return this.service.earlierQuotes(u.sub, before);
+  }
   @Get('summary') async summary(@CurrentUser() u: AuthUser) {
     return { shop: await this.service.summary(u.sub) };
   }

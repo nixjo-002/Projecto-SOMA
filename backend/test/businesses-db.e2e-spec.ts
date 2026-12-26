@@ -150,5 +150,24 @@ describeDb('Mi negocio con PostgreSQL', () => {
       throw Error('Falta un negocio de prueba');
     expect(owner.quotes).toMatchObject([{ snapshot: { cost: 1240 } }]);
     expect(otherPanel.quotes).toEqual([]);
+    await pool.query(
+      `INSERT INTO business_quotes(business_id,product,snapshot,created_at)
+      SELECT business_id,product,snapshot,created_at+interval '1 day' FROM business_quotes
+      CROSS JOIN generate_series(1,50) WHERE id=$1`,
+      [owner.quotes[0].id],
+    );
+    const first = await service.dashboard(a);
+    if (!first.shop) throw Error('Falta el negocio');
+    expect(first.moreQuotes).toBe(true);
+    expect(new Set(first.quotes.map((x) => x.id)).size).toBe(50);
+    const cursor = first.quotes[49].id;
+    expect(await service.earlierQuotes(a, cursor)).toMatchObject({
+      moreQuotes: false,
+      quotes: [{ id: owner.quotes[0].id, snapshot: { cost: 1240 } }],
+    });
+    expect(await service.earlierQuotes(b, cursor)).toEqual({
+      moreQuotes: false,
+      quotes: [],
+    });
   });
 });

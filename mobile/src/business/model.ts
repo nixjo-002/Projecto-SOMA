@@ -75,6 +75,7 @@ export type Workshop = {
   offers: Offer[];
   recipes: Recipe[];
   products: Product[];
+  moreQuotes?: boolean;
   quotes: { webRequest?: boolean; id: string; created_at: string; snapshot: Quote }[];
 };
 export const money = (cents: number) => formatMoney(cents / 100);

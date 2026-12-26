@@ -886,6 +886,15 @@ describe('Mi negocio en la aplicación', () => {
       expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
     }
   });
+  it('permite solo el cursor de cotización válido para consultar el historial', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ quotes: [], moreQuotes: false }));
+    const path = 'business/quotes/11111111-1111-4111-8111-111111111111';
+    expect((await mobileGateway(request(path),path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2], expect.anything(), token());
+    for (const invalid of ['business/quotes/otro',path+'/extra']) {
+      expect((await mobileGateway(request(invalid),invalid.split('/'))).status).toBe(404);
+    }
+  });
   it('consulta el mes del negocio autenticado', async () => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const path = 'business/insights/2026-12';

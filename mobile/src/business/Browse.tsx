@@ -10,12 +10,14 @@ import { searchRows } from "./navigation";
 
 export function Browse<T>({
   items,
+  footer,
   alwaysSearch,
   label,
   hint,
   children,
 }: {
   items: T[];
+  footer?: ReactNode;
   alwaysSearch?: boolean;
   label: (x: T) => string;
   hint: string;
@@ -56,6 +58,7 @@ export function Browse<T>({
           Sin coincidencias. Prueba con otro nombre.
         </Text>
       )}
+      {rows.length <= limit && footer}
       {rows.length > limit && (
         <GhostButton label={"Ver más · " + limit + " de " + rows.length} onPress={() => more(limit + 8)} />
       )}

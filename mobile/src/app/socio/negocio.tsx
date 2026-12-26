@@ -63,6 +63,24 @@ function Business({ session }: { session: Session }) {
     },
     [setPage],
   );
+  const [readingHistory, setReadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  async function earlierQuotes() {
+    const cursor = data?.quotes.at(-1)?.id;
+    if (!cursor || readingHistory) return;
+    setReadingHistory(true);
+    setHistoryError("");
+    try {
+      const page = await api<Pick<Workshop, "quotes" | "moreQuotes">>("business/quotes/" + cursor, session);
+      setData((current) => current === data && current
+        ? { ...current, quotes: [...current.quotes, ...page.quotes], moreQuotes: page.moreQuotes }
+        : current);
+    } catch {
+      setHistoryError("No se pudo cargar el historial. Vuelve a intentarlo.");
+    } finally {
+      setReadingHistory(false);
+    }
+  }
   const loadId = useRef(0);
   const load = useCallback(async () => {
     if (editing.current) return;
@@ -254,7 +272,7 @@ function Business({ session }: { session: Session }) {
                           prev
                             ? {
                                 ...prev,
-                                quotes: [quote, ...prev.quotes.filter((q) => q.id !== quote.id)].slice(0, 50),
+                                quotes: [quote, ...prev.quotes.filter((q) => q.id !== quote.id)],
                               }
                             : prev,
                         );
@@ -359,11 +377,17 @@ function Business({ session }: { session: Session }) {
                 <PrimaryButton label="Elegir producto para cotizar" onPress={() => setPage("product")} />
                 <Text style={s.small}>
                   {data.quotes.length
-                    ? "Últimas 50 cotizaciones. Los costos se conservan al cambiar de proveedor."
+                    ? data.moreQuotes ? "La búsqueda incluye las cotizaciones cargadas. Puedes consultar las anteriores al final de la lista." : "Los costos guardados se conservan al cambiar de proveedor."
                     : "Elige un producto con receta y guarda el cálculo para convertirlo en pedido."}
                 </Text>
                 <Browse
                   items={data.quotes}
+                  footer={data.moreQuotes && (
+                    <>
+                      {!!historyError && <FormError text={historyError} />}
+                      <GhostButton label={readingHistory ? "Cargando…" : "Cargar cotizaciones anteriores"} disabled={readingHistory} onPress={earlierQuotes} />
+                    </>
+                  )}
                   hint="Buscar producto cotizado"
                   label={(quote) => quote.snapshot.product.name}
                 >
