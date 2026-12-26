@@ -1,10 +1,11 @@
+import { ActionButton } from "../../components/ActionButton";
 import { field } from "../../components/FieldInput";
 import { InlineNotice } from "../../components/InlineNotice";
 import React, { useState } from "react";
-import { useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useWindowDimensions, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { brand, display } from "../../brand";
+import { brand, display, radius, space, typography } from "../../brand";
 import { longDay, monthLong } from "../format";
 import { monthGrid, shiftMonth } from "./input";
 import Tap from "../../components/Tap";
@@ -45,12 +46,12 @@ export function Sheet({ scrollRef, onResize, pageKey, viewport, fullHeight, visi
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={k.label}>{label}</Text>
       {children}
-      {hint ? <Text style={k.hint}>{hint}</Text> : null}
+      {error ? <InlineNotice error>{error}</InlineNotice> : hint ? <Text style={k.hint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -194,20 +195,11 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
 }
 
 export function PrimaryButton({ label, onPress, busy, disabled, tone = "forest" }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; tone?: "forest" | "danger" }) {
-  const off = busy || disabled;
-  return (
-    <Tap accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={[k.primary, tone === "danger" && { backgroundColor: "#B42318" }, off && { opacity: 0.55 }]}>
-      {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={k.primaryText}>{label}</Text>}
-    </Tap>
-  );
+  return <ActionButton label={label} onPress={onPress} busy={busy} disabled={disabled} tone={tone} />;
 }
 
 export function GhostButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Tap accessibilityRole="button" disabled={disabled} onPress={onPress} style={k.ghost}>
-      <Text style={k.ghostText}>{label}</Text>
-    </Tap>
-  );
+  return <ActionButton variant="text" label={label} onPress={onPress} disabled={disabled} />;
 }
 
 export function FormError({ text }: { text: string }) {
@@ -220,16 +212,16 @@ export function Note({ children }: { children: React.ReactNode }) {
 
 export const k = StyleSheet.create({
   fill: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(16,48,27,0.45)" },
-  sheet: { backgroundColor: brand.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: "92%" },
+  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: brand.scrim },
+  sheet: { backgroundColor: brand.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, maxHeight: "92%" },
   handle: { alignSelf: "center", width: 44, height: 5, borderRadius: 3, backgroundColor: brand.line, marginTop: 10 },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
-  title: { fontFamily: display, fontSize: 23, color: brand.ink },
-  subtitle: { fontSize: 15, color: brand.muted, lineHeight: 21 },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: space.sheet, paddingTop: 12, paddingBottom: 6 },
+  title: typography.heading,
+  subtitle: typography.body,
   close: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
-  body: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 16 },
-  label: { fontSize: 15, fontWeight: "700", color: brand.ink },
-  hint: { fontSize: 13, color: brand.muted, lineHeight: 18 },
+  body: { paddingHorizontal: space.sheet, paddingTop: 10, paddingBottom: space.small, gap: space.page },
+  label: typography.label,
+  hint: typography.small,
   money: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingHorizontal: 12, gap: 6 },
   moneySign: { fontFamily: display, fontSize: 26, color: brand.muted },
   moneyInput: { flex: 1, fontFamily: display, fontSize: 28, color: brand.ink, paddingVertical: 8 },
@@ -258,8 +250,4 @@ export const k = StyleSheet.create({
   calDayText: { fontSize: 16, color: brand.ink, fontWeight: "600" },
   calLink: { minHeight: 40, justifyContent: "center", paddingHorizontal: 10 },
   linkText: { fontSize: 15, fontWeight: "700", color: brand.forest },
-  primary: { minHeight: 56, borderRadius: 18, backgroundColor: brand.forest, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  primaryText: { fontFamily: display, fontSize: 18, color: "#FFFFFF", textAlign: "center" },
-  ghost: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-  ghostText: { fontSize: 16, fontWeight: "700", color: brand.forest },
 });

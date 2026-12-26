@@ -1,7 +1,7 @@
 import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { brand, display } from "../brand";
+import { brand, display, radius, space, typography } from "../brand";
 import DotTexture from "../components/DotTexture";
 import { moneyParts } from "./format";
 
@@ -94,25 +94,25 @@ export function Empty({ title, text, pose }: { pose?: React.ComponentProps<typeo
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.paper },
-  content: { padding: 16, gap: 14, paddingBottom: 28 },
-  hero: { backgroundColor: brand.forest, borderRadius: 26, padding: 20, overflow: "hidden", gap: 6 },
+  content: { padding: space.page, gap: 14, paddingBottom: 28 },
+  hero: { backgroundColor: brand.forest, borderRadius: radius.hero, padding: space.sheet, overflow: "hidden", gap: 6 },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 18,
+    borderRadius: radius.card,
+    padding: space.page,
     gap: 10,
   },
   eyebrow: { fontSize: 12, fontWeight: "800", letterSpacing: 1.6, color: brand.muted, textTransform: "uppercase" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   divider: { height: 1, backgroundColor: brand.line },
-  title: { fontFamily: display, fontSize: 22, color: brand.ink },
+  title: typography.title,
   heroTitle: { fontFamily: display, fontSize: 26, color: "#FFFFFF" },
   heroText: { fontSize: 15, color: "rgba(255,255,255,0.85)", lineHeight: 21 },
   label: { fontSize: 16, color: brand.ink, fontWeight: "600" },
-  text: { fontSize: 15, color: brand.muted, lineHeight: 21 },
-  small: { fontSize: 13, lineHeight: 18, color: brand.muted },
+  text: typography.body,
+  small: typography.small,
   amount: { fontFamily: display, fontSize: 18, color: brand.ink, flexShrink: 0, marginLeft: 8 },
-  fine: { fontSize: 13, color: "#C2412D", fontWeight: "700" },
+  fine: { fontSize: 13, color: brand.danger, fontWeight: "700" },
   emptyTitle: { alignSelf: "stretch", fontWeight: "800", fontSize: 19, color: brand.forest, textAlign: "center" },
   emptyText: { fontSize: 15, lineHeight: 21, color: brand.muted, textAlign: "center", marginTop: 4 },
 });

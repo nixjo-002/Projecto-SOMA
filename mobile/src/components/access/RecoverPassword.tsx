@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { FieldInput } from "../FieldInput";
 import { api } from "../../api";
-import { brand } from "../../brand";
+import { typography } from "../../brand";
 import { onlyDigits } from "../../access/model";
 import { passwordReady } from "../../passwordRules";
 import { AccessShell, ErrorText, Notice, PrimaryButton } from "./kit";
@@ -117,6 +117,6 @@ function ResetStep({ sent, cedula, busy, error, notice, onResend, onReset, onBac
 }
 
 const st = StyleSheet.create({
-  label: { color: brand.ink, fontSize: 14, fontWeight: "700", marginTop: 4 },
-  hint: { color: brand.muted, fontSize: 14, lineHeight: 20, textAlign: "center" },
+  label: { ...typography.label, marginTop: 4 },
+  hint: { ...typography.caption, textAlign: "center" },
 });

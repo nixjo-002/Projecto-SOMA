@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, type TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { brand } from "../../brand";
+import { brand, typography } from "../../brand";
 import { countdown } from "../../access/model";
 import { passwordChecks, PASSWORD_MIN_LENGTH } from "../../passwordRules";
 import { FieldInput } from "../FieldInput";
@@ -107,7 +107,7 @@ export function ResendCode({ at, onResend, busy }: { at: number; onResend: () =>
 const s = StyleSheet.create({
   fields: { gap: 16 },
   group: { gap: 7 },
-  label: { color: brand.ink, fontSize: 14, fontWeight: "700" },
+  label: typography.label,
   secret: { paddingRight: 52 },
   eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
   check: { flexDirection: "row", alignItems: "center", gap: 8 },

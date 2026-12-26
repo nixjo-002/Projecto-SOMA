@@ -1,3 +1,4 @@
+import { ActionButton } from "../components/ActionButton";
 import { AdminPanel, AdminLoading, ReceiptSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import { OfflineBanner } from "../member/parts";
@@ -46,9 +47,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         {error ? (
           <>
             <Text style={[ui.text, { textAlign: "center" }]}>{error}</Text>
-            <Tap accessibilityRole="button" onPress={refresh} style={st.primary}>
-              <Text style={st.primaryText}>Reintentar</Text>
-            </Tap>
+            <ActionButton label="Reintentar" onPress={refresh} />
           </>
         ) : (
           <AdminLoading receipts />
@@ -273,15 +272,8 @@ function ReceiptSheet({
             {verified && (receipt.canPay || receipt.canRetry || receipt.canDismiss) ? (
               <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
                 {receipt.canPay && receipt.group?.slug && receipt.member ? (
-                  <Tap
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => onPay(receipt.group!.slug!, receipt.member!.id)}
-                    style={st.primary}
-                  >
-                    <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-                    <Text style={st.primaryText}>Registrar pago</Text>
-                  </Tap>
+                  <ActionButton label="Registrar pago" icon="cash-outline" disabled={busy}
+                    onPress={() => onPay(receipt.group!.slug!, receipt.member!.id)} />
                 ) : null}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                   {receipt.canRetry ? (
@@ -364,8 +356,6 @@ const st = StyleSheet.create({
   factLabel: { fontSize: 14, color: brand.muted },
   factValue: { fontSize: 15, color: brand.ink, fontWeight: "600", lineHeight: 21, flexShrink: 1 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: brand.line },
-  primary: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: brand.forest, borderRadius: 16, minHeight: 54, paddingHorizontal: 22 },
-  primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 17 },
   secondary: { flexGrow: 1, paddingHorizontal: 10, paddingVertical: 8, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, minHeight: 48, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF" },
   secondaryText: { flexShrink: 1, textAlign: "center", color: brand.forest, fontWeight: "800", fontSize: 15 },
   zoom: { flex: 1, backgroundColor: "#000000", padding: 8 },

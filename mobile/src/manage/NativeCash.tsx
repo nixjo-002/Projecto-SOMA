@@ -1,3 +1,4 @@
+import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
 import { LoanFine } from "../member/LoanFine";
@@ -68,9 +69,7 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
         {error ? (
           <>
             <Text style={[ui.text, { textAlign: "center" }]}>{error}</Text>
-            <Tap accessibilityRole="button" onPress={refresh} style={st.primary}>
-              <Text style={st.primaryText}>Reintentar</Text>
-            </Tap>
+            <ActionButton label="Reintentar" onPress={refresh} />
           </>
         ) : (
           <AdminLoading />
@@ -411,10 +410,8 @@ function MemberSheet({
         )}
         {row && view && verified && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
-            <Tap accessibilityRole="button" onPress={() => onPay(row.id)} style={[st.primary, { alignSelf: "stretch" }]}>
-              <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-              <Text style={st.primaryText}>{unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"}</Text>
-            </Tap>
+            <ActionButton icon="cash-outline" onPress={() => onPay(row.id)}
+              label={unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
           </View>
         ) : null}
       </View>
@@ -514,6 +511,4 @@ const st = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3 },
   footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: brand.line },
-  primary: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: brand.forest, borderRadius: 16, minHeight: 54, paddingHorizontal: 22 },
-  primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 17 },
 });

@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../../api";
-import { brand } from "../../brand";
+import { brand, typography } from "../../brand";
 import { useSession } from "../../sessionContext";
 import CreatePasswordScreen from "../CreatePasswordScreen";
 import SomaDialog, { type SomaDialogSpec } from "../SomaDialog";
@@ -730,8 +730,8 @@ const w = StyleSheet.create({
   stepIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: brand.goldWash, alignItems: "center", justifyContent: "center" },
   stepLine: { width: 2, flex: 1, backgroundColor: brand.goldSoft, marginVertical: 4, borderRadius: 1 },
   stepN: { color: brand.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" },
-  label: { color: brand.ink, fontSize: 14, fontWeight: "700", marginTop: 4 },
-  hint: { color: brand.muted, fontSize: 14, lineHeight: 20, textAlign: "center" },
+  label: { ...typography.label, marginTop: 4 },
+  hint: { ...typography.caption, textAlign: "center" },
   center: { alignItems: "center", gap: 12, paddingVertical: 8 },
   bio: {
     width: 116, height: 116, borderRadius: 58, alignItems: "center", justifyContent: "center",
