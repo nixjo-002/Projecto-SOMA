@@ -84,7 +84,7 @@ export class CatalogService {
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        'SELECT code,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings FROM business_catalogs WHERE business_id=$1',
+        'SELECT code,slug,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings FROM business_catalogs WHERE business_id=$1',
         [id],
       );
       const { rows: requests } = await c.query(
@@ -404,7 +404,7 @@ export class CatalogService {
       } = await c.query<Settings>(
         `INSERT INTO business_catalogs(business_id,enabled,theme,intro,products,accent,logo,categories,closed,profile,listings) VALUES($1,$2,$3,$4,$5,coalesce($6,''),coalesce($7,''),$8,coalesce($9::text[],'{}'),$10,$11)
  ON CONFLICT(business_id) DO UPDATE SET version=business_catalogs.version+1,enabled=$2,theme=$3,intro=$4,products=$5,accent=coalesce($6,business_catalogs.accent),logo=coalesce($7,business_catalogs.logo),categories=$8,closed=coalesce($9::text[],business_catalogs.closed),profile=$10,listings=$11
- RETURNING code,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings`,
+ RETURNING code,slug,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings`,
         [
           id,
           d.enabled,
@@ -419,6 +419,23 @@ export class CatalogService {
           listings,
         ],
       );
+      if (d.slug && d.slug !== catalog.slug) {
+        const claim = await c.query(
+          `INSERT INTO business_catalog_addresses(slug,business_id) VALUES($1,$2)
+           ON CONFLICT(slug) DO UPDATE SET slug=excluded.slug
+           WHERE business_catalog_addresses.business_id=excluded.business_id`,
+          [d.slug, id],
+        );
+        if (!claim.rowCount)
+          throw new ConflictException(
+            'Esa dirección ya está en uso. Prueba con otra.',
+          );
+        await c.query(
+          'UPDATE business_catalogs SET slug=$1 WHERE business_id=$2',
+          [d.slug, id],
+        );
+        catalog.slug = d.slug;
+      }
       return {
         ...catalog,
         images: Object.fromEntries(images.map((i) => [i.id, i.thumb])),
@@ -450,6 +467,18 @@ export class CatalogService {
     if (campaign?.kind !== 'coupon' || campaign.code !== d.coupon)
       throw new BadRequestException('Cupón no válido.');
     return { valid: true };
+  }
+  async byAddress(slug: string) {
+    available();
+    const {
+      rows: [row],
+    } = await this.db.getPool().query<{ code: string }>(
+      `SELECT c.code FROM business_catalog_addresses a JOIN business_catalogs c USING(business_id)
+       WHERE a.slug=$1 AND c.enabled`,
+      [slug],
+    );
+    if (!row) throw new NotFoundException('Catálogo no disponible.');
+    return { code: row.code, shop: await this.storefront(row.code) };
   }
   async storefront(code: string) {
     available();

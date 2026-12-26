@@ -79,6 +79,11 @@ export class StorefrontController {
   page(@Param('code', ParseUUIDPipe) code: string) {
     return this.service.storefront(code);
   }
+  @Get('by-address')
+  @Header('Cache-Control', 'no-store')
+  address(@Param('code') slug: string) {
+    return this.service.byAddress(slug);
+  }
   @Get('photo/:product')
   @Header('Cache-Control', 'no-store')
   async photo(

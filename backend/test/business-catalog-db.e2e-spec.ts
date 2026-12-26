@@ -132,7 +132,13 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await expect(
       catalog.save(a, { ...settings, products: [product.id, next.id] }),
     ).rejects.toThrow();
-    const saved = await catalog.save(a, settings);
+    const slug = 'miel-' + randomUUID().slice(0, 8);
+    const saved = await catalog.save(a, { ...settings, slug });
+    expect((await catalog.byAddress(slug)).code).toBe(saved.code);
+    await expect(
+      catalog.save(b, { ...settings, enabled: false, products: [], slug }),
+    ).rejects.toThrow('en uso');
+    expect((await catalog.settings(b)).catalog).toBeFalsy();
     await expect(catalog.save(a, settings)).rejects.toThrow('cambió');
     expect(await catalog.storefront(saved.code)).toEqual({
       name: 'Casa Miel',
@@ -187,16 +193,21 @@ describeDb('Catálogo local con PostgreSQL', () => {
     const changed = await catalog.save(a, {
       ...settings,
       products: [next.id],
+      slug: slug + '-nuevo',
       version: 1,
     });
     await expect(
       catalog.submit(saved.code, { ...form, id: randomUUID() }),
     ).rejects.toThrow();
+    expect((await catalog.byAddress(slug)).code).toBe(saved.code);
+    expect((await catalog.byAddress(slug + '-nuevo')).code).toBe(saved.code);
     await catalog.save(a, {
       ...settings,
       enabled: false,
       version: changed.version,
     });
+    await expect(catalog.byAddress(slug)).rejects.toThrow();
+    await expect(catalog.byAddress(slug + '-nuevo')).rejects.toThrow();
     await expect(catalog.storefront(saved.code)).rejects.toThrow();
     await expect(catalog.photo(saved.code, product.id)).rejects.toThrow();
     await expect(

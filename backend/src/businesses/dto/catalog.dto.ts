@@ -166,7 +166,12 @@ const themes = [
   'costa',
   'tinta',
 ] as const;
+export const catalogAddress =
+  /^(?!vista$|borrador$)(?=.{3,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export class CatalogDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(catalogAddress, { message: 'Revisa la dirección de la tienda.' })
+  slug?: string;
   @ValidateIf((_, v) => v !== undefined)
   @IsObject()
   @ValidateNested()
