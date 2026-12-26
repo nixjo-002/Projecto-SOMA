@@ -210,3 +210,9 @@ En PostgreSQL temporal se rechazaron las referencias ajenas y los carruseles inc
 En el emulador Pixel 7 con un producto ficticio se revisó el [editor](oferta-editor.png), la selección de fichas y los campos de cupón. Chrome mostró un ahorro de $1,10 sobre $5,50 con las tres modalidades al 20 %. En la [simulación](oferta-carrito.png) se comprobó un ancho de 390 píxeles.
 
 En PostgreSQL temporal se contrastaron el costo unitario de $3,60 y la oferta de $4,80 con márgenes mínimos del 20 % y del 30 %. El segundo se rechazó. También se probaron códigos inválidos, cantidades desiguales en combos, solicitudes individuales y reintentos con importes distintos. La vigencia se comprobó en pruebas unitarias para la medianoche en Ecuador continental.
+
+### Métricas del catálogo
+
+En el emulador Pixel 7 se revisaron la [conversión y los pedidos](metricas.png) y el [detalle de fichas y promociones](metricas-productos.png). Los datos son simulados. De 240 visitas, 42 enviaron al menos una solicitud, lo que equivale al 17,5 %.
+
+En Chrome con una API local simulada, la prueba de plantilla no generó eventos. La tienda emitió la apertura, la visualización de dos fichas y la incorporación de una al carrito con el mismo identificador. Se probaron el envío agrupado y la deduplicación. En PostgreSQL temporal se comprobaron el aislamiento por negocio, la diferencia entre 7 y 30 días, los reintentos, el descuento al confirmar una venta y la cancelación parcial de un carrito. El total de una venta de $8,90 con $0,51 de descuento fue $8,39.

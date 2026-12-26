@@ -1,3 +1,4 @@
+import { CatalogStats } from "./CatalogStats";
 import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
 import { CatalogPreview } from "./CatalogPreview";
@@ -91,7 +92,7 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
   const [theme, setTheme] = useState<Catalog["theme"]>(saved?.theme ?? "miel");
   const [ids, setIds] = useState(saved?.products ?? []);
   const [requests, setRequests] = useState(initial.requests);
-  const [tab, setTab] = useState<"design" | "inbox">(requests.length ? "inbox" : "design");
+  const [tab, setTab] = useState<"design" | "inbox" | "stats">(requests.length ? "inbox" : "design");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [error, setError] = useState("");
@@ -205,13 +206,18 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
         value={tab}
         options={[
           { value: "design", label: "Mi página" },
-          { value: "inbox", label: "Solicitudes · " + groups.length },
+          { value: "inbox", label: groups.length ? "Bandeja " + groups.length : "Bandeja" },
+          { value: "stats", label: "Métricas" },
         ]}
         onChange={setTab}
       />
-      {tab === "inbox" ? (
+      {tab === "stats" ? (
+        <CatalogStats session={session} />
+      ) : tab === "inbox" ? (
         <>
           <Text style={s.small}>
+            Solicitudes pendientes · {groups.length}
+            {"\n"}
             Desliza hacia abajo para actualizar. Cotizar conserva el precio solicitado. Solo la confirmación
             reserva tiempo en tu agenda.
           </Text>
