@@ -1,6 +1,11 @@
 import { priceOffer } from "@/lib/catalogOffer";
 import type { Shop } from "../Store";
 
+export const templates = ["food", "fashion", "craft", "services"] as const;
+export type Template = (typeof templates)[number];
+export function posterTemplate(value: unknown) {
+  return templates.find((template) => template === value);
+}
 export type Post = {
   key: string;
   kind: "product" | "offer" | "news";
@@ -86,6 +91,8 @@ export function posts(shop: Shop): Post[] {
   });
   return result;
 }
-export function postPath(post: Pick<Post, "key" | "anchor">) {
-  return "?post=" + encodeURIComponent(post.key) + (post.anchor ?? "");
+export function postPath(post: Pick<Post, "key" | "anchor">, template?: Template) {
+  return (
+    "?post=" + encodeURIComponent(post.key) + (template ? "&template=" + template : "") + (post.anchor ?? "")
+  );
 }

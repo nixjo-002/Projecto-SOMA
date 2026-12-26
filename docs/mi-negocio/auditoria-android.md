@@ -230,3 +230,9 @@ En el Pixel 7 con Casa Miel simulada se probaron los tres formatos, la inversió
 El 26 de diciembre se probó Casa Miel con un catálogo simulado, la compilación local de Next y el emulador Pixel 7. La [lista de productos](estudio-productos.png), el [anuncio de oferta](estudio-oferta.png) y la vista previa del enlace mostraron $2,00 al aplicar una rebaja automática del 20 % a $2,50. El selector de Android se abrió con la oferta vigente y se canceló el envío.
 
 Se retiró la promoción en el servidor de prueba con la imagen aún en pantalla. La APK [bloqueó el envío](estudio-oferta-retirada.png) y la ruta de la imagen dejó de servirla. También se revisó una [novedad en formato historia](estudio-novedad.png). ZBar leyó 12 imágenes de prueba en horizontal, cuadrado e historia para una oferta, dos productos y una novedad. Los QR codificaron la dirección de la tienda con el identificador de la publicación y el ancla de la ficha cuando correspondía.
+
+### Plantillas por actividad
+
+Se probaron las [cuatro plantillas](plantillas-publicaciones.webp) con Casa Miel simulada e ilustraciones del catálogo de demostración de SOMA. En un Pixel 7 con Android 15 se abrió el [selector con miniaturas](selector-publicaciones.png) desde una pantalla desplazada. Al elegir [Gastronomía](anuncio-gastronomia.png), la vista volvió al inicio y mostró la foto y el precio completo. Se comprobó el descuento del 20 % sobre $2,50 y la [historia en estilo Noche con composición invertida](anuncio-historia.png).
+
+ZBar leyó el enlace al producto y la plantilla en 36 PNG generados por Next localmente y en la captura de la historia ampliada a resolución del emulador. Para cada plantilla se comprobó la vista previa del enlace y se combinaron los tres formatos con Clásico, Noche invertido y Estudio. Las pruebas web incluyen nombres largos y productos sin foto. No se enviaron anuncios a redes sociales.

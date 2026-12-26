@@ -28,3 +28,9 @@ export function matchesPost(old: Publication, posts: Publication[]) {
       p.path === old.path,
   );
 }
+
+export function publicationPath(path: string, template: string) {
+  if (template === "general") return path;
+  const [query, anchor] = path.split("#");
+  return query + "&template=" + encodeURIComponent(template) + (anchor ? "#" + anchor : "");
+}

@@ -229,6 +229,20 @@ Con el catálogo local activo abre **Mi negocio → Presencia digital → Mi pá
 
 Elige una publicación y revisa el diseño, el precio y el mensaje. Comparte el PNG, el QR o el enlace con texto desde el selector del dispositivo. El estudio vuelve a consultar los datos antes de abrir el selector. Si cambió la versión de la tienda, cierra el editor y vuelve a cargar Presencia digital. Las imágenes que ya salieron del teléfono no se actualizan al cambiar los precios.
 
+#### Plantillas de anuncios
+
+Al editar una publicación, toca **Plantilla** bajo la vista previa. Se abre un selector con cinco ejemplos incluidos en la aplicación. Las imágenes de los ejemplos son ilustraciones de demostración. El anuncio utiliza únicamente el contenido público de la tienda.
+
+| Plantilla | Composición |
+| --- | --- |
+| General | Conserva la tarjeta original del catálogo. |
+| Gastronomía | Borde ondulado y precio destacado sobre una franja cálida. |
+| Moda | Foto en columna vertical, título en cursiva en el estilo clásico y pie de contraste en formato cuadrado e historia. |
+| Artesanías | Imagen enmarcada en arco con detalles florales en los formatos vertical y cuadrado. |
+| Servicios | Retrato circular, título en negrita y fondo de dos tonos. |
+
+Elige el formato, el estilo y la posición. Toca la imagen para comprobar el encuadre antes de compartir. Si la ficha no muestra una foto, las cuatro plantillas sectoriales usan un motivo gráfico con el color de marca. La plantilla se aplica a ese envío, sin cambiar las fichas ni la página. La vista previa del enlace utiliza la plantilla seleccionada en formato horizontal clásico. El PNG conserva todas las opciones elegidas.
+
 ### Biblioteca multimedia
 
 La migración local `1798330500000_catalog-media.ts` conserva las imágenes del catálogo y añade nombres, categorías y favoritos. Cada negocio dispone de 128 imágenes, incluidas las anteriores. La galería carga 12 miniaturas por página. Las imágenes sin uso se conservan hasta que el propietario las elimina.

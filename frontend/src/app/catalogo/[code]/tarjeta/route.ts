@@ -1,4 +1,6 @@
-import { posts, postPath, type Post } from "../publicaciones/posts";
+import { lettering } from "./lettering";
+import { renderPoster } from "./poster";
+import { posts, postPath, posterTemplate, type Post } from "../publicaciones/posts";
 import { backendFetch } from "@/lib/backendFetch";
 import { catalogId } from "@/lib/localCatalog";
 import sharp, { type OverlayOptions } from "sharp";
@@ -16,25 +18,6 @@ const inks = {
   costa: "#006678",
   tinta: "#232d48",
 };
-async function lettering(value: string, font: string, width: number, height: number, color: string) {
-  const safe = value
-    .replace(/\p{Cc}/gu, " ")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-  return sharp({
-    text: {
-      text: '<span foreground="' + color + '">' + safe + "</span>",
-      font,
-      width,
-      wrap: "word-char",
-      rgba: true,
-    },
-  })
-    .resize({ width, height, fit: "inside", withoutEnlargement: true })
-    .png()
-    .toBuffer({ resolveWithObject: true });
-}
 async function card(shop: Shop, code: string, link: string, options: URLSearchParams, post?: Post) {
   const format = options.get("format");
   const wide = format !== "square" && format !== "story";
@@ -59,6 +42,22 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
     id && catalogId.test(id) && catalogId.test(code)
       ? await backendFetch("/catalog/" + code + "/photo/" + id, { cache: "no-store" }, "")
       : null;
+  const template = posterTemplate(options.get("template"));
+  if (post && template) {
+    return renderPoster({
+      template,
+      shop,
+      post,
+      width,
+      height,
+      dark,
+      modern,
+      reverse,
+      accent,
+      link,
+      photo: photo?.ok ? Buffer.from(await photo.arrayBuffer()) : undefined,
+    });
+  }
   if (photo?.ok) {
     const input = await sharp(await photo.arrayBuffer())
       .resize(panelWidth, panelHeight, { fit: "cover", position: "centre" })
@@ -101,7 +100,10 @@ async function card(shop: Shop, code: string, link: string, options: URLSearchPa
   const qy = wide ? (photo?.ok ? height - qrSize - 36 : 120) : y + 115;
   box(qx - 6, qy - 6, qrSize + 12, qrSize + (wide && !photo?.ok ? 74 : 12), "white", 20);
   layers.push({
-    input: await QRCode.toBuffer(link + (post ? postPath(post) : ""), { width: qrSize, margin: 4 }),
+    input: await QRCode.toBuffer(
+      link + (post ? postPath(post, posterTemplate(options.get("template"))) : ""),
+      { width: qrSize, margin: 4 },
+    ),
     left: qx,
     top: qy,
   });
@@ -166,7 +168,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const png =
     options.get("qr") === "1"
-      ? await QRCode.toBuffer(link + (post ? postPath(post) : ""), { width: 960, margin: 4 })
+      ? await QRCode.toBuffer(link + (post ? postPath(post, posterTemplate(options.get("template"))) : ""), {
+          width: 960,
+          margin: 4,
+        })
       : await card(data.shop, data.code, link, options, post);
   return new Response(new Uint8Array(png), {
     headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },

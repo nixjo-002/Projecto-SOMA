@@ -1,7 +1,8 @@
-import { loadPosts, matchesPost, type Publication } from "./catalogPosts";
+import { PosterControls, PosterPicker, type PosterId } from "./PosterPicker";
+import { publicationPath, loadPosts, matchesPost, type Publication } from "./catalogPosts";
 import Tap from "../components/Tap";
-import { useEffect, useState } from "react";
-import { View, Image, Share, Text, ActivityIndicator } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { type ScrollView, View, Image, Share, Text, ActivityIndicator } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
@@ -26,6 +27,9 @@ export function CatalogShare({
   name: string;
   close: () => void;
 }) {
+  const editorScroll = useRef<ScrollView>(null);
+  const [template, setTemplate] = useState<PosterId>("general");
+  const [picking, pick] = useState(false);
   const [expanded, expand] = useState(false);
   const [mode, choose] = useState<"card" | "qr">("card");
   const [busy, setBusy] = useState(false);
@@ -42,8 +46,8 @@ export function CatalogShare({
     catalog.version +
     "&" +
     options +
-    (post ? "&post=" + encodeURIComponent(post.key) : "");
-  const destination = link + (post?.path ?? "");
+    (post ? "&post=" + encodeURIComponent(post.key) + "&template=" + template : "");
+  const destination = link + (post ? publicationPath(post.path, template) : "");
   const [preview, show] = useState<{ url: string; file: string }>();
   const [ready, setReady] = useState("");
   const file = preview?.url === uri ? preview.file : undefined;
@@ -109,6 +113,24 @@ export function CatalogShare({
       setBusy(false);
     }
   }
+  function invert() {
+    reset();
+    flip(!reverse);
+  }
+  if (picking)
+    return (
+      <PosterPicker
+        value={template}
+        close={() => pick(false)}
+        select={(id) => {
+          if (id !== template) {
+            reset();
+            setTemplate(id);
+          }
+          pick(false);
+        }}
+      />
+    );
   if (expanded && file)
     return (
       <Sheet
@@ -134,6 +156,8 @@ export function CatalogShare({
       visible
       fullHeight
       title={post ? "Editar publicación" : "Compartir tienda"}
+      scrollRef={editorScroll}
+      onResize={() => editorScroll.current?.scrollTo({ y: 0, animated: false })}
       subtitle="Toca la imagen para ampliar"
       busy={busy}
       onClose={close}
@@ -214,14 +238,21 @@ export function CatalogShare({
                 { value: "studio", label: "Estudio" },
               ]}
             />
-            <GhostButton
-              disabled={busy}
-              label={reverse ? "Restaurar posición" : "Invertir composición"}
-              onPress={() => {
-                reset();
-                flip(!reverse);
-              }}
-            />
+            {post ? (
+              <PosterControls
+                value={template}
+                edit={() => pick(true)}
+                reverse={reverse}
+                disabled={busy}
+                flip={invert}
+              />
+            ) : (
+              <GhostButton
+                disabled={busy}
+                label={reverse ? "Restaurar posición" : "Invertir composición"}
+                onPress={invert}
+              />
+            )}
             {!post && !catalog.profile?.cardImage && (
               <Text style={s.small}>Puedes añadir una foto desde Marca → Foto de la tarjeta digital.</Text>
             )}

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { loadPosts, matchesPost, type Publication } from "./catalogPosts";
+import { publicationPath, loadPosts, matchesPost, type Publication } from "./catalogPosts";
 
 const post: Publication = {
   key: "a",
@@ -22,4 +22,10 @@ it("exige la versión guardada antes de compartir", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("mantiene el destino del QR al comunicar una plantilla", () => {
+  expect(publicationPath("?post=a#item-a", "craft")).toBe("?post=a&template=craft#item-a");
+  expect(publicationPath("?post=news", "food")).toBe("?post=news&template=food");
+  expect(publicationPath("?post=a#item-a", "general")).toBe("?post=a#item-a");
 });

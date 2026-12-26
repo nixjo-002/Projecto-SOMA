@@ -98,3 +98,35 @@ it("solo permite anuncios publicados de la versión vigente y respeta fotos ocul
   expect((await image("?post=" + code + "&v=3")).status).toBe(200);
   expect(backendFetch).toHaveBeenCalledTimes(4);
 });
+
+it("genera las cuatro plantillas incluso sin foto y conserva las dimensiones con texto largo", async () => {
+  vi.stubEnv("SOMA_LOCAL_CATALOG", "1");
+  const shop = {
+    name: "Casa & Taller <Miel>",
+    version: 3,
+    theme: "miel",
+    items: [
+      {
+        id: code,
+        name: "Tejido artesanal con bordados personalizados para regalo",
+        price: 1250,
+        pictured: false,
+        category: "Colección",
+      },
+    ],
+    profile: {},
+  };
+  vi.mocked(backendFetch).mockImplementation(async () => Response.json({ code, shop }));
+  const designs: Buffer[] = [];
+  for (const template of ["food", "fashion", "craft", "services"]) {
+    const response = await image(
+      "?post=" + code + "&template=" + template + "&format=square&layout=reverse&style=night",
+    );
+    const png = await response.arrayBuffer();
+    expect(await sharp(png).metadata()).toMatchObject({ width: 1080, height: 1080, format: "png" });
+    expect(designs.some((other) => other.equals(Buffer.from(png)))).toBe(false);
+    designs.push(Buffer.from(png));
+  }
+
+  expect(backendFetch).toHaveBeenCalledTimes(4);
+});

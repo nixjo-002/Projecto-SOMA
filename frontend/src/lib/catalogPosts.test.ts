@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { posts, postPath } from "../app/catalogo/[code]/publicaciones/posts";
+import { posts, postPath, posterTemplate } from "../app/catalogo/[code]/publicaciones/posts";
 import type { Shop } from "../app/catalogo/[code]/Store";
 const shop: Shop = {
   name: "Sol",
@@ -49,4 +49,12 @@ it("solo usa fotos visibles y novedades con texto", () => {
   expect(rows.map((row) => row.photo)).toEqual(["a", undefined, "cover", "banner"]);
   expect(postPath(rows[3])).toBe("?post=banner-0#section-0");
   expect(posts(shop).every((row) => row.kind === "product")).toBe(true);
+});
+
+it("conserva la plantilla antes del ancla y descarta nombres desconocidos", () => {
+  const item = posts(shop)[0];
+  expect(postPath(item, posterTemplate("fashion"))).toBe("?post=a&template=fashion#item-a");
+  for (const value of ["__proto__", ["craft"], "other", null]) {
+    expect(postPath(item, posterTemplate(value))).toBe("?post=a#item-a");
+  }
 });
