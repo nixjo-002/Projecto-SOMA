@@ -53,7 +53,17 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['recipes', id, 'cost', '0'])).toBeNull();
     expect(backendBusinessPath('GET', ['recipes', '..', 'cost'])).toBeNull();
     expect(backendBusinessPath('POST', ['recipes', id, 'photo'])).toBeNull();
-    expect(backendBusinessPath('GET', ['products', id, 'photo'])).toBeNull();
-    expect(backendBusinessPath('POST', ['products'])).toBeNull();
+  });
+
+  it('abre productos, su foto, vincular receta y cotizar', () => {
+    const id = '937ad4d6-1111-4222-8333-944455556666';
+    expect(backendBusinessPath('POST', ['products'])).toBe('/businesses/me/products');
+    expect(backendBusinessPath('POST', ['quotes'])).toBe('/businesses/me/quotes');
+    expect(backendBusinessPath('GET', ['products', id, 'photo'])).toBe(`/businesses/me/products/${id}/photo`);
+    expect(backendBusinessPath('POST', ['products', id, 'link'])).toBe(`/businesses/me/products/${id}/link`);
+    expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
+    expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
+    expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
+    for (const route of ['orders', 'customers', 'catalog', 'cash']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 });

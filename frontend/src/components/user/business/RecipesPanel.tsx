@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Flag, Loader2, Plus } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { ActionButton, BrandField, InlineNotice, MoneyInput, fieldClass } from '@/components/ui/BrandForm';
 import { Card, Eyebrow, Hero, Segmented, Sheet } from '@/components/user/panel/ui';
 import { latest, money, portions, recipeName, type Recipe, type Workshop } from '@/lib/business/model';
 import { normalize } from '@/lib/business/navigation';
-import { defaultScenario, marginLabel, production, simulate, type Scenario } from '@/lib/business/simulation';
+import type { SalePlan } from '@/lib/business/quotePlan';
+import { defaultScenario, production, simulate, type Scenario } from '@/lib/business/simulation';
 import { recipeCost, type RecipeCosts } from './businessApi';
+import { AmountRow, FinancialSummary } from './FinancialSummary';
 import { ItemInitial } from './ItemInitial';
 import { RecipeEditor, StageList } from './RecipeEditor';
+import { ProductForm, SimulationQuote } from './ProductsPanel';
 import { useRecipePhoto } from './recipePhoto';
 import { SearchField, SuppliesSheet } from './SuppliesPanel';
 
 // Recetas e insumos, con las reglas de la app (mobile/src/business/RecipeCard.tsx y
 // RecipeSimulator.tsx; el cálculo es lib/business/simulation.ts, copiado tal cual, y el costo de
-// las tandas lo da el backend). Crear un producto o una cotización desde la receta sigue en la app.
+// las tandas lo da el backend). «Preparar cotización» abre SimulationQuote (ProductsPanel.tsx).
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Tab = 'ingredients' | 'work' | 'cost';
@@ -55,12 +59,19 @@ function RecipesSheet({ data, refresh, close, supplies }: Props & { close: () =>
     const [open, setOpen] = useState<{ recipe: Recipe; tab: Tab } | null>(null);
     const current = useMemo(() => latest(data.recipes), [data.recipes]);
     const scenarios = useState<Record<string, Scenario>>({});
+    const [plan, setPlan] = useState<SalePlan | null>(null);
+    const [product, createProduct] = useState<Recipe | null>(null);
 
+    if (product) return <ProductForm data={data} refresh={refresh} recipe={product.id} done={() => createProduct(null)} created={() => toast.success('Producto guardado', { description: 'Está en Productos y cotizaciones.' })} />;
+
+    // Tras recargar, la receta abierta se busca otra vez por id (los objetos de antes ya no están en `data`).
+    const opened = open ? data.recipes.find((r) => r.id === open.recipe.id) ?? open.recipe : null;
+    if (opened && plan) return <SimulationQuote recipe={opened} plan={plan} data={data} refresh={refresh} close={() => setPlan(null)} />;
     if (editing) return <RecipeEditor data={data} original={editing.original} refresh={refresh} done={() => setEditing(null)} />;
-    if (open) {
-        const isCurrent = current.includes(open.recipe);
-        return <RecipeSheet recipe={open.recipe} data={data} current={isCurrent} tab={open.tab} setTab={(tab) => setOpen({ ...open, tab })} scenarios={scenarios}
-            edit={() => { setOpen(null); setEditing({ original: open.recipe }); }} close={() => setOpen(null)} />;
+    if (open && opened) {
+        const isCurrent = current.some((r) => r.id === opened.id);
+        return <RecipeSheet recipe={opened} data={data} current={isCurrent} tab={open.tab} setTab={(tab) => setOpen({ ...open, tab })} scenarios={scenarios} quote={setPlan}
+            edit={() => { setOpen(null); setEditing({ original: opened }); }} close={() => setOpen(null)} />;
     }
     const items = (history ? [...data.recipes].sort((a, b) => a.name.localeCompare(b.name) || b.revision - a.revision) : current);
     const q = normalize(query.trim());
@@ -76,7 +87,7 @@ function RecipesSheet({ data, refresh, close, supplies }: Props & { close: () =>
                 {items.length > 4 && <SearchField value={query} onChange={setQuery} label="Buscar receta o ingrediente" />}
                 {!!q && !shown.length && <p className="text-[15px] text-[#4B5A50]">Ninguna receta coincide con la búsqueda.</p>}
                 <ul className="space-y-3">
-                    {shown.map((r) => <RecipeRow key={r.id} recipe={r} current={current.includes(r)} open={() => setOpen({ recipe: r, tab: 'ingredients' })} edit={() => setEditing({ original: r })} />)}
+                    {shown.map((r) => <RecipeRow key={r.id} recipe={r} current={current.includes(r)} open={() => setOpen({ recipe: r, tab: 'ingredients' })} edit={() => setEditing({ original: r })} product={() => createProduct(r)} />)}
                 </ul>
             </div>
         </Sheet>
@@ -90,7 +101,7 @@ function Cover({ recipe, size }: { recipe: Recipe; size: 'md' | 'lg' }) {
     return src ? <img src={src} alt="" className={`${box} shrink-0 rounded-[20px] object-cover`} /> : <ItemInitial name={recipe.name} prepared size="lg" />;
 }
 
-function RecipeRow({ recipe: r, current, open, edit }: { recipe: Recipe; current: boolean; open: () => void; edit: () => void }) {
+function RecipeRow({ recipe: r, current, open, edit, product }: { recipe: Recipe; current: boolean; open: () => void; edit: () => void; product: () => void }) {
     return (
         <li className="space-y-3 rounded-[22px] border border-[#E4E1D6] bg-white p-4">
             <div className="flex items-center gap-3">
@@ -112,13 +123,14 @@ function RecipeRow({ recipe: r, current, open, edit }: { recipe: Recipe; current
             <div className="flex flex-wrap gap-2 [&>*]:min-w-[10rem] [&>*]:flex-1">
                 <ActionButton label="Ver ficha y costos" onClick={open} />
                 {current && <ActionButton label="Editar receta" variant="text" onClick={edit} className="rounded-2xl bg-[#F6F5F0]" />}
+                <ActionButton label="Crear producto" variant="text" onClick={product} className="rounded-2xl bg-[#F6F5F0]" />
             </div>
         </li>
     );
 }
 
-function RecipeSheet({ recipe: r, data, current, tab, setTab, scenarios: [all, setAll], edit, close }: {
-    recipe: Recipe; data: Workshop; current: boolean; tab: Tab; setTab: (t: Tab) => void;
+function RecipeSheet({ recipe: r, data, current, tab, setTab, scenarios: [all, setAll], quote, edit, close }: {
+    recipe: Recipe; data: Workshop; current: boolean; tab: Tab; setTab: (t: Tab) => void; quote: (plan: SalePlan) => void;
     scenarios: [Record<string, Scenario>, (v: Record<string, Scenario>) => void]; edit: () => void; close: () => void;
 }) {
     const photo = useRecipePhoto(r.id, r.pictured);
@@ -166,7 +178,7 @@ function RecipeSheet({ recipe: r, data, current, tab, setTab, scenarios: [all, s
                         {!r.steps.trim() && !r.stages?.length && <p className="text-[15px] text-[#4B5A50]">Esta versión solo tiene tiempos totales. Puedes añadir instrucciones al editar la receta.</p>}
                     </>
                 )}
-                {tab === 'cost' && <Simulator recipe={r} fields={scenario} change={(v) => setAll({ ...all, [r.id]: v })} />}
+                {tab === 'cost' && <Simulator recipe={r} fields={scenario} quote={quote} change={(v) => setAll({ ...all, [r.id]: v })} />}
                 {current && <ActionButton label="Editar receta" variant="text" onClick={edit} className="w-full" />}
             </div>
         </Sheet>
@@ -193,40 +205,7 @@ function useCosts(recipe: Recipe, batches: number) {
     return { current: load?.key === key ? load : undefined, retry: () => retry(attempt + 1) };
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-    return <div className="flex flex-wrap justify-between gap-x-3 text-[15px]"><span className="text-[#4B5A50]">{label}</span><span className="font-bold tabular-nums text-[#13251A]">{value}</span></div>;
-}
-
-function Summary({ sale, cost, goal }: { sale: number; cost: number; goal: number }) {
-    const profit = sale - cost;
-    const margin = (profit * 100) / sale;
-    const reached = profit * 100 >= goal * sale;
-    return (
-        <div className="rounded-[22px] bg-[#F6F5F0] p-4">
-            <div className="flex items-baseline justify-between gap-3">
-                <p className="text-[15px] font-bold text-[#13251A]">{profit < 0 ? 'Pérdida estimada' : profit === 0 ? 'Punto de equilibrio' : 'Ganancia estimada'}</p>
-                <p aria-live="polite" className={`font-display text-2xl font-extrabold tabular-nums ${profit < 0 ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{money(Math.abs(profit))}</p>
-            </div>
-            <div className="relative mt-3 h-3 rounded-full bg-white" aria-hidden="true">
-                <span className="grow-in absolute inset-y-0 left-0 rounded-full bg-[#1E4D2B]" style={{ width: `${Math.max(0, Math.min(100, margin))}%` }} />
-                {goal > 0 && <span className="absolute -top-1 h-5 w-0.5 rounded bg-[#C9A24A]" style={{ left: `${goal}%` }} />}
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-3 text-[15px]">
-                <span className={`font-bold ${profit < 0 ? 'text-[#B42318]' : 'text-[#13251A]'}`}>Margen {marginLabel(margin, goal)}</span>
-                <span className="flex items-center gap-1.5 text-[#4B5A50]">
-                    {reached ? <CheckCircle2 className="h-4 w-4 text-[#1E4D2B]" aria-hidden="true" /> : <Flag className="h-4 w-4" aria-hidden="true" />}
-                    Meta {goal} %{reached ? ' · alcanzada' : ''}
-                </span>
-            </div>
-            <div className="mt-3 space-y-1.5 border-t border-[#E4E1D6] pt-3">
-                <Row label="Venta total" value={money(sale)} />
-                <Row label="Costo de producción" value={money(cost)} />
-            </div>
-        </div>
-    );
-}
-
-function Simulator({ recipe, fields, change }: { recipe: Recipe; fields: Scenario; change: (v: Scenario) => void }) {
+function Simulator({ recipe, fields, quote, change }: { recipe: Recipe; fields: Scenario; quote: (plan: SalePlan) => void; change: (v: Scenario) => void }) {
     const [previous, remember] = useState<number>();
     const [details, show] = useState(false);
     const plan = production(fields.quantity, recipe.portions);
@@ -266,7 +245,7 @@ function Simulator({ recipe, fields, change }: { recipe: Recipe; fields: Scenari
                 ) : !estimate ? <InlineNotice error>Ingresa porcentajes enteros de 0 a 99.</InlineNotice>
                 : (
                     <>
-                        {result ? <Summary sale={result.sale} cost={costs.cost} goal={Number(fields.goal)} /> : <Row label="Costo de producción" value={money(costs.cost)} />}
+                        {result ? <FinancialSummary sale={result.sale} cost={costs.cost} goal={Number(fields.goal)} /> : <AmountRow label="Costo de producción" value={money(costs.cost)} />}
                         <p className="text-[15px] text-[#13251A]">
                             {plan.batches === 1 ? '1 tanda' : `${plan.batches} tandas`} de {portions(recipe.portions)} · {plan.spare ? (plan.spare === 1 ? 'Sobra 1 porción' : `Sobran ${plan.spare} porciones`) : 'Sin sobrantes'}
                         </p>
@@ -274,27 +253,28 @@ function Simulator({ recipe, fields, change }: { recipe: Recipe; fields: Scenari
                         <div className="space-y-1.5">
                             {result && Number(fields.discount) > 0 && (
                                 <>
-                                    <Row label="Cobro por porción" value={money(result.unit)} />
-                                    <Row label="Descuento total" value={money(result.lost)} />
+                                    <AmountRow label="Cobro por porción" value={money(result.unit)} />
+                                    <AmountRow label="Descuento total" value={money(result.lost)} />
                                 </>
                             )}
-                            <Row label="Lista para cubrir costos" value={money(estimate.minimum)} />
-                            {Number(fields.goal) > 0 && <Row label={`Lista para un margen del ${Number(fields.goal)} %`} value={money(estimate.suggested)} />}
+                            <AmountRow label="Lista para cubrir costos" value={money(estimate.minimum)} />
+                            {Number(fields.goal) > 0 && <AmountRow label={`Lista para un margen del ${Number(fields.goal)} %`} value={money(estimate.suggested)} />}
                         </div>
                         {estimate.suggested > 10000000 ? <InlineNotice>La meta supera el precio máximo. Revisa el margen o el descuento.</InlineNotice>
                             : result?.list === estimate.suggested
                                 ? previous !== undefined && <ActionButton label={`Volver a ${money(previous)}`} variant="text" onClick={() => { change({ ...fields, price: (previous / 100).toFixed(2) }); remember(undefined); }} className="w-full" />
                                 : <ActionButton label={`Probar ${money(estimate.suggested)}`} variant="text" onClick={() => { remember(result?.list); change({ ...fields, price: (estimate.suggested / 100).toFixed(2) }); }} className="w-full rounded-2xl bg-[#F6F5F0]" />}
+                        {result && <ActionButton label="Preparar cotización" onClick={() => quote({ count: plan.count, list: result.list, unit: result.unit, profit: result.net, goal: Number(fields.goal), discount: Number(fields.discount) })} className="w-full" />}
                         <ActionButton label={details ? 'Ocultar desglose' : 'Ver costos de producción'} variant="text" tone="muted" aria-expanded={details} onClick={() => show(!details)} className="w-full" />
                         {details && (
                             <div className="space-y-1.5 rounded-2xl border border-[#E4E1D6] px-4 py-3">
-                                <Row label="Ingredientes" value={money(costs.materials)} />
-                                <Row label={`Trabajo · ${costs.active} min`} value={money(costs.labor)} />
-                                <Row label="Otros costos" value={money(costs.extras)} />
+                                <AmountRow label="Ingredientes" value={money(costs.materials)} />
+                                <AmountRow label={`Trabajo · ${costs.active} min`} value={money(costs.labor)} />
+                                <AmountRow label="Otros costos" value={money(costs.extras)} />
                                 <p className="text-sm text-[#4B5A50]">Espera · {costs.waiting} min sin cargo de mano de obra.{recipe.components?.length ? ' Incluye las tandas completas de subrecetas.' : ''}</p>
                             </div>
                         )}
-                        <p className="text-sm text-[#4B5A50]">Se costean tandas completas a los precios de esta versión. Solo se cobran las porciones vendidas. Sin empaque. El precio con descuento se redondea por porción. Para cotizar un pedido con este precio usa la app SOMA.</p>
+                        <p className="text-sm text-[#4B5A50]">Se costean tandas completas a los precios de esta versión. Solo se cobran las porciones vendidas. Sin empaque. El precio con descuento se redondea por porción.</p>
                     </>
                 )}
             <ActionButton label="Restablecer simulación" variant="text" tone="muted" onClick={() => { change(defaultScenario(recipe.portions)); show(false); remember(undefined); }} className="w-full" />

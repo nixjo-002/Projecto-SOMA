@@ -1,5 +1,5 @@
 import type { Outcome, Run } from '@/lib/business/inventory';
-import type { Workshop } from '@/lib/business/model';
+import type { Product, Quote, Workshop } from '@/lib/business/model';
 
 // «Mi negocio» del propio socio: todo pasa por `/api/user/business/*` (lista cerrada en
 // lib/businessProxy.ts) y el backend resuelve el negocio con la sesión.
@@ -95,4 +95,31 @@ export const saveRecipe = (b: RecipeBody & { photo?: string; removePhoto?: boole
 export type RecipeCosts = { cost: number; active: number; waiting: number; labor: number; materials: number; extras: number };
 /** Costo de las tandas que cubren `first` porciones (sin `first`, una tanda). */
 export const recipeCost = (id: string, first?: number) => call<RecipeCosts>(`recipes/${id}/cost${first && first > 1 ? '/' + first : ''}`);
-export const recipePhoto = (id: string) => call<{ photo: string }>(`recipes/${id}/photo`);
+export const itemPhoto = (kind: 'recipes' | 'products', id: string) => call<{ photo: string }>(`${kind}/${id}/photo`);
+
+// Productos y cotizaciones (mobile/src/business/Editor.tsx y SimulationQuote.tsx). Un producto
+// se guarda como versión nueva; una cotización con `save: false` solo calcula.
+export const saveProduct = (b: { previous?: string; removePhoto?: boolean; name: string; icon?: string; recipe?: string; portions: number; packaging: number; price: number; photo?: string }) =>
+    call<Pick<Product, 'id' | 'family' | 'revision'>>('products', {
+        ...(b.previous ? { previous: b.previous } : {}),
+        ...(b.removePhoto ? { removePhoto: true } : {}),
+        name: b.name,
+        ...(b.icon ? { icon: b.icon } : {}),
+        ...(b.recipe ? { recipe: b.recipe } : {}),
+        portions: b.portions,
+        packaging: b.packaging,
+        price: b.price,
+        ...(b.photo ? { photo: b.photo } : {}),
+    });
+export const linkRecipe = (product: string, recipe: string) => call<{ id: string }>(`products/${product}/link`, { recipe });
+export type QuoteRequest = { product: string; quantity: number; price: number; goal: number; offers: string[]; simulation?: { recipe: string; list: number; discount: number } };
+export const quote = (b: QuoteRequest, save: boolean) =>
+    call<Quote & { id?: string; created_at?: string }>('quotes', {
+        product: b.product,
+        quantity: b.quantity,
+        price: b.price,
+        goal: b.goal,
+        offers: [...b.offers],
+        ...(b.simulation ? { simulation: { recipe: b.simulation.recipe, list: b.simulation.list, discount: b.simulation.discount } } : {}),
+        save,
+    });
