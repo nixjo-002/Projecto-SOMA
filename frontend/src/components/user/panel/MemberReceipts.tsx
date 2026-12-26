@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineNotice } from '@/components/ui/BrandForm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Clock3, Copy, ImageUp, TriangleAlert, XCircle } from 'lucide-react';
 import { Card, Eyebrow, Sheet } from './ui';
@@ -232,7 +233,7 @@ export default function MemberReceipts({ groupId, groupName, destination, onAppl
                     <span className="min-w-0 flex-1">{message}</span>
                 </p>
             )}
-            {error && <p className="mt-3 text-sm font-semibold text-[#C2412D]">{error}</p>}
+            {error && <InlineNotice error>{error}</InlineNotice>}
 
             {history.length > 0 && (
                 <div className="mt-4 border-t border-[#EFEDE6] pt-2">

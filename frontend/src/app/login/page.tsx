@@ -150,7 +150,7 @@ function LoginPhone() {
                                     // del admin, que quedaba escrito en el código del navegador.
                                     setFormData({ ...formData, identifier: e.target.value.replace(/[^A-Za-z0-9]/g, '') });
                                 }}
-                                className="h-[52px] w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base outline-none transition placeholder:text-[#7C877F] focus:border-[#1E4D2B] focus:bg-white focus:ring-2 focus:ring-[#1E4D2B]/15"
+                                className="h-[52px] w-full rounded-2xl border border-[#7B887D] bg-white px-4 text-base outline-none transition placeholder:text-[#6B776F] focus:border-[#1E4D2B] focus:shadow-[0_0_0_1px_#1E4D2B]"
                                 placeholder="Tu número de cédula"
                             />
                         </label>
@@ -164,7 +164,7 @@ function LoginPhone() {
                                     required
                                     value={formData.password}
                                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                    className="h-[52px] w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] pl-4 pr-14 text-base outline-none transition placeholder:text-[#7C877F] focus:border-[#1E4D2B] focus:bg-white focus:ring-2 focus:ring-[#1E4D2B]/15"
+                                    className="h-[52px] w-full rounded-2xl border border-[#7B887D] bg-white pl-4 pr-14 text-base outline-none transition placeholder:text-[#6B776F] focus:border-[#1E4D2B] focus:shadow-[0_0_0_1px_#1E4D2B]"
                                     placeholder="Tu contraseña"
                                 />
                                 <button

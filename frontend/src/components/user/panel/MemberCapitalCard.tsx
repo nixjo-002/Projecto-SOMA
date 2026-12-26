@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { BUCKET_STYLE, memberStory, money, sumBuckets, withdrawalSplit, type CapitalBucket, type MemberCapital, type StoryEntry } from '@/lib/capitalBooks';
+import { MoneyInput } from '@/components/ui/BrandForm';
 import { BucketRing, CapitalDialog, DotTexture, Jar, fieldClass, heroClass, labelClass, panelClass, primaryButton, secondaryButton } from '@/components/capital/visuals';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 
@@ -173,7 +174,7 @@ export default function MemberCapitalCard({ data, readOnly = false, onRequestWit
                         <button type="button" className={primaryButton} disabled={busy || !(Number(form.amount) > 0) || Number(form.amount) > extra.free + extra.lent} onClick={submit}>{busy ? 'Enviando…' : 'Pedir retiro'}</button></>}>
                     <div className="flex flex-col gap-4">
                         <label className={labelClass}>¿Cuánto quieres retirar?
-                            <input inputMode="decimal" className={`${fieldClass} font-display text-2xl font-extrabold`} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder={(extra.free + extra.lent).toFixed(2)} />
+                            <MoneyInput large value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(',', '.') })} placeholder={(extra.free + extra.lent).toFixed(2)} invalid={Number(form.amount) > extra.free + extra.lent} />
                         </label>
                         {Number(form.amount) > extra.free && Number(form.amount) <= extra.free + extra.lent && (
                             <p className="rounded-2xl bg-[#E9EFF8] p-3 text-sm text-[#1B3B6E]">Recibes {money(extra.free)} en el corte; los otros {money(Number(form.amount) - extra.free)} cuando vuelvan de los préstamos.</p>

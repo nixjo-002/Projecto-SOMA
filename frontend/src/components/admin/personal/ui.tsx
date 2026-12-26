@@ -11,7 +11,7 @@
 //   Etiquetas    micro-etiquetas en mayúsculas con espaciado; el dato es lo grande.
 
 import { createContext, ReactNode, useContext, useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Info, X } from "lucide-react";
 import { SomaMascot, type MascotPose } from "@/components/ui/SomaMascot";
 
 /** «Mis finanzas» del propio socio: los vacíos llevan a SOMA (como la app); el admin no. */
@@ -30,14 +30,16 @@ export const TONES: Record<Tone, { soft: string; text: string; ring: string; sol
 };
 
 // ----------------------------------------------------------------------------- botones
-const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+const btn = "inline-flex min-h-12 sm:min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const btnPrimary = `${btn} bg-emerald-600 text-white shadow-sm hover:bg-emerald-700`;
 export const btnSecondary = `${btn} bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50`;
 export const btnGhost = `${btn} text-slate-600 hover:bg-slate-100`;
 export const btnDanger = `${btn} bg-rose-600 text-white hover:bg-rose-700`;
 export const btnTiny = "inline-flex min-h-11 min-w-11 sm:min-h-8 sm:min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50";
 
-export const inputClass = "w-full rounded-xl bg-white px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500";
+// Campo con las reglas de la app (components/ui/BrandForm): 52 px en el teléfono, borde que
+// contrasta 3:1 (el slate-300 de antes no llegaba a 1,5:1) y 16 px de letra (sin zoom en iOS).
+export const inputClass = "min-h-[52px] sm:min-h-10 w-full rounded-xl bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 ring-1 ring-[#7B887D] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1E4D2B]";
 
 // ------------------------------------------------------------------------- superficies
 export function Panel({ title, description, action, children, className = "", flush = false }: {
@@ -121,9 +123,9 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 export function Field({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
     <label htmlFor={htmlFor} className="block">
-      <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
+      <span className="mb-1.5 block text-sm font-semibold text-slate-700 sm:text-xs">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {hint && <span className="mt-1.5 flex items-start gap-1.5 text-[13px] text-slate-600 sm:text-xs"><Info className="mt-px h-4 w-4 shrink-0 text-[#1E4D2B] sm:h-3.5 sm:w-3.5" aria-hidden="true" />{hint}</span>}
     </label>
   );
 }

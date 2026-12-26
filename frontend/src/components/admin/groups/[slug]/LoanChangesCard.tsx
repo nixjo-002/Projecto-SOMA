@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineNotice, MoneyInput } from '@/components/ui/BrandForm';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, Landmark, X } from 'lucide-react';
 import { fmtMoney2 } from '@/lib/memberFinance';
@@ -125,17 +126,15 @@ export default function LoanChangesCard({ groupId, onChanged }: { groupId?: stri
                         </p>
                         {collecting && !rejecting && (
                             <label className="mt-3 block">
-                                <span className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-500">Monto recibido</span>
-                                <input
-                                    inputMode="decimal"
+                                <span className="mb-1.5 block text-[15px] font-bold text-slate-800">Monto recibido</span>
+                                <MoneyInput
                                     value={received}
-                                    onChange={(e) => setReceived(e.target.value)}
+                                    onChange={(e) => setReceived(e.target.value.replace(',', '.'))}
                                     placeholder={(open.total / 100).toFixed(2)}
-                                    className="h-12 w-full rounded-2xl border border-slate-300 px-4 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
                                 />
                             </label>
                         )}
-                        {error && <p role="alert" className="mt-3 text-sm font-bold text-rose-700">{error}</p>}
+                        {error && <InlineNotice error>{error}</InlineNotice>}
                         <div className="mt-5 flex flex-col gap-2">
                             <button
                                 type="button"

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton, InlineNotice, MoneyInput, textareaClass } from '@/components/ui/BrandForm';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Banknote, X, Send } from 'lucide-react';
@@ -104,32 +105,25 @@ export default function LoanRequestForm({ onClose, eligibility, currentTime, onS
 
                 <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
                     <div>
-                        <label htmlFor="loan-amount" className="mb-1.5 block text-xs font-extrabold uppercase tracking-widest text-[#6B776F]">¿Cuánto necesitas?</label>
-                        <div className="relative">
-                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-extrabold text-[#6B776F]">$</span>
-                            <input
-                                id="loan-amount"
-                                type="number"
-                                inputMode="decimal"
-                                min={minAmount}
-                                max={maxAmount > 0 ? maxAmount : undefined}
-                                step="0.01"
-                                value={amount}
-                                onChange={(e) => setAmount(e.target.value)}
-                                placeholder="0.00"
-                                autoFocus
-                                className="w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] py-3 pl-9 pr-4 text-2xl font-extrabold text-[#13251A] outline-none transition focus:border-[#1E4D2B] focus:bg-white focus:ring-4 focus:ring-[#1E4D2B]/10 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                            />
-                        </div>
-                        <p className={`mt-1.5 text-xs font-bold ${amountError ? 'text-[#C2412D]' : 'text-[#6B776F]'}`}>
+                        <label htmlFor="loan-amount" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">¿Cuánto necesitas?</label>
+                        <MoneyInput
+                            id="loan-amount"
+                            large
+                            value={amount}
+                            onChange={(e) => setAmount(e.target.value.replace(',', '.'))}
+                            placeholder="0.00"
+                            autoFocus
+                            invalid={!!amountError}
+                        />
+                        <InlineNotice error={!!amountError}>
                             {amountError || (maxAmount > 0 ? `Entre ${fmtMoney2(minAmount)} y ${fmtMoney2(maxAmount)}.` : `Desde ${fmtMoney2(minAmount)}.`)}
-                        </p>
+                        </InlineNotice>
                     </div>
 
                     <div>
                         <div className="mb-1.5 flex items-center justify-between">
-                            <span className="text-xs font-extrabold uppercase tracking-widest text-[#6B776F]">¿En cuántos meses lo pagas?</span>
-                            <span className="rounded border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-600">{eligibility.interestRate}% mensual</span>
+                            <span className="text-[15px] font-bold text-[#13251A]">¿En cuántos meses lo pagas?</span>
+                            <span className="rounded-full bg-[#F5ECD3] px-2.5 py-0.5 text-[13px] font-bold text-[#7A5B14]">{eligibility.interestRate}% mensual</span>
                         </div>
                         <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Plazo en meses">
                             {Array.from({ length: maxTerm }, (_, i) => i + 1).map((m) => (
@@ -139,26 +133,26 @@ export default function LoanRequestForm({ onClose, eligibility, currentTime, onS
                                     role="radio"
                                     aria-checked={term === m}
                                     onClick={() => setTerm(m)}
-                                    className={`rounded-xl border py-2 text-sm font-extrabold transition ${term === m ? 'border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-200' : 'border-[#E4E1D6] bg-white text-[#4B5A50] hover:border-indigo-300 hover:text-indigo-600'}`}
+                                    className={`press min-h-12 rounded-[14px] border font-display text-base font-extrabold transition ${term === m ? 'border-[#1E4D2B] bg-[#1E4D2B] text-[#E9D9AE]' : 'border-[#7B887D] bg-white text-[#13251A] hover:border-[#1E4D2B]'}`}
                                 >
                                     {m}
                                 </button>
                             ))}
                         </div>
-                        <p className="mt-1.5 text-xs font-bold text-[#6B776F]">
+                        <p className="mt-1.5 text-sm leading-snug text-[#4B5A50]">
                             Las cuotas empiezan en {periodShortLabel(eligibility.firstPeriod)} y vencen el día {eligibility.paymentDay} de cada mes. El grupo cierra en diciembre de {eligibility.cycleYear}, así que el plazo máximo hoy es {monthsLabel(maxTerm)}.
                         </p>
                     </div>
 
                     <div>
-                        <label htmlFor="loan-reason" className="mb-1.5 block text-xs font-extrabold uppercase tracking-widest text-[#6B776F]">¿Para qué es? (opcional)</label>
+                        <label htmlFor="loan-reason" className="mb-1.5 block text-[15px] font-bold text-[#13251A]">¿Para qué es? (opcional)</label>
                         <textarea
                             id="loan-reason"
                             value={reason}
                             onChange={(e) => setReason(e.target.value.slice(0, 500))}
                             rows={2}
                             placeholder="Ej.: arreglo de la casa, útiles escolares…"
-                            className="w-full resize-none rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 py-3 text-sm font-medium text-[#13251A] outline-none transition focus:border-[#1E4D2B] focus:bg-white focus:ring-4 focus:ring-[#1E4D2B]/10"
+                            className={textareaClass}
                         />
                     </div>
 
@@ -200,18 +194,12 @@ export default function LoanRequestForm({ onClose, eligibility, currentTime, onS
                         </div>
                     )}
 
-                    {error && <p role="alert" className="rounded-2xl border border-[#F3C9BE] bg-[#FBF1EE] px-4 py-3 text-sm font-bold text-[#C2412D]">{error}</p>}
+                    {error && <InlineNotice error>{error}</InlineNotice>}
                 </div>
 
                 <div className="flex items-center justify-end gap-3 border-t border-[#EFEDE6] px-5 py-4 sm:px-6">
-                    <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-extrabold text-[#4B5A50] hover:bg-[#F6F5F0] hover:text-[#13251A]">Cancelar</button>
-                    <button
-                        type="submit"
-                        disabled={!canSend}
-                        className="flex items-center gap-2 rounded-xl bg-[#1E4D2B] px-5 py-2.5 text-sm font-extrabold text-white shadow-lg shadow-slate-900/20 transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
-                    >
-                        <Send className="h-4 w-4" /> {sending ? 'Enviando…' : 'Enviar solicitud'}
-                    </button>
+                    <ActionButton variant="text" tone="muted" label="Cancelar" onClick={onClose} />
+                    <ActionButton type="submit" label="Enviar solicitud" busy={sending} disabled={!canSend && !sending} icon={<Send className="h-5 w-5 text-[#E9D9AE]" aria-hidden="true" />} className="flex-1 sm:flex-none" />
                 </div>
             </form>
         </div>,

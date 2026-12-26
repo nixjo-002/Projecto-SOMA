@@ -143,7 +143,8 @@ export function CapitalDialog({ title, subtitle, onClose, busy, children, footer
     );
 }
 
-export const fieldClass = 'min-h-12 w-full rounded-2xl border-2 border-[#E4E1D6] bg-white px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B]';
+// Mismas reglas que la app (components/ui/BrandForm): 52 px y un borde que contrasta 3:1.
+export const fieldClass = 'min-h-[52px] w-full rounded-[14px] border border-[#7B887D] bg-white px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B] focus:shadow-[0_0_0_1px_#1E4D2B]';
 export const labelClass = 'flex flex-col gap-1.5 text-sm font-bold text-[#13251A]';
-export const primaryButton = 'min-h-12 flex-1 rounded-2xl bg-[#1E4D2B] px-5 text-[15px] font-extrabold text-[#F6F5F0] hover:bg-[#10301B] disabled:opacity-50';
+export const primaryButton = 'min-h-14 sm:min-h-12 flex-1 rounded-2xl bg-[#1E4D2B] px-5 text-[15px] font-extrabold text-[#F6F5F0] hover:bg-[#10301B] disabled:opacity-50';
 export const secondaryButton = 'min-h-12 rounded-2xl bg-[#EFEDE6] px-5 text-[15px] font-bold text-[#13251A] hover:bg-[#E4E1D6] disabled:opacity-50';

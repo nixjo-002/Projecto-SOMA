@@ -1,5 +1,6 @@
 "use client";
 
+import { fieldClass } from '@/components/ui/BrandForm';
 import { GroupAvatar } from "@/components/user/profile/MemberAvatar";
 // Vista del celular, como la app. En la PC se usa `components/user/classic`; ver `PhoneOrDesktop.tsx`.
 
@@ -237,7 +238,7 @@ function GroupInfo({ group, config, overdueDays }: { group: GroupDetails; config
             {/* Cómo crece la multa de una cuota con los días: lo que explica cada multa en Pagos. */}
             <FineCurveCard config={config} todayDays={overdueDays} />
 
-            <Section icon={<Users className="h-[23px] w-[23px] text-[#1E4D2B]" aria-hidden="true" />} title={`Integrantes (${group.members.length})`} open={section === 'members'} onToggle={() => toggle('members')}>
+            <Section icon={<Users className="h-[23px] w-[23px] text-[#1E4D2B]" aria-hidden="true" />} title={search.trim() ? `Integrantes (${members.length} de ${group.members.length})` : `Integrantes (${group.members.length})`} open={section === 'members'} onToggle={() => toggle('members')}>
                 <label className="relative block">
                     <span className="sr-only">Buscar integrante</span>
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#4B5A50]" aria-hidden="true" />
@@ -245,7 +246,7 @@ function GroupInfo({ group, config, overdueDays }: { group: GroupDetails; config
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Buscar por nombre o apellido"
-                        className="h-12 w-full rounded-[14px] bg-[#F6F5F0] pl-10 pr-3 text-base text-[#13251A] outline-none placeholder:text-[#7C877F] focus:ring-2 focus:ring-[#1E4D2B]/20"
+                        className={`${fieldClass} pl-10`}
                     />
                 </label>
                 {members.length === 0 && <p className="mt-3 text-[15px] text-[#4B5A50]">Sin coincidencias</p>}
