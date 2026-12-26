@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Text } from "react-native";
+import * as Picker from "expo-image-picker";
+import { todayEcuador } from "../member/finance/input";
+import { ActivityIndicator, Image, View, Linking, Text } from "react-native";
 import { api, apiOrigin, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, FormError, GhostButton, PrimaryButton, Segmented, TextBox } from "../member/finance/kit";
+import {
+  DateField,
+  Chips,
+  Field,
+  FormError,
+  GhostButton,
+  PrimaryButton,
+  Segmented,
+  TextBox,
+} from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, type Workshop } from "./model";
 import { when } from "./orders";
 import type { Task } from "./OrderSheet";
-import { choices, toggleProduct, type Catalog, type Inquiry, type Inbox } from "./catalog";
+import { groupRequests, choices, toggleProduct, type Catalog, type Inquiry, type Inbox } from "./catalog";
 
 type Props = { session: Session; data: Workshop; open: (task: Task) => void };
 export function CatalogPanel(props: Props) {
@@ -34,6 +45,12 @@ export function CatalogPanel(props: Props) {
 }
 function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
+  const today = todayEcuador();
+  const [day, pickDay] = useState(today);
+  const [closed, setClosed] = useState(saved?.closed ?? []);
+  const [accent, setAccent] = useState(saved?.accent ?? "");
+  const [categories, setCategories] = useState<Record<string, string>>(saved?.categories ?? {});
+  const [logo, setLogo] = useState<string>();
   const [intro, setIntro] = useState(saved?.intro ?? "");
   const [theme, setTheme] = useState<Catalog["theme"]>(saved?.theme ?? "miel");
   const [ids, setIds] = useState(saved?.products ?? []);
@@ -42,7 +59,12 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [error, setError] = useState("");
+  const groups = groupRequests(requests);
   const dirty =
+    logo !== undefined ||
+    accent !== (saved?.accent ?? "") ||
+    closed.join() !== (saved?.closed ?? []).join() ||
+    ids.some((id) => (categories[id] ?? "") !== (saved?.categories[id] ?? "")) ||
     intro !== (saved?.intro ?? "") ||
     theme !== (saved?.theme ?? "miel") ||
     ids.join() !== (saved?.products ?? []).join();
@@ -69,6 +91,20 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
       ],
     });
   }
+  async function pickLogo() {
+    const result = await Picker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      base64: true,
+      quality: 0.65,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (result.canceled) return;
+    const image = result.assets[0].base64;
+    if (!image || image.length > 900000)
+      throw Error("Recorta el logotipo o elige una imagen de hasta 675 kB.");
+    setLogo(image);
+  }
   function save(enabled: boolean) {
     const title = enabled
       ? saved?.enabled
@@ -86,10 +122,22 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
           theme: enabled ? theme : (saved?.theme ?? theme),
           enabled,
           products: enabled ? ids : (saved?.products ?? []),
+          accent: enabled ? accent : saved?.accent,
+          logo: enabled ? logo : undefined,
+          categories: (enabled ? ids : (saved?.products ?? [])).map((product) => ({
+            product,
+            label: (enabled ? categories : saved?.categories)?.[product] ?? "",
+          })),
+          closed: enabled ? closed.filter((d) => d >= today) : saved?.closed,
           version: saved?.version ?? 0,
         });
         setSaved(result);
-        if (enabled) setIntro(result.intro);
+        if (enabled) {
+          setIntro(result.intro);
+          setLogo(undefined);
+          setClosed(result.closed);
+          setCategories(result.categories);
+        }
       },
     );
   }
@@ -107,7 +155,7 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
         value={tab}
         options={[
           { value: "design", label: "Catálogo web" },
-          { value: "inbox", label: "Solicitudes · " + requests.length },
+          { value: "inbox", label: "Solicitudes · " + groups.length },
         ]}
         onChange={setTab}
       />
@@ -122,43 +170,63 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
               <Text style={s.label}>Sin solicitudes pendientes</Text>
             </Card>
           )}
-          {requests.map((r) => (
-            <Card key={r.id}>
-              <Eyebrow>Entrega solicitada · {when(r.delivery)}</Eyebrow>
-              <Text style={s.title}>{r.name}</Text>
-              <Text selectable style={s.text}>
-                {r.phone}
-              </Text>
-              <Text style={s.label}>
-                {r.quantity} × {data.products.find((p) => p.id === r.product)?.name} ·{" "}
-                {money(r.quantity * r.price)}
-              </Text>
-              {!!r.notes && <Text style={s.text}>{r.notes}</Text>}
-              <PrimaryButton
-                label={r.quote ? "Retomar pedido" : "Cotizar y revisar"}
-                busy={busy}
-                disabled={dirty}
-                onPress={() => void send(() => quote(r))}
-              />
-              {dirty && (
-                <Text style={s.small}>Guarda o descarta tus cambios de diseño antes de abrir el pedido.</Text>
-              )}
-              <GhostButton
-                label="Archivar solicitud"
-                disabled={busy}
-                onPress={() =>
-                  confirm(
-                    "Archivar solicitud",
-                    "Se retirará de la bandeja sin crear un pedido. Las cotizaciones guardadas se conservan.",
-                    async () => {
-                      await api("business/review", session, { id: r.id, action: "archive" });
-                      setRequests(requests.filter((i) => i.id !== r.id));
-                    },
-                  )
-                }
-              />
-            </Card>
-          ))}
+          {groups.map(({ id, items, total }) => {
+            const first = items[0];
+            return (
+              <Card key={id}>
+                <Eyebrow>Entrega solicitada · {when(first.delivery)}</Eyebrow>
+                <Text style={s.title}>{first.name}</Text>
+                <Text selectable style={s.text}>
+                  {first.phone}
+                </Text>
+                {!!first.notes && <Text style={s.text}>{first.notes}</Text>}
+                <Text style={s.label}>Por revisar · {money(total)}</Text>
+                {items.length > 1 && (
+                  <Text style={s.small}>
+                    Carrito con {items.length} productos pendientes. Confirma cada preparación por separado y
+                    ajusta la anticipación para mantener la misma entrega.
+                  </Text>
+                )}
+                {items.map((r) => (
+                  <View
+                    key={r.id}
+                    style={{ gap: 10, borderTopWidth: 1, borderColor: "#E4E1D6", paddingTop: 12 }}
+                  >
+                    <Text style={s.label}>
+                      {r.quantity} × {data.products.find((p) => p.id === r.product)?.name} ·{" "}
+                      {money(r.quantity * r.price)}
+                    </Text>
+
+                    <PrimaryButton
+                      label={r.quote ? "Retomar pedido" : "Cotizar y revisar"}
+                      busy={busy}
+                      disabled={dirty}
+                      onPress={() => void send(() => quote(r))}
+                    />
+                    {dirty && (
+                      <Text style={s.small}>
+                        Guarda o descarta tus cambios de diseño antes de abrir el pedido.
+                      </Text>
+                    )}
+                    <GhostButton
+                      label="Archivar producto"
+                      disabled={busy}
+                      onPress={() =>
+                        confirm(
+                          "Archivar producto",
+                          "Este producto saldrá de la bandeja. El cliente verá que no se aceptó. Las cotizaciones se conservan.",
+                          async () => {
+                            await api("business/review", session, { id: r.id, action: "archive" });
+                            setRequests(requests.filter((i) => i.id !== r.id));
+                          },
+                        )
+                      }
+                    />
+                  </View>
+                ))}
+              </Card>
+            );
+          })}
         </>
       ) : (
         <>
@@ -197,11 +265,41 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
               ]}
               onChange={setTheme}
             />
-            <Card style={{ backgroundColor: theme === "miel" ? "#482617" : "#14362d" }}>
+            <Card style={{ backgroundColor: accent || (theme === "miel" ? "#482617" : "#14362d") }}>
+              {!!(logo ?? saved?.logo) && (
+                <Image
+                  accessibilityLabel="Logotipo"
+                  style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: "white" }}
+                  source={{
+                    uri: "data:image/" + (logo ? "jpeg" : "webp") + ";base64," + (logo ?? saved?.logo),
+                  }}
+                />
+              )}
               <Eyebrow light>{theme === "miel" ? "Miel · Tarjetas" : "Bosque · Lista compacta"}</Eyebrow>
               <Text style={[s.title, { color: "white" }]}>{data.shop.name}</Text>
               <Text style={s.heroText}>{intro || "Elige tu producto y solicita una fecha de entrega."}</Text>
             </Card>
+            <Field label="Color principal">
+              <Chips
+                items={[
+                  { key: "", label: "De plantilla" },
+                  { key: "#1E4D2B", label: "Verde" },
+                  { key: "#903D22", label: "Terracota" },
+                  { key: "#283C70", label: "Azul" },
+                  { key: "#79345F", label: "Ciruela" },
+                ]}
+                selected={accent}
+                onPick={setAccent}
+              />
+            </Field>
+            <GhostButton
+              disabled={busy}
+              label={(logo ?? saved?.logo) ? "Cambiar logotipo" : "Agregar logotipo"}
+              onPress={() => void send(pickLogo)}
+            />
+            {!!(logo ?? saved?.logo) && (
+              <GhostButton label="Quitar logotipo" disabled={busy} onPress={() => setLogo("")} />
+            )}
             <Field label="Presentación">
               <TextBox
                 accessibilityLabel="Presentación"
@@ -212,6 +310,28 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
                 maxLength={180}
               />
             </Field>
+          </Card>
+          <Card>
+            <Eyebrow>Fechas sin entrega</Eyebrow>
+            <Text style={s.small}>
+              Bloquea días completos para nuevas solicitudes web. Los pedidos acordados se conservan.
+            </Text>
+            <DateField value={day} onChange={pickDay} today={today} min={today} />
+            <GhostButton
+              label={closed.includes(day) ? "Fecha bloqueada" : "Bloquear fecha"}
+              disabled={busy || closed.includes(day) || closed.filter((d) => d >= today).length >= 365}
+              onPress={() => setClosed([...closed, day].sort())}
+            />
+            {closed
+              .filter((d) => d >= today)
+              .map((d) => (
+                <GhostButton
+                  key={d}
+                  label={"Reabrir " + d.split("-").reverse().join("/")}
+                  disabled={busy}
+                  onPress={() => setClosed(closed.filter((v) => v !== d))}
+                />
+              ))}
           </Card>
           <Text style={s.label}>Productos seleccionados · {ids.length} de 30</Text>
           <Text style={s.small}>
@@ -226,6 +346,17 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
               <Text style={s.label}>
                 {p.name} · {money(p.price)}
               </Text>
+              {ids.includes(p.id) && (
+                <Field label="Categoría opcional">
+                  <TextBox
+                    editable={!busy}
+                    accessibilityLabel={"Categoría de " + p.name}
+                    maxLength={32}
+                    value={categories[p.id] ?? ""}
+                    onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
+                  />
+                </Field>
+              )}
               <GhostButton
                 label={ids.includes(p.id) ? "Quitar del catálogo" : "Incluir producto"}
                 disabled={busy}
@@ -245,6 +376,10 @@ function Editor({ session, data, open, initial }: Props & { initial: Inbox }) {
               disabled={busy}
               onPress={() => {
                 setIds(saved?.products ?? []);
+                setAccent(saved?.accent ?? "");
+                setLogo(undefined);
+                setClosed(saved?.closed ?? []);
+                setCategories(saved?.categories ?? {});
                 setTheme(saved?.theme ?? "miel");
                 setIntro(saved?.intro ?? "");
               }}

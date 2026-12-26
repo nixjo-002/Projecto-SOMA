@@ -1,5 +1,9 @@
 import { latest, type Product } from "./model";
 export type Catalog = {
+  accent: string;
+  logo: string;
+  closed: string[];
+  categories: Record<string, string>;
   code: string;
   version: number;
   theme: "bosque" | "miel";
@@ -8,6 +12,7 @@ export type Catalog = {
   products: string[];
 };
 export type Inquiry = {
+  cart?: string | null;
   id: string;
   product: string;
   name: string;
@@ -29,4 +34,19 @@ export function toggleProduct(products: Product[], ids: string[], item: Product)
   if (ids.includes(item.id)) return ids.filter((id) => id !== item.id);
   const older = products.find((p) => p.family === item.family && ids.includes(p.id));
   return older ? ids.map((id) => (id === older.id ? item.id : id)) : [...ids, item.id];
+}
+
+export function groupRequests(requests: Inquiry[]) {
+  const groups = new Map<string, Inquiry[]>();
+  for (const r of requests) {
+    const key = r.cart ?? r.id;
+    const group = groups.get(key) ?? [];
+    group.push(r);
+    groups.set(key, group);
+  }
+  return Array.from(groups, ([id, items]) => ({
+    id,
+    items,
+    total: items.reduce((n, i) => n + i.price * i.quantity, 0),
+  }));
 }
