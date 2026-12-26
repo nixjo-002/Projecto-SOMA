@@ -1,3 +1,4 @@
+import { BusinessEntry } from "../../../business/BusinessEntry";
 import { MascotOptions } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -158,6 +159,7 @@ export default function MemberProfileScreen() {
               {profile.since ? <Text style={[ui.heroText, { fontSize: 14 }]}>{profile.since}</Text> : null}
             </View>
           </Hero>
+          <BusinessEntry />
           <Card><Eyebrow>Experiencia de SOMA en este teléfono</Eyebrow><MascotOptions /></Card>
 
           <Card>

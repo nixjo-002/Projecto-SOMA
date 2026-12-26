@@ -1,3 +1,4 @@
+import { BusinessEntry } from "../../../business/BusinessEntry";
 import { Managed, useManaged } from "../../../member/Managed";
 import { useMemo } from "react";
 import { ActivityBell } from "../../../member/ActivityBell";
@@ -34,6 +35,7 @@ export default function Home() {
       </View>
       {featured && <GroupSummary group={featured} data={summary?.data} savedAt={summary?.savedAt}
         onOpen={() => setRecent(featured.id)} unavailable={summary === null} />}
+      <BusinessEntry home />
       <Managed managed={managed} failed={failed} />
       {payments.length > 0 && <Eyebrow>Otros pagos · {payments.length}</Eyebrow>}
       {payments.slice(0, 2).map((group) => <GroupRow key={group.id} group={group} mode="payment" />)}

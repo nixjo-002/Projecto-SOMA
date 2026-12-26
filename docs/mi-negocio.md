@@ -93,3 +93,35 @@ Next.js presenta una versión publicada con campos públicos permitidos y una vi
 | 4 · Abrir la vitrina local | Cambiar plantilla desde Android, previsualizar como visitante, recibir una solicitud y retirar el producto. Verificar que la respuesta pública excluya costos, clientes y fotos privadas. |
 
 En cada etapa probar dos negocios y dos cuentas, pérdida de red y regresión de los flujos de ahorro. El primer piloto debe permitir que alguien cotice con sus propios tiempos y explique por qué acepta o renegocia un pedido antes de ampliar el alcance.
+
+## Primer piloto implementado en local
+
+[Productos en Android](mi-negocio/productos.png) · [Resultado de cotizar 13 unidades](mi-negocio/cotizacion.png)
+
+La rama incorpora la línea móvil de 0.9.1 (22). El acceso está en **Perfil → Mi negocio** con una sesión de socio. Al crear el negocio aparece también en Inicio. La pantalla requiere conexión al servidor local. El administrador y la consulta de cuentas a cargo quedan fuera del módulo.
+
+Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. Las pruebas de integración crean dos cuentas ficticias y las eliminan al terminar.
+
+```bash
+bash scripts/copia-local.sh db
+cd backend
+export DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=soma_negocios_test DB_USER=soma
+export DATABASE_URL=postgresql://soma@127.0.0.1:5433/soma_negocios_test
+node_modules/.bin/tsc -p tsconfig.migrations.json
+node_modules/.bin/node-pg-migrate up -m dist/migrations
+TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- --runInBand businesses-db
+```
+
+La base debe existir antes de migrar. Para probar con el emulador, apuntar el backend a esa misma base, desactivar las salidas de mensajería según la guía local y usar la web como intermediaria. La app local necesita los módulos nativos de 0.9.1, incluido ExpoNetwork. La instalación de desarrollo necesita Metro. La sesión de prueba debe pertenecer a esta base.
+
+### Recorrido de aceptación
+
+1. Crear Casa Miel. En Insumos registrar Chocolate de Sierra a $8 por 1000 g, Chocolate de Valle a $4,50 por 500 g y Mezcla de Trigal a $3,60 por 500 g. Repetir el nombre y la unidad para agrupar ofertas.
+2. En Recetas combinar 300 g del chocolate de Sierra y 500 g de mezcla. Indicar 12 porciones, 30 minutos activos a $6 por hora, 40 minutos de espera y $1 de otros costos.
+3. Crear un producto con una porción a $1,50 y $0,20 de empaque. Probar también crear una caja de seis sin receta y vincularla después. La foto del producto es opcional, privada y se guarda como JPEG sin metadatos.
+4. Cotizar 12 unidades y guardar. Probar 13 con 120 minutos disponibles. Verificar pérdida de $3,10 y faltante de 20 minutos. Cambiar a Valle y volver a calcular 12. Debe subir el costo de $12,40 a $12,70. La primera cotización sigue en $12,40.
+5. Reabrir el desglose desde Cotizaciones. Verificar que apagar la red impide nuevas escrituras y que otra cuenta no muestra el negocio.
+
+### Límites actuales
+
+Una cuenta puede crear un negocio. Las cantidades son enteras en gramos, mililitros o unidades. Cada oferta registra proveedor y fecha. Las recetas y ofertas son inmutables. El producto admite vinculación posterior una sola vez. Cada cotización usa un producto y tandas completas en serie. Los minutos disponibles son una comprobación temporal. Se muestran las 50 cotizaciones más recientes. Guardar no reserva insumos ni cobra. No hay edición de fichas, borradores sin conexión, inventario, pedidos confirmados ni publicación de páginas en este piloto.
