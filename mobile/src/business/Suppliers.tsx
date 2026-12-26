@@ -1,3 +1,5 @@
+import { EntryForm } from "./CashPanel";
+import type { Bill } from "./cash";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -12,17 +14,26 @@ import { money, unitPrice, type Workshop } from "./model";
 import { changeLabel } from "./offerHistory";
 import { supplyAlerts } from "./insights";
 import { pending } from "./supplyOrders";
-import { orderDraft, suppliers } from "./suppliers";
+import { orderDraft, suppliers, supplierAccounts } from "./suppliers";
 
 type Supplier = ReturnType<typeof suppliers>[number];
 type Profile = { revision: number; contact: string; phone: string; notes: string };
 type Result = {
+  totals?: { purchased: number; remaining: number };
   profile: Profile;
   more: boolean;
   history: {
     version: number;
     created: string;
-    detail: { name: string; size: number; unit: string; packs: number; cents: number };
+    detail: {
+      name: string;
+      size: number;
+      unit: string;
+      packs: number;
+      cents: number;
+      paid?: number;
+      supply?: number;
+    };
   }[];
 };
 type Props = { data: Workshop; session: Session };
@@ -168,6 +179,14 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
       {tab !== "order" && !result && !error && <Text style={s.text}>Cargando ficha…</Text>}
       {tab === "history" && result && (
         <>
+          {result.totals && (
+            <View style={{ gap: 5 }}>
+              <Eyebrow>Compras registradas</Eyebrow>
+              <Text style={s.title}>{money(result.totals.purchased)}</Text>
+              <Text style={s.text}>Pagado · {money(result.totals.purchased - result.totals.remaining)}</Text>
+              <Text style={s.label}>Por pagar · {money(result.totals.remaining)}</Text>
+            </View>
+          )}
           {!result.history.length && <Text style={s.text}>Aún no hay compras registradas.</Text>}
           {result.history.map(({ version, created, detail: i }) => (
             <View
@@ -180,6 +199,14 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
               </Text>
               <Text style={s.text}>
                 {i.packs} × {i.size} {i.unit}
+                {i.supply ? " · Orden #" + i.supply : ""}
+              </Text>
+              <Text style={s.small}>
+                {i.paid === 0
+                  ? "Recibida a crédito sin abono inicial"
+                  : i.paid !== undefined && i.paid < i.cents
+                    ? "Pago inicial · " + money(i.paid) + " · Crédito inicial · " + money(i.cents - i.paid)
+                    : "Pagada al recibir"}
               </Text>
             </View>
           ))}
@@ -261,13 +288,26 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
     </Sheet>
   );
 }
-export function Suppliers({ data, session, add, orders }: { orders: () => void; add: () => void } & Props) {
+export function Suppliers({
+  data,
+  session,
+  add,
+  orders,
+  reload,
+}: { reload: () => Promise<void>; orders: () => void; add: () => void } & Props) {
   const rows = useMemo(() => suppliers(data.offers), [data.offers]);
+  const accounts = useMemo(() => supplierAccounts(data.cash?.bills ?? []), [data.cash]);
+  const deliveries = data.stock.supplies?.filter(pending).length ?? 0;
+  const [bill, pay] = useState<Bill>();
   const [selected, open] = useState<Supplier>();
   return (
     <>
       <PrimaryButton
-        label={"Órdenes de compra · " + (data.stock.supplies?.filter(pending).length ?? 0) + " pendientes"}
+        label={
+          deliveries
+            ? "Por recibir · " + deliveries + (deliveries === 1 ? " orden" : " órdenes")
+            : "Órdenes de compra"
+        }
         onPress={orders}
       />
       <Browse
@@ -275,20 +315,67 @@ export function Suppliers({ data, session, add, orders }: { orders: () => void; 
         hint="Buscar proveedor o insumo"
         label={(r) => r.name + " " + r.lines.map((l) => l.current.name).join(" ")}
       >
-        {(r) => (
-          <Card key={r.offer}>
-            <Text style={typography.title}>{r.name}</Text>
-            <Text numberOfLines={2} style={s.text}>
-              {[...new Set(r.lines.map((l) => l.current.name))].join(" · ")}
-            </Text>
-            <GhostButton label="Ver ficha y pedidos" onPress={() => open(r)} />
-          </Card>
-        )}
+        {(r) => {
+          const account = accounts.get(r.name.toLowerCase());
+          return (
+            <Card key={r.offer}>
+              <Text style={typography.title}>{r.name}</Text>
+              <Text numberOfLines={2} style={s.text}>
+                {[...new Set(r.lines.map((l) => l.current.name))].join(" · ")}
+              </Text>
+              {account && (
+                <>
+                  <Text style={s.label}>Por pagar · {money(account.remaining)}</Text>
+                  <Browse
+                    items={account.bills}
+                    hint="Buscar cuenta o insumo"
+                    label={(b) => b.item + " #" + b.sequence + " #" + b.supply}
+                  >
+                    {(b) => (
+                      <View key={b.sequence} style={{ gap: 4 }}>
+                        <Text style={s.text}>
+                          {b.item} · Cuenta #{b.sequence} · Orden #{b.supply}
+                        </Text>
+                        <Text style={s.small}>
+                          {b.due < data.cash!.today
+                            ? "Venció"
+                            : b.due === data.cash!.today
+                              ? "Vence hoy"
+                              : "Vence"}{" "}
+                          · {b.due.split("-").reverse().join("/")}
+                        </Text>
+                        <PrimaryButton
+                          label={
+                            account.bills.length === 1
+                              ? "Registrar abono"
+                              : "Abonar · Saldo " + money(b.remaining)
+                          }
+                          onPress={() => pay(b)}
+                        />
+                      </View>
+                    )}
+                  </Browse>
+                </>
+              )}
+              <GhostButton label="Ver ficha y pedidos" onPress={() => open(r)} />
+            </Card>
+          );
+        }}
       </Browse>
       {!rows.length && (
         <Text style={s.text}>Registra el primer insumo para crear la ficha de su proveedor.</Text>
       )}
       <GhostButton label="Ir a insumos" onPress={add} />
+      {bill && data.cash && (
+        <EntryForm
+          book={data.cash}
+          action={{ kind: "payment", bill }}
+          close={() => pay(undefined)}
+          available={data.cash.balance}
+          session={session}
+          reload={reload}
+        />
+      )}
       {selected && <Details row={selected} session={session} data={data} close={() => open(undefined)} />}
     </>
   );

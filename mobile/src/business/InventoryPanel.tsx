@@ -1,3 +1,5 @@
+import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
+import { splitPurchase } from "./supplyOrders";
 import { ReplenishmentPanel } from "./ReplenishmentPanel";
 import { expired, horizon, replenishment } from "./replenishment";
 import { todayEcuador } from "../member/finance/input";
@@ -212,6 +214,7 @@ export function StockSheet({
   const target = plan?.replace ? data.offers.find((o) => o.id === plan.replace) : undefined;
   const item = lot ? describe(data, lot) : null;
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
+  const [payment, setPayment] = useState(initialPayment);
   const [price, setPrice] = useState("");
   const today = data.stock.today ?? todayEcuador();
   const [expiry, setExpiry] = useState("");
@@ -265,7 +268,9 @@ export function StockSheet({
           "\nSe descontará de este lote.";
       } else if (offer) {
         const { packs, cents, amount } = purchaseTotals(quantity, price, offer.size, unitCents);
+        const split = splitPurchase(cents, payment);
         body = {
+          ...(split.remaining ? { paid: split.paid, due: split.due } : {}),
           offer: id,
           packs,
           cents,
@@ -287,9 +292,17 @@ export function StockSheet({
           " " +
           offer.unit +
           " al inventario." +
-          "\nSalen " +
+          "\nTotal · " +
           money(cents) +
-          " de caja. No registres otro gasto." +
+          "\nSalida de caja · " +
+          money(split.paid) +
+          (split.remaining
+            ? "\nPor pagar · " +
+              money(split.remaining) +
+              " hasta el " +
+              payment.due.split("-").reverse().join("/")
+            : "") +
+          "\nSOMA registra la compra una sola vez. No agregues otro gasto." +
           (expiry ? "\nCaducidad · " + expiry.split("-").reverse().join("/") : "") +
           (target
             ? "\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de " +
@@ -356,6 +369,7 @@ export function StockSheet({
               selected={id}
               onPick={(v) => {
                 pick(v);
+                setPayment(initialPayment);
                 setExpiry("");
                 setPrice("");
               }}
@@ -391,7 +405,7 @@ export function StockSheet({
               }
             >
               <BusinessInput
-                accessibilityLabel="Total pagado"
+                accessibilityLabel="Total de la compra"
                 currency
                 selectTextOnFocus
                 keyboardType="decimal-pad"
@@ -403,15 +417,16 @@ export function StockSheet({
             <Field label="Caducidad del lote · opcional">
               <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
             </Field>
+            <PurchasePaymentFields
+              payment={payment}
+              change={setPayment}
+              today={today}
+              total={preview?.cents}
+            />
             {preview && offer && (
-              <View style={{ gap: 4 }}>
-                <Text style={s.label}>
-                  Entran {preview.amount} {offer.unit} · Salen {money(preview.cents)} de caja
-                </Text>
-                <Text style={s.small}>
-                  Solo para compras ya pagadas. El precio de tus recetas se conserva.
-                </Text>
-              </View>
+              <Text style={s.small}>
+                Entran {preview.amount} {offer.unit} al inventario. El precio de tus recetas se conserva.
+              </Text>
             )}
           </>
         )}

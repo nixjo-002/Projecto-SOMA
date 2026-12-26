@@ -32,7 +32,7 @@ type Entry = {
     commercial?: number;
   };
 };
-export type Bill = Entry & { remaining: number; due: string };
+export type Bill = Entry & { supplier?: string | null; item?: string | null; remaining: number; due: string };
 export type Book = {
   entries: Entry[];
   bills: Bill[];

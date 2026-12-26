@@ -198,3 +198,18 @@ Se verificó el formulario de compra en Android 15 con la aplicación de desarro
 4. El [inventario restante](compra-pedido-stock.png) coincidió con la base local. De los 2.000 g ingresados quedaron 1.750 g. El consumo de $0,38 y los $2,62 restantes suman el total pagado. Se comprobó una única salida de $3 en caja.
 
 Las pruebas automáticas incluyen ingredientes compartidos entre etapas, cambios de cantidad, vencimientos y actualizaciones de precio del mismo proveedor. La sesión de prueba omitió la autenticación y la pasarela. Queda pendiente observar a una persona principiante y recorrer las compras a crédito y los pagos parciales a proveedores.
+
+### Proveedores y compras a crédito · 26 de diciembre
+
+Se probó en Android 15 con un negocio ficticio y PostgreSQL local. Se usó una sesión de desarrollo que accedía directamente a los servicios del backend. Las compras directas con saldo generan una orden ya recibida para enlazar la deuda sin cerrar entregas pendientes. Las cuentas manuales de Caja se mantienen separadas de las compras a proveedores.
+
+| Operación con Molino | Comprado acumulado | Pagado acumulado | Pendiente |
+|---|---:|---:|---:|
+| [Compra de 4 kg con abono inicial](proveedor-compra.png) | $8 | $3 | $5 |
+| Abono de $2 desde Proveedores | $8 | $5 | $3 |
+| [Recepción de otra orden de 1 kg a crédito](proveedor-cuentas.png) | $10 | $5 | $5 |
+| [Pago completo de la segunda cuenta](proveedor-historial.png) | $10 | $7 | $3 |
+
+Al final quedaron dos lotes por $8 y $2, una sola cuenta pendiente de $3 y una salida acumulada de caja de $7. El negocio de prueba empezó sin capital registrado. El saldo de caja fue de −$7. Las dos cuentas se ordenaron por vencimiento y el pago de la segunda mantuvo el saldo de la primera.
+
+Las pruebas automáticas incluyen reintentos, compras concurrentes, pagos excesivos, fechas inválidas, cancelación de paquetes pendientes y cambio entre modalidades de pago. No se requirieron migraciones. Quedan pendientes el recorrido autenticado de extremo a extremo y la observación presencial con usuarios principiantes.

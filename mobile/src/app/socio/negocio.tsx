@@ -220,7 +220,7 @@ function Business({ session }: { session: Session }) {
               <SupplyOrdersPanel data={data} session={session} refresh={load} bills={() => setPage("cash/bills")} />
             )}
             {section === "suppliers" && page !== "suppliers/orders" && (
-              <Suppliers orders={() => setPage("suppliers/orders")} data={data} session={session} add={() => setPage("offer")} />
+              <Suppliers reload={load} orders={() => setPage("suppliers/orders")} data={data} session={session} add={() => setPage("offer")} />
             )}
             {section === "purchases" && (
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />

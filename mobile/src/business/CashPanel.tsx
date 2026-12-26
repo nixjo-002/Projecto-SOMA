@@ -29,7 +29,7 @@ type Props = {
 };
 type Action = { kind: Kind; bill?: Bill; month?: string };
 const date = (day: string) => day.split("-").reverse().join("/");
-function EntryForm({
+export function EntryForm({
   action,
   book,
   session,
@@ -39,7 +39,7 @@ function EntryForm({
 }: { action: Action; close: () => void; available: number } & Pick<Props, "book" | "session" | "reload">) {
   const { kind, bill, month } = action;
   const [label, setLabel] = useState(bill?.label ?? month ?? "");
-  const [amount, setAmount] = useState(bill ? (bill.remaining / 100).toFixed(2) : "");
+  const [amount, setAmount] = useState("");
   const [deadline, setDeadline] = useState(book.today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,6 +48,7 @@ function EntryForm({
   function check() {
     try {
       if (!label.trim()) throw new Error("Escribe el concepto.");
+      if (bill && !amount.trim()) throw Error("Escribe el abono o selecciona el saldo completo.");
       const value = month ? 0 : numberField(amount, "Importe", true, 1, 100000000);
       if (bill && value > bill.remaining) throw new Error("El abono supera la deuda.");
       if (kind === "withdrawal" && value > book.balance) throw new Error("El retiro supera el saldo.");
@@ -82,12 +83,17 @@ function EntryForm({
       {confirm === undefined && !month ? (
         <>
           <Text style={s.small}>
-            Fecha de registro · {date(book.today)}. Las compras de inventario y los cobros de pedidos ya se
-            incluyen automáticamente.
+            {bill
+              ? "Registra solo el dinero que ya entregaste. SOMA no realiza transferencias."
+              : "Fecha de registro · " +
+                date(book.today) +
+                ". Las compras de inventario y los cobros de pedidos ya se incluyen automáticamente."}
           </Text>
           {bill ? (
             <Text style={s.label}>
-              {bill.label} · Pendiente {money(bill.remaining)}
+              {bill.supplier ?? bill.label} · Cuenta #{bill.sequence}
+              {"\n"}
+              {bill.item ? bill.item + " · " : ""}Pendiente {money(bill.remaining)}
             </Text>
           ) : (
             <Field label="Concepto o proveedor">
@@ -99,25 +105,33 @@ function EntryForm({
               />
             </Field>
           )}
-          <Field label="Importe ($)">
+          <Field label={bill ? "Importe del abono (USD)" : "Importe (USD)"}>
             <BusinessInput
               accessibilityLabel="Importe"
+              selectTextOnFocus
+              currency
               keyboardType="decimal-pad"
               maxLength={12}
               value={amount}
               onChangeText={setAmount}
             />
           </Field>
+          {bill && (
+            <GhostButton
+              label="Usar saldo completo"
+              onPress={() => setAmount((bill.remaining / 100).toFixed(2))}
+            />
+          )}
           {kind === "bill" && (
             <Field label="Vencimiento">
               <DateField today={book.today} value={deadline} onChange={setDeadline} />
             </Field>
           )}
-          <PrimaryButton label="Revisar movimiento" onPress={check} />
+          <PrimaryButton label={bill ? "Revisar abono" : "Revisar movimiento"} onPress={check} />
         </>
       ) : (
         <>
-          <Text style={s.title}>{label.trim()}</Text>
+          <Text style={s.title}>{bill?.supplier ?? label.trim()}</Text>
           {month ? (
             <Text style={s.text}>
               Se guardará un resumen permanente de caja y resultado para este mes terminado. Solo puedes
@@ -125,13 +139,24 @@ function EntryForm({
             </Text>
           ) : (
             <>
-              <Text style={s.title}>{money(confirm!)}</Text>
+              <Text style={s.title}>
+                {bill ? "Abono · " : ""}
+                {money(confirm!)}
+              </Text>
+              {bill && (
+                <Text style={s.label}>
+                  Cuenta #{bill.sequence} ·{" "}
+                  {bill.remaining === confirm
+                    ? "Quedará pagada"
+                    : "Faltará pagar " + money(bill.remaining - confirm!)}
+                </Text>
+              )}
               <Text style={s.text}>
                 {kind === "bill"
                   ? "Vence el " +
                     date(deadline) +
                     ". Cuenta como gasto ahora y se descontará de caja al pagar."
-                  : "Saldo después del movimiento · " +
+                  : "Saldo de caja después del movimiento · " +
                     money(book.balance + (kind === "deposit" ? confirm! : -confirm!))}
               </Text>
               {kind === "withdrawal" && confirm! > available && (
@@ -141,11 +166,15 @@ function EntryForm({
             </>
           )}
           <PrimaryButton
-            label={month ? "Confirmar cierre" : "Confirmar movimiento"}
+            label={month ? "Confirmar cierre" : bill ? "Confirmar abono" : "Confirmar movimiento"}
             busy={busy}
             onPress={save}
           />
-          <GhostButton label="Cancelar" onPress={close} disabled={busy} />
+          <GhostButton
+            label={bill ? "Ajustar abono" : "Cancelar"}
+            onPress={bill ? () => setConfirm(undefined) : close}
+            disabled={busy}
+          />
         </>
       )}
       {!!error && <FormError text={error} />}

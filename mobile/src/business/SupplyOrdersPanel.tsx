@@ -1,3 +1,4 @@
+import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
@@ -9,7 +10,7 @@ import { Browse, Choice } from "./Browse";
 import { BusinessInput } from "./BusinessInput";
 import { money, numberField, type Workshop } from "./model";
 import { currentIds } from "./offerHistory";
-import { pending, supplyOrders, type SupplyOrder } from "./supplyOrders";
+import { splitPurchase, pending, supplyOrders, type SupplyOrder } from "./supplyOrders";
 import { brand } from "../brand";
 type Props = { data: Workshop; session: Session; refresh: () => void };
 type Initial = { offer: string; packs: number; expected: string };
@@ -27,10 +28,10 @@ export function SupplyForm({
   const [id, pick] = useState(order?.offer ?? initial?.offer ?? "");
   const [expected, change] = useState(initial?.expected ?? today);
   const [expiry, setExpiry] = useState("");
-  const [due, deadline] = useState(today);
+  const [payment, setPayment] = useState(initialPayment);
   const [qty, quantity] = useState(String(order ? pending(order) : (initial?.packs ?? 1)));
   const [cost, price] = useState("");
-  const [paid, pay] = useState("");
+
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [review, confirm] = useState<{ body: object; summary: string; cancel: boolean }>();
@@ -75,15 +76,15 @@ export function SupplyForm({
         return;
       }
       const cents = numberField(cost, "Costo recibido", true, 1, 100000000);
-      const payment = paid.trim() ? numberField(paid, "Pago", true, 0, cents) : cents;
+      const { paid, due } = splitPurchase(cents, payment);
       confirm({
         body: {
           ...base,
           packs,
           cents,
           expiry: expiry || undefined,
-          paid: payment,
-          due: payment < cents ? due : undefined,
+          paid,
+          due,
           cancel: false,
         },
         summary:
@@ -92,10 +93,8 @@ export function SupplyForm({
           money(cents) +
           (expiry ? "\nCaducidad · " + date(expiry) : "") +
           "\nSalida de caja · " +
-          money(payment) +
-          (payment < cents
-            ? "\nDeuda · " + money(cents - payment) + " hasta el " + date(due)
-            : "\nPago completo"),
+          money(paid) +
+          (due ? "\nDeuda · " + money(cents - paid) + " hasta el " + date(due) : "\nPago completo"),
         cancel: false,
       });
     } catch (e) {
@@ -117,6 +116,7 @@ export function SupplyForm({
   return (
     <Sheet
       visible
+      pageKey={review ? "confirm" : "edit"}
       title={order ? "Recibir orden #" + number : "Nueva orden de compra"}
       busy={busy}
       onClose={close}
@@ -149,12 +149,20 @@ export function SupplyForm({
         </>
       ) : (
         <>
-          {!order && !initial && (
-            <Choice items={options} hint="Buscar insumo o proveedor" selected={id} onPick={pick} />
-          )}
+          {!order &&
+            !initial &&
+            (options.length ? (
+              <Choice items={options} hint="Buscar insumo o proveedor" selected={id} onPick={pick} />
+            ) : (
+              <Text style={s.text}>
+                {data.offers.length
+                  ? "Ya hay órdenes abiertas para estos insumos. Registra la entrega en la orden correspondiente."
+                  : "Registra primero un insumo y su proveedor en Insumos."}
+              </Text>
+            ))}
           {order && (
             <Text style={s.small}>
-              Quedan {pending(order)} de {order.packs} paquetes. Registra solo lo que recibiste hoy.
+              Por recibir · {pending(order)} de {order.packs}. Registra solo lo que recibiste hoy.
             </Text>
           )}
           <Field label={order ? "Paquetes recibidos" : "Paquetes"}>
@@ -162,50 +170,46 @@ export function SupplyForm({
               accessibilityLabel="Paquetes"
               keyboardType="number-pad"
               value={qty}
-              onChangeText={(v) => {
-                quantity(v);
-                price("");
-                pay("");
-              }}
+              selectTextOnFocus
+              onChangeText={quantity}
             />
           </Field>
           {order ? (
             <>
-              <Field label="Costo total de esta entrega ($)">
+              <Field label="Total de esta entrega (USD)">
                 <BusinessInput
+                  currency
+                  selectTextOnFocus
                   accessibilityLabel="Costo de esta entrega"
                   keyboardType="decimal-pad"
                   value={cost}
                   onChangeText={price}
                 />
               </Field>
-              <Field
-                label="Pagado ahora ($)"
-                hint="Vacío indica pago completo. Escribe 0 para comprar a crédito."
-              >
-                <BusinessInput
-                  accessibilityLabel="Pagado ahora"
-                  keyboardType="decimal-pad"
-                  value={paid}
-                  placeholder={cost}
-                  onChangeText={pay}
-                />
-              </Field>
               <Field label="Caducidad del lote · opcional">
                 <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
               </Field>
-              {paid.trim() !== "" && Number(paid.replace(",", ".")) < Number(cost.replace(",", ".")) && (
-                <Field label="Vencimiento del saldo">
-                  <DateField value={due} today={today} onChange={deadline} />
-                </Field>
-              )}
+              <PurchasePaymentFields
+                payment={payment}
+                change={setPayment}
+                today={today}
+                total={
+                  /^\d+([.,]\d{1,2})?$/.test(cost.trim())
+                    ? Math.round(Number(cost.replace(",", ".")) * 100)
+                    : undefined
+                }
+              />
             </>
           ) : (
             <Field label="Entrega prevista">
               <DateField value={expected} today={today} onChange={change} />
             </Field>
           )}
-          <PrimaryButton label={order ? "Revisar recepción" : "Revisar orden"} onPress={() => check()} />
+          <PrimaryButton
+            disabled={!item}
+            label={order ? "Revisar recepción" : "Revisar orden"}
+            onPress={() => check()}
+          />
           {order && <GhostButton label="Cancelar lo pendiente" onPress={() => check(true)} />}
         </>
       )}
@@ -242,7 +246,7 @@ export function SupplyOrdersPanel(props: Props & { bills: () => void }) {
               {o.item.name} · {o.item.size} {o.item.unit}
             </Text>
             <Text style={s.text}>
-              {o.received} de {o.packs} paquetes recibidos
+              Paquetes recibidos · {o.received} de {o.packs}
             </Text>
             <Bar pct={(100 * o.received) / o.packs} track={brand.line} color={brand.forest} />
             {o.left ? (
