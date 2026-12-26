@@ -1,0 +1,440 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { CircleDollarSign, UsersRound, Store, Wallet, Globe } from 'lucide-react';
+import AdminSidebar from '@/components/admin/Sidebar';
+import SomaSelect from '@/components/ui/SomaSelect';
+import { somaConfirm } from '@/components/ui/SomaDialog';
+import { formatMemberName, type MemberNameParts } from '@/lib/memberName';
+
+type Code = 'group' | 'business' | 'personal' | 'web';
+type Plan = { code: Code; title: string; service: string; months: number; cents: number; revision: number };
+type Entry = {
+  id: string;
+  plan: Code;
+  service: string;
+  target: string;
+  action: 'payment' | 'pause' | 'resume';
+  cents: number;
+  units: number;
+  starts: string;
+  ends: string;
+  reference: string;
+  created: string;
+};
+type Data = {
+  today: string;
+  plans: Plan[];
+  events: Entry[];
+  groups: { id: string; name: string; cycle_year: number; units: number }[];
+  users: (MemberNameParts & { id: string; cedula: string; personal: boolean })[];
+};
+const money = (cents: number) => '$' + (cents / 100).toFixed(2);
+const day = (date: string) => date.split('-').reverse().join('/');
+const period = (months: number) => (months === 1 ? 'mes' : months + ' meses');
+const route = '/api/admin/subscriptions';
+const field =
+  'block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-medium text-slate-900';
+const primary = 'rounded-xl bg-emerald-900 px-5 py-3 font-semibold text-white disabled:opacity-50';
+const secondary = 'rounded-xl border border-slate-300 px-4 py-3 font-semibold disabled:opacity-50';
+const icons = { group: UsersRound, business: Store, personal: Wallet, web: Globe };
+
+export default function Subscriptions() {
+  const [collapsed, collapse] = useState(false);
+  const [data, setData] = useState<Data>();
+  const [code, select] = useState<Code>('group');
+  const [version, reload] = useState(0);
+  const [notice, notify] = useState('');
+  const [error, fail] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(route, { cache: 'no-store', signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const result = await r.json();
+        if (!controller.signal.aborted) {
+          setData(result);
+          fail('');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) fail('No se pudo actualizar el panel. Revisa la conexión.');
+      });
+    return () => controller.abort();
+  }, [version]);
+  async function save(body: object, message: string, edit = false) {
+    fail('');
+    notify('');
+    setBusy(true);
+    try {
+      const res = await fetch(route + (edit ? '?edit=plan' : ''), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const response = await res.json();
+        throw Error(response.message || 'No se pudo guardar.');
+      }
+      notify(message);
+      reload((v) => v + 1);
+      return true;
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'Revisa el historial antes de reintentar.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const plan = data?.plans.find((p) => p.code === code);
+  return (
+    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+      <AdminSidebar collapsed={collapsed} setCollapsed={collapse} />
+      <main
+        data-management-content
+        className={'min-w-0 flex-1 pt-14 pb-28 lg:pt-0 ' + (collapsed ? 'lg:ml-[80px]' : 'lg:ml-[280px]')}
+      >
+        <div className="mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-8">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-3xl font-bold">Servicios de SOMA</h1>
+              <p className="mt-1 text-slate-600">Planes, cobros y acceso por cuenta</p>
+            </div>
+            <button className={secondary} disabled={busy} onClick={() => reload((v) => v + 1)}>
+              Actualizar
+            </button>
+          </header>
+          {error && (
+            <p role="alert" className="text-red-800">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="font-semibold text-emerald-800">
+              {notice}
+            </p>
+          )}
+          {!data && !error && <p>Cargando servicios…</p>}
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {data?.plans.map((p) => {
+              const Icon = icons[p.code];
+              return (
+                <button
+                  key={p.code}
+                  disabled={busy}
+                  aria-pressed={code === p.code}
+                  onClick={() => {
+                    select(p.code);
+                    notify('');
+                    fail('');
+                  }}
+                  className={
+                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left ' +
+                    (code === p.code
+                      ? 'border-emerald-950 bg-emerald-950 text-white'
+                      : 'border-slate-200 bg-white hover:border-emerald-700')
+                  }
+                >
+                  <Icon size={21} />
+                  <span className="grow font-semibold">{p.title}</span>
+                  <strong className="text-2xl">{money(p.cents)}</strong>
+                  <span className="text-sm">
+                    {p.code === 'group' ? 'Por miembro · ' : ''}Cada {period(p.months)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {data && plan && <Account key={code} plan={plan} data={data} save={save} busy={busy} />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Account({
+  plan,
+  data,
+  save,
+  busy,
+}: {
+  plan: Plan;
+  data: Data;
+  save: (body: object, message: string, edit?: boolean) => Promise<boolean>;
+  busy: boolean;
+}) {
+  const [editing, edit] = useState(false);
+  const [price, setPrice] = useState('');
+  const [months, setMonths] = useState('');
+  const [target, choose] = useState('');
+  const [search, find] = useState('');
+  const [reference, change] = useState('');
+  const group = plan.service === 'group';
+  const accounts = group
+    ? data.groups.map((g) => ({ value: g.id, label: g.name + ' · ' + g.cycle_year, units: g.units }))
+    : data.users.map((u) => ({ value: u.id, label: formatMemberName(u) + ' · ' + u.cedula, units: 1 }));
+  const account = accounts.find((a) => a.value === target);
+  const rows = data.events.filter((e) => e.service === plan.service && e.target === target);
+  const last = rows[0];
+  const current = last && last.ends > data.today;
+  const paused = last?.action === 'pause';
+  const other = current && last.plan !== plan.code;
+  const planName = (code: Code) => data.plans.find((p) => p.code === code)?.title;
+  const total = plan.cents * (account?.units ?? 0);
+  const cents = Math.round(Number(price.replace(',', '.')) * 100);
+  const valid = /^\d{1,6}([.,]\d{1,2})?$/.test(price) && cents > 0 && cents <= 10000000;
+  async function tariff() {
+    if (
+      !valid ||
+      !(await somaConfirm({
+        title: 'Guardar tarifa',
+        message:
+          plan.title +
+          ' · ' +
+          money(cents) +
+          (group ? ' por miembro' : '') +
+          ' cada ' +
+          period(Number(months)) +
+          '. Se aplicará a los próximos cobros.',
+        confirmText: 'Guardar tarifa',
+      }))
+    )
+      return;
+    if (
+      await save(
+        { plan: plan.code, cents, months: Number(months), revision: plan.revision },
+        'Tarifa actualizada.',
+        true,
+      )
+    )
+      edit(false);
+  }
+  async function record(action: Entry['action']) {
+    if (!account) return;
+    const pay = action === 'payment';
+    const title = pay ? 'Registrar cobro' : action === 'pause' ? 'Suspender servicio' : 'Reactivar servicio';
+    const message =
+      account.label +
+      ' · ' +
+      plan.title +
+      '. ' +
+      (pay
+        ? money(total) +
+          ' por ' +
+          period(plan.months) +
+          ' desde el ' +
+          day(current ? last.ends : data.today) +
+          '. Comprobante ' +
+          reference.trim() +
+          '. Confirma que ya recibiste el dinero. El acceso se activa al guardar.'
+        : action === 'pause'
+          ? 'Se interrumpe el acceso. La fecha de renovación se mantiene.'
+          : 'Se habilita el periodo ya pagado.');
+    if (!(await somaConfirm({ title, message, confirmText: title, danger: action === 'pause' }))) return;
+    if (
+      await save(
+        {
+          plan: plan.code,
+          revision: plan.revision,
+          months: plan.months,
+          cents: plan.cents,
+          target,
+          units: account.units,
+          previous: last?.id ?? '0',
+          action,
+          today: data.today,
+          reference: pay ? reference.trim() : '',
+        },
+        pay
+          ? 'Cobro registrado. Servicio activo.'
+          : action === 'pause'
+            ? 'Servicio suspendido.'
+            : 'Servicio reactivado.',
+      )
+    )
+      change('');
+  }
+  return (
+    <>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold">{plan.title}</h2>
+          <button
+            className="font-semibold text-emerald-800"
+            disabled={busy}
+            onClick={() => {
+              edit(!editing);
+              setPrice((plan.cents / 100).toFixed(2));
+              setMonths(String(plan.months));
+            }}
+          >
+            {editing ? 'Cancelar' : 'Editar tarifa'}
+          </button>
+        </div>
+        {editing && (
+          <div className="mt-5 grid items-end gap-4 md:grid-cols-3">
+            <label>
+              Precio en USD {group ? 'por miembro' : ''}
+              <input
+                className={field}
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+            </label>
+            <SomaSelect
+              label="Frecuencia"
+              value={months}
+              options={Array.from({ length: 36 }, (_, i) => ({
+                value: String(i + 1),
+                label: 'Cada ' + period(i + 1),
+              }))}
+              onChange={setMonths}
+            />
+            <button className={primary} disabled={busy || !valid} onClick={tariff}>
+              Guardar tarifa
+            </button>
+          </div>
+        )}
+        <p className="my-4 text-sm leading-6 text-slate-600">
+          {group
+            ? 'Un cobro por grupo según sus miembros activos. Controla el acceso de los administradores delegados. No se descuenta dinero del grupo ni se crean cargos a los socios.'
+            : plan.code === 'personal'
+              ? 'Se conserva el saldo del perfil existente. Un perfil nuevo empieza en cero.'
+              : plan.code === 'web'
+                ? 'Incluye la gestión y la página pública. La publicación se controla desde Mi negocio.'
+                : 'Incluye la gestión. La página pública queda fuera de este plan.'}
+        </p>
+        <div className="grid items-end gap-4 md:grid-cols-2">
+          <label>
+            Buscar {group ? 'grupo' : 'persona'}
+            <input
+              type="search"
+              className={field}
+              value={search}
+              onChange={(e) => {
+                find(e.target.value);
+                choose('');
+                change('');
+              }}
+              placeholder={group ? 'Nombre o año' : 'Nombre o cédula'}
+            />
+          </label>
+          <SomaSelect
+            label={group ? 'Grupo' : 'Persona'}
+            disabled={busy}
+            value={target}
+            onChange={(v) => {
+              choose(v);
+              change('');
+            }}
+            options={[
+              { value: '', label: 'Selecciona una cuenta' },
+              ...accounts.filter((a) => a.label.toLowerCase().includes(search.trim().toLowerCase())),
+            ]}
+          />
+        </div>
+      </section>
+      {account && (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">
+                {!last
+                  ? 'Sin suscripción registrada'
+                  : !current
+                    ? 'Vencida'
+                    : paused
+                      ? 'Suspendida'
+                      : 'Activa'}
+              </h2>
+              {current && !other && (
+                <button
+                  role="switch"
+                  aria-label="Acceso al servicio"
+                  aria-checked={!paused}
+                  disabled={busy}
+                  className={
+                    'rounded-full px-4 py-2 font-semibold ' +
+                    (paused ? 'bg-slate-100' : 'bg-emerald-100 text-emerald-950')
+                  }
+                  onClick={() => record(paused ? 'resume' : 'pause')}
+                >
+                  {paused ? 'Reactivar' : 'Suspender'}
+                </button>
+              )}
+            </div>
+            {last ? (
+              <p>
+                {planName(last.plan)} · {current ? 'Renovación' : 'Venció'} el {day(last.ends)}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600">Se mantiene el acceso anterior hasta el primer cobro.</p>
+            )}
+            {other ? (
+              <p>
+                Para gestionar el acceso elige {planName(last.plan)}. Podrás cambiar de plan al vencer el
+                periodo.
+              </p>
+            ) : (
+              <>
+                <div className="border-t border-slate-200 pt-4">
+                  <p className="text-sm text-slate-600">
+                    {group
+                      ? account.units + ' miembros × ' + money(plan.cents)
+                      : 'Importe por ' + period(plan.months)}
+                  </p>
+                  <strong className="text-3xl">{money(total)}</strong>
+                </div>
+                <label className="block">
+                  Referencia única del comprobante
+                  <input
+                    className={field}
+                    maxLength={100}
+                    value={reference}
+                    onChange={(e) => change(e.target.value)}
+                    placeholder="Transferencia o recibo de caja"
+                  />
+                </label>
+                <button
+                  className={primary + ' flex w-full items-center justify-center gap-2'}
+                  disabled={busy || !reference.trim() || !total}
+                  onClick={() => record('payment')}
+                >
+                  <CircleDollarSign size={20} />
+                  {current ? 'Registrar renovación' : 'Registrar cobro y activar'}
+                </button>
+              </>
+            )}
+          </section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 className="mb-3 text-lg font-bold">Historial del servicio</h2>
+            {!last && <p className="text-slate-600">Aquí aparecerán los cobros y cambios de acceso.</p>}
+            {rows.map((e) => (
+              <div key={e.id} className="border-t border-slate-200 py-3 text-sm">
+                <div className="flex justify-between gap-2 font-semibold">
+                  <span>
+                    {e.action === 'payment'
+                      ? planName(e.plan)
+                      : e.action === 'pause'
+                        ? 'Suspensión'
+                        : 'Reactivación'}
+                  </span>
+                  {e.action === 'payment' && <span>{money(e.cents * e.units)}</span>}
+                </div>
+                <p>{new Date(e.created).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })}</p>
+                {e.reference && (
+                  <p className="break-words text-slate-600">
+                    {e.units} × {money(e.cents)} · Desde {day(e.starts)} · Renovación {day(e.ends)} ·{' '}
+                    {e.reference}
+                  </p>
+                )}
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

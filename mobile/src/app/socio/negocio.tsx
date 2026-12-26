@@ -425,7 +425,8 @@ function Business({ session }: { session: Session }) {
                           onPress={() => setEdit({ kind: "quote", history: q })}
                         />
                         <PrimaryButton
-                          label={order ? "Ver pedido" : quote.webRequest ? "Revisar en la bandeja web" : "Crear pedido"}
+                          disabled={!order && quote.webRequest === true && !data.localCatalog}
+                          label={order ? "Ver pedido" : quote.webRequest ? (data.localCatalog ? "Revisar en la bandeja web" : "Bandeja web no disponible") : "Crear pedido"}
                           onPress={() => {
                             if (!order && quote.webRequest) return setPage("catalog");
                             setTask(

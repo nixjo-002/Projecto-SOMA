@@ -156,6 +156,7 @@ export default function AdminSidebar({ collapsed, setCollapsed, enabledModules =
                         { key: 'groups', icon: PiggyBank, label: 'Grupos', active: pathname === '/admin/groups', onClick: () => navigateTo('/admin/groups') },
                         { key: 'receipts', icon: ScanLine, label: 'Recibos', active: pathname.startsWith('/admin/receipt-review'), onClick: () => navigateTo('/admin/receipt-review') },
                         { key: 'personal', icon: NotebookTabs, label: 'Personal', active: pathname.startsWith('/admin/personal'), onClick: () => navigateTo('/admin/personal') },
+                        { key: 'services', icon: CreditCard, label: 'Servicios', active: pathname.startsWith('/admin/subscriptions'), onClick: () => navigateTo('/admin/subscriptions') },
                     ]}
                 moreOpen={mobileOpen}
                 onMore={() => setMobileOpen(true)}
@@ -254,6 +255,7 @@ export default function AdminSidebar({ collapsed, setCollapsed, enabledModules =
                             {!groupAdmin && <>
                                 <NavItem icon={ScanLine} label="Revisar comprobantes" active={false} collapsed={compact} onClick={() => navigateTo('/admin/receipt-review')} />
                                 <NavItem icon={NotebookTabs} label="Gestión personal" active={false} collapsed={compact} onClick={() => navigateTo('/admin/personal')} />
+                                <NavItem icon={CreditCard} label="Servicios" active={false} collapsed={compact} onClick={() => navigateTo('/admin/subscriptions')} />
                             </>}
                         </>
                     ) : (
@@ -287,6 +289,7 @@ export default function AdminSidebar({ collapsed, setCollapsed, enabledModules =
                                 collapsed={compact}
                                 onClick={() => navigateTo('/admin/personal')}
                             />
+                            <NavItem icon={CreditCard} label="Servicios" active={pathname.startsWith('/admin/subscriptions')} collapsed={compact} onClick={() => navigateTo('/admin/subscriptions')} />
                         </>
                     )}
 
