@@ -118,7 +118,7 @@ export async function trackCart(pool: Pool, code: string, tracking: string) {
     delivery: string;
   }>(
     `
- SELECT p.name,i.quantity,i.price,COALESCE(o.status,CASE WHEN i.archived THEN 'declined' ELSE 'pending' END) AS status,
+ SELECT p.name,i.quantity,i.price,coalesce(o.discount,0)::float8 AS discount,COALESCE(o.status,CASE WHEN i.archived THEN 'declined' ELSE 'pending' END) AS status,
  to_char(coalesce(o.delivery AT TIME ZONE 'America/Guayaquil',i.delivery),'YYYY-MM-DD"T"HH24:MI') AS delivery
  FROM business_carts b JOIN business_catalogs c USING(business_id)
  JOIN business_inquiries i ON i.business_id=b.business_id AND i.cart=b.id

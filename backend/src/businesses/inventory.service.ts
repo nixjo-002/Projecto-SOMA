@@ -158,7 +158,7 @@ export class InventoryService {
       status: string;
       production: Run | null;
     }>(
-      `SELECT q.snapshot,o.status,o.production FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote WHERE o.business_id=$1 AND o.quote=$2 FOR UPDATE OF o`,
+      `SELECT jsonb_set(q.snapshot,'{sale}',to_jsonb((q.snapshot->>'sale')::bigint-o.discount)) AS snapshot,o.status,o.production FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote WHERE o.business_id=$1 AND o.quote=$2 FOR UPDATE OF o`,
       [id, quote],
     );
     if (!row) throw new NotFoundException('Pedido no disponible.');

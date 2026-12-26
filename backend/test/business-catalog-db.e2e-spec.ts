@@ -4,7 +4,9 @@ import sharp from 'sharp';
 import { DatabaseService } from '../src/database.service';
 import { BusinessesService } from '../src/businesses/businesses.service';
 import { CatalogService } from '../src/businesses/catalog.service';
-import { OrdersService } from '../src/businesses/orders.service';
+import { SalesService } from '../src/businesses/sales.service';
+import { InventoryService } from '../src/businesses/inventory.service';
+import { OrdersService, agenda } from '../src/businesses/orders.service';
 
 const describeDb = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 describeDb('Catálogo local con PostgreSQL', () => {
@@ -255,6 +257,195 @@ describeDb('Catálogo local con PostgreSQL', () => {
       id: lines.find((x) => x.product === extra.id)!.id,
       action: 'archive',
     });
+    const sales = new SalesService(db, catalog);
+    const group = { ...cart, id: randomUUID(), delivery: '2090-01-14T13:00' };
+    const link = await catalog.cart(saved.code, group);
+    await expect(sales.preview(b, group.id)).rejects.toThrow();
+    const { lines: quotes } = await sales.preview(a, group.id);
+    const advance = {
+      cents: 301,
+      method: 'transfer' as const,
+      reference: 'recibo 1',
+      proof: photo,
+    };
+    const book = {
+      cart: group.id,
+      quotes: quotes.map((q) => q.id),
+      delivery: group.delivery,
+      customer: 'new',
+      discount: 51,
+      advance,
+      buffer: 15,
+    };
+    await expect(
+      sales.book(a, { ...book, delivery: form.delivery, buffer: 0 }),
+    ).rejects.toThrow('cruza');
+    await expect(
+      sales.book(a, { ...book, advance: { ...advance, cents: 840 } }),
+    ).rejects.toThrow('saldo');
+    const business = (await shop.summary(a)).id;
+    expect((await agenda(db, business)).customers).toHaveLength(1);
+    const attempts = await Promise.allSettled([
+      sales.book(a, book),
+      sales.book(a, book),
+    ]);
+    expect(attempts.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const info = await agenda(db, business);
+    const products = info.orders
+      .filter((o) => book.quotes.includes(o.quote))
+      .sort((x, y) => x.starts.localeCompare(y.starts));
+    expect(products.map((p) => p.starts)).toEqual([
+      '2090-01-14T11:45',
+      '2090-01-14T12:15',
+    ]);
+    expect(products.reduce((n, p) => n + p.sale, 0)).toBe(839);
+    expect(products.reduce((n, p) => n + p.entries[0].cents, 0)).toBe(301);
+    expect(info.salePayments).toHaveLength(1);
+    const ref = { cart: group.id, sequence: 1 };
+    await expect(sales.receipt(b, ref)).rejects.toThrow();
+    expect((await sales.receipt(a, ref)).photo).toBeTruthy();
+    expect(
+      (await sales.payment(a, { ...ref, payment: advance })).repeated,
+    ).toBe(true);
+    await expect(
+      orders.collection(a, {
+        quote: book.quotes[0],
+        cents: 1,
+        method: 'cash',
+        sequence: 2,
+      }),
+    ).rejects.toThrow('venta completa');
+    await expect(
+      orders.move(a, {
+        quote: book.quotes[0],
+        previous: book.delivery,
+        delivery: '2090-01-16T11:00',
+        previousBuffer: 45,
+        buffer: 0,
+      }),
+    ).rejects.toThrow();
+    const delivery = {
+      cart: group.id,
+      status: 'delivered' as const,
+      payments: 1,
+    };
+    await expect(sales.status(a, delivery)).rejects.toThrow('preparar');
+    await expect(
+      sales.status(a, { ...delivery, status: 'cancelled' }),
+    ).rejects.toThrow('devuelve');
+    const payment = {
+      ...ref,
+      sequence: 2,
+      payment: { cents: 538, method: 'cash' as const, reference: '' },
+    };
+    const concurrent = await Promise.all([
+      sales.payment(a, payment),
+      sales.payment(a, payment),
+    ]);
+    expect(concurrent.filter((r) => !r.repeated)).toHaveLength(1);
+    await expect(
+      sales.payment(a, {
+        ...payment,
+        payment: { ...payment.payment, cents: 1 },
+      }),
+    ).rejects.toThrow();
+    await sales.payment(a, {
+      ...payment,
+      sequence: 3,
+      payment: { ...payment.payment, cents: -1 },
+    });
+    const stock = new InventoryService(db);
+    await stock.purchase(a, {
+      offer: ingredient.id,
+      packs: 1,
+      cents: 300,
+      version: 0,
+    });
+    let version = 1;
+    for (const p of products) {
+      const run = await stock.start(a, {
+        quote: p.quote,
+        version: version++,
+        reuse: [],
+        uses: [{ recipe: recipe.id, offer: ingredient.id, amount: 50000 }],
+      });
+      expect(run.sale).toBe(p.sale);
+      await stock.finish(a, {
+        quote: p.quote,
+        version: version++,
+        packaging: 10 * p.quantity,
+        confirm: true,
+        yields: [
+          { recipe: recipe.id, active: 20, produced: 10, extras: 0, keep: 0 },
+        ],
+      });
+    }
+    await expect(sales.status(a, delivery)).rejects.toThrow('cobros');
+    await sales.status(a, { ...delivery, payments: 3 });
+    expect(
+      (await catalog.track(saved.code, link.tracking)).items.every(
+        (p) => p.status === 'delivered',
+      ),
+    ).toBe(true);
+    const month = (
+      await pool.query<{ month: string }>(
+        "SELECT to_char(now() AT TIME ZONE 'America/Guayaquil','YYYY-MM') AS month",
+      )
+    ).rows[0].month;
+    expect(await shop.insights(a, month)).toMatchObject({
+      sales: 839,
+      collected: 839,
+      refunds: 1,
+      profit: 89,
+    });
+    // Una entrega parcial previa no puede entrar dos veces en la venta.
+    const partial = {
+      ...group,
+      id: randomUUID(),
+      delivery: '2090-01-16T13:00',
+    };
+    await catalog.cart(saved.code, partial);
+    const original = await sales.preview(a, partial.id);
+    await orders.order(a, {
+      quote: original.lines[0].id,
+      customer: customer.id,
+      delivery: partial.delivery,
+      buffer: 0,
+      notes: '',
+    });
+    const rest = await sales.preview(a, partial.id);
+    expect(rest.lines).toHaveLength(1);
+    const last = {
+      ...book,
+      cart: partial.id,
+      customer: customer.id,
+      delivery: partial.delivery,
+      buffer: 30,
+      discount: 0,
+      advance: { ...advance, cents: 1 },
+      quotes: rest.lines.map((l) => l.id),
+    };
+    await expect(
+      sales.book(a, { ...last, quotes: original.lines.map((l) => l.id) }),
+    ).rejects.toThrow('cambiaron');
+    await sales.book(a, last);
+    await sales.payment(a, {
+      cart: partial.id,
+      sequence: 2,
+      payment: { ...payment.payment, cents: -1 },
+    });
+    await sales.status(a, {
+      cart: partial.id,
+      payments: 2,
+      status: 'cancelled',
+    });
+    const after = await agenda(db, business);
+    expect(
+      after.orders.find((l) => l.quote === original.lines[0].id)?.status,
+    ).toBe('confirmed');
+    expect(after.orders.find((l) => l.quote === rest.lines[0].id)?.status).toBe(
+      'cancelled',
+    );
     await catalog.save(a, { ...updated, enabled: false, version: 4 });
     expect(await catalog.track(saved.code, first.tracking)).toEqual({
       items: [
@@ -262,6 +453,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           name: 'Pan',
           quantity: 3,
           price: 150,
+          discount: 0,
           status: 'confirmed',
           delivery: cart.delivery,
         },
@@ -269,6 +461,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
           name: 'Pan dulce',
           quantity: 2,
           price: 220,
+          discount: 0,
           status: 'declined',
           delivery: cart.delivery,
         },

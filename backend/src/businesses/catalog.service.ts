@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import {
   BadRequestException,
   ConflictException,
@@ -215,73 +216,77 @@ export class CatalogService {
   review(owner: string, d: ReviewDto) {
     available();
     return lockBusiness(this.db, owner, async (c, id) => {
-      const {
-        rows: [request],
-      } = await c.query<Inquiry>(
-        'SELECT product,quantity,quote,price,archived FROM business_inquiries WHERE business_id=$1 AND id=$2 FOR UPDATE',
+      return this.reviewLocked(c, id, d);
+    });
+  }
+  async reviewLocked(c: PoolClient, id: string, d: ReviewDto) {
+    available();
+    const {
+      rows: [request],
+    } = await c.query<Inquiry>(
+      'SELECT product,quantity,quote,price,archived FROM business_inquiries WHERE business_id=$1 AND id=$2 FOR UPDATE',
+      [id, d.id],
+    );
+    if (!request || request.archived)
+      throw new NotFoundException('Solicitud no disponible.');
+    if (d.action === 'archive') {
+      await c.query(
+        'UPDATE business_inquiries SET archived=true WHERE business_id=$1 AND id=$2',
         [id, d.id],
       );
-      if (!request || request.archived)
-        throw new NotFoundException('Solicitud no disponible.');
-      if (d.action === 'archive') {
-        await c.query(
-          'UPDATE business_inquiries SET archived=true WHERE business_id=$1 AND id=$2',
-          [id, d.id],
-        );
-        return { archived: true };
-      }
-      if (!request.quote) {
-        const {
-          rows: [product],
-        } = await c.query<Product>(
-          'SELECT id,family,revision,name,recipe,price,portions,packaging FROM business_products WHERE business_id=$1 AND id=$2',
-          [id, request.product],
-        );
-        const { rows: recipes } = await c.query<StoredRecipe>(
-          'SELECT id,name,family,revision,steps,portions,active,waiting,hourly,extras,ingredients,components FROM business_recipes WHERE business_id=$1',
-          [id],
-        );
-        const recipe = recipes.find((r) => r.id === product.recipe);
-        if (!recipe) throw new BadRequestException('Receta no disponible.');
-        const inputs = {
-          quantity: request.quantity,
-          price: request.price,
-          goal: 0,
-        };
-        const snapshot = {
-          product,
-          recipe,
-          ...inputs,
-          ...calculate(recipe, product, inputs, recipes),
-        };
-        const {
-          rows: [quote],
-        } = await c.query<{ id: string }>(
-          'INSERT INTO business_quotes(business_id,product,snapshot) VALUES($1,$2,$3) RETURNING id',
-          [id, product.id, JSON.stringify(snapshot)],
-        );
-        request.quote = quote.id;
-        await c.query(
-          'UPDATE business_inquiries SET quote=$3 WHERE business_id=$1 AND id=$2',
-          [id, d.id, quote.id],
-        );
-      }
+      return { archived: true };
+    }
+    if (!request.quote) {
+      const {
+        rows: [product],
+      } = await c.query<Product>(
+        'SELECT id,family,revision,name,recipe,price,portions,packaging FROM business_products WHERE business_id=$1 AND id=$2',
+        [id, request.product],
+      );
+      const { rows: recipes } = await c.query<StoredRecipe>(
+        'SELECT id,name,family,revision,steps,portions,active,waiting,hourly,extras,ingredients,components FROM business_recipes WHERE business_id=$1',
+        [id],
+      );
+      const recipe = recipes.find((r) => r.id === product.recipe);
+      if (!recipe) throw new BadRequestException('Receta no disponible.');
+      const inputs = {
+        quantity: request.quantity,
+        price: request.price,
+        goal: 0,
+      };
+      const snapshot = {
+        product,
+        recipe,
+        ...inputs,
+        ...calculate(recipe, product, inputs, recipes),
+      };
       const {
         rows: [quote],
-      } = await c.query<{
-        id: string;
-        created_at: Date;
-        snapshot: Parameters<typeof shopping>[0];
-      }>(
-        `SELECT q.id,q.created_at,q.snapshot FROM business_quotes q WHERE q.business_id=$1 AND q.id=$2 AND NOT EXISTS(SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2)`,
-        [id, request.quote],
+      } = await c.query<{ id: string }>(
+        'INSERT INTO business_quotes(business_id,product,snapshot) VALUES($1,$2,$3) RETURNING id',
+        [id, product.id, JSON.stringify(snapshot)],
       );
-      if (!quote)
-        throw new ConflictException('Ya existe un pedido para esta solicitud.');
-      return {
-        ...quote,
-        snapshot: { ...quote.snapshot, shopping: shopping(quote.snapshot) },
-      };
-    });
+      request.quote = quote.id;
+      await c.query(
+        'UPDATE business_inquiries SET quote=$3 WHERE business_id=$1 AND id=$2',
+        [id, d.id, quote.id],
+      );
+    }
+    const {
+      rows: [quote],
+    } = await c.query<{
+      id: string;
+      created_at: Date;
+      snapshot: Parameters<typeof shopping>[0];
+    }>(
+      `SELECT q.id,q.created_at,q.snapshot FROM business_quotes q WHERE q.business_id=$1 AND q.id=$2 AND NOT EXISTS(SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2)`,
+      [id, request.quote],
+    );
+    if (!quote)
+      throw new ConflictException('Ya existe un pedido para esta solicitud.');
+    return {
+      ...quote,
+      snapshot: { ...quote.snapshot, shopping: shopping(quote.snapshot) },
+    };
   }
 }

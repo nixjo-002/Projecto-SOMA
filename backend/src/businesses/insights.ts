@@ -131,7 +131,7 @@ export async function monthlyInsights(pool: Pool, id: string, month: string) {
  )
  SELECT
    (SELECT jsonb_agg(jsonb_build_object('family',family,'name',snapshot#>>'{product,name}',
-      'quantity',snapshot->'quantity','sale',snapshot->'sale','cost',production#>'{result,total}')
+      'quantity',snapshot->'quantity','sale',(snapshot->>'sale')::bigint-discount,'cost',production#>'{result,total}')
       ORDER BY completed_at DESC,quote)
     FROM closed WHERE status='delivered') AS delivered,
    (SELECT count(*)::int FROM business_orders WHERE business_id=$1 AND status='delivered' AND completed_at IS NULL) AS undated,

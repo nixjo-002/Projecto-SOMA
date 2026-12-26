@@ -1,3 +1,5 @@
+import { SalesService } from './sales.service';
+import { SalesController } from './sales.controller';
 import { CatalogController, StorefrontController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 import { InventoryService } from './inventory.service';
@@ -9,6 +11,7 @@ import { BusinessesService } from './businesses.service';
 import { BusinessesController } from './businesses.controller';
 @Module({
   controllers: [
+    SalesController,
     BusinessesController,
     OrdersController,
     InventoryController,
@@ -16,6 +19,7 @@ import { BusinessesController } from './businesses.controller';
     StorefrontController,
   ],
   providers: [
+    SalesService,
     BusinessesService,
     OrdersService,
     InventoryService,
