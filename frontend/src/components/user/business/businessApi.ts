@@ -1,3 +1,4 @@
+import type { Outcome, Run } from '@/lib/business/inventory';
 import type { Workshop } from '@/lib/business/model';
 
 // «Mi negocio» del propio socio: todo pasa por `/api/user/business/*` (lista cerrada en
@@ -29,3 +30,19 @@ export const createBusiness = (name: string) => call<{ id: string; name: string 
 export const changeStatus = (quote: string, status: 'ready' | 'delivered' | 'cancelled') => call<{ status: string }>('status', { quote, status });
 export const recordCollection = (body: { quote: string; sequence: number; cents: number; method: 'cash' | 'transfer' }) =>
     call<{ sequence: number; repeated: boolean }>('collections', { quote: body.quote, sequence: body.sequence, cents: body.cents, method: body.method });
+
+// Preparación con inventario (mobile/src/business/RunSheet.tsx). `version` es la del inventario
+// que se leyó: si otro aparato lo cambió, el backend rechaza y hay que recargar.
+type Stock = { quote: string; version: number };
+export type Use = { recipe: string; offer: string; amount: number };
+export type Yield = { recipe: string; produced: number; keep: number; active: number; extras: number };
+
+export const previewRun = (b: Stock & { reuse: string[] }) =>
+    call<Run>('preview', { quote: b.quote, version: b.version, reuse: b.reuse });
+export const startRun = (b: Stock & { reuse: string[]; uses: Use[] }) =>
+    call<unknown>('produce', { quote: b.quote, version: b.version, reuse: b.reuse, uses: b.uses.map((u) => ({ recipe: u.recipe, offer: u.offer, amount: u.amount })) });
+export const finishRun = (b: Stock & { packaging: number; yields: Yield[]; confirm: boolean }) =>
+    call<Outcome>('finish', {
+        quote: b.quote, version: b.version, packaging: b.packaging, confirm: b.confirm,
+        yields: b.yields.map((y) => ({ recipe: y.recipe, produced: y.produced, keep: y.keep, active: y.active, extras: y.extras })),
+    });

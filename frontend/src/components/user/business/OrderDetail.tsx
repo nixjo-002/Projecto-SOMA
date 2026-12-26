@@ -8,12 +8,13 @@ import { money, numberField, type Workshop } from '@/lib/business/model';
 import { due, labels, next, openOrder, paid, when, type Order } from '@/lib/business/orders';
 import { saleTotals } from '@/lib/business/sales';
 import { changeStatus, recordCollection } from './businessApi';
+import { CostSummary, RunPanel } from './RunPanel';
 
 // Detalle de un pedido, con las mismas reglas que la app (mobile/src/business/OrderSheet.tsx):
 // cobrar o devolver solo lo que ya cambió de manos, entregar un pedido listo y cancelar uno sin
-// cobros. Iniciar y terminar la preparación descuenta inventario: eso sigue en la app.
+// cobros. Iniciar y terminar la preparación (descuenta y repone inventario) va en RunPanel.
 
-type Mode = 'detail' | 'pay' | 'refund';
+type Mode = 'detail' | 'pay' | 'refund' | 'run';
 
 function Row({ label, value }: { label: string; value: string }) {
     return (
@@ -56,6 +57,7 @@ export function OrderDetail({ order, data, close, saved }: { order: Order; data:
     const customer = data.customers.find((c) => c.id === order.customer)?.name ?? 'Pedido';
     const refund = mode === 'refund';
     const limit = refund ? paid(order) : due(order);
+    const plan = data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote];
 
     if (order.cart) {
         return (
@@ -108,6 +110,10 @@ export function OrderDetail({ order, data, close, saved }: { order: Order; data:
         if (ok) await run(() => changeStatus(order.quote, status));
     }
 
+    if (mode === 'run') {
+        return <RunPanel order={order} data={data} plan={plan} customer={customer} close={() => setMode('detail')} saved={saved} />;
+    }
+
     if (mode !== 'detail') {
         return (
             <Sheet title={refund ? 'Registrar devolución' : 'Registrar cobro'} onClose={close}>
@@ -154,12 +160,12 @@ export function OrderDetail({ order, data, close, saved }: { order: Order; data:
                     {due(order) > 0 && <ActionButton label="Registrar cobro" disabled={busy} onClick={() => setMode('pay')} className="w-full" />}
                     {paid(order) > 0 && <ActionButton label="Registrar devolución" variant="text" disabled={busy} onClick={() => setMode('refund')} className="w-full" />}
                 </div>
+                {order.production?.result && <CostSummary result={order.production.result} cancelled={order.status === 'cancelled'} />}
                 {error && <InlineNotice error>{error}</InlineNotice>}
+                {step === 'preparing' && <ActionButton label="Iniciar preparación" disabled={busy} onClick={() => { setError(''); setMode('run'); }} className="w-full" />}
+                {step === 'ready' && order.production && <ActionButton label="Marcar listo" disabled={busy} onClick={() => { setError(''); setMode('run'); }} className="w-full" />}
                 {step === 'delivered' && <ActionButton label="Registrar entrega" busy={busy} onClick={() => advance('delivered')} className="w-full" />}
                 {step === 'ready' && !order.production && <ActionButton label="Marcar listo" busy={busy} onClick={() => advance('ready')} className="w-full" />}
-                {(step === 'preparing' || (step === 'ready' && order.production)) && (
-                    <InlineNotice>{step === 'preparing' ? 'Inicia la preparación' : 'Termina la preparación'} desde la app SOMA: ahí se descuenta tu inventario.</InlineNotice>
-                )}
                 {openOrder(order) && (paid(order) > 0
                     ? <InlineNotice>Para cancelar, devuelve primero el importe recibido y registra la devolución.</InlineNotice>
                     : <ActionButton label="Cancelar pedido" variant="text" tone="danger" disabled={busy} onClick={() => advance('cancelled')} className="w-full" />)}

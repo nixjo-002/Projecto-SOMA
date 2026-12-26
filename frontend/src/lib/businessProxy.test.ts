@@ -10,6 +10,15 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('POST', ['collections'])).toBe('/businesses/me/collections');
   });
 
+  it('abre la preparación con inventario solo para escribir', () => {
+    for (const route of ['preview', 'produce', 'finish']) {
+      expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+      expect(backendBusinessPath('GET', [route])).toBeNull();
+    }
+    expect(backendBusinessPath('POST', ['discard'])).toBeNull();
+    expect(backendBusinessPath('POST', ['purchase'])).toBeNull();
+  });
+
   it('cierra todo lo demás', () => {
     expect(backendBusinessPath('GET', ['status'])).toBeNull();
     expect(backendBusinessPath('POST', ['summary'])).toBeNull();

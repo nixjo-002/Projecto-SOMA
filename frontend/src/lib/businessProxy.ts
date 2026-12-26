@@ -5,8 +5,10 @@
  * abre lo que ya dibuja. Devuelve null para cualquier otra ruta o método.
  */
 const READS = new Set(['', 'summary']);
-// Crear el negocio, avanzar un pedido y registrar un cobro o una devolución.
-const WRITES = new Set(['', 'status', 'collections']);
+// Crear el negocio, avanzar un pedido, registrar un cobro o una devolución, y preparar un
+// pedido con el inventario: calcular el consumo (`preview`), iniciar (`produce`) y cerrar con el
+// costo real (`finish`, que con `confirm: false` solo calcula).
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish']);
 
 export function backendBusinessPath(method: string, path: string[] | undefined): string | null {
   const parts = path ?? [];

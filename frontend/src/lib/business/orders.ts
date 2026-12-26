@@ -18,8 +18,7 @@ export type Order = {
   cart?: string | null;
   discount?: number;
   estimated?: number;
-  // La web solo lee el resultado de la tanda (el detalle de producción vive en la app).
-  production?: { result?: { total: number } | null } | null;
+  production?: import("./inventory").Run | null;
   quote: string;
   customer: string;
   status: Status;

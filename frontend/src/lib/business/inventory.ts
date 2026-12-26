@@ -1,0 +1,150 @@
+// Copia de mobile/src/business/inventory.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
+import { numberField, type Workshop } from "./model";
+export type Lot = {
+  expiry?: string | null;
+  id: string;
+  offer: string | null;
+  purchasedOffer?: string | null;
+  recipe: string | null;
+  remaining: number;
+  value: number;
+  created: string;
+};
+export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
+  let supplies = 0;
+  let prepared = 0;
+  let count = 0;
+  for (const lot of lots) {
+    if (lot.offer) {
+      supplies += lot.value;
+      count++;
+    } else prepared += lot.value;
+  }
+  return { supplies, prepared, count, total: supplies + prepared };
+}
+
+export type Stock = {
+  today?: string;
+  usage?: Record<string, number>;
+  losses?: number;
+  supplies?: unknown[]; // pedidos a proveedores: solo en la app
+  version: number;
+  lots: Lot[];
+  events: {
+    version: number;
+    kind: "purchase" | "discard" | "start" | "finish";
+    created: string;
+    detail: {
+      name: string;
+      cents: number;
+      reason?: string;
+      amount?: number;
+      prepared?: boolean;
+      unit?: string;
+      supplier?: string;
+    };
+  }[];
+};
+export type Outcome = {
+  total: number;
+  profit: number;
+  variance: number;
+  reused: number;
+  materials: number;
+  labor: number;
+  extras: number;
+  packaging: number;
+  retained: number;
+  results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
+};
+export type Run = {
+  estimated: number;
+  packaging: number;
+  result?: Outcome;
+  steps: {
+    recipe: string;
+    name: string;
+    revision: number;
+    required: number;
+    fresh: number;
+    batches: number;
+    produced: number;
+    active: number;
+    extras: number;
+    supplies: {
+      offer: string;
+      name: string;
+      supplier: string;
+      unit: string;
+      amount: number;
+      missing: number;
+    }[];
+  }[];
+};
+export function rawAmount(text: string, unit: string, label: string) {
+  return unit === "u"
+    ? numberField(text, label, false, 1, 1e12) * 100
+    : numberField(text, label, true, 1, 1e14);
+}
+// Se consumen copias de los lotes, primero los que vencen antes.
+export function stockQueue(stock: Stock) {
+  const lists = new Map<string, Lot[]>();
+  for (const lot of stock.lots) {
+    if (!lot.offer) continue;
+    const list = lists.get(lot.offer) ?? [];
+    list.push({ ...lot });
+    lists.set(lot.offer, list);
+  }
+  for (const list of lists.values())
+    list.sort((a, b) => (b.expiry ?? "9999").localeCompare(a.expiry ?? "9999"));
+  return (id: string, date: string, needed: number) => {
+    const list = lists.get(id);
+    const day = stock.today && date < stock.today ? stock.today : date;
+    while (list?.length && needed > 0) {
+      const lot = list[list.length - 1];
+      if (lot.expiry && lot.expiry < day) {
+        list.pop();
+        continue;
+      }
+      const take = Math.min(needed, lot.remaining);
+      needed -= take;
+      lot.remaining -= take;
+      if (!lot.remaining) list.pop();
+    }
+    return needed;
+  };
+}
+export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "purchases">) {
+  const take = stockQueue(stock);
+  const balances = new Map<string, number>();
+  type Day = Workshop["purchases"][string];
+  const days: Record<
+    string,
+    Omit<Day, "items"> & { items: (Day["items"][number] & { shortage: number })[] }
+  > = {};
+  for (const date of Object.keys(purchases).sort()) {
+    const day = purchases[date];
+    const items = day.items.map((item) => {
+      const deficit = take(item.id, date, Math.round(item.gross * 100)) - (balances.get(item.id) ?? 0);
+      const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
+      balances.set(item.id, packs * item.size * 100 - deficit);
+      return { ...item, shortage: Math.max(0, deficit) / 100, packs, cost: packs * (item.cost / item.packs) };
+    });
+    days[date] = { ...day, items, total: items.reduce((sum, i) => sum + i.cost, 0) };
+  }
+  return days;
+}
+
+// Texto para llevar de compras. No incluye precios internos ni datos de clientes.
+export function shoppingList(list: Workshop["purchases"][string]) {
+  const suppliers = new Map<string, string[]>();
+  for (const item of list.items) {
+    if (item.packs <= 0) continue;
+    const name = item.supplier.trim() || "Sin proveedor";
+    const lines = suppliers.get(name) ?? [];
+    lines.push("• " + item.name + " · " + item.packs + " × " + item.size + " " + item.unit);
+    suppliers.set(name, lines);
+  }
+  return Array.from(suppliers, ([name, lines]) => [name, ...lines].join("\n")).join("\n\n");
+}
