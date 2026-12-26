@@ -1,3 +1,4 @@
+import { Amount } from "./MoneyRows";
 import { monthlyExpenses } from "./cash";
 import { Balance, PlanPanel } from "./PlanPanel";
 import { useEffect, useState } from "react";
@@ -8,29 +9,35 @@ import Tap from "../components/Tap";
 import { monthLong } from "../member/format";
 import { todayEcuador } from "../member/finance/input";
 import { GhostButton, FormError, Segmented } from "../member/finance/kit";
-import { Card, Eyebrow, s } from "../member/ui";
+import { Bar, Card, Dot, Eyebrow, s } from "../member/ui";
 import { money, type Workshop } from "./model";
 import { percent, shiftMonth, supplyAlerts, type Report } from "./insights";
 
 type Props = { session: Session; data: Workshop; inventory: () => void };
-function Amount({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={s.row}>
-      <Text style={[s.text, { flex: 1 }]}>{label}</Text>
-      <Text style={s.label}>{money(value)}</Text>
-    </View>
-  );
-}
 function Sales({ r, recorded }: { r: Report; recorded: number }) {
+  const comparable = r.measured > 0 && r.profit >= 0 && r.cost >= 0;
   const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
   return (
     <>
       <Card>
-        <Eyebrow>Resultado de entregas con costo</Eyebrow>
+        <Eyebrow>Resultado bruto de entregas</Eyebrow>
         <Text style={[s.title, { fontSize: 28, color: r.profit < 0 ? "#98351E" : brand.forest }]}>
           {r.count > r.missing ? money(r.profit) : "Sin datos"}
         </Text>
-        {r.measured > 0 && <Text style={s.label}>Margen sobre venta · {percent(r.profit, r.measured)}</Text>}
+        {r.measured > 0 && (
+          <View style={s.row}>
+            {comparable && <Dot color={brand.forest} />}
+            <Text style={[s.label, { flex: 1 }]}>
+              Margen · {percent(r.profit, r.measured).replace(" ", "\u00a0")}
+            </Text>
+          </View>
+        )}
+        {comparable && (
+          <View style={{ flexDirection: "row", height: 10, borderRadius: 5, overflow: "hidden" }}>
+            <View style={{ flex: r.cost, backgroundColor: brand.gold }} />
+            <View style={{ flex: r.profit, backgroundColor: brand.forest }} />
+          </View>
+        )}
         <Amount label={"Ventas entregadas (" + r.count + ")"} value={r.sales} />
         {r.missing > 0 && (
           <>
@@ -38,9 +45,9 @@ function Sales({ r, recorded }: { r: Report; recorded: number }) {
             <Amount label="Ventas con costo" value={r.measured} />
           </>
         )}
-        <Amount label="Costo de producción" value={r.cost} />
+        <Amount label="Producción" value={r.cost} color={comparable ? brand.gold : undefined} />
         <Text style={s.small}>
-          La venta cuenta al registrar la entrega. Las bajas y cancelaciones se muestran en Taller.
+          Las ventas cuentan al entregar. Consulta las bajas y cancelaciones en Taller.
         </Text>
         {r.undated > 0 && (
           <Text style={s.small}>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Text>
@@ -58,27 +65,27 @@ function Sales({ r, recorded }: { r: Report; recorded: number }) {
       {!r.products.length && (
         <Text style={s.small}>Aquí aparecerán las entregas con una preparación cerrada.</Text>
       )}
+      {r.products.length > 1 && (
+        <Text style={s.small}>
+          Las barras comparan el importe de cada ganancia o pérdida. La más larga indica el mayor importe.
+        </Text>
+      )}
       {r.products.map((p) => (
         <Card key={p.family}>
           <Text style={s.label}>
             {p.name} · {p.quantity} uds.
           </Text>
-          <Text style={s.title}>
-            {money(p.profit)} · {percent(p.profit, p.sale)}
-          </Text>
-          <View style={{ height: 8, borderRadius: 5, backgroundColor: brand.line }}>
-            <View
-              style={{
-                height: 8,
-                borderRadius: 5,
-                width: `${(Math.abs(p.profit) * 100) / peak}%`,
-                backgroundColor: p.profit < 0 ? "#98351E" : brand.forest,
-              }}
+          <Amount label={"Margen " + percent(p.profit, p.sale)} value={p.profit} strong />
+          {r.products.length > 1 && (
+            <Bar
+              pct={(100 * Math.abs(p.profit)) / peak}
+              color={p.profit < 0 ? "#98351E" : brand.forest}
+              track={brand.line}
+              height={8}
             />
-          </View>
-          <Text style={s.small}>
-            Ventas {money(p.sale)} · Costo {money(p.cost)}
-          </Text>
+          )}
+          <Amount label="Ventas" value={p.sale} />
+          <Amount label="Costo" value={p.cost} />
         </Card>
       ))}
     </>
@@ -112,20 +119,19 @@ function WorkshopReview({ r, data, inventory }: { r: Report; data: Workshop; inv
         ))}
         <Text style={s.small}>El costo de la tanda ya incluye los descartes.</Text>
       </Card>
-      <Card style={{ backgroundColor: alerts.length ? brand.goldWash : "white" }}>
-        <Eyebrow>Existencias actuales · todos los pedidos confirmados</Eyebrow>
+      <Card>
+        <Eyebrow>Insumos para pedidos confirmados</Eyebrow>
         <Text style={s.title}>
           {alerts.length
             ? "Por comprar · " + money(alerts.reduce((n, i) => n + i.cost, 0))
             : "Sin faltantes previstos"}
         </Text>
         {alerts.map((i) => (
-          <View key={i.id + i.date}>
-            <Text style={s.label}>
-              {i.name} · {i.supplier}
-            </Text>
-            <Text style={s.text}>
-              {i.date.split("-").reverse().join("/")} · {i.packs} × {i.size} {i.unit} · {money(i.cost)}
+          <View key={i.id + i.date} style={{ gap: 5 }}>
+            <View style={s.divider} />
+            <Amount label={i.name + " · " + i.supplier} value={i.cost} />
+            <Text style={s.small}>
+              {i.date.split("-").reverse().join("/")} · {i.packs} × {i.size} {i.unit}
             </Text>
           </View>
         ))}
@@ -231,7 +237,10 @@ export function InsightsPanel({ session, data, inventory }: Props) {
             {([-1, 0, 1] as const).map((step) => {
               if (!step)
                 return (
-                  <Text key={step} style={[s.label, { textTransform: "capitalize" }]}>
+                  <Text
+                    key={step}
+                    style={[s.label, { flex: 1, textAlign: "center", textTransform: "capitalize" }]}
+                  >
                     {monthLong(Number(month.slice(5)) - 1)} {month.slice(0, 4)}
                   </Text>
                 );

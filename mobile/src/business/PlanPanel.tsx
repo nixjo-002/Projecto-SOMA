@@ -1,10 +1,11 @@
+import { Amount } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { brand } from "../brand";
 import { todayEcuador } from "../member/finance/input";
 import { Field, GhostButton, Chips } from "../member/finance/kit";
-import { Card, Eyebrow, s } from "../member/ui";
+import { Bar, Card, Eyebrow, s } from "../member/ui";
 import { money, numberField, recipeName, type Workshop } from "./model";
 import { when } from "./orders";
 import { percent, type Report } from "./insights";
@@ -22,24 +23,34 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
   return (
     <Card>
       <Eyebrow>Punto de equilibrio del mes</Eyebrow>
-      <Text style={s.label}>Gastos registrados · {money(recorded)}</Text>
-      <Text style={s.text}>
-        Resultado tras gastos y bajas · {money(r.profit - recorded - r.losses - r.cancelledCost)}
-      </Text>
-      <Field label="Gastos fijos adicionales ($)">
+      <Amount label="Gastos registrados" value={recorded} />
+      <Amount label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />
+      <Amount
+        label="Resultado tras gastos y bajas"
+        strong
+        value={r.profit - recorded - r.losses - r.cancelledCost}
+      />
+      <View style={s.divider} />
+      <Field
+        label="Simular gastos adicionales (USD)"
+        hint="No se guarda. Excluye los gastos que ya incluiste en las recetas."
+      >
         <BusinessInput
           accessibilityLabel="Gastos fijos adicionales"
           keyboardType="decimal-pad"
           value={input}
           placeholder="0,00"
           maxLength={12}
+          invalid={expenses === null}
           onChangeText={setInput}
         />
       </Field>
       {!input && !recorded && !r.losses && !r.cancelledCost ? (
         <Text style={s.text}>Ingresa tus gastos para estimar cuánto falta vender.</Text>
       ) : expenses === null ? (
-        <Text style={s.small}>Usa un importe de cero o más con hasta dos decimales.</Text>
+        <Text accessibilityRole="alert" style={{ color: "#B42318" }}>
+          Usa un importe de cero o más con hasta dos decimales.
+        </Text>
       ) : !result ? (
         <Text style={s.text}>
           Se necesita un margen positivo en entregas con costo para proyectar la meta.
@@ -49,16 +60,14 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
           <Text style={s.title}>
             {result.remaining ? money(result.remaining) + " por vender" : "Gastos cubiertos"}
           </Text>
-          <Text style={s.text}>
-            Meta de ventas · {money(result.target)}
-            {"\n"}Resultado tras gastos · {money(result.balance)}
-          </Text>
+          {result.target > 0 && (
+            <Bar pct={(100 * r.measured) / result.target} track={brand.line} color={brand.forest} />
+          )}
+          <Amount label="Meta de ventas" value={result.target} />
+          {!!expenses && <Amount label="Resultado simulado" value={result.balance} strong />}
+          <Text style={s.small}>Proyección según el margen de las entregas con costo.</Text>
         </>
       )}
-      <Text style={s.small}>
-        Simulación con el margen de las entregas con costo. Incluye {money(r.losses + r.cancelledCost)} de
-        bajas y cancelaciones. Evita repetir gastos incluidos en las recetas. El importe no se guarda.
-      </Text>
     </Card>
   );
 }

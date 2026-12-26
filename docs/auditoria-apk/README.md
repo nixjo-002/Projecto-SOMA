@@ -49,3 +49,14 @@ Prueba en el emulador Android de 343 × 640 dp con Casa Miel. Se restauraron la 
 - **Cobertura pendiente.** Los diálogos de venta de varios productos, devolución y reprogramación se revisaron en código. Falta probarlos con TalkBack y en un teléfono físico. No se midió el rendimiento de una compilación de distribución.
 
 TypeScript, lint, 251 pruebas móviles y exportación Android con Expo.
+
+## Caja, inventario y resultados · 26 de diciembre
+
+Prueba con Casa Miel en Android local, a escala normal y en pantalla compacta de 343 × 640 dp con texto al 130 %. Se restauraron la escala y el tamaño originales.
+
+- **[Caja y flujo](caja-flujo.png).** El saldo de $1.30, las deudas de $1.00 y las compras previstas de $31.12 dejan un faltante de $30.82 para cubrir las reservas. La proyección incluye además los cobros previstos. Las barras comparan entradas y salidas con el mismo máximo en todos los días.
+- **[Inventario](inventario-valor.png).** Los insumos suman $7.42 y las preparaciones $0.70. La barra representa valor monetario. Cada fila conserva el número de lotes. Se probaron lotes repetidos, sin costo e inventario vacío con Vitest.
+- **[Ventas del mes](resultados-mes.png).** El margen del 30,5 % se calcula sobre entregas con costo. La distribución visual entre costo y resultado bruto se omite si hay pérdidas. Se ajustaron las etiquetas para [letra ampliada](resultados-130.png).
+- **[Simulación](resultado-simulado.png).** Con $10 de gastos adicionales el resultado registrado se mantuvo en $5.82. El simulado pasó a −$4.18 y faltaron $13.71 en ventas para alcanzar la meta de $37.71. Se salió sin guardar movimientos.
+
+Pasaron TypeScript, lint, 253 pruebas móviles y la exportación Android. Quedan sin comprobación visual el cierre mensual guardado y las comparaciones entre varios productos con pérdidas. No se midieron tiempos de cuadro en un dispositivo físico.

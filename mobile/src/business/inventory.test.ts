@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { netPurchases, rawAmount } from "./inventory";
+import { stockValue, netPurchases, rawAmount } from "./inventory";
 it("respeta las centésimas y exige unidades enteras", () => {
   expect(rawAmount("12,35", "g", "Harina")).toBe(1235);
   expect(rawAmount("2", "u", "Huevos")).toBe(200);
@@ -32,4 +32,19 @@ it("arrastra los paquetes previstos por fecha sin mezclar ofertas ni descontar p
   });
   expect(Object.values(result).map((d) => d.total)).toEqual([360, 0, 360]);
   expect(day.items[0].packs).toBe(1);
+});
+
+it("suma el valor de cada lote en centavos aunque se repita el proveedor", () => {
+  expect(
+    stockValue([
+      { offer: "a", value: 382 },
+      { offer: "a", value: 360 },
+      { offer: null, value: 70 },
+    ]),
+  ).toEqual({ supplies: 742, prepared: 70, count: 2, total: 812 });
+});
+
+it("distingue un lote sin costo de un inventario vacío", () => {
+  expect(stockValue([])).toEqual({ supplies: 0, prepared: 0, count: 0, total: 0 });
+  expect(stockValue([{ offer: "a", value: 0 }]).count).toBe(1);
 });

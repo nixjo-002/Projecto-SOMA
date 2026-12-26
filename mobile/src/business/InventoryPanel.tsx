@@ -1,3 +1,6 @@
+import { Amount } from "./MoneyRows";
+import { ItemAction } from "./ItemAction";
+import { brand } from "../brand";
 import { BusinessInput } from "./BusinessInput";
 import { currentIds } from "./offerHistory";
 import { ItemIcon } from "./ItemIcon";
@@ -10,10 +13,11 @@ import { Card, Eyebrow, s } from "../member/ui";
 import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, offerLabel, type Workshop } from "./model";
-import { rawAmount, type Lot } from "./inventory";
+import { stockValue, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: "Costo del pedido" };
+const lotCount = (count: number) => (count === 1 ? "1 lote" : count + " lotes");
 function describe(data: Workshop, l: Lot) {
   const offer = data.offers.find((o) => o.id === l.offer);
   const recipe = data.recipes.find((r) => r.id === l.recipe);
@@ -28,17 +32,26 @@ function describe(data: Workshop, l: Lot) {
 export function Inventory(props: Props & { addOffer: () => void }) {
   const { data } = props;
   const { lots, events } = data.stock;
+  const totals = useMemo(() => stockValue(lots), [lots]);
   const [mode, setMode] = useState<"lots" | "events">("lots");
   const [edit, setEdit] = useState<Lot | "buy" | null>(null);
   return (
     <>
       <Card>
         <Eyebrow>Valor en inventario</Eyebrow>
-        <Text style={s.title}>{money(lots.reduce((n, l) => n + l.value, 0))}</Text>
-        <Text style={s.small}>
-          {lots.filter((l) => l.offer).length} lotes de insumos · {lots.filter((l) => l.recipe).length} de
-          preparaciones
-        </Text>
+        <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
+        {totals.total > 0 && (
+          <View style={{ flexDirection: "row", height: 9, borderRadius: 5, overflow: "hidden" }}>
+            <View style={{ flex: totals.supplies, backgroundColor: brand.forest }} />
+            <View style={{ flex: totals.prepared, backgroundColor: brand.gold }} />
+          </View>
+        )}
+        <Amount label={"Insumos · " + lotCount(totals.count)} value={totals.supplies} color={brand.forest} />
+        <Amount
+          label={"Preparaciones · " + lotCount(lots.length - totals.count)}
+          value={totals.prepared}
+          color={brand.gold}
+        />
         {data.offers.length ? (
           <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
         ) : (
@@ -69,9 +82,6 @@ export function Inventory(props: Props & { addOffer: () => void }) {
               const item = describe(data, l);
               return (
                 <Card key={l.id}>
-                  <Eyebrow>
-                    {item.origin} · {l.created}
-                  </Eyebrow>
                   <View style={s.row}>
                     <ItemIcon
                       icon={item.icon}
@@ -79,12 +89,23 @@ export function Inventory(props: Props & { addOffer: () => void }) {
                       kind={l.offer ? "supply" : "product"}
                       size={52}
                     />
-                    <Text style={[s.title, { flex: 1 }]}>{item.name}</Text>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={s.title}>{item.name}</Text>
+                      <Text style={s.small}>
+                        {item.origin} · {l.created}
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={s.label}>
-                    {item.amount} {item.unit} · {money(l.value)}
-                  </Text>
-                  <GhostButton label="Dar de baja" onPress={() => setEdit(l)} />
+                  <Amount label={item.amount + " " + item.unit} value={l.value} />
+                  <View style={s.divider} />
+                  <View style={{ alignItems: "flex-end" }}>
+                    <ItemAction
+                      icon="remove-circle-outline"
+                      label="Dar de baja"
+                      item={[item.name, item.origin, l.created].join(" · ")}
+                      onPress={() => setEdit(l)}
+                    />
+                  </View>
                 </Card>
               );
             }}

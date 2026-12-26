@@ -1,3 +1,4 @@
+import { Amount, CashBars } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -157,6 +158,7 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
   const current = book.today.slice(0, 7);
   const [month, setMonth] = useState(current);
   const f = forecast(book, data);
+  const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
   const day = book.days.find((d) => d.day === book.today);
   const days = book.days.filter((d) => d.day.startsWith(month));
   const entries = book.entries.filter((e) => e.day.startsWith(month) && e.kind !== "close").reverse();
@@ -167,9 +169,15 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
       <Hero>
         <Eyebrow light>Saldo de caja y transferencias</Eyebrow>
         <BigMoney light value={book.balance / 100} />
-        <Text style={s.heroText}>
-          Tras reservar todas las deudas y las compras de siete días · {money(f.available)}
-        </Text>
+        <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.22)", marginVertical: 5 }} />
+        <Amount light label="Deudas pendientes" value={f.owed} />
+        <Amount light label="Compras de 7 días" value={f.plan.total} />
+        <Amount
+          light
+          strong
+          label={f.available < 0 ? "Falta para reservar" : "Disponible tras reservas"}
+          value={Math.abs(f.available)}
+        />
       </Hero>
       <Segmented
         adaptive
@@ -186,13 +194,11 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
         <>
           <Card>
             <Eyebrow>{date(book.today)}</Eyebrow>
-            <Text style={s.text}>
-              Saldo inicial · {money(book.balance - (day?.incoming ?? 0) + (day?.outgoing ?? 0))}
-            </Text>
-            <Text style={s.label}>
-              Entradas · {money(day?.incoming ?? 0)}
-              {"\n"}Salidas · {money(day?.outgoing ?? 0)}
-            </Text>
+            <Amount
+              label="Saldo inicial"
+              value={book.balance - (day?.incoming ?? 0) + (day?.outgoing ?? 0)}
+            />
+            <CashBars incoming={day?.incoming ?? 0} outgoing={day?.outgoing ?? 0} />
             <Text style={s.small}>
               Incluye cobros, devoluciones y compras de inventario. Registra el saldo inicial como aporte solo
               si aún no figura en caja.
@@ -246,17 +252,14 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
           <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
           <Text style={s.title}>{money(f.balance)}</Text>
           <Text style={s.small}>
-            Supone cobro al entregar, pago al vencer y compra al iniciar. Los atrasos se incluyen hoy. Las
-            compras previstas suman {money(f.plan.total)}. El saldo real solo cambia al registrar movimientos.
+            Proyección con cobros al entregar, pagos al vencer y compras al iniciar. Los atrasos cuentan hoy.
+            El saldo real solo cambia al registrar movimientos.
           </Text>
           {f.timeline.map((t) => (
-            <View key={t.day}>
-              <Text style={s.label}>
-                {date(t.day)} · Saldo {money(t.balance)}
-              </Text>
-              <Text style={s.text}>
-                Entra {money(t.incoming)} · Sale {money(t.outgoing)}
-              </Text>
+            <View key={t.day} style={{ gap: 7 }}>
+              <View style={s.divider} />
+              <Amount label={"Saldo al " + date(t.day)} value={t.balance} />
+              <CashBars incoming={t.incoming} outgoing={t.outgoing} peak={peak} />
             </View>
           ))}
           {!f.timeline.length && <Text style={s.text}>Sin movimientos previstos.</Text>}
@@ -278,14 +281,12 @@ export function CashPanel({ book, data, session, reload, orders }: Props) {
             {closed ? (
               <>
                 <Eyebrow>Cierre guardado</Eyebrow>
-                <Text style={s.text}>
-                  Apertura · {money(closed.opening)}
-                  {"\n"}Entradas · {money(closed.incoming)}
-                  {"\n"}Salidas · {money(closed.outgoing)}
-                  {"\n"}Cierre · {money(closed.closing)}
-                  {"\n"}Ventas con costo · {money(closed.measured)}
-                  {"\n"}Resultado tras gastos · {money(closed.profit)}
-                </Text>
+                <Amount label="Apertura" value={closed.opening} />
+                <CashBars incoming={closed.incoming} outgoing={closed.outgoing} />
+                <Amount label="Cierre" value={closed.closing} strong />
+                <View style={s.divider} />
+                <Amount label="Ventas con costo" value={closed.measured} />
+                <Amount label="Resultado tras gastos" value={closed.profit} />
                 {!!closed.missing && (
                   <Text style={s.small}>Entregas sin costo excluidas · {closed.missing}</Text>
                 )}

@@ -7,6 +7,19 @@ export type Lot = {
   value: number;
   created: string;
 };
+export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
+  let supplies = 0;
+  let prepared = 0;
+  let count = 0;
+  for (const lot of lots) {
+    if (lot.offer) {
+      supplies += lot.value;
+      count++;
+    } else prepared += lot.value;
+  }
+  return { supplies, prepared, count, total: supplies + prepared };
+}
+
 export type Stock = {
   version: number;
   lots: Lot[];
