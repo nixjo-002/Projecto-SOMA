@@ -243,6 +243,14 @@ Al editar una publicación, toca **Plantilla** bajo la vista previa. Se abre un 
 
 Elige el formato, el estilo y la posición. Toca la imagen para comprobar el encuadre antes de compartir. Si la ficha no muestra una foto, las cuatro plantillas sectoriales usan un motivo gráfico con el color de marca. La plantilla se aplica a ese envío, sin cambiar las fichas ni la página. La vista previa del enlace utiliza la plantilla seleccionada en formato horizontal clásico. El PNG conserva todas las opciones elegidas.
 
+#### Elegir la foto en Android local
+
+En productos, recetas y fotos de productos o promociones de la biblioteca, selecciona una imagen y pulsa [Usar original](mi-negocio/selector-original.png) para conservar el encuadre sin filtros. Para comparar, pulsa **Mejorar con SOMA**, desliza sobre la foto y elige [Usar mejorada](mi-negocio/selector-mejorada.png) o **Usar original**. Volver cancela la elección. Los comprobantes, logos y portadas conservan sus selectores.
+
+La galería conserva el archivo. Se prepara una copia JPEG de hasta 1600 px en el lado largo y 675 kB. La transparencia se compone en blanco. Las miniaturas privadas tienen hasta 320 px. Las tarjetas públicas secundarias solicitan una versión de hasta 960 px cuando el archivo supera 120 kB y solo se sustituye si pesa menos.
+
+El módulo se activa al compilar con `SOMA_VARIANT=local` en Android 9 o superior. Se probó en Android 15 con datos simulados del propietario, incluido el retorno al formulario y la cancelación. La vista previa de Casa Miel a 375 y 1440 px mantuvo el total al cambiar de tamaño. No se envió ningún pedido.
+
 #### Mejorar la foto de una publicación
 
 El [piloto de recorte local para Android](../mobile/photo-lab/README.md) permite probar fondos y exportar un PNG en una aplicación de ensayo independiente.

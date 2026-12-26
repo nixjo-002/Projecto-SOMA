@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from "expo-modules-core";
 import { File } from "expo-file-system";
 import { launchImageLibraryAsync } from "expo-image-picker";
 
@@ -10,7 +11,39 @@ const settings = {
   proof: { quality: 0.55, allowsEditing: false },
 } as const;
 
+const studio = requireOptionalNativeModule<{
+  available: boolean;
+  choose(): Promise<string | null>;
+}>("SomaPhoto");
+
+export function canImprove(kind: keyof typeof settings) {
+  return (kind === "photo" || kind === "promo") && studio?.available === true;
+}
+
+async function choosePhoto() {
+  const uri = await studio?.choose().catch(() => {
+    throw new Error("No se pudo abrir el editor. Vuelve a intentarlo.");
+  });
+  if (!uri) return;
+  if (!/^file:\/\/.*\/soma-photo-[a-f0-9-]{36}\.jpg$/.test(uri))
+    throw new Error("No se pudo recuperar la foto.");
+  const file = new File(uri);
+  try {
+    if (!file.size || file.size > 675000) throw new Error("Elige una foto de hasta 675 kB.");
+    const bytes = await file.base64();
+    if (!bytes.startsWith("/9j/")) throw new Error("Vuelve a elegir la foto.");
+    return bytes;
+  } finally {
+    try {
+      file.delete();
+    } catch {
+      // Android may already have reclaimed the cache entry.
+    }
+  }
+}
+
 export async function pickImage(kind: keyof typeof settings) {
+  if (canImprove(kind)) return choosePhoto();
   const options = settings[kind];
   let result;
   try {

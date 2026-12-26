@@ -31,7 +31,14 @@ for doc in microsoft/onnxruntime/v1.22.0/{LICENSE,ThirdPartyNotices.txt} xuebinq
 done
 unzip -oq "$cache/ort.aar" classes.jar 'jni/*' -d "$out"
 cp AndroidManifest.xml "$out/"
-sources=(Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java Signature.java Detail.java Inspector.java Focus.java Border.java)
+sources=(UploadPhoto.java Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java Signature.java Detail.java Inspector.java Focus.java Border.java)
+if [[ ${1:-} == module ]]; then
+  dest=${2:?}
+  mkdir -p "$dest/src"
+  cp "${sources[@]}" "$dest/src/"
+  cp -r "$out"/{classes.jar,assets,jni} "$dest/"
+  exit 0
+fi
 target=preview
 if [[ ${1:-} == bench ]];then
   target=bench

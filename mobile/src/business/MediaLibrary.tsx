@@ -8,7 +8,7 @@ import SomaDialog from "../components/SomaDialog";
 import { s } from "../member/ui";
 import { Chips, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { BusinessInput } from "./BusinessInput";
-import { pickImage } from "./pickImage";
+import { canImprove, pickImage } from "./pickImage";
 
 const labels = { photo: "Productos", cover: "Portadas", logo: "Logos", promo: "Promociones" };
 type Kind = keyof typeof labels;
@@ -69,6 +69,10 @@ export function MediaLibrary({
         api<Page>(path, session, { action: "list", search: query, filter, offset })
           .then((data) => {
             if (!live) return;
+            if (!Array.isArray(data?.items) || !Number.isInteger(data.count) || !Number.isInteger(data.total)) {
+              report("No se pudo cargar la biblioteca. Vuelve a intentarlo.");
+              return;
+            }
             if (!data.items.length && offset > 0) move(0);
             else setPage(data);
           })
@@ -244,8 +248,12 @@ export function MediaLibrary({
             />
           </Field>
           <Text style={s.small}>
-            {kind === "logo" ? "PNG o JPEG sin recorte. " : ""}Hasta 675 kB. La imagen queda en la biblioteca
-            aunque descartes los cambios de la tienda.
+            {canImprove(kind)
+              ? "Elige la original o mejórala en tu teléfono. SOMA ajusta la copia a 675 kB como máximo."
+              : kind === "logo"
+                ? "PNG o JPEG sin recorte de hasta 675 kB."
+                : "Hasta 675 kB."}{" "}
+            La imagen queda en la biblioteca aunque descartes los cambios de la tienda.
           </Text>
           <PrimaryButton
             label={target ? "Subir y usar en el borrador" : "Subir desde la galería"}

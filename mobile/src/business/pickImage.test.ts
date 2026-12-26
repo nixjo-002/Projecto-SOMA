@@ -29,10 +29,11 @@ it("mantiene el comprobante completo y respeta el límite de tamaño", async () 
   await expect(pickImage("proof")).rejects.toThrow("675 kB");
 });
 
-const file = vi.hoisted(() => ({ size: 130, base64: vi.fn() }));
+const file = vi.hoisted(() => ({ size: 130, delete: vi.fn(), base64: vi.fn() }));
 vi.mock("expo-file-system", () => ({
   File: class {
     size = file.size;
+    delete = file.delete;
     base64 = file.base64;
   },
 }));
@@ -43,4 +44,25 @@ it("lee el PNG original y descarta formatos no admitidos", async () => {
   file.base64.mockResolvedValueOnce("iVBORw0KGgoXYZ").mockResolvedValueOnce("incorrecto");
   expect(await pickImage("logo")).toBe("iVBORw0KGgoXYZ");
   await expect(pickImage("logo")).rejects.toThrow("PNG o JPEG");
+});
+
+const studio = vi.hoisted(() => ({ available: false, choose: vi.fn() }));
+vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => studio }));
+
+it("lee solo la copia elegida y limpia la caché incluso ante un fallo", async () => {
+  studio.available = true;
+  const uri = "file:///cache/soma-photo-12345678-1234-1234-1234-123456789abc.jpg";
+  studio.choose.mockResolvedValue(uri);
+  file.base64.mockResolvedValueOnce("/9j/abc").mockRejectedValueOnce(new Error("error de lectura"));
+  expect(await pickImage("photo")).toBe("/9j/abc");
+  await expect(pickImage("promo")).rejects.toThrow("error de lectura");
+  expect(file.delete).toHaveBeenCalledTimes(2);
+  studio.choose.mockResolvedValueOnce(null);
+  launch.mockClear();
+  expect(await pickImage("photo")).toBeUndefined();
+  expect(launch).not.toHaveBeenCalled();
+  launch.mockResolvedValueOnce({ canceled: true });
+  await pickImage("proof");
+  expect(launch).toHaveBeenCalledOnce();
+  studio.available = false;
 });

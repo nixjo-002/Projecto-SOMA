@@ -157,12 +157,23 @@ public final class Studio extends Activity {
     pick.setEnabled(!value);
     mark.setEnabled(!value);
     edit.setEnabled(!value && mode >= 2);
-    save.setEnabled(!value && original != null && mode != 0);
+    if (!value && token != null && shown != null) {
+      save.setText(shown == original ? "Mejorar con SOMA" : "Usar mejorada");
+      if (shown == original)
+        improve.setVisibility(View.GONE);
+    }
+    save.setEnabled(!value && original != null && (token != null || mode != 0));
     save.setAlpha(save.isEnabled() ? 1f : .45f);
     for (Button b : controls) b.setEnabled(!value && original != null);
   }
+  private String token;
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    String id = getIntent().getStringExtra("somaPhoto");
+    if (getPackageName().equals(getCallingPackage()) && id != null && id.matches("[a-f0-9-]{36}")) {
+      token = id;
+      labels[PNG] = "Blanco";
+    }
     profiles = getSharedPreferences("studio-brands", MODE_PRIVATE);
     getWindow().getDecorView().setSystemUiVisibility(
         View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -206,6 +217,7 @@ public final class Studio extends Activity {
     });
     sharp = new CheckBox(this);
     sharp.setText("Nitidez");
+    sharp.setPadding(0, 0, dp(6), 0);
     sharp.setChecked(true);
     sharp.setOnClickListener(v -> display(mode));
     pair(detailBar, product, inspect);
@@ -302,6 +314,14 @@ public final class Studio extends Activity {
                                       .setType("image/png")
                                       .putExtra(Intent.EXTRA_TITLE, "SOMA-producto.png"),
             2));
+    if (token != null) {
+      save.setOnClickListener(v -> {
+        if (shown == original)
+          display(FOCUS);
+        else
+          usePhoto(shown);
+      });
+    }
     style(save, true);
     root.addView(save, new LinearLayout.LayoutParams(-1, dp(54)));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
@@ -312,6 +332,8 @@ public final class Studio extends Activity {
     format = button("Formato", v -> selectFormat());
     format.setVisibility(View.GONE);
     pair(options, pick, edit, mark, format);
+    if (token != null)
+      ((LinearLayout.LayoutParams) pick.getLayoutParams()).weight = 1.55f;
     root.addView(options, lp);
     edit.setVisibility(View.GONE);
     style(pick, true);
@@ -321,6 +343,32 @@ public final class Studio extends Activity {
     info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     busy(false);
     setContentView(root);
+    if (token != null && state == null)
+      pick.performClick();
+  }
+  private void usePhoto(Bitmap photo) {
+    busy(true);
+    info.setText("Preparando la copia para tu negocio…");
+    java.io.File output = new java.io.File(getCacheDir(), "soma-photo-" + token + ".jpg");
+    queue.execute(() -> {
+      try {
+        UploadPhoto.write(photo, output);
+        runOnUiThread(() -> {
+          if (isFinishing() || isDestroyed()) {
+            output.delete();
+            return;
+          }
+          setResult(RESULT_OK);
+          finish();
+        });
+      } catch (Exception | OutOfMemoryError e) {
+        output.delete();
+        runOnUiThread(() -> {
+          info.setText("No se pudo preparar la foto. Vuelve a intentarlo.");
+          busy(false);
+        });
+      }
+    });
   }
   private void pair(LinearLayout row, Button... buttons) {
     for (Button b : buttons) {
@@ -722,7 +770,7 @@ public final class Studio extends Activity {
         android.graphics.drawable.GradientDrawable backdropPanel =
             new android.graphics.drawable.GradientDrawable();
         backdropPanel.setCornerRadius(dp(20));
-        backdropPanel.setColor(next == PNG ? 0xffdeded6 : 0xfff8f6f1);
+        backdropPanel.setColor(next == PNG ? (token == null ? 0xffdeded6 : Color.WHITE) : 0xfff8f6f1);
         image.setBackground(backdropPanel);
         image.setOutlineProvider(new ViewOutlineProvider() {
           @Override
@@ -760,6 +808,8 @@ public final class Studio extends Activity {
                 : next == FOCUS ? framing.label + " · Desliza la foto para comparar."
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
+        if (token != null && next == PNG)
+          info.setText("Se guardará sobre fondo blanco.");
         if (next >= FIRST_SET) {
           if (engine.preferScene())
             info.setText("Recorte dudoso. Revisa los bordes al 100 %.");
@@ -797,8 +847,11 @@ public final class Studio extends Activity {
       });
       return;
     }
-    if (result != RESULT_OK || data == null || data.getData() == null)
+    if (result != RESULT_OK || data == null || data.getData() == null) {
+      if (request == 1 && token != null)
+        finish();
       return;
+    }
     Uri uri = data.getData();
     busy(true);
     info.setText(request == 1 ? "Abriendo la foto…" : "Guardando…");
@@ -820,10 +873,14 @@ public final class Studio extends Activity {
             framing = Focus.Frame.FULL;
             look = Focus.Look.PRO;
             original = source;
+            if (token != null) {
+              pick.setText("Usar original");
+              pick.setOnClickListener(v -> usePhoto(original));
+            }
             cut = null;
             shown = null;
             image.setImageDrawable(null);
-            display(PRODUCT);
+            display(token == null ? PRODUCT : 0);
           });
         } else {
           try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
