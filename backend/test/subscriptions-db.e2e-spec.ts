@@ -25,7 +25,7 @@ suite('Servicios de SOMA', () => {
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[a, b]]);
     await pool.end();
   });
-  it('cobra al grupo una vez, valida la cantidad y mantiene las finanzas separadas', async () => {
+  it('reserva la gestión para el corte del grupo y evita duplicar suscripciones', async () => {
     for (const id of [a, b])
       await pool.query(
         "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Test','Servicios',$2,$3,'!')",
@@ -36,7 +36,7 @@ suite('Servicios de SOMA', () => {
         ],
       );
     await pool.query(
-      "INSERT INTO savings_groups(id,name,slug,cycle_year,modules_config) VALUES ($1,$2,$2,2026,'{}')",
+      'INSERT INTO savings_groups(id,name,slug,cycle_year,modules_config) VALUES ($1,$2,$2,2026,\'{"adminFee":{"enabled":true,"amount":0.85}}\' )',
       [g, g],
     );
     await pool.query(
@@ -56,24 +56,20 @@ suite('Servicios de SOMA', () => {
       previous: '0',
       today: info.today,
     };
-    await expect(service.record('admin', { ...pay, units: 1 })).rejects.toThrow(
-      'cambiaron',
+    expect(
+      info.groups.find((row: { id: string }) => row.id === g),
+    ).toMatchObject({ amount: '0.85', enabled: true });
+    expect(info.plans).not.toContainEqual(
+      expect.objectContaining({ code: 'group' }),
     );
-    const attempts = await Promise.allSettled([
-      service.record('admin', pay),
-      service.record('admin', pay),
-    ]);
-    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    await expect(service.price(pay)).rejects.toThrow('cambiaron');
+    await expect(service.record('admin', pay)).rejects.toThrow('cambiaron');
     expect(
       (
-        await pool.query(
-          'SELECT units*cents AS total FROM soma_service_events WHERE target=$1',
-          [g],
-        )
+        await pool.query('SELECT 1 FROM soma_service_events WHERE target=$1', [
+          g,
+        ])
       ).rows,
-    ).toEqual([{ total: 100 }]);
-    expect(
-      (await pool.query('SELECT 1 FROM charges WHERE group_id=$1', [g])).rows,
     ).toHaveLength(0);
     const personal = {
       ...pay,
@@ -82,20 +78,22 @@ suite('Servicios de SOMA', () => {
       units: 1,
       cents: 250,
     };
-    await expect(service.record('admin', personal)).rejects.toThrow(
-      'comprobante',
-    );
+    const attempts = await Promise.allSettled([
+      service.record('admin', personal),
+      service.record('admin', personal),
+    ]);
+    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const receipt = attempts.find((r) => r.status === 'fulfilled')!.value;
+    await expect(
+      service.record('admin', { ...personal, target: b }),
+    ).rejects.toThrow('comprobante');
     expect(
       (
         await pool.query('SELECT 1 FROM personal_profiles WHERE user_id=$1', [
-          a,
+          b,
         ])
       ).rows,
     ).toHaveLength(0);
-    const receipt = await service.record('admin', {
-      ...personal,
-      reference: randomUUID(),
-    });
     const access = async () =>
       (
         await pool.query<{ state: string; business: string }>(

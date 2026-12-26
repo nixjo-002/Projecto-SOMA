@@ -11,7 +11,6 @@ function check(
   access: string,
   controller: typeof CatalogController | typeof StorefrontController,
   handler: string,
-  groupAdmin?: { groupId: string },
 ) {
   const query = jest.fn().mockResolvedValue({
     rows:
@@ -31,7 +30,6 @@ function check(
       getRequest: () => ({
         user: { role: 'user', sub: 'owner' },
         params: { code: 'shop' },
-        groupAdmin,
       }),
     }),
   } as unknown as ExecutionContext;
@@ -55,9 +53,4 @@ it('mantiene la biblioteca y protege la publicación y el catálogo público', a
   await expect(check('web', StorefrontController, 'address')).resolves.toBe(
     true,
   );
-});
-it('bloquea al administrador delegado de un grupo suspendido', async () => {
-  await expect(
-    check('off', CatalogController, 'save', { groupId: 'group' }),
-  ).rejects.toThrow('vencido');
 });

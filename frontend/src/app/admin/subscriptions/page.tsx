@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { CircleDollarSign, UsersRound, Store, Wallet, Globe } from 'lucide-react';
+import Link from 'next/link';
+import AdminFeePayoutPanel from '@/components/admin/groups/[slug]/admin-fee/AdminFeePayoutPanel';
 import AdminSidebar from '@/components/admin/Sidebar';
 import SomaSelect from '@/components/ui/SomaSelect';
 import { somaConfirm } from '@/components/ui/SomaDialog';
@@ -26,7 +28,14 @@ type Data = {
   today: string;
   plans: Plan[];
   events: Entry[];
-  groups: { id: string; name: string; cycle_year: number; units: number }[];
+  groups: {
+    id: string;
+    name: string;
+    cycle_year: number;
+    slug: string | null;
+    amount: string | null;
+    enabled: boolean | null;
+  }[];
   users: (MemberNameParts & { id: string; cedula: string; personal: boolean })[];
 };
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
@@ -117,36 +126,50 @@ export default function Subscriptions() {
           )}
           {!data && !error && <p>Cargando servicios…</p>}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {data?.plans.map((p) => {
-              const Icon = icons[p.code];
-              return (
-                <button
-                  key={p.code}
-                  disabled={busy}
-                  aria-pressed={code === p.code}
-                  onClick={() => {
-                    select(p.code);
-                    notify('');
-                    fail('');
-                  }}
-                  className={
-                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left ' +
-                    (code === p.code
-                      ? 'border-emerald-950 bg-emerald-950 text-white'
-                      : 'border-slate-200 bg-white hover:border-emerald-700')
-                  }
-                >
-                  <Icon size={21} />
-                  <span className="grow font-semibold">{p.title}</span>
-                  <strong className="text-2xl">{money(p.cents)}</strong>
-                  <span className="text-sm">
-                    {p.code === 'group' ? 'Por miembro · ' : ''}Cada {period(p.months)}
-                  </span>
-                </button>
-              );
-            })}
+            {data &&
+              [
+                { code: 'group' as const, title: 'Administración de grupos' },
+                ...data.plans.filter((p) => p.code !== 'group'),
+              ].map((p) => {
+                const Icon = icons[p.code];
+                return (
+                  <button
+                    key={p.code}
+                    disabled={busy}
+                    aria-pressed={code === p.code}
+                    onClick={() => {
+                      select(p.code);
+                      notify('');
+                      fail('');
+                    }}
+                    className={
+                      'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left ' +
+                      (code === p.code
+                        ? 'border-emerald-950 bg-emerald-950 text-white'
+                        : 'border-slate-200 bg-white hover:border-emerald-700')
+                    }
+                  >
+                    <Icon size={21} />
+                    <span className="grow font-semibold">{p.title}</span>
+                    {!('cents' in p) ? (
+                      <>
+                        <strong className="text-xl">Según el grupo</strong>
+                        <span className="text-sm">Ver liquidaciones</span>
+                      </>
+                    ) : (
+                      <>
+                        <strong className="text-2xl">{money(p.cents)}</strong>
+                        <span className="text-sm">Cada {period(p.months)}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
           </div>
-          {data && plan && <Account key={code} plan={plan} data={data} save={save} busy={busy} />}
+          {data && code === 'group' && <GroupService groups={data.groups} version={version} />}
+          {data && code !== 'group' && plan && (
+            <Account key={code} plan={plan} data={data} save={save} busy={busy} />
+          )}
         </div>
       </main>
     </div>
@@ -170,10 +193,11 @@ function Account({
   const [target, choose] = useState('');
   const [search, find] = useState('');
   const [reference, change] = useState('');
-  const group = plan.service === 'group';
-  const accounts = group
-    ? data.groups.map((g) => ({ value: g.id, label: g.name + ' · ' + g.cycle_year, units: g.units }))
-    : data.users.map((u) => ({ value: u.id, label: formatMemberName(u) + ' · ' + u.cedula, units: 1 }));
+  const accounts = data.users.map((u) => ({
+    value: u.id,
+    label: formatMemberName(u) + ' · ' + u.cedula,
+    units: 1,
+  }));
   const account = accounts.find((a) => a.value === target);
   const rows = data.events.filter((e) => e.service === plan.service && e.target === target);
   const last = rows[0];
@@ -193,7 +217,6 @@ function Account({
           plan.title +
           ' · ' +
           money(cents) +
-          (group ? ' por miembro' : '') +
           ' cada ' +
           period(Number(months)) +
           '. Se aplicará a los próximos cobros.',
@@ -275,7 +298,7 @@ function Account({
         {editing && (
           <div className="mt-5 grid items-end gap-4 md:grid-cols-3">
             <label>
-              Precio en USD {group ? 'por miembro' : ''}
+              Precio en USD
               <input
                 className={field}
                 inputMode="decimal"
@@ -298,17 +321,15 @@ function Account({
           </div>
         )}
         <p className="my-4 text-sm leading-6 text-slate-600">
-          {group
-            ? 'Un cobro por grupo según sus miembros activos. Controla el acceso de los administradores delegados. No se descuenta dinero del grupo ni se crean cargos a los socios.'
-            : plan.code === 'personal'
-              ? 'Se conserva el saldo del perfil existente. Un perfil nuevo empieza en cero.'
-              : plan.code === 'web'
-                ? 'Incluye la gestión y la página pública. La publicación se controla desde Mi negocio.'
-                : 'Incluye la gestión. La página pública queda fuera de este plan.'}
+          {plan.code === 'personal'
+            ? 'Se conserva el saldo del perfil existente. Un perfil nuevo empieza en cero.'
+            : plan.code === 'web'
+              ? 'Incluye la gestión y la página pública. La publicación se controla desde Mi negocio.'
+              : 'Incluye la gestión. La página pública queda fuera de este plan.'}
         </p>
         <div className="grid items-end gap-4 md:grid-cols-2">
           <label>
-            Buscar {group ? 'grupo' : 'persona'}
+            Buscar persona
             <input
               type="search"
               className={field}
@@ -318,11 +339,11 @@ function Account({
                 choose('');
                 change('');
               }}
-              placeholder={group ? 'Nombre o año' : 'Nombre o cédula'}
+              placeholder="Nombre o cédula"
             />
           </label>
           <SomaSelect
-            label={group ? 'Grupo' : 'Persona'}
+            label="Persona"
             disabled={busy}
             value={target}
             onChange={(v) => {
@@ -380,11 +401,7 @@ function Account({
             ) : (
               <>
                 <div className="border-t border-slate-200 pt-4">
-                  <p className="text-sm text-slate-600">
-                    {group
-                      ? account.units + ' miembros × ' + money(plan.cents)
-                      : 'Importe por ' + period(plan.months)}
-                  </p>
+                  <p className="text-sm text-slate-600">Importe por {period(plan.months)}</p>
                   <strong className="text-3xl">{money(total)}</strong>
                 </div>
                 <label className="block">
@@ -436,5 +453,71 @@ function Account({
         </div>
       )}
     </>
+  );
+}
+
+function GroupService({ groups, version }: { groups: Data['groups']; version: number }) {
+  const [id, select] = useState('');
+  const [search, find] = useState('');
+  const group = groups.find((g) => g.id === id);
+  const options = groups
+    .map((g) => ({ value: g.id, label: g.name + ' · ' + g.cycle_year }))
+    .filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()));
+  return (
+    <div className="space-y-5">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-xl font-bold">Gestión de grupos</h2>
+        <p className="my-3 text-sm leading-6 text-slate-600">
+          Al día siguiente del vencimiento, SOMA reúne los cargos de gestión y registra el ingreso en la
+          cuenta personal configurada si el corte está activo. Los importes pendientes se cubren con
+          anticipos.
+        </p>
+        <div className="grid items-end gap-4 md:grid-cols-2">
+          <label>
+            Buscar grupo
+            <input
+              type="search"
+              className={field}
+              value={search}
+              placeholder="Nombre o año"
+              onChange={(e) => {
+                find(e.target.value);
+                select('');
+              }}
+            />
+          </label>
+          <SomaSelect
+            label="Grupo y ciclo"
+            value={id}
+            options={[{ value: '', label: 'Selecciona un grupo' }, ...options]}
+            onChange={select}
+          />
+        </div>
+        {group && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+            <div>
+              <p className="text-sm text-slate-600">Tarifa configurada por socio</p>
+              <strong className="text-xl">
+                {!group.enabled
+                  ? 'Gestión desactivada'
+                  : group.amount && Number.isFinite(Number(group.amount))
+                    ? money(Math.round(Number(group.amount) * 100))
+                    : 'Sin importe configurado'}
+              </strong>
+              <p className="text-sm text-slate-600">El corte usa el importe de cada cargo emitido.</p>
+            </div>
+            {group.slug && (
+              <Link
+                className={secondary}
+                href={'/admin/groups/' + encodeURIComponent(group.slug) + '?tab=config'}
+              >
+                Configuración del grupo
+              </Link>
+            )}
+          </div>
+        )}
+      </section>
+      {group && <AdminFeePayoutPanel key={group.id + version} groupId={group.id} />}
+    </div>
   );
 }

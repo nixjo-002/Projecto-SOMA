@@ -210,5 +210,14 @@ describeDb('Pago de gestión en un grupo sin bolsas de capital (Postgres real)',
         expect(items).toEqual([{ charge_id: march, from_fee: '0.30', from_agasajo: '0.20', from_fund: '0.00' }]);
         expect((await loadGroupCash(db, groupId)).cash).toBeCloseTo(9.8, 2);
         expect(rowsOf(await db.query(LEDGER_INTEGRITY_SQL))).toEqual([]);
+
+        // Cambiar la tarifa no modifica los cargos emitidos. Abril sigue pendiente al corte.
+        await insert('adminFee', 0.85, '2026-04');
+        await db.query(`UPDATE savings_groups SET modules_config=jsonb_set(modules_config,'{adminFee,amount}','1.25') WHERE id=$1`, [groupId]);
+        const april = new Date('2026-04-13T13:00:00Z');
+        expect(await payouts.runGroup(groupId, april)).toEqual([expect.objectContaining({ period: '2026-04', total: 0.85 })]);
+        expect(await payouts.runGroup(groupId, april)).toEqual([]);
+        const overview = await payouts.overview(groupId, april);
+        expect(overview.payouts[0]).toMatchObject({ total: 0.85, paid: 0, coveredSavings: 0.85, paidOn: '2026-04-13' });
     });
 });

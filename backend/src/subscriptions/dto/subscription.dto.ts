@@ -9,7 +9,7 @@ import {
   IsString,
 } from 'class-validator';
 export class PlanDto {
-  @IsIn(['group', 'personal', 'business', 'web']) plan: string;
+  @IsIn(['personal', 'business', 'web']) plan: string;
   @IsInt() @Min(1) revision: number;
   @IsInt() @Min(1) @Max(10000000) cents: number;
   @IsInt() @Min(1) @Max(36) months: number;

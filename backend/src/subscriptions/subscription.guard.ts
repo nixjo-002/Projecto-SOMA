@@ -19,10 +19,9 @@ export class SubscriptionGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const base = this.reflector.get<string>(PATH_METADATA, ctx.getClass());
     const route = this.reflector.get<string>(PATH_METADATA, ctx.getHandler());
-    const { user, params, groupAdmin } = ctx.switchToHttp().getRequest<{
+    const { user, params } = ctx.switchToHttp().getRequest<{
       user?: AuthUser;
       params: Record<string, string>;
-      groupAdmin?: { groupId: string };
     }>();
     if (base === 'catalog/:code') {
       const key = route === 'by-address' ? 'a.slug' : 'c.code::text';
@@ -36,9 +35,8 @@ export class SubscriptionGuard implements CanActivate {
       return true;
     }
     if (user?.role !== 'user') return true;
-    const service = groupAdmin
-      ? 'group'
-      : base === 'businesses/me'
+    const service =
+      base === 'businesses/me'
         ? 'business'
         : base === 'personal-management'
           ? 'personal'
@@ -49,7 +47,7 @@ export class SubscriptionGuard implements CanActivate {
     } = await this.db
       .getPool()
       .query<{ access: string }>('SELECT soma_access($1,$2) AS access', [
-        groupAdmin?.groupId ?? user.sub,
+        user.sub,
         service,
       ]);
     if (access === 'off')
