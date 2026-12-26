@@ -83,14 +83,18 @@ export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "pur
   const balances = new Map<string, number>();
   for (const lot of stock.lots)
     if (lot.offer) balances.set(lot.offer, (balances.get(lot.offer) ?? 0) + lot.remaining);
-  const days: Workshop["purchases"] = {};
+  type Day = Workshop["purchases"][string];
+  const days: Record<
+    string,
+    Omit<Day, "items"> & { items: (Day["items"][number] & { shortage: number })[] }
+  > = {};
   for (const date of Object.keys(purchases).sort()) {
     const day = purchases[date];
     const items = day.items.map((item) => {
       const deficit = Math.round(item.gross * 100) - (balances.get(item.id) ?? 0);
       const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
       balances.set(item.id, packs * item.size * 100 - deficit);
-      return { ...item, packs, cost: packs * (item.cost / item.packs) };
+      return { ...item, shortage: Math.max(0, deficit) / 100, packs, cost: packs * (item.cost / item.packs) };
     });
     days[date] = { ...day, items, total: items.reduce((sum, i) => sum + i.cost, 0) };
   }

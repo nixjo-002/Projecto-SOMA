@@ -28,5 +28,5 @@ it("solo alerta el día en que falta una presentación completa", () => {
       stock: { version: 0, lots: [], events: [] },
       purchases: { "2026-12-27": day, "2026-12-26": day },
     }),
-  ).toEqual([{ ...item, date: "2026-12-26" }]);
+  ).toEqual([{ ...item, shortage: 200, date: "2026-12-26" }]);
 });

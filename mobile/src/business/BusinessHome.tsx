@@ -141,7 +141,15 @@ export function BusinessHome({
             </>
           )}
         </Hero>
-        {plan.first && <DayAgenda plan={plan} data={data} open={open} all={() => go("order")} />}
+        {plan.first && (
+          <DayAgenda
+            buy={(date) => go("purchases/" + date)}
+            plan={plan}
+            data={data}
+            open={open}
+            all={() => go("order")}
+          />
+        )}
       </View>
       {setup && <PrimaryButton label={setup.title} onPress={() => go(setup.key)} />}
       <Directory data={data} go={go} startOrder={startOrder} />

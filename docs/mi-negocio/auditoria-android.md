@@ -132,3 +132,11 @@ Se probó el componente del [inicio](agenda-inicio.png) en un emulador Android c
 Cada preparación abre su línea de pedido. La entrega de una venta conjunta reúne todas las líneas abiertas y descuenta anticipos. Al vencer una entrega se muestra una sola acción para revisarla. La agenda usa la hora de Ecuador continental y conserva los pendientes de días anteriores. La [lista de compras](agenda-compras.png) corresponde a la fecha seleccionada y considera el inventario y las compras previstas anteriores. Se verificó la copia al portapapeles sin precios ni nombres de clientes.
 
 La vista de prueba registró la acción al pulsar una fila. No se completaron ventas ni se modificaron existencias. Pasaron 284 pruebas móviles, TypeScript, lint y la exportación local de Expo para Android. Queda pendiente probar el recorrido con la sesión y la API en un teléfono físico.
+
+## Compras y proveedores · 26 de diciembre
+
+En un emulador Android, la [vista de compras](compras-plan.png) de Casa Miel mostró un faltante de 460 g de cacao tras descontar 100 g disponibles. La [comparación](compras-proveedores.png) ordenó los paquetes por desembolso. Dos paquetes de 250 g costaban $4,30 y uno de 500 g costaba $4,60. Ambas opciones dejaban 40 g. El paquete de 1 kg tenía el precio por kilo más bajo, pero exigía pagar $8,10.
+
+El [registro](compras-registro.png) conservó la oferta del pedido y propuso el último precio de esa presentación. La vista aislada usó datos ficticios y llegó hasta el diálogo de confirmación. El registro y el consumo de lotes se probaron por separado con PostgreSQL local desechable.
+
+Pasaron 286 pruebas móviles, 28 unitarias de negocio y 5 de integración con PostgreSQL, junto con TypeScript, lint y la exportación Android. Para la base temporal se compilaron las migraciones con tsconfig.migrations.json antes de aplicar los archivos JavaScript.

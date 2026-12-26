@@ -1,10 +1,11 @@
 import type { Offer } from "./model";
 
 export type PriceLine = { current: Offer; previous: Offer[] };
+export const supplyKey = (name: string, unit: string) => JSON.stringify([name.toLowerCase(), unit]);
 export function offerHistory(offers: Offer[]) {
   const groups = new Map<string, Map<string, PriceLine>>();
   for (const o of [...offers].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
-    const key = JSON.stringify([o.name.toLowerCase(), o.unit]);
+    const key = supplyKey(o.name, o.unit);
     const pack = JSON.stringify([o.supplier.toLowerCase(), o.size]);
     const lines = groups.get(key) ?? new Map<string, PriceLine>();
     groups.set(key, lines);

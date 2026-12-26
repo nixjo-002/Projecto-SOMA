@@ -1,3 +1,4 @@
+import { offerHistory, supplyKey, type PriceLine } from "./offerHistory";
 import { latest, type Workshop, type Offer } from "./model";
 import { supplyAlerts, type Report } from "./insights";
 
@@ -27,20 +28,39 @@ export function review(data: Pick<Workshop, "products" | "priceReview">, goal: n
   return { lines, missing: products.length - lines.length };
 }
 
-export function bestPack(offers: Offer[], name: string, unit: string, amount: number) {
-  const current = new Map<string, Offer>();
-  for (const o of offers) {
-    if (o.name.toLowerCase() !== name.toLowerCase() || o.unit !== unit) continue;
-    const key = JSON.stringify([o.supplier.toLowerCase(), o.size]);
-    const prior = current.get(key);
-    if (!prior || prior.created_at < o.created_at) current.set(key, o);
-  }
-  return [...current.values()]
-    .map((o) => {
-      const packs = Math.ceil(amount / o.size);
-      return { ...o, packs, total: packs * o.cents };
+export function priceIndex(offers: Offer[]) {
+  return new Map(offerHistory(offers).map((group) => [group.key, group.lines]));
+}
+
+export function comparePacks(lines: PriceLine[], amount: number) {
+  const needed = Math.round(amount * 100);
+  return lines
+    .map(({ current, previous }) => {
+      const packs = Math.ceil(needed / (current.size * 100));
+      return {
+        ...current,
+        previous: previous[0],
+        packs,
+        total: packs * current.cents,
+        surplus: (packs * current.size * 100 - needed) / 100,
+      };
     })
-    .sort((a, b) => a.total - b.total || a.size * a.packs - b.size * b.packs)[0];
+    .sort((a, b) => a.total - b.total || a.surplus - b.surplus);
+}
+
+export function bestPack(offers: Offer[], name: string, unit: string, amount: number) {
+  return comparePacks(priceIndex(offers).get(supplyKey(name, unit)) ?? [], amount)[0];
+}
+
+export function purchaseOptions(
+  index: ReturnType<typeof priceIndex>,
+  item: ReturnType<typeof supplyAlerts>[number],
+) {
+  const choices = comparePacks(index.get(supplyKey(item.name, item.unit)) ?? [], item.shortage);
+  const planned = choices.find(
+    (o) => o.supplier.toLowerCase() === item.supplier.toLowerCase() && o.size === item.size,
+  );
+  return { ...item, choices, planned, estimate: planned?.total ?? item.cost };
 }
 
 export function weekly(data: Pick<Workshop, "orders" | "stock" | "purchases" | "offers">, today: string) {
@@ -48,10 +68,11 @@ export function weekly(data: Pick<Workshop, "orders" | "stock" | "purchases" | "
   const work = data.orders
     .filter((o) => o.status === "confirmed" && o.starts.slice(0, 10) <= end)
     .sort((a, b) => a.starts.localeCompare(b.starts));
+  const index = priceIndex(data.offers);
   const items = supplyAlerts(data)
     .filter((i) => i.date <= end)
     .map((i) => {
-      const best = bestPack(data.offers, i.name, i.unit, i.size * i.packs);
+      const best = comparePacks(index.get(supplyKey(i.name, i.unit)) ?? [], i.shortage)[0];
       return { ...i, best };
     });
   return { end, work, items, total: items.reduce((sum, i) => sum + i.cost, 0) };

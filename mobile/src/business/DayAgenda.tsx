@@ -17,6 +17,7 @@ import { Shopping } from "./WorkshopTimeline";
 type Props = {
   data: Workshop;
   plan: ReturnType<typeof dayPlan>;
+  buy: (date: string) => void;
   open: (task: Task) => void;
 };
 
@@ -89,6 +90,7 @@ function DayDetails({
   plan,
   open,
   index,
+  buy,
   close,
 }: Props & {
   index: ReturnType<typeof plannerIndex>;
@@ -143,6 +145,15 @@ function DayDetails({
         )}
       </View>
       {shopping && <Shopping key={date} list={shopping} />}
+      {!!shopping?.total && (
+        <GhostButton
+          label="Comparar precios y comprar"
+          onPress={() => {
+            close();
+            buy(date);
+          }}
+        />
+      )}
       <View>
         {rows.slice(0, limit).map((item) => (
           <View key={item.kind + item.order.quote} style={styles.divider}>
@@ -163,7 +174,7 @@ function DayDetails({
   );
 }
 
-export function DayAgenda({ data, plan, open, all }: Props & { all: () => void }) {
+export function DayAgenda({ data, plan, open, buy, all }: Props & { all: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const index = useMemo(() => plannerIndex(data), [data]);
   if (!plan.first) return null;
@@ -182,7 +193,14 @@ export function DayAgenda({ data, plan, open, all }: Props & { all: () => void }
         <Ionicons name="arrow-forward" size={18} color={brand.forest} />
       </Tap>
       {expanded && (
-        <DayDetails data={data} plan={plan} open={open} index={index} close={() => setExpanded(false)} />
+        <DayDetails
+          buy={buy}
+          data={data}
+          plan={plan}
+          open={open}
+          index={index}
+          close={() => setExpanded(false)}
+        />
       )}
     </View>
   );

@@ -10,6 +10,7 @@ import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
 import { InsightsPanel } from "../../business/InsightsPanel";
+import { Purchases } from "../../business/Purchases";
 import { Inventory } from "../../business/InventoryPanel";
 import { Agenda, Customers } from "../../business/Agenda";
 import { OrderSheet, type Task } from "../../business/OrderSheet";
@@ -87,7 +88,7 @@ function Business({ session }: { session: Session }) {
     data &&
     sections(data)
       .flatMap((g) => g.items)
-      .find(([key]) => key === (page === "balances" ? "order" : page));
+      .find(([key]) => key === (page === "balances" ? "order" : page.split("/")[0]));
   const section = active?.[0];
   const home = useCallback(() => go("results"), [go]);
   useFocusEffect(
@@ -175,10 +176,13 @@ function Business({ session }: { session: Session }) {
               />
             )}
             {section === "insights" && (
-              <InsightsPanel data={data} session={session} inventory={() => setPage("stock")} />
+              <InsightsPanel plan={page === "insights/plan"} data={data} session={session} inventory={() => setPage("stock")} />
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel onEditing={onEditing} data={data} session={session} open={setTask} />
+            )}
+            {section === "purchases" && (
+              <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
               <Inventory addOffer={() => setPage("offer")} data={data} session={session} refresh={load} />

@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { bestPack, breakEven, weekly, review } from "./planning";
+import { priceIndex, purchaseOptions, bestPack, breakEven, weekly, review } from "./planning";
 import type { Order } from "./orders";
 
 it("redondea la meta hacia arriba e incluye bajas y cancelaciones una vez", () => {
@@ -56,4 +56,63 @@ it("incluye atrasos y el séptimo día al cambiar de año, excluye lo iniciado",
     "2026-12-29",
   );
   expect(result.work).toEqual(orders.slice(0, 2));
+});
+
+it("compara el faltante real, mantiene la oferta del pedido y actualiza su presupuesto", () => {
+  const original = {
+    id: "old",
+    name: "Cacao",
+    unit: "g",
+    supplier: "A",
+    size: 1000,
+    cents: 800,
+    created_at: "2026-12-01",
+  };
+  const offers = [
+    original,
+    { ...original, id: "new", supplier: "a", cents: 950, created_at: "2026-12-02" },
+    { ...original, id: "small", size: 250, supplier: "B", cents: 310 },
+  ];
+  const data = {
+    offers,
+    orders: [],
+    purchases: {
+      "2026-12-27": { count: 1, total: 800, items: [{ ...original, gross: 600, packs: 1, cost: 800 }] },
+    },
+    stock: {
+      version: 1,
+      events: [],
+      lots: [{ id: "l", recipe: null, offer: "old", remaining: 34999, value: 250, created: "" }],
+    },
+  };
+  const item = weekly(data, "2026-12-26").items[0];
+  expect(item).toMatchObject({
+    shortage: 250.01,
+    best: { id: "small", packs: 2, total: 620, surplus: 249.99 },
+  });
+  const row = purchaseOptions(priceIndex(offers), item);
+  expect(row).toMatchObject({
+    id: "old",
+    cost: 800,
+    estimate: 950,
+    planned: { id: "new", previous: original },
+  });
+  expect(row.choices).toHaveLength(2);
+  data.stock.lots[0].remaining = 60000;
+  expect(weekly(data, "2026-12-26").items).toHaveLength(0);
+});
+
+it("desempata por menor sobrante y excluye coincidencias parciales", () => {
+  const a = {
+    id: "a",
+    name: "Cacao",
+    unit: "g",
+    supplier: "A",
+    size: 1000,
+    cents: 600,
+    created_at: "2026-12-01",
+  };
+  const offers = [a, { ...a, id: "b", size: 500 }, { ...a, name: "Cacao dulce", cents: 1 }];
+  expect(bestPack(offers, "Cacao", "g", 500)).toMatchObject({ id: "b", surplus: 0 });
+  expect(bestPack(offers, "Cacao", "ml", 500)).toBeUndefined();
 });

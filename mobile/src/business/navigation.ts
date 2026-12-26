@@ -18,6 +18,7 @@ export const groups = [
       ["offer", "Insumos", "pricetags-outline"],
       ["recipe", "Recetas", "restaurant-outline"],
       ["product", "Productos", "cube-outline"],
+      ["purchases", "Compras", "cart-outline"],
       ["stock", "Inventario", "layers-outline"],
     ],
   },

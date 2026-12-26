@@ -1,0 +1,202 @@
+import { useMemo, useState } from "react";
+import { Text, View } from "react-native";
+import type { Session } from "../api";
+import { brand, space, typography } from "../brand";
+import { GhostButton, PrimaryButton } from "../member/finance/kit";
+import { weekdayLong } from "../member/format";
+import { Card, Eyebrow, s } from "../member/ui";
+import { Browse, Choice } from "./Browse";
+import { supplyAlerts } from "./insights";
+import { StockSheet } from "./InventoryPanel";
+import { ItemIcon } from "./ItemIcon";
+import { money, unitPrice, type Workshop } from "./model";
+import { changeLabel } from "./offerHistory";
+import { priceIndex, purchaseOptions, review } from "./planning";
+
+type Line = ReturnType<typeof purchaseOptions>;
+type Props = {
+  data: Workshop;
+  session: Session;
+  refresh: () => void;
+  go: (key: string) => void;
+  initial?: string;
+};
+
+function Supply({ line, buy }: { line: Line; buy: () => void }) {
+  const [expanded, toggle] = useState(false);
+  const { planned, choices, unit } = line;
+  const saving = planned ? planned.total - choices[0].total : 0;
+  return (
+    <Card>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.medium }}>
+        <ItemIcon kind="supply" name={line.name} icon={planned?.icon} size={52} />
+        <View style={{ flex: 1 }}>
+          <Text style={typography.title}>{line.name}</Text>
+          <Text style={s.text}>
+            Faltan {line.shortage} {unit} de {line.gross} {unit}
+          </Text>
+        </View>
+      </View>
+      <View style={s.divider} />
+      <View style={{ gap: 4 }}>
+        <Text style={s.label}>
+          {line.supplier} · {line.packs} × {line.size} {unit}
+        </Text>
+        {planned && (
+          <Text style={s.text}>
+            {money(planned.cents)} por paquete · {unitPrice(planned)}
+          </Text>
+        )}
+        {!!planned?.previous && (
+          <Text style={s.small}>
+            {changeLabel(planned.cents, planned.previous.cents)} desde {money(planned.previous.cents)}
+          </Text>
+        )}
+      </View>
+      {planned ? (
+        <PrimaryButton label={"Registrar compra · " + money(line.estimate)} onPress={buy} />
+      ) : (
+        <Text style={s.text}>Sin precio vigente. Revisa las ofertas en Insumos.</Text>
+      )}
+      {saving > 0 && (
+        <Text style={typography.label}>
+          Con {choices[0].supplier} pagarías {money(saving)} menos por esta cantidad.
+        </Text>
+      )}
+      {choices.length > 1 && (
+        <>
+          <GhostButton
+            label={expanded ? "Ocultar comparación" : "Comparar " + choices.length + " opciones"}
+            onPress={() => toggle(!expanded)}
+          />
+          {expanded && (
+            <>
+              <Text style={s.small}>
+                El pedido usa la oferta original. Para futuras recetas, verifica que las alternativas sean
+                equivalentes.
+              </Text>
+              <Browse items={choices} hint="Buscar proveedor" label={(o) => o.supplier}>
+                {(o) => (
+                  <View
+                    key={o.id}
+                    style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 4 }}
+                  >
+                    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                      <Text style={[typography.label, { flexGrow: 1, flexShrink: 1 }]}>
+                        {o.supplier}
+                        {o === planned ? " · Pedido" : ""}
+                      </Text>
+                      <Text style={typography.label}>{money(o.total)}</Text>
+                    </View>
+                    <Text style={s.text}>
+                      {o.packs} × {o.size} {unit} · {unitPrice(o)}
+                    </Text>
+                    <Text style={s.small}>
+                      {o.surplus ? "Excedente de " + o.surplus + " " + unit : "Cantidad exacta"} ·{" "}
+                      {o.created_at.slice(0, 10).split("-").reverse().join("/")}
+                    </Text>
+                    {!!o.previous && (
+                      <Text style={s.small}>
+                        {changeLabel(o.cents, o.previous.cents)} desde {money(o.previous.cents)} por paquete
+                      </Text>
+                    )}
+                  </View>
+                )}
+              </Browse>
+            </>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function Purchases({ data, session, refresh, go, initial }: Props) {
+  const alerts = useMemo(() => supplyAlerts(data), [data]);
+  const dates = useMemo(() => [...new Set(alerts.map((a) => a.date))], [alerts]);
+  const [selected, pick] = useState(initial);
+  const date = selected && dates.includes(selected) ? selected : dates[0];
+  const index = useMemo(() => priceIndex(data.offers), [data.offers]);
+  const lines = useMemo(
+    () => alerts.filter((a) => a.date === date).map((a) => purchaseOptions(index, a)),
+    [alerts, index, date],
+  );
+  const [buy, setBuy] = useState<Line>();
+  const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
+  const total = lines.reduce((n, l) => n + l.estimate, 0);
+  return (
+    <>
+      {date ? (
+        <>
+          <View style={{ paddingHorizontal: space.page, gap: space.small }}>
+            {dates.length > 1 ? (
+              <Choice
+                selected={date}
+                onPick={pick}
+                items={dates.map((key) => ({ key, label: weekdayLong(key) + " · " + key.slice(0, 4) }))}
+                hint="Buscar fecha"
+              />
+            ) : (
+              <Eyebrow>{weekdayLong(date)}</Eyebrow>
+            )}
+            <Text style={[typography.heading, { fontSize: 34, color: brand.forest }]}>{money(total)}</Text>
+            <Text style={s.text}>
+              Compra estimada · {lines.length === 1 ? "1 insumo" : lines.length + " insumos"}
+            </Text>
+            {dates[0] !== date && (
+              <Text style={s.small}>Esta cantidad supone que ya hiciste las compras de días anteriores.</Text>
+            )}
+          </View>
+          <Browse
+            key={date}
+            items={lines}
+            hint="Buscar insumo o proveedor"
+            label={(l) => l.name + " " + l.supplier}
+          >
+            {(line) => <Supply key={line.id} line={line} buy={() => setBuy(line)} />}
+          </Browse>
+        </>
+      ) : (
+        <Card>
+          <Text style={s.title}>Sin compras pendientes</Text>
+          <Text style={s.text}>
+            Aquí verás lo que falta para los pedidos confirmados antes de empezar a producir.
+          </Text>
+          <GhostButton label="Abrir inventario" onPress={() => go("stock")} />
+        </Card>
+      )}
+      {!!risks.length && (
+        <Card>
+          <Eyebrow>Margen en riesgo · Catálogo</Eyebrow>
+          <Text style={s.text}>
+            Con los últimos precios de reposición ganarías menos al mantener el precio de venta.
+          </Text>
+          <Browse items={risks} label={(l) => l.product.name} hint="Buscar producto">
+            {(l) => (
+              <View key={l.id}>
+                <Text style={s.label}>
+                  {l.product.name} · {money(l.cost - l.original)} menos
+                </Text>
+                <Text style={s.small}>
+                  Resultado por {l.quantity} {l.quantity === 1 ? "unidad" : "unidades"} · {money(l.profit)}
+                </Text>
+              </View>
+            )}
+          </Browse>
+          <GhostButton label="Revisar precios de venta" onPress={() => go("insights/plan")} />
+        </Card>
+      )}
+      <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
+      {!!buy?.planned && (
+        <StockSheet
+          lot={null}
+          plan={{ id: buy.id, packs: buy.packs, cents: buy.planned.cents }}
+          data={data}
+          session={session}
+          refresh={refresh}
+          close={() => setBuy(undefined)}
+        />
+      )}
+    </>
+  );
+}

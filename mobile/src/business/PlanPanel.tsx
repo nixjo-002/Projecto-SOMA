@@ -115,8 +115,8 @@ export function PlanPanel({ data, inventory }: { data: Workshop; inventory: () =
             </Text>
             {i.best && (
               <Text style={s.small}>
-                Menor desembolso para ese volumen · {i.best.supplier} · {i.best.packs} × {i.best.size}{" "}
-                {i.unit} por {money(i.best.total)} · oferta del {i.best.created_at.slice(0, 10)}
+                Menor gasto para cubrir {i.shortage} {i.unit} · {i.best.supplier} · {i.best.packs} ×{" "}
+                {i.best.size} {i.unit} por {money(i.best.total)} · oferta del {i.best.created_at.slice(0, 10)}
               </Text>
             )}
           </View>

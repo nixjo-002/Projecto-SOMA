@@ -137,20 +137,36 @@ export function Inventory(props: Props & { addOffer: () => void }) {
     </>
   );
 }
-function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot | null; close: () => void }) {
+export function StockSheet({
+  lot,
+  data,
+  session,
+  close,
+  refresh,
+  plan,
+}: Props & {
+  lot: Lot | null;
+  close: () => void;
+  plan?: { id: string; packs: number; cents: number };
+}) {
   useMovementDraft(true);
-  const current = useMemo(() => currentIds(data.offers), [data.offers]);
-  const [id, pick] = useState(data.offers.find((o) => current.has(o.id))?.id ?? "");
+  const current = useMemo(
+    () => (plan || lot ? new Set<string>() : currentIds(data.offers)),
+    [data.offers, plan, lot],
+  );
+  const [id, pick] = useState(plan?.id ?? data.offers.find((o) => current.has(o.id))?.id ?? "");
   const offer = data.offers.find((o) => o.id === id);
   const item = lot ? describe(data, lot) : null;
-  const [quantity, setQuantity] = useState(String(item?.amount ?? 1));
+  const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
   const [price, setPrice] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const suggested =
-    offer && /^\d{1,6}$/.test(quantity) ? ((offer.cents * Number(quantity)) / 100).toFixed(2) : "";
+    offer && /^\d{1,6}$/.test(quantity)
+      ? (((plan?.cents ?? offer.cents) * Number(quantity)) / 100).toFixed(2)
+      : "";
   async function send(body: object) {
     setBusy(true);
     try {
@@ -231,6 +247,15 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
           <Text style={s.text}>
             Disponible · {item.amount} {item.unit} · {item.origin}
           </Text>
+        ) : plan && offer ? (
+          <View style={{ gap: 4 }}>
+            <Text style={s.label}>
+              {offer.name} · {offer.supplier}
+            </Text>
+            <Text style={s.text}>
+              {offer.size} {offer.unit} por paquete · {money(plan.cents)}
+            </Text>
+          </View>
         ) : (
           <Field label="Insumo y presentación">
             <Choice
@@ -278,7 +303,9 @@ function StockSheet({ lot, data, session, close, refresh }: Props & { lot: Lot |
               />
             </Field>
             <Text style={s.small}>
-              Si lo dejas vacío se aplica el precio de la oferta. Esta compra conserva su costo propio.
+              {plan
+                ? "Si lo dejas vacío se usa el último precio registrado. El pago se aplica solo a este lote."
+                : "Si lo dejas vacío se aplica el precio de la oferta. Esta compra conserva su costo propio."}
             </Text>
           </>
         )}

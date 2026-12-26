@@ -13,7 +13,7 @@ import { Bar, Card, Dot, Eyebrow, s } from "../member/ui";
 import { money, type Workshop } from "./model";
 import { percent, shiftMonth, supplyAlerts, type Report } from "./insights";
 
-type Props = { session: Session; data: Workshop; inventory: () => void };
+type Props = { session: Session; data: Workshop; inventory: () => void; plan?: boolean };
 function Sales({ r, recorded }: { r: Report; recorded: number }) {
   const comparable = r.measured > 0 && r.profit >= 0 && r.cost >= 0;
   const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
@@ -188,10 +188,10 @@ function Suppliers({ r }: { r: Report }) {
   );
 }
 
-export function InsightsPanel({ session, data, inventory }: Props) {
+export function InsightsPanel({ session, data, inventory, plan }: Props) {
   const now = todayEcuador().slice(0, 7);
   const [month, setMonth] = useState(now);
-  const [tab, setTab] = useState<"sales" | "suppliers" | "work" | "plan">("sales");
+  const [tab, setTab] = useState<"sales" | "suppliers" | "work" | "plan">(plan ? "plan" : "sales");
   const [attempt, retry] = useState(0);
   const [loaded, setResult] = useState<{
     source: Workshop;
