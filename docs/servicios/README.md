@@ -1,6 +1,19 @@
 # Servicios de SOMA
 
-En **Administración → Servicios**, el administrador principal elige un plan y busca al grupo o a la persona. Para los planes individuales, la frecuencia inicial es mensual. **Editar tarifa** permite fijar el precio del periodo en dólares y una duración de 1 a 36 meses. Los cambios se aplican a próximos cobros y conservan las tarifas de periodos ya pagados.
+## Resumen financiero
+
+En **Administración → Servicios** se abre el [resumen financiero](resumen.png), también disponible en [pantallas pequeñas](resumen-movil.png). El mes inicial corresponde a Ecuador continental. Selecciona otro mes con ingresos para consultar el desglose.
+
+- El total incluye las liquidaciones vigentes por fecha de entrega y los pagos individuales por fecha de registro. Una renovación anticipada entra completa al registrarse. La cuenta personal receptora se consulta en el detalle de cada liquidación. El total reúne todas las cuentas destinatarias.
+- Una reversión retira el ingreso del mes original. Si se vuelve a liquidar, se muestra en la nueva fecha de entrega. Los pagos tardíos de los socios reducen los anticipos abiertos.
+- La sección de estado actual siempre corresponde a hoy, incluso cuando se consulta un mes anterior. Las suscripciones se cuentan por persona y servicio según el último movimiento. Una suscripción vencida no implica una deuda.
+- Pulsa una liquidación para abrir el grupo o un vencimiento para gestionar la cuenta. La vista es informativa y no genera movimientos.
+
+La prueba visual de abril usa un corte de $0,85 y dos cobros individuales simulados de $7,50 y $2,50. El total es $10,85. Los anticipos pendientes de $1,35 incluyen $0,50 de marzo.
+
+## Gestionar servicios
+
+En **Administración → Servicios → Gestionar servicios**, el administrador principal elige un plan y busca al grupo o a la persona. Para los planes individuales, la frecuencia inicial es mensual. **Editar tarifa** permite fijar el precio del periodo en dólares y una duración de 1 a 36 meses. Los cambios se aplican a próximos cobros y conservan las tarifas de periodos ya pagados.
 
 | Plan | Precio inicial | Cobertura |
 | --- | ---: | --- |

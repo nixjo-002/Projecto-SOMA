@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { DatabaseService } from '../src/database.service';
 import { ChargesService } from '../src/charges/charges.service';
 import { ChargesReportsService } from '../src/charges/charges-reports.service';
@@ -44,6 +45,7 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
     ))[0].id;
     const pay = (id: string, amount: number, paidAt: string) => charges.processBatchPayment({ charges: [{ id, amount }], notes: '', paidAt, groupId });
     const integrity = async () => rowsOf(await db.query(LEDGER_INTEGRITY_SQL));
+    const income = async () => (await new SubscriptionsService(db).list()).payouts.filter(p => p.groupId === groupId);
     const cash = async () => (await loadGroupCash(db, groupId)).cash;
     const card = async () => (await reports.getMonthlyMetrics(groupId, '2027-02')).global.physicalCash;
 
@@ -140,6 +142,7 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
 
     it('cuando Beto paga la gestión, su ahorro vuelve y la caja también', async () => {
         await pay(adminFee[ids.Beto], 0.5, '2027-02-02T15:00:00Z');
+        expect(await income()).toMatchObject([{ day: '2027-01-13', cents: 150, savings: 0, fund: 50 }]);
         expect(await cash()).toBe(39.5);
         expect(await card()).toBe(39.5);
         expect((await capital.loadBooks(db, groupId)).members[ids.Beto].fee.free).toBe(2000);
@@ -154,12 +157,14 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
         await payouts.reverse(groupId, payout.id, 'Prueba de reversión', 'admin', new Date('2027-02-03T13:00:00Z'));
         const [voided] = rowsOf<{ voided_at: Date | null }>(await db.query('SELECT voided_at FROM personal_transactions WHERE id = $1', [payout.personal_transaction_id]));
         expect(voided.voided_at).not.toBeNull();
+        expect(await income()).toEqual([]);
         // Sin la liquidación, la gestión pagada vuelve a estar en la caja del Resumen y Caro ya no tiene anticipo.
         expect(await cash()).toBe(40);
         expect(await card()).toBe(41);
         expect(await integrity()).toEqual([]);
 
         const redo = await payouts.runGroup(groupId, new Date('2027-02-03T14:00:00Z'));
+        expect(await income()).toMatchObject([{ day: '2027-02-03', cents: 150, savings: 0, fund: 50 }]);
         expect(redo).toEqual([expect.objectContaining({ period: '2027-01', total: 1.5 })]);
         const [fresh] = rowsOf<{ paid_total: string; covered_savings: string; covered_fund: string }>(await db.query(
             'SELECT paid_total, covered_savings, covered_fund FROM admin_fee_payouts WHERE group_id = $1 AND reversed_at IS NULL', [groupId]));

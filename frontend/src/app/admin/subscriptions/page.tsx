@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CircleDollarSign, UsersRound, Store, Wallet, Globe } from 'lucide-react';
+import { serviceIncome, type GroupIncome } from '@/lib/serviceIncome';
 import Link from 'next/link';
 import AdminFeePayoutPanel from '@/components/admin/groups/[slug]/admin-fee/AdminFeePayoutPanel';
 import AdminSidebar from '@/components/admin/Sidebar';
@@ -23,11 +24,13 @@ type Entry = {
   ends: string;
   reference: string;
   created: string;
+  recordedOn: string;
 };
 type Data = {
   today: string;
   plans: Plan[];
   events: Entry[];
+  payouts: (GroupIncome & MemberNameParts)[];
   groups: {
     id: string;
     name: string;
@@ -52,6 +55,14 @@ export default function Subscriptions() {
   const [collapsed, collapse] = useState(false);
   const [data, setData] = useState<Data>();
   const [code, select] = useState<Code>('group');
+  const [summary, showSummary] = useState(true);
+  const [focus, setFocus] = useState('');
+  function manage(plan: Code, target = '') {
+    select(plan);
+    setFocus(target);
+    showSummary(false);
+    notify('');
+  }
   const [version, reload] = useState(0);
   const [notice, notify] = useState('');
   const [error, fail] = useState('');
@@ -114,6 +125,31 @@ export default function Subscriptions() {
               Actualizar
             </button>
           </header>
+          <nav className="flex gap-2 border-b border-slate-200" aria-label="Servicios">
+            {['Resumen financiero', 'Gestionar servicios'].map((label, i) => (
+              <button
+                key={label}
+                disabled={busy}
+                aria-pressed={summary === (i === 0)}
+                className={
+                  'border-b-2 px-3 py-3 text-sm font-semibold ' +
+                  (summary === (i === 0)
+                    ? 'border-emerald-800 text-emerald-900'
+                    : 'border-transparent text-slate-600')
+                }
+                onClick={() => {
+                  if (summary !== (i === 0)) {
+                    showSummary(i === 0);
+                    notify('');
+                    setFocus('');
+                    reload((v) => v + 1);
+                  }
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
           {error && (
             <p role="alert" className="text-red-800">
               {error}
@@ -125,50 +161,57 @@ export default function Subscriptions() {
             </p>
           )}
           {!data && !error && <p>Cargando servicios…</p>}
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {data &&
-              [
-                { code: 'group' as const, title: 'Administración de grupos' },
-                ...data.plans.filter((p) => p.code !== 'group'),
-              ].map((p) => {
-                const Icon = icons[p.code];
-                return (
-                  <button
-                    key={p.code}
-                    disabled={busy}
-                    aria-pressed={code === p.code}
-                    onClick={() => {
-                      select(p.code);
-                      notify('');
-                      fail('');
-                    }}
-                    className={
-                      'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left ' +
-                      (code === p.code
-                        ? 'border-emerald-950 bg-emerald-950 text-white'
-                        : 'border-slate-200 bg-white hover:border-emerald-700')
-                    }
-                  >
-                    <Icon size={21} />
-                    <span className="grow font-semibold">{p.title}</span>
-                    {!('cents' in p) ? (
-                      <>
-                        <strong className="text-xl">Según el grupo</strong>
-                        <span className="text-sm">Ver liquidaciones</span>
-                      </>
-                    ) : (
-                      <>
-                        <strong className="text-2xl">{money(p.cents)}</strong>
-                        <span className="text-sm">Cada {period(p.months)}</span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-          </div>
-          {data && code === 'group' && <GroupService groups={data.groups} version={version} />}
-          {data && code !== 'group' && plan && (
-            <Account key={code} plan={plan} data={data} save={save} busy={busy} />
+          {data && summary && <Income data={data} manage={manage} />}
+          {!summary && (
+            <>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {data &&
+                  [
+                    { code: 'group' as const, title: 'Administración de grupos' },
+                    ...data.plans.filter((p) => p.code !== 'group'),
+                  ].map((p) => {
+                    const Icon = icons[p.code];
+                    return (
+                      <button
+                        key={p.code}
+                        disabled={busy}
+                        aria-pressed={code === p.code}
+                        onClick={() => {
+                          manage(p.code);
+                          notify('');
+                          fail('');
+                        }}
+                        className={
+                          'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left ' +
+                          (code === p.code
+                            ? 'border-emerald-950 bg-emerald-950 text-white'
+                            : 'border-slate-200 bg-white hover:border-emerald-700')
+                        }
+                      >
+                        <Icon size={21} />
+                        <span className="grow font-semibold">{p.title}</span>
+                        {!('cents' in p) ? (
+                          <>
+                            <strong className="text-xl">Según el grupo</strong>
+                            <span className="text-sm">Ver liquidaciones</span>
+                          </>
+                        ) : (
+                          <>
+                            <strong className="text-2xl">{money(p.cents)}</strong>
+                            <span className="text-sm">Cada {period(p.months)}</span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+              {data && code === 'group' && (
+                <GroupService initial={focus} groups={data.groups} version={version} />
+              )}
+              {data && code !== 'group' && plan && (
+                <Account initial={focus} key={code + focus} plan={plan} data={data} save={save} busy={busy} />
+              )}
+            </>
           )}
         </div>
       </main>
@@ -177,11 +220,13 @@ export default function Subscriptions() {
 }
 
 function Account({
+  initial,
   plan,
   data,
   save,
   busy,
 }: {
+  initial: string;
   plan: Plan;
   data: Data;
   save: (body: object, message: string, edit?: boolean) => Promise<boolean>;
@@ -190,7 +235,7 @@ function Account({
   const [editing, edit] = useState(false);
   const [price, setPrice] = useState('');
   const [months, setMonths] = useState('');
-  const [target, choose] = useState('');
+  const [target, choose] = useState(initial);
   const [search, find] = useState('');
   const [reference, change] = useState('');
   const accounts = data.users.map((u) => ({
@@ -456,8 +501,16 @@ function Account({
   );
 }
 
-function GroupService({ groups, version }: { groups: Data['groups']; version: number }) {
-  const [id, select] = useState('');
+function GroupService({
+  initial,
+  groups,
+  version,
+}: {
+  initial: string;
+  groups: Data['groups'];
+  version: number;
+}) {
+  const [id, select] = useState(initial);
   const [search, find] = useState('');
   const group = groups.find((g) => g.id === id);
   const options = groups
@@ -518,6 +571,179 @@ function GroupService({ groups, version }: { groups: Data['groups']; version: nu
         )}
       </section>
       {group && <AdminFeePayoutPanel key={group.id + version} groupId={group.id} />}
+    </div>
+  );
+}
+
+const monthLabel = (month: string) =>
+  new Date(month + '-01T00:00:00Z').toLocaleDateString('es-EC', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+function Income({ data, manage }: { data: Data; manage: (plan: Code, target: string) => void }) {
+  const [selected, choose] = useState('');
+  const month = selected || data.today.slice(0, 7);
+  const report = serviceIncome(data.today, month, data.events, data.payouts);
+  const users = new Map(data.users.map((u) => [u.id, formatMemberName(u)]));
+  const groups = new Map(data.groups.map((g) => [g.id, g.name]));
+  const [expired, toggle] = useState(false);
+  const [limit, more] = useState(5);
+  const accounts = expired ? report.expired : report.soon;
+  const categories = [
+    { title: 'Gestión de grupos', value: report.groups },
+    ...data.plans
+      .filter((p) => p.code !== 'group')
+      .map((p) => ({ title: p.title, value: report.amounts.get(p.code) ?? 0 })),
+  ];
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-[1fr_1.25fr]">
+        <section className="flex flex-col justify-between gap-5 rounded-2xl bg-emerald-950 p-6 text-white">
+          <div>
+            <p className="text-sm text-emerald-100">Ingresos registrados · {monthLabel(month)}</p>
+            <h2 className="my-2 break-words text-4xl font-bold tabular-nums">{money(report.total)}</h2>
+            <p className="text-sm leading-6 text-emerald-100">
+              Incluye las liquidaciones de todos los grupos y los cobros individuales registrados en el mes.
+            </p>
+          </div>
+          <div className="rounded-xl bg-white px-3 py-2 text-slate-900">
+            <SomaSelect
+              label="Mes de ingreso"
+              value={month}
+              onChange={choose}
+              options={report.months.map((value) => ({ value, label: monthLabel(value) }))}
+            />
+          </div>
+        </section>
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-bold text-lg">Ingresos por servicio</h2>
+          {categories.map(({ title, value }) => (
+            <div key={title}>
+              <div className="mb-1 flex justify-between gap-3 text-sm">
+                <span>{title}</span>
+                <strong className="tabular-nums">{money(value)}</strong>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-700"
+                  style={{ width: (report.total ? (100 * value) / report.total : 0) + '%' }}
+                />
+              </div>
+            </div>
+          ))}
+        </section>
+      </div>
+      {report.paid.length > 0 && (
+        <details className="rounded-2xl border border-slate-200 bg-white p-5">
+          <summary className="cursor-pointer font-semibold">
+            Liquidaciones del mes ({report.paid.length}) · {money(report.groups)}
+          </summary>
+          {report.paid.map((p, i) => (
+            <button
+              key={i}
+              className="mt-3 flex w-full items-center justify-between gap-3 border-t border-slate-100 pt-3 text-left"
+              onClick={() => manage('group', p.groupId)}
+            >
+              <span>
+                <strong className="text-emerald-900">{groups.get(p.groupId)}</strong>
+                <span className="block text-sm text-slate-600">
+                  Gestión de {monthLabel(p.period)} · {day(p.day)} · {formatMemberName(p)}
+                </span>
+              </span>
+              <strong>{money(p.cents)} ›</strong>
+            </button>
+          ))}
+        </details>
+      )}
+      <h2 className="text-lg font-bold">Estado actual · {day(data.today)}</h2>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="font-semibold">Anticipos pendientes de recuperar</h3>
+          <strong className="block text-3xl">{money(report.savings + report.fund)}</strong>
+          <p className="flex justify-between gap-3 text-sm">
+            Del ahorro de los socios <strong>{money(report.savings)}</strong>
+          </p>
+          <p className="flex justify-between gap-3 text-sm">
+            De los grupos <strong>{money(report.fund)}</strong>
+          </p>
+          <p className="text-sm leading-6 text-slate-600">
+            La administración ya recibió este dinero. Incluye todos los periodos. Cuando el socio paga, se
+            repone el ahorro o el fondo que cubrió la gestión.
+          </p>
+          {report.savings + report.fund > 0 && (
+            <details>
+              <summary className="cursor-pointer font-semibold text-emerald-900">
+                Ver anticipos por liquidación
+              </summary>
+              {data.payouts
+                .filter((p) => p.savings + p.fund > 0)
+                .map((p, i) => (
+                  <button
+                    key={i}
+                    className="flex w-full justify-between gap-3 border-t py-3 text-left text-sm"
+                    onClick={() => manage('group', p.groupId)}
+                  >
+                    <span>
+                      {groups.get(p.groupId)} · {monthLabel(p.period)}
+                    </span>
+                    <strong>{money(p.savings + p.fund)} ›</strong>
+                  </button>
+                ))}
+            </details>
+          )}
+        </section>
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="font-semibold">Suscripciones individuales</h3>
+          <p className="text-sm text-slate-600">
+            {report.active} activas · {report.paused} suspendidas · {report.expired.length} vencidas
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {['Próximos 7 días', 'Vencidas'].map((label, i) => (
+              <button
+                key={label}
+                className={
+                  'rounded-full px-3 py-2 text-sm font-semibold ' +
+                  (expired === (i === 1) ? 'bg-emerald-900 text-white' : 'bg-slate-100')
+                }
+                aria-pressed={expired === (i === 1)}
+                onClick={() => {
+                  toggle(i === 1);
+                  more(5);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {!accounts.length && (
+            <p className="text-sm text-slate-600">
+              {expired ? 'No hay suscripciones vencidas.' : 'No hay renovaciones en los próximos siete días.'}
+            </p>
+          )}
+          {accounts.slice(0, limit).map((a) => (
+            <button
+              key={a.id}
+              disabled={!users.has(a.target)}
+              onClick={() => manage(a.plan, a.target)}
+              className="flex w-full items-center justify-between gap-2 border-t border-slate-100 pt-3 text-left text-sm"
+            >
+              <span>
+                <strong>{users.get(a.target) || 'Cuenta no disponible'}</strong>
+                <span className="block text-slate-600">
+                  {data.plans.find((p) => p.code === a.plan)?.title}
+                </span>
+              </span>
+              <span className="text-emerald-900">{day(a.ends)} ›</span>
+            </button>
+          ))}
+          {accounts.length > limit && (
+            <button className={secondary} onClick={() => more(limit + 5)}>
+              Ver más
+            </button>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

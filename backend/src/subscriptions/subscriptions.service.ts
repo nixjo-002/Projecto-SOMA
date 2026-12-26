@@ -20,15 +20,14 @@ type Event = {
   cents: number;
   months: number;
 };
-const fields =
-  'id,target,service,plan,action,starts::text,ends::text,cents,units,months,reference,created';
+const fields = `id,target,service,plan,action,starts::text,ends::text,cents,units,months,reference,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
 @Injectable()
 export class SubscriptionsService {
   constructor(private db: DatabaseService) {}
   async list() {
     const pool = this.db.getPool();
-    const [plans, users, groups, events, date] = await Promise.all([
+    const [plans, users, groups, events, date, payouts] = await Promise.all([
       pool.query(
         "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
       ),
@@ -44,12 +43,30 @@ export class SubscriptionsService {
         `SELECT ${fields} FROM soma_service_events ORDER BY id DESC`,
       ),
       pool.query<{ day: string }>(`SELECT ${today}::text AS day`),
+      pool.query<{
+        groupId: string;
+        day: string;
+        cents: number;
+        savings: number;
+        fund: number;
+      }>(`
+        SELECT p.group_id AS "groupId", p.paid_on::text AS day, p.period,
+               u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,
+               (p.total*100)::float8 AS cents,
+               (coalesce(sum(a.fee_out + a.agasajo_out),0)*100)::float8 AS savings,
+               (coalesce(sum(a.fund_out),0)*100)::float8 AS fund
+        FROM admin_fee_payouts p
+        JOIN users u ON u.id=p.recipient_user_id
+        LEFT JOIN admin_fee_advances a ON a.payout_id=p.id
+        WHERE p.reversed_at IS NULL
+        GROUP BY p.id,u.id ORDER BY p.paid_on DESC,p.id`),
     ]);
     return {
       plans: plans.rows,
       users: users.rows,
       groups: groups.rows,
       events: events.rows,
+      payouts: payouts.rows,
       today: date.rows[0].day,
     };
   }
