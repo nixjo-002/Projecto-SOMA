@@ -1,3 +1,4 @@
+import { CatalogPreview } from "./CatalogPreview";
 import { PublicInfo, Devices, ProductFields } from "./CatalogFields";
 import { ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
@@ -353,6 +354,28 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
               { value: "products", label: "Productos · " + ids.length },
               { value: "days", label: "Fechas" },
             ]}
+          />
+          <CatalogPreview
+            session={session}
+            images={images}
+            draft={draft}
+            name={data.shop.name}
+            ids={ids}
+            products={products}
+            theme={theme}
+            accent={accent}
+            intro={intro}
+            categories={categories}
+            focus={section === "products" ? expanded : ""}
+            logo={
+              logo !== undefined
+                ? logo
+                  ? "data:image/jpeg;base64," + logo
+                  : ""
+                : saved?.logo
+                  ? "data:image/webp;base64," + saved.logo
+                  : ""
+            }
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
             {section === "design" && (

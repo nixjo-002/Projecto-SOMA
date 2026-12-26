@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import { editor } from "./catalog";
+import { previewShop, previewScript, type PreviewInput } from "./draftShop";
+
+function sample(): PreviewInput {
+  const product = {
+    id: "a",
+    name: "Pan",
+    family: "pan",
+    revision: 1,
+    recipe: "receta privada",
+    portions: 2,
+    packaging: 42,
+    price: 320,
+    pictured: true,
+  };
+  return {
+    name: "Casa Miel",
+    draft: editor(null),
+    ids: ["b", "a"],
+    products: [product, { ...product, id: "b", name: "Tarta" }, { ...product, id: "c", name: "Pendiente" }],
+    theme: "miel",
+    accent: "",
+    intro: "",
+    categories: { a: " Panadería " },
+    logo: "datos de imagen",
+    focus: "",
+  };
+}
+
+it("proyecta solo las fichas seleccionadas con el orden y los precios del borrador", () => {
+  const input = sample();
+  input.draft.profile.name = "Casa Sol";
+  input.draft.lines.b = { description: "Crema", hiddenPhoto: false, image: "portada", price: "4,50" };
+  input.draft.lines.a = { description: "", hiddenPhoto: true, image: "foto anterior", price: "" };
+  const shop = previewShop(input);
+  expect(shop.name).toBe("Casa Sol");
+  expect(shop.items).toEqual([
+    {
+      id: "b",
+      name: "Tarta",
+      price: 450,
+      description: "Crema",
+      category: "",
+      pictured: true,
+      image: "portada",
+    },
+    {
+      id: "a",
+      name: "Pan",
+      price: 320,
+      description: "",
+      category: "Panadería",
+      pictured: false,
+      image: undefined,
+    },
+  ]);
+  expect(JSON.stringify(shop)).not.toMatch(/privada|packaging|Pendiente|datos de imagen|foto anterior/);
+});
+it("permite diseñar sin productos y avisa si el precio todavía está incompleto", () => {
+  const input = sample();
+  expect(previewShop({ ...input, ids: [] }).items).toEqual([]);
+  input.draft.lines.b = { description: "", hiddenPhoto: false, price: "4," };
+  expect(() => previewShop(input)).toThrow(/Precio web de Tarta/);
+});
+it("limita la entrega a la página de borrador y conserva los caracteres del negocio", () => {
+  const url = "http://localhost:3037/catalogo/borrador";
+  const message = { title: 'El "pan" de María\n</script>' };
+  const script = previewScript(url, message);
+  expect(script).toContain("location.origin+location.pathname===" + JSON.stringify(url));
+  expect(script).toContain("window.somaDraft(" + JSON.stringify(message) + ")");
+});

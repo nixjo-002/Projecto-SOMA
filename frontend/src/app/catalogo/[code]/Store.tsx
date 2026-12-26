@@ -16,6 +16,7 @@ const titles: Record<Theme, string> = {
   estudio: "Servicios",
 };
 type Product = {
+  image?: string;
   description?: string;
   id: string;
   name: string;
@@ -23,7 +24,7 @@ type Product = {
   category: string;
   pictured: boolean;
 };
-type Shop = {
+export type Shop = {
   profile?: {
     cover?: string;
     mobileCover?: string;
@@ -104,16 +105,22 @@ export default function Store({
   code,
   shop,
   preview = false,
+  draftImages,
 }: {
   code: string;
   shop: Shop;
   preview?: boolean;
+  draftImages?: Record<string, string>;
 }) {
   const profile = shop.profile ?? {};
-  const media = (id: string) => "/api/catalogo/" + code + "/" + id;
+  const media = (id: string) => (draftImages ? draftImages[id] : "/api/catalogo/" + code + "/" + id);
   const feature = shop.items.find((p) => p.pictured) ?? shop.items[0];
   const source = (p: Product) =>
-    preview && !code ? "/catalog-demo/" + p.id + ".webp" : "/api/catalogo/" + code + "/" + p.id;
+    draftImages
+      ? media(p.image ?? p.id)
+      : preview && !code
+        ? "/catalog-demo/" + p.id + ".webp"
+        : "/api/catalogo/" + code + "/" + p.id;
   const seal = <Seal theme={shop.theme} />;
   const jump = () => {
     setCategory("");
@@ -212,14 +219,20 @@ export default function Store({
       data-theme={shop.theme}
       data-mobile={profile.mobile}
       data-desktop={profile.desktop}
-      data-demo={(preview && !code) || undefined}
+      data-demo={(preview && !code && !draftImages) || undefined}
       style={shop.accent ? ({ "--accent": shop.accent } as CSSProperties) : undefined}
     >
       <div className={styles.wrap}>
         <div className={styles.mast}>
           <div className={styles.signature}>
             {shop.logo ? (
-              <Image unoptimized alt="" width={50} height={50} src={"data:image/webp;base64," + shop.logo} />
+              <Image
+                unoptimized
+                alt=""
+                width={50}
+                height={50}
+                src={draftImages ? shop.logo : "data:image/webp;base64," + shop.logo}
+              />
             ) : (
               seal
             )}
@@ -280,7 +293,11 @@ export default function Store({
             {profile.location && <span>{profile.location}</span>}
             {profile.hours && <span>{profile.hours}</span>}
             {profile.whatsapp && (
-              <a target="_blank" rel="noopener noreferrer" href={"https://wa.me/" + profile.whatsapp}>
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                href={draftImages ? undefined : "https://wa.me/" + profile.whatsapp}
+              >
                 WhatsApp ↗
               </a>
             )}
@@ -288,7 +305,7 @@ export default function Store({
               <a
                 target="_blank"
                 rel="noopener noreferrer"
-                href={"https://www.instagram.com/" + profile.instagram + "/"}
+                href={draftImages ? undefined : "https://www.instagram.com/" + profile.instagram + "/"}
               >
                 Instagram ↗
               </a>

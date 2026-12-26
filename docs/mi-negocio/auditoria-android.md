@@ -184,3 +184,9 @@ En el emulador Pixel 7, con datos simulados, se revisaron la [navegación del ed
 En Chrome local se probaron las ocho plantillas con datos simulados, nombres largos, portada móvil y portada de computadora en anchos de 320, 390, 768 y 1280 píxeles. Se verificaron la selección de imagen, los filtros, el carrito y el ancho del documento. Se guardaron ejemplos de [Costa](plantilla-costa.png), [Tinta en móvil](plantilla-tinta.png) y [Tinta en computadora](tinta-escritorio.png).
 
 Las pruebas de PostgreSQL se hicieron por separado en una base temporal. Una imagen se guarda al subirla y queda privada hasta que se vincula a una tienda activa. Cada negocio admite 128 imágenes web. Al subir otra, se limpian las imágenes sin vínculo creadas hace más de 24 horas.
+
+### Borrador en vivo en la APK
+
+Con una tienda inactiva simulada en Pixel 7 se probó el cambio de Miel a Bosque, la visualización de fotos web y el paso de [378 píxeles](borrador-movil.png) a [1280 píxeles](borrador-pc.png) y de vuelta. Un croissant en el carrito pasó de $4,50 a $4,95 al editar su precio sin guardar. La ficha y el total coincidieron. El carrito de prueba no ofrecía envío de pedidos.
+
+La ruta local `/catalogo/borrador` carga una página vacía. La APK le entrega los campos de presentación en memoria, sin credenciales ni parámetros en la URL. La edición reutiliza la carga privada de imágenes del catálogo. La vista usa miniaturas de portadas y fotos web, y solicita las fotos originales de productos visibles bajo la sesión de la APK cuando corresponde.

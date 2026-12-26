@@ -1,0 +1,53 @@
+import { type Catalog, type editor, webSettings } from "./catalog";
+import type { Product } from "./model";
+
+export type PreviewInput = {
+  name: string;
+  draft: ReturnType<typeof editor>;
+  ids: string[];
+  products: Product[];
+  theme: Catalog["theme"];
+  accent: string;
+  intro: string;
+  categories: Record<string, string>;
+  logo: string;
+  focus: string;
+};
+
+export function previewShop(input: PreviewInput) {
+  const { name, draft, ids, products, theme, accent, intro, categories, logo } = input;
+  const { profile, listings } = webSettings(draft, ids, products);
+  const items = listings.map(({ product, description, hiddenPhoto, image, price }) => {
+    const p = products.find((item) => item.id === product);
+    if (!p) throw new Error("Revisa la selección de productos.");
+    return {
+      id: p.id,
+      name: p.name,
+      description,
+      price: price ?? p.price,
+      category: categories[p.id]?.trim() ?? "",
+      pictured: !hiddenPhoto && !!(image || p.pictured),
+      image,
+    };
+  });
+  return {
+    name: profile.name.trim() || name,
+    theme,
+    accent,
+    intro,
+    profile,
+    items,
+    logo: logo ? "logo" : "",
+    version: 0,
+    closed: [],
+  };
+}
+export function previewScript(url: string, message: unknown) {
+  return (
+    "if(location.origin+location.pathname===" +
+    JSON.stringify(url) +
+    "&&window.somaDraft){window.somaDraft(" +
+    JSON.stringify(message) +
+    ");}true;"
+  );
+}
