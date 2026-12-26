@@ -136,6 +136,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await expect(catalog.save(a, settings)).rejects.toThrow('cambió');
     expect(await catalog.storefront(saved.code)).toEqual({
       name: 'Casa Miel',
+      profile: {},
       intro: 'Por encargo',
       version: 1,
       theme: 'miel',
@@ -145,6 +146,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       items: [
         {
           category: '',
+          description: '',
           name: 'Pan',
           id: product.id,
           price: 150,
@@ -498,6 +500,8 @@ describeDb('Catálogo local con PostgreSQL', () => {
       'lino',
       'brasa',
       'estudio',
+      'costa',
+      'tinta',
     ] as const) {
       await catalog.save(a, { ...updated, theme, version: catalogVersion++ });
       expect(await catalog.storefront(saved.code)).toMatchObject({
@@ -505,6 +509,80 @@ describeDb('Catálogo local con PostgreSQL', () => {
         version: catalogVersion,
       });
     }
+    const banner = await catalog.image(a, photo);
+    const foreign = await catalog.image(b, photo);
+    const profile = {
+      name: 'Casa Sol',
+      tagline: 'De casa',
+      story: '',
+      location: 'Cuenca',
+      hours: '',
+      whatsapp: '',
+      instagram: '',
+      mobile: 'list',
+      desktop: 'grid',
+      cover: banner.id,
+    };
+    await expect(catalog.photo(saved.code, banner.id)).rejects.toThrow();
+    await expect(
+      catalog.save(a, {
+        ...updated,
+        version: catalogVersion,
+        profile: { ...profile, cover: foreign.id },
+      }),
+    ).rejects.toThrow();
+    await catalog.save(a, {
+      ...updated,
+      version: catalogVersion++,
+      profile,
+      listings: [
+        {
+          product: product.id,
+          description: 'Integral',
+          hiddenPhoto: true,
+          price: 175,
+        },
+        {
+          product: extra.id,
+          description: '',
+          hiddenPhoto: false,
+          image: banner.id,
+        },
+      ],
+    });
+    expect(await catalog.storefront(saved.code)).toMatchObject({
+      name: 'Casa Sol',
+      profile,
+      items: [
+        { price: 175, description: 'Integral', pictured: false },
+        { pictured: true, price: 220 },
+      ],
+    });
+    await expect(catalog.photo(saved.code, product.id)).rejects.toThrow();
+    expect(await catalog.photo(saved.code, banner.id)).toEqual(
+      await catalog.photo(saved.code, extra.id),
+    );
+    const receipt = await catalog.cart(saved.code, {
+      ...cart,
+      version: catalogVersion,
+      id: randomUUID(),
+      delivery: form.delivery,
+      items: [{ product: product.id, quantity: 2 }],
+    });
+    expect(await catalog.track(saved.code, receipt.tracking)).toMatchObject({
+      items: [{ price: 175 }],
+    });
+    const single = randomUUID();
+    await catalog.submit(saved.code, {
+      ...form,
+      id: single,
+      version: catalogVersion,
+    });
+    expect((await catalog.settings(a)).requests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: single, price: 175 }),
+      ]),
+    );
     await catalog.save(a, {
       ...updated,
       enabled: false,

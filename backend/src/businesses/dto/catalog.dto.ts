@@ -24,8 +24,59 @@ class LabelDto {
   @IsUUID('4') product: string;
   @IsString() @MaxLength(32) label: string;
 }
-const themes = ['miel', 'bosque', 'ebano', 'lino', 'brasa', 'estudio'] as const;
+export class CatalogImageDto {
+  @IsBase64() @MaxLength(900000) image: string;
+}
+export class ListingDto {
+  @IsUUID('4') product: string;
+  @IsString() @MaxLength(280) description: string;
+  @IsBoolean() hiddenPhoto: boolean;
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') image?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(10000000)
+  price?: number;
+}
+export class ProfileDto {
+  @IsString() @MaxLength(90) name: string;
+  @IsString() @MaxLength(64) tagline: string;
+  @IsString() @MaxLength(500) story: string;
+  @IsString() @MaxLength(120) location: string;
+  @IsString() @MaxLength(140) hours: string;
+  @Matches(/^(?:[1-9]\d{6,14})?$/) whatsapp: string;
+  @Matches(/^[a-zA-Z0-9_.]{0,30}$/) instagram: string;
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') cover?: string;
+  @ValidateIf((_, v) => v !== undefined) @IsUUID('4') mobileCover?: string;
+  @IsIn(['auto', 'grid', 'list']) mobile: string;
+  @IsIn(['auto', 'grid', 'list']) desktop: string;
+}
+const themes = [
+  'miel',
+  'bosque',
+  'ebano',
+  'lino',
+  'brasa',
+  'estudio',
+  'costa',
+  'tinta',
+] as const;
 export class CatalogDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProfileDto)
+  profile?: ProfileDto;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique((x: ListingDto) =>
+    typeof x?.product === 'string' ? x.product.toLowerCase() : null,
+  )
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ListingDto)
+  listings?: ListingDto[];
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(['', '#1E4D2B', '#903D22', '#283C70', '#79345F'])
   accent?: string;

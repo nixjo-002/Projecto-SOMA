@@ -17,7 +17,13 @@ import {
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
 import { CatalogService } from './catalog.service';
-import { CartDto, CatalogDto, InquiryDto, ReviewDto } from './dto/catalog.dto';
+import {
+  CatalogImageDto,
+  CartDto,
+  CatalogDto,
+  InquiryDto,
+  ReviewDto,
+} from './dto/catalog.dto';
 
 @Controller('businesses/me')
 @Roles('user')
@@ -25,6 +31,12 @@ export class CatalogController {
   constructor(private service: CatalogService) {}
   @Get('catalog') settings(@CurrentUser() u: AuthUser) {
     return this.service.settings(u.sub);
+  }
+  @Post('catalog-image') image(
+    @CurrentUser() u: AuthUser,
+    @Body() d: CatalogImageDto,
+  ) {
+    return this.service.image(u.sub, d.image);
   }
   @Post('catalog') save(@CurrentUser() u: AuthUser, @Body() d: CatalogDto) {
     return this.service.save(u.sub, d);

@@ -83,9 +83,9 @@ export async function submitCart(pool: Pool, code: string, d: CartDto) {
     );
     const saved = await c.query(
       `INSERT INTO business_inquiries(business_id,id,cart,product,quantity,price,name,phone,delivery,notes)
- SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,p.price,$3,$4,$5,$6
+ SELECT p.business_id,gen_random_uuid(),$2,p.id,x.quantity,coalesce((c.listings->p.id::text->>'price')::int,p.price),$3,$4,$5,$6
  FROM jsonb_to_recordset($7::jsonb) x(product uuid,quantity int)
- JOIN business_products p ON p.business_id=$1 AND p.id=x.product`,
+ JOIN business_products p ON p.business_id=$1 AND p.id=x.product JOIN business_catalogs c ON c.business_id=p.business_id`,
       [
         id,
         d.id,

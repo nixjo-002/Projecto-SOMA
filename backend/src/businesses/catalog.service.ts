@@ -12,13 +12,16 @@ import { checkDelivery, submitCart, trackCart } from './cart';
 import type {
   CartDto,
   CatalogDto,
+  ListingDto,
+  ProfileDto,
   InquiryDto,
   ReviewDto,
 } from './dto/catalog.dto';
 import { calculate, type StoredRecipe } from './costing';
 import { shopping } from './shopping';
 
-type Settings = Omit<CatalogDto, 'categories'> & {
+type Settings = Omit<CatalogDto, 'categories' | 'listings'> & {
+  listings: Record<string, Omit<ListingDto, 'product'>>;
   code: string;
   categories: Record<string, string>;
 };
@@ -37,6 +40,16 @@ type Product = {
   portions: number;
   packaging: number;
 };
+function imageIds(
+  profile: ProfileDto | undefined,
+  listings: Settings['listings'],
+) {
+  return [
+    profile?.cover,
+    profile?.mobileCover,
+    ...Object.values(listings).map((l) => l.image),
+  ].filter((id): id is string => !!id);
+}
 function available() {
   if (process.env.SOMA_LOCAL_CATALOG !== '1')
     throw new NotFoundException('Catálogo no disponible.');
@@ -50,7 +63,7 @@ export class CatalogService {
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        'SELECT code,version,theme,enabled,intro,products,accent,logo,categories,closed FROM business_catalogs WHERE business_id=$1',
+        'SELECT code,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings FROM business_catalogs WHERE business_id=$1',
         [id],
       );
       const { rows: requests } = await c.query(
@@ -60,7 +73,66 @@ export class CatalogService {
  WHERE i.business_id=$1 AND NOT i.archived AND o.quote IS NULL ORDER BY i.created_at DESC,i.cart,i.product`,
         [id],
       );
-      return { catalog: catalog ?? null, requests };
+      if (!catalog) return { catalog: null, requests };
+      const { rows: images } = await c.query<{ id: string; thumb: string }>(
+        'SELECT id,thumb FROM business_catalog_images WHERE business_id=$1 AND id=ANY($2::uuid[])',
+        [id, imageIds(catalog.profile, catalog.listings)],
+      );
+      return {
+        catalog: {
+          ...catalog,
+          images: Object.fromEntries(images.map((i) => [i.id, i.thumb])),
+        },
+        requests,
+      };
+    });
+  }
+  async image(owner: string, image: string) {
+    available();
+    let photo: Buffer, thumb: string;
+    try {
+      const input = sharp(Buffer.from(image, 'base64'), {
+        limitInputPixels: 24000000,
+      });
+      if (!['jpeg', 'png'].includes((await input.metadata()).format ?? ''))
+        throw Error();
+      photo = await input
+        .rotate()
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+      thumb = (
+        await sharp(photo)
+          .resize(220, 160, { fit: 'inside', withoutEnlargement: true })
+          .webp()
+          .toBuffer()
+      ).toString('base64');
+    } catch {
+      throw new BadRequestException('Elige una foto JPEG o PNG válida.');
+    }
+    return lockBusiness(this.db, owner, async (c, id) => {
+      const {
+        rows: [catalog],
+      } = await c.query<Settings>(
+        'SELECT profile,listings FROM business_catalogs WHERE business_id=$1',
+        [id],
+      );
+      const used = catalog ? imageIds(catalog.profile, catalog.listings) : [];
+      await c.query(
+        "DELETE FROM business_catalog_images WHERE business_id=$1 AND NOT(id=ANY($2::uuid[])) AND created_at<now()-interval '24 hours'",
+        [id, used],
+      );
+      const {
+        rows: [row],
+      } = await c.query<{ id: string; thumb: string }>(
+        `INSERT INTO business_catalog_images(business_id,photo,thumb) SELECT $1,$2,$3 WHERE (SELECT count(*) FROM business_catalog_images WHERE business_id=$1)<128 RETURNING id,thumb`,
+        [id, photo, thumb],
+      );
+      if (!row)
+        throw new BadRequestException(
+          'Límite temporal de fotos. Vuelve a intentarlo mañana.',
+        );
+      return row;
     });
   }
   async save(owner: string, d: CatalogDto) {
@@ -103,7 +175,7 @@ export class CatalogService {
       const {
         rows: [prior],
       } = await c.query<Settings>(
-        'SELECT version FROM business_catalogs WHERE business_id=$1',
+        'SELECT version,profile,listings FROM business_catalogs WHERE business_id=$1',
         [id],
       );
       if ((prior?.version ?? 0) !== d.version)
@@ -120,12 +192,33 @@ export class CatalogService {
         throw new BadRequestException(
           'Elige una versión por producto con receta.',
         );
+      const profile = d.profile ?? prior?.profile;
+      const listings: Settings['listings'] = {};
+      for (const product of d.products) {
+        const key = product.toLowerCase();
+        const old = prior?.listings[key];
+        if (!d.listings && old) listings[key] = old;
+      }
+      for (const { product, ...line } of d.listings ?? []) {
+        if (!d.products.includes(product) || (line.hiddenPhoto && line.image))
+          throw new BadRequestException('Revisa el producto y su imagen.');
+        listings[product.toLowerCase()] = line;
+      }
+      const ids = [...new Set(imageIds(profile, listings))];
+      const { rows: images } = await c.query<{ id: string; thumb: string }>(
+        'SELECT id,thumb FROM business_catalog_images WHERE business_id=$1 AND id=ANY($2::uuid[])',
+        [id, ids],
+      );
+      if (images.length !== ids.length)
+        throw new BadRequestException(
+          'Hay imágenes no disponibles. Vuelve a seleccionarlas.',
+        );
       const {
         rows: [catalog],
       } = await c.query<Settings>(
-        `INSERT INTO business_catalogs(business_id,enabled,theme,intro,products,accent,logo,categories,closed) VALUES($1,$2,$3,$4,$5,coalesce($6,''),coalesce($7,''),$8,coalesce($9::text[],'{}'))
- ON CONFLICT(business_id) DO UPDATE SET version=business_catalogs.version+1,enabled=$2,theme=$3,intro=$4,products=$5,accent=coalesce($6,business_catalogs.accent),logo=coalesce($7,business_catalogs.logo),categories=$8,closed=coalesce($9::text[],business_catalogs.closed)
- RETURNING code,version,theme,enabled,intro,products,accent,logo,categories,closed`,
+        `INSERT INTO business_catalogs(business_id,enabled,theme,intro,products,accent,logo,categories,closed,profile,listings) VALUES($1,$2,$3,$4,$5,coalesce($6,''),coalesce($7,''),$8,coalesce($9::text[],'{}'),$10,$11)
+ ON CONFLICT(business_id) DO UPDATE SET version=business_catalogs.version+1,enabled=$2,theme=$3,intro=$4,products=$5,accent=coalesce($6,business_catalogs.accent),logo=coalesce($7,business_catalogs.logo),categories=$8,closed=coalesce($9::text[],business_catalogs.closed),profile=$10,listings=$11
+ RETURNING code,version,theme,enabled,intro,products,accent,logo,categories,closed,profile,listings`,
         [
           id,
           d.enabled,
@@ -136,9 +229,14 @@ export class CatalogService {
           logo,
           categories,
           d.closed,
+          profile ?? {},
+          listings,
         ],
       );
-      return catalog;
+      return {
+        ...catalog,
+        images: Object.fromEntries(images.map((i) => [i.id, i.thumb])),
+      };
     });
   }
   async storefront(code: string) {
@@ -153,7 +251,7 @@ export class CatalogService {
       items: unknown[];
     }>(
       `
- SELECT b.name,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',p.price,'category',coalesce(c.categories->>p.id::text,''),'pictured',p.photo IS NOT NULL)
+ SELECT coalesce(nullif(trim(c.profile->>'name'),''),b.name) AS name,c.profile,c.version,c.theme,c.intro,c.accent,c.logo,c.closed,jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'price',coalesce((c.listings->p.id::text->>'price')::int,p.price),'description',coalesce(c.listings->p.id::text->>'description',''),'category',coalesce(c.categories->>p.id::text,''),'pictured',(c.listings->p.id::text->>'image' IS NOT NULL OR (p.photo IS NOT NULL AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false')))
  ORDER BY array_position(c.products,p.id)) AS items
  FROM business_catalogs c JOIN businesses b ON b.id=c.business_id
  JOIN business_products p ON p.business_id=c.business_id AND p.id=ANY(c.products)
@@ -168,8 +266,11 @@ export class CatalogService {
     const {
       rows: [row],
     } = await this.db.getPool().query<{ photo: Buffer }>(
-      `SELECT p.photo FROM business_catalogs c JOIN business_products p USING(business_id)
- WHERE c.code=$1 AND c.enabled AND p.id=$2 AND p.id=ANY(c.products) AND p.photo IS NOT NULL`,
+      `SELECT coalesce(i.photo,p.photo) AS photo FROM business_catalogs c JOIN business_products p USING(business_id)
+ LEFT JOIN business_catalog_images i ON i.business_id=c.business_id AND i.id=(c.listings->p.id::text->>'image')::uuid
+ WHERE c.code=$1 AND c.enabled AND p.id=$2 AND p.id=ANY(c.products) AND coalesce(c.listings->p.id::text->>'hiddenPhoto','false')='false' AND (i.id IS NOT NULL OR (p.photo IS NOT NULL AND c.listings->p.id::text->>'image' IS NULL))
+ UNION ALL SELECT i.photo FROM business_catalogs c JOIN business_catalog_images i USING(business_id)
+ WHERE c.code=$1 AND c.enabled AND i.id=$2 AND i.id::text IN (c.profile->>'cover',c.profile->>'mobileCover')`,
       [code, product],
     );
     if (!row) throw new NotFoundException();
@@ -182,7 +283,7 @@ export class CatalogService {
       `
  WITH active AS (SELECT * FROM business_catalogs WHERE code=$1 AND enabled AND version=$2 AND NOT (left($8::timestamp::text,10)=ANY(closed)) FOR SHARE)
  INSERT INTO business_inquiries AS i(business_id,id,product,price,quantity,name,phone,delivery,notes)
- SELECT a.business_id,$3,p.id,p.price,$5,$6,$7,$8,$9 FROM active a JOIN business_products p USING(business_id)
+ SELECT a.business_id,$3,p.id,coalesce((a.listings->p.id::text->>'price')::int,p.price),$5,$6,$7,$8,$9 FROM active a JOIN business_products p USING(business_id)
  WHERE p.id=$4 AND p.id=ANY(a.products)
  ON CONFLICT(business_id,id) DO UPDATE SET id=i.id WHERE
  (i.product,i.quantity,i.name,i.phone,i.delivery,i.notes)=(excluded.product,excluded.quantity,excluded.name,excluded.phone,excluded.delivery,excluded.notes)
