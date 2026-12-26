@@ -1,6 +1,7 @@
+import { field } from "../../components/FieldInput";
 import { SomaMascot } from "../../components/SomaMascot";
 import React, { useState } from "react";
-import { useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
+import { useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { brand, display } from "../../brand";
@@ -54,13 +55,12 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function TextBox(props: TextInputProps) {
-  return <TextInput placeholderTextColor="#8A958D" {...props} style={[k.input, props.multiline && { minHeight: 80, textAlignVertical: "top", paddingTop: 12 }, props.style]} />;
-}
+export { FieldInput as TextBox } from "../../components/FieldInput";
 
 export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={k.money}>
+    <View style={[field.frame, k.money, focused && field.active]}>
       <Text style={k.moneySign}>$</Text>
       <TextInput
         value={value}
@@ -70,7 +70,10 @@ export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChan
         autoCorrect={false}
         spellCheck={false}
         placeholder="0.00"
-        placeholderTextColor="#8A958D"
+        placeholderTextColor={brand.muted}
+        selectionColor={brand.forest}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         autoFocus={autoFocus}
         accessibilityLabel="Monto en dólares"
         style={k.moneyInput}
@@ -84,11 +87,11 @@ export function Segmented<T extends string>({ value, options, onChange, adaptive
   const compact = adaptive && (width - 52) / fontScale < options.length * Math.max(84, Math.max(...options.map(o => o.label.length)) * 8.5 + 10);
   const pair = options.length === 4 && (width - 52) / fontScale >= 180;
   return (
-    <View style={[k.segment, compact && { flexWrap: "wrap" }]} accessibilityRole="tablist">
+    <View style={[k.segment, (!adaptive || compact) && { flexWrap: "wrap" }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, adaptive && { minHeight: 48 }, compact && { flexBasis: pair ? "46%" : "100%", paddingVertical: 6 }, on && k.segmentOn]}>
+          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, adaptive && { flexBasis: 0, minHeight: 48 }, compact && { flexBasis: pair ? "46%" : "100%", paddingVertical: 6 }, on && k.segmentOn]}>
             <Text style={[k.segmentText, on && k.segmentTextOn]}>{option.label}</Text>
           </Tap>
         );
@@ -124,9 +127,9 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
   const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
   return (
     <View style={{ gap: 8 }}>
-      <Tap accessibilityRole="button" accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[k.input, k.dateButton]}>
+      <Tap accessibilityRole="button" accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
         <Ionicons name="calendar-outline" size={20} color={brand.forest} />
-        <Text style={[k.dateText, !value && { color: "#8A958D" }]}>{value ? longDay(value, today.slice(0, 4) === value.slice(0, 4) ? today : undefined) : "Sin fecha"}</Text>
+        <Text style={[k.dateText, !value && { color: brand.muted }]}>{value ? longDay(value, today.slice(0, 4) === value.slice(0, 4) ? today : undefined) : "Sin fecha"}</Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.muted} />
       </Tap>
       {open ? (
@@ -233,21 +236,20 @@ export const k = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 16 },
   label: { fontSize: 15, fontWeight: "700", color: brand.ink },
   hint: { fontSize: 13, color: brand.muted, lineHeight: 18 },
-  input: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF", paddingHorizontal: 14, fontSize: 17, color: brand.ink },
-  money: { flexDirection: "row", alignItems: "center", minHeight: 60, borderRadius: 16, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF", paddingHorizontal: 14, gap: 6 },
+  money: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingHorizontal: 12, gap: 6 },
   moneySign: { fontFamily: display, fontSize: 26, color: brand.muted },
   moneyInput: { flex: 1, fontFamily: display, fontSize: 28, color: brand.ink, paddingVertical: 8 },
   segment: { flexDirection: "row", backgroundColor: "#EBE8DE", borderRadius: 16, padding: 4, gap: 4 },
-  segmentItem: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  segmentItem: { flexGrow: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   segmentOn: { backgroundColor: "#FFFFFF", shadowColor: brand.forestDeep, shadowOpacity: 0.08, shadowRadius: 6, elevation: 1 },
   segmentText: { fontSize: 16, fontWeight: "700", color: brand.muted, textAlign: "center" },
   segmentTextOn: { color: brand.forest },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 38, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
+  chip: { minHeight: 46, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
   chipOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   chipText: { fontSize: 14, fontWeight: "600", color: brand.forest },
   chipTextOn: { color: "#FFFFFF" },
-  dateButton: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dateButton: { paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   dateText: { flex: 1, fontSize: 17, color: brand.ink },
   calendar: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 12, borderWidth: 1, borderColor: brand.line },
   calHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },

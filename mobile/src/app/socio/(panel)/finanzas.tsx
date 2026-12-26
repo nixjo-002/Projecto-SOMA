@@ -20,7 +20,7 @@ import { sessionEndMessage } from "../../../member/useMemberGroup";
 import { ErrorBanner, OfflineBanner } from "../../../member/parts";
 import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued, watchQueue } from "../../../offline/store";
 import type { QueuedMovement } from "../../../offline/queue";
-import { Screen } from "../../../member/ui";
+import { Empty, Screen } from "../../../member/ui";
 
 
 // «Mis finanzas» (gestión personal del socio): ver y gestionar, como la web.
@@ -52,7 +52,7 @@ export default function MemberFinance() {
   useMovementDraft(dialog?.type === "movement");
   const [celebrate, setCelebrate] = useState<"success" | "saving" | null>(null);
   const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | { unavailable: true }>("");
   const [refreshing, setRefreshing] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [pending, setPending] = useState<QueuedMovement[]>([]);
@@ -113,7 +113,7 @@ export default function MemberFinance() {
         if (ended) void signOut(ended);
         else if (err instanceof ApiError && [403, 404].includes(err.status)) {
           setData(null);
-          setError("Las finanzas personales no están habilitadas para tu cuenta.");
+          setError({ unavailable: true });
         } else setError(err instanceof Error ? err.message : "No se pudo cargar.");
       } finally {
         if (active()) {
@@ -219,7 +219,9 @@ export default function MemberFinance() {
       </View>
       {data ? <FinanceNav data={data} tab={tab} select={selectTab} /> : null}
       <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
-        {error ? <ErrorBanner text={error} /> : null}
+        {typeof error === "string" ? <ErrorBanner text={error} /> : (
+          <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
+        )}
         <OfflineBanner savedAt={savedAt} />
         {waiting > 0 && <Text accessibilityLiveRegion="polite" style={st.waiting}>
           {waiting === 1 ? "1 movimiento pendiente de sincronización" : waiting + " movimientos pendientes de sincronización"}

@@ -1,3 +1,4 @@
+import { field, FieldInput } from "../FieldInput";
 import { BiometricArt, LaunchScreen, WelcomeMark } from "./AccessArt";
 import { SomaMascot } from "../SomaMascot";
 import {DemoGroup} from "../../member/DemoGroup";
@@ -624,9 +625,10 @@ function Step({ n, icon, title, text, last }: { n: number; icon: React.Component
 }
 
 function PasswordInput({ value, onChange, onSubmit }: { value: string; onChange: (v: string) => void; onSubmit: () => void }) {
+  const [focused, setFocused] = useState(false);
   const [show, setShow] = useState(false);
   return (
-    <View style={w.passwordRow}>
+    <View style={[field.frame, w.passwordRow, focused && field.active]}>
       <TextInput
         {...NO_AUTOFILL}
         accessibilityLabel="Contraseña"
@@ -634,9 +636,12 @@ function PasswordInput({ value, onChange, onSubmit }: { value: string; onChange:
         onChangeText={onChange}
         secureTextEntry={!show}
         autoCapitalize="none"
-        style={[w.input, k.fill, { borderWidth: 0 }]}
+        style={[field.input, k.fill]}
+        selectionColor={brand.forest}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder="Tu contraseña"
-        placeholderTextColor="#8A968E"
+        placeholderTextColor={brand.muted}
         onSubmitEditing={onSubmit}
       />
       <Tap accessibilityRole="button" accessibilityLabel={show ? "Ocultar contraseña" : "Mostrar contraseña"} onPress={() => setShow(!show)} style={w.eye}>
@@ -664,16 +669,14 @@ function Credentials(props: {
     <AccessShell icon="person-circle-outline" title="Vincular cuenta" subtitle="Paso 1 de 2 · Tus datos de SOMA" onBack={props.onBack} footer={props.footer}>
       <Notice text={props.notice} />
       <Text style={w.label}>Cédula</Text>
-      <TextInput
+      <FieldInput
         {...NO_AUTOFILL}
         accessibilityLabel="Cédula o usuario"
         value={props.identifier}
         onChangeText={props.onIdentifier}
         autoCapitalize="none"
         autoCorrect={false}
-        style={w.input}
         placeholder="Tu número de cédula"
-        placeholderTextColor="#8A968E"
       />
       <Text style={w.label}>Contraseña</Text>
       <PasswordInput value={props.password} onChange={props.onPassword} onSubmit={() => ready && props.onSubmit()} />
@@ -780,11 +783,7 @@ const w = StyleSheet.create({
   stepLine: { width: 2, flex: 1, backgroundColor: brand.goldSoft, marginVertical: 4, borderRadius: 1 },
   stepN: { color: brand.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" },
   label: { color: brand.ink, fontSize: 14, fontWeight: "700", marginTop: 4 },
-  input: {
-    borderWidth: 1, borderColor: brand.line, borderRadius: 16, backgroundColor: brand.paper,
-    minHeight: 52, paddingHorizontal: 14, fontSize: 16, color: brand.ink,
-  },
-  passwordRow: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: brand.line, borderRadius: 16, backgroundColor: brand.paper },
+  passwordRow: { flexDirection: "row", alignItems: "center" },
   eye: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
   hint: { color: brand.muted, fontSize: 14, lineHeight: 20, textAlign: "center" },
   boxes: { flexDirection: "row", justifyContent: "space-between", gap: 8, marginTop: 4 },

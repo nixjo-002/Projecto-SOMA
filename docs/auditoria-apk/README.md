@@ -1,0 +1,29 @@
+# Auditoría visual de SOMA para Android
+
+25 de diciembre de 2026 · Desarrollo local · Emulador de 1080 × 2400 · Cuenta de prueba Casa Miel y grupo de demostración
+
+## Recorrido y resultados
+
+| Paso | Vista comprobada en Android | Hallazgo y resultado |
+| --- | --- | --- |
+| 1 | Selector de cuenta y contraseña | Se redujo la sombra del panel y se unificó el contorno de los campos. El selector permite desplazarse con la letra al 130 %. |
+| 2 | Inicio y Mis grupos | El aviso de ausencia de grupos desplazaba el saludo y el acceso al negocio. Ahora aparece únicamente en Mis grupos, con una explicación. |
+| 3 | [Finanzas](finanzas.png) y Perfil | La cuenta local no tiene finanzas personales habilitadas. La pantalla explica cómo actualizar el acceso. Se conservan las alertas para otros errores. Se revisó el encabezado de Perfil y sus preferencias. |
+| 4 | Resumen, Mi dinero y [Mi cierre](cierre-130.png) | Las tarjetas de datos perdieron la sombra pesada. La explicación de intereses se lee debajo del desglose sin un recuadro amarillo. Se conserva el detalle desplegable. |
+| 5 | [Administración](administracion-130.png), Caja y Financiación | Con letra al 130 % se partía la última letra de Financiación. Las pestañas comunes ahora distribuyen el ancho según el texto y admiten otra fila. Se verificó la lista de operaciones. |
+| 6 | [Pago ficticio](pago-130.png) | Se escribieron $40 y se comprobó la distribución en pantalla. No se confirmó ninguna transacción. |
+| 7 | Mi negocio, Pedidos, Clientes y Cotizaciones | Se revisaron la entrada, los resúmenes de entrega, los saldos y la lista de cotizaciones. Los buscadores comparten contorno, color de foco y contraste del texto de ayuda. |
+| 8 | [Catálogo y solicitudes](catalogo.png) | Una venta de dos productos tenía tres botones principales. Queda uno para la venta completa. Cada línea conserva sus acciones. Se abrió Archivar y se canceló con Volver. |
+| 9 | Insumos, Recetas, [Productos](productos.png) e Inventario | Se comprobaron ilustraciones, precios por proveedor, tiempos, versiones y lotes. Editar y Cotizar comparten una fila con iconos y etiquetas que identifican el producto para lectores de pantalla. |
+| 10 | Caja y Resultados del negocio | Se inspeccionaron el saldo, las acciones de registro, el margen y el campo de gastos adicionales del mes. No se modificaron cálculos. |
+
+## Cobertura pendiente
+
+- **Prioridad alta.** Probar con una cuenta local que tenga acceso a finanzas personales y con un administrador de un grupo con datos. Los buscadores de administración, caja e integrantes y el importe de liquidación de préstamo se revisaron en código. La demostración solo cubre parte de esos recorridos.
+- **Prioridad alta.** Recorrer formularios con teclado virtual en pantalla pequeña, TalkBack y nombres largos. La comprobación al 130 % se centró en acceso y grupo de demostración. Se restauró el tamaño de texto original.
+- **Prioridad media.** Revisar recuperación de contraseña, códigos, adjuntos, agenda, publicación del catálogo y estados sin conexión. Las diez entradas de Mi negocio se comprobaron en su vista principal, sin completar cada flujo de edición.
+- **Rendimiento.** No se añadieron bibliotecas ni recursos gráficos al paquete móvil. Las capturas pertenecen a la documentación. Falta medir tiempos de cuadro y memoria en un teléfono físico de gama baja.
+
+## Validación local
+
+TypeScript, Expo lint, 247 pruebas de Vitest en 51 archivos y exportación de Android con Expo. La exportación comprueba el empaquetado de los recursos y JavaScript. No se generó un instalador firmado.

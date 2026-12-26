@@ -517,9 +517,9 @@ export function Participation({ data, history, saved }: { data: Books; history: 
       {data.ventures.length > 0 && (
         <>
           <Hero>
-            <Eyebrow light>Mi capital comprometido · Todas las bolsas</Eyebrow>
+            <Eyebrow light>Capital comprometido</Eyebrow>
             <BigMoney light value={data.inUse} size={36} />
-            <Text style={s.heroText}>{money(data.earned)} de rendimiento atribuido</Text>
+            <Text style={s.heroText}>{money(data.earned)} de rendimiento atribuido en total</Text>
             {bucket && <Text style={s.heroText}>{names[filter]} · {money(bucket.lent)} comprometidos · {money(bucket.earned)} de rendimiento</Text>}
           </Hero>
           <Chips
@@ -906,7 +906,7 @@ export function Closing({
           {!d.refund && <Text style={s.small}>Esta estimación no incluye la devolución del agasajo.</Text>}
         </Card>
       )}
-      <Card style={{ backgroundColor: d.gap > 0 ? brand.goldWash : "white" }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 8 }}>
         <Text style={s.label}>
           {d.attributed <= 0
             ? "Todavía no hay intereses estimados"
@@ -960,7 +960,7 @@ export function Closing({
             final puede cambiar.
           </Text>
         </Detail>
-      </Card>
+      </View>
       {progress}
     </>
   );

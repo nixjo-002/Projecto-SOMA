@@ -1,3 +1,4 @@
+import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useState } from "react";
 import * as Picker from "expo-image-picker";
@@ -209,48 +210,71 @@ function Editor({ session, data, open, initial, onEditing }: Props & { initial: 
                       }
                     />
                     <Text style={s.small}>
-                      Cotiza los productos pendientes y reserva una sola entrega. También puedes tramitar cada
-                      producto por separado.
+                      Puedes gestionar una sola entrega o tramitar cada producto por separado.
                     </Text>
                   </>
                 )}
-                {items.map((r) => (
-                  <View
-                    key={r.id}
-                    style={{ gap: 10, borderTopWidth: 1, borderColor: "#E4E1D6", paddingTop: 12 }}
-                  >
-                    <Text style={s.label}>
-                      {r.quantity} × {data.products.find((p) => p.id === r.product)?.name} ·{" "}
-                      {money(r.quantity * r.price)}
-                    </Text>
-
-                    <PrimaryButton
-                      label={r.quote ? "Retomar pedido" : "Cotizar y revisar"}
-                      busy={busy}
-                      disabled={dirty}
-                      onPress={() => void send(() => quote(r))}
-                    />
-                    {dirty && (
-                      <Text style={s.small}>
-                        Guarda o descarta tus cambios de diseño antes de abrir el pedido.
+                {items.map((r) => {
+                  const name = data.products.find((p) => p.id === r.product)?.name ?? "Producto";
+                  const label = r.quote ? "Retomar pedido" : "Cotizar y revisar";
+                  const review = () => void send(() => quote(r));
+                  return (
+                    <View
+                      key={r.id}
+                      style={{ gap: 10, borderTopWidth: 1, borderColor: "#E4E1D6", paddingTop: 12 }}
+                    >
+                      <Text style={s.label}>
+                        {r.quantity} × {name} · {money(r.quantity * r.price)}
                       </Text>
-                    )}
-                    <GhostButton
-                      label="Archivar producto"
-                      disabled={busy}
-                      onPress={() =>
-                        confirm(
-                          "Archivar producto",
-                          "Este producto saldrá de la bandeja. El cliente verá que no se aceptó. Las cotizaciones se conservan.",
-                          async () => {
-                            await api("business/review", session, { id: r.id, action: "archive" });
-                            setRequests(requests.filter((i) => i.id !== r.id));
-                          },
-                        )
-                      }
-                    />
-                  </View>
-                ))}
+
+                      <View
+                        style={
+                          first.cart
+                            ? {
+                                flexDirection: "row",
+                                flexWrap: "wrap",
+                                justifyContent: "space-between",
+                                columnGap: 12,
+                              }
+                            : undefined
+                        }
+                      >
+                        {first.cart ? (
+                          <ItemAction
+                            icon="document-text-outline"
+                            item={name}
+                            label={label}
+                            disabled={busy || dirty}
+                            onPress={review}
+                          />
+                        ) : (
+                          <PrimaryButton label={label} busy={busy} disabled={dirty} onPress={review} />
+                        )}
+                        <ItemAction
+                          icon="archive-outline"
+                          item={name}
+                          label="Archivar"
+                          disabled={busy}
+                          onPress={() =>
+                            confirm(
+                              "Archivar producto",
+                              "Este producto saldrá de la bandeja. El cliente verá que no se aceptó. Las cotizaciones se conservan.",
+                              async () => {
+                                await api("business/review", session, { id: r.id, action: "archive" });
+                                setRequests(requests.filter((i) => i.id !== r.id));
+                              },
+                            )
+                          }
+                        />
+                      </View>
+                      {dirty && (
+                        <Text style={s.small}>
+                          Guarda o descarta tus cambios de diseño antes de abrir el pedido.
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })}
               </Card>
             );
           })}

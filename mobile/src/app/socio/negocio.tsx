@@ -1,3 +1,4 @@
+import { ItemAction } from "../../business/ItemAction";
 import { AmountRow } from "../../business/FinancialSummary";
 import { RecipeCard } from "../../business/RecipeCard";
 import { OffersPanel } from "../../business/OffersPanel";
@@ -271,22 +272,38 @@ function Business({ session }: { session: Session }) {
                           Hay una receta más reciente. Este producto sigue usando la versión indicada.
                         </Text>
                       )}
-                      {products.includes(p) && (
-                        <GhostButton
-                          label="Editar producto"
-                          onPress={() => setEdit({ kind: "product", product: p })}
-                        />
-                      )}
-                      {p.recipe ? (
-                        <GhostButton label="Cotizar" onPress={() => setEdit({ kind: "quote", product: p })} />
-                      ) : !products.includes(p) ? null : recipes.length ? (
-                        <GhostButton
-                          label="Vincular receta"
-                          onPress={() => setEdit({ kind: "link", product: p })}
-                        />
-                      ) : (
-                        <GhostButton label="Ir a recetas" onPress={() => setPage("recipe")} />
-                      )}
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          columnGap: 12,
+                        }}
+                      >
+                        {products.includes(p) && (
+                          <ItemAction
+                            icon="create-outline"
+                            item={p.name}
+                            label="Editar producto"
+                            onPress={() => setEdit({ kind: "product", product: p })}
+                          />
+                        )}
+                        {p.recipe ? (
+                          <ItemAction
+                            icon="calculator-outline"
+                            item={p.name}
+                            label="Cotizar"
+                            onPress={() => setEdit({ kind: "quote", product: p })}
+                          />
+                        ) : !products.includes(p) ? null : recipes.length ? (
+                          <GhostButton
+                            label="Vincular receta"
+                            onPress={() => setEdit({ kind: "link", product: p })}
+                          />
+                        ) : (
+                          <GhostButton label="Ir a recetas" onPress={() => setPage("recipe")} />
+                        )}
+                      </View>
                     </Card>
                   )}
                 </Browse>

@@ -5,7 +5,7 @@ import { DemoGroup } from "../../../member/DemoGroup";
 import { usePanel } from "../../../member/MemberPanel";
 import { groupSections } from "../../../member/panelGroups";
 import { GroupCard, PanelFrame, PanelScreen, PanelStatus } from "../../../member/PanelScreen";
-import { Eyebrow, s } from "../../../member/ui";
+import { Empty, Eyebrow, s } from "../../../member/ui";
 
 export default function Groups() {
   const { groups, summaries, refreshing, refresh, error, savedAt } = usePanel();
@@ -20,6 +20,9 @@ export default function Groups() {
   if (rows.length <= 10) {
     return (
       <PanelScreen title="Mis grupos">
+        {groups?.length === 0 && !error && (
+          <Empty pose="notebook" title="Aún no tienes grupos" text="Cuando formes parte de un grupo, aquí verás tus aportes y el resumen del ciclo." />
+        )}
         {openTitle}
         {open.map(group => <GroupCard key={group.id} group={group} />)}
         {closedTitle}

@@ -1,3 +1,4 @@
+import { field } from "../components/FieldInput";
 import { LoanFine } from "../member/LoanFine";
 import { LoanChanges } from "./LoanChanges";
 import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
@@ -50,6 +51,7 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
   const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState("");
   const [notice, notify] = useState("");
+  const [focused, setFocused] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
@@ -156,13 +158,15 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
                 <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
                 <Ionicons name="chevron-forward" size={18} color={brand.muted} />
               </Tap>
-              <View style={st.search}>
+              <View style={[field.frame, st.search, focused && field.active]}>
                 <Ionicons name="search" size={20} color={brand.muted} />
                 <TextInput
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Buscar socio"
-                  placeholderTextColor="#8A958D"
+                  placeholderTextColor={brand.muted}
                   style={st.searchInput}
                   returnKeyType="search"
                   autoCorrect={false}
@@ -452,7 +456,7 @@ const st = StyleSheet.create({
   heroStats: { flexDirection: "row", gap: 12, marginTop: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.16)" },
   statLabel: { color: "rgba(255,255,255,0.7)", fontSize: 12, fontWeight: "700" },
   statValue: { color: "#FFFFFF", fontFamily: display, fontSize: 18 },
-  search: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFFFFF", borderRadius: 16, paddingHorizontal: 14, minHeight: 50, borderWidth: 1, borderColor: brand.line },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   searchInput: { flex: 1, fontSize: 16, color: brand.ink, paddingVertical: 10 },
   chips: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   chip: { borderRadius: 999, paddingHorizontal: 14, minHeight: 40, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },

@@ -33,7 +33,6 @@ export function PanelStatus() {
       <OfflineBanner savedAt={savedAt} />
       <ErrorBanner text={error} />
       {!groups && !error && <DataLoading label="Consultando tus grupos…" />}
-      {groups?.length === 0 && <Text style={s.text}>Todavía no estás en ningún grupo.</Text>}
     </>
   );
 }
