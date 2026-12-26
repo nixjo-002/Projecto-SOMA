@@ -20,6 +20,7 @@ get ort.aar https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxr
 get u2netp.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8
 cp "$cache/u2netp.onnx" "$out/assets/"
 cp ../../frontend/public/catalog-demo/croissant.webp "$out/assets/ejemplo.webp"
+cp scenes/*.webp "$out/assets/"
 for doc in microsoft/onnxruntime/v1.22.0/{LICENSE,ThirdPartyNotices.txt} xuebinqin/U-2-Net/master/LICENSE;do
   name=${doc//\//-}
   if [[ ! -s "$cache/$name" ]]; then
@@ -30,7 +31,7 @@ for doc in microsoft/onnxruntime/v1.22.0/{LICENSE,ThirdPartyNotices.txt} xuebinq
 done
 unzip -oq "$cache/ort.aar" classes.jar 'jni/*' -d "$out"
 cp AndroidManifest.xml "$out/"
-sources=(Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java)
+sources=(Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java Signature.java)
 target=preview
 if [[ ${1:-} == bench ]];then
   target=bench

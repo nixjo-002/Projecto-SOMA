@@ -1,6 +1,6 @@
 # SOMA · Foto local
 
-Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma.photolab` con firma local de prueba. La APK ARM64 mide 10,8 MiB en esta compilación. El tamaño incluye el modelo de 4,36 MiB, el motor, la interfaz y el ejemplo. El incremento en la app Expo queda por medir.
+Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma.photolab` con firma local de prueba. La APK ARM64 mide 11,1 MiB en esta compilación. El tamaño incluye el modelo de 4,36 MiB, el motor, la interfaz y el ejemplo. El incremento en la app Expo queda por medir.
 
 Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo que quieras mostrar.
 
@@ -13,6 +13,26 @@ Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo 
 La vista se ajusta al panel. Los modos originales conservan la proporción de la foto, con un máximo de 1440 píxeles en el lado largo. Guarda antes de girar el teléfono o cerrar la app, pues el piloto mantiene la edición en memoria.
 
 [Captura del editor](../../docs/mi-negocio/retoque-android.png)
+
+## Versión 0.4 · Madera, mármol y marca
+
+Elige **Madera** para una mesa de cafetería con luz lateral o **Mármol** para una superficie clara con reflejo. Ambas escenas proyectan una sombra difusa a partir del recorte. Los fondos vacíos se generaron con ImageGen y se incluyen como WebP en la APK. El teléfono realiza el resto del proceso sin conexión.
+
+1. Abre uno de los cinco escenarios cuadrados y pulsa **Mi marca → Crear marca**.
+2. Escribe el nombre, elige el color de acento o introduce un valor hexadecimal de seis dígitos con #. Añade el logo desde el dispositivo. Activa **Solo logotipo** si el archivo ya incluye el nombre.
+3. Prueba el fondo oscuro y la posición inferior. La vista previa de la firma usa el borde correspondiente de tu imagen. Pulsa **Aplicar** y revisa el resultado antes de guardar.
+4. Para cambiar de negocio pulsa **Marca ✓**. Puedes seleccionar otro perfil, editar la marca activa o elegir **Sin marca**. Al cerrar el editor los perfiles quedan guardados y la próxima sesión empieza sin firma.
+
+El perfil del piloto es local al dispositivo. No se sincroniza con el catálogo de SOMA. El editor guarda una copia del logo de hasta 384 píxeles por lado. El botón **PNG** mantiene la transparencia sin firma. Para exportar la composición firmada usa **Guardar PNG** desde el escenario.
+
+![Ejemplos en Madera y Mármol con nombres ficticios](../../docs/mi-negocio/marca-escenarios.webp)
+
+La luz de la foto original sigue influyendo en la composición. En los panqueques queda una mancha que se puede quitar con **Retocar → Borrar**. El tapón transparente conserva parte del fondo azul. Las marcas de ejemplo son ficticias.
+
+[Configurar la firma](../../docs/mi-negocio/marca-firma.png) · [Vista en mármol](../../docs/mi-negocio/marca-marmol.png) · [Ejemplo de exportación y acabado sin firma](../../docs/mi-negocio/marca-portada.webp)
+
+La prueba local con `./sets.sh` comprueba 15 composiciones y seis variantes con firma. También valida el aislamiento y el borrado de perfiles, el logo horizontal y la posición de la firma. [Registro de la versión 0.4](measurements-brands.txt). Los tiempos incluyen la composición del fondo, sin contar segmentación, firma ni escritura del archivo.
+
 
 ## Versión 0.3 · Estudio cuadrado
 

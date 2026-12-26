@@ -14,6 +14,7 @@ final class Cutout implements AutoCloseable {
   private static final int N = 320, SIZE = N * N;
   private final OrtEnvironment env = OrtEnvironment.getEnvironment();
   private final OrtSession session;
+  private final android.content.res.AssetManager assets;
   private final String inputName;
   private final String outputName;
   private final float[] rgb = new float[3 * SIZE];
@@ -29,6 +30,7 @@ final class Cutout implements AutoCloseable {
   }
 
   Cutout(Context context, File externalModel) throws Exception {
+    assets = context.getAssets();
     try (InputStream in = context.getAssets().open("u2netp.onnx");
 
         OrtSession.SessionOptions config = new OrtSession.SessionOptions()) {
@@ -119,7 +121,7 @@ final class Cutout implements AutoCloseable {
   }
 
   Bitmap studio(Bitmap cut, SetDesign design) {
-    return design.render(cut, subject, N, pixels);
+    return design.render(cut, subject, N, pixels, assets);
   }
 
   Bitmap compose(Bitmap cut, int background) {

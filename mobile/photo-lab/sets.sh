@@ -22,9 +22,14 @@ sample perfume 'https://images.unsplash.com/photo-1541643600914-78b084683601?w=9
 sample ceramic 'https://images.pexels.com/photos/1566308/pexels-photo-1566308.jpeg?auto=compress&cs=tinysrgb&w=900'
 adb shell am instrument -w -e model sets "$pkg/.Measurements" | tee "$out/timing.txt"
 grep -q 'INSTRUMENTATION_CODE: -1' "$out/timing.txt"
+grep -q "profiles=ok" "$out/timing.txt"
 for name in food perfume ceramic;do
-  for style in MORNING PEARL CLAY;do
+  for style in MORNING PEARL CLAY WOOD MARBLE;do
     adb exec-out run-as "$pkg" cat "files/sets/$name-$style.png" >"$out/$name-$style.png"
     [[ -s "$out/$name-$style.png" ]]
+    if [[ $style == WOOD || $style == MARBLE ]];then
+      adb exec-out run-as "$pkg" cat "files/sets/$name-$style-brand.png" >"$out/$name-$style-brand.png"
+      [[ -s "$out/$name-$style-brand.png" ]]
+    fi
   done
 done

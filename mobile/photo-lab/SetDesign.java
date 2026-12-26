@@ -5,7 +5,9 @@ import android.graphics.*;
 enum SetDesign {
   MORNING("Mañana"),
   PEARL("Perla"),
-  CLAY("Arcilla");
+  CLAY("Arcilla"),
+  WOOD("Madera"),
+  MARBLE("Mármol");
 
   final String title;
   SetDesign(String title) {
@@ -107,33 +109,103 @@ enum SetDesign {
     return new PointF(center, Math.max(last, box.bottom - box.height() * .10f));
   }
 
-  Bitmap render(Bitmap product, Rect mask, int grid, int[] alpha) {
+  private void scene(Canvas c, android.content.res.AssetManager assets) {
+    try (java.io.InputStream in = assets.open(this == WOOD ? "wood.webp" : "marble.webp")) {
+      Bitmap bg = BitmapFactory.decodeStream(in);
+      c.drawBitmap(bg, null, new Rect(0, 0, 1000, 1000), new Paint(Paint.FILTER_BITMAP_FLAG));
+      bg.recycle();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  // Project the actual silhouette away from the window. Render at quarter resolution
+  // so even a large soft penumbra only needs a small temporary mask.
+  private static void cast(Canvas c, Bitmap subject, RectF dst, float floor) {
+    Bitmap projection = Bitmap.createBitmap(250, 250, Bitmap.Config.ARGB_8888);
+    Canvas shadow = new Canvas(projection);
+    shadow.scale(.25f, .25f);
+    shadow.translate(0, floor);
+    shadow.concat(matrix(.52f, .12f));
+    shadow.translate(0, -floor);
+    shadow.drawBitmap(subject, null, dst, new Paint(Paint.FILTER_BITMAP_FLAG));
+    Paint blur = new Paint(Paint.FILTER_BITMAP_FLAG);
+    blur.setMaskFilter(new BlurMaskFilter(9, BlurMaskFilter.Blur.NORMAL));
+    int[] offset = new int[2];
+    Bitmap soft = projection.extractAlpha(blur, offset);
+    projection.recycle();
+    Paint tint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    tint.setColor(0x46311b14);
+    c.drawBitmap(soft, null,
+        new Rect(offset[0] * 4, offset[1] * 4, (offset[0] + soft.getWidth()) * 4,
+            (offset[1] + soft.getHeight()) * 4),
+        tint);
+    soft.recycle();
+  }
+
+  private static Matrix matrix(float skew, float squeeze) {
+    Matrix m = new Matrix();
+    m.setValues(new float[] {1, -skew, 0, 0, squeeze, 0, 0, 0, 1});
+    return m;
+  }
+
+  private static void reflection(Canvas c, Bitmap product, RectF dest, float floor) {
+    // Confine the mirrored layer to a shallow strip of polished stone.
+    c.saveLayer(0, floor, 1000, floor + 156, null);
+    c.clipRect(0, floor, 1000, floor + 156);
+    c.save();
+    c.translate(0, floor);
+    c.scale(1, -.83f);
+    c.translate(0, -floor);
+    c.drawBitmap(product, null, dest, new Paint(Paint.FILTER_BITMAP_FLAG));
+    c.restore();
+    Paint fade = ramp(0, floor, 0, floor + 156, 0x33ffffff, 0x0bffffff, 0x00ffffff);
+    fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+    c.drawRect(0, floor, 1000, floor + 156, fade);
+    c.restore();
+  }
+
+  Bitmap render(
+      Bitmap product, Rect mask, int grid, int[] alpha, android.content.res.AssetManager assets) {
     int size = Math.min(1440, Math.max(product.getWidth(), product.getHeight()));
     Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(out);
     c.scale(size / 1000f, size / 1000f);
-    if (this == MORNING)
+    boolean real = this == WOOD || this == MARBLE;
+    if (real)
+      scene(c, assets);
+    else if (this == MORNING)
       morning(c);
     else if (this == PEARL)
       pearl(c);
     else
       clay(c);
-    grain(c, this == PEARL ? 5 : 12);
+    if (!real)
+      grain(c, this == PEARL ? 5 : 12);
 
     RectF box = mask.isEmpty() ? new RectF(0, 0, grid, grid) : new RectF(mask);
     float sx = product.getWidth() / (float) grid, sy = product.getHeight() / (float) grid;
-    float zoom = Math.min(800 / (box.width() * sx), 650 / (box.height() * sy));
+    float zoom =
+        Math.min((real ? 755 : 800) / (box.width() * sx), (real ? 590 : 650) / (box.height() * sy));
     float width = box.width() * sx * zoom, height = box.height() * sy * zoom;
-    float bottom = this == PEARL ? 769 : Math.min(817, 522 + height * .5f);
+    float bottom = real ? 790 : this == PEARL ? 769 : Math.min(817, 522 + height * .5f);
     PointF point =
         mask.isEmpty() ? new PointF(box.centerX(), box.bottom) : contact(mask, alpha, grid);
     float cx = 500 + (point.x - box.centerX()) * sx * zoom;
     float cy = bottom - (box.bottom - point.y) * sy * zoom;
     float foot = width * (this == PEARL ? .42f : .47f);
-    glow(c, cx + foot * .22f, cy - 6, foot * 1.47f, Math.max(26, foot * .21f), 0x61321410);
-    glow(c, cx, cy - 3, foot, Math.max(10, foot * .082f), 0x8c301718);
     RectF dest = new RectF(0, 0, product.getWidth() * zoom, product.getHeight() * zoom);
     dest.offset(500 - box.centerX() * sx * zoom, bottom - box.bottom * sy * zoom);
+    if (real) {
+      if (this == MARBLE)
+        reflection(c, product, dest, bottom);
+      cast(c, product, dest, cy);
+      glow(c, cx + foot * .14f, cy - 2, foot * 1.22f, Math.max(26, foot * .172f), 0x7131190d);
+      glow(c, cx, cy - 2, foot * .89f, Math.max(9, foot * .071f), 0xa0220f08);
+    } else {
+      glow(c, cx + foot * .22f, cy - 6, foot * 1.47f, Math.max(26, foot * .21f), 0x61321410);
+      glow(c, cx, cy - 3, foot, Math.max(10, foot * .082f), 0x8c301718);
+    }
     c.drawBitmap(product, null, dest, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
     return out;
   }

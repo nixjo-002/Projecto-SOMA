@@ -14,7 +14,8 @@ import java.util.concurrent.*;
 public final class Studio extends Activity {
   private final ExecutorService queue = Executors.newSingleThreadExecutor();
   private final String[] labels = {"Antes", "Escena", "Crema", "Salvia", "Noche", "PNG",
-      SetDesign.MORNING.title, SetDesign.PEARL.title, SetDesign.CLAY.title};
+      SetDesign.MORNING.title, SetDesign.PEARL.title, SetDesign.CLAY.title, SetDesign.WOOD.title,
+      SetDesign.MARBLE.title};
   private final int[] colors = {0, 0, 0xfff6e7cd, 0xffc7dacf, 0xff202928, 0};
   private final Button[] controls = new Button[labels.length];
   private RetouchView image;
@@ -61,6 +62,7 @@ public final class Studio extends Activity {
   }
   private void busy(boolean value) {
     pick.setEnabled(!value);
+    mark.setEnabled(!value);
     edit.setEnabled(!value && mode >= 2);
     save.setEnabled(!value && cut != null && mode != 0);
     save.setAlpha(save.isEnabled() ? 1f : .45f);
@@ -68,6 +70,7 @@ public final class Studio extends Activity {
   }
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    profiles = getSharedPreferences("studio-brands", MODE_PRIVATE);
     getWindow().getDecorView().setSystemUiVisibility(
         View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     LinearLayout root = new LinearLayout(this);
@@ -124,7 +127,7 @@ public final class Studio extends Activity {
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48), 1);
       lp.setMargins(dp(1), dp(5), dp(1), dp(8));
       if (i >= FIRST_SET) {
-        b.setTextSize(15);
+        b.setTextSize(13);
         lp.width = 0;
         lp.setMargins(dp(2), 0, dp(2), dp(10));
         sets.addView(b, lp);
@@ -179,7 +182,9 @@ public final class Studio extends Activity {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
     lp.topMargin = dp(10);
     LinearLayout options = new LinearLayout(this);
-    pair(options, pick, edit);
+    mark = button("Mi marca", v -> chooseBrand());
+    mark.setVisibility(View.GONE);
+    pair(options, pick, edit, mark);
     root.addView(options, lp);
     edit.setVisibility(View.GONE);
     style(pick, true);
@@ -240,6 +245,242 @@ public final class Studio extends Activity {
     else
       super.onBackPressed();
   }
+  private android.content.SharedPreferences profiles;
+  private Signature active, draft;
+  private Button mark;
+  private void activate(Signature profile) {
+    active = profile;
+    mark.setText(active == null ? "Mi marca" : "Marca ✓");
+    mark.setContentDescription(active == null ? "Elegir marca" : "Marca activa: " + active.name);
+    display(mode);
+  }
+  private void chooseBrand() {
+    java.util.List<String> ids = Signature.ids(profiles);
+    java.util.List<String> names = new java.util.ArrayList<>();
+    names.add("Sin marca");
+    for (String id : ids) names.add(profiles.getString(id + ".name", ""));
+    names.add("＋ Crear marca");
+    android.app.AlertDialog.Builder dialog =
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Marca del negocio")
+            .setItems(names.toArray(new String[0]),
+                (d, i) -> {
+                  if (i == 0)
+                    activate(null);
+                  else if (i > ids.size())
+                    editBrand(new Signature());
+                  else
+                    activate(new Signature(profiles, ids.get(i - 1)));
+                })
+            .setNegativeButton("Cancelar", null);
+    if (active != null)
+      dialog.setPositiveButton(
+          "Editar activa", (d, i) -> editBrand(new Signature(profiles, active.id)));
+    showSheet(dialog);
+  }
+  private android.graphics.drawable.GradientDrawable surface(int color, int radius) {
+    android.graphics.drawable.GradientDrawable bg =
+        new android.graphics.drawable.GradientDrawable();
+    bg.setColor(color);
+    bg.setCornerRadius(dp(radius));
+    return bg;
+  }
+  private android.app.AlertDialog showSheet(android.app.AlertDialog.Builder builder) {
+    android.app.AlertDialog sheet = builder.show();
+    sheet.getWindow().setBackgroundDrawable(surface(0xfffaf9f5, 24));
+    sheet.getWindow().setLayout(
+        Math.min(dp(430), getResources().getDisplayMetrics().widthPixels - dp(36)), -2);
+    for (int id : new int[] {-1, -2, -3}) {
+      Button button = sheet.getButton(id);
+      if (button == null || button.getVisibility() != View.VISIBLE)
+        continue;
+      button.setAllCaps(false);
+      button.setTextColor(id == -3 ? 0xff963c32 : 0xff205332);
+    }
+    return sheet;
+  }
+  private void field(EditText input) {
+    input.setBackground(surface(0xffedece5, 12));
+    input.setPadding(dp(12), dp(10), dp(12), dp(10));
+    input.setTextSize(16);
+    input.setTextColor(0xff152d22);
+    input.setMinHeight(dp(48));
+  }
+
+  private Bitmap previewEdges;
+  private static Bitmap edges(Bitmap photo) {
+    Bitmap strips = Bitmap.createBitmap(640, 256, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(strips);
+    int w = photo.getWidth();
+    Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+    c.drawBitmap(photo, new Rect(0, 0, w, Math.max(1, w / 5)), new Rect(0, 0, 640, 128), p);
+    c.drawBitmap(photo, new Rect(0, 4 * w / 5, w, w), new Rect(0, 128, 640, 256), p);
+    return strips;
+  }
+  private void editBrand(Signature profile) {
+    draft = profile;
+    ScrollView scrollView = new ScrollView(this);
+    LinearLayout form = new LinearLayout(this);
+    form.setOrientation(LinearLayout.VERTICAL);
+    form.setPadding(dp(22), dp(8), dp(22), dp(10));
+    scrollView.addView(form);
+    EditText name = new EditText(this);
+    field(name);
+    name.setHint("Ej. Casa Miel");
+    name.setSingleLine(true);
+    name.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(64)});
+    name.setText(profile.name);
+    form.addView(name);
+    form.addView(text("Color de acento", 14, 0xff395242));
+    EditText accent = new EditText(this);
+    field(accent);
+    accent.setSingleLine(true);
+    accent.setHint("#27503E");
+    accent.setText(profile.color);
+    form.addView(accent);
+    LinearLayout swatches = new LinearLayout(this);
+    for (String code :
+        new String[] {"#27503E", "#AB5835", "#BD8628", "#A94462", "#555381", "#243343"}) {
+      Button swatch = button("", v -> accent.setText(code));
+      swatch.setContentDescription("Usar color " + code);
+      android.graphics.drawable.GradientDrawable bg =
+          new android.graphics.drawable.GradientDrawable();
+
+      bg.setColor(Color.parseColor(code));
+      swatch.setStateListAnimator(null);
+      bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+      bg.setCornerRadius(dp(12));
+      swatch.setBackground(bg);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+      lp.setMargins(dp(3), dp(6), dp(3), dp(10));
+      swatches.addView(swatch, lp);
+    }
+    form.addView(swatches);
+    View preview = new View(this) {
+      @Override
+      protected void onDraw(Canvas canvas) {
+        canvas.save();
+        float scale = getWidth() / 1000f;
+        canvas.translate(0, (getHeight() - scale * 200) / 2);
+        canvas.scale(scale, scale);
+        if (previewEdges != null) {
+          int y = profile.bottom ? 128 : 0;
+          canvas.drawBitmap(previewEdges, new Rect(0, y, 640, y + 128), new Rect(0, 0, 1000, 200),
+              new Paint(Paint.FILTER_BITMAP_FLAG));
+        }
+        if (profile.bottom)
+          canvas.translate(0, -800);
+        if (profile.color.matches("#[0-9a-fA-F]{6}"))
+          profile.paint(canvas);
+        canvas.restore();
+      }
+    };
+    preview.setBackground(surface(0xffd9d5cb, 14));
+    preview.setClipToOutline(true);
+    form.addView(preview, 0, new LinearLayout.LayoutParams(-1, dp(66)));
+    form.addView(text("Nombre del negocio", 14, 0xff395242), 1);
+    CheckBox solo = new CheckBox(this), dark = new CheckBox(this), bottom = new CheckBox(this);
+    solo.setText("Solo logotipo");
+    solo.setChecked(profile.solo);
+    solo.setEnabled(profile.logo != null);
+    dark.setText("Fondo oscuro para la firma");
+    dark.setChecked(profile.dark);
+    bottom.setText("Firma en la parte inferior");
+    bottom.setChecked(profile.bottom);
+    LinearLayout logos = new LinearLayout(this);
+    Button select = button("Elegir logo", v -> {});
+    Button removeLogo = button("Quitar logo", v -> {
+      profile.logo = null;
+      preview.invalidate();
+      solo.setChecked(false);
+      solo.setEnabled(false);
+      v.setVisibility(View.GONE);
+    });
+    removeLogo.setVisibility(profile.logo == null ? View.GONE : View.VISIBLE);
+    pair(logos, select, removeLogo);
+    form.addView(logos);
+    for (CheckBox check : new CheckBox[] {solo, dark, bottom}) check.setMinHeight(dp(44));
+    form.addView(solo);
+    form.addView(dark);
+    form.addView(bottom);
+    Runnable collect = () -> {
+      profile.name = name.getText().toString().trim();
+      profile.color = accent.getText().toString().trim();
+      profile.solo = solo.isChecked();
+      profile.dark = dark.isChecked();
+      profile.bottom = bottom.isChecked();
+    };
+    Runnable refresh = () -> {
+      collect.run();
+      preview.invalidate();
+    };
+    android.text.TextWatcher watch = new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+      public void onTextChanged(CharSequence s, int a, int b, int c) {}
+      public void afterTextChanged(android.text.Editable e) {
+        refresh.run();
+      }
+    };
+    name.addTextChangedListener(watch);
+    accent.addTextChangedListener(watch);
+    for (CheckBox check : new CheckBox[] {solo, dark, bottom})
+      check.setOnCheckedChangeListener((v, b) -> refresh.run());
+    android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
+                                                  .setTitle("Firma de estudio")
+                                                  .setView(scrollView)
+                                                  .setPositiveButton("Aplicar", null)
+                                                  .setNegativeButton("Cancelar", null);
+    if (profiles.contains(profile.id + ".name")) {
+      builder.setNeutralButton("Eliminar",
+          (dialog, i)
+              -> new android.app.AlertDialog.Builder(this)
+                  .setTitle("¿Eliminar la marca guardada?")
+                  .setMessage("Se borrará solo este perfil del dispositivo.")
+                  .setNegativeButton("Cancelar", null)
+                  .setPositiveButton("Eliminar",
+                      (confirmation, j) -> {
+                        profile.remove(profiles);
+                        activate(null);
+                      })
+                  .show());
+    }
+    android.app.AlertDialog dialog = showSheet(builder);
+    select.setOnClickListener(v -> {
+      collect.run();
+      dialog.dismiss();
+      startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                 .addCategory(Intent.CATEGORY_OPENABLE)
+                                 .setType("image/*"),
+          3);
+    });
+    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+      collect.run();
+      if (profile.name.isEmpty()) {
+        name.setError("Escribe el nombre");
+        return;
+      }
+      if (!profile.color.matches("#[0-9a-fA-F]{6}")) {
+        accent.setError("Usa un color como #27503E");
+        return;
+      }
+      for (String key : Signature.ids(profiles)) {
+        if (!key.equals(profile.id)
+            && profile.name.equalsIgnoreCase(profiles.getString(key + ".name", ""))) {
+          name.setError("Ya existe una marca con ese nombre");
+          return;
+        }
+      }
+      dialog.dismiss();
+      busy(true);
+      queue.execute(() -> {
+        profile.save(profiles);
+        runOnUiThread(() -> {
+          if (!isDestroyed())
+            activate(profile);
+        });
+      });
+    });
+  }
   private void display(int next) {
     mode = next;
     busy(true);
@@ -248,8 +489,8 @@ public final class Studio extends Activity {
       style(b, i == mode);
       b.setSelected(i == mode);
       if (i >= FIRST_SET) {
-        int[] tones = {0xff985317, 0xff754b71, 0xff883c27};
-        int[] tints = {0xffffe6bc, 0xffefdeee, 0xfff5d6c6};
+        int[] tones = {0xff985317, 0xff754b71, 0xff883c27, 0xff684323, 0xff434c53};
+        int[] tints = {0xffffe6bc, 0xffefdeee, 0xfff5d6c6, 0xffeadcc9, 0xffe2e6e6};
         int k = i - FIRST_SET;
         ((android.graphics.drawable.GradientDrawable) b.getBackground())
             .setColor(i == mode ? tones[k] : tints[k]);
@@ -263,6 +504,9 @@ public final class Studio extends Activity {
             : next == SCENE     ? Finish.light(original)
             : next >= FIRST_SET ? engine.studio(cut, SetDesign.values()[next - FIRST_SET])
                                 : engine.compose(cut, colors[next]);
+        previewEdges = next >= FIRST_SET ? edges(result) : null;
+        if (next >= FIRST_SET && active != null)
+          active.draw(result);
       } catch (OutOfMemoryError e) {
         runOnUiThread(() -> {
           if (!isDestroyed())
@@ -293,6 +537,7 @@ public final class Studio extends Activity {
         });
         image.setClipToOutline(true);
         style(pick, false);
+        mark.setVisibility(next >= FIRST_SET ? View.VISIBLE : View.GONE);
         edit.setVisibility(next >= 2 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
         sets.setVisibility(View.VISIBLE);
@@ -301,7 +546,7 @@ public final class Studio extends Activity {
         image.setImageBitmap(shown);
         image.invalidateOutline();
         info.setText(next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
-                    + shown.getHeight() + " px · Color original"
+                    + shown.getHeight() + " px · " + (active == null ? "Sin marca" : active.name)
                 : next == 0     ? "Foto original"
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
@@ -311,6 +556,31 @@ public final class Studio extends Activity {
   }
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == 3) {
+      if (draft == null)
+        return;
+      if (result != RESULT_OK || data == null || data.getData() == null) {
+        editBrand(draft);
+        return;
+      }
+      busy(true);
+      queue.execute(() -> {
+        try {
+          draft.logo =
+              Signature.decode(ImageDecoder.createSource(getContentResolver(), data.getData()));
+        } catch (Exception | OutOfMemoryError ex) {
+          runOnUiThread(
+              () -> Toast.makeText(this, "No se pudo abrir el logo", Toast.LENGTH_SHORT).show());
+        }
+        runOnUiThread(() -> {
+          if (!isDestroyed()) {
+            busy(false);
+            editBrand(draft);
+          }
+        });
+      });
+      return;
+    }
     if (result != RESULT_OK || data == null || data.getData() == null)
       return;
     Uri uri = data.getData();
@@ -338,7 +608,9 @@ public final class Studio extends Activity {
             original = source;
             cut = output;
             stats = ms + " ms · " + note;
-            display(scene ? SCENE : 2);
+            display(scene               ? SCENE
+                    : mode >= FIRST_SET ? mode
+                                        : FIRST_SET + SetDesign.WOOD.ordinal());
           });
         } else {
           try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {

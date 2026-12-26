@@ -61,7 +61,40 @@ public final class Measurements extends Instrumentation {
         || source.getPixel(100, 70) != Color.RED)
       throw new AssertionError("erase");
   }
+  private void checkProfiles() {
+    android.content.SharedPreferences prefs =
+        getTargetContext().getSharedPreferences("test-brands", 0);
+    prefs.edit().clear().apply();
+    Signature a = new Signature(), b = new Signature();
+    a.name = "Café Jacarandá";
+    a.logo = Bitmap.createBitmap(120, 40, Bitmap.Config.ARGB_8888);
+    a.logo.eraseColor(Color.RED);
+    a.solo = true;
+    b.name = "Otra marca";
+    b.bottom = true;
+    b.dark = true;
+    b.color = "#AC9063";
+    a.save(prefs);
+    b.save(prefs);
+    Bitmap frame = Bitmap.createBitmap(1000, 1000, Bitmap.Config.ARGB_8888);
+    frame.eraseColor(Color.BLUE);
+    Signature copy = new Signature(prefs, a.id);
+    copy.draw(frame);
+    if (!copy.logo.sameAs(a.logo) || !copy.solo || frame.getPixel(90, 84) != Color.RED
+        || frame.getPixel(500, 500) != Color.BLUE || frame.getPixel(90, 910) != Color.BLUE)
+      throw new AssertionError("logo");
+    a.remove(prefs);
+    Signature second = new Signature(prefs, b.id);
+    second.draw(frame);
+    if (Signature.ids(prefs).size() != 1 || second.logo != null || !second.bottom || !second.dark
+        || !second.color.equals(b.color) || frame.getPixel(80, 940) != Color.parseColor(b.color))
+      throw new AssertionError("brand");
+    second.remove(prefs);
+    frame.recycle();
+    record("profiles=ok");
+  }
   private void checkSets(File dir) throws Exception {
+    checkProfiles();
     try (Cutout engine = new Cutout(getTargetContext())) {
       for (String name : new String[] {"food", "perfume", "ceramic"}) {
         Bitmap input = Cutout.decode(ImageDecoder.createSource(new File(dir, name + ".jpg")));
@@ -79,6 +112,20 @@ public final class Measurements extends Instrumentation {
               OutputStream out = new FileOutputStream(new File(dir, name + "-" + style + ".png"))) {
             if (!photo.compress(Bitmap.CompressFormat.PNG, 100, out))
               throw new IOException();
+          }
+          if (style == SetDesign.WOOD || style == SetDesign.MARBLE) {
+            Signature test = new Signature();
+            test.name = name.equals("food") ? "Casa Miel"
+                : name.equals("ceramic")    ? "Barro & Café"
+                                            : "Atelier Luz";
+            test.color = name.equals("food") ? "#EABE79" : "#B47854";
+            test.dark = style == SetDesign.WOOD;
+            test.bottom = name.equals("ceramic");
+            test.draw(photo);
+            try (OutputStream out =
+                     new FileOutputStream(new File(dir, name + "-" + style + "-brand.png"))) {
+              photo.compress(Bitmap.CompressFormat.PNG, 100, out);
+            }
           }
           photo.recycle();
         }
