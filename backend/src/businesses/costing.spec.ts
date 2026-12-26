@@ -1,3 +1,4 @@
+import { priceReview } from './price-review';
 import { shopping, shoppingFor } from './shopping';
 import { calculate } from './costing';
 const recipe = {
@@ -186,5 +187,46 @@ it('la agenda cubre los retiros enteros de cada pedido con merma', () => {
   expect(shoppingFor([plan, plan], true).items[0]).toMatchObject({
     gross: 4,
     packs: 2,
+  });
+});
+
+describe('Revisión de precios', () => {
+  it('actualiza subrecetas por presentación sin tocar el histórico y excluye versiones anteriores', () => {
+    const item = recipe.ingredients[0];
+    const sub = { ...recipe, id: 's', family: 's', revision: 1 };
+    const parent = {
+      ...recipe,
+      id: 'r',
+      family: 'r',
+      revision: 1,
+      ingredients: [],
+      components: [{ recipe: 's', quantity: 12 }],
+    };
+    const p = {
+      ...product,
+      id: 'p',
+      family: 'p',
+      revision: 2,
+      price: 150,
+      recipe: 'r',
+    };
+    const offer = { ...item, created_at: new Date(2), cents: 1800 };
+    expect(
+      priceReview(
+        [
+          p,
+          { ...p, id: 'old', revision: 1 },
+          { ...p, family: 'x', recipe: null },
+        ],
+        [parent, sub],
+        [
+          offer,
+          { ...offer, cents: 10, created_at: new Date(1) },
+          { ...offer, size: 500, cents: 1 },
+          { ...offer, supplier: 'Otro', cents: 2 },
+        ],
+      ),
+    ).toEqual([{ id: 'p', quantity: 12, original: 2000, cost: 2300 }]);
+    expect(item.cents).toBe(800);
   });
 });

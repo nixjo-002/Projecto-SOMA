@@ -1,3 +1,4 @@
+import { priceReview } from './price-review';
 import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
 import { agenda } from './orders.service';
@@ -123,6 +124,7 @@ export class BusinessesService {
     return {
       shop,
       localCatalog: process.env.SOMA_LOCAL_CATALOG === '1',
+      priceReview: priceReview(products, recipes, offers),
       stock,
       ...agendaData,
       olderPlans: Object.fromEntries(
