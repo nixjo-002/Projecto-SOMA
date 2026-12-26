@@ -114,3 +114,15 @@ Revisión en Android con servicios locales, una cuenta de prueba y el grupo fict
 - En la cuenta de prueba se revisaron el perfil, Grupos sin afiliaciones y Finanzas sin activar. Los mensajes de ayuda y error compartidos ahora tienen iconos y texto integrado en el formulario.
 
 Pasaron TypeScript, lint, 268 pruebas móviles y la exportación Android de Expo. No se enviaron códigos ni se registraron pagos. Queda por verificar visualmente la recuperación completa, los movimientos con Finanzas habilitadas y las operaciones con permisos reales de administrador. No se probó TalkBack ni se midió rendimiento en un dispositivo físico.
+
+## Finanzas personales activas · 26 de diciembre
+
+Se habilitó el perfil financiero de Casa Miel en la base local de pruebas. Quedaron dos ingresos y tres gastos ficticios de diciembre para repetir la revisión. Se verificó que ninguno se anuló.
+
+- [Movimientos en efectivo](finanzas-efectivo-130.png) y [detalle del filtro](finanzas-filtro-130.png). Los $48.95 que salieron del efectivo y los $97.20 de gastos entre banco y efectivo tienen rótulos distintos. La lista combinada identifica el medio de cada movimiento.
+- [Categorías](finanzas-categorias-130.png). Se seleccionó Servicios por $48.25. Al pasar a noviembre y regresar a diciembre se mantuvo Gastos y se restablecieron todas las categorías.
+- [Anulación de ingreso](finanzas-anular-ingreso.png) y [anulación de gasto](finanzas-anular-gasto.png). Se comprobó el sentido del cambio sobre el saldo y se salió sin confirmar.
+- [Proyección](finanzas-proyeccion-130.png). El importe reservado en cero se muestra sin signo negativo.
+- [Foco de TalkBack](finanzas-talkback.png). Comprobación visual con teclado en el emulador durante la revisión, antes de añadir el rótulo de cuenta. Se recorrieron Registrar, las pestañas y las cuentas. No se evaluó la locución. Se restauraron TalkBack desactivado y fuente al 100 %.
+
+Pasaron TypeScript, lint, 270 pruebas y la exportación Android local. La base de pruebas no contiene grupos para verificar administración con permisos reales.
