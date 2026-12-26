@@ -1,5 +1,6 @@
 import { Amount } from "./MoneyRows";
-import { monthlyExpenses } from "./cash";
+import { monthlyResult } from "./planning";
+import { cashPeriod, monthlyExpenses } from "./cash";
 import { Balance, PlanPanel } from "./PlanPanel";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -14,13 +15,70 @@ import { money, type Workshop } from "./model";
 import { percent, shiftMonth, supplyAlerts, type Report } from "./insights";
 
 type Props = { session: Session; data: Workshop; inventory: () => void; plan?: boolean };
-function Sales({ r, recorded }: { r: Report; recorded: number }) {
+function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: ReturnType<typeof cashPeriod> }) {
+  const net = monthlyResult(r, recorded);
+  const partial = r.missing > 0;
+  const empty = !r.count && !net;
   const comparable = r.measured > 0 && r.profit >= 0 && r.cost >= 0;
   const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
   return (
     <>
       <Card>
-        <Eyebrow>Resultado bruto de entregas</Eyebrow>
+        <Eyebrow>
+          {partial
+            ? "Resultado parcial del mes"
+            : net < 0
+              ? "Pérdida del mes"
+              : net > 0
+                ? "Ganancia del mes"
+                : "Resultado del mes"}
+        </Eyebrow>
+        <Text style={[s.title, { fontSize: 30, color: net < 0 ? brand.danger : brand.forest }]}>
+          {empty ? "Sin entregas" : partial && r.missing === r.count ? "Faltan costos" : money(net)}
+        </Text>
+        {partial && (
+          <Text style={s.small}>
+            {r.missing === 1
+              ? "Se excluye una entrega sin costo real."
+              : "Se excluyen " + r.missing + " entregas sin costo real."}
+          </Text>
+        )}
+        <Amount label="Ventas con costo conocido" value={r.measured} />
+        <Amount label="Costo de producción" value={r.cost} />
+        <Amount label="Gastos registrados" value={recorded} />
+        {!!r.commercial && <Amount label="Reembolsos definitivos" value={r.commercial} />}
+        {!!(r.losses + r.cancelledCost) && (
+          <Amount label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />
+        )}
+        <Text style={s.small}>
+          Las ventas cuentan al entregar, aunque el cliente todavía deba parte del pago.
+        </Text>
+      </Card>
+      <Card>
+        <Eyebrow>Movimiento de caja del mes</Eyebrow>
+        <Amount label="Cobros a clientes" value={r.collected} />
+        {!!r.refunds && <Amount label="Devoluciones" value={-r.refunds} />}
+        {cash &&
+          cash.incoming === r.collected + (cash.movements.deposit ?? 0) &&
+          (cash.movements.refund ?? 0) === -r.refunds && (
+            <>
+              {!!cash.movements.deposit && (
+                <Amount label="Aportes de capital" value={cash.movements.deposit} />
+              )}
+              {cash.outgoing > r.refunds && (
+                <Amount label="Pagos y retiros" value={r.refunds - cash.outgoing} />
+              )}
+              <View style={s.divider} />
+              <Amount label="Cambio en caja" value={cash.change} strong />
+            </>
+          )}
+        <Text style={s.small}>
+          Los cobros incluyen anticipos y pagos de otros meses. Los aportes aumentan la caja sin generar
+          ganancias.
+        </Text>
+      </Card>
+      <Card>
+        <Eyebrow>Antes de gastos y bajas</Eyebrow>
         <Text style={[s.title, { fontSize: 28, color: r.profit < 0 ? "#98351E" : brand.forest }]}>
           {r.count > r.missing ? money(r.profit) : "Sin datos"}
         </Text>
@@ -47,21 +105,13 @@ function Sales({ r, recorded }: { r: Report; recorded: number }) {
         )}
         <Amount label="Producción" value={r.cost} color={comparable ? brand.gold : undefined} />
         <Text style={s.small}>
-          Las ventas cuentan al entregar. Consulta las bajas y cancelaciones en Taller.
+          El margen compara la ganancia antes de gastos con las ventas de costo conocido.
         </Text>
         {r.undated > 0 && (
           <Text style={s.small}>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Text>
         )}
       </Card>
       <Balance r={r} recorded={recorded} />
-      <Card>
-        <Eyebrow>Cobros del mes</Eyebrow>
-        <Amount label="Recibido" value={r.collected} />
-        {!!r.commercial && <Amount label="Del total devuelto, definitivo" value={r.commercial} />}
-        <Amount label="Devuelto" value={r.refunds} />
-        <Amount label="Cobro neto" value={r.collected - r.refunds} />
-        <Text style={s.small}>Incluye anticipos y pagos de pedidos de otros meses.</Text>
-      </Card>
       <Text style={s.title}>Resultado por producto</Text>
       {!r.products.length && (
         <Text style={s.small}>Aquí aparecerán las entregas con una preparación cerrada.</Text>
@@ -152,8 +202,8 @@ function Suppliers({ r }: { r: Report }) {
         <Eyebrow>Compras del mes</Eyebrow>
         <Text style={s.title}>{money(r.purchases)}</Text>
         <Text style={s.small}>
-          Último costo registrado en el mes frente a la compra anterior del mismo insumo y proveedor, incluso si
-          fue en otro mes.
+          Último costo registrado en el mes frente a la compra anterior del mismo insumo y proveedor, incluso
+          si fue en otro mes.
         </Text>
       </Card>
       {!r.prices.length && <Text style={s.text}>Sin compras registradas en este mes.</Text>}
@@ -190,7 +240,7 @@ function Suppliers({ r }: { r: Report }) {
 }
 
 export function InsightsPanel({ session, data, inventory, plan }: Props) {
-  const now = todayEcuador().slice(0, 7);
+  const now = (data.cash?.today ?? todayEcuador()).slice(0, 7);
   const [month, setMonth] = useState(now);
   const [tab, setTab] = useState<"sales" | "suppliers" | "work" | "plan">(plan ? "plan" : "sales");
   const [attempt, retry] = useState(0);
@@ -277,7 +327,12 @@ export function InsightsPanel({ session, data, inventory, plan }: Props) {
           ) : !r ? (
             <ActivityIndicator color={brand.forest} />
           ) : tab === "sales" ? (
-            <Sales key={month} r={r} recorded={monthlyExpenses(data.cash, month)} />
+            <Sales
+              key={month}
+              cash={data.cash && cashPeriod(data.cash, month)}
+              r={r}
+              recorded={monthlyExpenses(data.cash, month)}
+            />
           ) : tab === "suppliers" ? (
             <Suppliers r={r} />
           ) : (

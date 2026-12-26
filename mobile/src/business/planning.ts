@@ -2,6 +2,13 @@ import { offerHistory, supplyKey, type PriceLine } from "./offerHistory";
 import { latest, type Workshop, type Offer } from "./model";
 import { supplyAlerts, type Report } from "./insights";
 
+export function monthlyResult(
+  r: Pick<Report, "profit" | "losses" | "cancelledCost" | "commercial">,
+  expenses: number,
+) {
+  return r.profit - expenses - r.losses - r.cancelledCost - (r.commercial ?? 0);
+}
+
 export function breakEven(
   r: Pick<Report, "measured" | "profit" | "losses" | "cancelledCost" | "commercial">,
   fixed: number,

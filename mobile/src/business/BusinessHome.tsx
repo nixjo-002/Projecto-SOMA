@@ -74,7 +74,7 @@ export function BusinessHome({
   edit,
 }: Props & { edit: (action: Edit) => void; startOrder: () => void; open: (task: Task) => void }) {
   const [showExample, toggleExample] = useState(false);
-  const { count, due, setup } = useMemo(() => overview(data), [data]);
+  const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
   const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
   const now = useScheduleTime(lines);
@@ -124,6 +124,11 @@ export function BusinessHome({
                 </View>
               </Tap>
             </View>
+          )}
+          {!setup && due > 0 && (
+            <Text style={s.heroText}>
+              {money(delivered)} de entregas realizadas · {money(due - delivered)} de pedidos en curso
+            </Text>
           )}
           {setup && (
             <>

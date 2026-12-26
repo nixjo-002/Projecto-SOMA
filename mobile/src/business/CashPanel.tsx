@@ -17,7 +17,16 @@ import {
 import { money, numberField, type Workshop } from "./model";
 import { due } from "./orders";
 import { shiftMonth } from "./insights";
-import { forecast, kinds, monthlyExpenses, type Kind, type Book, type Bill } from "./cash";
+import {
+  cashSources,
+  cashPeriod,
+  forecast,
+  kinds,
+  monthlyExpenses,
+  type Kind,
+  type Book,
+  type Bill,
+} from "./cash";
 
 type Props = {
   bills?: boolean;
@@ -182,6 +191,28 @@ export function EntryForm({
   );
 }
 
+function MovementSummary({ book, period }: { book: Book; period: string }) {
+  const { opening, incoming, outgoing, movements, closing } = cashPeriod(book, period);
+  return (
+    <>
+      <Amount label="Saldo inicial" value={opening} />
+      <CashBars incoming={incoming} outgoing={outgoing} />
+      <Amount label="Saldo final" value={closing} strong />
+      {Object.keys(movements).length > 0 && (
+        <>
+          <View style={s.divider} />
+          <Eyebrow>Detalle de movimientos</Eyebrow>
+          {(Object.keys(movements) as (keyof typeof cashSources)[])
+            .sort((a, b) => movements[b]! - movements[a]!)
+            .map((key) => (
+              <Amount key={key} label={cashSources[key]} value={movements[key]!} />
+            ))}
+        </>
+      )}
+    </>
+  );
+}
+
 export function CashPanel({ bills, book, data, session, reload, orders }: Props) {
   const [tab, select] = useState<"day" | "bills" | "plan" | "month">(bills ? "bills" : "day");
   const [action, open] = useState<Action>();
@@ -189,7 +220,7 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
   const [month, setMonth] = useState(current);
   const f = forecast(book, data);
   const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
-  const day = book.days.find((d) => d.day === book.today);
+  const names = new Map(data.customers.map((c) => [c.id, c.name]));
   const days = book.days.filter((d) => d.day.startsWith(month));
   const entries = book.entries.filter((e) => e.day.startsWith(month) && e.kind !== "close").reverse();
   const closed = book.entries.find((e) => e.kind === "close" && e.label === month)?.snapshot;
@@ -197,18 +228,22 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
   return (
     <>
       <Hero>
-        <Eyebrow light>Saldo de caja y transferencias</Eyebrow>
+        <Eyebrow light>Saldo de caja registrado</Eyebrow>
         <BigMoney light value={book.balance / 100} />
         <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.22)", marginVertical: 5 }} />
-        <Amount light label="Deudas pendientes" value={f.owed} />
-        <Amount light label="Compras de 7 días" value={f.plan.total} />
+        <Amount light label="Total por pagar" value={f.owed} />
+        <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
         <Amount
           light
           strong
-          label={f.available < 0 ? "Falta para reservar" : "Disponible tras reservas"}
+          label={f.available < 0 ? "Falta para cubrir todo" : "Quedaría disponible"}
           value={Math.abs(f.available)}
         />
       </Hero>
+      <Text style={s.small}>
+        Apartamos en el cálculo todas las deudas y las compras previstas. Los cobros pendientes todavía no
+        suman a caja.
+      </Text>
       {!!f.delays.length && (
         <View style={{ gap: 6 }}>
           <Text style={s.label}>Hay insumos que podrían llegar tarde</Text>
@@ -239,15 +274,12 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
         <>
           <Card>
             <Eyebrow>{date(book.today)}</Eyebrow>
-            <Amount
-              label="Saldo inicial"
-              value={book.balance - (day?.incoming ?? 0) + (day?.outgoing ?? 0)}
-            />
-            <CashBars incoming={day?.incoming ?? 0} outgoing={day?.outgoing ?? 0} />
-            <Text style={s.small}>
-              Incluye cobros, devoluciones y compras de inventario. Registra el saldo inicial como aporte solo
-              si aún no figura en caja.
-            </Text>
+            <MovementSummary book={book} period={book.today} />
+            {book.balance < 0 && (
+              <Text style={s.small}>
+                Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.
+              </Text>
+            )}
           </Card>
           <Card>
             <Eyebrow>Registrar movimiento</Eyebrow>
@@ -269,10 +301,12 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             {f.bills.map((b) => (
               <View key={b.sequence}>
                 <Text style={s.label}>
-                  {b.label} · {money(b.remaining)}
+                  {b.supplier ?? b.label} · {money(b.remaining)}
                 </Text>
                 <Text style={s.text}>
-                  {b.due < book.today ? "Vencida" : "Vence"} · {date(b.due)} · #{b.sequence}
+                  {b.item ? b.item + " · " : ""}Cuenta #{b.sequence}
+                  {"\n"}
+                  {b.due < book.today ? "Vencida" : "Vence"} · {date(b.due)}
                 </Text>
                 <GhostButton label="Registrar abono" onPress={() => open({ kind: "payment", bill: b })} />
               </View>
@@ -280,13 +314,20 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             <PrimaryButton label="Nueva cuenta por pagar" onPress={() => open({ kind: "bill" })} />
           </Card>
           <Card>
-            <Eyebrow>Por cobrar</Eyebrow>
-            <Text style={s.title}>{money(f.customers.reduce((n, o) => n + due(o), 0))}</Text>
-            {f.customers.map((o) => (
-              <Text key={o.quote} style={s.text}>
-                {data.customers.find((c) => c.id === o.customer)?.name} · {o.product} ·{" "}
-                {date(o.delivery.slice(0, 10))} · {money(due(o))}
-              </Text>
+            <Eyebrow>Saldos de clientes</Eyebrow>
+            <Amount label="Ya entregado" value={f.outstanding} strong />
+            <Amount label="Pendiente de entrega" value={f.expected} />
+            {[...f.delivered, ...f.upcoming].map((o) => (
+              <View key={o.quote} style={{ gap: 4 }}>
+                <View style={s.divider} />
+                <Amount label={names.get(o.customer) ?? "Cliente"} value={due(o)} />
+                <Text style={s.small}>
+                  {o.product} ·{" "}
+                  {o.status === "delivered"
+                    ? "Entregado"
+                    : "Entrega prevista el " + date(o.delivery.slice(0, 10))}
+                </Text>
+              </View>
             ))}
             <GhostButton label="Ver pedidos y registrar cobros" onPress={orders} />
           </Card>
@@ -297,8 +338,8 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
           <Text style={s.title}>{money(f.balance)}</Text>
           <Text style={s.small}>
-            Proyección con cobros al entregar, pagos al vencer y compras al recibir o al iniciar. Los atrasos
-            cuentan hoy. El saldo real solo cambia al registrar movimientos.
+            Se supone que hoy cobras lo ya entregado y pagas las cuentas vencidas. El resto se proyecta según
+            las fechas de entrega, compra y pago.
           </Text>
           {f.timeline.map((t) => (
             <View key={t.day} style={{ gap: 7 }}>
@@ -323,7 +364,12 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             {month < current && (
               <GhostButton label="Mes siguiente" onPress={() => setMonth(shiftMonth(month, 1))} />
             )}
-            <Text style={s.label}>Gastos del mes · {money(monthlyExpenses(book, month))}</Text>
+            {!closed && <MovementSummary book={book} period={month} />}
+            <Amount label="Gastos del mes" value={monthlyExpenses(book, month)} />
+            <Text style={s.small}>
+              Las cuentas por pagar cuentan como gasto al registrarlas. Las compras de inventario se reflejan
+              al usar los insumos.
+            </Text>
             {closed ? (
               <>
                 <Eyebrow>Cierre guardado</Eyebrow>
@@ -354,7 +400,7 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             {!days.length && <Text style={s.small}>Sin movimientos de dinero.</Text>}
           </Card>
           <Card>
-            <Eyebrow>Registros manuales</Eyebrow>
+            <Eyebrow>Cuentas y movimientos de caja</Eyebrow>
             {entries.map((e) => (
               <Text key={e.sequence} style={s.text}>
                 #{e.sequence} · {date(e.day)} · {kinds[e.kind]} {e.bill ? "#" + e.bill : ""} · {e.label} ·{" "}

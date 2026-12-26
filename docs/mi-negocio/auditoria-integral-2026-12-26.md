@@ -213,3 +213,17 @@ Se probó en Android 15 con un negocio ficticio y PostgreSQL local. Se usó una 
 Al final quedaron dos lotes por $8 y $2, una sola cuenta pendiente de $3 y una salida acumulada de caja de $7. El negocio de prueba empezó sin capital registrado. El saldo de caja fue de −$7. Las dos cuentas se ordenaron por vencimiento y el pago de la segunda mantuvo el saldo de la primera.
 
 Las pruebas automáticas incluyen reintentos, compras concurrentes, pagos excesivos, fechas inválidas, cancelación de paquetes pendientes y cambio entre modalidades de pago. No se requirieron migraciones. Quedan pendientes el recorrido autenticado de extremo a extremo y la observación presencial con usuarios principiantes.
+
+### Caja y Resultados · 26 de diciembre
+
+Prueba local en Android 15 con sesión ficticia y datos preparados mediante los servicios del backend. El negocio empezó con un aporte de $20. Compró $8 de harina, pagó $3 al recibirla y abonó $2 después. Registró $1 de transporte. Entregó una venta de $18 con costo de producción de $4 y cobró $6. Tenía otro pedido de $6 todavía sin entregar.
+
+| Pantalla | Comprobación |
+|---|---|
+| [Caja](finanzas-caja.png) | El saldo registrado de $20 cubre los $3 pendientes al proveedor. Quedarían $17 tras reservar esa deuda. |
+| [Detalle del día](finanzas-detalle.png) | Entraron $26 por capital y cobros. Salieron $6 por compra, abono y transporte. El inventario comprado a crédito no se descuenta dos veces. |
+| [Cuentas](finanzas-cuentas.png) | El cliente debe $12 de lo entregado. Los otros $6 corresponden al pedido en curso. |
+| [Flujo](finanzas-flujo.png) | La proyección supone que se cobran hoy los $12 de lo entregado, luego $6 al entregar el pedido en curso y se pagan $3 al proveedor. El saldo previsto de $35 no cambia el efectivo registrado. |
+| [Resultados](finanzas-resultados.png) | La ganancia de $13 se obtiene al descontar de la venta entregada los $4 de producción y $1 de transporte. El aporte de $20 aumenta la caja sin contribuir a la ganancia. |
+
+El flujo de siete días usa la fecha prevista para pedidos abiertos. Si la entrega ya ocurrió, supone que se cobra hoy lo que queda pendiente, incluso cuando se entregó antes de la fecha prevista. El sistema aún no contempla una fecha de cobro pactada por separado. La revisión visual omitió autenticación y pasarela. Queda pendiente validar la comprensión con usuarios principiantes.

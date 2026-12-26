@@ -33,13 +33,48 @@ type Entry = {
   };
 };
 export type Bill = Entry & { supplier?: string | null; item?: string | null; remaining: number; due: string };
+export const cashSources = {
+  collection: "Cobros a clientes",
+  deposit: "Aportes de capital",
+  purchase: "Pagos al recibir compras",
+  payment: "Abonos a cuentas",
+  expense: "Gastos pagados",
+  refund: "Devoluciones a clientes",
+  withdrawal: "Retiros personales",
+};
+type Movements = Partial<Record<keyof typeof cashSources, number>>;
 export type Book = {
   entries: Entry[];
   bills: Bill[];
   balance: number;
   today: string;
-  days: { day: string; incoming: number; outgoing: number }[];
+  days: { day: string; incoming: number; outgoing: number; movements?: Movements }[];
 };
+export function cashPeriod(book: Book, period: string) {
+  let opening = 0,
+    incoming = 0,
+    outgoing = 0;
+  const movements: Movements = {};
+  for (const day of book.days) {
+    if (day.day < period) opening += day.incoming - day.outgoing;
+    if (!day.day.startsWith(period)) continue;
+    incoming += day.incoming;
+    outgoing += day.outgoing;
+    for (const key of Object.keys(cashSources) as (keyof typeof cashSources)[]) {
+      const amount = day.movements?.[key];
+      if (amount) movements[key] = (movements[key] ?? 0) + amount;
+    }
+  }
+  return {
+    opening,
+    incoming,
+    outgoing,
+    change: incoming - outgoing,
+    closing: opening + incoming - outgoing,
+    movements,
+  };
+}
+
 export function monthlyExpenses(book: Book | undefined, month: string) {
   return (
     book?.entries
@@ -79,6 +114,10 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
   const customers = data.orders
     .filter((o) => due(o) > 0)
     .sort((a, b) => a.delivery.localeCompare(b.delivery));
+  const delivered = customers.filter((o) => o.status === "delivered");
+  const upcoming = customers.filter((o) => o.status !== "delivered");
+  const outstanding = delivered.reduce((sum, o) => sum + due(o), 0);
+  const expected = upcoming.reduce((sum, o) => sum + due(o), 0);
   const bills = [...book.bills].sort((a, b) => a.due.localeCompare(b.due));
   const owed = bills.reduce((s, b) => s + b.remaining, 0);
   const available = book.balance - owed - plan.total;
@@ -91,7 +130,8 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
     line.outgoing += outgoing;
     events.set(day, line);
   }
-  for (const o of customers) add(o.delivery.slice(0, 10), due(o), 0);
+  if (outstanding) add(book.today, outstanding, 0);
+  for (const o of upcoming) add(o.delivery.slice(0, 10), due(o), 0);
   for (const b of bills) add(b.due, 0, b.remaining);
   for (const i of purchases) add(i.day, 0, i.cost);
   let balance = book.balance;
@@ -102,5 +142,18 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
       balance += e.incoming - e.outgoing;
       return { ...e, balance, gap };
     });
-  return { customers, bills, owed, available, plan, timeline, balance, delays };
+  return {
+    customers,
+    delivered,
+    upcoming,
+    outstanding,
+    expected,
+    bills,
+    owed,
+    available,
+    plan,
+    timeline,
+    balance,
+    delays,
+  };
 }

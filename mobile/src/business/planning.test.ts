@@ -1,5 +1,14 @@
 import { it, expect } from "vitest";
-import { purchaseForRun, priceIndex, purchaseOptions, bestPack, breakEven, weekly, review } from "./planning";
+import {
+  monthlyResult,
+  purchaseForRun,
+  priceIndex,
+  purchaseOptions,
+  bestPack,
+  breakEven,
+  weekly,
+  review,
+} from "./planning";
 import type { Order } from "./orders";
 
 it("redondea la meta hacia arriba e incluye bajas y cancelaciones una vez", () => {
@@ -135,4 +144,9 @@ it("repone la oferta de la receta al último precio de ese proveedor y presentac
     { ...current, id: "grande", size: 1000 },
   ];
   expect(purchaseForRun(offers, offer, 500.01)).toEqual({ id: "original", packs: 2, cents: 125 });
+});
+
+it("descuenta gastos, bajas, cancelaciones y reembolsos definitivos una sola vez", () => {
+  expect(monthlyResult({ profit: 1400, losses: 0, cancelledCost: 0 }, 100)).toBe(1300);
+  expect(monthlyResult({ profit: 50, losses: 25, cancelledCost: 30, commercial: 10 }, 20)).toBe(-35);
 });

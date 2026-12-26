@@ -23,15 +23,7 @@ export function Balance({ r, recorded }: { r: Report; recorded: number }) {
   return (
     <Card>
       <Eyebrow>Punto de equilibrio del mes</Eyebrow>
-      <Amount label="Gastos registrados" value={recorded} />
-      {!!r.commercial && <Amount label="Reembolsos definitivos" value={r.commercial} />}
-      <Amount label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />
-      <Amount
-        label="Resultado tras gastos y bajas"
-        strong
-        value={r.profit - recorded - r.losses - r.cancelledCost - (r.commercial ?? 0)}
-      />
-      <View style={s.divider} />
+      <Text style={s.small}>La meta ya incluye los gastos y las pérdidas registrados este mes.</Text>
       <Field
         label="Simular gastos adicionales (USD)"
         hint="No se guarda. Excluye los gastos que ya incluiste en las recetas."
