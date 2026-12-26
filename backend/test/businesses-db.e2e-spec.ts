@@ -86,6 +86,64 @@ describeDb('Mi negocio con PostgreSQL', () => {
     expect(
       (await service.quote(a, { ...q, save: false, offers: [other.id] })).cost,
     ).toBe(1270);
+    const revised = {
+      ...r,
+      previous: recipe.id,
+      ingredients: [{ offer: o.id, quantity: 300, waste: 20 }],
+    };
+    const v2 = await service.recipe(a, revised);
+    expect(v2.revision).toBe(2);
+    await expect(service.recipe(a, revised)).rejects.toThrow('reciente');
+    const filled = {
+      ...r,
+      ingredients: [],
+      components: [{ recipe: v2.id, quantity: 1 }],
+    };
+    await expect(service.recipe(b, filled)).rejects.toThrow('Subreceta');
+    const filledId = await service.recipe(a, filled);
+    await expect(
+      service.recipe(a, {
+        ...revised,
+        previous: v2.id,
+        components: [{ recipe: filledId.id, quantity: 2 }],
+      }),
+    ).rejects.toThrow('sí misma');
+    const updated = {
+      previous: p.id,
+      name: 'Unidad',
+      recipe: v2.id,
+      price: 180,
+      packaging: 20,
+      portions: 1,
+    };
+    await expect(
+      service.product(b, { ...updated, recipe: undefined }),
+    ).rejects.toThrow('Versión');
+    const product = await service.product(a, updated);
+    expect(await service.photo(a, product.id)).toEqual(
+      await service.photo(a, p.id),
+    );
+    await expect(service.product(a, updated)).rejects.toThrow('reciente');
+    expect(
+      (await service.quote(a, { ...q, product: product.id, save: false })).cost,
+    ).toBe(1300);
+    const without = await service.product(a, {
+      ...updated,
+      recipe: filledId.id,
+      previous: product.id,
+      removePhoto: true,
+    });
+    await expect(service.photo(a, without.id)).rejects.toThrow();
+    expect(
+      (
+        await service.quote(a, {
+          ...q,
+          offers: [],
+          product: without.id,
+          save: false,
+        })
+      ).cost,
+    ).toBe(2060);
     expect((await service.dashboard(a)).quotes).toMatchObject([
       { snapshot: { cost: 1240 } },
     ]);

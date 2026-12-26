@@ -9,7 +9,8 @@ import {
   IsUUID,
   IsArray,
   ArrayMaxSize,
-  ArrayMinSize,
+  ArrayUnique,
+  IsObject,
   ValidateNested,
   MaxLength,
   IsBase64,
@@ -39,11 +40,27 @@ export class OfferDto extends BusinessDto {
   @amount(1) size: number;
   @amount(1) cents: number;
 }
+export class ComponentDto {
+  @IsUUID() recipe: string;
+  @amount(1, 10000) quantity: number;
+}
+class VersionDto extends BusinessDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID() previous?: string;
+}
 export class IngredientDto {
+  @ValidateIf((_, v) => v !== undefined) @amount(0, 99) waste?: number;
   @IsUUID() offer: string;
   @amount(1) quantity: number;
 }
-export class RecipeDto extends BusinessDto {
+export class RecipeDto extends VersionDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsObject({ each: true })
+  @ArrayUnique((line: ComponentDto) => line?.recipe)
+  @ValidateNested({ each: true })
+  @Type(() => ComponentDto)
+  components?: ComponentDto[];
   @amount(1, 10000) portions: number;
   @amount(0, 10080) active: number;
   @amount(0, 10080) waiting: number;
@@ -51,16 +68,17 @@ export class RecipeDto extends BusinessDto {
   @amount() extras: number;
   @IsString() @MaxLength(2000) steps: string;
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(80)
   @ValidateNested({ each: true })
+  @IsObject({ each: true })
   @Type(() => IngredientDto)
   ingredients: IngredientDto[];
 }
 export class LinkDto {
   @IsUUID() recipe: string;
 }
-export class ProductDto extends BusinessDto {
+export class ProductDto extends VersionDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() removePhoto?: boolean;
   @ValidateIf((_, v) => v !== undefined) @IsUUID() recipe?: string;
   @amount(1, 10000) portions: number;
   @amount() packaging: number;
@@ -76,7 +94,6 @@ export class QuoteDto {
   @amount(1) price: number;
   @amount(0, 99) goal: number;
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(80)
   @IsUUID('all', { each: true })
   offers: string[];

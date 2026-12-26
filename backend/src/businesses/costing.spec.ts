@@ -1,3 +1,4 @@
+import { shopping } from './shopping';
 import { calculate } from './costing';
 const recipe = {
   name: 'Brownie',
@@ -60,5 +61,96 @@ describe('Cotización por tandas', () => {
         { ...order, quantity: 3 },
       ),
     ).toMatchObject({ cost: 1 });
+  });
+});
+
+describe('Subrecetas y merma', () => {
+  const base = {
+    ...recipe,
+    id: 'base',
+    family: 'crema',
+    revision: 1,
+    portions: 10,
+    active: 5,
+    waiting: 10,
+    hourly: 0,
+    extras: 0,
+    ingredients: [{ ...recipe.ingredients[0], waste: 20 }],
+  };
+  const parent = {
+    ...recipe,
+    ingredients: [],
+    active: 0,
+    waiting: 0,
+    extras: 0,
+    components: [{ recipe: 'base', quantity: 4 }],
+  };
+  const unit = { portions: 1, packaging: 0 };
+  it('compra 375 g para obtener 300 útiles y comparte una tanda entre dos ramas', () => {
+    const other = { ...parent, id: 'other', family: 'child', revision: 1 };
+    const both = {
+      ...parent,
+      components: [...parent.components, { recipe: 'other', quantity: 1 }],
+    };
+    const result = calculate(both, unit, order, [other, base]);
+    expect(result).toMatchObject({ cost: 300, minutes: 15 });
+    expect(result.preparations[0]).toMatchObject({
+      batches: 1,
+      required: 8,
+      spare: 2,
+    });
+  });
+  it('acumula el consumo de todas las tandas del producto antes de redondear', () => {
+    expect(
+      calculate(parent, unit, { ...order, quantity: 13 }, [base]),
+    ).toMatchObject({ cost: 300, minutes: 15, batches: 2 });
+    expect(
+      calculate(parent, unit, { ...order, quantity: 25 }, [base]),
+    ).toMatchObject({ cost: 600, minutes: 30, batches: 3 });
+  });
+  it('rechaza dependencias circulares o ausentes', () => {
+    expect(() => calculate(parent, unit, order)).toThrow('Subreceta');
+    expect(() =>
+      calculate(parent, unit, order, [
+        { ...base, components: parent.components },
+      ]),
+    ).toThrow('sí misma');
+  });
+});
+
+describe('Insumos para comprar', () => {
+  it('suma la misma oferta con mermas diferentes antes de redondear a paquetes', () => {
+    const other = {
+      ...recipe,
+      ingredients: [{ ...recipe.ingredients[0], quantity: 320, waste: 20 }],
+    };
+    const plan = {
+      recipe,
+      batches: 2,
+      preparations: [{ recipe: other, batches: 1 }],
+    };
+    expect(shopping(plan)).toMatchObject({
+      total: 800,
+      items: [{ gross: 1000, packs: 1 }],
+    });
+    expect(shopping({ ...plan, batches: 3 })).toMatchObject({
+      total: 1600,
+      items: [{ gross: 1300, packs: 2 }],
+    });
+  });
+  it('distingue presentaciones de distintos proveedores aunque tengan el mismo nombre', () => {
+    const other = {
+      ...recipe,
+      ingredients: [
+        { ...recipe.ingredients[0], id: 'z', supplier: 'Otro', cents: 500 },
+      ],
+    };
+    expect(
+      shopping({
+        recipe,
+        batches: 1,
+        preparations: [{ recipe: other, batches: 1 }],
+      }).total,
+    ).toBe(1300);
   });
 });

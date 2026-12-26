@@ -1,9 +1,11 @@
+import { shopping, type Production } from './shopping';
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { DatabaseService } from '../database.service';
 import type {
@@ -12,13 +14,15 @@ import type {
   ProductDto,
   QuoteDto,
 } from './dto/business.dto';
-import { calculate, type Recipe } from './costing';
+import { calculate, dependencies, type StoredRecipe } from './costing';
 
 type Offer = OfferDto & { id: string };
-type Product = Omit<ProductDto, 'photo' | 'recipe'> & {
-  id: string;
-  recipe: string | null;
-};
+type Version = { family: string; revision: number };
+type Product = Version &
+  Omit<ProductDto, 'photo' | 'recipe'> & {
+    id: string;
+    recipe: string | null;
+  };
 type Business = { id: string; name: string };
 
 @Injectable()
@@ -50,6 +54,38 @@ export class BusinessesService {
       );
     return shop;
   }
+  private recipes(id: string) {
+    return this.rows<StoredRecipe>(
+      'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,steps,ingredients,components FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
+      [id],
+    );
+  }
+  private async next(
+    id: string,
+    table: 'business_recipes' | 'business_products',
+    previous?: string,
+  ) {
+    if (!previous) return { family: randomUUID(), revision: 1 };
+    const [base] = await this.rows<Version>(
+      `SELECT family,revision FROM ${table} WHERE business_id=$1 AND id=$2`,
+      [id, previous],
+    );
+    if (!base) throw new NotFoundException('Versión no disponible.');
+    return { family: base.family, revision: base.revision + 1 };
+  }
+  // La clave única impide que dos editores creen sucesores de una misma versión.
+  private async insertVersion(sql: string, args: unknown[]) {
+    const [row] = await this.rows<{ id: string; revision: number }>(
+      sql +
+        ' ON CONFLICT (business_id,family,revision) DO NOTHING RETURNING id,revision',
+      args,
+    );
+    if (!row)
+      throw new ConflictException(
+        'Ya hay una versión más reciente. Actualiza antes de editar.',
+      );
+    return row;
+  }
   async dashboard(owner: string) {
     const shop = await this.summary(owner);
     if (!shop) return { shop: null };
@@ -59,20 +95,26 @@ export class BusinessesService {
         'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
         args,
       ),
-      this.rows<Recipe & { id: string }>(
-        'SELECT id,name,portions,active,waiting,hourly,extras,steps,ingredients FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
-        args,
-      ),
+      this.recipes(shop.id),
       this.rows<Product & { pictured: boolean }>(
-        'SELECT id,name,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
+        'SELECT id,family,revision,name,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
         args,
       ),
-      this.rows<{ id: string; created_at: Date; snapshot: unknown }>(
+      this.rows<{ id: string; created_at: Date; snapshot: Production }>(
         'SELECT id,created_at,snapshot FROM business_quotes WHERE business_id=$1 ORDER BY created_at DESC LIMIT 50',
         args,
       ),
     ]);
-    return { shop, offers, recipes, products, quotes };
+    return {
+      shop,
+      offers,
+      recipes,
+      products,
+      quotes: quotes.map((q) => ({
+        ...q,
+        snapshot: { ...q.snapshot, shopping: shopping(q.snapshot) },
+      })),
+    };
   }
   async offer(owner: string, o: OfferDto) {
     const id = await this.business(owner);
@@ -96,6 +138,9 @@ export class BusinessesService {
   }
   async recipe(owner: string, r: RecipeDto) {
     const id = await this.business(owner);
+    if (!r.ingredients.length && !r.components?.length)
+      throw new BadRequestException('Agrega un ingrediente o una subreceta.');
+    const version = await this.next(id, 'business_recipes', r.previous);
     const offers = await this.offers(
       id,
       r.ingredients.map((i) => i.offer),
@@ -103,27 +148,35 @@ export class BusinessesService {
     const ingredients = offers.map((o, i) => ({
       ...o,
       quantity: r.ingredients[i].quantity,
+      waste: r.ingredients[i].waste ?? 0,
     }));
-    return (
-      await this.rows<{ id: string }>(
-        'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
-        [
-          id,
-          r.name,
-          r.portions,
-          r.active,
-          r.waiting,
-          r.hourly,
-          r.extras,
-          r.steps,
-          JSON.stringify(ingredients),
-        ],
-      )
-    )[0];
+    if (r.components?.length)
+      dependencies(
+        { ...r, ingredients },
+        await this.recipes(id),
+        version.family,
+      );
+    return this.insertVersion(
+      'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+      [
+        id,
+        r.name,
+        r.portions,
+        r.active,
+        r.waiting,
+        r.hourly,
+        r.extras,
+        r.steps,
+        JSON.stringify(ingredients),
+        JSON.stringify(r.components ?? []),
+        version.family,
+        version.revision,
+      ],
+    );
   }
   private async findRecipe(id: string, key: string) {
-    const [recipe] = await this.rows<Recipe>(
-      'SELECT id,name,portions,active,waiting,hourly,extras,steps,ingredients FROM business_recipes WHERE business_id=$1 AND id=$2',
+    const [recipe] = await this.rows<StoredRecipe>(
+      'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,steps,ingredients,components FROM business_recipes WHERE business_id=$1 AND id=$2',
       [id, key],
     );
     if (!recipe) throw new BadRequestException('Receta no disponible.');
@@ -147,12 +200,23 @@ export class BusinessesService {
         throw new BadRequestException('Selecciona otra foto JPEG.');
       }
     }
-    return (
-      await this.rows<{ id: string }>(
-        'INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
-        [id, p.name, p.recipe ?? null, p.portions, p.price, p.packaging, photo],
-      )
-    )[0];
+    const version = await this.next(id, 'business_products', p.previous);
+    return this.insertVersion(
+      `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision)
+    VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::bytea,(SELECT photo FROM business_products WHERE business_id=$1 AND id=$8)),$9,$10)`,
+      [
+        id,
+        p.name,
+        p.recipe ?? null,
+        p.portions,
+        p.price,
+        p.packaging,
+        photo,
+        p.removePhoto ? null : (p.previous ?? null),
+        version.family,
+        version.revision,
+      ],
+    );
   }
   async photo(owner: string, key: string) {
     const [row] = await this.rows<{ photo: Buffer }>(
@@ -166,7 +230,7 @@ export class BusinessesService {
     const id = await this.business(owner);
     await this.findRecipe(id, recipe);
     const [row] = await this.rows<{ id: string }>(
-      'UPDATE business_products SET recipe=$3 WHERE business_id=$1 AND id=$2 AND recipe IS NULL RETURNING id',
+      'UPDATE business_products SET recipe=$3 WHERE business_id=$1 AND id=$2 AND recipe IS NULL AND NOT EXISTS (SELECT 1 FROM business_products newer WHERE newer.business_id=$1 AND newer.family=business_products.family AND newer.revision>business_products.revision) RETURNING id',
       [id, key, recipe],
     );
     if (!row)
@@ -176,7 +240,7 @@ export class BusinessesService {
   async quote(owner: string, q: QuoteDto) {
     const id = await this.business(owner);
     const [product] = await this.rows<Product>(
-      'SELECT id,name,recipe,portions,packaging,price FROM business_products WHERE business_id=$1 AND id=$2',
+      'SELECT id,family,revision,name,recipe,portions,packaging,price FROM business_products WHERE business_id=$1 AND id=$2',
       [id, q.product],
     );
     if (!product?.recipe)
@@ -192,7 +256,7 @@ export class BusinessesService {
         next.name.toLowerCase() !== item.name.toLowerCase()
       )
         throw new BadRequestException('El insumo o la unidad no coincide.');
-      return { ...next, quantity: item.quantity };
+      return { ...next, quantity: item.quantity, waste: item.waste ?? 0 };
     });
     const snapshot = {
       product,
@@ -200,7 +264,12 @@ export class BusinessesService {
       quantity: q.quantity,
       price: q.price,
       goal: q.goal,
-      ...calculate(recipe, product, q),
+      ...calculate(
+        recipe,
+        product,
+        q,
+        recipe.components?.length ? await this.recipes(id) : [],
+      ),
     };
     // Las ofertas y recetas son inmutables. El cliente solo elige sus identificadores.
     if (q.save)
@@ -210,6 +279,6 @@ export class BusinessesService {
           'INSERT INTO business_quotes(business_id,product,snapshot) VALUES ($1,$2,$3)',
           [id, q.product, JSON.stringify(snapshot)],
         );
-    return snapshot;
+    return { ...snapshot, shopping: shopping(snapshot) };
   }
 }
