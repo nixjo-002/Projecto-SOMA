@@ -33,6 +33,89 @@ public final class Studio extends Activity {
   private LinearLayout detailBar;
   private String stats = "";
   private Cutout engine;
+  private Focus.Look look = Focus.Look.PRO;
+  private Focus.Frame framing = Focus.Frame.FULL;
+  private int amount = 100;
+  private Bitmap effect;
+  private Rect region, subject;
+  private boolean effectSharp;
+  private Focus.Look effectLook;
+  private Button improve, format;
+  private LinearLayout panel;
+  private Button[] looks = new Button[Focus.Look.values().length];
+  private SeekBar intensity;
+  private TextView percent;
+
+  private void selectFormat() {
+    java.util.List<Focus.Frame> options = new java.util.ArrayList<>();
+    for (Focus.Frame f : Focus.Frame.values()) {
+      if (f.bounds(original.getWidth(), original.getHeight(), subject) != null)
+        options.add(f);
+    }
+    String[] names = new String[options.size()];
+    for (int i = 0; i < options.size(); i++) names[i] = options.get(i).label;
+    showSheet(new android.app.AlertDialog.Builder(this)
+            .setTitle("Formatos que conservan el producto")
+            .setItems(names,
+                (dialog, i) -> {
+                  framing = options.get(i);
+                  display(FOCUS);
+                })
+            .setNegativeButton("Cancelar", null));
+  }
+
+  private void buildPanel(LinearLayout root) {
+    panel = new LinearLayout(this);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout strip = new LinearLayout(this);
+    for (Focus.Look style : Focus.Look.values()) {
+      Button b = button(style.label, v -> {
+        look = style;
+        display(FOCUS);
+      });
+      b.setTextSize(14);
+      b.setStateListAnimator(null);
+      looks[style.ordinal()] = b;
+    }
+    pair(strip, looks);
+    panel.addView(strip);
+    LinearLayout slider = new LinearLayout(this);
+    slider.setGravity(Gravity.CENTER_VERTICAL);
+    percent = text("100 %", 14, 0xff24492f);
+    intensity = new SeekBar(this);
+    intensity.setMax(100);
+    intensity.setProgress(amount);
+    intensity.setContentDescription("Intensidad de la mejora");
+    intensity.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff255437));
+    intensity.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff255437));
+    intensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      boolean dragging;
+      public void onStartTrackingTouch(SeekBar s) {
+        dragging = true;
+        save.setEnabled(false);
+      }
+      public void onProgressChanged(SeekBar s, int n, boolean user) {
+        percent.setText(n + " %");
+        if (!user)
+          return;
+        amount = n;
+        image.strength(n);
+        if (!dragging)
+          display(FOCUS);
+      }
+      public void onStopTrackingTouch(SeekBar s) {
+        dragging = false;
+        display(FOCUS);
+      }
+    });
+    slider.addView(text("Intensidad", 14, 0xff24492f));
+    slider.addView(intensity, new LinearLayout.LayoutParams(0, dp(48), 1));
+    slider.addView(percent, new LinearLayout.LayoutParams(dp(54), -2));
+    panel.addView(slider);
+    panel.setVisibility(View.GONE);
+    root.addView(panel);
+  }
+
   private int dp(int value) {
     return Math.round(value * getResources().getDisplayMetrics().density);
   }
@@ -64,6 +147,10 @@ public final class Studio extends Activity {
     return b;
   }
   private void busy(boolean value) {
+    improve.setEnabled(!value && original != null);
+    format.setEnabled(!value);
+    for (Button b : looks) b.setEnabled(!value);
+    intensity.setEnabled(!value);
     product.setEnabled(!value);
     inspect.setEnabled(!value && shown != null);
     sharp.setEnabled(!value && mode != 0);
@@ -93,7 +180,16 @@ public final class Studio extends Activity {
     root.addView(tag);
     TextView title = text("Foto de producto", 26, 0xff13251a);
     title.setTypeface(Typeface.DEFAULT_BOLD);
-    root.addView(title);
+    LinearLayout head = new LinearLayout(this);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    title.setTextSize(21);
+    head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    improve = button("Mejorar", v -> display(FOCUS));
+    improve.setContentDescription("Mejorar con SOMA");
+    style(improve, true);
+    improve.setVisibility(View.GONE);
+    head.addView(improve, new LinearLayout.LayoutParams(-2, dp(46)));
+    root.addView(head, new LinearLayout.LayoutParams(-1, dp(52)));
     detailBar = new LinearLayout(this);
     product = button("Producto", v -> display(PRODUCT));
     inspect = button("Ver 100 %", v -> {
@@ -162,6 +258,7 @@ public final class Studio extends Activity {
       } else
         row.addView(b, i == FOCUS ? 1 : -1, lp);
     }
+    buildPanel(root);
     tools = new LinearLayout(this);
     tools.setOrientation(LinearLayout.VERTICAL);
     LinearLayout brushes = new LinearLayout(this);
@@ -212,7 +309,9 @@ public final class Studio extends Activity {
     LinearLayout options = new LinearLayout(this);
     mark = button("Mi marca", v -> chooseBrand());
     mark.setVisibility(View.GONE);
-    pair(options, pick, edit, mark);
+    format = button("Formato", v -> selectFormat());
+    format.setVisibility(View.GONE);
+    pair(options, pick, edit, mark, format);
     root.addView(options, lp);
     edit.setVisibility(View.GONE);
     style(pick, true);
@@ -246,6 +345,9 @@ public final class Studio extends Activity {
       return;
     }
     editing = true;
+    image.compare(null, null, null);
+    panel.setVisibility(View.GONE);
+    improve.setVisibility(View.GONE);
     detailBar.setVisibility(View.GONE);
     image.setBackgroundColor(0xffdeded6);
     image.setClipToOutline(false);
@@ -262,6 +364,7 @@ public final class Studio extends Activity {
     tools.setVisibility(View.GONE);
     ((View) edit.getParent()).setVisibility(View.VISIBLE);
     if (apply) {
+      effect = null;
       stats = "Retoque aplicado · Revisa el resultado.";
       queue.execute(() -> engine.reframe(cut));
     }
@@ -512,6 +615,14 @@ public final class Studio extends Activity {
   }
   private void display(int next) {
     mode = next;
+    image.compare(null, null, null);
+    if (next != FOCUS)
+      effect = null;
+    for (Focus.Look item : Focus.Look.values()) {
+      Button b = looks[item.ordinal()];
+      style(b, item == look);
+      b.setSelected(item == look);
+    }
     boolean sharpen = sharp.isChecked() && next != 0;
     style(product, next == PRODUCT);
     if (next >= 2 && cut == null)
@@ -544,9 +655,26 @@ public final class Studio extends Activity {
           result = original;
         else if (next == PRODUCT)
           result = sharpen ? Detail.enhance(original) : original;
-        else if (next == FOCUS)
-          result = Focus.render(original, cut, sharpen);
-        else if (next == SCENE) {
+        else if (next == FOCUS) {
+          if (effect == null || effectLook != look || effectSharp != sharpen) {
+            effect = null;
+            effect = Focus.render(original, cut, sharpen, look);
+            effectLook = look;
+            effectSharp = sharpen;
+          }
+          subject = engine.subjectPixels(original);
+          if (!new Border(original).inside.equals(new Rect(0,0,original.getWidth(),original.getHeight())))
+            subject.set(0,0,original.getWidth(),original.getHeight());
+          int w = original.getWidth(), h = original.getHeight();
+          region = framing.bounds(w, h, subject);
+          if (region == null) {
+            framing = Focus.Frame.FULL;
+            region = new Rect(0, 0, w, h);
+          }
+          result = amount == 100 && framing == Focus.Frame.FULL
+              ? effect
+              : Focus.mix(original, effect, amount, region);
+        } else if (next == SCENE) {
           result = Detail.scene(original, sharpen);
         } else {
           Bitmap foreground = sharpen ? Detail.enhance(cut) : cut;
@@ -564,6 +692,10 @@ public final class Studio extends Activity {
           if (isDestroyed())
             return;
           mode = PRODUCT;
+          effect = null;
+          panel.setVisibility(View.GONE);
+          format.setVisibility(View.GONE);
+          improve.setVisibility(View.VISIBLE);
           style(product, true);
           for (Button b : controls) {
             style(b, false);
@@ -587,11 +719,11 @@ public final class Studio extends Activity {
         if (isDestroyed())
           return;
         image.setPadding(0, 0, 0, 0);
-        android.graphics.drawable.GradientDrawable panel =
+        android.graphics.drawable.GradientDrawable backdropPanel =
             new android.graphics.drawable.GradientDrawable();
-        panel.setCornerRadius(dp(20));
-        panel.setColor(next == PNG ? 0xffdeded6 : 0xfff8f6f1);
-        image.setBackground(panel);
+        backdropPanel.setCornerRadius(dp(20));
+        backdropPanel.setColor(next == PNG ? 0xffdeded6 : 0xfff8f6f1);
+        image.setBackground(backdropPanel);
         image.setOutlineProvider(new ViewOutlineProvider() {
           @Override
           public void getOutline(View view, Outline outline) {
@@ -607,20 +739,25 @@ public final class Studio extends Activity {
         image.setClipToOutline(true);
         style(pick, false);
         detailBar.setVisibility(View.VISIBLE);
+        panel.setVisibility(next == FOCUS ? View.VISIBLE : View.GONE);
+        format.setVisibility(next == FOCUS ? View.VISIBLE : View.GONE);
+        improve.setVisibility(next == FOCUS ? View.GONE : View.VISIBLE);
         mark.setVisibility(next >= FIRST_SET ? View.VISIBLE : View.GONE);
         edit.setVisibility(next >= 2 ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
-        sets.setVisibility(View.VISIBLE);
+        sets.setVisibility(next == FOCUS ? View.GONE : View.VISIBLE);
         save.setVisibility(View.VISIBLE);
         shown = result;
         image.setImageBitmap(shown);
+        if (next == FOCUS)
+          image.compare(original, effect, region);
         image.invalidateOutline();
         info.setText(next == PRODUCT ? shown.getWidth() + " × " + shown.getHeight() + " px · "
                     + (sharpen ? "Nitidez suave" : "Sin ajustes") + " · Foto completa"
                 : next >= FIRST_SET ? labels[next] + " · " + shown.getWidth() + " × "
                     + shown.getHeight() + " px · " + (active == null ? "Sin marca" : active.name)
                 : next == 0     ? "Foto original"
-                : next == FOCUS ? "Enfoque · Revisa los bordes en Retocar."
+                : next == FOCUS ? framing.label + " · Desliza la foto para comparar."
                 : next == SCENE ? "Luz automática · Conserva toda la escena."
                                 : (next == PNG ? "Fondo transparente · " : "") + stats);
         if (next >= FIRST_SET) {
@@ -677,6 +814,11 @@ public final class Studio extends Activity {
           runOnUiThread(() -> {
             if (isDestroyed())
               return;
+            effect = null;
+            amount = 100;
+            intensity.setProgress(amount);
+            framing = Focus.Frame.FULL;
+            look = Focus.Look.PRO;
             original = source;
             cut = null;
             shown = null;

@@ -111,6 +111,34 @@ public final class Measurements extends Instrumentation {
         || Color.green(focused.getPixel(64, 64)) <= Color.green(focused.getPixel(3, 3))
         || flat.getPixel(64, 64) != 0xff808080)
       throw new AssertionError("focus");
+    Rect whole = new Rect(0, 0, 128, 128);
+    if (!Focus.mix(flat, focused, 0, whole).sameAs(flat)
+        || !Focus.mix(flat, focused, 100, whole).sameAs(focused))
+      throw new AssertionError("blend endpoints");
+    Bitmap middle = Focus.mix(flat, focused, 50, new Rect(10, 10, 100, 80));
+    if (middle.getWidth() != 90 || middle.getHeight() != 70
+        || Color.green(middle.getPixel(54, 54))
+            != (128 + Color.green(focused.getPixel(64, 64)) + 1) / 2)
+      throw new AssertionError("blend midpoint");
+    Rect object = new Rect(25, 12, 90, 99);
+    if (!Focus.Frame.POST.bounds(128, 128, object).contains(object)
+        || Focus.Frame.STORY.bounds(128, 128, whole) != null)
+      throw new AssertionError("framing");
+    Bitmap natural = Focus.render(flat, matte, false, Focus.Look.NATURAL);
+    Bitmap editorial = Focus.render(flat, matte, false, Focus.Look.EDITORIAL);
+    if (natural.sameAs(editorial) || natural.sameAs(focused) || editorial.sameAs(focused))
+      throw new AssertionError("looks");
+    flat.eraseColor(Color.WHITE);
+    Canvas art = new Canvas(flat);
+    Paint ink = new Paint();
+    art.drawRect(10, 10, 118, 118, ink);
+    ink.setColor(Color.RED);
+    art.drawCircle(17, 17, 15, ink);
+    Bitmap protectedPhoto = Focus.render(flat, matte, true);
+    if (protectedPhoto.getPixel(17, 17) != Color.RED
+        || protectedPhoto.getPixel(125, 125) != Color.WHITE)
+      throw new AssertionError("border");
+    record("looks=ok");
     focused.recycle();
     matte.recycle();
     flat.recycle();

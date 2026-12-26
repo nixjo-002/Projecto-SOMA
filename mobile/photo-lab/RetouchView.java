@@ -76,10 +76,22 @@ final class RetouchView extends ImageView {
       c.restore();
     }
     super.onDraw(c);
+    if (before != null && edited == null && getDrawable() != null)
+      drawComparison(c);
   }
 
   @Override
   public boolean onTouchEvent(MotionEvent event) {
+    if (edited == null && before != null && getDrawable() != null) {
+      RectF bounds = frame();
+      if (bounds.isEmpty()
+          || event.getActionMasked() == MotionEvent.ACTION_DOWN
+              && !bounds.contains(event.getX(), event.getY()))
+        return false;
+      split = Math.min(1, Math.max(0, (event.getX() - bounds.left) / bounds.width()));
+      invalidate();
+      return true;
+    }
     if (edited == null)
       return super.onTouchEvent(event);
     int action = event.getActionMasked();
@@ -121,5 +133,60 @@ final class RetouchView extends ImageView {
     }
     return true;
   }
+  private Bitmap before, effect;
+  private Rect crop;
+  private float split;
+  private int preview = -1;
+  private final Paint overlay = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+
+  void compare(Bitmap base, Bitmap full, Rect region) {
+    before = base;
+    effect = full;
+    crop = region;
+    split = 0;
+    preview = -1;
+    setContentDescription(base == null ? "Vista previa del producto"
+                                       : "Arrastra para comparar. Original a la izquierda.");
+    invalidate();
+  }
+
+  void strength(int value) {
+    split = 0;
+    preview = value;
+    invalidate();
+  }
+
+  private RectF frame() {
+    RectF bounds = new RectF(getDrawable().getBounds());
+    getImageMatrix().mapRect(bounds);
+    return bounds;
+  }
+
+  private void drawComparison(Canvas c) {
+    RectF box = frame();
+    overlay.setAlpha(255);
+    if (preview >= 0) {
+      c.drawBitmap(before, crop, box, overlay);
+      overlay.setAlpha(Math.round(255 * preview / 100f));
+      c.drawBitmap(effect, crop, box, overlay);
+      return;
+    }
+    float density = getResources().getDisplayMetrics().density;
+    float x = box.left + box.width() * split, y = box.centerY();
+    c.save();
+    c.clipRect(box.left, box.top, x, box.bottom);
+    c.drawBitmap(before, crop, box, overlay);
+    c.restore();
+    overlay.setColor(Color.WHITE);
+    overlay.setStrokeWidth(2 * density);
+    c.drawLine(x, box.top, x, box.bottom, overlay);
+    float handle = Math.max(box.left + 17 * density, Math.min(box.right - 17 * density, x));
+    c.drawCircle(handle, y, 16 * density, overlay);
+    overlay.setColor(0xff204827);
+    overlay.setTextAlign(Paint.Align.CENTER);
+    overlay.setTextSize(18 * density);
+    c.drawText("↔", handle, y + 6 * density, overlay);
+  }
+
   private float lastX, lastY;
 }

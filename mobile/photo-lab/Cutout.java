@@ -121,6 +121,12 @@ final class Cutout implements AutoCloseable {
         subject.union(i % N, i / N, i % N + 1, i / N + 1);
   }
 
+  Rect subjectPixels(Bitmap photo) {
+    int w = photo.getWidth(), h = photo.getHeight();
+    return new Rect(subject.left * w / N, subject.top * h / N, (subject.right * w + N - 1) / N,
+        (subject.bottom * h + N - 1) / N);
+  }
+
   boolean enlarged(Bitmap cut, SetDesign design) {
     float scale = design.zoom(subject, N, cut);
     return scale * Math.max(cut.getWidth(), cut.getHeight()) / 1000f > 1.3f;

@@ -31,7 +31,7 @@ for doc in microsoft/onnxruntime/v1.22.0/{LICENSE,ThirdPartyNotices.txt} xuebinq
 done
 unzip -oq "$cache/ort.aar" classes.jar 'jni/*' -d "$out"
 cp AndroidManifest.xml "$out/"
-sources=(Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java Signature.java Detail.java Inspector.java Focus.java)
+sources=(Cutout.java Studio.java Finish.java RetouchView.java SetDesign.java Signature.java Detail.java Inspector.java Focus.java Border.java)
 target=preview
 if [[ ${1:-} == bench ]];then
   target=bench

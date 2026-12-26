@@ -25,6 +25,7 @@ adb shell am instrument -w -e model sets "$pkg/.Measurements" | tee "$out/timing
 grep -q 'INSTRUMENTATION_CODE: -1' "$out/timing.txt"
 grep -q "profiles=ok" "$out/timing.txt"
 grep -q "focus=ok" "$out/timing.txt"
+grep -q "looks=ok" "$out/timing.txt"
 for name in food perfume ceramic;do
   for style in MORNING PEARL CLAY WOOD MARBLE;do
     adb exec-out run-as "$pkg" cat "files/sets/$name-$style.png" >"$out/$name-$style.png"

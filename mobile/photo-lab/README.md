@@ -1,5 +1,17 @@
 # SOMA · Foto local
 
+## Versión 0.7 · Mejorar
+
+Pulsa **Mejorar** después de abrir la foto. El editor empieza en **Profesional** al 100 %. **Natural** conserva más textura del fondo, **Profesional** concentra el contraste en el producto y **Editorial** acentúa la luz lateral y oscurece el fondo. La dirección de la luz se simula con un gradiente. El desenfoque varía de arriba abajo según la posición del producto. El editor no mide la distancia real.
+
+- **Intensidad** mezcla la imagen de partida con el acabado. Al soltar la barra se prepara el PNG a resolución de trabajo. El editor reutiliza el efecto para cambiar la intensidad sin ejecutar otra vez el modelo.
+- **Desliza la foto** para comparar el original a la izquierda con la edición a la derecha. La división aparece solo en pantalla. [Ver el comparador](../../docs/mi-negocio/comparador-enfoque.png).
+- **Formato** ofrece la foto completa y los encuadres 1:1, 4:5 o 9:16 que contienen la silueta detectada con un margen de seguridad. Si detecta un marco blanco, conserva el encuadre que lo incluye. Se intenta proteger el marco y los sellos redondos en las esquinas superiores. Revisa las letras y adornos antes de exportar.
+- **Retocar** corrige zonas mal identificadas. Si el formato deja de admitir el producto después de un retoque, el editor vuelve a la foto completa.
+
+La prueba local de sets.sh verifica los tres acabados, la mezcla al 0, 50 y 100 %, el marco con sello, el tamaño del recorte y la exclusión de formatos estrechos. En el emulador se comprobó además la exportación a 600 × 600 de la taza en Editorial al 70 % con el comparador abierto.
+
+
 Piloto independiente para Android 9 o posterior. Se instala como `site.bancasoma.photolab` con firma local de prueba. La APK ARM64 mide 11,1 MiB en esta compilación. El tamaño incluye el modelo de 4,36 MiB, el motor, la interfaz y el ejemplo. El incremento en la app Expo queda por medir.
 
 Pulsa **Elegir foto** y selecciona un archivo local. Elige el acabado según lo que quieras mostrar.
