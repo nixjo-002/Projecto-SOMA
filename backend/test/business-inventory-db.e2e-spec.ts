@@ -104,6 +104,19 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       stock.start(a, { ...start, uses: [{ ...start.uses[0], amount: 50001 }] }),
     ).rejects.toThrow('existencias');
     expect((await inventory(db, id)).lots[0].remaining).toBe(50000);
+    await pool.query(
+      "UPDATE business_lots SET expiry='2000-01-01' WHERE business_id=$1",
+      [id],
+    );
+    await expect(stock.start(a, start)).rejects.toThrow('existencias');
+    expect((await inventory(db, id)).lots[0]).toMatchObject({
+      expiry: '2000-01-01',
+      remaining: 50000,
+    });
+    await pool.query(
+      "UPDATE business_lots SET expiry=(now() AT TIME ZONE 'America/Guayaquil')::date WHERE business_id=$1",
+      [id],
+    );
     const runs = await Promise.allSettled([
       stock.start(a, start),
       stock.start(a, start),
@@ -183,6 +196,10 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     // La entrega ocurrió antes del cambio de mes en Guayaquil, aunque la agenda sea de 2090.
     await orders.status(a, { quote, status: 'delivered' });
     await orders.status(a, { quote: second, status: 'cancelled' });
+    expect(await inventory(db, id)).toMatchObject({
+      usage: { [offer.id]: 50000 },
+      losses: 125,
+    });
     await orders.collection(a, {
       quote,
       cents: 300,
@@ -399,6 +416,52 @@ describeDb('Inventario y producción con PostgreSQL', () => {
         supplies: [
           { received: 2, cancelled: false },
           { received: 2, cancelled: true },
+        ],
+      },
+    });
+  });
+
+  it('ordena lotes por caducidad y protege el mínimo de cada oferta', async () => {
+    const { id, item } = await supplierShop();
+    const other = await supplierShop();
+    const offer = (await shop.offer(id, { ...item, unit: 'u' })).id;
+    const limit = { offer, minimum: 400, previous: 0 };
+    await expect(stock.minimum(other.id, limit)).rejects.toThrow();
+    await expect(
+      stock.minimum(id, { ...limit, minimum: 401 }),
+    ).rejects.toThrow();
+    await stock.minimum(id, limit);
+    await expect(stock.minimum(id, limit)).rejects.toThrow();
+    const buy = { offer, version: 0, cents: 250, packs: 1 };
+    await expect(
+      stock.purchase(id, { ...buy, expiry: '2027-02-29' }),
+    ).rejects.toThrow();
+    await stock.purchase(id, buy);
+    await stock.purchase(id, { ...buy, version: 1, expiry: '2090-01-05' });
+    await stock.supply(id, {
+      offer,
+      version: 2,
+      expected: '2090-01-01',
+      number: 1,
+      packs: 1,
+    });
+    await stock.receive(id, {
+      version: 2,
+      number: 1,
+      cancel: false,
+      paid: 0,
+      due: '2090-01-01',
+      packs: 1,
+      cents: 100,
+      expiry: '2089-12-31',
+    });
+    expect(await shop.dashboard(id)).toMatchObject({
+      offers: [{ minimum: 400 }],
+      stock: {
+        lots: [
+          { expiry: '2089-12-31' },
+          { expiry: '2090-01-05' },
+          { expiry: null },
         ],
       },
     });

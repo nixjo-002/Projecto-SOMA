@@ -20,6 +20,9 @@ export class StockDto {
   @IsInt() @Min(0) @Max(2147483646) version: number;
 }
 export class PurchaseDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  expiry?: string;
   @ValidateIf((_, v) => v !== undefined) @IsUUID() replace?: string;
   @ValidateIf((o: PurchaseDto) => !!o.replace)
   @Equals(true)
@@ -95,6 +98,9 @@ export class SupplyDto extends StockDto {
   @Matches(/^20\d\d-\d\d-\d\d$/) expected: string;
 }
 export class SupplyActionDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  expiry?: string;
   @IsInt() @Min(1) @Max(2147483647) number: number;
   @IsBoolean() cancel: boolean;
   @ValidateIf((d: SupplyActionDto) => !d.cancel)
@@ -115,4 +121,10 @@ export class SupplyActionDto extends StockDto {
   @ValidateIf((d: SupplyActionDto) => !d.cancel && d.paid < d.cents)
   @Matches(/^20\d\d-\d\d-\d\d$/)
   due?: string;
+}
+
+export class MinimumDto {
+  @IsUUID() offer: string;
+  @IsInt() @Min(0) @Max(100000000000000) minimum: number;
+  @IsInt() @Min(0) @Max(100000000000000) previous: number;
 }

@@ -7,6 +7,7 @@ import {
 import { InventoryService } from './inventory.service';
 import {
   PurchaseDto,
+  MinimumDto,
   SupplierDto,
   SupplyDto,
   SupplyActionDto,
@@ -20,6 +21,9 @@ import {
 @Roles('user')
 export class InventoryController {
   constructor(private service: InventoryService) {}
+  @Post('minimum') minimum(@CurrentUser() u: AuthUser, @Body() d: MinimumDto) {
+    return this.service.minimum(u.sub, d);
+  }
   @Post('supply') supply(@CurrentUser() u: AuthUser, @Body() d: SupplyDto) {
     return this.service.supply(u.sub, d);
   }

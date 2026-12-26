@@ -194,7 +194,7 @@ function Business({ session }: { session: Session }) {
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
-              <Inventory addOffer={() => setPage("offer")} data={data} session={session} refresh={load} />
+              <Inventory orders={() => setPage("suppliers/orders")} addOffer={() => setPage("offer")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda

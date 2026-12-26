@@ -18,6 +18,7 @@ import {
 } from './production';
 import type {
   PurchaseDto,
+  MinimumDto,
   SupplierDto,
   SupplyDto,
   SupplyActionDto,
@@ -38,12 +39,14 @@ function checkDay(day?: string) {
     throw new BadRequestException('Fecha inválida.');
 }
 type Reader = Pick<Pool, 'query'>;
-async function readLots(c: Reader, id: string) {
+async function readLots(c: Reader, id: string, usableOnly = false) {
   const { rows } = await c.query<Lot>(
-    `SELECT id,offer,purchased_offer AS "purchasedOffer",recipe,source,amount::float8,remaining::float8,cents::float8,
+    `SELECT id,offer,to_char(expiry,'YYYY-MM-DD') AS expiry,purchased_offer AS "purchasedOffer",recipe,source,amount::float8,remaining::float8,cents::float8,
  to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created
- FROM business_lots WHERE business_id=$1 AND remaining>0 ORDER BY created_at,id`,
-    [id],
+ FROM business_lots WHERE business_id=$1 AND remaining>0
+ AND (NOT $2::boolean OR expiry IS NULL OR expiry >= (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date)
+ ORDER BY expiry NULLS LAST,created_at,id`,
+    [id, usableOnly],
   );
   return rows;
 }
@@ -51,11 +54,29 @@ export async function inventory(db: DatabaseService, id: string) {
   const pool = db.getPool();
   const {
     rows: [shop],
-  } = await pool.query<{ stock_version: number }>(
-    'SELECT stock_version FROM businesses WHERE id=$1',
+  } = await pool.query<{ stock_version: number; today: string }>(
+    "SELECT stock_version,to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today FROM businesses WHERE id=$1",
     [id],
   );
   const lots = await readLots(pool, id);
+  const {
+    rows: [activity],
+  } = await pool.query<{ usage: Record<string, number>; losses: number }>(
+    `
+   WITH period AS (SELECT ($2::date-27)::timestamp AT TIME ZONE 'America/Guayaquil' AS lo,
+    ($2::date+1)::timestamp AT TIME ZONE 'America/Guayaquil' AS hi),
+   used AS (
+    SELECT ingredient->>'offer' AS offer,sum((ingredient->>'amount')::bigint) AS amount
+    FROM business_orders o CROSS JOIN period
+    CROSS JOIN LATERAL jsonb_array_elements(o.production->'steps') step
+    CROSS JOIN LATERAL jsonb_array_elements(step->'supplies') ingredient
+    WHERE business_id=$1 AND status='delivered' AND completed_at>=lo AND completed_at<hi
+    GROUP BY 1)
+   SELECT coalesce((SELECT jsonb_object_agg(offer,amount) FROM used WHERE offer IS NOT NULL),'{}') AS usage,
+    (SELECT coalesce(sum((detail->>'cents')::bigint),0)::float8 FROM business_stock_events CROSS JOIN period
+    WHERE business_id=$1 AND kind='discard' AND created_at>=lo AND created_at<hi) AS losses`,
+    [id, shop.today],
+  );
   const { rows: supplies } = await pool.query(
     `SELECT number,offer,packs,received,cancelled,to_char(expected,'YYYY-MM-DD') AS expected FROM business_supply_orders WHERE business_id=$1 AND ((NOT cancelled AND received<packs) OR number>(SELECT coalesce(max(number),0)-50 FROM business_supply_orders WHERE business_id=$1)) ORDER BY number DESC`,
     [id],
@@ -66,6 +87,8 @@ export async function inventory(db: DatabaseService, id: string) {
   );
   return {
     version: shop.stock_version,
+    today: shop.today,
+    ...activity,
     supplies,
     lots: lots.map((l) => ({
       ...l,
@@ -168,6 +191,19 @@ export class InventoryService {
       return row;
     });
   }
+  minimum(owner: string, d: MinimumDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      const result = await c.query(
+        `UPDATE business_offers SET minimum=$3 WHERE business_id=$1 AND id=$2 AND minimum=$4 AND (unit<>'u' OR $3::bigint%100=0)`,
+        [id, d.offer, d.minimum, d.previous],
+      );
+      if (!result.rowCount)
+        throw new ConflictException(
+          'Revisa el mínimo y actualiza el inventario.',
+        );
+      return { minimum: d.minimum };
+    });
+  }
   supply(owner: string, d: SupplyDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       await this.verify(c, id, d.version);
@@ -236,6 +272,7 @@ export class InventoryService {
         {
           version: d.version,
           offer: line.offer,
+          expiry: d.expiry,
           packs: d.packs,
           cents: d.cents,
         },
@@ -285,17 +322,26 @@ export class InventoryService {
           'Verifica el insumo, la unidad y la equivalencia.',
         );
     }
+    if (d.expiry !== undefined) checkDay(d.expiry);
     const amount = offer.size * d.packs * 100;
     const {
       rows: [lot],
     } = await c.query<{ id: string }>(
-      'INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer) VALUES($1,$2,$3,$3,$4,$5) RETURNING id',
-      [id, d.replace ?? d.offer, amount, d.cents, d.replace ? d.offer : null],
+      'INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer,expiry) VALUES($1,$2,$3,$3,$4,$5,$6) RETURNING id',
+      [
+        id,
+        d.replace ?? d.offer,
+        amount,
+        d.cents,
+        d.replace ? d.offer : null,
+        d.expiry,
+      ],
     );
     return this.record(c, id, 'purchase', {
       ...offer,
       ...receipt,
       purchasedOffer: d.offer,
+      expiry: d.expiry,
       replaces: d.replace,
       packs: d.packs,
       amount,
@@ -354,7 +400,7 @@ export class InventoryService {
       const order = await this.order(c, id, d.quote);
       if (order.status !== 'confirmed' || order.production)
         throw new ConflictException('El pedido ya no se puede iniciar.');
-      const lots = await readLots(c, id);
+      const lots = await readLots(c, id, true);
       const before = new Map(lots.map((l) => [l.id, l.remaining]));
       const run = planRun(
         order.snapshot,

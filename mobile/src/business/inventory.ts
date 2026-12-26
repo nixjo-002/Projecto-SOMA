@@ -1,5 +1,6 @@
 import { numberField, type Workshop } from "./model";
 export type Lot = {
+  expiry?: string | null;
   id: string;
   offer: string | null;
   purchasedOffer?: string | null;
@@ -22,6 +23,9 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
 }
 
 export type Stock = {
+  today?: string;
+  usage?: Record<string, number>;
+  losses?: number;
   supplies?: import("./supplyOrders").SupplyOrder[];
   version: number;
   lots: Lot[];
@@ -81,10 +85,37 @@ export function rawAmount(text: string, unit: string, label: string) {
     ? numberField(text, label, false, 1, 1e12) * 100
     : numberField(text, label, true, 1, 1e14);
 }
+// Se consumen copias de los lotes, primero los que vencen antes.
+export function stockQueue(stock: Stock) {
+  const lists = new Map<string, Lot[]>();
+  for (const lot of stock.lots) {
+    if (!lot.offer) continue;
+    const list = lists.get(lot.offer) ?? [];
+    list.push({ ...lot });
+    lists.set(lot.offer, list);
+  }
+  for (const list of lists.values())
+    list.sort((a, b) => (b.expiry ?? "9999").localeCompare(a.expiry ?? "9999"));
+  return (id: string, date: string, needed: number) => {
+    const list = lists.get(id);
+    const day = stock.today && date < stock.today ? stock.today : date;
+    while (list?.length && needed > 0) {
+      const lot = list[list.length - 1];
+      if (lot.expiry && lot.expiry < day) {
+        list.pop();
+        continue;
+      }
+      const take = Math.min(needed, lot.remaining);
+      needed -= take;
+      lot.remaining -= take;
+      if (!lot.remaining) list.pop();
+    }
+    return needed;
+  };
+}
 export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "purchases">) {
+  const take = stockQueue(stock);
   const balances = new Map<string, number>();
-  for (const lot of stock.lots)
-    if (lot.offer) balances.set(lot.offer, (balances.get(lot.offer) ?? 0) + lot.remaining);
   type Day = Workshop["purchases"][string];
   const days: Record<
     string,
@@ -93,7 +124,7 @@ export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "pur
   for (const date of Object.keys(purchases).sort()) {
     const day = purchases[date];
     const items = day.items.map((item) => {
-      const deficit = Math.round(item.gross * 100) - (balances.get(item.id) ?? 0);
+      const deficit = take(item.id, date, Math.round(item.gross * 100)) - (balances.get(item.id) ?? 0);
       const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
       balances.set(item.id, packs * item.size * 100 - deficit);
       return { ...item, shortage: Math.max(0, deficit) / 100, packs, cost: packs * (item.cost / item.packs) };

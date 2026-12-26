@@ -158,3 +158,13 @@ El [seguimiento](orden-seguimiento.png) muestra un paquete recibido de cuatro y 
 En una base temporal PostgreSQL, dos recepciones simultáneas de la misma entrega generaron un solo lote y una sola cuenta. Se verificaron la cancelación del remanente, el abono posterior y la recepción total al contado. La cuenta ligada a inventario no vuelve a sumarse como gasto en el cierre. La previsión semanal reserva el importe de las órdenes por recibir al precio de la oferta sin volver a reservar los mismos paquetes por los pedidos de producción.
 
 La migración 1798330100000_supply-orders.ts crea las órdenes y vincula las cuentas a sus entregas. Se aplicó únicamente a la base temporal.
+
+## Caducidad y reposición · 26 de diciembre
+
+Con datos ficticios en Android, la vista de [lotes](inventario-caducidad.png) separó una harina vencida de $0,34 del cacao disponible de $1,10. La harina siguió visible para registrar su baja. En [Reponer](inventario-reposicion.png), 600 g confirmados, una media semanal de 700 g, una [reserva](inventario-minimo.png) de 250 g y 120 g aprovechables dieron una necesidad de 830 g. La orden se abrió con dos paquetes de 500 g. No se guardó desde el emulador.
+
+La fecha opcional se registra al comprar o recibir insumos. El lote se considera vigente hasta terminar el día indicado en Guayaquil. Producción usa primero los lotes vigentes que caducan antes y después los que no tienen fecha. Los lotes antiguos conservan su fecha sin definir. La reserva se configura por oferta exacta y no impide consumirla.
+
+Para proyectar siete días, SOMA usa el mayor entre los pedidos pendientes y el consumo semanal medio de pedidos entregados durante 28 días. Descuenta los lotes utilizables por fecha y los paquetes pendientes de entrega dentro del período. Avisa si la entrega llega después del primer faltante. Historial muestra el costo de bajas registradas en los últimos 28 días.
+
+La migración 1798330200000_business-stock-alerts.ts se aplicó únicamente en PostgreSQL temporal. Se probaron el aislamiento por negocio, cambios simultáneos de mínimo, fechas inválidas, orden de caducidad, consumo bloqueado para lotes vencidos y vigencia durante el día de caducidad.

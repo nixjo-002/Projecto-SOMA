@@ -1,3 +1,6 @@
+import { ReplenishmentPanel } from "./ReplenishmentPanel";
+import { expired, horizon, replenishment } from "./replenishment";
+import { todayEcuador } from "../member/finance/input";
 import { Amount } from "./MoneyRows";
 import { ItemAction } from "./ItemAction";
 import { brand } from "../brand";
@@ -10,7 +13,15 @@ import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
+import {
+  DateField,
+  Field,
+  FormError,
+  GhostButton,
+  PrimaryButton,
+  Segmented,
+  Sheet,
+} from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, offerLabel, type Workshop } from "./model";
 import { stockValue, rawAmount, type Lot } from "./inventory";
@@ -32,45 +43,68 @@ function describe(data: Workshop, l: Lot) {
     amount: l.recipe ? l.remaining : l.remaining / 100,
   };
 }
-export function Inventory(props: Props & { addOffer: () => void }) {
+export function Inventory(props: Props & { addOffer: () => void; orders: () => void }) {
   const { data } = props;
   const { lots, events } = data.stock;
-  const totals = useMemo(() => stockValue(lots), [lots]);
-  const [mode, setMode] = useState<"lots" | "events">("lots");
+  const today = data.stock.today ?? todayEcuador();
+  const end = horizon(today);
+  const totals = useMemo(() => stockValue(lots.filter((l) => !expired(l, today))), [lots, today]);
+  const rows = useMemo(() => replenishment(data, today), [data, today]);
+  const alerts = rows.filter((r) => r.packs || r.low || r.beforeDelivery).length;
+  const stale = lots.filter((l) => expired(l, today));
+  const soon = lots.filter((l) => l.expiry && l.expiry >= today && l.expiry <= end).length;
+  const [mode, setMode] = useState<"lots" | "events" | "restock">("lots");
   const [edit, setEdit] = useState<Lot | "buy" | null>(null);
   return (
     <>
-      <Card>
-        <Eyebrow>Valor en inventario</Eyebrow>
-        <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
-        {totals.total > 0 && (
-          <View style={{ flexDirection: "row", height: 9, borderRadius: 5, overflow: "hidden" }}>
-            <View style={{ flex: totals.supplies, backgroundColor: brand.forest }} />
-            <View style={{ flex: totals.prepared, backgroundColor: brand.gold }} />
-          </View>
-        )}
-        <Amount label={"Insumos · " + lotCount(totals.count)} value={totals.supplies} color={brand.forest} />
-        <Amount
-          label={"Preparaciones · " + lotCount(lots.length - totals.count)}
-          value={totals.prepared}
-          color={brand.gold}
-        />
-        {data.offers.length ? (
-          <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
-        ) : (
-          <GhostButton label="Registrar el primer insumo" onPress={props.addOffer} />
-        )}
-      </Card>
+      {mode === "lots" && (
+        <Card>
+          <Eyebrow>Inventario disponible</Eyebrow>
+          <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
+          {totals.total > 0 && (
+            <View style={{ flexDirection: "row", height: 9, borderRadius: 5, overflow: "hidden" }}>
+              <View style={{ flex: totals.supplies, backgroundColor: brand.forest }} />
+              <View style={{ flex: totals.prepared, backgroundColor: brand.gold }} />
+            </View>
+          )}
+          <Amount
+            label={"Insumos · " + lotCount(totals.count)}
+            value={totals.supplies}
+            color={brand.forest}
+          />
+          <Amount
+            label={"Preparaciones · " + lotCount(lots.length - stale.length - totals.count)}
+            value={totals.prepared}
+            color={brand.gold}
+          />
+          {!!stale.length && (
+            <Text style={[s.label, { color: brand.danger }]}>
+              Por dar de baja · {lotCount(stale.length)} · {money(stockValue(stale).total)}
+            </Text>
+          )}
+          {!!soon && <Text style={s.label}>Caducidad en 7 días o menos · {soon}</Text>}
+          {!!alerts && (
+            <GhostButton label={"Revisar reposición · " + alerts} onPress={() => setMode("restock")} />
+          )}
+          {data.offers.length ? (
+            <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
+          ) : (
+            <GhostButton label="Registrar el primer insumo" onPress={props.addOffer} />
+          )}
+        </Card>
+      )}
       <Segmented
-        adaptive
         value={mode}
         options={[
-          { value: "lots", label: "Existencias" },
-          { value: "events", label: "Movimientos" },
+          { value: "lots", label: "Lotes" },
+          { value: "restock", label: "Reponer" },
+          { value: "events", label: "Historial" },
         ]}
         onChange={setMode}
       />
-      {mode === "lots" ? (
+      {mode === "restock" ? (
+        <ReplenishmentPanel {...props} today={today} rows={rows} />
+      ) : mode === "lots" ? (
         <>
           {!lots.length && <Text style={s.text}>Las compras y porciones guardadas aparecerán aquí.</Text>}
           <Browse
@@ -99,6 +133,16 @@ export function Inventory(props: Props & { addOffer: () => void }) {
                       </Text>
                     </View>
                   </View>
+                  {!!l.expiry && (
+                    <Text style={[s.label, expired(l, today) && { color: brand.danger }]}>
+                      {expired(l, today)
+                        ? "Vencido · No disponible"
+                        : l.expiry === today
+                          ? "Vence hoy"
+                          : "Vence"}{" "}
+                      · {l.expiry.split("-").reverse().join("/")}
+                    </Text>
+                  )}
                   <Amount label={item.amount + " " + item.unit} value={l.value} />
                   <View style={s.divider} />
                   <View style={{ alignItems: "flex-end" }}>
@@ -116,6 +160,7 @@ export function Inventory(props: Props & { addOffer: () => void }) {
         </>
       ) : (
         <>
+          <Amount label="Bajas de los últimos 28 días" value={data.stock.losses ?? 0} strong />
           <Text style={s.small}>Últimos 50 movimientos. El costo del pedido ya incluye los consumos.</Text>
           <Browse items={events} hint="Buscar movimiento" label={(e) => e.detail.name + " " + labels[e.kind]}>
             {({ version, created, kind, detail: v }) => (
@@ -163,7 +208,9 @@ export function StockSheet({
   const item = lot ? describe(data, lot) : null;
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
   const [price, setPrice] = useState("");
-  const [reason, setReason] = useState("");
+  const today = data.stock.today ?? todayEcuador();
+  const [expiry, setExpiry] = useState("");
+  const [reason, setReason] = useState(lot && expired(lot, today) ? "Caducidad" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
@@ -207,7 +254,13 @@ export function StockSheet({
       } else if (offer) {
         const packs = numberField(quantity, "Paquetes", false, 1, 100000);
         const cents = numberField(price || suggested, "Total", true, 1, 1e10);
-        body = { offer: id, packs, cents, ...(target ? { replace: target.id, equivalent: true } : {}) };
+        body = {
+          offer: id,
+          packs,
+          cents,
+          expiry: expiry || undefined,
+          ...(target ? { replace: target.id, equivalent: true } : {}),
+        };
         message =
           offer.name +
           " · " +
@@ -220,6 +273,7 @@ export function StockSheet({
           offer.unit +
           " · " +
           money(cents) +
+          (expiry ? "\nCaducidad · " + expiry : "") +
           (target
             ? "\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de " +
               target.supplier +
@@ -285,6 +339,7 @@ export function StockSheet({
               selected={id}
               onPick={(v) => {
                 pick(v);
+                setExpiry("");
                 setPrice("");
               }}
             />
@@ -320,6 +375,9 @@ export function StockSheet({
                 placeholder={suggested}
                 onChangeText={setPrice}
               />
+            </Field>
+            <Field label="Caducidad del lote · opcional">
+              <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
             </Field>
             <Text style={s.small}>
               {plan

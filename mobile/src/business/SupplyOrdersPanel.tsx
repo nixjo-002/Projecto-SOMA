@@ -26,6 +26,7 @@ export function SupplyForm({
   const today = data.cash?.today ?? todayEcuador();
   const [id, pick] = useState(order?.offer ?? initial?.offer ?? "");
   const [expected, change] = useState(initial?.expected ?? today);
+  const [expiry, setExpiry] = useState("");
   const [due, deadline] = useState(today);
   const [qty, quantity] = useState(String(order ? pending(order) : (initial?.packs ?? 1)));
   const [cost, price] = useState("");
@@ -76,11 +77,20 @@ export function SupplyForm({
       const cents = numberField(cost, "Costo recibido", true, 1, 100000000);
       const payment = paid.trim() ? numberField(paid, "Pago", true, 0, cents) : cents;
       confirm({
-        body: { ...base, packs, cents, paid: payment, due: payment < cents ? due : undefined, cancel: false },
+        body: {
+          ...base,
+          packs,
+          cents,
+          expiry: expiry || undefined,
+          paid: payment,
+          due: payment < cents ? due : undefined,
+          cancel: false,
+        },
         summary:
           summary +
           " · Costo " +
           money(cents) +
+          (expiry ? "\nCaducidad · " + date(expiry) : "") +
           "\nSalida de caja · " +
           money(payment) +
           (payment < cents
@@ -180,6 +190,9 @@ export function SupplyForm({
                   placeholder={cost}
                   onChangeText={pay}
                 />
+              </Field>
+              <Field label="Caducidad del lote · opcional">
+                <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
               </Field>
               {paid.trim() !== "" && Number(paid.replace(",", ".")) < Number(cost.replace(",", ".")) && (
                 <Field label="Vencimiento del saldo">
