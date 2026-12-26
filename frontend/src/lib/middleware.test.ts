@@ -55,6 +55,7 @@ describe('administrador de grupo (docs/admin-de-grupo.md)', () => {
         expect(groupAdminApiAllowed('/api/admin/groups/la-floresta')).toBe(true);
         expect(groupAdminApiAllowed('/api/admin/charges/batch-pay')).toBe(true);
         expect(groupAdminApiAllowed('/api/admin/loan-requests/group/x')).toBe(true);
+        expect(groupAdminApiAllowed('/api/admin/loans/changes/x')).toBe(true);
         expect(groupAdminApiAllowed('/api/admin/extra-activities')).toBe(true);
         expect(groupAdminApiAllowed('/api/admin/receipt-review/pending-for-group/x')).toBe(true);
         expect(groupAdminApiAllowed('/api/admin/receipt-review/00000000-0000-0000-0000-000000000000/dismiss')).toBe(true);

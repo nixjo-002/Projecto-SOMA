@@ -212,6 +212,16 @@ function closeoutView(closeout: MemberCloseout | null | undefined): MobileCloseo
     };
 }
 
+/** Los préstamos tal como los ve la app (con multa por cuota y su cálculo), para la web. */
+export function memberLoans(input: { config: Record<string, unknown>; raw: RawCharge[]; loans: unknown[]; now: Date }): MobileLoan[] {
+    const { config, raw, now } = input;
+    const loans = input.loans as never[];
+    const charges = enrichAll(raw, config, now, loans);
+    const tomorrow = charges.some(c => c.liveStatus === 'overdue')
+        ? enrichAll(raw, config, new Date(now.getTime() + 86400000), loans) : [];
+    return buildLoanViews(loans, charges).map(loan => loanView(loan, charges, tomorrow, now, config));
+}
+
 export function buildMemberGroupView(input: {
     group: MobileGroupInfo;
     config: Record<string, unknown>;
