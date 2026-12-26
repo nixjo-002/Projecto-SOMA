@@ -1,3 +1,4 @@
+import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
 import { balances } from "./navigation";
@@ -172,6 +173,9 @@ export function Agenda({
 }
 export function Customers({ data, open }: Props) {
   const [expanded, expand] = useState("");
+  const [pendingOnly, filter] = useState(false);
+  const [limit, more] = useState(5);
+  const today = data.cash?.today ?? todayEcuador();
   const byCustomer = useMemo(() => {
     const index = new Map<string, Order[]>();
     for (let i = data.orders.length - 1; i >= 0; i--) {
@@ -180,8 +184,8 @@ export function Customers({ data, open }: Props) {
       list.push(o);
       index.set(o.customer, list);
     }
-    return index;
-  }, [data.orders]);
+    return new Map(Array.from(index, ([id, lines]) => [id, customerAccount(lines, today)]));
+  }, [data.orders, today]);
   return (
     <>
       <PrimaryButton label="Nuevo cliente" onPress={() => open({ kind: "customer" })} />
@@ -195,32 +199,77 @@ export function Customers({ data, open }: Props) {
         label={(c) => c.name + " " + c.phone}
       >
         {(c) => {
-          const matching = byCustomer.get(c.id) ?? [];
-          const orders = saleRows(matching);
+          const account = byCustomer.get(c.id) ?? customerAccount([], today);
+          const orders = account.history;
+          const shown = pendingOnly ? account.pending : orders;
+          const active = expanded === c.id;
           return (
             <View key={c.id} style={{ gap: 8 }}>
               <Card>
                 <Text style={s.title}>{c.name}</Text>
                 {!!c.phone && <Text style={s.text}>{c.phone}</Text>}
                 <Text style={s.label}>
-                  {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} ·{" "}
-                  {money(matching.reduce((sum, o) => sum + due(o), 0))} por cobrar
+                  {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} · {money(account.outstanding)}{" "}
+                  por cobrar
                 </Text>
+                {account.overdue > 0 && (
+                  <Text style={[s.label, { color: brand.danger }]}>{money(account.overdue)} vencidos</Text>
+                )}
+                {account.todayDue > 0 && <Amount label="Vence hoy" value={account.todayDue} />}
+                {active && (
+                  <>
+                    <View style={s.divider} />
+                    <Amount label="Compras entregadas" value={account.purchased} />
+                    <Amount label="Cobros y anticipos netos" value={account.received} />
+                    {account.next && (
+                      <Amount
+                        label={"Próximo pago · " + account.next.day.split("-").reverse().join("/")}
+                        value={account.next.amount}
+                      />
+                    )}
+                    {account.outstanding > 0 && !account.next && !account.todayDue && !account.overdue && (
+                      <Text style={s.small}>Sin fecha de pago acordada. Abre el pedido para elegir una.</Text>
+                    )}
+                  </>
+                )}
                 {!!orders.length && (
                   <GhostButton
-                    label={expanded === c.id ? "Ocultar pedidos" : "Ver pedidos"}
-                    onPress={() => expand(expanded === c.id ? "" : c.id)}
+                    label={active ? "Cerrar ficha" : "Ver ficha del cliente"}
+                    onPress={() => {
+                      expand(active ? "" : c.id);
+                      filter(account.pending.length > 0);
+                      more(5);
+                    }}
                   />
                 )}
               </Card>
-              {expanded === c.id &&
-                orders.map((o) =>
-                  o.cart ? (
-                    <SaleSummary key={o.quote} order={o} data={data} open={open} />
-                  ) : (
-                    <Summary key={o.quote} order={o} data={data} open={open} />
-                  ),
-                )}
+              {active && account.pending.length > 0 && (
+                <Segmented
+                  value={pendingOnly ? "due" : "all"}
+                  options={[
+                    { value: "due", label: "Por cobrar" },
+                    { value: "all", label: "Historial" },
+                  ]}
+                  onChange={(v) => {
+                    filter(v === "due");
+                    more(5);
+                  }}
+                />
+              )}
+              {active && (!pendingOnly || !account.pending.length) && <Eyebrow>Historial de pedidos</Eyebrow>}
+              {active &&
+                shown
+                  .slice(0, limit)
+                  .map((o) =>
+                    o.cart ? (
+                      <SaleSummary key={o.quote} order={o} data={data} open={open} />
+                    ) : (
+                      <Summary key={o.quote} order={o} data={data} open={open} />
+                    ),
+                  )}
+              {active && shown.length > limit && (
+                <GhostButton label="Ver más pedidos" onPress={() => more(limit + 5)} />
+              )}
             </View>
           );
         }}
