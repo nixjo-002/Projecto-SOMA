@@ -4,7 +4,8 @@ import { Text } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
+import { todayEcuador } from "../member/finance/input";
+import { DateField, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { money, numberField, type Workshop, type Quote } from "./model";
 import { rawAmount, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
@@ -55,7 +56,10 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
   const [result, setResult] = useState<Outcome>();
   const base = { quote: order.quote, version: data.stock.version };
   const recipes = plan ? [plan.recipe, ...(plan.preparations ?? []).map((p) => p.recipe)] : [];
-  const lots = data.stock.lots.filter((l) => recipes.some((r) => r.id === l.recipe));
+  const today = data.stock.today ?? todayEcuador();
+  const lots = data.stock.lots.filter(
+    (l) => (!l.expiry || l.expiry >= today) && recipes.some((r) => r.id === l.recipe),
+  );
   const value = (id: string, n: number) => fields[id] ?? String(n);
   function field(id: string, label: string, n: number) {
     return (
@@ -129,6 +133,7 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
       yields: run.steps.map((t) => ({
         recipe: t.recipe,
         produced: numberField(value(t.recipe + "made", t.produced), "Rendimiento", false, t.fresh, 1e12),
+        expiry: Number(fields[t.recipe + "keep"]) > 0 ? fields[t.recipe + "expiry"] || undefined : undefined,
         keep: numberField(value(t.recipe + "keep", 0), "Para guardar", false, 0, 1e12),
         active: numberField(value(t.recipe + "time", t.active), "Minutos", false, 0),
         extras: numberField(value(t.recipe + "extras", t.extras / 100), "Extras", true, 0, 1e10),
@@ -161,7 +166,7 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
           <>
             <Text style={s.text}>
               {lots.length
-                ? "Selecciona solo lotes cuya conservación hayas verificado. Se usará hasta la cantidad necesaria, empezando por el más antiguo."
+                ? "Selecciona solo lotes cuya conservación hayas verificado. Se usará hasta la cantidad necesaria, primero los que vencen antes."
                 : "Calcula el consumo según la receta cotizada y las existencias actuales."}
             </Text>
             {lots.map((l) => {
@@ -174,6 +179,11 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
                   </Eyebrow>
                   <Text style={s.label}>
                     {recipe.name} · {l.remaining} porciones
+                  </Text>
+                  <Text style={s.small}>
+                    {l.expiry
+                      ? "Usar hasta el " + l.expiry.split("-").reverse().join("/")
+                      : "Sin fecha de uso registrada"}
                   </Text>
                   <GhostButton
                     label={chosen ? "Quitar de la selección" : "Reutilizar lote"}
@@ -207,6 +217,23 @@ export function RunSheet({ session, data, order, plan, close, saved }: Props) {
                   <>
                     {field(t.recipe + "made", "Porciones obtenidas", t.produced)}
                     {field(t.recipe + "keep", "De las sobrantes, guardar", 0)}
+                    {Number(fields[t.recipe + "keep"]) > 0 && (
+                      <Field
+                        label="Usar hasta (opcional)"
+                        hint="Después de esta fecha, SOMA excluirá estas porciones al preparar otro pedido."
+                      >
+                        <DateField
+                          today={today}
+                          min={today}
+                          optional
+                          value={fields[t.recipe + "expiry"] ?? ""}
+                          onChange={(day) => {
+                            setResult(undefined);
+                            setFields({ ...fields, [t.recipe + "expiry"]: day });
+                          }}
+                        />
+                      </Field>
+                    )}
                     {field(t.recipe + "time", "Minutos de trabajo", t.active)}
                     {field(t.recipe + "extras", "Extras · USD", t.extras / 100)}
                   </>

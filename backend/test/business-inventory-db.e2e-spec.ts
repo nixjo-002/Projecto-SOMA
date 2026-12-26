@@ -132,9 +132,23 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       confirm: true,
       packaging: 0,
       yields: [
-        { recipe: recipe.id, active: 5, extras: 0, produced: 4, keep: 1 },
+        {
+          recipe: recipe.id,
+          active: 5,
+          extras: 0,
+          produced: 4,
+          keep: 1,
+          expiry: '2090-02-01',
+        },
       ],
     };
+    for (const expiry of ['2000-01-01', '2090-02-30'])
+      await expect(
+        stock.finish(a, {
+          ...finish,
+          yields: [{ ...finish.yields[0], expiry }],
+        }),
+      ).rejects.toThrow();
     expect((await stock.finish(a, { ...finish, confirm: false })).total).toBe(
       300,
     );
@@ -142,6 +156,18 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     await stock.finish(a, finish);
     await expect(stock.finish(a, finish)).rejects.toThrow('cambió');
     const [lot] = (await inventory(db, id)).lots;
+    expect(lot.expiry).toBe('2090-02-01');
+    await pool.query(
+      "UPDATE business_lots SET expiry='2000-01-01' WHERE id=$1",
+      [lot.id],
+    );
+    await expect(
+      stock.start(a, { version: 3, quote: second, reuse: [lot.id], uses: [] }),
+    ).rejects.toThrow();
+    await pool.query(
+      "UPDATE business_lots SET expiry='2090-02-01' WHERE id=$1",
+      [lot.id],
+    );
     expect(lot).toMatchObject({ recipe: recipe.id, remaining: 1, value: 100 });
     await expect(
       stock.discard(b, {

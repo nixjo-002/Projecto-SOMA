@@ -58,6 +58,9 @@ export class StartDto extends ProductionDto {
   uses: UseDto[];
 }
 export class YieldDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  expiry?: string;
   @IsUUID() recipe: string;
   @IsInt() @Min(0) @Max(1000000000000) produced: number;
   @IsInt() @Min(0) @Max(1000000000000) keep: number;

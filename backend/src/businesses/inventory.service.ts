@@ -445,12 +445,34 @@ export class InventoryService {
           'Este pedido no tiene una preparación abierta.',
         );
       const result = closeRun(production, d);
+      const dated = result.results.filter((line) => line.expiry !== undefined);
+      if (dated.length) {
+        const {
+          rows: [{ today }],
+        } = await c.query<{ today: string }>(
+          "SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today",
+        );
+        for (const line of dated) {
+          checkDay(line.expiry);
+          if (!line.keep || line.expiry! < today)
+            throw new BadRequestException(
+              'Revisa la fecha de uso de los sobrantes de ' + line.name + '.',
+            );
+        }
+      }
       if (!d.confirm) return result;
       for (const line of result.results)
         if (line.keep)
           await c.query(
-            'INSERT INTO business_lots(business_id,source,recipe,amount,remaining,cents) VALUES($1,$2,$3,$4,$4,$5)',
-            [id, d.quote, line.recipe, line.keep, line.held],
+            'INSERT INTO business_lots(business_id,source,recipe,amount,remaining,cents,expiry) VALUES($1,$2,$3,$4,$4,$5,$6)',
+            [
+              id,
+              d.quote,
+              line.recipe,
+              line.keep,
+              line.held,
+              line.expiry ?? null,
+            ],
           );
       await c.query(
         "UPDATE business_orders SET status='ready',production=$3 WHERE business_id=$1 AND quote=$2",
