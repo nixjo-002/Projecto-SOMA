@@ -28,6 +28,12 @@ export class BusinessesController {
   @Get() dashboard(@CurrentUser() u: AuthUser) {
     return this.service.dashboard(u.sub);
   }
+  @Get('insights/:month') insights(
+    @CurrentUser() u: AuthUser,
+    @Param('month') month: string,
+  ) {
+    return this.service.insights(u.sub, month);
+  }
   @Get('summary') async summary(@CurrentUser() u: AuthUser) {
     return { shop: await this.service.summary(u.sub) };
   }

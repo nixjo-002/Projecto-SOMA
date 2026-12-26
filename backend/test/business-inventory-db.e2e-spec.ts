@@ -167,7 +167,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
         )
       ).rows[0],
     ).toEqual({ cost: 300 });
-    await stock.purchase(a, { ...purchase, version: 5 });
+    await stock.purchase(a, { ...purchase, cents: 500, version: 5 });
     const [raw] = (await inventory(db, id)).lots;
     await stock.discard(a, {
       version: 6,
@@ -177,7 +177,73 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     expect((await inventory(db, id)).lots[0]).toMatchObject({
       remaining: 37500,
-      value: 300,
+      value: 375,
     });
+
+    // La entrega ocurrió antes del cambio de mes en Guayaquil, aunque la agenda sea de 2090.
+    await orders.status(a, { quote, status: 'delivered' });
+    await orders.status(a, { quote: second, status: 'cancelled' });
+    await orders.collection(a, {
+      quote,
+      cents: 300,
+      sequence: 1,
+      method: 'cash',
+    });
+    await orders.collection(a, {
+      quote,
+      cents: -50,
+      sequence: 2,
+      method: 'cash',
+    });
+    await pool.query(
+      "UPDATE business_orders SET completed_at='2027-01-01T04:59:59Z' WHERE business_id=$1 AND completed_at IS NOT NULL",
+      [id],
+    );
+    await pool.query(
+      "UPDATE business_collections SET created_at='2027-01-01T05:00:00Z' WHERE business_id=$1",
+      [id],
+    );
+    // El panel debe incluir también compras anteriores a los 50 movimientos visibles.
+    for (let version = 7; version < 55; version++) {
+      await stock.discard(a, {
+        version,
+        lot: raw.id,
+        amount: 1,
+        reason: 'Prueba de redondeo',
+      });
+    }
+    expect((await inventory(db, id)).events).toHaveLength(50);
+    await pool.query(
+      "UPDATE business_stock_events SET created_at=CASE WHEN version=1 THEN '2026-11-01T06:00:00Z'::timestamptz ELSE '2026-12-01T06:00:00Z'::timestamptz END WHERE business_id=$1",
+      [id],
+    );
+    expect(await shop.insights(a, '2026-12')).toMatchObject({
+      count: 1,
+      sales: 600,
+      cost: 300,
+      profit: 300,
+      losses: 125,
+      cancelledCost: 100,
+      products: [{ name: 'Pan', quantity: 3, profit: 300 }],
+      waste: [{ keep: 1, discarded: 0 }],
+      collected: 0,
+      purchases: 500,
+      prices: [{ name: 'Harina', previous: 800, current: 1000 }],
+    });
+    expect(await shop.insights(a, '2027-01')).toMatchObject({
+      sales: 0,
+      collected: 300,
+      refunds: 50,
+      prices: [],
+    });
+    expect(await shop.insights(b, '2026-12')).toMatchObject({
+      sales: 0,
+      products: [],
+      losses: 0,
+      purchases: 0,
+      prices: [],
+      waste: [],
+    });
+    await expect(shop.insights(a, '2026-13')).rejects.toThrow('Mes');
   });
 });

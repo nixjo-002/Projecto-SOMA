@@ -245,7 +245,7 @@ export class OrdersService {
             : 'El estado cambió. Actualiza la agenda.',
         );
       await c.query(
-        'UPDATE business_orders SET status=$3 WHERE business_id=$1 AND quote=$2',
+        `UPDATE business_orders SET status=$3, completed_at=CASE WHEN $3 IN ('delivered','cancelled') THEN clock_timestamp() END WHERE business_id=$1 AND quote=$2`,
         [id, d.quote, d.status],
       );
       return { status: d.status };

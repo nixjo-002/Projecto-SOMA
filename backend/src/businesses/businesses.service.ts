@@ -1,3 +1,4 @@
+import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
 import { agenda } from './orders.service';
 import { shopping, type Production } from './shopping';
@@ -44,6 +45,13 @@ export class BusinessesService {
     const shop = await this.summary(owner);
     if (!shop) throw new NotFoundException('Primero crea tu negocio.');
     return shop.id;
+  }
+  async insights(owner: string, month: string) {
+    return monthlyInsights(
+      this.db.getPool(),
+      await this.business(owner),
+      month,
+    );
   }
   async create(owner: string, name: string) {
     const [shop] = await this.rows<Business>(

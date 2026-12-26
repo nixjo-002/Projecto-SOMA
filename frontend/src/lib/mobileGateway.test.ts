@@ -857,13 +857,19 @@ describe('Mi negocio en la aplicación', () => {
     fetchMock.mockImplementation(async () => Response.json({ active: true }));
     const denied = await mobileGateway(request('business', token('admin','admin')), ['business']);
     expect(denied.status).toBe(403);
-    for (const path of ['business/other', 'business/products/another/photo', 'business/offers']) {
+    for (const path of ['business/insights/2026-13', 'business/insights/2026-10/other', 'business/other', 'business/products/another/photo', 'business/offers']) {
       expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
     }
     expect(fetchMock.mock.calls.every(([path]) => path === '/auth/session')).toBe(true);
     fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ shop: null }));
     expect(await (await mobileGateway(request('business'), ['business'])).json()).toEqual({ shop: null });
     expect(fetchMock).toHaveBeenCalledWith('/businesses/me', expect.anything(), token());
+  });
+  it('consulta el mes del negocio autenticado', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/insights/2026-12';
+    expect((await mobileGateway(request(path),path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/insights/2026-12', expect.anything(), token());
   });
   it('reenvía las cotizaciones al servidor con el token de la app', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ cost: 1240 }));
