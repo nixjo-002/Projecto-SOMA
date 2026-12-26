@@ -3,7 +3,7 @@ import { PaymentBreakdown } from "./PaymentBreakdown";
 import { readText, writeText } from "../offline/files";
 import { requestId } from "../member/finance/input";
 import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
-import { receiptImage } from "./receiptImage";
+import { ReceiptPreview } from "./ReceiptPreview";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useState, useRef, useEffect } from "react";
@@ -290,7 +290,7 @@ export function ManualPayment(props: Props) {
             <GhostButton
               label={locked ? "Cerrar" : "Modificar distribución"}
               disabled={busy}
-              onPress={() => (locked ? onClose() : review(false))}
+              onPress={() => { if (locked) onClose(); else { show(""); review(false); } }}
             />
           </>
         ) : (
@@ -312,12 +312,15 @@ export function ManualPayment(props: Props) {
                   </>
                 ) : (
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <GhostButton disabled={picking} label="Tomar foto" onPress={() => void pick(true)} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <GhostButton disabled={picking} label="Galería" onPress={() => void pick(false)} />
-                    </View>
+                    {(["camera-outline", "images-outline"] as const).map(icon => (
+                      <Tap key={icon} accessibilityRole="button" disabled={picking}
+                        onPress={() => void pick(icon === "camera-outline")} style={s.source}>
+                        <Ionicons name={icon} color={brand.forest} size={21} />
+                        <Text style={[s.name, { color: brand.forest, flexShrink: 1, textAlign: "center" }]}>
+                          {icon === "camera-outline" ? "Tomar foto" : "Galería"}
+                        </Text>
+                      </Tap>
+                    ))}
                   </View>
                 )}
               </View>
@@ -328,26 +331,23 @@ export function ManualPayment(props: Props) {
                 {data.receipts
                   .filter((r) => !initial || r.id === initial)
                   .map((r, i) => (
-                    <GhostButton
-                      key={r.id}
-                      label={`${selected === r.id ? "✓ " : ""}${r.bank || (initial ? "Comprobante elegido" : "Comprobante " + (i + 1))} · ${r.amount === null ? "Verificar" : dollars(r.amount)}${r.reference ? " · " + r.reference : ""}`}
-                      onPress={() => choose(r.id)}
-                    />
+                    <Tap key={r.id} accessibilityRole="button" accessibilityState={{ selected: selected === r.id }}
+                      onPress={() => choose(r.id)} style={s.receipt}>
+                      <Ionicons name={selected === r.id ? "checkmark-circle" : "document-text-outline"} size={22} color={brand.forest} />
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <Text style={s.name}>{r.bank || (initial ? "Comprobante elegido" : "Comprobante " + (i + 1))}</Text>
+                        {!!r.reference && <Text style={s.caption}>{r.reference}</Text>}
+                        <Text style={s.caption}>{r.amount === null ? "Monto por verificar" : dollars(r.amount)}</Text>
+                      </View>
+                      {selected !== r.id && <Ionicons name="chevron-forward" size={18} color={brand.muted} />}
+                    </Tap>
                   ))}
                 {receipt && (
                   <>
                     {session && (
-                      <Image
-                        key={receipt.id}
-                        source={receiptImage(session, `manage/groups/${slug}/review/${receipt.id}/image`)}
-                        style={{ height: 220, width: "100%" }}
-                        resizeMode="contain"
-                        onLoad={() => show(receipt.id)}
-                        onError={() => {
-                          show("");
-                          fail("No fue posible verificar la imagen.");
-                        }}
-                      />
+                      <ReceiptPreview key={receipt.id} session={session}
+                        path={`manage/groups/${slug}/review/${receipt.id}/image`}
+                        onReady={ready => show(ready ? receipt.id : "")} />
                     )}
                     {!initial && <GhostButton label="Quitar comprobante" onPress={() => choose()} />}
                   </>
@@ -357,7 +357,7 @@ export function ManualPayment(props: Props) {
             <Field
               label="Dinero recibido"
               hint={
-                receipt && receipt.amount === null ? "Comprueba el valor en la imagen y escríbelo." : undefined
+                receipt && receipt.amount === null && (!session || image === selected) ? "Comprueba el valor en la imagen y escríbelo." : undefined
               }
             >
               {receipt?.amount != null ? (
@@ -451,6 +451,8 @@ export function ManualPayment(props: Props) {
   );
 }
 const s = StyleSheet.create({
+  source: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, padding: 8, borderRadius: 12, backgroundColor: brand.paper },
+  receipt: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, minHeight: 52 },
   card: { gap: 10, padding: 15, borderRadius: 18, backgroundColor: "white" },
   total: { fontFamily: display, fontSize: 26, color: brand.forest },
   name: { fontSize: 15, fontWeight: "700", color: brand.ink },
