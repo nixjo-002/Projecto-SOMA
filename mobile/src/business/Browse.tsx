@@ -68,10 +68,12 @@ export function Choice({
   items,
   selected,
   displayLabel,
+  renderOption,
   onPick,
   hint = "Buscar opción",
 }: {
   items: { key: string; label: string }[];
+  renderOption?: (key: string) => React.ReactNode;
   displayLabel?: (key: string) => string;
   selected: string;
   onPick: (key: string) => void;
@@ -81,7 +83,12 @@ export function Choice({
   const current = items.find((i) => i.key === selected);
   if (!items.length) return <Text style={s.small}>Sin opciones disponibles.</Text>;
   const title = (i: { key: string; label: string }) => displayLabel?.(i.key) ?? i.label;
-  if (items.length === 1 && current) return <Text style={s.text}>{title(current)}</Text>;
+  if (items.length === 1 && current)
+    return renderOption ? (
+      <View>{renderOption(current.key)}</View>
+    ) : (
+      <Text style={s.text}>{title(current)}</Text>
+    );
   const list = items.length > 3 || !!current;
   return (
     <View>
@@ -95,9 +102,13 @@ export function Choice({
             { minHeight: 50, paddingVertical: 10, borderBottomWidth: 1, borderColor: brand.line },
           ]}
         >
-          <Text style={[s.label, { flex: 1 }]}>
-            {current ? title(current) : "Elegir entre " + items.length + " opciones"}
-          </Text>
+          {current && renderOption ? (
+            renderOption(current.key)
+          ) : (
+            <Text style={[s.label, { flex: 1 }]}>
+              {current ? title(current) : "Elegir entre " + items.length + " opciones"}
+            </Text>
+          )}
           <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={19} color={brand.forest} />
         </Tap>
       )}
@@ -122,7 +133,11 @@ export function Choice({
                 size={20}
                 color={brand.forest}
               />
-              <Text style={[s.text, { flex: 1, color: brand.ink }]}>{title(i)}</Text>
+              {renderOption ? (
+                renderOption(i.key)
+              ) : (
+                <Text style={[s.text, { flex: 1, color: brand.ink }]}>{title(i)}</Text>
+              )}
             </Tap>
           )}
         </Browse>

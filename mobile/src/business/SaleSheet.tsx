@@ -1,7 +1,7 @@
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
 import { useRef, useState } from "react";
-import { Text, Image } from "react-native";
+import { Keyboard, Text, Image } from "react-native";
 import * as Picker from "expo-image-picker";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -87,8 +87,18 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       setBusy(false);
     }
   }
-  function confirm(title: string, message: string, path: string, body: object) {
+  function confirm(
+    title: string,
+    message: string,
+    path: string,
+    body: object,
+    details?: SomaDialogSpec["details"],
+    note?: string,
+  ) {
+    Keyboard.dismiss();
     show({
+      details,
+      note,
       title,
       message,
       actions: [
@@ -110,15 +120,13 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       const cents = dollars(amount, limit, paymentLabel);
       if (!cents && (!draft || proof || reference.trim())) throw Error("Indica el importe del movimiento.");
       const payment = { cents: refund ? -cents : cents, method, reference: reference.trim(), proof };
-      const detail = cents
-        ? "\n" +
-          paymentLabel +
-          " · " +
-          money(cents) +
-          " · " +
-          (method === "cash" ? "Efectivo" : "Transferencia") +
-          (proof ? " · Con comprobante" : "")
-        : "";
+      const paymentRows = cents
+        ? [
+            { label: paymentLabel, value: money(cents), highlight: !draft },
+            { label: "Medio de pago", value: method === "cash" ? "Efectivo" : "Transferencia" },
+            ...(proof ? [{ label: "Comprobante", value: "Adjunto" }] : []),
+          ]
+        : [];
       if (draft) {
         const reduction = dollars(discount, original, "Descuento");
         if (!customer) throw Error("Selecciona un cliente o crea el contacto de la solicitud.");
@@ -127,22 +135,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         const name = customer === "new" ? draft.request.name + " (nuevo)" : customerName;
         confirm(
           net < predicted ? "Confirmar con pérdida" : "Confirmar venta",
-          name +
-            "\n" +
-            draft.lines.length +
-            (draft.lines.length === 1 ? " producto · Entrega " : " productos · Entrega ") +
-            when(slot.delivery) +
-            "\nDescuento " +
-            money(reduction) +
-            " · Total " +
-            money(net) +
-            detail +
-            "\nPor cobrar " +
-            money(net - cents) +
-            (net < predicted
-              ? "\nPérdida prevista " + money(predicted - net)
-              : "\nResultado previsto " + money(net - predicted)) +
-            "\nSe reservarán todas las tandas.",
+          [name, draft.lines.length + (draft.lines.length === 1 ? " producto" : " productos")]
+            .filter(Boolean)
+            .join(" · "),
           "sale-book",
           {
             customer,
@@ -152,13 +147,25 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
             quotes: draft.lines.map((q) => q.id),
             advance: cents ? payment : undefined,
           },
+          [
+            { label: "Entrega", value: when(slot.delivery) },
+            { label: "Descuento", value: money(reduction) },
+            { label: "Total", value: money(net), highlight: true },
+            ...paymentRows,
+            { label: "Por cobrar", value: money(net - cents) },
+            net < predicted
+              ? { label: "Pérdida prevista", value: money(predicted - net) }
+              : { label: "Resultado previsto", value: money(net - predicted) },
+          ],
+          "Se reservarán todas las tandas.",
         );
       } else {
         confirm(
           refund ? "Registrar devolución" : "Registrar cobro",
-          customerName + detail + "\nSaldo después del movimiento · " + money(total.due - payment.cents),
+          customerName ?? "Venta",
           "sale-payment",
           { sequence: entries.length + 1, payment },
+          [...paymentRows, { label: "Saldo posterior", value: money(total.due - payment.cents) }],
         );
       }
     } catch (e) {

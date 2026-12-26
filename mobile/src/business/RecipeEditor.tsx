@@ -1,21 +1,22 @@
+import { FieldIssue } from "./editorFields";
 import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
 import { ItemIcon } from "./ItemIcon";
 import { StageList, StageEditor } from "./RecipeStages";
 import { currentIds } from "./offerHistory";
-import { useMemo, useState, useEffect } from "react";
-import { Image, Keyboard, Text, View, Animated, AccessibilityInfo } from "react-native";
+import { useRef, useMemo, useState, useEffect } from "react";
+import { type TextInput, Image, Keyboard, Text, View, Animated, AccessibilityInfo } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
-import { SomaMascot, useSetting } from "../components/SomaMascot";
+import { useSetting } from "../components/SomaMascot";
 import Tap from "../components/Tap";
 import { useMovementDraft } from "../updateAccess";
 import { Card, Eyebrow, s } from "../member/ui";
 import { Sheet, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { Browse, Choice } from "./Browse";
-import { money, offerLabel, portions, recipeChoices, recipeName, type Recipe, type Workshop } from "./model";
+import { money, unitPrice, portions, recipeChoices, recipeName, type Recipe, type Workshop } from "./model";
 import {
   basics,
   draftFor,
@@ -48,7 +49,40 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   }
   const [step, setStep] = useState(0);
   const [line, edit] = useState<Editing>();
-  const [error, fail] = useState("");
+  const [error, setError] = useState("");
+  const [issue, setIssue] = useState<FieldIssue>();
+  const inputs = useRef<Record<string, TextInput | null>>({});
+  function fail(message: string) {
+    setIssue(undefined);
+    setError(message);
+  }
+  function controls(key: string, next?: string) {
+    return {
+      ref: (node: TextInput | null) => {
+        inputs.current[key] = node;
+      },
+      invalid: issue?.key === key,
+      selectTextOnFocus: key !== "name" && key !== "steps",
+      ...(next
+        ? {
+            returnKeyType: "next" as const,
+            submitBehavior: "submit" as const,
+            onSubmitEditing: () => inputs.current[next]?.focus(),
+          }
+        : {}),
+    };
+  }
+  function warning(key: string) {
+    return issue?.key === key ? (
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        style={{ color: "#B42318", fontSize: 14, lineHeight: 19 }}
+      >
+        {issue.message}
+      </Text>
+    ) : null;
+  }
   const [busy, setBusy] = useState(false);
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
   const offers = useMemo(() => new Map(data.offers.map((o) => [o.id, o])), [data.offers]);
@@ -120,7 +154,6 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   }
   async function next() {
     if (busy) return;
-    Keyboard.dismiss();
     fail("");
     try {
       if (line) {
@@ -143,16 +176,32 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       await api("business/recipes", session, { ...recipeBody(draft, original?.id), photo, removePhoto });
       saved();
     } catch (e) {
-      fail((e as Error).message);
+      if (e instanceof FieldIssue && inputs.current[e.key]) {
+        setIssue(e);
+        requestAnimationFrame(() => inputs.current[e.key]?.focus());
+      } else {
+        Keyboard.dismiss();
+        fail((e as Error).message);
+      }
     } finally {
       setBusy(false);
     }
   }
   function field(key: Exclude<keyof Draft, "lines" | "stages">, label: string, hint?: string) {
+    const next: Record<string, string> = {
+      name: "portions",
+      active: "waiting",
+      waiting: "hourly",
+      hourly: "extras",
+      extras: "steps",
+    };
     const text = key === "steps" || key === "name";
     return (
       <Field label={label} hint={hint}>
+        {warning(key)}
         <BusinessInput
+          {...controls(key, next[key])}
+          placeholder={key === "name" ? "Ej. Brownies" : undefined}
           accessibilityLabel={label}
           value={draft[key]}
           maxLength={key === "steps" ? 2000 : 90}
@@ -215,7 +264,12 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       busy={busy}
     >
       <Animated.View style={{ opacity, gap: 8 }}>
-        <Eyebrow>Paso {step + 1} de 4</Eyebrow>
+        <View style={s.row}>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>
+            {line ? (line.part ? "Subreceta" : "Ingrediente") : titles[step]}
+          </Text>
+          <Eyebrow>{step + 1} de 4</Eyebrow>
+        </View>
         <View style={s.row}>
           {titles.map((t, i) => (
             <View
@@ -229,23 +283,12 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
             />
           ))}
         </View>
-        <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={s.title}>
-          {line ? (line.part ? "Subreceta" : "Ingrediente") : titles[step]}
-        </Text>
       </Animated.View>
       {step === 0 && (
         <>
-          {!original && (
-            <View style={[s.row, { paddingVertical: 4 }]}>
-              <SomaMascot pose="notebook" size={66} />
-              <Text style={[s.text, { flex: 1 }]}>
-                Una tanda es lo que preparas de una sola vez. Después podrás vender por unidad o por caja.
-              </Text>
-            </View>
-          )}
           <View style={s.row}>
             {cover}
-            <View style={{ flex: 1 }}>{field("name", "Nombre de la receta", "Ej. Brownies de cacao")}</View>
+            <View style={{ flex: 1 }}>{field("name", "Nombre de la receta")}</View>
           </View>
           <GhostButton
             label={photo || original?.pictured ? "Cambiar foto" : "Agregar foto"}
@@ -261,11 +304,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               />
             )
           )}
-          {field(
-            "portions",
-            "Porciones vendibles por tanda",
-            "Si horneas una bandeja y la cortas en 12 piezas, escribe 12.",
-          )}
+          {field("portions", "Porciones vendibles por tanda", "Si una bandeja rinde 12 piezas, escribe 12.")}
           {original && (
             <Text style={s.small}>
               Guardar crea la versión {original.revision + 1}. Tus productos y otras recetas conservarán la
@@ -312,12 +351,28 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
         <>
           <Choice
             hint={line.part ? "Buscar receta" : "Buscar insumo o proveedor"}
-            displayLabel={
+            renderOption={
               line.part
                 ? undefined
                 : (key) => {
                     const o = offers.get(key)!;
-                    return (current.has(key) ? "" : "Precio anterior · ") + o.name + " · " + offerLabel(o);
+                    return (
+                      <View style={[s.row, { flex: 1 }]}>
+                        <ItemIcon name={o.name} icon={o.icon} kind="supply" size={40} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={s.label}>
+                            {o.name} · {o.supplier}
+                          </Text>
+                          {!current.has(key) && <Text style={s.small}>Precio anterior</Text>}
+                          <Text style={s.small}>
+                            {money(o.cents)} por {o.size} {o.unit}
+                          </Text>
+                          <Text style={{ fontSize: 15, color: brand.forest, fontWeight: "700" }}>
+                            {unitPrice(o)}
+                          </Text>
+                        </View>
+                      </View>
+                    );
                   }
             }
             items={line.part ? subOptions : options}
@@ -334,7 +389,9 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 : "Cantidad útil" + (selected ? " (" + selected.unit + ")" : "")
             }
           >
+            {warning("quantity")}
             <BusinessInput
+              {...controls("quantity", line.part ? undefined : "waste")}
               keyboardType="number-pad"
               accessibilityLabel="Cantidad necesaria"
               value={line.quantity}
@@ -347,7 +404,9 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           {!line.part && (
             <>
               <Field label="Merma (%)" hint="Deja 0 si aprovechas todo el ingrediente.">
+                {warning("waste")}
                 <BusinessInput
+                  {...controls("waste")}
                   keyboardType="number-pad"
                   accessibilityLabel="Merma"
                   value={line.waste}
@@ -402,16 +461,25 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       )}
       {total && (
         <>
-          <Card style={{ backgroundColor: brand.paper }}>
+          <Card>
             <View style={s.row}>
               {cover}
-              <Text style={s.label}>{portions(Number(draft.portions))} por tanda</Text>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={s.title}>{portions(Number(draft.portions))}</Text>
+                <Text style={s.text}>{total.active + total.waiting} min por tanda</Text>
+              </View>
             </View>
-            <Text style={s.text}>
-              Trabajo · {total.active} min a {money(total.hourly)}/h{"\n"}Espera · {total.waiting} min{"\n"}
-              Otros costos · {money(total.extras)}
-            </Text>
-            <Text style={s.label}>Tiempo de esta preparación · {total.active + total.waiting} min</Text>
+            <View style={s.divider} />
+            {[
+              ["Trabajo", total.active + " min a " + money(total.hourly) + "/h"],
+              ["Espera", total.waiting + " min"],
+              ["Otros costos", money(total.extras)],
+            ].map(([label, value]) => (
+              <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+                <Text style={s.text}>{label}</Text>
+                <Text style={s.label}>{value}</Text>
+              </View>
+            ))}
             {counts < draft.lines.length && (
               <Text style={s.small}>Al cotizar se suman las tandas y los tiempos de las subrecetas.</Text>
             )}

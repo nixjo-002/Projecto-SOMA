@@ -91,3 +91,14 @@ it("calcula los totales por etapas sin sumar los tiempos anteriores", () => {
   );
   expect(() => times({ ...d, stages: Array(31).fill(d.stages[0]) })).toThrow(/30/);
 });
+
+it("indica qué campo necesita corrección sin perder la etapa de edición", () => {
+  const draft = draftFor();
+  expect(() => basics(draft)).toThrow(expect.objectContaining({ key: "name" }));
+  expect(() => basics({ ...draft, name: "Pan", portions: "0" })).toThrow(
+    expect.objectContaining({ key: "portions" }),
+  );
+  expect(() => readLine(false, "a", "", "0")).toThrow(expect.objectContaining({ key: "quantity" }));
+  expect(() => readLine(false, "a", "50", "100")).toThrow(expect.objectContaining({ key: "waste" }));
+  expect(() => times({ ...draft, active: "20" })).toThrow(expect.objectContaining({ key: "hourly" }));
+});

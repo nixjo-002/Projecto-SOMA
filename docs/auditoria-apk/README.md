@@ -37,3 +37,15 @@ Prueba adicional con Gboard acoplado en Android, 900 × 1680 píxeles a 420 dpi 
 - **Alcance.** La cotización y el alta del negocio comparten el editor. Falta recorrer esos dos flujos con teclado y TalkBack, además de recetas y pedidos. Durante la automatización con ADB hubo dos recargas del cliente de desarrollo al escribir Sierra. El recorrido se completó con Molino. No se comprobó el comportamiento en una versión de distribución.
 
 La validación posterior pasó TypeScript, lint, 250 pruebas móviles y exportación Android.
+
+## Recetas, pedidos y confirmaciones · 26 de diciembre
+
+Prueba en el emulador Android de 343 × 640 dp con Casa Miel. Se restauraron la resolución, el teclado y la escala de texto al terminar.
+
+- **Nueva receta.** Se validó el nombre vacío y se usó Siguiente para pasar a las porciones. El [primer paso](receta-compacta.png) muestra Continuar sin desplazar la pantalla a escala normal.
+- **Ingredientes.** Se compararon [dos ofertas de chocolate](ingredientes-compacto.png), se probó una cantidad vacía y se seleccionaron 200 g con merma cero. El precio por kg queda diferenciado del precio del paquete.
+- **Tiempo y costos.** Se avanzó con el teclado desde trabajo activo hasta el valor por hora. Se revisó el [resumen de la tanda](revision-compacta.png) y se descartó el borrador sin crear una receta.
+- **Pedido confirmado.** Se abrió el detalle desde Próxima entrega y se revisó el cobro en efectivo de $18 con [texto normal](cobro-compacto.png) y [texto al 140 %](cobro-140.png). Se volvió sin registrar dinero. Se revisó también el detalle con las fechas separadas y las cifras de total y recibido.
+- **Cobertura pendiente.** Los diálogos de venta de varios productos, devolución y reprogramación se revisaron en código. Falta probarlos con TalkBack y en un teléfono físico. No se midió el rendimiento de una compilación de distribución.
+
+TypeScript, lint, 251 pruebas móviles y exportación Android con Expo.

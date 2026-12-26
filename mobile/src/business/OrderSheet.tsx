@@ -4,7 +4,7 @@ import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
 import { useRef, useState } from "react";
-import { Text } from "react-native";
+import { Keyboard, Text, View, type TextInput } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
@@ -75,6 +75,9 @@ function LineSheet({
   saved,
   open,
 }: Omit<Props, "task"> & { task: LineTask; open: (task: Task) => void }) {
+  const phoneRef = useRef<TextInput>(null);
+  const bufferRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
   const [mode, setMode] = useState<Mode>(task.kind);
   useMovementDraft(mode !== "detail");
   const order = task.kind === "detail" ? task.order : undefined;
@@ -153,8 +156,19 @@ function LineSheet({
       setBusy(false);
     }
   }
-  function review(title: string, message: string, path: string, body: unknown, danger = false) {
+  function review(
+    title: string,
+    message: string,
+    path: string,
+    body: unknown,
+    danger = false,
+    details?: SomaDialogSpec["details"],
+    note?: string,
+  ) {
+    Keyboard.dismiss();
     setDialog({
+      details,
+      note,
       title,
       message,
       tone: danger ? "danger" : "forest",
@@ -174,29 +188,35 @@ function LineSheet({
       return;
     }
     const common = { delivery: slot.delivery, buffer: Number(buffer) };
-    const message =
-      selected.name +
-      " · " +
-      product +
-      "\nProducción desde " +
-      when(slot.starts) +
-      "\nEntrega " +
-      when(slot.delivery) +
-      "\nTotal " +
-      money(q?.sale ?? order!.sale);
+    const message = selected.name + " · " + product;
+    const details = [
+      { label: "Inicio de producción", value: when(slot.starts) },
+      { label: "Entrega", value: when(slot.delivery) },
+      { label: "Total", value: money(q?.sale ?? order!.sale), highlight: true },
+    ];
     if (order)
-      review("Reprogramar pedido", message, "reschedule", {
-        ...common,
-        previous: order.delivery,
-        previousBuffer: order.buffer,
-        quote: order.quote,
-      });
+      review(
+        "Reprogramar pedido",
+        message,
+        "reschedule",
+        {
+          ...common,
+          previous: order.delivery,
+          previousBuffer: order.buffer,
+          quote: order.quote,
+        },
+        false,
+        details,
+      );
     else
       review(
         "Confirmar pedido",
-        message + "\nSe reservará la franja. Los cobros se registran aparte.",
+        message,
         "orders",
         { ...common, quote: quote!.id, customer, notes },
+        false,
+        details,
+        "Se reservará la franja. Los cobros se registran aparte.",
       );
   }
   function collect(o: Order) {
@@ -205,19 +225,16 @@ function LineSheet({
       if (cents > limit) throw new Error("El máximo es " + money(limit) + ".");
       review(
         refund ? "Confirmar devolución" : "Confirmar cobro",
-        selected?.name +
-          " · " +
-          product +
-          "\n" +
-          money(cents) +
-          " · " +
-          (method === "cash" ? "Efectivo" : "Transferencia") +
-          "\nSaldo posterior " +
-          money(due(o) + (refund ? cents : -cents)) +
-          "\nRegistra solo dinero que ya cambió de manos.",
+        [selected?.name, product].filter(Boolean).join(" · "),
         "collections",
         { quote: o.quote, sequence: o.entries.length + 1, cents: refund ? -cents : cents, method },
         refund,
+        [
+          { label: refund ? "A devolver" : "A registrar", value: money(cents), highlight: true },
+          { label: "Medio de pago", value: method === "cash" ? "Efectivo" : "Transferencia" },
+          { label: "Saldo posterior", value: money(due(o) + (refund ? cents : -cents)) },
+        ],
+        "Registra solo dinero que ya cambió de manos.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -259,6 +276,7 @@ function LineSheet({
     <>
       <Sheet
         visible
+        pageKey={mode}
         title={titles[mode]}
         subtitle={mode === "customer" ? data.shop.name : product}
         busy={busy}
@@ -269,6 +287,9 @@ function LineSheet({
             <Field label="Nombre del cliente">
               <BusinessInput
                 accessibilityLabel="Nombre del cliente"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => phoneRef.current?.focus()}
                 value={name}
                 onChangeText={setName}
                 maxLength={90}
@@ -276,6 +297,7 @@ function LineSheet({
             </Field>
             <Field label="Teléfono (opcional)">
               <BusinessInput
+                ref={phoneRef}
                 accessibilityLabel="Teléfono"
                 value={phone}
                 keyboardType="phone-pad"
@@ -350,6 +372,9 @@ function LineSheet({
             <Field label="Hora de entrega · Ecuador continental">
               <BusinessInput
                 accessibilityLabel="Hora de entrega"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => bufferRef.current?.focus()}
                 placeholder="16:30 o 1630"
                 keyboardType="number-pad"
                 value={hour}
@@ -359,7 +384,12 @@ function LineSheet({
             </Field>
             <Field label="Minutos entre producción y entrega">
               <BusinessInput
+                ref={bufferRef}
                 accessibilityLabel="Minutos de anticipación"
+                selectTextOnFocus
+                returnKeyType={quote ? "next" : "done"}
+                submitBehavior={quote ? "submit" : "blurAndSubmit"}
+                onSubmitEditing={quote ? () => notesRef.current?.focus() : undefined}
                 value={buffer}
                 onChangeText={setBuffer}
                 keyboardType="number-pad"
@@ -388,6 +418,7 @@ function LineSheet({
               <Field label="Entrega, dirección o indicaciones">
                 <BusinessInput
                   multiline
+                  ref={notesRef}
                   accessibilityLabel="Indicaciones"
                   maxLength={500}
                   value={notes}
@@ -404,10 +435,21 @@ function LineSheet({
             <Eyebrow>{labels[order.status]}</Eyebrow>
             <Text style={s.title}>{selected?.name}</Text>
             {!!selected?.phone && <Text style={s.text}>{selected.phone}</Text>}
-            <Text style={s.label}>Entrega {when(order.delivery)}</Text>
-            <Text style={s.text}>
-              Producción de {when(order.starts)} a {when(order.finishes)}
-            </Text>
+            <View style={{ gap: 8 }}>
+              {[
+                ["Entrega", when(order.delivery)],
+                ["Inicio", when(order.starts)],
+                ["Fin de producción", when(order.finishes)],
+              ].map(([label, value]) => (
+                <View
+                  key={label}
+                  style={[s.row, { flexWrap: "wrap", justifyContent: "space-between", rowGap: 2 }]}
+                >
+                  <Text style={s.text}>{label}</Text>
+                  <Text style={s.label}>{value}</Text>
+                </View>
+              ))}
+            </View>
             {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
             {plan && (
               <GhostButton
@@ -416,9 +458,18 @@ function LineSheet({
               />
             )}
             <Card>
-              <Text style={s.label}>
-                Total {money(order.sale)} · Recibido {money(paid(order))}
-              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+                {[
+                  ["Total", money(order.sale)],
+                  ["Recibido", money(paid(order))],
+                ].map(([label, value]) => (
+                  <View key={label} style={{ flexGrow: 1, gap: 3 }}>
+                    <Text style={s.small}>{label}</Text>
+                    <Text style={s.label}>{value}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={s.divider} />
               <Text style={s.title}>
                 {order.status === "cancelled"
                   ? "Cancelado"
