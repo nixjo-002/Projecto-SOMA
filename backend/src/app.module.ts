@@ -1,3 +1,5 @@
+import { SubscriptionGuard } from './subscriptions/subscription.guard';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { BusinessesModule } from './businesses/businesses.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -45,6 +47,7 @@ import { TutorialsModule } from './tutorials/tutorials.module';
     }),
     DatabaseModule,
     BusinessesModule,
+    SubscriptionsModule,
     MobileReleaseModule,
     TutorialsModule,
     TimeModule, AuthModule, GroupsModule, ChargesModule, HumanizationModule, LoansModule, LoanSuggestionsModule, ExtraActivitiesModule, ExtraSavingsModule, NotificationsModule, ReceiptsModule, EventsModule, PersonalManagementModule, FamiliesModule, ProfileModule,
@@ -54,6 +57,7 @@ import { TutorialsModule } from './tutorials/tutorials.module';
     AppService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: SubscriptionGuard },
   ],
 })
 export class AppModule { }

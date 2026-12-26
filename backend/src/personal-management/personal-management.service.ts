@@ -27,7 +27,7 @@ const manualTransaction = `
     AND NOT EXISTS (SELECT 1 FROM personal_plans WHERE transaction_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM admin_fee_payouts WHERE personal_transaction_id = t.id)`;
 
-const DEFAULT_CATEGORIES = [
+export const DEFAULT_CATEGORIES = [
     ['income', 'Sueldo', '#059669'], ['income', 'Ingreso adicional', '#0284c7'],
     ['expense', 'Hogar', '#f59e0b'], ['expense', 'Alimentación', '#ef4444'],
     ['expense', 'Transporte', '#8b5cf6'], ['expense', 'Servicios', '#0ea5e9'], ['expense', 'Otros', '#64748b'],

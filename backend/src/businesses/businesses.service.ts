@@ -157,8 +157,9 @@ export class BusinessesService {
           args,
         ),
         this.quotePage(shop.id),
-        this.rows<{ closed: string[] }>(
-          'SELECT closed FROM business_catalogs WHERE business_id=$1',
+        this.rows<{ closed: string[] | null; web: boolean }>(
+          `SELECT c.closed, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
+           FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
       ]);
@@ -166,7 +167,8 @@ export class BusinessesService {
     for (const q of history.quotes) pending.delete(q.id);
     return {
       shop,
-      localCatalog: process.env.SOMA_LOCAL_CATALOG === '1',
+      localCatalog:
+        process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web === true,
       cash: await cashBook(this.db.getPool(), shop.id),
       priceReview: priceReview(products, recipes, offers),
       stock,

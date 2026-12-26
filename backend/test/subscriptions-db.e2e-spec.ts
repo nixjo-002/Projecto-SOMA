@@ -1,0 +1,181 @@
+import { BusinessesService } from '../src/businesses/businesses.service';
+import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { DatabaseService } from '../src/database.service';
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
+
+const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
+suite('Servicios de SOMA', () => {
+  const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  const service = new SubscriptionsService({
+    getPool: () => pool,
+  } as DatabaseService);
+  const a = randomUUID(),
+    b = randomUUID(),
+    g = randomUUID();
+  afterAll(async () => {
+    await pool.query(
+      'DELETE FROM soma_service_events WHERE target=ANY($1::uuid[])',
+      [[a, b, g]],
+    );
+    await pool.query('DELETE FROM group_members WHERE group_id=$1', [g]);
+    await pool.query('DELETE FROM savings_groups WHERE id=$1', [g]);
+    await pool.query('DELETE FROM personal_categories WHERE user_id=$1', [a]);
+    await pool.query('DELETE FROM personal_profiles WHERE user_id=$1', [a]);
+    await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[a, b]]);
+    await pool.end();
+  });
+  it('cobra al grupo una vez, valida la cantidad y mantiene las finanzas separadas', async () => {
+    for (const id of [a, b])
+      await pool.query(
+        "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Test','Servicios',$2,$3,'!')",
+        [
+          id,
+          String(Math.floor(Math.random() * 9e9) + 1e9),
+          id + '@example.invalid',
+        ],
+      );
+    await pool.query(
+      "INSERT INTO savings_groups(id,name,slug,cycle_year,modules_config) VALUES ($1,$2,$2,2026,'{}')",
+      [g, g],
+    );
+    await pool.query(
+      'INSERT INTO group_members(group_id,user_id) VALUES ($1,$2),($1,$3)',
+      [g, a, b],
+    );
+    const info = await service.list();
+    const pay = {
+      action: 'payment' as const,
+      plan: 'group',
+      units: 2,
+      cents: 50,
+      months: 1,
+      revision: 1,
+      target: g,
+      reference: randomUUID(),
+      previous: '0',
+      today: info.today,
+    };
+    await expect(service.record('admin', { ...pay, units: 1 })).rejects.toThrow(
+      'cambiaron',
+    );
+    const attempts = await Promise.allSettled([
+      service.record('admin', pay),
+      service.record('admin', pay),
+    ]);
+    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(
+      (
+        await pool.query(
+          'SELECT units*cents AS total FROM soma_service_events WHERE target=$1',
+          [g],
+        )
+      ).rows,
+    ).toEqual([{ total: 100 }]);
+    expect(
+      (await pool.query('SELECT 1 FROM charges WHERE group_id=$1', [g])).rows,
+    ).toHaveLength(0);
+    const personal = {
+      ...pay,
+      target: a,
+      plan: 'personal',
+      units: 1,
+      cents: 250,
+    };
+    await expect(service.record('admin', personal)).rejects.toThrow(
+      'comprobante',
+    );
+    expect(
+      (
+        await pool.query('SELECT 1 FROM personal_profiles WHERE user_id=$1', [
+          a,
+        ])
+      ).rows,
+    ).toHaveLength(0);
+    const receipt = await service.record('admin', {
+      ...personal,
+      reference: randomUUID(),
+    });
+    const access = async () =>
+      (
+        await pool.query<{ state: string; business: string }>(
+          "SELECT soma_access($1,'personal') AS state,soma_access($1,'business') AS business",
+          [a],
+        )
+      ).rows[0];
+    expect(await access()).toEqual({ state: 'personal', business: 'legacy' });
+    const pause = await service.record('admin', {
+      ...personal,
+      action: 'pause',
+      previous: receipt.id,
+    });
+    expect((await access()).state).toBe('off');
+    const resume = await service.record('admin', {
+      ...personal,
+      action: 'resume',
+      previous: pause.id,
+    });
+    expect((await access()).state).toBe('personal');
+    await service.record('admin', {
+      ...personal,
+      previous: resume.id,
+      reference: randomUUID(),
+    });
+    const rows = (await service.list()).events.filter(
+      (e) =>
+        e.plan === 'personal' &&
+        [resume.id, receipt.id, pause.id].includes(e.id),
+    );
+    expect(rows).toHaveLength(3);
+    const shop = new BusinessesService({
+      getPool: () => pool,
+    } as DatabaseService);
+    const flag = process.env.SOMA_LOCAL_CATALOG;
+    try {
+      process.env.SOMA_LOCAL_CATALOG = '1';
+      await shop.create(b, 'Negocio local');
+      expect((await shop.dashboard(b)).localCatalog).toBe(true);
+      const basic = {
+        ...personal,
+        target: b,
+        plan: 'business',
+        cents: 375,
+        reference: randomUUID(),
+      };
+      const initial = await service.record('admin', basic);
+      expect((await shop.dashboard(b)).localCatalog).toBe(false);
+      const upgrade = {
+        ...basic,
+        previous: initial.id,
+        plan: 'web',
+        cents: 750,
+        reference: randomUUID(),
+      };
+      await expect(service.record('admin', upgrade)).rejects.toThrow(
+        'vencimiento',
+      );
+      await pool.query(
+        "UPDATE soma_service_events SET starts='2000-01-01', ends='2000-02-01' WHERE target=$1",
+        [b],
+      );
+      expect(
+        (
+          await pool.query<{ access: string }>(
+            "SELECT soma_access($1,'business') AS access",
+            [b],
+          )
+        ).rows[0].access,
+      ).toBe('off');
+      await service.record('admin', upgrade);
+      expect((await shop.dashboard(b)).localCatalog).toBe(true);
+    } finally {
+      if (flag === undefined) delete process.env.SOMA_LOCAL_CATALOG;
+      else process.env.SOMA_LOCAL_CATALOG = flag;
+    }
+    const periods = await pool.query<{ starts: Date; ends: Date }>(
+      "SELECT starts,ends FROM soma_service_events WHERE target=$1 AND action='payment' ORDER BY id",
+      [a],
+    );
+    expect(periods.rows[1].starts).toEqual(periods.rows[0].ends);
+  });
+});
