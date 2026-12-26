@@ -1,7 +1,7 @@
 // Copia de mobile/src/business/sales.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { money, type Workshop } from "./model";
-type Inquiry = unknown;
+import type { Inquiry } from "./catalog";
 import { when, paid, type Order } from "./orders";
 
 export type SaleTask = {

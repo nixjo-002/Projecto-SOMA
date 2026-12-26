@@ -5,10 +5,10 @@ import { toast } from 'sonner';
 import { BarChart3, ChevronLeft, ChevronRight, Wallet } from 'lucide-react';
 import { ActionButton, BrandField, InlineNotice, MoneyInput, fieldClass } from '@/components/ui/BrandForm';
 import { BigMoney, Card, Eyebrow, Segmented, Sheet } from '@/components/user/panel/ui';
-import { cashPeriod, cashSources, forecast, kinds, monthlyExpenses, type Bill, type Book, type Kind } from '@/lib/business/cash';
+import { cashPeriod, cashSources, forecast, kinds, monthlyExpenses, receivables, type Bill, type Book, type Kind } from '@/lib/business/cash';
 import { percent, shiftMonth, supplyAlerts, type Report } from '@/lib/business/insights';
 import { money, numberField, recipeName, type Workshop } from '@/lib/business/model';
-import { due, when } from '@/lib/business/orders';
+import { paymentLabel, when } from '@/lib/business/orders';
 import { breakEven, monthlyResult, review, weekly } from '@/lib/business/planning';
 import { todayEcuador } from '@/lib/business/format';
 import { fetchInsights, recordCash } from './businessApi';
@@ -205,7 +205,7 @@ function CashSheet({ data, book, refresh, close, orders, initial }: Props & { bo
                     <div className="space-y-1.5 rounded-2xl bg-[#FBF5E6] p-4">
                         <p className="text-[15px] font-bold text-[#13251A]">Hay insumos que podrían llegar tarde</p>
                         {f.delays.map((d, i) => <p key={i} className="text-[15px] text-[#13251A]">{d.name} se necesita el {date(d.needed)}. La entrega del proveedor está prevista para el {date(d.expected)}. Reservamos {money(d.cost)} para cubrir el faltante.</p>)}
-                        <Small>Solo podrás cobrar al entregar si consigues los insumos a tiempo. La proyección mantiene también la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.</Small>
+                        <Small>Un retraso podría afectar la entrega y el cobro. La proyección mantiene también la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.</Small>
                     </div>
                 )}
                 <Segmented label="Vista de la caja" value={tab} onChange={select} options={[{ value: 'day', label: 'Hoy' }, { value: 'bills', label: 'Cuentas' }, { value: 'plan', label: 'Flujo' }, { value: 'month', label: 'Mes' }]} />
@@ -246,10 +246,11 @@ function CashSheet({ data, book, refresh, close, orders, initial }: Props & { bo
                             <Eyebrow>Saldos de clientes</Eyebrow>
                             <Amount label="Ya entregado" value={f.outstanding} strong />
                             <Amount label="Pendiente de entrega" value={f.expected} />
-                            {[...f.delivered, ...f.upcoming].map((o) => (
+                            {receivables(f.customers).map(({ order: o, balance }) => (
                                 <div key={o.quote} className="space-y-1 border-t border-[#E4E1D6] pt-2">
-                                    <Amount label={names.get(o.customer) ?? 'Cliente'} value={due(o)} />
-                                    <Small>{o.product} · {o.status === 'delivered' ? 'Entregado' : `Entrega prevista el ${date(o.delivery.slice(0, 10))}`}</Small>
+                                    <Amount label={names.get(o.customer) ?? 'Cliente'} value={balance} />
+                                    <Small>{o.cart ? 'Venta conjunta' : o.product} · {o.status === 'delivered' ? 'Entregado' : `Entrega prevista el ${date(o.delivery.slice(0, 10))}`}</Small>
+                                    {o.paymentDue && <p className={`text-[15px] font-bold ${o.paymentDue <= book.today ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{paymentLabel(o.paymentDue, book.today)}</p>}
                                 </div>
                             ))}
                             <ActionButton label="Ver pedidos y registrar cobros" variant="text" onClick={orders} className="w-full rounded-2xl bg-[#F6F5F0]" />
@@ -260,7 +261,7 @@ function CashSheet({ data, book, refresh, close, orders, initial }: Props & { bo
                     <section className="space-y-3 rounded-[22px] border border-[#E4E1D6] p-4">
                         <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
                         <Title className={f.balance < 0 ? '!text-[#98351E]' : ''}>{money(f.balance)}</Title>
-                        <Small>Se supone que hoy cobras lo ya entregado y pagas las cuentas vencidas. El resto se proyecta según las fechas de entrega, compra y pago.</Small>
+                        <Small>Los cobros se proyectan para la fecha acordada o, si falta, para la entrega. Lo vencido y las entregas realizadas sin fecha de cobro se estiman para hoy.</Small>
                         {f.timeline.map((t) => (
                             <div key={t.day} className="space-y-1.5 border-t border-[#E4E1D6] pt-3">
                                 <Amount label={`Saldo al ${date(t.day)}`} value={t.balance} />

@@ -1,7 +1,7 @@
 // Copia de mobile/src/business/cash.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { it, expect } from "vitest";
-import { cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
+import { receivables, cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
 import type { Order } from "./orders";
 
 const entry = {
@@ -194,4 +194,40 @@ it("separa pedidos futuros y entregas anticipadas sin aumentar la caja real", ()
   );
   expect(f).toMatchObject({ outstanding: 1200, expected: 600, available: 1700, balance: 3200 });
   expect(f.timeline).toMatchObject([{ day: book.today, incoming: 1200, outgoing: 0 }]);
+});
+
+it("proyecta solo el saldo en la fecha acordada y conserva la caja real", () => {
+  const line = {
+    status: "delivered",
+    starts: "2026-12-26T14:00",
+    sale: 900,
+    entries: [{ cents: 400 }],
+    delivery: "2026-12-24T13:00",
+    paymentDue: "2026-12-29",
+    cart: "A",
+  } as Order;
+  const f = forecast(
+    { ...book, bills: [] },
+    {
+      stock: { version: 0, lots: [], events: [] },
+      offers: [],
+      purchases: {},
+      orders: [
+        line,
+        { ...line, sale: 700 },
+        { ...line, sale: 400 },
+        { ...line, cart: "B", paymentDue: "2027-02-01" },
+        { ...line, cart: "C", paymentDue: "2026-12-24" },
+        { ...line, cart: "D", status: "cancelled" },
+        { ...line, cart: "E", status: "confirmed", delivery: "2026-12-26T15:00", paymentDue: "2026-12-30" },
+      ],
+    },
+  );
+  expect(receivables(f.customers).map((r) => r.balance)).toEqual([500, 800, 500, 500]);
+  expect(f).toMatchObject({ outstanding: 1800, expected: 500, available: 130, balance: 1930 });
+  expect(f.timeline).toMatchObject([
+    { day: book.today, incoming: 500 },
+    { day: "2026-12-29", incoming: 800 },
+    { day: "2026-12-30", incoming: 500 },
+  ]);
 });

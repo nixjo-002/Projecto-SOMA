@@ -1,3 +1,5 @@
+// Copia de mobile/src/business/workshopSchedule.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
 import type { Order } from "./orders";
 import { nextWorkChange, productionDays, visibleDays, workStatus } from "./workshopSchedule";

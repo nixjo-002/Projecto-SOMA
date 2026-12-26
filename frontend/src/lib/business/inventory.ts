@@ -148,3 +148,35 @@ export function shoppingList(list: Workshop["purchases"][string]) {
   }
   return Array.from(suppliers, ([name, lines]) => [name, ...lines].join("\n")).join("\n\n");
 }
+
+// Las cantidades de inventario se guardan en centésimas, incluso para unidades enteras.
+export function missingSupplies(run: Run, stock: Stock, today: string, fields: Record<string, string>) {
+  const needed = new Map<string, number>();
+  for (const step of run.steps) {
+    for (const item of step.supplies) {
+      const edited = fields[step.recipe + item.offer];
+      const amount = edited === undefined ? item.amount : rawAmount(edited, item.unit, item.name);
+      needed.set(item.offer, (needed.get(item.offer) ?? 0) + amount);
+    }
+  }
+  for (const lot of stock.lots) {
+    if (!lot.offer || (lot.expiry && lot.expiry < today)) continue;
+    const amount = needed.get(lot.offer);
+    if (amount === undefined) continue;
+    if (lot.remaining >= amount) needed.delete(lot.offer);
+    else needed.set(lot.offer, amount - lot.remaining);
+  }
+  return Array.from(needed, ([id, shortage]) => ({ id, shortage: shortage / 100 }));
+}
+
+export function purchaseTotals(quantity: string, price: string, size: number, unitCents: number) {
+  const packs = numberField(quantity, "Paquetes", false, 1, 100000);
+  const cents = numberField(
+    price.trim() || ((unitCents * packs) / 100).toFixed(2),
+    "Total pagado",
+    true,
+    1,
+    1e10,
+  );
+  return { packs, cents, amount: packs * size };
+}

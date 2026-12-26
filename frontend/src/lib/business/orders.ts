@@ -24,6 +24,7 @@ export type Order = {
   customer: string;
   status: Status;
   delivery: string;
+  paymentDue?: string | null;
   starts: string;
   finishes: string;
   buffer: number;
@@ -31,7 +32,13 @@ export type Order = {
   quantity: number;
   product: string;
   sale: number;
-  entries: { commercial?: boolean; sequence: number; cents: number; method: "cash" | "transfer"; created: string }[];
+  entries: {
+    commercial?: boolean;
+    sequence: number;
+    cents: number;
+    method: "cash" | "transfer";
+    created: string;
+  }[];
 };
 export const paid = (o: Order) => o.entries.reduce((sum, e) => sum + e.cents, 0);
 export const due = (o: Order) => (o.status === "cancelled" ? 0 : o.sale - paid(o));
@@ -109,3 +116,11 @@ export function laterDelivery(slot: Slot, orders: Order[], skip?: string, now = 
   }
   return new Date(start + duration + buffer - 5 * 3600000).toISOString().slice(0, 16);
 }
+
+export const collectionDay = (o: Order, today: string) =>
+  o.paymentDue || (o.status === "delivered" ? today : o.delivery.slice(0, 10));
+
+export const paymentLabel = (day: string, today: string) =>
+  day === today
+    ? "Vence hoy"
+    : (day < today ? "Vencido desde el " : "Pago acordado para el ") + day.split("-").reverse().join("/");

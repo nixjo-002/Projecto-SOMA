@@ -1,5 +1,8 @@
+// Copia de mobile/src/business/dayPlan.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
 import { dayPlan, planTask } from "./dayPlan";
+import { shoppingList } from "./inventory";
 import type { Order } from "./orders";
 import { nextWorkChange } from "./workshopSchedule";
 
@@ -72,4 +75,29 @@ it("no programa avisos de inicio para un pedido listo y encuentra la próxima ac
   expect(later.first?.at).toBe(order.starts);
   expect(later.todayRows).toEqual([]);
   expect(later.tomorrowRows).toEqual([]);
+});
+
+it("copia solo faltantes por proveedor sin costos ni datos de la venta", () => {
+  const flour = {
+    id: "a",
+    supplier: "Molino",
+    name: "Harina",
+    packs: 2,
+    size: 500,
+    unit: "g",
+    gross: 750,
+    cost: 421,
+  };
+  expect(
+    shoppingList({
+      count: 2,
+      total: 999,
+      items: [
+        flour,
+        { ...flour, supplier: "Finca", name: "Huevos", size: 12, unit: "u", packs: 1 },
+        { ...flour, name: "Sal", packs: 0 },
+        { ...flour, name: "Avena", packs: 1 },
+      ],
+    }),
+  ).toBe("Molino\n• Harina · 2 × 500 g\n• Avena · 1 × 500 g\n\nFinca\n• Huevos · 1 × 12 u");
 });

@@ -1,3 +1,5 @@
+// Copia de mobile/src/business/orders.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
 import {
   laterDelivery,
@@ -75,5 +77,6 @@ it("solo permite reutilizar cotizaciones sin pedido, incluso si hubo cancelació
     { ...order, quote: "a", status: "cancelled" },
     { ...order, quote: "b" },
   ];
-  expect(unusedQuotes({ quotes, orders })).toEqual([quotes[2]]);
+  const pending = { ...quotes[2], id: "web", webRequest: true };
+  expect(unusedQuotes({ quotes: [...quotes, pending], orders })).toEqual([quotes[2]]);
 });

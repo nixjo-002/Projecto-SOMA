@@ -1,3 +1,5 @@
+// Copia de mobile/src/business/deliveryClock.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
+// Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { afterEach, expect, it, vi } from "vitest";
 import { deliveryClock, deliveryDay, watchDelivery } from "./deliveryClock";
 
