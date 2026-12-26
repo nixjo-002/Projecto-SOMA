@@ -9,6 +9,7 @@ import { todayEcuador } from '@/lib/business/format';
 import { latest, money, portions, type Product, type Workshop } from '@/lib/business/model';
 import { normalize } from '@/lib/business/navigation';
 import { earlierSlot, laterDelivery, overlaps, previewSlot, startsInPast, unusedQuotes, when, type Order } from '@/lib/business/orders';
+import type { Inquiry } from '@/lib/business/catalog';
 import { createOrder, moveOrder, saveCustomer } from './businessApi';
 import { AmountRow } from './FinancialSummary';
 import { ItemInitial } from './ItemInitial';
@@ -81,20 +82,20 @@ export function OrderStart({ data, close, manage, selectProduct, selectQuote }: 
 type Review = { title: string; message: string; details: [string, string][]; note?: string; send: () => Promise<unknown> };
 
 /** Cliente y entrega de una cotización nueva (`quote`) o nueva fecha de un pedido confirmado (`order`). */
-export function OrderSchedule({ data, quote, order, close, saved }: {
-    data: Workshop; quote?: SavedQuote; order?: Order; close: () => void; saved: () => void;
+export function OrderSchedule({ data, quote, order, request, close, saved }: {
+    data: Workshop; quote?: SavedQuote; order?: Order; request?: Inquiry; close: () => void; saved: () => void;
 }) {
     const today = todayEcuador();
     const [customers, setCustomers] = useState(data.customers);
     const [customer, setCustomer] = useState('');
     const [adding, setAdding] = useState(false);
-    const [name, setName] = useState('');
-    const [phone, setPhone] = useState('');
+    const [name, setName] = useState(request?.name ?? '');
+    const [phone, setPhone] = useState(request?.phone ?? '');
     const [search, setSearch] = useState('');
-    const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? today);
-    const [hour, setHour] = useState(order?.delivery.slice(11) ?? '');
+    const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? today);
+    const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? '');
     const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
-    const [notes, setNotes] = useState('');
+    const [notes, setNotes] = useState(request?.notes ?? '');
     const [attempted, setAttempted] = useState(false);
     const [review, setReview] = useState<Review | null>(null);
     const [busy, setBusy] = useState(false);
@@ -107,6 +108,9 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
     const slot = previewSlot(day, hour, minutes, buffer);
     const conflict = slot ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
     const past = !!slot && startsInPast(slot);
+    // Un día bloqueado en la tienda impide las entregas web; un pedido manual solo avisa.
+    const closed = !!data.closedDays?.includes(day);
+    const blocked = closed && !!(request || order?.webRequest);
     const suggested = slot && conflict && !past ? earlierSlot(slot, data.orders, order?.quote) : null;
     const alternative = slot && (past || conflict) && !suggested ? laterDelivery(slot, data.orders, order?.quote) : null;
     const invalidBuffer = !/^\d+$/.test(buffer) || Number(buffer) > 1440;
@@ -118,7 +122,7 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
         if (adding) { setAdding(false); setError(''); return; }
         const touched = order
             ? day !== order.delivery.slice(0, 10) || hour !== order.delivery.slice(11) || buffer !== String(order.buffer)
-            : !!customer || !!hour || day !== today || buffer !== '0' || !!notes;
+            : !!customer || hour !== (request?.delivery.slice(11) ?? '') || day !== (request?.delivery.slice(0, 10) ?? today) || buffer !== '0' || notes !== (request?.notes ?? '');
         if (touched && !(await somaConfirm(order
             ? { title: '¿Descartar los cambios?', message: 'El pedido conserva su fecha de entrega.', confirmText: 'Descartar cambios', cancelText: 'Seguir editando', danger: true }
             : { title: '¿Salir del pedido?', message: 'Se conservará la cotización. Perderás la selección del cliente y los cambios de entrega.', confirmText: 'Descartar pedido', cancelText: 'Seguir editando', danger: true }))) return;
@@ -147,6 +151,7 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
         setError('');
         if (!selected) return top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (!slot) return document.getElementById(invalidBuffer ? 'order-buffer' : 'order-hour')?.focus();
+        if (blocked) return setError('Elige otra fecha para este pedido web.');
         if (past || conflict) return setError('Revisa el horario de producción antes de continuar.');
         const details: [string, string][] = [
             ['Inicio de producción', when(slot.starts)],
@@ -158,7 +163,7 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
         const common = { delivery: slot.delivery, buffer: Number(buffer) };
         setReview(order
             ? { title: 'Reprogramar pedido', message: `${selected.name} · ${product}`, details, send: () => moveOrder({ ...common, quote: order.quote, previous: order.delivery, previousBuffer: order.buffer }) }
-            : { title: 'Confirmar pedido', message: `${selected.name} · ${product}`, details, note: 'Se reservará la franja. Los cobros se registran aparte.', send: () => createOrder({ ...common, quote: quote!.id, customer, notes }) });
+            : { title: 'Confirmar pedido', message: `${selected.name} · ${product}`, details, note: 'Se reservará la franja. Los cobros se registran aparte.', send: () => createOrder({ ...common, quote: quote!.id, inquiry: request?.id, customer, notes }) });
     }
     async function send() {
         if (!review || busy) return;
@@ -227,6 +232,14 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
                         </div>
                         {q.simulation && <p className="text-sm text-[#4B5A50]">Cotización guardada · {q.quantity} × {money(q.price)}{q.simulation.discount ? ` · Descuento del ${q.simulation.discount} % incluido` : ''}</p>}
                         {q.profit < 0 && <p className="text-[15px] font-bold text-[#B42318]">Pérdida prevista de {money(-q.profit)}</p>}
+                        {request && (
+                            <Card className="space-y-1">
+                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#4B5A50]">Solicitud web</p>
+                                <p className="text-[15px] font-bold text-[#13251A]">{request.name} · {request.phone}</p>
+                                <p className="text-[15px] text-[#13251A]">Costo previsto {money(q.cost)} · Resultado {money(q.profit)}</p>
+                                <p className="text-sm text-[#4B5A50]">El enlace de {request.name} mostrará el estado y la fecha de este pedido. Verifica que el cliente sea el correcto.</p>
+                            </Card>
+                        )}
                         <fieldset className="space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <legend className="text-[15px] font-bold text-[#13251A]">Cliente</legend>
@@ -249,6 +262,7 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
                 <BrandField label="Entrega · Ecuador continental" htmlFor="order-day">
                     <input id="order-day" type="date" className={fieldClass} min={today} value={day} onChange={(e) => { setDay(e.target.value); setError(''); }} />
                 </BrandField>
+                {closed && <p role="alert" className="text-[15px] font-bold text-[#B42318]">{blocked ? 'Este día está bloqueado para entregas web. Elige otra fecha.' : 'Este día está bloqueado en tu tienda. Confirma tu disponibilidad antes de aceptar este pedido manual.'}</p>}
                 <div className="grid grid-cols-2 gap-3">
                     <BrandField label="Hora (24 h)" htmlFor="order-hour">
                         <input id="order-hour" className={fieldClass} inputMode="numeric" autoComplete="off" placeholder="16:30 o 1630" maxLength={5} value={hour}
@@ -279,7 +293,7 @@ export function OrderSchedule({ data, quote, order, close, saved }: {
                     </BrandField>
                 )}
                 {error && <InlineNotice error>{error}</InlineNotice>}
-                <ActionButton label="Revisar pedido" disabled={!!conflict || past} onClick={schedule} className="w-full" />
+                <ActionButton label="Revisar pedido" disabled={!!conflict || past || blocked} onClick={schedule} className="w-full" />
                 <ActionButton label="Volver" variant="text" tone="muted" onClick={() => void back()} className="w-full" />
             </div>
         </Sheet>

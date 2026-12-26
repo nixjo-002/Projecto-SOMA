@@ -24,13 +24,11 @@ describe('backendBusinessPath', () => {
     }
   });
 
-  it('abre la gestión de una venta, no su creación', () => {
-    for (const route of ['sale-payment', 'sale-status', 'sale-receipt']) {
+  it('abre la gestión de una venta solo por POST', () => {
+    for (const route of ['sale-payment', 'sale-status', 'sale-receipt', 'sale-book', 'sale-preview']) {
       expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
       expect(backendBusinessPath('GET', [route])).toBeNull();
     }
-    expect(backendBusinessPath('POST', ['sale-book'])).toBeNull();
-    expect(backendBusinessPath('POST', ['sale-preview'])).toBeNull();
   });
 
   it('cierra todo lo demás', () => {
@@ -62,7 +60,7 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['products', id, 'link'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', id, 'photo'])).toBeNull();
     expect(backendBusinessPath('POST', ['products', 'x', 'link'])).toBeNull();
-    for (const route of ['catalog-offer', 'review', 'sale-book', 'sale-preview']) expect(backendBusinessPath('POST', [route])).toBeNull();
+    for (const route of ['catalog-offer', 'catalog-share']) expect(backendBusinessPath('POST', [route])).toBeNull();
   });
 
   it('abre clientes, crear y reprogramar pedidos, solo por POST', () => {
@@ -91,5 +89,10 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['catalog'])).toBe('/businesses/me/catalog');
     for (const route of ['catalog', 'catalog-media', 'catalog-image', 'catalog-stats']) expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
     expect(backendBusinessPath('GET', ['catalog-media'])).toBeNull();
+  });
+
+  it('abre la bandeja, la venta conjunta y la fecha de pago acordada', () => {
+    for (const route of ['review', 'sale-preview', 'sale-book', 'payment-due']) expect(backendBusinessPath('POST', [route])).toBe('/businesses/me/' + route);
+    expect(backendBusinessPath('GET', ['review'])).toBeNull();
   });
 });

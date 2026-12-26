@@ -10,6 +10,8 @@ import { due, labels, next, openOrder, paid, when, type Order } from '@/lib/busi
 import { changeStatus, recordCollection } from './businessApi';
 import { CostSummary, RunPanel } from './RunPanel';
 import { SalePanel } from './SalePanel';
+import { PaymentAgreement } from './PaymentAgreement';
+import { todayEcuador } from '@/lib/business/format';
 import { OrderSchedule } from './OrderCreate';
 import { QuoteResult } from './ProductsPanel';
 
@@ -155,6 +157,7 @@ export function OrderDetail({ order: opened, data, close, saved }: { order: Orde
                         <p key={entry.sequence} className="text-sm tabular-nums text-[#4B5A50]">{when(entry.created)} · {entry.method === 'cash' ? 'Efectivo' : 'Transferencia'} · {money(entry.cents)}</p>
                     ))}
                     {!order.cart && due(order) > 0 && <ActionButton label="Registrar cobro" disabled={busy} onClick={() => setMode('pay')} className="w-full" />}
+                    {!order.cart && order.status !== 'cancelled' && due(order) > 0 && <PaymentAgreement order={order} balance={due(order)} today={data.cash?.today ?? todayEcuador()} saved={saved} />}
                     {!order.cart && paid(order) > 0 && <ActionButton label="Registrar devolución" variant="text" disabled={busy} onClick={() => setMode('refund')} className="w-full" />}
                     {order.cart && <ActionButton label="Ver venta completa" variant="text" disabled={busy} onClick={leave} className="w-full" />}
                 </div>

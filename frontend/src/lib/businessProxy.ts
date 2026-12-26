@@ -9,7 +9,7 @@ const READS = new Set(['', 'summary', 'catalog']);
 // pedido con el inventario: calcular el consumo (`preview`), iniciar (`produce`) y cerrar con el
 // costo real (`finish`, que con `confirm: false` solo calcula). Una venta de varios productos se
 // cobra (`sale-payment`), se entrega o cancela (`sale-status`) y muestra su comprobante
-// (`sale-receipt`) entera; crearla (`sale-book`) sigue en la app, desde el catálogo. Inventario:
+// (`sale-receipt`) entera; se crea desde la bandeja del catálogo (`sale-book`). Inventario:
 // registrar una compra, dar de baja un lote y fijar el mínimo de un insumo (las órdenes a
 // proveedores — `supply`, `receive` — siguen en la app). Insumos y recetas: registrar un precio
 // (`offers`) y guardar una versión de receta (`recipes`). Productos y cotizaciones: guardar una
@@ -17,8 +17,10 @@ const READS = new Set(['', 'summary', 'catalog']);
 // guardar una cotización (`quotes`), la caja (`cash`) y el informe del mes (`insights/AAAA-MM`).
 // Presencia digital: leer y guardar la tienda (`catalog`), su biblioteca de imágenes
 // (`catalog-media`, `catalog-image`) y sus métricas (`catalog-stats`). El backend solo la abre con
-// SOMA_LOCAL_CATALOG=1 (piloto local).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats']);
+// SOMA_LOCAL_CATALOG=1 (piloto local). Bandeja: cotizar o archivar una solicitud (`review`) y
+// preparar y confirmar una venta conjunta (`sale-preview`, `sale-book`). Fecha de pago acordada
+// de un pedido o una venta (`payment-due`).
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats', 'review', 'sale-preview', 'sale-book', 'payment-due']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

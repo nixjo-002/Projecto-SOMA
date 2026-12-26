@@ -10,6 +10,8 @@ import { labels, when } from '@/lib/business/orders';
 import { paymentReceipt, saleTotals, type Payment } from '@/lib/business/sales';
 import { salePayment, saleProof, saleStatus } from './businessApi';
 import { proofBase64 } from './proof';
+import { PaymentAgreement } from './PaymentAgreement';
+import { todayEcuador } from '@/lib/business/format';
 
 // Venta de varios productos, con las reglas de la app (mobile/src/business/SaleSheet.tsx): se cobra,
 // se devuelve, se entrega y se cancela ENTERA; cada producto se prepara por su lado («Ver
@@ -196,6 +198,7 @@ export function SalePanel({ cart, data, close, saved, openLine }: Props) {
                 {consistent && !total.cancelled && (
                     <div className="space-y-2">
                         {total.due > 0 && <ActionButton label="Registrar cobro" disabled={busy} onClick={() => { setError(''); setMode('pay'); }} className="w-full" />}
+                        {total.due > 0 && <PaymentAgreement order={lines[0]} balance={total.due} today={data.cash?.today ?? todayEcuador()} saved={saved} />}
                         {total.received > 0 && <ActionButton label="Registrar devolución" variant="text" disabled={busy} onClick={() => { setError(''); setMode('refund'); }} className="w-full" />}
                         {lines.every((l) => l.status === 'ready') && (
                             <ActionButton

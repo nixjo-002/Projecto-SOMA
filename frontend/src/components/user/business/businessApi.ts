@@ -131,8 +131,8 @@ export const quote = (b: QuoteRequest, save: boolean) =>
 // Pedidos desde una cotización (mobile/src/business/OrderSheet.tsx): cliente, entrega y franja de
 // producción. El backend vuelve a comprobar que la franja esté libre.
 export const saveCustomer = (b: { name: string; phone: string }) => call<{ id: string }>('customers', { name: b.name, phone: b.phone });
-export const createOrder = (b: { quote: string; customer: string; delivery: string; buffer: number; notes: string }) =>
-    call<{ quote: string }>('orders', { quote: b.quote, customer: b.customer, delivery: b.delivery, buffer: b.buffer, notes: b.notes });
+export const createOrder = (b: { quote: string; customer: string; delivery: string; buffer: number; notes: string; inquiry?: string }) =>
+    call<{ quote: string }>('orders', { quote: b.quote, customer: b.customer, delivery: b.delivery, buffer: b.buffer, notes: b.notes, ...(b.inquiry ? { inquiry: b.inquiry } : {}) });
 export const moveOrder = (b: { quote: string; delivery: string; buffer: number; previous: string; previousBuffer: number }) =>
     call<{ quote: string }>('reschedule', { quote: b.quote, delivery: b.delivery, buffer: b.buffer, previous: b.previous, previousBuffer: b.previousBuffer });
 
@@ -155,6 +155,18 @@ export const saveCatalog = (body: object) => call<Catalog>('catalog', body);
 export const catalogMedia = <T = unknown>(body: object) => call<T>('catalog-media', body);
 export const uploadCatalogImage = (b: { image: string; kind: string; title: string }) => call<{ id: string; thumb: string }>('catalog-image', b);
 export const catalogStats = <T>(days: number) => call<T>('catalog-stats', { days });
+// Bandeja: cotizar una solicitud (devuelve su cotización, la misma si ya tenía) o archivarla;
+// preparar y confirmar una venta conjunta (todas las solicitudes de un carrito).
+export const reviewRequest = (id: string, action: 'quote' | 'archive') => call<Workshop['quotes'][number]>('review', { id, action });
+export const salePreview = (cart: string) => call<{ lines: Workshop['quotes'] }>('sale-preview', { cart });
+export const saleBook = (b: { cart: string; customer: string; delivery: string; buffer: number; discount: number; quotes: string[]; advance?: SalePaymentInput }) =>
+    call<unknown>('sale-book', {
+        cart: b.cart, customer: b.customer, delivery: b.delivery, buffer: b.buffer, discount: b.discount, quotes: b.quotes,
+        ...(b.advance ? { advance: { cents: b.advance.cents, method: b.advance.method, reference: b.advance.reference, ...(b.advance.proof ? { proof: b.advance.proof } : {}) } } : {}),
+    });
+// Fecha de pago acordada de un pedido (`grouped: false`, id = cotización) o de una venta (`true`, id = carrito).
+export const setPaymentDue = (b: { id: string; grouped: boolean; previous: string; day: string; balance: number }) =>
+    call<unknown>('payment-due', { id: b.id, grouped: b.grouped, previous: b.previous, day: b.day, balance: b.balance });
 export const supplierRecord = (offer: string, before: number) => call<SupplierRecord>('supplier', { offer, before });
 export const saveSupplierContact = (b: { offer: string } & SupplierProfile) =>
     call<{ revision: number }>('contact', { offer: b.offer, revision: b.revision, contact: b.contact, phone: b.phone, notes: b.notes });

@@ -6,12 +6,14 @@ import { CheckCircle2, Circle, ExternalLink, Globe, Images, X } from 'lucide-rea
 import { ActionButton, InlineNotice, fieldClass, textareaClass } from '@/components/ui/BrandForm';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Card, Eyebrow, Segmented } from '@/components/user/panel/ui';
-import { checkAccent, choices, editor, emptyLine, groupRequests, inquiryLabel, logoSource, sectionImages, suggestAddress, themes, toggleProduct, validAddress, webSettings, type Catalog, type Inbox, type Profile } from '@/lib/business/catalog';
+import { checkAccent, choices, editor, emptyLine, groupRequests, inquiryLabel, logoSource, sectionImages, suggestAddress, themes, toggleProduct, validAddress, webSettings, type Catalog, type Inbox, type Inquiry, type Profile } from '@/lib/business/catalog';
 import { previewShop, type PreviewInput } from '@/lib/business/draftShop';
 import { todayEcuador } from '@/lib/business/format';
 import { money, type Workshop } from '@/lib/business/model';
 import { when } from '@/lib/business/orders';
-import { catalogStats, fetchCatalog, itemPhoto, saveCatalog } from './businessApi';
+import { catalogStats, fetchCatalog, itemPhoto, reviewRequest, salePreview, saveCatalog } from './businessApi';
+import { OrderSchedule, type SavedQuote } from './OrderCreate';
+import { SaleBook } from './SaleBook';
 import { Chips, Devices, Field, Ghost, LogoSettings, ProductFields, PublicInfo, Small, Thumb } from './CatalogFields';
 import { MediaLibrary, type MediaTarget } from './MediaLibrary';
 
@@ -20,8 +22,9 @@ import { MediaLibrary, type MediaTarget } from './MediaLibrary';
 // y fechas sin entrega, la biblioteca de imágenes, la vista previa en vivo del borrador
 // (/catalogo/borrador) y las métricas. Es un piloto local: el backend solo lo abre con
 // SOMA_LOCAL_CATALOG=1 y la tarjeta solo aparece cuando el tablero trae `localCatalog`.
-// Pendiente en la web: atender la bandeja (cotizar, venta conjunta, archivar), secciones,
-// promociones, tarjeta y QR, y el estudio de publicaciones.
+// La bandeja cotiza cada solicitud (OrderSchedule con sus datos), confirma un carrito como una
+// venta (SaleBook) o archiva. Pendiente en la web: secciones, promociones, tarjeta y QR, y el
+// estudio de publicaciones.
 
 export type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Tab = 'design' | 'inbox' | 'stats';
@@ -90,7 +93,15 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
     const [intro, setIntro] = useState(saved?.intro ?? '');
     const [theme, setTheme] = useState<Catalog['theme']>(saved?.theme ?? 'miel');
     const [ids, setIds] = useState(saved?.products ?? []);
-    const requests = initial.requests;
+    const [requests, setRequests] = useState(initial.requests);
+    const [task, setTask] = useState<{ quote: SavedQuote; request: Inquiry } | { cart: string; lines: Workshop['quotes']; request: Inquiry }>();
+    // Tras confirmar un pedido o una venta, la solicitud sale de la bandeja: se vuelve a leer.
+    async function finished(message: string) {
+        setTask(undefined);
+        toast.success(message);
+        await refresh();
+        try { setRequests((await fetchCatalog()).requests); } catch { /* la bandeja se actualiza al volver a abrir */ }
+    }
     const groups = groupRequests(requests);
     const [tab, setTab] = useState<Tab>(requests.length ? 'inbox' : 'design');
     const [busy, setBusy] = useState(false);
@@ -192,11 +203,11 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
             ) : tab === 'inbox' ? (
                 <div className="max-w-xl space-y-4">
                     <Small>Solicitudes pendientes · {groups.length}. Cotizar conserva el precio solicitado. Solo la confirmación reserva tiempo en tu agenda.</Small>
-                    <InlineNotice>Por ahora las solicitudes se cotizan, se confirman o se archivan desde la app SOMA. Aquí las ves con todos sus datos.</InlineNotice>
                     {!requests.length && <Card><p className="text-[15px] font-bold text-[#13251A]">Sin solicitudes pendientes</p></Card>}
                     {groups.map(({ id, items, total }) => {
                         const first = items[0];
                         const sameNotes = items.every((item) => item.notes === first.notes);
+                        const notes = sameNotes ? first.notes : items.filter((item) => item.notes).map((item) => inquiryLabel(item, data.products) + ': ' + item.notes).join('\n');
                         return (
                             <Card key={id}>
                                 <div className="space-y-2">
@@ -205,17 +216,47 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
                                     <a href={`tel:${first.phone}`} className="text-[15px] font-bold text-[#1E4D2B] underline">{first.phone}</a>
                                     {sameNotes && !!first.notes && <p className="text-[15px] text-[#13251A]">{first.notes}</p>}
                                     <p className="text-[15px] font-bold text-[#13251A]">Por revisar · {money(total)}</p>
-                                    {items.map((r) => (
-                                        <div key={r.id} className="space-y-1 border-t border-[#E4E1D6] pt-2">
-                                            <p className="text-[15px] font-bold text-[#13251A]">{r.quantity} × {inquiryLabel(r, data.products)} · {money(r.quantity * r.price)}</p>
-                                            {!sameNotes && !!r.notes && <p className="text-[15px] text-[#13251A]">{r.notes}</p>}
-                                            {r.quote && <Small>Ya tiene una cotización guardada.</Small>}
-                                        </div>
-                                    ))}
+                                    {first.cart && (
+                                        <>
+                                            <ActionButton label="Revisar venta completa" busy={busy} disabled={dirty} className="w-full"
+                                                onClick={() => void send(async () => {
+                                                    const { lines } = await salePreview(first.cart!);
+                                                    setTask({ cart: first.cart!, lines, request: { ...first, notes } });
+                                                })} />
+                                            <Small>Puedes gestionar una sola entrega o tramitar cada producto por separado.</Small>
+                                        </>
+                                    )}
+                                    {items.map((r) => {
+                                        const name = inquiryLabel(r, data.products);
+                                        const label = r.quote ? 'Retomar pedido' : 'Cotizar y revisar';
+                                        const review = () => void send(async () => setTask({ quote: await reviewRequest(r.id, 'quote'), request: r }));
+                                        return (
+                                            <div key={r.id} className="space-y-2 border-t border-[#E4E1D6] pt-3">
+                                                <p className="text-[15px] font-bold text-[#13251A]">{r.quantity} × {name} · {money(r.quantity * r.price)}</p>
+                                                {!sameNotes && !!r.notes && <p className="text-[15px] text-[#13251A]">{r.notes}</p>}
+                                                <div className={first.cart ? 'flex flex-wrap gap-2' : 'space-y-2'}>
+                                                    {first.cart
+                                                        ? <ActionButton label={label} variant="text" disabled={busy || dirty} onClick={review} aria-label={`${label} · ${name}`} />
+                                                        : <ActionButton label={label} busy={busy} disabled={dirty} onClick={review} className="w-full" />}
+                                                    <ActionButton label="Archivar" variant="text" tone="muted" disabled={busy} aria-label={`Archivar · ${name}`} className={first.cart ? '' : 'w-full'}
+                                                        onClick={async () => {
+                                                            if (!(await somaConfirm({ title: 'Archivar producto', message: 'Este producto saldrá de la bandeja. El cliente verá que no se aceptó. Las cotizaciones se conservan.', confirmText: 'Archivar', cancelText: 'Volver', danger: true }))) return;
+                                                            await send(async () => {
+                                                                await reviewRequest(r.id, 'archive');
+                                                                setRequests((list) => list.filter((i) => i.id !== r.id));
+                                                                if (r.quote) void refresh();
+                                                            });
+                                                        }} />
+                                                </div>
+                                                {dirty && <Small>Guarda o descarta tus cambios de diseño antes de abrir el pedido.</Small>}
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </Card>
                         );
                     })}
+                    {error && <InlineNotice error>{error}</InlineNotice>}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
@@ -396,6 +437,9 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
                     <div className="hidden lg:sticky lg:top-24 lg:block"><LivePreview input={preview} images={images} wide /></div>
                 </div>
             )}
+            {task && ('quote' in task
+                ? <OrderSchedule data={data} quote={task.quote} request={task.request} close={() => setTask(undefined)} saved={() => void finished('Pedido confirmado')} />
+                : <SaleBook data={data} cart={task.cart} lines={task.lines} request={task.request} close={() => setTask(undefined)} saved={() => finished('Venta confirmada')} />)}
             {library && (
                 <MediaLibrary target={library.target} close={() => openLibrary(undefined)} protectedIds={protectedIds}
                     selected={(id, thumb) => { setImages((prev) => ({ ...prev, [id]: thumb })); library.target?.apply(id); openLibrary(undefined); }} />
