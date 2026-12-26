@@ -1,9 +1,10 @@
+import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
 import { balances } from "./navigation";
 import { Browse } from "./Browse";
 import { brand } from "../brand";
 import { saleTotals, saleRows } from "./sales";
-import { netPurchases } from "./inventory";
+import { WorkshopTimeline } from "./WorkshopTimeline";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Card, s, Eyebrow } from "../member/ui";
@@ -74,33 +75,6 @@ function SaleSummary({ order, data, open }: Props & { order: Order }) {
     </Card>
   );
 }
-function DayPurchase({ list }: { list: Workshop["purchases"][string] }) {
-  const [show, toggle] = useState(false);
-  return (
-    <Card>
-      <Text style={s.label}>Por comprar · {money(list.total)}</Text>
-      <Text style={s.small}>
-        Para {list.count} {list.count === 1 ? "pedido sin iniciar" : "pedidos sin iniciar"}, considerando
-        existencias y compras previstas de días anteriores. Sin reutilizar preparaciones.
-      </Text>
-      {show &&
-        list.items.map((item) => (
-          <View key={item.id}>
-            <Text style={s.label}>
-              {item.name} · {money(item.cost)}
-            </Text>
-            <Text style={s.text}>
-              {item.supplier} · {item.packs ? item.packs + " × " + item.size + " " + item.unit : "Cubierto"}
-            </Text>
-            <Text style={s.small}>
-              Uso con merma · {item.gross} {item.unit}
-            </Text>
-          </View>
-        ))}
-      <GhostButton label={show ? "Ocultar lista" : "Ver lista de compras"} onPress={() => toggle(!show)} />
-    </Card>
-  );
-}
 export function Agenda({
   data,
   open,
@@ -109,27 +83,28 @@ export function Agenda({
 }: { choose: () => void; initialFilter?: "open" | "due" } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
-  const byStart = filter === "work";
-  const purchases = byStart ? netPurchases(data) : {};
-  const matching = data.orders.filter((o) =>
-    byStart
-      ? o.status === "confirmed" || o.status === "preparing"
-      : filter === "open"
-        ? openOrder(o)
-        : filter === "due"
-          ? due(o) > 0
-          : !openOrder(o),
-  );
-  const orders = byStart ? matching : saleRows(matching);
-  if (byStart) orders.sort((a, b) => a.starts.localeCompare(b.starts));
+  const orders =
+    filter === "work"
+      ? []
+      : saleRows(
+          data.orders.filter((o) =>
+            filter === "open" ? openOrder(o) : filter === "due" ? due(o) > 0 : !openOrder(o),
+          ),
+        );
   if (filter === "open" || filter === "due") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
   if (filter === "history") orders.reverse();
-  const time = (o: Order) => (byStart ? o.starts : o.delivery);
   const { due: pending, delivered } = balances(data.orders);
+  const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
+  const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
+  const started = jobs.filter((o) => o.status === "preparing").length;
   return (
     <>
       <PrimaryButton label="Nuevo pedido" onPress={choose} />
-      {filter === "due" ? (
+      {filter === "work" ? (
+        <Text style={s.label}>
+          {jobs.length - started} por iniciar · {started} en preparación
+        </Text>
+      ) : filter === "due" ? (
         <View style={{ gap: 5 }}>
           <Text style={s.title}>{money(pending)} por cobrar</Text>
           <Amount label="Pedidos entregados" value={delivered} />
@@ -154,26 +129,23 @@ export function Agenda({
           more(8);
         }}
       />
-      {!orders.length && (
-        <Text style={s.text}>
-          {data.orders.length
-            ? "No hay pedidos en esta sección."
-            : "Para crear un pedido, elige una cotización guardada y reserva la hora de entrega."}
-        </Text>
+      {filter === "work" ? (
+        <WorkshopTimeline data={data} days={days} lines={jobs} open={open} />
+      ) : (
+        !orders.length && (
+          <Text style={s.text}>
+            {data.orders.length
+              ? "No hay pedidos en esta sección."
+              : "Para crear un pedido, elige una cotización guardada y reserva la hora de entrega."}
+          </Text>
+        )
       )}
       {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>
-          {(!i || time(orders[i - 1]).slice(0, 10) !== time(o).slice(0, 10)) && (
-            <>
-              <Eyebrow>
-                {byStart ? "Preparar" : "Entrega"} · {when(time(o)).slice(0, 10)}
-              </Eyebrow>
-              {byStart && purchases?.[o.starts.slice(0, 10)] && (
-                <DayPurchase list={purchases[o.starts.slice(0, 10)]} />
-              )}
-            </>
+          {(!i || orders[i - 1].delivery.slice(0, 10) !== o.delivery.slice(0, 10)) && (
+            <Eyebrow>Entrega · {when(o.delivery).slice(0, 10)}</Eyebrow>
           )}
-          {o.cart && !byStart ? (
+          {o.cart ? (
             <SaleSummary order={o} data={data} open={open} />
           ) : (
             <Summary order={o} data={data} open={open} />

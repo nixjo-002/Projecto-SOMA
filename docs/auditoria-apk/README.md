@@ -92,3 +92,12 @@ Se recorrieron dos rutas en Android con la base de pruebas de Casa Miel.
 Las sugerencias de horario consideran reservas conocidas, duración y pausa. No evalúan horarios de apertura ni disponibilidad del cliente. El servidor valida la reserva al confirmar. La prueba terminó antes de enviar el pedido. Se conservó la cotización local y no se registraron cobros.
 
 Pasaron TypeScript, lint, 262 pruebas móviles y la exportación Android de Expo.
+
+## Taller y cronología de producción · 26 de diciembre
+
+- **[Agenda diaria](taller-agenda.png).** Se agrupan las preparaciones confirmadas o en curso por fecha de inicio. El tiempo mostrado suma la duración programada, incluidas esperas, sin contar la pausa previa a la entrega. Los pedidos listos siguen en Entregas.
+- **[Compras y venta conjunta](taller-compras.png).** Se desplegó la compra prevista de $15.92 del 29. Para el 30 se verificaron dos preparaciones de la misma venta, a las 13:08 y 14:50. Se abrió el detalle de la primera y se volvió sin iniciarla.
+- **[Aviso de inicio pendiente](taller-pendiente.png).** Se aceleró temporalmente el reloj de la vista. Al pasar el minuto de inicio la preparación pendiente cambió de etiqueta. Se restauró el reloj real antes de exportar. No se modificaron pedidos, existencias ni cobros.
+- **[Letra al 130 %](taller-130.png).** Se comprobó el desglose de insumos en un emulador de 343 × 640 dp. Se restauraron la resolución y la escala originales.
+
+TypeScript, lint, 267 pruebas móviles y exportación Android correctos. Se probaron en código los cruces de medianoche, los avisos de atraso y la paginación que conserva los totales del día. No se midió rendimiento en un teléfono físico.
