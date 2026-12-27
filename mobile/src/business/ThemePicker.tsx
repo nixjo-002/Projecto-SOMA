@@ -8,7 +8,7 @@ import { GhostButton, PrimaryButton } from "../member/finance/kit";
 import { themes, type Catalog } from "./catalog";
 
 type Theme = Catalog["theme"];
-const art: Record<Theme, number> = {
+export const art: Record<Theme, number> = {
   miel: require("../../assets/catalog/miel.webp"),
   bosque: require("../../assets/catalog/bosque.webp"),
   ebano: require("../../assets/catalog/ebano.webp"),
@@ -86,7 +86,7 @@ export function ThemePicker({
         {description.name} · {description.use}
       </Text>
       {active && (
-        <PrimaryButton disabled={busy} label="Probar con mi catálogo" onPress={() => preview(true)} />
+        <PrimaryButton disabled={busy} label="Ver con la versión guardada" onPress={() => preview(true)} />
       )}
       <GhostButton
         disabled={busy}
@@ -95,7 +95,7 @@ export function ThemePicker({
       />
       <Text style={s.small}>
         {active
-          ? "La prueba usa tu catálogo guardado con esta plantilla. Los demás cambios se verán al guardar."
+          ? "La prueba usa tu catálogo guardado con esta plantilla. Para ver los cambios pendientes, usa Vista previa."
           : "Los ejemplos usan productos ficticios. Puedes probar el carrito sin activar tu catálogo."}
       </Text>
     </>

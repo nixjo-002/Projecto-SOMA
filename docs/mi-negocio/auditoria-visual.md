@@ -50,3 +50,12 @@ Revisión de capturas anteriores y código. Estas propuestas siguen pendientes d
 ## Alcance
 
 Se compararon doce capturas de referencia. Se renderizaron los paneles modificados con React Native Web y datos simulados en Chrome a 360 píxeles de ancho. También se comprobó Inventario y la apertura del abono y del editor de precios, la semana de Caja y los casos de datos incompletos a 320 píxeles. Los ejemplos aíslan el contenido del panel, sin la navegación completa. No se enviaron pagos. Quedan pendientes pruebas en Android físico con TalkBack, texto ampliado y mediciones de fluidez.
+
+## Presencia digital
+
+- [Mi página](auditoria-web.png) reúne los cuatro pasos de configuración. El estado de activación y los cambios pendientes son independientes. Cerrar un paso conserva los cambios en la sesión. Salir del panel puede descartarlos.
+- [Diseño y portada](auditoria-web-diseno.png) muestra ejemplos de plantilla. La vista previa privada permite comprobar el borrador. Las fichas de muestra requieren selección explícita antes de activar.
+- [Revisión de Dulce Canela](auditoria-web-revision.png) muestra el precio web de $1,75 para un pan con precio habitual de $1,50 y el precio original del brownie. Se llegó al diálogo de confirmación sin activar la tienda.
+- En el simulador de 320 píxeles se probó el acceso directo a revisión sin productos y con un WhatsApp incompleto. Se corrigió el número y se volvió a la revisión con la selección intacta.
+
+Capturas con React Native Web y datos simulados. Pendiente comprobar la vista previa nativa, la galería y el teclado en un Android físico.

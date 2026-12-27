@@ -69,7 +69,11 @@ export function MediaLibrary({
         api<Page>(path, session, { action: "list", search: query, filter, offset })
           .then((data) => {
             if (!live) return;
-            if (!Array.isArray(data?.items) || !Number.isInteger(data.count) || !Number.isInteger(data.total)) {
+            if (
+              !Array.isArray(data?.items) ||
+              !Number.isInteger(data.count) ||
+              !Number.isInteger(data.total)
+            ) {
               report("No se pudo cargar la biblioteca. Vuelve a intentarlo.");
               return;
             }
@@ -162,13 +166,7 @@ export function MediaLibrary({
       visible
       fullHeight
       title={active ? "Detalle de imagen" : adding ? "Añadir imagen" : "Biblioteca multimedia"}
-      subtitle={
-        destination
-          ? "Elige " + destination
-          : page
-            ? page.count + " de 128 imágenes · Privadas del negocio"
-            : undefined
-      }
+      subtitle={destination ? "Elige " + destination : page ? page.count + " de 128 imágenes" : undefined}
       busy={busy}
       pageKey={active?.id ?? (adding ? "new" : String(offset))}
       onClose={active || adding ? back : close}
@@ -300,7 +298,7 @@ export function MediaLibrary({
             <Text style={s.text}>
               {page.count
                 ? "Prueba otro nombre o filtro."
-                : "Sube tu primera imagen para reutilizarla en la tienda."}
+                : "Empieza con tu logo o una foto del negocio. Para mostrarla en la página, elígela desde la portada, la marca o una ficha y guarda los cambios."}
             </Text>
           )}
           <View

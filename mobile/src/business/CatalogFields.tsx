@@ -17,12 +17,12 @@ export function PublicInfo({ profile, change, busy, name }: { busy: boolean; nam
       {(
         [
           ["name", "Nombre público", 90, name],
-          ["tagline", "Frase de portada", 64, "Hecho a mano en Cuenca"],
-          ["story", "Nuestra historia", 500, "¿Cómo empezó tu negocio?"],
+          ["whatsapp", "WhatsApp con código de país", 15, "Ej. 593 99 000 0000"],
+          ["instagram", "Usuario de Instagram", 30, "Sin @"],
           ["location", "Zona de atención", 120, "Ciudad o sector"],
           ["hours", "Horario", 140, "Lunes a sábado de 9 a 18 h"],
-          ["whatsapp", "WhatsApp con código de país", 15, "593…"],
-          ["instagram", "Usuario de Instagram", 30, "Sin @"],
+          ["tagline", "Frase de portada", 64, "Hecho a mano en Cuenca"],
+          ["story", "Nuestra historia", 500, "¿Cómo empezó tu negocio?"],
         ] as const
       ).map(([key, label, max, hint]) => (
         <Field key={key} label={label}>
@@ -32,7 +32,7 @@ export function PublicInfo({ profile, change, busy, name }: { busy: boolean; nam
             value={profile[key]}
             editable={!busy}
             multiline={key === "story"}
-            maxLength={max}
+            maxLength={key === "whatsapp" ? 32 : max}
             keyboardType={key === "whatsapp" ? "phone-pad" : "default"}
             autoCapitalize={key === "instagram" ? "none" : "sentences"}
             onChangeText={(v) =>

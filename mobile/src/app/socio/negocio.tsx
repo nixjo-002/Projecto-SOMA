@@ -210,6 +210,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel
+                manageProducts={() => go("product")}
                 calendarSaved={setSavedDays}
                 archived={(id) =>
                   setData((prev) => prev && ({
