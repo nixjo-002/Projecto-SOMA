@@ -1,3 +1,4 @@
+import { currentBusinessId } from './business-context';
 import { BadRequestException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { VisitDto } from './dto/catalog.dto';
@@ -32,7 +33,7 @@ export async function catalogStats(db: Pool, owner: string, days: number) {
     campaigns: unknown[];
   }>(
     `
- WITH shop AS (SELECT id FROM businesses WHERE owner_id=$1), period AS (SELECT ((now() AT TIME ZONE 'America/Guayaquil')::date-($2::int-1))::timestamp AT TIME ZONE 'America/Guayaquil' AS start),
+ WITH shop AS (SELECT ${currentBusinessId} AS id), period AS (SELECT ((now() AT TIME ZONE 'America/Guayaquil')::date-($2::int-1))::timestamp AT TIME ZONE 'America/Guayaquil' AS start),
  visits AS (SELECT * FROM business_catalog_visits WHERE business_id=(SELECT id FROM shop) AND created_at>=(SELECT start FROM period)),
  requests AS (
  SELECT i.product,coalesce(i.cart,i.id) AS ticket,i.visit,i.promo_kind,

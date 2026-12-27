@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { lockBusinessContext } from './business-context';
 import type { PoolClient } from 'pg';
 import type { DatabaseService } from '../database.service';
 // Serializa las reservas incluso si el primer pedido aún no tiene fila que bloquear.
@@ -10,13 +10,7 @@ export async function lockBusiness<T>(
   const client = await db.getPool().connect();
   try {
     await client.query('BEGIN');
-    const {
-      rows: [shop],
-    } = await client.query<{ id: string }>(
-      'SELECT id FROM businesses WHERE owner_id=$1 FOR UPDATE',
-      [owner],
-    );
-    if (!shop) throw new NotFoundException('Negocio no disponible.');
+    const shop = await lockBusinessContext(client, owner);
     const result = await work(client, shop.id);
     await client.query('COMMIT');
     return result;

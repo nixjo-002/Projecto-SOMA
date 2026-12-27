@@ -90,3 +90,13 @@ Para reproducir las pruebas, usar una base local desechable ya migrada y configu
 (cd backend && npm test -- --runInBand subscription.guard.spec.ts)
 (cd frontend && npm test -- mobileGateway.test.ts)
 ```
+
+## Primera etapa implementada en local tras la auditoría
+
+La migración `1798332200000_business-memberships.ts` crea una membresía por cada titular existente. PostgreSQL también la crea al registrar un negocio desde cualquiera de las dos versiones del servidor. Una restricción comprueba al confirmar la transacción que el negocio conserve la membresía de su titular. Siguen vigentes el límite de un negocio por titular y la eliminación en cascada al borrar su cuenta.
+
+El servidor comprueba que la membresía coincida con el titular autenticado. Las operaciones que ya bloqueaban el negocio ahora bloquean también su membresía. El resumen, los proveedores, los costos, la identidad del panel, las estadísticas y la consulta de suscripciones usan el mismo criterio. La APK conserva su contrato y el control del plan sigue siendo independiente. Quedan pendientes los permisos de empleados, la transferencia de titularidad, el pagador por negocio y el selector de tiendas.
+
+**Orden de actualización local.** Aplicar la migración antes de iniciar el servidor actualizado. Para revertir, volver primero al servidor anterior y luego deshacer esta migración. La reversión se detiene si encuentra membresías adicionales.
+
+**Verificación local.** Se aplicó, revirtió y reaplicó la migración en PostgreSQL con dos negocios de prueba. Se conservaron sus identificadores, datos y precios. El inventario pasó a 23 tablas, 22 con negocio obligatorio. Pasaron 26 pruebas en ocho suites de negocio y suscripciones, incluidas las altas simultáneas, la reversión de un alta y la separación de costos. Las pruebas se ejecutaron sobre servicios y base de datos. Falta verificar el recorrido HTTP y la APK en un dispositivo.

@@ -1,3 +1,4 @@
+import { businessContext } from './business-context';
 import { planStockBatch } from './stock-batch';
 import type { StoredRecipe } from './costing';
 import { counterCart } from './counter-sale';
@@ -175,12 +176,7 @@ export class InventoryService {
   }
   async supplier(owner: string, d: SupplierDto) {
     const pool = this.db.getPool();
-    const {
-      rows: [shop],
-    } = await pool.query<{ id: string }>(
-      'SELECT id FROM businesses WHERE owner_id=$1',
-      [owner],
-    );
+    const shop = await businessContext(pool, owner);
     if (!shop) throw new NotFoundException('Negocio no disponible.');
     const key = await this.supplierKey(pool, shop.id, d.offer);
     const args = [shop.id, key];

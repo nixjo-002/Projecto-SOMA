@@ -1,3 +1,4 @@
+import { currentBusinessId } from '../businesses/business-context';
 import type { Pool } from 'pg';
 import {
   ConflictException,
@@ -183,7 +184,7 @@ export class SubscriptionsService {
       CASE soma_access($1,'business')
         WHEN 'legacy' THEN b.id IS NOT NULL
         WHEN 'off' THEN false
-        ELSE true END AS business,b.name,b.panel_identity AS identity FROM (SELECT $1::uuid AS target) u LEFT JOIN businesses b ON b.owner_id=u.target)
+        ELSE true END AS business,b.name,b.panel_identity AS identity FROM (SELECT ${currentBusinessId} AS shop) u LEFT JOIN businesses b ON b.id=u.shop)
       SELECT personal,business,name,identity,
         CASE WHEN personal THEN (
           SELECT count(*)::int FROM personal_obligations

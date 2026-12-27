@@ -1,3 +1,4 @@
+import { businessContext, currentBusinessId } from './business-context';
 import { savePanelIdentity, type PanelIdentity } from './panel-identity';
 import {
   validateDefaults,
@@ -50,11 +51,8 @@ export class BusinessesService {
     return (await this.db.getPool().query<T>(sql, values)).rows;
   }
   async summary(owner: string) {
-    const [shop] = await this.rows<Business>(
-      'SELECT id,name FROM businesses WHERE owner_id=$1',
-      [owner],
-    );
-    return shop ?? null;
+    const shop = await businessContext(this.db.getPool(), owner);
+    return shop ? { id: shop.id, name: shop.name } : null;
   }
   private async business(owner: string) {
     const shop = await this.summary(owner);
@@ -151,7 +149,7 @@ export class BusinessesService {
   async saveDefaults(owner: string, dto: CostDefaultsDto) {
     const values = validateDefaults(dto.values);
     const [row] = await this.rows<{ revision: number }>(
-      `UPDATE businesses SET cost_defaults=$2::jsonb,cost_revision=cost_revision+1 WHERE owner_id=$1 AND cost_revision=$3 RETURNING cost_revision AS revision`,
+      `UPDATE businesses SET cost_defaults=$2::jsonb,cost_revision=cost_revision+1 WHERE id=${currentBusinessId} AND cost_revision=$3 RETURNING cost_revision AS revision`,
       [owner, JSON.stringify(values), dto.revision],
     );
     if (!row)

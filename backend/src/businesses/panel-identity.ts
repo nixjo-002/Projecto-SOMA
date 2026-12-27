@@ -1,3 +1,4 @@
+import { currentBusinessId } from './business-context';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import sharp from 'sharp';
@@ -42,7 +43,7 @@ export async function savePanelIdentity(
       rows: [catalog],
     } = await pool.query<{ logo: string }>(
       `SELECT c.logo FROM businesses b JOIN business_catalogs c ON c.business_id=b.id
- WHERE b.owner_id=$1 AND c.version=$2 AND soma_access($1,'business') IN ('legacy','web')`,
+ WHERE b.id=${currentBusinessId} AND c.version=$2 AND soma_access($1,'business') IN ('legacy','web')`,
       [owner, d.catalogVersion],
     );
     if (!catalog?.logo)
@@ -58,7 +59,7 @@ export async function savePanelIdentity(
  UPDATE businesses SET panel_identity=jsonb_build_object(
  'revision',$2::int+1,'name',$3::text,'theme',$4::text,
  'logo',CASE WHEN $5::boolean THEN panel_identity->>'logo' ELSE $6::text END)
- WHERE owner_id=$1 AND coalesce((panel_identity->>'revision')::int,0)=$2
+ WHERE id=${currentBusinessId} AND coalesce((panel_identity->>'revision')::int,0)=$2
  RETURNING panel_identity AS identity`,
     [owner, d.revision, d.name, d.theme, d.action === 'keep', logo],
   );
