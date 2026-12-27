@@ -121,3 +121,25 @@ export function readPalette(
     return;
   }
 }
+
+export function readPhotoScore(source: string, url: string, message: string, input: PreviewInput) {
+  if (!validMessage(source, url, message)) return;
+  try {
+    const data = JSON.parse(message);
+    if (
+      data?.kind !== "score" ||
+      typeof data.id !== "string" ||
+      !Number.isInteger(data.score) ||
+      data.score < 0 ||
+      data.score > 100
+    )
+      return;
+    const known = input.ids.some((id) => {
+      const line = input.draft.lines[id];
+      return !line?.hiddenPhoto && (line?.image ?? id) === data.id;
+    });
+    if (known) return { id: data.id as string, score: data.score as number };
+  } catch {
+    return;
+  }
+}

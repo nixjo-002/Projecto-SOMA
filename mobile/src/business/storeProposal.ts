@@ -69,11 +69,79 @@ export function proposal(
     ...input,
     theme,
     accent: color ?? palette?.colors[0] ?? input.accent,
-    intro: input.intro.trim()
-      ? input.intro
-      : theme === "estudio"
-        ? "Explora el catálogo y consulta las opciones disponibles."
-        : "Elige tus favoritos y envía tu solicitud de pedido.",
     draft: { ...input.draft, profile },
+  };
+}
+
+type Composition = {
+  scores: Record<string, number>;
+  preserveOrder: boolean;
+  first?: string;
+  featured: boolean;
+  intro?: string;
+  tagline?: string;
+};
+export function composeStore(input: PreviewInput, settings: Composition) {
+  const { lines } = input.draft;
+  const profile = { ...input.draft.profile };
+  const byId = new Map(input.products.map((p) => [p.id, p]));
+  const photo = (id: string) => lines[id]?.image ?? id;
+  const visible = input.ids.filter(
+    (id) => !lines[id]?.hiddenPhoto && (lines[id]?.image || byId.get(id)?.pictured),
+  );
+  const ranked = [...visible].sort(
+    (a, b) => (settings.scores[photo(b)] ?? 0) - (settings.scores[photo(a)] ?? 0),
+  );
+  const custom = !!(profile.cover || profile.mobileCover);
+  const first = custom
+    ? undefined
+    : settings.first && visible.includes(settings.first)
+      ? settings.first
+      : settings.preserveOrder
+        ? undefined
+        : ranked[0];
+  const ids = first ? [first, ...input.ids.filter((id) => id !== first)] : input.ids;
+  const hero = custom ? undefined : (first ?? visible[0]);
+  const groups = new Set<string>();
+  const distinct = ids.filter((id) => {
+    const key = lines[id]?.variantGroup?.trim().replace(/\s+/g, " ").toLowerCase();
+    if (!key) return true;
+    if (groups.has(key)) return false;
+    groups.add(key);
+    return true;
+  });
+  const refs = ranked.filter((id) => id !== hero && distinct.includes(id)).slice(0, 3);
+  const canFeature = !profile.sections?.length && distinct.length >= 3 && refs.length >= 2;
+  if (canFeature && settings.featured)
+    profile.sections = [{ kind: "featured", title: "Nuestra selección", text: "", refs }];
+  const style = suggestStyle(input);
+  const label = style.label;
+  const names = distinct
+    .map((id) => byId.get(id)?.name.trim())
+    .filter((n): n is string => !!n && n.length <= 45)
+    .slice(0, 2);
+  const invitation =
+    style.theme === "estudio"
+      ? "Consulta las opciones y envía tu solicitud."
+      : "Elige tus favoritos y solicita tu pedido.";
+  const intro = input.intro.trim()
+    ? input.intro
+    : names.length
+      ? "Descubre " + names.join(" y ") + ". " + invitation
+      : invitation;
+  const tagline = profile.tagline.trim()
+    ? profile.tagline
+    : label
+      ? label[0].toUpperCase() + label.slice(1)
+      : "Nuestro catálogo";
+  profile.tagline = settings.tagline ?? tagline;
+  return {
+    hero,
+    custom,
+    visible,
+    canFeature,
+    refs,
+    ranking: ranked,
+    next: { ...input, ids, intro: settings.intro ?? intro, draft: { ...input.draft, profile } },
   };
 }

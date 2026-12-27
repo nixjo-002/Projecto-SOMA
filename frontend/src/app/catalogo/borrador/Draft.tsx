@@ -1,4 +1,5 @@
 "use client";
+import { coverScore } from "./coverScore";
 import { logoPalette } from "./logoPalette";
 import { useEffect, useState, useRef } from "react";
 import Store from "../[code]/Store";
@@ -46,6 +47,31 @@ export default function Draft() {
       logo.onload = null;
     };
   }, [analyze, revision, images.logo]);
+  const scored = useRef(new Set<string>());
+  useEffect(() => {
+    if (!snapshot?.analyzePhotos) return;
+    for (const item of snapshot.shop.items) {
+      const id = item.image ?? item.id;
+      const uri = images[id];
+      if (!item.pictured || scored.current.has(id) || !uri?.startsWith("data:image/")) continue;
+      scored.current.add(id);
+      const photo = new Image();
+      const send = (score: number) =>
+        (window as BridgeWindow).ReactNativeWebView?.postMessage(
+          JSON.stringify({ kind: "score", id, score }),
+        );
+      photo.onerror = () => send(0);
+      photo.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return send(0);
+        ctx.drawImage(photo, 0, 0, 64, 64);
+        send(coverScore(ctx.getImageData(0, 0, 64, 64).data, 64, photo.naturalWidth / photo.naturalHeight));
+      };
+      photo.src = uri;
+    }
+  }, [images, snapshot]);
   const live = !!snapshot?.live;
   const previous = useRef<Snapshot | undefined>(undefined);
   useEffect(() => {

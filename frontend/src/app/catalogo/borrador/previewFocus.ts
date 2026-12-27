@@ -8,6 +8,7 @@ export type Snapshot = {
   live?: "design" | "brand" | "sections" | "campaign" | "product" | "cover" | "logo" | "text";
   logoRevision?: number;
   analyzeLogo?: boolean;
+  analyzePhotos?: boolean;
 };
 
 // Only move a live preview when a visible element changes. Keep manual scrolling otherwise.
@@ -43,6 +44,7 @@ export function previewFocus(next: Snapshot, previous?: Snapshot): string | unde
     before.logoBackground !== after.logoBackground
   )
     return "mast";
+  if (shop.items[0]?.id !== old.items[0]?.id) return "cover";
   if (before.mobileCover !== after.mobileCover || before.cover !== after.cover) return "cover";
   const layout = desktop ? "desktop" : "mobile";
   if (before[layout] !== after[layout]) return "catalogo";

@@ -6,7 +6,7 @@ import { api, apiOrigin } from "../api";
 import { GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { brand } from "../brand";
-import { readPalette, draftTarget, previewScript, previewShop } from "./draftShop";
+import { readPhotoScore, readPalette, draftTarget, previewScript, previewShop } from "./draftShop";
 import type { PreviewProps } from "./CatalogPreview";
 
 const url = apiOrigin + "/catalogo/borrador";
@@ -71,6 +71,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         live: input.live,
         logoRevision: logoRevision.current,
         analyzeLogo: !!input.onPalette && !!logo,
+        analyzePhotos: !!input.onScore,
       });
       for (const item of shop.items) {
         if (!item.pictured || item.image || sent.current.has(item.id)) continue;
@@ -142,6 +143,10 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
             if (samePage(event.nativeEvent.url)) status("failed");
           }}
           onMessage={(event) => {
+            if (state === "ready" && input.onScore) {
+              const result = readPhotoScore(event.nativeEvent.url, url, event.nativeEvent.data, input);
+              if (result) input.onScore(result.id, result.score);
+            }
             if (state === "ready" && input.onPalette && logo && lastLogo.current === logo) {
               const palette = readPalette(
                 event.nativeEvent.url,

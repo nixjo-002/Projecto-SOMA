@@ -99,3 +99,11 @@ Las pruebas usaron React Native Web y el componente web del borrador en un marco
 - [Computadora a 320 píxeles](auditoria-asistente-pc.png). Al elegir Lino y cambiar de dispositivo se mantuvo el tono elegido. Solo se solicitó una miniatura por producto en esa sesión.
 
 Al cerrar la propuesta se recuperó la página inicial sin selección. En una segunda prueba sin logo se desmarcó el pan y se aplicó Lino. La revisión mostró únicamente el brownie a $2,50 y la activación quedó pendiente. Se usaron React Native Web, el borrador web local y datos simulados. Falta comprobar en Android físico la biblioteca sobre el asistente y los mensajes de la WebView.
+
+### Portada, destacados y presentación automática
+
+- [Portada sugerida](auditoria-asistente-portada.png). En la prueba con dos fotos, la comparación de miniaturas de 64 × 64 eligió el brownie. La puntuación estima el detalle central, la exposición y las proporciones. No comprueba si el producto se reconoce o si el recorte es ideal.
+- [Textos editables](auditoria-asistente-textos.png). Al elegir el pan como portada, la presentación sugerida pasó a mencionarlo primero. Se conservaron el precio y la selección. Las ediciones manuales tienen prioridad.
+- [Destacados](auditoria-asistente-destacados.png). Con cuatro fotos se mostró el brownie en portada y otros tres productos en la sección. Se probó desactivar y reactivar la selección. La sesión solicitó una miniatura por producto. La propuesta necesita al menos dos fotos elegibles aparte de la portada para crear el bloque.
+
+Se probó el flujo local con React Native Web, datos de panadería simulados y el componente web de la vista previa a 320 y 375 píxeles. Se llegó a la revisión sin activar la página. Queda pendiente validar en Android físico.
