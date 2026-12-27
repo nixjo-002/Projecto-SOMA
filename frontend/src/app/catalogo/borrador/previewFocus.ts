@@ -7,6 +7,7 @@ export type Snapshot = {
   editing?: boolean;
   live?: "design" | "brand" | "sections" | "campaign" | "product" | "cover" | "logo" | "text";
   logoRevision?: number;
+  analyzeLogo?: boolean;
 };
 
 // Only move a live preview when a visible element changes. Keep manual scrolling otherwise.

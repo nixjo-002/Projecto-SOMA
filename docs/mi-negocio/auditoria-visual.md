@@ -91,3 +91,11 @@ Pruebas de interfaz en React Native Web a 320, 360 y 375 píxeles con imágenes 
 - [Nombre y presentación](auditoria-en-vivo-nombre.png). El texto del borrador se actualiza al escribir. El usuario puede plegar la vista y recuperarla después.
 
 Las pruebas usaron React Native Web y el componente web del borrador en un marco local con el intercambio de mensajes simulado. La sesión de dos productos registró una solicitud por miniatura al cambiar el tema, el color y la letra, alternar los dispositivos y editar el nombre. No se publicó la tienda. Queda por comprobar el teclado y el desplazamiento de la WebView en Android físico.
+
+### Asistente de creación e identidad
+
+- [Selección inicial a 375 píxeles](auditoria-asistente-inicio.png). La biblioteca de prueba usa una foto de cruasán como logotipo. Se muestran los precios de los dos productos sugeridos.
+- [Propuesta para panadería](auditoria-asistente-estilo.png). El nombre de los productos condujo a Miel. El análisis de la imagen en la vista previa devolvió tres tonos. Se aplicó inicialmente el color `#b34e0a`.
+- [Computadora a 320 píxeles](auditoria-asistente-pc.png). Al elegir Lino y cambiar de dispositivo se mantuvo el tono elegido. Solo se solicitó una miniatura por producto en esa sesión.
+
+Al cerrar la propuesta se recuperó la página inicial sin selección. En una segunda prueba sin logo se desmarcó el pan y se aplicó Lino. La revisión mostró únicamente el brownie a $2,50 y la activación quedó pendiente. Se usaron React Native Web, el borrador web local y datos simulados. Falta comprobar en Android físico la biblioteca sobre el asistente y los mensajes de la WebView.

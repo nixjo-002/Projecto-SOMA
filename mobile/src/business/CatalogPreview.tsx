@@ -4,6 +4,7 @@ export type PreviewDevice = "mobile" | "desktop";
 export type LiveArea = "design" | "brand" | "product" | "cover" | "logo" | "text" | "campaign" | "sections";
 export type PreviewProps = PreviewInput & {
   editing: boolean;
+  onPalette?: (palette: import("./draftShop").LogoPalette) => void;
   edit: (target: DraftTarget) => void;
   device: PreviewDevice;
   setDevice: (device: PreviewDevice) => void;

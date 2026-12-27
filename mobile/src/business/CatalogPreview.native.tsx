@@ -6,7 +6,7 @@ import { api, apiOrigin } from "../api";
 import { GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { brand } from "../brand";
-import { draftTarget, previewScript, previewShop } from "./draftShop";
+import { readPalette, draftTarget, previewScript, previewShop } from "./draftShop";
 import type { PreviewProps } from "./CatalogPreview";
 
 const url = apiOrigin + "/catalogo/borrador";
@@ -70,6 +70,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         focus,
         live: input.live,
         logoRevision: logoRevision.current,
+        analyzeLogo: !!input.onPalette && !!logo,
       });
       for (const item of shop.items) {
         if (!item.pictured || item.image || sent.current.has(item.id)) continue;
@@ -141,6 +142,15 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
             if (samePage(event.nativeEvent.url)) status("failed");
           }}
           onMessage={(event) => {
+            if (state === "ready" && input.onPalette && logo && lastLogo.current === logo) {
+              const palette = readPalette(
+                event.nativeEvent.url,
+                url,
+                event.nativeEvent.data,
+                logoRevision.current,
+              );
+              if (palette) input.onPalette(palette);
+            }
             if (state === "ready" && input.editing && !error) {
               const target = draftTarget(event.nativeEvent.url, url, event.nativeEvent.data, input.ids);
               if (target) input.edit(target.target === "cover" ? { ...target, device } : target);

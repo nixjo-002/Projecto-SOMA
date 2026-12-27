@@ -1,3 +1,4 @@
+import { StoreAssistant } from "./StoreAssistant";
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, radius } from "../brand";
@@ -120,6 +121,7 @@ function Editor({
   const [images, setImages] = useState(saved?.images ?? {});
   const change = (patch: Partial<Profile>) =>
     setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
+  const [assisting, assist] = useState(false);
   const [library, openLibrary] = useState<{ target?: MediaTarget; protectedIds?: string[] }>();
   function upload(kind: MediaTarget["kind"], apply: MediaTarget["apply"]) {
     openLibrary({ target: { kind, apply } });
@@ -452,6 +454,7 @@ function Editor({
             dirty={dirty}
             show={show}
             preview={() => startPreview("edit")}
+            assistant={products.length ? () => assist(true) : undefined}
             library={() => openLibrary({})}
             contact={contact}
             busy={busy}
@@ -1147,6 +1150,25 @@ function Editor({
             if (patch.logoChanged) setLogo(patch.profile.logoId ? undefined : "");
             if (patch.include) setIds([patch.include]);
             editTarget(undefined);
+          }}
+        />
+      )}
+      {assisting && (
+        <StoreAssistant
+          input={{ ...input, ids }}
+          session={session}
+          images={images}
+          close={() => assist(false)}
+          choose={(apply, protectedIds) => openLibrary({ target: { kind: "logo", apply }, protectedIds })}
+          apply={(next) => {
+            if (next.draft.profile.logoId !== draft.profile.logoId) setLogo(undefined);
+            setDraft(next.draft);
+            setIds(next.ids);
+            setTheme(next.theme);
+            setIntro(next.intro);
+            setAccent(next.accent);
+            assist(false);
+            show("review");
           }}
         />
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { logoPalette } from "./logoPalette";
 import { useEffect, useState, useRef } from "react";
 import Store from "../[code]/Store";
 
@@ -24,6 +25,27 @@ export default function Draft() {
     };
   }, []);
   const desktop = snapshot?.desktop;
+  const analyze = snapshot?.analyzeLogo;
+  const revision = snapshot?.logoRevision;
+  useEffect(() => {
+    if (!analyze || !images.logo || !/^data:image\/(webp|png|jpeg);base64,/.test(images.logo)) return;
+    const logo = new Image();
+    logo.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 48;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(logo, 0, 0, 48, 48);
+      const palette = logoPalette(ctx.getImageData(0, 0, 48, 48).data);
+      (window as BridgeWindow).ReactNativeWebView?.postMessage(
+        JSON.stringify({ kind: "palette", revision, ...palette }),
+      );
+    };
+    logo.src = images.logo;
+    return () => {
+      logo.onload = null;
+    };
+  }, [analyze, revision, images.logo]);
   const live = !!snapshot?.live;
   const previous = useRef<Snapshot | undefined>(undefined);
   useEffect(() => {

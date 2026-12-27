@@ -30,6 +30,7 @@ export function StoreGuide({
   dirty,
   show,
   preview,
+  assistant,
   library,
   contact,
   busy,
@@ -42,6 +43,7 @@ export function StoreGuide({
   dirty: boolean;
   show: (step: Step) => void;
   preview: () => void;
+  assistant?: () => void;
   library: () => void;
   contact: string;
   busy: boolean;
@@ -80,7 +82,7 @@ export function StoreGuide({
         <Tap
           accessibilityRole="button"
           disabled={busy}
-          onPress={count ? preview : () => show("products")}
+          onPress={count ? preview : (assistant ?? (() => show("products")))}
           style={[
             s.row,
             {
@@ -95,12 +97,15 @@ export function StoreGuide({
         >
           <Ionicons name={count ? "create-outline" : "basket-outline"} color={colors.deep} size={21} />
           <Text style={[s.label, { color: colors.deep, flexShrink: 1 }]}>
-            {count ? "Editar sobre mi página" : "Empezar con mis productos"}
+            {count ? "Editar sobre mi página" : assistant ? "Crear mi página" : "Empezar con mis productos"}
           </Text>
         </Tap>
       </View>
       <Card>
         <Eyebrow>{active ? "Editar mi página" : "Prepara tu página en 4 pasos"}</Eyebrow>
+        {!!count && assistant && (
+          <GhostButton label="Probar un diseño para mi marca" disabled={busy} onPress={assistant} />
+        )}
         {steps.map((step, i) => (
           <Tap
             key={step}
