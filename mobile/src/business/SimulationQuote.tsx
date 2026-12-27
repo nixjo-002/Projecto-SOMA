@@ -92,10 +92,14 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
       const { id, created_at, ...snapshot } = await api<Quote & { id: string; created_at: string }>(
         "business/quotes",
         session,
-        { ...quoteRequest(recipe, product, terms), save: true },
+        { ...quoteRequest(recipe, product, terms), expectedCost: q.cost, save: true },
       );
       saved({ id, created_at, snapshot }, order);
     } catch (e) {
+      if (e instanceof Error && e.message.includes("Cambió el costo")) {
+        setPreview(undefined);
+        retry((n) => n + 1);
+      }
       fail(e instanceof Error ? e.message : "No se pudo guardar la cotización.");
       wait(false);
       sending.current = false;
@@ -187,6 +191,11 @@ export function SimulationQuote({ recipe, plan, data, session, close, added, sav
               goal={q.goal}
               packaging={q.product.packaging * q.quantity}
             />
+            {q.pricing?.replacement && (
+              <Text style={s.small}>
+                Precios actualizados de {q.pricing.names.join(", ")}. El precio al cliente se conserva.
+              </Text>
+            )}
             {q.price < q.suggested && (
               <View style={{ gap: 2 }}>
                 <AmountRow

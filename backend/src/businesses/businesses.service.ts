@@ -1,3 +1,4 @@
+import { currentRecipes, pricingOffers } from './current-prices';
 import { businessContext, currentBusinessId } from './business-context';
 import { savePanelIdentity, type PanelIdentity } from './panel-identity';
 import {
@@ -6,11 +7,7 @@ import {
 } from './dto/cost-defaults.dto';
 import { CashDto } from './dto/cash.dto';
 import { cashBook, recordCash } from './cash';
-import {
-  priceReview,
-  replacementRecipes,
-  type Offer as CurrentOffer,
-} from './price-review';
+import { priceReview, replacementRecipes } from './price-review';
 import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
 import { agenda } from './orders.service';
@@ -171,10 +168,7 @@ export class BusinessesService {
       await Promise.all([
         inventory(this.db, shop.id),
         agenda(this.db, shop.id),
-        this.rows<Offer & { created_at: Date; minimum: number }>(
-          'SELECT id,name,icon,supplier,unit,size,cents,minimum::float8,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
-          args,
-        ),
+        pricingOffers(this.db.getPool(), shop.id, false),
         this.recipes(shop.id),
         this.rows<Product & { pictured: boolean }>(
           'SELECT id,family,revision,name,icon,recipe,stock_offer AS "stockOffer",portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
@@ -300,7 +294,11 @@ export class BusinessesService {
     const catalog = r.components?.length ? await this.recipes(id) : [];
     if (r.components?.length)
       dependencies({ ...r, ingredients }, catalog, version.family);
-    return { id, version, ingredients, catalog };
+    const [draft, ...parts] = await currentRecipes(this.db.getPool(), id, [
+      { ...r, ...version, id: version.family, ingredients },
+      ...catalog,
+    ]);
+    return { id, version, ingredients: draft.ingredients, catalog: parts };
   }
   async previewRecipe(owner: string, r: RecipeDto) {
     const { ingredients, catalog } = await this.recipeDraft(owner, r);
@@ -349,11 +347,12 @@ export class BusinessesService {
   async recipeCost(owner: string, key: string, quantity?: number) {
     const id = await this.business(owner);
     const recipe = await this.findRecipe(id, key);
-    return batchCost(
+    const catalog = recipe.components?.length ? await this.recipes(id) : [];
+    const [root, ...parts] = await currentRecipes(this.db.getPool(), id, [
       recipe,
-      recipe.components?.length ? await this.recipes(id) : [],
-      quantity,
-    );
+      ...catalog,
+    ]);
+    return batchCost(root, parts, quantity);
   }
   private async findRecipe(id: string, key: string) {
     const [recipe] = await this.rows<StoredRecipe>(
@@ -474,7 +473,7 @@ export class BusinessesService {
     const recipe = await this.findRecipe(id, product.recipe);
     if (q.offers.length !== recipe.ingredients.length)
       throw new BadRequestException('Revisa los insumos.');
-    if (q.simulation && (q.extra || q.replacement))
+    if (q.simulation && q.extra)
       throw new BadRequestException('Revisa las condiciones de la simulación.');
     if (
       q.day &&
@@ -487,7 +486,7 @@ export class BusinessesService {
         'El precio con el adicional supera el límite.',
       );
     const terms = simulationTerms(q, product, recipe);
-    const originalIds = recipe.ingredients.map((i) => i.id);
+    const stored = recipe.ingredients;
     const offers = await this.offers(id, q.offers);
     recipe.ingredients = recipe.ingredients.map((item, i) => {
       const next = offers[i];
@@ -496,6 +495,7 @@ export class BusinessesService {
         next.name.toLowerCase() !== item.name.toLowerCase()
       )
         throw new BadRequestException('El insumo o la unidad no coincide.');
+      if (next.id === item.id) return item;
       return { ...next, quantity: item.quantity, waste: item.waste ?? 0 };
     });
     const catalog = recipe.components?.length ? await this.recipes(id) : [];
@@ -504,16 +504,23 @@ export class BusinessesService {
     let totals = base;
     let priced = recipe;
     const changes = new Set<string>();
-    if (q.replacement !== undefined) {
-      const current = await this.rows<CurrentOffer>(
-        'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
-        [id],
-      );
+    const current = await pricingOffers(
+      this.db.getPool(),
+      id,
+      q.replacement === undefined,
+    );
+    const useCurrent = q.replacement ?? true;
+    if (current.length) {
       // Conservar los identificadores de consumo. Solo se estima el precio de reposición.
       const used = [recipe, ...base.preparations.map((p) => p.recipe)];
       const [root, ...parts] = replacementRecipes(used, current);
+      const purchased = new Set(
+        current.filter((o) => o.purchaseDay).map((o) => o.id),
+      );
       root.ingredients = root.ingredients.map((item, i) =>
-        originalIds[i] !== item.id ? recipe.ingredients[i] : item,
+        stored[i].id !== item.id && !purchased.has(item.id)
+          ? recipe.ingredients[i]
+          : item,
       );
       [root, ...parts].forEach((r, index) =>
         r.ingredients.forEach((item, i) => {
@@ -521,7 +528,7 @@ export class BusinessesService {
             changes.add(item.name);
         }),
       );
-      if (q.replacement && changes.size) {
+      if (useCurrent && changes.size) {
         priced = root;
         totals = calculate(root, product, order, parts);
       }
@@ -551,7 +558,7 @@ export class BusinessesService {
         pricing: {
           names: [...changes],
           original: base.cost,
-          replacement: q.replacement,
+          replacement: useCurrent,
         },
       }),
       ...(q.extra && { extra: q.extra }),

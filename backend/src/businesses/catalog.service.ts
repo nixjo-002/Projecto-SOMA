@@ -1,3 +1,4 @@
+import { currentRecipes } from './current-prices';
 import { recordVisit, catalogStats } from './catalog-stats';
 import { activeCampaign, inspectCampaign, priceLines } from './campaign';
 import type { PoolClient } from 'pg';
@@ -687,7 +688,8 @@ export class CatalogService {
         'SELECT id,name,family,revision,steps,portions,active,waiting,hourly,extras,ingredients,components FROM business_recipes WHERE business_id=$1',
         [id],
       );
-      const recipe = recipes.find((r) => r.id === product.recipe);
+      const priced = await currentRecipes(c, id, recipes);
+      const recipe = priced.find((r) => r.id === product.recipe);
       if (!recipe) throw new BadRequestException('Receta no disponible.');
       const inputs = {
         quantity: request.quantity,
@@ -700,7 +702,7 @@ export class CatalogService {
           : product,
         recipe,
         ...inputs,
-        ...calculate(recipe, product, inputs, recipes),
+        ...calculate(recipe, product, inputs, priced),
       };
       const {
         rows: [quote],

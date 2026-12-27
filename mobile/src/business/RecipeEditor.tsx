@@ -2,8 +2,18 @@ import { CakeScaleReview } from "./CakeScaleReview";
 import { initialScale, scaleCake } from "./cakeScale";
 import { cakeRoles, isCake } from "./cake";
 import { PurchaseRow } from "./PurchaseRow";
-import type { CakeRole } from "./model";
-import { Chips } from "../member/finance/kit";
+import {
+  type CakeRole,
+  money,
+  unitPrice,
+  portions,
+  recipeChoices,
+  recipeName,
+  type Offer,
+  type Recipe,
+  type Workshop,
+} from "./model";
+import { Chips, Sheet, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { PartSize, PartSummary, useRecipeReview } from "./RecipeParts";
 import { IngredientAmount } from "./IngredientAmount";
 import { measureIngredient, type Measurement } from "./recipeMeasure";
@@ -29,18 +39,7 @@ import { useSetting } from "../components/SomaMascot";
 import Tap from "../components/Tap";
 import { useMovementDraft } from "../updateAccess";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Sheet, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { Browse, Choice } from "./Browse";
-import {
-  money,
-  unitPrice,
-  portions,
-  recipeChoices,
-  recipeName,
-  type Offer,
-  type Recipe,
-  type Workshop,
-} from "./model";
 import {
   basics,
   draftFor,
@@ -136,7 +135,16 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
     () => [...extra, ...data.offers.filter((o) => !extra.some((x) => x.id === o.id))],
     [data.offers, extra],
   );
-  const offers = useMemo(() => new Map(supplies.map((o) => [o.id, o])), [supplies]);
+  const offers = useMemo(() => {
+    const index = new Map(supplies.map((o) => [o.id, o]));
+    // Mantener el identificador del ingrediente de la receta al simular el precio actual.
+    for (const [id, current] of Object.entries(data.stock.versions ?? {})) {
+      const stored = index.get(id);
+      const reference = index.get(current);
+      if (stored && reference) index.set(id, { ...stored, cents: reference.cents });
+    }
+    return index;
+  }, [supplies, data.stock.versions]);
   const current = useMemo(() => currentIds(supplies), [supplies]);
   const editingOffer = line && !line.part ? line.id : undefined;
   const options = useMemo(

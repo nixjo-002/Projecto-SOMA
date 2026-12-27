@@ -13,7 +13,10 @@ import type { Edit } from "./Editor";
 
 const date = (o: Offer) => new Date(o.created_at).toLocaleDateString("es-EC");
 function PriceRow({ line, best, edit }: { line: PriceLine; best: boolean; edit: (v: Edit) => void }) {
-  const { current: o, previous } = line;
+  const { current: o } = line;
+  const previous = o.recordedCents
+    ? [{ ...o, cents: o.recordedCents, purchaseDay: null }, ...line.previous]
+    : line.previous;
   const [open, toggle] = useState(false);
   const last = previous[0];
   return (
@@ -27,7 +30,8 @@ function PriceRow({ line, best, edit }: { line: PriceLine; best: boolean; edit: 
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={s.label}>{o.supplier}</Text>
           <Text style={s.small}>
-            {o.size} {o.unit} · {date(o)}
+            {o.size} {o.unit} ·{" "}
+            {o.purchaseDay ? "Compra del " + o.purchaseDay.split("-").reverse().join("/") : date(o)}
           </Text>
         </View>
         <View style={{ alignItems: "flex-end", flexShrink: 1 }}>

@@ -2,6 +2,8 @@ import { money as formatMoney } from "../member/format";
 export type Item = { id: string; name: string };
 export type Offer = Item & {
   minimum?: number;
+  purchaseDay?: string | null;
+  recordedCents?: number | null;
   icon?: string | null;
   supplier: string;
   unit: string;
