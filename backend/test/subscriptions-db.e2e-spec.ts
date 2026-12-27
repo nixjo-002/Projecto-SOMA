@@ -314,6 +314,119 @@ suite('Servicios de SOMA', () => {
       },
     ]);
   });
+  it('contrata desde cero, permite corregir y activa un solo plan al aprobar', async () => {
+    const user = randomUUID();
+    const initial = await service.list();
+    const settings = initial.settings;
+    const proof = (
+      await sharp({
+        create: { width: 10, height: 10, channels: 3, background: 'white' },
+      })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
+    const request = {
+      previous: '0',
+      plan: 'web',
+      months: 1,
+      cents: 750,
+      revision: 1,
+      proof,
+      reference: randomUUID(),
+      instructionRevision: settings.revision + 1,
+    };
+    await pool.query(
+      "INSERT INTO users(id,first_name,second_name,cedula,email,password,is_active) VALUES ($1,'Test','Alta',$2,$3,'!',true)",
+      [
+        user,
+        String(Math.floor(Math.random() * 9e9) + 1e9),
+        user + '@example.invalid',
+      ],
+    );
+    try {
+      expect((await service.mine(user)).offers).toHaveLength(3);
+      await expect(service.submit(user, request)).rejects.toThrow(
+        'instrucciones',
+      );
+      await service.updateInstructions('admin', {
+        instructions: 'Transferencia de prueba',
+        revision: settings.revision,
+      });
+      await expect(
+        service.updateInstructions('admin', settings),
+      ).rejects.toThrow();
+      await expect(
+        service.submit(user, { ...request, cents: 1 }),
+      ).rejects.toThrow();
+      await service.submit(user, request);
+      const pending = async () =>
+        (
+          await pool.query<{ id: string }>(
+            'SELECT id FROM soma_renewals WHERE target=$1 AND reviewed IS NULL',
+            [user],
+          )
+        ).rows[0].id;
+      expect(await service.mine(user)).toMatchObject({
+        plans: [],
+        offers: [{ plan: 'personal' }, { plan: 'web', pending: true }],
+      });
+      await expect(
+        service.submit(user, {
+          ...request,
+          plan: 'business',
+          cents: 375,
+          reference: randomUUID(),
+        }),
+      ).rejects.toThrow();
+      await expect(
+        service.submit(user, { ...request, plan: 'personal', cents: 250 }),
+      ).rejects.toThrow();
+      await service.review('admin', {
+        id: await pending(),
+        decision: 'reject',
+        reason: 'Foto borrosa',
+      });
+      expect((await service.mine(user)).offers).toContainEqual(
+        expect.objectContaining({ plan: 'web', reason: 'Foto borrosa' }),
+      );
+      await service.submit(user, request);
+      const approval = {
+        id: await pending(),
+        decision: 'approve' as const,
+        reason: '',
+      };
+      const attempts = await Promise.allSettled([
+        service.review('admin', approval),
+        service.review('admin', approval),
+      ]);
+      expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await service.mine(user)).toMatchObject({
+        plans: [{ plan: 'web', renewed: true }],
+        offers: [{ plan: 'personal' }],
+      });
+      await expect(
+        service.submit(user, { ...request, reference: randomUUID() }),
+      ).rejects.toThrow();
+      expect(
+        (
+          await pool.query(
+            'SELECT cents FROM soma_service_events WHERE target=$1',
+            [user],
+          )
+        ).rows,
+      ).toEqual([{ cents: 750 }]);
+    } finally {
+      await pool.query('DELETE FROM soma_renewals WHERE target=$1', [user]);
+      await pool.query('DELETE FROM soma_service_events WHERE target=$1', [
+        user,
+      ]);
+      await pool.query('DELETE FROM users WHERE id=$1', [user]);
+      await pool.query(
+        'UPDATE soma_payment_instructions SET instructions=$1,revision=$2 WHERE revision=$2::int+1',
+        [settings.instructions, settings.revision],
+      );
+    }
+  });
   it('audita una tarifa y rechaza cambios con revisión antigua', async () => {
     const client = await pool.connect();
     try {

@@ -39,6 +39,7 @@ type Transfer = GroupIncome &
     coveredFund: number;
   };
 export type Data = {
+  settings: { instructions: string; revision: number };
   changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: Code }[];
   pending: {
     id: string;
@@ -120,7 +121,17 @@ function collections(today: string, events: Entry[], payouts: Transfer[]) {
     });
 }
 
-export function mobileServices({ today, plans, users, groups, events, pending, payouts, changes }: Data) {
+export function mobileServices({
+  today,
+  plans,
+  users,
+  groups,
+  events,
+  pending,
+  payouts,
+  changes,
+  settings,
+}: Data) {
   const r = serviceIncome(today, today.slice(0, 7), events, payouts);
   const through = new Date(Date.parse(today + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10);
   const pendingPrices = new Map(pending.map((p) => [p.target + '/' + p.plan, p.cents]));
@@ -141,6 +152,7 @@ export function mobileServices({ today, plans, users, groups, events, pending, p
       status,
     }));
   return {
+    settings,
     changes,
     today,
     plans,

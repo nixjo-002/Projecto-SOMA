@@ -198,7 +198,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           return json(await upstream('/subscriptions/proof/' + parts[3]));
         }
       }
-      if (request.method === 'POST' && ['manage/services', 'manage/services/review', 'manage/services/plan'].includes(path)) {
+      if (request.method === 'POST' && ['manage/services', 'manage/services/review', 'manage/services/plan', 'manage/services/instructions'].includes(path)) {
         try {
           const body = await readJsonLimited(request, API_BODY_LIMIT);
           return json(await upstream('/subscriptions' + path.slice('manage/services'.length),

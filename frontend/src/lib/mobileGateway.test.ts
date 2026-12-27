@@ -932,7 +932,7 @@ it.each(['POST', 'GET'])('limita %s de renovaciones a la sesión del socio', asy
 describe('native service administration', () => {
   const admin = token('admin','admin');
   const path = 'manage/services';
-  it.each(['', '/plan', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
+  it.each(['', '/plan', '/instructions', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
     fetchMock.mockResolvedValueOnce(Response.json({ active:true }));
     expect((await mobileGateway(request(path+suffix),(path+suffix).split('/'))).status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -941,7 +941,7 @@ describe('native service administration', () => {
     fetchMock.mockImplementation(async()=>Response.json({active:true}));
     const invalid = path+'/proof/invalid';
     expect((await mobileGateway(request(invalid,admin),invalid.split('/'))).status).toBe(404);
-    for(const suffix of ['', '/review', '/plan']){
+    for(const suffix of ['', '/review', '/plan', '/instructions']){
       const route=path+suffix;
       const req=new Request(request(route,admin),{method:'POST',body:'{}',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'}});
       expect((await mobileGateway(req,route.split('/'))).status).toBe(200);

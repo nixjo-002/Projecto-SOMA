@@ -8,6 +8,7 @@ import { DatabaseService } from '../database.service';
 import { DEFAULT_CATEGORIES } from '../personal-management/personal-management.service';
 import { proofImage } from '../common/proof-image';
 import type {
+  InstructionsDto,
   PlanDto,
   ReviewDto,
   RenewalDto,
@@ -72,36 +73,49 @@ export class SubscriptionsService {
   constructor(private db: DatabaseService) {}
   async list() {
     const pool = this.db.getPool();
-    const [plans, users, groups, events, date, payouts, pending, changes] =
-      await Promise.all([
-        pool.query(
-          "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
-        ),
-        pool.query(
-          `SELECT u.id,u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,u.cedula,
+    const [
+      plans,
+      users,
+      groups,
+      events,
+      date,
+      payouts,
+      pending,
+      changes,
+      settings,
+    ] = await Promise.all([
+      pool.query(
+        "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
+      ),
+      pool.query(
+        `SELECT u.id,u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,u.cedula,
           u.telefono,u.is_active AS active,p.is_active AS personal,
           coalesce((SELECT json_agg(json_build_object('id',gm.group_id,'status',gm.status,'admin',gm.is_group_admin))
                     FROM group_members gm WHERE gm.user_id=u.id),'[]') AS memberships
           FROM users u LEFT JOIN personal_profiles p ON u.id=p.user_id WHERE u.closed_at IS NULL AND u.account_owner_id IS NULL AND NOT coalesce(u.is_soma,false) ORDER BY u.second_name,u.first_name`,
-        ),
-        pool.query(
-          `SELECT g.id,g.name,g.cycle_year,g.slug,
+      ),
+      pool.query(
+        `SELECT g.id,g.name,g.cycle_year,g.slug,
           g.modules_config->'adminFee'->>'amount' AS amount,
           g.modules_config->'adminFee'->>'enabled' = 'true' AS enabled FROM savings_groups g ORDER BY cycle_year DESC,name`,
-        ),
-        pool.query<Event>(
-          `SELECT ${fields} FROM soma_service_events ORDER BY id DESC`,
-        ),
-        pool.query<{ day: string }>(`SELECT ${today}::text AS day`),
-        subscriptionPayouts(pool),
-        pool.query(
-          `SELECT id,target,plan,reference,cents,months,submitted FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
-        ),
-        pool.query(`SELECT plan, revision, actor, before_terms AS "before", after_terms AS "after",
+      ),
+      pool.query<Event>(
+        `SELECT ${fields} FROM soma_service_events ORDER BY id DESC`,
+      ),
+      pool.query<{ day: string }>(`SELECT ${today}::text AS day`),
+      subscriptionPayouts(pool),
+      pool.query(
+        `SELECT id,target,plan,reference,cents,months,submitted,previous IS NULL AS enrollment FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
+      ),
+      pool.query(`SELECT plan, revision, actor, before_terms AS "before", after_terms AS "after",
           (created AT TIME ZONE 'America/Guayaquil')::date::text AS day
           FROM soma_plan_changes ORDER BY created DESC LIMIT 100`),
-      ]);
+      pool.query<{ instructions: string; revision: number }>(
+        'SELECT instructions,revision FROM soma_payment_instructions',
+      ),
+    ]);
     return {
+      settings: settings.rows[0],
       changes: changes.rows,
       pending: pending.rows,
       plans: plans.rows,
@@ -112,21 +126,45 @@ export class SubscriptionsService {
       today: date.rows[0].day,
     };
   }
+  async updateInstructions(actor: string, d: InstructionsDto) {
+    const result = await this.db
+      .getPool()
+      .query(
+        'UPDATE soma_payment_instructions SET instructions=$1,revision=revision+1,actor=$2,updated=now() WHERE revision=$3',
+        [d.instructions.trim(), actor, d.revision],
+      );
+    if (!result.rowCount) throw stale();
+    return { ok: true };
+  }
   async mine(target: string) {
-    const { rows } = await this.db.getPool().query<{ today: string }>(
-      `
- SELECT ${today}::text AS today,e.id AS previous,p.code AS plan,p.title,p.cents,p.months,p.revision,p.reminder,
+    const { rows } = await this.db
+      .getPool()
+      .query<{ today: string; previous: string }>(
+        `
+ SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,
+ CASE WHEN r.reviewed IS NULL THEN coalesce(r.cents,p.cents) ELSE p.cents END AS cents,
+ CASE WHEN r.reviewed IS NULL THEN coalesce(r.months,p.months) ELSE p.months END AS months,
+ p.revision,p.reminder,p.grace,s.instructions,s.revision AS "instructionRevision",
  e.ends::text AS ends,(e.ends+e.grace)::text AS "accessUntil",
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.reviewed>now()-interval '24 hours') AS renewed,
- e.action='pause' AS paused, e.ends-${today} AS days,
+ coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
- FROM (SELECT DISTINCT ON(service) * FROM soma_service_events
- WHERE target=$1 AND service<>'group' ORDER BY service,id DESC) e
- JOIN soma_plans p ON p.code=e.plan
- LEFT JOIN LATERAL (SELECT id,reviewed,reason FROM soma_renewals WHERE target=$1 AND service=e.service AND (previous=e.id OR reviewed IS NULL) ORDER BY submitted DESC LIMIT 1) r ON true`,
-      [target],
-    );
-    return { plans: rows, today: rows[0]?.today };
+ FROM soma_plans p CROSS JOIN soma_payment_instructions s
+ LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action FROM soma_service_events
+ WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
+ LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months FROM soma_renewals
+ WHERE target=$1 AND service=p.service AND (reviewed IS NULL OR (plan=p.code AND previous IS NOT DISTINCT FROM e.id))
+ ORDER BY (reviewed IS NULL) DESC,submitted DESC LIMIT 1) r ON true
+ WHERE p.service<>'group' AND (e.id IS NULL OR e.plan=p.code)
+ AND (r.id IS NULL OR r.reviewed IS NOT NULL OR r.plan=p.code)
+ ORDER BY p.service DESC,p.cents,p.code`,
+        [target],
+      );
+    return {
+      plans: rows.filter((p) => p.previous !== '0'),
+      offers: rows.filter((p) => p.previous === '0'),
+      today: rows[0]?.today,
+    };
   }
   async submit(target: string, d: RenewalDto) {
     const reference = d.reference.trim();
@@ -137,14 +175,35 @@ export class SubscriptionsService {
     const c = await this.db.getPool().connect();
     try {
       await c.query('BEGIN');
-      await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [target]);
+      // Match record() lock order so concurrent price edits cannot interleave with an enrollment.
+      const plan = await c.query(
+        "SELECT 1 FROM soma_plans WHERE code=$1 AND revision=$2 AND service<>'group' FOR SHARE",
+        [d.plan, d.revision],
+      );
+      if (!plan.rowCount) throw stale();
+      const owner = await c.query(
+        'SELECT id FROM users WHERE id=$1 AND closed_at IS NULL AND account_owner_id IS NULL AND NOT coalesce(is_soma,false) FOR UPDATE',
+        [target],
+      );
+      if (!owner.rowCount) throw stale();
+      if (d.previous === '0') {
+        const settings = await c.query(
+          "SELECT 1 FROM soma_payment_instructions WHERE revision=$1 AND instructions<>'' FOR SHARE",
+          [d.instructionRevision],
+        );
+        if (!settings.rowCount)
+          throw new ConflictException(
+            'Actualiza las instrucciones de pago antes de contratar.',
+          );
+      }
       const result = await c.query(
         `INSERT INTO soma_renewals(target,plan,service,previous,cents,months,grace,reference,proof)
  SELECT $1,p.code,p.service,e.id,p.cents,p.months,p.grace,$7,$8 FROM soma_plans p
- JOIN LATERAL (SELECT * FROM soma_service_events WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
+ LEFT JOIN LATERAL (SELECT * FROM soma_service_events WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
  WHERE p.code=$2 AND p.service<>'group' AND p.revision=$3 AND p.cents=$4 AND p.months=$5
- AND e.id=$6 AND e.plan=p.code AND e.action<>'pause' AND e.ends<=${today}+7
+ AND ((e.id IS NULL AND $6::text='0') OR (e.id::text=$6 AND e.plan=p.code AND e.action<>'pause' AND e.ends<=${today}+7))
  AND NOT EXISTS(SELECT 1 FROM soma_service_events WHERE lower(reference)=lower($7))
+ AND NOT EXISTS(SELECT 1 FROM soma_renewals WHERE target=$1 AND reviewed IS NULL AND lower(reference)=lower($7))
  ON CONFLICT DO NOTHING RETURNING id`,
         [
           target,
@@ -197,7 +256,7 @@ export class SubscriptionsService {
     const {
       rows: [pending],
     } = await pool.query<SubscriptionDto>(
-      `SELECT r.target,r.plan,(SELECT id FROM soma_service_events WHERE target=r.target AND service=r.service ORDER BY id DESC LIMIT 1) AS previous,r.cents,r.months,r.reference,p.revision,${today}::text AS today FROM soma_renewals r JOIN soma_plans p ON p.code=r.plan WHERE r.id=$1 AND r.reviewed IS NULL`,
+      `SELECT r.target,r.plan,CASE WHEN r.previous IS NULL THEN '0' ELSE (SELECT id::text FROM soma_service_events WHERE target=r.target AND service=r.service ORDER BY id DESC LIMIT 1) END AS previous,r.cents,r.months,r.reference,p.revision,${today}::text AS today FROM soma_renewals r JOIN soma_plans p ON p.code=r.plan WHERE r.id=$1 AND r.reviewed IS NULL`,
       [d.id],
     );
     if (!pending) throw stale();
@@ -259,9 +318,7 @@ export class SubscriptionsService {
       if (
         renewal &&
         (proof?.id !== renewal ||
-          !last ||
-          last.plan !== d.plan ||
-          last.action === 'pause')
+          (last && (last.plan !== d.plan || last.action === 'pause')))
       )
         throw stale();
       const courtesy = d.action === 'courtesy';

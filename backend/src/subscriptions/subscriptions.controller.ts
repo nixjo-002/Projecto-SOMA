@@ -12,6 +12,7 @@ import {
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
 import {
+  InstructionsDto,
   PriceDto,
   ReviewDto,
   RenewalDto,
@@ -25,6 +26,12 @@ export class SubscriptionsController {
   constructor(private service: SubscriptionsService) {}
   @Get() list() {
     return this.service.list();
+  }
+  @Post('instructions') instructions(
+    @CurrentUser() u: AuthUser,
+    @Body() d: InstructionsDto,
+  ) {
+    return this.service.updateInstructions(u.sub, d);
   }
   @Post('plan') plan(@CurrentUser() u: AuthUser, @Body() d: PriceDto) {
     return this.service.price(d, u.sub);

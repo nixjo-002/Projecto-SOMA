@@ -31,7 +31,12 @@ export class PriceDto extends PlanDto {
   @IsInt() @Min(0) @Max(30) grace: number;
   @IsOptional() @IsInt() @Min(1) @Max(30) reminder?: number;
 }
+export class InstructionsDto {
+  @IsInt() @Min(0) revision: number;
+  @IsString() @MaxLength(800) instructions: string;
+}
 export class RenewalDto extends PlanDto {
+  @IsOptional() @IsInt() @Min(1) instructionRevision?: number;
   @Matches(/^\d{1,19}$/) previous: string;
   @IsString() @MaxLength(100) reference: string;
   @IsBase64() @MaxLength(900000) proof: string;
