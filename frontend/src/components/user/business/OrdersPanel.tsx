@@ -8,7 +8,7 @@ import { deliveryDay } from '@/lib/business/deliveryClock';
 import { todayEcuador, weekdayLong } from '@/lib/business/format';
 import { money, type Workshop } from '@/lib/business/model';
 import { balances } from '@/lib/business/navigation';
-import { due, labels, openOrder, paid, when, type Order } from '@/lib/business/orders';
+import { collectionDay, due, labels, openOrder, paid, paymentLabel, when, type Order } from '@/lib/business/orders';
 import { saleRows, saleTotals } from '@/lib/business/sales';
 import { productionDays, workStatus } from '@/lib/business/workshopSchedule';
 import { useScheduleTime } from './TodayPanel';
@@ -23,7 +23,14 @@ function Stage({ order, title }: { order: Order; title: string }) {
     return <span className={`inline-block rounded-xl px-2.5 py-1.5 text-sm font-bold text-[#1E4D2B] ${tone}`}>{title}</span>;
 }
 
-function OrderCard({ order, data, open }: { order: Order; data: Workshop; open: (order: Order) => void }) {
+/** «Pago acordado» de un saldo (paymentLabel de la app), en rojo desde el día del cobro. */
+function PaymentDue({ day, data }: { day?: string | null; data: Workshop }) {
+    if (!day) return null;
+    const today = data.cash?.today ?? todayEcuador();
+    return <p className={`text-[15px] font-bold ${day <= today ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{paymentLabel(day, today)}</p>;
+}
+
+export function OrderCard({ order, data, open }: { order: Order; data: Workshop; open: (order: Order) => void }) {
     const customer = data.customers.find((c) => c.id === order.customer)?.name;
     if (order.cart) {
         const lines = data.orders.filter((line) => line.cart === order.cart);
@@ -36,6 +43,7 @@ function OrderCard({ order, data, open }: { order: Order; data: Workshop; open: 
                 <p className="text-[15px] font-bold text-[#13251A]">{lines.length} productos · {money(totals.net)}</p>
                 <p className="text-[15px] text-[#4B5A50]">Entrega {when(order.delivery)}</p>
                 {!totals.cancelled && <p className="text-[15px] font-bold text-[#13251A]">Recibido {money(totals.received)} · Falta {money(totals.due)}</p>}
+                {totals.due > 0 && <PaymentDue day={order.paymentDue} data={data} />}
                 <button type="button" onClick={() => open(order)} className="press min-h-12 w-full rounded-2xl text-base font-bold text-[#1E4D2B]">Ver venta completa</button>
             </Card>
         );
@@ -53,6 +61,7 @@ function OrderCard({ order, data, open }: { order: Order; data: Workshop; open: 
             {order.status !== 'cancelled' && (
                 <p className="text-[15px] font-bold text-[#13251A]">{due(order) ? `Recibido ${money(paid(order))} · Falta ${money(due(order))}` : 'Pagado'}</p>
             )}
+            {due(order) > 0 && <PaymentDue day={order.paymentDue} data={data} />}
             <button type="button" onClick={() => open(order)} className="press min-h-12 w-full rounded-2xl text-base font-bold text-[#1E4D2B]">Ver pedido</button>
         </Card>
     );
@@ -99,13 +108,26 @@ function Workshop({ data, open }: { data: Workshop; open: (order: Order) => void
 export function OrdersPanel({ data, open, start, initialFilter = 'open' }: { data: Workshop; open: (order: Order) => void; start: () => void; initialFilter?: Filter }) {
     const [filter, select] = useState<Filter>(initialFilter);
     const [limit, more] = useState(8);
+    const today = data.cash?.today ?? todayEcuador();
+    // Como la app: Saldos ordena y agrupa por el día de cobro previsto (fecha acordada o, sin ella,
+    // la entrega); las demás vistas, por el día de entrega.
+    const groupDay = (o: Order) => (filter === 'due' ? collectionDay(o, today) : o.delivery.slice(0, 10));
     const orders = useMemo(() => {
         if (filter === 'work') return [];
         const rows = saleRows(data.orders.filter((o) => (filter === 'open' ? openOrder(o) : filter === 'due' ? due(o) > 0 : !openOrder(o))));
-        if (filter === 'open' || filter === 'due') rows.sort((a, b) => a.delivery.localeCompare(b.delivery));
+        if (filter === 'due') rows.sort((a, b) => collectionDay(a, today).localeCompare(collectionDay(b, today)));
+        if (filter === 'open') rows.sort((a, b) => a.delivery.localeCompare(b.delivery));
         if (filter === 'history') rows.reverse();
         return rows;
-    }, [data.orders, filter]);
+    }, [data.orders, filter, today]);
+    const shown = orders.slice(0, limit);
+    const days = shown.reduce<{ day: string; rows: Order[] }[]>((list, order) => {
+        const day = groupDay(order);
+        const last = list[list.length - 1];
+        if (last?.day === day) last.rows.push(order);
+        else list.push({ day, rows: [order] });
+        return list;
+    }, []);
     const { due: pending, delivered } = balances(data.orders);
     const jobs = useMemo(() => productionDays(data.orders).flatMap((day) => day.lines), [data.orders]);
     const started = jobs.filter((o) => o.status === 'preparing').length;
@@ -139,12 +161,19 @@ export function OrdersPanel({ data, open, start, initialFilter = 'open' }: { dat
             {filter === 'work' ? <Workshop data={data} open={open} /> : !orders.length ? (
                 <p className="text-[15px] text-[#4B5A50]">{data.orders.length ? 'No hay pedidos en esta sección.' : 'Aún no tienes pedidos. Crea uno con «Nuevo pedido» desde un producto o una cotización.'}</p>
             ) : (
-                <div className="grid gap-3 xl:grid-cols-2">
-                    {orders.slice(0, limit).map((order) => <OrderCard key={order.cart ?? order.quote} order={order} data={data} open={open} />)}
+                <div className="space-y-4">
+                    {days.map(({ day, rows }) => (
+                        <div key={day} className="space-y-2">
+                            <Eyebrow>{filter === 'due' ? 'Cobro previsto' : 'Entrega'} · {day.split('-').reverse().join('/')}</Eyebrow>
+                            <div className="grid gap-3 xl:grid-cols-2">
+                                {rows.map((order) => <OrderCard key={order.cart ?? order.quote} order={order} data={data} open={open} />)}
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
             {filter !== 'work' && orders.length > limit && (
-                <button type="button" onClick={() => more(limit + 8)} className="press min-h-12 w-full rounded-2xl text-base font-bold text-[#1E4D2B]">Ver más</button>
+                <button type="button" onClick={() => more(limit + 8)} className="press min-h-12 w-full rounded-2xl text-base font-bold text-[#1E4D2B]">Ver más · {limit} de {orders.length}</button>
             )}
         </section>
     );

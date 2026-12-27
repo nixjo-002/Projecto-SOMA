@@ -11,6 +11,7 @@ import type { Product, Workshop } from '@/lib/business/model';
 import type { Order } from '@/lib/business/orders';
 import { CashCard } from './CashPanel';
 import { CatalogCard } from './CatalogCard';
+import { CustomersCard } from './CustomersPanel';
 import { businessKey, createBusiness, fetchDashboard } from './businessApi';
 import { OrderDetail } from './OrderDetail';
 import { InventoryCard } from './InventoryPanel';
@@ -24,7 +25,7 @@ import { SuppliersCard } from './SuppliersPanel';
 import { TodayPanel, type SetupAction } from './TodayPanel';
 
 // «Mi negocio» en la web (docs: la app lo tiene completo en mobile/src/app/socio/negocio.tsx).
-// Hoy y Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
+// Hoy, Pedidos y Clientes (sus saldos por fecha de pago acordada); Pedidos (crear desde una cotización, reprogramar, cobros, entregas, cancelaciones, la
 // preparación con inventario y las ventas de varios productos); el inventario (compras, bajas,
 // mínimos), los insumos, las recetas, los productos, las cotizaciones, los proveedores y sus
 // órdenes de compra, las compras del día, la caja y los resultados, y la Presencia digital (solo
@@ -111,31 +112,34 @@ export function BusinessWorkspace() {
 
     return (
         <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
-            {/* Celular: Hoy, Pedidos, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, Caja y resultados y, en el piloto local, Presencia digital. PC: todo eso a la izquierda y Pedidos a la derecha. */}
+            {/* Celular: Hoy, Pedidos, Clientes, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, Caja y resultados y, en el piloto local, Presencia digital. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
                     <TodayPanel data={data} open={setOrder} showOrders={showOrders} setupAction={setupAction} />
                 </div>
-                <div className="lg:col-start-2 lg:row-span-7 lg:row-start-1">
+                <div className="lg:col-start-2 lg:row-span-8 lg:row-start-1">
                     <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} start={() => setFlow({ kind: 'start' })} />
                 </div>
-                <div id="business-inventory" className="scroll-mt-20 lg:col-start-1 lg:row-start-2">
+                <div className="lg:col-start-1 lg:row-start-2">
+                    <CustomersCard data={data} refresh={resource.refresh} openOrder={setOrder} />
+                </div>
+                <div id="business-inventory" className="scroll-mt-20 lg:col-start-1 lg:row-start-3">
                     <InventoryCard data={data} refresh={resource.refresh} />
                 </div>
-                <div className="lg:col-start-1 lg:row-start-3">
+                <div className="lg:col-start-1 lg:row-start-4">
                     <KitchenCard data={data} refresh={resource.refresh} createOrder={schedule} />
                 </div>
-                <div className="lg:col-start-1 lg:row-start-4">
+                <div className="lg:col-start-1 lg:row-start-5">
                     <SalesCard data={data} refresh={resource.refresh} openOrder={setOrder} createOrder={schedule} open={sales} setOpen={setSales} />
                 </div>
-                <div className="lg:col-start-1 lg:row-start-5">
+                <div className="lg:col-start-1 lg:row-start-6">
                     <SuppliersCard data={data} refresh={resource.refresh} />
                 </div>
-                <div className="lg:col-start-1 lg:row-start-6">
+                <div className="lg:col-start-1 lg:row-start-7">
                     <CashCard data={data} refresh={resource.refresh} orders={() => showOrders('due')} inventory={showInventory} />
                 </div>
                 {data.localCatalog && (
-                    <div className="lg:col-start-1 lg:row-start-7">
+                    <div className="lg:col-start-1 lg:row-start-8">
                         <CatalogCard data={data} refresh={resource.refresh} />
                     </div>
                 )}
