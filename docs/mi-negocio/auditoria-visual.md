@@ -21,17 +21,26 @@ Los resúmenes usan el color elegido para el negocio. Las barras representan par
 - [Cotizaciones](auditoria-cotizaciones.png) compara venta y costo en la misma escala dentro de cada cotización. En el ejemplo, vender 12 panes a $1,50 suma $18 y cuesta $21,10. La pérdida prevista es $3,10.
 - [Probar el precio mínimo](auditoria-precio-minimo.png) abre una nueva cotización con la cantidad y la meta anteriores. El mínimo de $1,76 se calcula con los costos guardados. Multiplicado por 12 da $21,12. Hay que revisar la estimación actual antes de guardar. La opción aparece solo para pérdidas en cotizaciones sin pedido ni solicitud web, con la misma versión vigente del producto y dentro del límite de precio.
 
+## Resultados y Caja
+
+En [Resultados](auditoria-resultados.png), las entregas del mes suman $182. La producción cuesta $105 y hay $3 de bajas. La ganancia es $74. En cambio, los cobros suman $192 y los pagos $74, así que el dinero en caja aumenta $118. Los movimientos de efectivo pueden corresponder a ventas de otras fechas.
+
+- **Cómo se calculó el resultado** muestra los importes por concepto. El [ejemplo sin costos completos](auditoria-resultado-parcial.png) muestra las ventas y explica por qué todavía no se puede calcular la ganancia.
+- En [Caja](auditoria-caja.png) hay $118 registrados. Una vez cubiertos los $19 pendientes quedarían $99. La estimación incluye todas las cuentas pendientes y las compras previstas para siete días. Excluye cobros que aún no se han recibido.
+- En el [gráfico de siete días](auditoria-caja-semana.png), toca una fecha o usa las flechas. El día 23 empieza con $20, entran $55 y salen $8. Termina con $67. El día 24 conserva ese saldo sin registrar movimientos.
+- El aviso de pagos abre **Cuentas**. En el [ejemplo con saldo insuficiente](auditoria-caja-faltante.png), una deuda de $154 deja un faltante de $36. Consultar el aviso no registra un abono.
+
 ## Siguientes prioridades de diseño
 
 Revisión de capturas anteriores y código. Estas propuestas siguen pendientes de probar con los componentes actuales.
 
 | Prioridad | Pantalla | Dificultad observada | Cambio a probar |
 |---|---|---|---|
-| Alta | [Resultados](resultados.png) y [Taller](taller-mes.png) | El resultado, los cobros y los costos se leen en bloques parecidos. | Separar ganancia y efectivo. Marcar costos faltantes antes de interpretar una cifra. |
+| Alta | [Taller](taller-mes.png) | El resumen histórico y la previsión de existencias comparten pantalla. | Diferenciar el mes consultado de las necesidades actuales de producción. |
 | Media | [Recetas](ux-recetas.png) y [Productos](productos.png) | Varias presentaciones se distinguen principalmente por el nombre. | Mostrar la relación entre receta, rendimiento y presentación. Probar nombres largos y fotos ausentes. |
 | Media | [Métricas web](metricas.png) | Se comparan varias cantidades sin mostrar en qué paso se pierden visitas. | Agrupar visitas, carritos y solicitudes del mismo período, con el denominador visible. |
 | Conservar | [Inicio](panel-diario.png) y [Mostrador](venta-carrito.png) | El inicio ya prioriza el trabajo del día y el carrito mantiene visible el importe. | Usarlos como referencia de jerarquía. Comprobar legibilidad con texto ampliado. |
 
 ## Alcance
 
-Se compararon doce capturas de referencia. Se renderizaron los paneles modificados con React Native Web y datos simulados en Chrome a 360 píxeles de ancho. También se comprobó Inventario y la apertura del abono y del editor de precios a 320 píxeles. Los ejemplos aíslan el contenido del panel, sin la navegación completa. No se enviaron pagos. Quedan pendientes pruebas en Android físico con TalkBack, texto ampliado y mediciones de fluidez.
+Se compararon doce capturas de referencia. Se renderizaron los paneles modificados con React Native Web y datos simulados en Chrome a 360 píxeles de ancho. También se comprobó Inventario y la apertura del abono y del editor de precios, la semana de Caja y los casos de datos incompletos a 320 píxeles. Los ejemplos aíslan el contenido del panel, sin la navegación completa. No se enviaron pagos. Quedan pendientes pruebas en Android físico con TalkBack, texto ampliado y mediciones de fluidez.

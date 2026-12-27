@@ -5,114 +5,159 @@ import { Balance, PlanPanel } from "./PlanPanel";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
-import { brand } from "../brand";
+import { palette } from "./panelIdentity";
+import { Details } from "./Details";
+import { ItemIcon } from "./ItemIcon";
+import { BigMoney, Hero } from "../member/ui";
+import { brand, space, typography } from "../brand";
 import Tap from "../components/Tap";
 import { monthLong } from "../member/format";
 import { todayEcuador } from "../member/finance/input";
 import { GhostButton, FormError, Segmented } from "../member/finance/kit";
-import { Bar, Card, Dot, Eyebrow, s } from "../member/ui";
+import { Bar, Card, Eyebrow, s } from "../member/ui";
 import { money, type Workshop } from "./model";
 import { percent, shiftMonth, supplyAlerts, type Report } from "./insights";
 
 type Props = { session: Session; data: Workshop; inventory: () => void; plan?: boolean };
-function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: ReturnType<typeof cashPeriod> }) {
+function Sales({
+  r,
+  recorded,
+  cash,
+  theme,
+}: {
+  theme?: string;
+  r: Report;
+  recorded: number;
+  cash?: ReturnType<typeof cashPeriod>;
+}) {
   const net = monthlyResult(r, recorded);
   const partial = r.missing > 0;
   const empty = !r.count && !net;
-  const comparable = r.measured > 0 && r.profit >= 0 && r.cost >= 0;
+  const colors = palette(theme);
+  const expenses = r.cost + recorded + r.losses + r.cancelledCost + (r.commercial ?? 0);
+  const scale = Math.max(1, r.measured, expenses);
+  const completeCash =
+    cash &&
+    cash.incoming === r.collected + (cash.movements.deposit ?? 0) &&
+    (cash.movements.refund ?? 0) === -r.refunds
+      ? cash
+      : undefined;
+  const noCost = partial && r.missing === r.count;
   const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
   return (
     <>
-      <Card>
-        <Eyebrow>
-          {partial
-            ? "Resultado parcial del mes"
-            : net < 0
-              ? "Pérdida del mes"
-              : net > 0
-                ? "Ganancia del mes"
-                : "Resultado del mes"}
-        </Eyebrow>
-        <Text style={[s.title, { fontSize: 30, color: net < 0 ? brand.danger : brand.forest }]}>
-          {empty ? "Sin entregas" : partial && r.missing === r.count ? "Faltan costos" : money(net)}
-        </Text>
-        {partial && (
-          <Text style={s.small}>
-            {r.missing === 1
-              ? "Se excluye una entrega sin costo real."
-              : "Se excluyen " + r.missing + " entregas sin costo real."}
+      <Hero dots={false} style={{ backgroundColor: colors.color, gap: space.medium }}>
+        <View style={{ gap: space.tight }}>
+          <Text style={[s.eyebrow, { color: brand.surface }]}>
+            {partial
+              ? "Resultado parcial del mes"
+              : net < 0
+                ? "Pérdida del mes"
+                : net > 0
+                  ? "Ganancia del mes"
+                  : "Resultado del mes"}
           </Text>
-        )}
-        <Amount label="Ventas con costo conocido" value={r.measured} />
-        <Amount label="Costo de producción" value={r.cost} />
-        <Amount label="Gastos registrados" value={recorded} />
-        {!!r.commercial && <Amount label="Reembolsos definitivos" value={r.commercial} />}
-        {!!(r.losses + r.cancelledCost) && (
-          <Amount label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />
-        )}
-        <Text style={s.small}>
-          Las ventas cuentan al entregar, aunque el cliente todavía deba parte del pago.
-        </Text>
-      </Card>
-      <Card>
-        <Eyebrow>Movimiento de caja del mes</Eyebrow>
-        <Amount label="Cobros a clientes" value={r.collected} />
-        {!!r.refunds && <Amount label="Devoluciones" value={-r.refunds} />}
-        {cash &&
-          cash.incoming === r.collected + (cash.movements.deposit ?? 0) &&
-          (cash.movements.refund ?? 0) === -r.refunds && (
-            <>
-              {!!cash.movements.deposit && (
-                <Amount label="Aportes de capital" value={cash.movements.deposit} />
-              )}
-              {cash.outgoing > r.refunds && (
-                <Amount label="Pagos y retiros" value={r.refunds - cash.outgoing} />
-              )}
-              <View style={s.divider} />
-              <Amount label="Cambio en caja" value={cash.change} strong />
-            </>
+          {empty || noCost ? (
+            <Text style={[typography.heading, { color: brand.surface }]}>
+              {empty ? "Sin entregas" : "Faltan costos"}
+            </Text>
+          ) : (
+            <BigMoney light value={net / 100} size={36} />
           )}
+          {partial && (
+            <Text style={s.heroText}>
+              {r.missing === 1
+                ? "Se excluye una línea sin costo real."
+                : "Se excluyen " + r.missing + " líneas sin costo real."}
+            </Text>
+          )}
+        </View>
+        {noCost ? (
+          <Amount light label="Ventas entregadas" value={r.sales} />
+        ) : (
+          (!empty || expenses > 0) && (
+            <>
+              <View style={{ gap: space.tight }}>
+                <Amount light label={partial ? "Ventas con costo" : "Ventas entregadas"} value={r.measured} />
+                <Bar pct={(100 * r.measured) / scale} color={brand.surface} height={space.small} />
+              </View>
+              <View style={{ gap: space.tight }}>
+                <Amount light label="Costos y gastos" value={expenses} />
+                <Bar pct={(100 * expenses) / scale} color={brand.gold} height={space.small} />
+              </View>
+            </>
+          )
+        )}
+        <Text style={s.heroText}>
+          {noCost
+            ? "Todavía no se puede calcular la ganancia de estas ventas."
+            : "Las ventas cuentan al entregar, aunque falte cobrar."}
+        </Text>
+      </Hero>
+      <Details label="Cómo se calculó el resultado">
+        <Card>
+          <Amount label={"Ventas entregadas (" + (r.saleCount ?? r.count) + ")"} value={r.sales} />
+          {partial && !noCost && <Amount label="Ventas con costo conocido" value={r.measured} />}
+          {!noCost && <Amount label="Producción" value={r.cost} />}
+          {!noCost && !!r.count && <Amount label="Antes de gastos y bajas" value={r.profit} strong />}
+          {r.measured > 0 && (
+            <Text style={s.label}>Margen antes de gastos · {percent(r.profit, r.measured)}</Text>
+          )}
+          <View style={s.divider} />
+          <Amount label="Gastos registrados" value={recorded} />
+          {!!r.commercial && <Amount label="Reembolsos definitivos" value={r.commercial} />}
+          {!!r.losses && <Amount label="Bajas de inventario" value={r.losses} />}
+          {!!r.cancelledCost && <Amount label="Cancelaciones" value={r.cancelledCost} />}
+          {r.undated > 0 && (
+            <Text style={s.small}>
+              Entregas antiguas sin fecha verificable fuera del informe · {r.undated}
+            </Text>
+          )}
+        </Card>
+      </Details>
+      <Card>
+        <Eyebrow>Caja del mes</Eyebrow>
+        {completeCash ? (
+          <>
+            <Amount label="Cambio en caja" value={completeCash.change} strong />
+            <View style={{ flexDirection: "row", gap: space.page, flexWrap: "wrap" }}>
+              {(
+                [
+                  ["Entradas", completeCash.incoming],
+                  ["Salidas", completeCash.outgoing],
+                ] as const
+              ).map(([label, value]) => (
+                <View key={label} style={{ flexGrow: 1, gap: space.tight }}>
+                  <Text style={s.small}>{label}</Text>
+                  <Text style={s.label}>{money(value)}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <Amount label="Cobros a clientes" value={r.collected} />
+        )}
         <Text style={s.small}>
           Los cobros incluyen anticipos y pagos de otros meses. Los aportes aumentan la caja sin generar
           ganancias.
         </Text>
-      </Card>
-      <Card>
-        <Eyebrow>Antes de gastos y bajas</Eyebrow>
-        <Text style={[s.title, { fontSize: 28, color: r.profit < 0 ? "#98351E" : brand.forest }]}>
-          {r.count > r.missing ? money(r.profit) : "Sin datos"}
-        </Text>
-        {r.measured > 0 && (
-          <View style={s.row}>
-            {comparable && <Dot color={brand.forest} />}
-            <Text style={[s.label, { flex: 1 }]}>
-              Margen · {percent(r.profit, r.measured).replace(" ", "\u00a0")}
-            </Text>
-          </View>
-        )}
-        {comparable && (
-          <View style={{ flexDirection: "row", height: 10, borderRadius: 5, overflow: "hidden" }}>
-            <View style={{ flex: r.cost, backgroundColor: brand.gold }} />
-            <View style={{ flex: r.profit, backgroundColor: brand.forest }} />
-          </View>
-        )}
-        <Amount label={"Ventas entregadas (" + (r.saleCount ?? r.count) + ")"} value={r.sales} />
-        {r.missing > 0 && (
-          <>
-            <Text style={s.small}>Se excluyen del resultado {r.missing} entregas sin costo real.</Text>
-            <Amount label="Ventas con costo" value={r.measured} />
-          </>
-        )}
-        <Amount label="Producción" value={r.cost} color={comparable ? brand.gold : undefined} />
-        <Text style={s.small}>
-          El margen compara la ganancia antes de gastos con las ventas de costo conocido.
-        </Text>
-        {r.undated > 0 && (
-          <Text style={s.small}>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Text>
+        {completeCash ? (
+          <Details label="Ver movimientos del mes">
+            <Amount label="Cobros a clientes" value={r.collected} />
+            {!!r.refunds && <Amount label="Devoluciones" value={-r.refunds} />}
+            {!!completeCash.movements.deposit && (
+              <Amount label="Aportes de capital" value={completeCash.movements.deposit} />
+            )}
+            {completeCash.outgoing > r.refunds && (
+              <Amount label="Pagos y retiros" value={r.refunds - completeCash.outgoing} />
+            )}
+          </Details>
+        ) : (
+          !!r.refunds && <Amount label="Devoluciones" value={-r.refunds} />
         )}
       </Card>
-      <Balance r={r} recorded={recorded} />
       <Text style={s.title}>Resultado por producto</Text>
+      {!!r.products.length && <Text style={s.small}>Antes de gastos generales, bajas y reembolsos.</Text>}
       {!r.products.length && (
         <Text style={s.small}>Aquí aparecerán las entregas con una preparación cerrada.</Text>
       )}
@@ -123,14 +168,20 @@ function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: Retu
       )}
       {r.products.map((p) => (
         <Card key={p.family}>
-          <Text style={s.label}>
-            {p.name} · {p.quantity} uds.
-          </Text>
+          <View style={s.row}>
+            <ItemIcon name={p.name} size={48} />
+            <View style={{ flex: 1, gap: space.tight }}>
+              <Text style={s.label}>{p.name}</Text>
+              <Text style={s.small}>
+                {p.quantity} {p.quantity === 1 ? "unidad" : "unidades"}
+              </Text>
+            </View>
+          </View>
           <Amount label={"Margen " + percent(p.profit, p.sale)} value={p.profit} strong />
           {r.products.length > 1 && (
             <Bar
               pct={(100 * Math.abs(p.profit)) / peak}
-              color={p.profit < 0 ? "#98351E" : brand.forest}
+              color={p.profit < 0 ? brand.danger : colors.color}
               track={brand.line}
               height={8}
             />
@@ -139,6 +190,7 @@ function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: Retu
           <Amount label="Costo" value={p.cost} />
         </Card>
       ))}
+      <Balance r={r} recorded={recorded} />
     </>
   );
 }
@@ -328,6 +380,7 @@ export function InsightsPanel({ session, data, inventory, plan }: Props) {
             <ActivityIndicator color={brand.forest} />
           ) : tab === "sales" ? (
             <Sales
+              theme={data.identity?.theme}
               key={month}
               cash={data.cash && cashPeriod(data.cash, month)}
               r={r}

@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { receivables, cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
+import { recentCashDays, receivables, cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
 import type { Order } from "./orders";
 
 const entry = {
@@ -228,4 +228,25 @@ it("proyecta solo el saldo en la fecha acordada y conserva la caja real", () => 
     { day: "2026-12-29", incoming: 800 },
     { day: "2026-12-30", incoming: 500 },
   ]);
+});
+it("incluye hoy y seis fechas anteriores sin sumar movimientos futuros o más antiguos", () => {
+  const days = recentCashDays({
+    today: "2027-01-02",
+    days: [
+      { day: "2027-01-03", incoming: 1, outgoing: 1 },
+      { day: "2026-12-26", incoming: 1, outgoing: 1 },
+      { day: "2026-12-27", incoming: 550, outgoing: 0 },
+      { day: "2027-01-02", incoming: 0, outgoing: 300 },
+    ],
+  });
+  expect(days).toHaveLength(7);
+  expect(days[0]).toEqual({ day: "2026-12-27", incoming: 550, outgoing: 0 });
+  expect(days[5]).toEqual({ day: "2027-01-01", incoming: 0, outgoing: 0 });
+  expect(days[6]).toEqual({ day: "2027-01-02", incoming: 0, outgoing: 300 });
+  expect(days.reduce((n, d) => n + d.incoming - d.outgoing, 0)).toBe(250);
+});
+it("mantiene saldo negativo en un día sin actividad y respeta el día bisiesto", () => {
+  const input = { ...book, today: "2028-03-01", days: [{ day: "2028-02-29", incoming: 50, outgoing: 100 }] };
+  expect(recentCashDays(input)[5].day).toBe("2028-02-29");
+  expect(cashPeriod(input, input.today)).toMatchObject({ opening: -50, closing: -50, change: 0 });
 });

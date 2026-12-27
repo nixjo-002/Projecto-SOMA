@@ -175,3 +175,22 @@ export function receivables(customers: Order[]) {
   }
   return rows;
 }
+
+// Seven local calendar dates. Keep calendar arithmetic independent of the phone's time zone.
+export function recentCashDays(book: Pick<Book, "days" | "today">) {
+  const end = Date.parse(book.today + "T00:00:00Z");
+  const days = Array.from({ length: 7 }, (_, index) => ({
+    day: new Date(end - (6 - index) * 86400000).toISOString().slice(0, 10),
+    incoming: 0,
+    outgoing: 0,
+  }));
+  const byDay = new Map(days.map((row) => [row.day, row]));
+  for (const item of book.days) {
+    const row = byDay.get(item.day);
+    if (row) {
+      row.incoming += item.incoming;
+      row.outgoing += item.outgoing;
+    }
+  }
+  return days;
+}

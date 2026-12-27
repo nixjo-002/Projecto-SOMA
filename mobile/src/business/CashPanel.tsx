@@ -1,9 +1,15 @@
 import { Amount, CashBars } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
-import { useState } from "react";
+import { CashWeek } from "./CashWeek";
+import { palette } from "./panelIdentity";
+import { brand, space, radius, typography, control } from "../brand";
+
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useState, useMemo } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
-import { Card, Eyebrow, s, Hero, BigMoney } from "../member/ui";
+import { Bar, Card, Eyebrow, s, Hero, BigMoney } from "../member/ui";
 import {
   Sheet,
   PrimaryButton,
@@ -219,7 +225,11 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
   const [action, open] = useState<Action>();
   const current = book.today.slice(0, 7);
   const [month, setMonth] = useState(current);
-  const f = forecast(book, data);
+  const f = useMemo(() => forecast(book, data), [book, data]);
+  const colors = palette(data.identity?.theme);
+  const immediate = f.bills.filter((b) => b.due <= book.today).reduce((sum, b) => sum + b.remaining, 0);
+
+  const nextDue = f.bills[0]?.due;
   const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
   const names = new Map(data.customers.map((c) => [c.id, c.name]));
   const days = book.days.filter((d) => d.day.startsWith(month));
@@ -228,23 +238,55 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
   const actions: Kind[] = ["expense", "bill", "deposit", "withdrawal"];
   return (
     <>
-      <Hero>
-        <Eyebrow light>Saldo de caja registrado</Eyebrow>
-        <BigMoney light value={book.balance / 100} />
-        <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.22)", marginVertical: 5 }} />
-        <Amount light label="Total por pagar" value={f.owed} />
-        <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
-        <Amount
-          light
-          strong
-          label={f.available < 0 ? "Falta para cubrir todo" : "Quedaría disponible"}
-          value={Math.abs(f.available)}
-        />
+      <Hero dots={false} style={{ backgroundColor: colors.color, gap: space.medium }}>
+        <View>
+          <Text style={[s.eyebrow, { color: brand.surface }]}>Saldo actual en caja</Text>
+          <BigMoney light value={book.balance / 100} size={36} />
+        </View>
+        {(!!f.owed || !!f.plan.total) && (
+          <>
+            <View style={{ gap: space.tight }}>
+              <Amount light label="Cuentas por pagar" value={f.owed} />
+              <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
+            </View>
+            <View
+              style={{
+                backgroundColor: colors.deep,
+                borderRadius: radius.field,
+                padding: space.medium,
+                gap: space.tight,
+              }}
+            >
+              <Amount
+                light
+                label={f.available < 0 ? "Falta por cubrir" : "Quedaría libre"}
+                value={Math.abs(f.available)}
+              />
+              {book.balance > 0 && f.available >= 0 && (
+                <Bar pct={(100 * f.available) / book.balance} color={brand.gold} height={space.small} />
+              )}
+              <Text style={[typography.small, { color: brand.surface }]}>
+                {f.available < 0
+                  ? "El saldo actual no alcanza para los pagos previstos."
+                  : "Tras cubrir ambos importes, sin contar cobros pendientes."}
+              </Text>
+            </View>
+          </>
+        )}
       </Hero>
-      <Text style={s.small}>
-        Apartamos en el cálculo todas las deudas y las compras previstas. Los cobros pendientes todavía no
-        suman a caja.
-      </Text>
+      {tab !== "bills" && !!nextDue && (
+        <Tap
+          accessibilityRole="button"
+          onPress={() => select("bills")}
+          style={[s.row, { minHeight: control.target }]}
+        >
+          <Ionicons name="time-outline" size={22} color={colors.color} />
+          <Text style={[s.label, { flex: 1 }]}>
+            {immediate > 0 ? "Por pagar hasta hoy · " + money(immediate) : "Próximo pago · " + date(nextDue)}
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.color} />
+        </Tap>
+      )}
       {!!f.delays.length && (
         <View style={{ gap: 6 }}>
           <Text style={s.label}>Hay insumos que podrían llegar tarde</Text>
@@ -273,15 +315,12 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
       />
       {tab === "day" && (
         <>
-          <Card>
-            <Eyebrow>{date(book.today)}</Eyebrow>
-            <MovementSummary book={book} period={book.today} />
-            {book.balance < 0 && (
-              <Text style={s.small}>
-                Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.
-              </Text>
-            )}
-          </Card>
+          <CashWeek key={book.today} book={book} theme={data.identity?.theme} />
+          {book.balance < 0 && (
+            <Text style={s.small}>
+              Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.
+            </Text>
+          )}
           <Card>
             <Eyebrow>Registrar movimiento</Eyebrow>
             <Chips
@@ -300,14 +339,16 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             <Eyebrow>Por pagar</Eyebrow>
             <Text style={s.title}>{money(f.owed)}</Text>
             {f.bills.map((b) => (
-              <View key={b.sequence}>
+              <View key={b.sequence} style={{ gap: space.tight }}>
+                <View style={s.divider} />
                 <Text style={s.label}>
                   {b.supplier ?? b.label} · {money(b.remaining)}
                 </Text>
-                <Text style={s.text}>
+                <Text style={[s.text, b.due < book.today && { color: brand.danger }]}>
                   {b.item ? b.item + " · " : ""}Cuenta #{b.sequence}
                   {"\n"}
-                  {b.due < book.today ? "Vencida" : "Vence"} · {date(b.due)}
+                  {b.due < book.today ? "Vencida" : b.due === book.today ? "Vence hoy" : "Vence"} ·{" "}
+                  {date(b.due)}
                 </Text>
                 <GhostButton label="Registrar abono" onPress={() => open({ kind: "payment", bill: b })} />
               </View>
