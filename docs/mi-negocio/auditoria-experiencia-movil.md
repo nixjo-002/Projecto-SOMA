@@ -34,3 +34,15 @@ La pregunta para cada pantalla fue qué tendría que saber una persona antes de 
 El script `backend/scripts/seed-phone-workshop.ts` está limitado a PostgreSQL local, base `soma_phone_25`, y al titular ficticio de la prueba. Reutiliza la harina existente. Se ejecutó varias veces y se verificaron tres recetas y seis productos con ilustraciones a través de la API móvil. No publica ni registra ingresos. Los datos de la calculadora se conservan en la edición actual. La receta guarda la tarifa y el total de gastos por tanda. El siguiente paso es conservar el desglose editable por negocio, con opción de revisarlo al cambiar una factura.
 
 Se ejecutaron 350 pruebas móviles, 34 unitarias del servidor de negocio, 12 de integración de negocio con PostgreSQL aislado y 154 de catálogo y acceso móvil en la web. Los resultados automatizados no miden la facilidad de uso en un teléfono.
+
+## Segunda revisión · De la receta al pedido
+
+El recorrido de primera venta muestra los pasos completados y el siguiente. Si todavía faltan insumos, se puede empezar directamente con una receta. El precio de un insumo nuevo queda guardado de inmediato y se puede reutilizar aunque se descarte la receta. No genera existencias ni movimientos de caja.
+
+1. En **Recetas**, elige **Nueva receta**. Escribe cuánto rinde una tanda. Añade ingredientes o registra el que falte sin abandonar el borrador. Una bolsa de 1 kg equivale a 1000 g. El precio corresponde a la bolsa completa.
+2. En la revisión de una receta sin subrecetas se calcula el costo de la tanda y el mínimo por porción antes del empaque. Si hay subrecetas, usa el simulador tras guardar para calcular las tandas compartidas.
+3. **Guardar y crear producto** conserva la receta y abre un producto con su nombre y vínculo. Selecciona la presentación, revisa el empaque y prueba el precio sugerido si quieres un margen del 30 %. Antes de guardar puedes cambiar el nombre para que el comprador distinga una caja de la unidad.
+4. **Guardar y cotizar** abre el producto recién creado con su precio de venta. Introduce cuántos productos te piden. Cambia los proveedores, el margen y el tiempo solo si hace falta. **Revisar costo y ganancia** calcula sin registrar la cotización. Al guardarla puedes seguir al pedido, que aún requiere cliente, entrega y confirmación.
+5. Para practicar sin guardar, usa **Simular cuánto cobrar** en la receta. Con brownies a $2,75 por porción, compara 13 con 12. Sin empaque, la primera opción produce dos tandas y deja 11 porciones sin vender. La segunda produce una tanda y mejora el resultado en $5,19. Al cotizar se incorpora el empaque de la presentación elegida.
+
+En la base del teléfono se verificaron por API las tres recetas de ejemplo y las seis presentaciones. Se compararon una tanda y una unidad de venta adicional por presentación, con doce cálculos sin guardar. Las ganancias de una tanda completa coincidieron con los cálculos móviles. Esta comprobación no sustituye recorrer el formulario en Android.

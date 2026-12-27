@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import type { NextStep } from "./guidance";
 import { CostGuide } from "./CostGuide";
 import { emptyEstimate, estimateCosts } from "./batchCosts";
 import { FieldIssue } from "./editorFields";
@@ -18,11 +20,21 @@ import { useMovementDraft } from "../updateAccess";
 import { Card, Eyebrow, s } from "../member/ui";
 import { Sheet, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { Browse, Choice } from "./Browse";
-import { money, unitPrice, portions, recipeChoices, recipeName, type Recipe, type Workshop } from "./model";
+import {
+  money,
+  unitPrice,
+  portions,
+  recipeChoices,
+  recipeName,
+  type Offer,
+  type Recipe,
+  type Workshop,
+} from "./model";
 import {
   basics,
   grossAmount,
   draftFor,
+  draftCost,
   ingredients,
   readLine,
   recipeBody,
@@ -33,10 +45,17 @@ import {
 } from "./recipeDraft";
 
 const titles = ["Rendimiento", "Ingredientes", "Preparación", "Tu trabajo y gastos", "Revisión"];
-type Props = { data: Workshop; original?: Recipe; session: Session; close: () => void; saved: () => void };
+type Props = {
+  data: Workshop;
+  original?: Recipe;
+  session: Session;
+  close: () => void;
+  saved: (next?: NextStep) => void;
+  supply: (done: (offer?: Offer) => void) => ReactNode;
+};
 type Editing = { index: number; part: boolean; id: string; quantity: string; waste: string };
 
-export function RecipeEditor({ data, original, session, close, saved }: Props) {
+export function RecipeEditor({ data, original, session, close, saved, supply }: Props) {
   useMovementDraft(true);
   const [initial] = useState(() => draftFor(original));
   const [guided, guide] = useState(!original);
@@ -83,15 +102,21 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   }
   const [busy, setBusy] = useState(false);
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
-  const offers = useMemo(() => new Map(data.offers.map((o) => [o.id, o])), [data.offers]);
-  const current = useMemo(() => currentIds(data.offers), [data.offers]);
+  const [adding, add] = useState(false);
+  const [extra, append] = useState<Offer[]>([]);
+  const supplies = useMemo(
+    () => [...extra, ...data.offers.filter((o) => !extra.some((x) => x.id === o.id))],
+    [data.offers, extra],
+  );
+  const offers = useMemo(() => new Map(supplies.map((o) => [o.id, o])), [supplies]);
+  const current = useMemo(() => currentIds(supplies), [supplies]);
   const editingOffer = line && !line.part ? line.id : undefined;
   const options = useMemo(
     () =>
-      data.offers
+      supplies
         .filter((o) => current.has(o.id) || o.id === editingOffer)
         .map((o) => ({ key: o.id, label: o.name + " " + o.supplier + " " + o.size + " " + o.unit })),
-    [data.offers, current, editingOffer],
+    [supplies, current, editingOffer],
   );
   const selected = line && !line.part ? offers.get(line.id) : undefined;
   const selectedPart = line?.part ? line.id : undefined;
@@ -150,7 +175,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       waste: item && "waste" in item ? String(item.waste) : "0",
     });
   }
-  async function next() {
+  async function next(createProduct = false) {
     if (busy) return;
     fail("");
     try {
@@ -182,8 +207,12 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
         return;
       }
       setBusy(true);
-      await api("business/recipes", session, { ...recipeBody(draft, original?.id), photo, removePhoto });
-      saved();
+      const created = await api<{ id: string }>("business/recipes", session, {
+        ...recipeBody(draft, original?.id),
+        photo,
+        removePhoto,
+      });
+      saved(createProduct ? { kind: "product", id: created.id } : undefined);
     } catch (e) {
       if (e instanceof FieldIssue && inputs.current[e.key]) {
         setIssue(e);
@@ -261,6 +290,15 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   const key = line ? "line" : String(step);
   const opacity = useStepTransition(key);
   const total = step === 4 ? times(draft) : null;
+  const estimateBatch = total && draftCost(draft.lines, offers, total);
+  if (adding)
+    return supply((offer) => {
+      add(false);
+      if (!offer) return;
+      append((list) => [offer, ...list]);
+      edit({ index: draft.lines.length, part: false, id: offer.id, quantity: "", waste: "0" });
+      fail("");
+    });
   return (
     <Sheet
       visible
@@ -296,6 +334,10 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       </Animated.View>
       {step === 0 && (
         <>
+          <Text style={s.text}>
+            Piensa en lo que preparas de una sola vez. Primero anota cuánto sale. Más adelante elegirás si lo
+            vendes suelto o en cajas.
+          </Text>
           <View style={s.row}>
             {cover}
             <View style={{ flex: 1 }}>{field("name", "Nombre de la receta")}</View>
@@ -330,8 +372,17 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               ? "Toca una línea para cambiarla o quitarla."
               : "Agrega lo que necesitas para una tanda de " + portions(Number(draft.portions)) + "."}
           </Text>
-          {counts < 80 && (
+          {counts < 80 && !!supplies.length && (
             <GhostButton label="+ Agregar ingrediente" onPress={() => start(draft.lines.length, false)} />
+          )}
+          {counts < 80 && (
+            <GhostButton
+              label={supplies.length ? "Registrar un insumo que falta" : "Registrar mi primer ingrediente"}
+              onPress={() => add(true)}
+            />
+          )}
+          {!!extra.length && (
+            <Text style={s.small}>Los insumos nuevos ya están guardados aunque salgas de la receta.</Text>
           )}
           {draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
             <GhostButton label="+ Agregar subreceta" onPress={() => start(draft.lines.length, true)} />
@@ -359,7 +410,11 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       )}
       {line && (
         <>
+          {!line.part && !line.id && (
+            <GhostButton label="¿No está en la lista? Registrar insumo" onPress={() => add(true)} />
+          )}
           <Choice
+            initiallyOpen={!line.id}
             hint={line.part ? "Buscar receta" : "Buscar insumo o proveedor"}
             renderOption={
               line.part
@@ -392,53 +447,58 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               fail("");
             }}
           />
-          <Field
-            label={
-              line.part
-                ? "Porciones necesarias"
-                : "Cantidad que usas por tanda" + (selected ? " (" + selected.unit + ")" : "")
-            }
-            error={warning("quantity")}
-          >
-            <BusinessInput
-              {...controls("quantity", line.part ? undefined : "waste")}
-              keyboardType="number-pad"
-              accessibilityLabel="Cantidad necesaria"
-              value={line.quantity}
-              onChangeText={(quantity) => {
-                edit({ ...line, quantity });
-                fail("");
-              }}
-            />
-          </Field>
-          {!line.part && (
+          {!!line.id && (
             <>
               <Field
-                label="Merma (%)"
-                hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
-                error={warning("waste")}
+                label={
+                  line.part
+                    ? "Porciones necesarias"
+                    : "Cantidad que usas por tanda" + (selected ? " (" + selected.unit + ")" : "")
+                }
+                error={warning("quantity")}
               >
                 <BusinessInput
-                  {...controls("waste")}
+                  {...controls("quantity", line.part ? undefined : "waste")}
                   keyboardType="number-pad"
-                  accessibilityLabel="Merma"
-                  value={line.waste}
-                  onChangeText={(waste) => {
-                    edit({ ...line, waste });
+                  accessibilityLabel="Cantidad necesaria"
+                  value={line.quantity}
+                  onChangeText={(quantity) => {
+                    edit({ ...line, quantity });
                     fail("");
                   }}
                 />
               </Field>
-              {selected &&
-                /^\d+$/.test(line.quantity) &&
-                Number(line.quantity) > 0 &&
-                Number(line.quantity) <= 1e7 &&
-                /^\d{1,2}$/.test(line.waste) && (
-                  <Text style={s.label}>
-                    Necesitas por tanda ·{" "}
-                    {grossAmount(Number(line.quantity), selected.unit, Number(line.waste))} {selected.unit}
-                  </Text>
-                )}
+              {!line.part && (
+                <>
+                  <Field
+                    label="Merma (%)"
+                    hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
+                    error={warning("waste")}
+                  >
+                    <BusinessInput
+                      {...controls("waste")}
+                      keyboardType="number-pad"
+                      accessibilityLabel="Merma"
+                      value={line.waste}
+                      onChangeText={(waste) => {
+                        edit({ ...line, waste });
+                        fail("");
+                      }}
+                    />
+                  </Field>
+                  {selected &&
+                    /^\d+$/.test(line.quantity) &&
+                    Number(line.quantity) > 0 &&
+                    Number(line.quantity) <= 1e7 &&
+                    /^\d{1,2}$/.test(line.waste) && (
+                      <Text style={s.label}>
+                        Necesitas por tanda ·{" "}
+                        {grossAmount(Number(line.quantity), selected.unit, Number(line.waste))}{" "}
+                        {selected.unit}
+                      </Text>
+                    )}
+                </>
+              )}
             </>
           )}
         </>
@@ -514,9 +574,24 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
                 <Text style={s.text}>{total.active + total.waiting} min por tanda</Text>
               </View>
             </View>
+            {estimateBatch && (
+              <>
+                <Eyebrow>Costo de la tanda sin empaque</Eyebrow>
+                <Text style={s.title}>{money(estimateBatch.cents)}</Text>
+                <Text style={s.text}>
+                  Para cubrir la tanda al vender todas las porciones, cobra al menos{" "}
+                  {money(Math.ceil(estimateBatch.cents / Number(draft.portions)))} por porción.
+                </Text>
+              </>
+            )}
             <View style={s.divider} />
             {[
-              ["Trabajo", total.active + " min a " + money(total.hourly) + "/h"],
+              ...(estimateBatch
+                ? [
+                    ["Ingredientes", money(estimateBatch.materials)],
+                    ["Trabajo · " + total.active + " min", money(estimateBatch.labor)],
+                  ]
+                : [["Trabajo", total.active + " min a " + money(total.hourly) + "/h"]]),
               ["Espera", total.waiting + " min"],
               ["Luz, gas y otros gastos", money(total.extras)],
             ].map(([label, value]) => (
@@ -540,12 +615,13 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           </Browse>
           <StageList stages={total.stages} />
           {!!draft.steps && <Text style={s.text}>{draft.steps}</Text>}
+          <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
           <GhostButton label="Corregir ingredientes" disabled={busy} onPress={() => page(1)} />
         </>
       )}
       {!!error && <FormError text={error} />}
       <PrimaryButton
-        disabled={step === 1 && !line && !draft.lines.length}
+        disabled={step === 1 && (line ? !line.id : !draft.lines.length)}
         busy={busy}
         label={
           line
@@ -555,15 +631,18 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
             : step === 4
               ? original
                 ? "Guardar versión " + (original.revision + 1)
-                : "Guardar receta"
+                : "Guardar y crear producto"
               : step === 3
                 ? "Revisar receta"
                 : step === 2
                   ? "Calcular mis costos"
-                  : "Continuar"
+                  : (["Añadir ingredientes", "Escribir la preparación"][step] ?? "Continuar")
         }
-        onPress={next}
+        onPress={() => next(step === 4 && !original)}
       />
+      {step === 4 && !original && (
+        <GhostButton label="Guardar solo la receta" disabled={busy} onPress={() => next()} />
+      )}
       {line && draft.lines[line.index] && (
         <GhostButton
           label="Quitar de la receta"

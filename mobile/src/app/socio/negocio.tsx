@@ -18,6 +18,7 @@ import { Agenda, Customers } from "../../business/Agenda";
 import { OrderSheet, type Task } from "../../business/OrderSheet";
 import { Browse } from "../../business/Browse";
 import { BusinessHome, Directory } from "../../business/BusinessHome";
+import { afterSave } from "../../business/guidance";
 import { sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -83,7 +84,7 @@ function Business({ session }: { session: Session }) {
     }
   }
   const loadId = useRef(0);
-  const load = useCallback(async () => {
+  const refresh = useCallback(async () => {
     if (editing.current) return;
     const request = ++loadId.current;
     setLoading(true);
@@ -93,7 +94,9 @@ function Business({ session }: { session: Session }) {
       if (request !== loadId.current || editing.current) return;
       setSavedDays(undefined);
       setHistoryError("");
-      setData(result.shop ? (result as Workshop) : null);
+      const fresh = result.shop ? (result as Workshop) : null;
+      setData(fresh);
+      return fresh;
     } catch (e) {
       if (request !== loadId.current) return;
       setError(e instanceof Error ? e.message : "No se pudo cargar el negocio.");
@@ -101,6 +104,7 @@ function Business({ session }: { session: Session }) {
       if (request === loadId.current) setLoading(false);
     }
   }, [session]);
+  const load = useCallback(async () => { await refresh(); }, [refresh]);
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -241,11 +245,7 @@ function Business({ session }: { session: Session }) {
             {section === "offer" && <OffersPanel offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
               <>
-                {data.offers.length ? (
-                  <PrimaryButton label="Nueva receta" onPress={() => setEdit({ kind: "recipe" })} />
-                ) : (
-                  <GhostButton label="Registra un insumo primero" onPress={() => setPage("offer")} />
-                )}
+                <PrimaryButton label="Nueva receta" onPress={() => setEdit({ kind: "recipe" })} />
                 {!recipes.length && (
                   <Text style={s.text}>
                     Define el rendimiento de una tanda, los ingredientes y el tiempo de trabajo para calcular
@@ -378,7 +378,11 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "quote" && (
               <>
-                <PrimaryButton label="Elegir producto para cotizar" onPress={() => setPage("product")} />
+                {products.some((p) => p.recipe) ? (
+                  <PrimaryButton label="Nueva cotización" onPress={() => setEdit({ kind: "quote" })} />
+                ) : (
+                  <PrimaryButton label="Preparar un producto para cotizar" onPress={() => setPage("product")} />
+                )}
                 <Text style={s.small}>
                   {data.quotes.length
                     ? data.moreQuotes ? "La búsqueda incluye las cotizaciones cargadas. Puedes consultar las anteriores al final de la lista." : "Los costos guardados se conservan al cambiar de proveedor."
@@ -517,14 +521,25 @@ function Business({ session }: { session: Session }) {
           close={() => {
             setEdit(null);
             if (edit.forOrder) startOrder(true);
+            if (edit.kind === "recipe") void load();
           }}
           continueOrder={(quote) => {
             setEdit(null);
             setTask({ kind: "create", quote });
             void load();
           }}
-          saved={() => {
+          saved={(next) => {
             setEdit(null);
+            if (next) {
+              setPage(edit.kind);
+              void refresh().then((fresh) => {
+                if (!fresh) return;
+                const following = afterSave(next, fresh);
+                if (following) setEdit((existing) => existing ?? following);
+                else setError("Se guardó el registro. Actualiza para continuar.");
+              });
+              return;
+            }
             const firstStep =
               edit.kind === "shop" ||
               (!data?.orders.length &&

@@ -2,11 +2,11 @@ import { BusinessInput } from "./BusinessInput";
 import { FinancialSummary, AmountRow } from "./FinancialSummary";
 import type { SalePlan } from "./quotePlan";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Text, View, useWindowDimensions } from "react-native";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
 import { s } from "../member/ui";
-import { Field, GhostButton, PrimaryButton } from "../member/finance/kit";
+import { Chips, Field, GhostButton, PrimaryButton } from "../member/finance/kit";
 import { money, portions, type Recipe } from "./model";
 import { defaultScenario, production, simulate, type Scenario } from "./simulation";
 
@@ -63,6 +63,10 @@ export function RecipeSimulator({
   quote: (plan: SalePlan) => void;
   change: (values: Scenario) => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const row = width / fontScale >= 350;
+  const [options, configure] = useState(false);
+  const [comparison, compare] = useState<{ fields: Scenario; net?: number }>();
   const [previous, remember] = useState<number>();
   const [details, show] = useState(false);
   const plan = production(fields.quantity, recipe.portions);
@@ -72,7 +76,7 @@ export function RecipeSimulator({
   const result = estimate?.result;
   function input(key: keyof Scenario, label: string) {
     return (
-      <View style={{ flex: 1 }}>
+      <View style={row ? { flex: 1 } : undefined}>
         <Field label={label}>
           <BusinessInput
             accessibilityLabel={label}
@@ -82,6 +86,7 @@ export function RecipeSimulator({
             placeholder={key === "price" ? "0.00" : undefined}
             maxLength={10}
             onChangeText={(value) => {
+              compare(undefined);
               remember(undefined);
               change({ ...fields, [key]: value });
             }}
@@ -92,14 +97,51 @@ export function RecipeSimulator({
   }
   return (
     <>
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        {input("quantity", "Porciones a vender")}
-        {input("price", "Precio de lista ($)")}
+      <Text style={s.label}>¿Cuántas porciones quieres vender?</Text>
+      <Chips
+        items={[1, 2]
+          .filter((n) => n * recipe.portions <= 10000)
+          .map((n) => ({
+            key: String(n * recipe.portions),
+            label: (n === 1 ? "Una tanda" : "Dos tandas") + " · " + n * recipe.portions,
+          }))}
+        selected={fields.quantity}
+        onPick={(quantity) => {
+          compare(undefined);
+          remember(undefined);
+          change({ ...fields, quantity });
+        }}
+      />
+      <View style={{ flexDirection: row ? "row" : "column", gap: 12 }}>
+        {input("quantity", "Porciones")}
+        {input("price", "Precio por porción ($)")}
       </View>
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        {input("discount", "Descuento (%)")}
-        {input("goal", "Margen meta (%)")}
-      </View>
+      {!fields.price && (
+        <Text style={s.small}>
+          ¿Aún no tienes precio? Prueba el que te sugiere SOMA abajo. El empaque se añade al elegir el
+          producto.
+        </Text>
+      )}
+      <GhostButton
+        label={
+          options
+            ? "Ocultar ajustes"
+            : "Margen " + (fields.goal || "—") + " % · Descuento " + (fields.discount || "—") + " % · Ajustar"
+        }
+        onPress={() => configure(!options)}
+      />
+      {(options || !/^\d{1,2}$/.test(fields.goal) || !/^\d{1,2}$/.test(fields.discount)) && (
+        <>
+          <Text style={s.small}>
+            Con un margen del 30 %, buscas ganar $3 de cada $10 que cobras. El descuento reduce lo que paga el
+            cliente.
+          </Text>
+          <View style={{ flexDirection: row ? "row" : "column", gap: 12 }}>
+            {input("goal", "Margen deseado (%)")}
+            {input("discount", "Descuento (%)")}
+          </View>
+        </>
+      )}
       {!plan ? (
         <Text style={s.text}>Indica de 1 a 10 000 porciones enteras.</Text>
       ) : current?.error ? (
@@ -127,6 +169,38 @@ export function RecipeSimulator({
               : "Sin sobrantes"}
           </Text>
 
+          {plan.spare > 0 && plan.batches > 1 && (
+            <GhostButton
+              label={"Comparar con " + (plan.batches - 1) * recipe.portions + " porciones · una tanda menos"}
+              onPress={() => {
+                remember(undefined);
+                compare({ fields, net: result?.net });
+                change({ ...fields, quantity: String((plan.batches - 1) * recipe.portions) });
+              }}
+            />
+          )}
+          {comparison && (
+            <>
+              {result && comparison.net !== undefined && (
+                <Text style={s.label} accessibilityLiveRegion="polite">
+                  {result.net === comparison.net
+                    ? "El resultado es el mismo"
+                    : "Te quedan " +
+                      money(Math.abs(result.net - comparison.net)) +
+                      (result.net > comparison.net ? " más" : " menos")}{" "}
+                  que con {comparison.fields.quantity} porciones.
+                </Text>
+              )}
+              <GhostButton
+                label={"Volver a " + comparison.fields.quantity + " porciones"}
+                onPress={() => {
+                  change(comparison.fields);
+                  compare(undefined);
+                  remember(undefined);
+                }}
+              />
+            </>
+          )}
           {!result && !!fields.price && (
             <Text style={s.text}>
               Ingresa hasta $100,000.00 con dos decimales como máximo. El precio con descuento debe ser de al
@@ -140,10 +214,10 @@ export function RecipeSimulator({
                 <AmountRow label="Descuento total" value={money(result.lost)} />
               </>
             )}
-            <AmountRow label="Lista para cubrir costos" value={money(estimate.minimum)} />
+            <AmountRow label="Precio mínimo por porción" value={money(estimate.minimum)} />
             {Number(fields.goal) > 0 && (
               <AmountRow
-                label={"Lista para un margen del " + Number(fields.goal) + " %"}
+                label={"Precio para ganar el " + Number(fields.goal) + " %"}
                 value={money(estimate.suggested)}
               />
             )}
@@ -161,8 +235,9 @@ export function RecipeSimulator({
               )
             ) : (
               <GhostButton
-                label={"Probar " + money(estimate.suggested)}
+                label={"Probar " + money(estimate.suggested) + " por porción"}
                 onPress={() => {
+                  compare(undefined);
                   remember(result?.list);
                   change({ ...fields, price: (estimate.suggested / 100).toFixed(2) });
                 }}
@@ -217,6 +292,7 @@ export function RecipeSimulator({
       <GhostButton
         label="Restablecer simulación"
         onPress={() => {
+          compare(undefined);
           change(defaultScenario(recipe.portions));
           show(false);
           remember(undefined);

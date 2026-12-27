@@ -1,3 +1,4 @@
+import { formats, orderSize, packSizes, quotable, type NextStep } from "./guidance";
 import { ActionButton } from "../components/ActionButton";
 import { BusinessInput } from "./BusinessInput";
 import { changeLabel, currentIds } from "./offerHistory";
@@ -10,7 +11,7 @@ import { Photo, pickPhoto } from "./Photo";
 import { brand } from "../brand";
 import { ProductEstimate } from "./ProductEstimate";
 import { RecipeEditor } from "./RecipeEditor";
-import { Choice } from "./Browse";
+import { Browse, Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
 import { FieldIssue, readAmount, requiredText } from "./editorFields";
@@ -60,10 +61,51 @@ type Props = {
   data: Workshop | null;
   session: Session;
   close: () => void;
-  saved: () => void;
+  saved: (next?: NextStep) => void;
+  newSupply?: (o: Offer) => void;
 };
 
 export function Editor(props: Props) {
+  const [chosen, choose] = useState<Product>();
+  if (props.edit.kind === "quote" && !props.edit.product && !props.edit.history && props.data) {
+    if (chosen)
+      return (
+        <ItemEditor {...props} edit={{ ...props.edit, product: chosen }} close={() => choose(undefined)} />
+      );
+    return (
+      <Sheet
+        visible
+        fullHeight
+        title="¿Qué vas a cotizar?"
+        subtitle="Elige la presentación que recibirá tu cliente."
+        onClose={props.close}
+      >
+        <Browse
+          items={quotable(props.data.products)}
+          hint="Buscar por nombre o presentación"
+          label={(p) => p.name}
+        >
+          {(p) => (
+            <Tap
+              accessibilityRole="button"
+              key={p.id}
+              onPress={() => choose(p)}
+              style={[s.row, { paddingVertical: 12, borderBottomWidth: 1, borderColor: brand.line }]}
+            >
+              <ItemIcon name={p.name} icon={p.icon} size={46} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={s.label}>{p.name}</Text>
+                <Text style={s.small}>
+                  {money(p.price)} · {p.portions === 1 ? "1 porción" : p.portions + " porciones"}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={brand.forest} />
+            </Tap>
+          )}
+        </Browse>
+      </Sheet>
+    );
+  }
   if (props.edit.kind === "recipe" && props.data)
     return (
       <RecipeEditor
@@ -72,11 +114,21 @@ export function Editor(props: Props) {
         original={props.edit.original}
         close={props.close}
         saved={props.saved}
+        supply={(done) => (
+          <ItemEditor
+            session={props.session}
+            data={props.data}
+            edit={{ kind: "offer" }}
+            close={() => done()}
+            saved={() => done()}
+            newSupply={done}
+          />
+        )}
       />
     );
   return <ItemEditor {...props} />;
 }
-function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props) {
+function ItemEditor({ edit, data, session, close, saved, continueOrder, newSupply }: Props) {
   const { kind, product, history } = edit;
   useMovementDraft(!history);
   const editingProduct = kind === "product" ? product : undefined;
@@ -86,12 +138,14 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
   const [picking, setPicking] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
+  const [advanced, details] = useState(false);
+  const initialRecipe = data?.recipes.find((r) => r.id === edit.recipe);
   const [fields, setFields] = useState<Record<string, string>>({
     icon: knownIcon(base?.icon ?? edit.icon) ?? "",
     size: edit.prior ? String(edit.prior.size) : "",
     supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
-    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? "",
+    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? initialRecipe?.name ?? "",
     recipe: base?.recipe ?? edit.recipe ?? "",
     portions: String(base?.portions ?? 1),
     packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
@@ -111,6 +165,13 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
   );
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
   const available = fields.available ?? "";
+  const run = source && product ? orderSize(fields.quantity, product.portions, source.portions) : null;
+  const fullBatch = source && product ? Math.floor(source.portions / product.portions) : 0;
+  const canQuote = kind === "product" && !previous && !edit.perServing && !!selectedRecipe;
+  const suppliers = useMemo(
+    () => (kind === "offer" ? [...new Set(data?.offers.map((o) => o.supplier))].slice(0, 4) : []),
+    [kind, data?.offers],
+  );
   const inputs = useRef<Record<string, TextInput | null>>({});
   const scroll = useRef<ScrollView>(null);
   const form = useRef<View>(null);
@@ -133,7 +194,9 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           ? ["name", "packaging", "price"]
           : ["name", "portions", "packaging", "price"]
         : kind === "quote"
-          ? ["quantity", "price", "goal", "available"]
+          ? advanced
+            ? ["quantity", "price", "goal", "available"]
+            : ["quantity", "price"]
           : ["name"];
   const [photo, setPhoto] = useState<string>();
   const [error, setError] = useState("");
@@ -192,7 +255,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
       setError(e instanceof Error ? e.message : "No se pudo leer la imagen.");
     }
   }
-  async function submit() {
+  async function submit(proceed = false) {
     if (sending.current) return;
     sending.current = true;
     setError("");
@@ -202,16 +265,22 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
         case "shop":
           await api("business", session, { name: required("name") });
           break;
-        case "offer":
-          await api("business/offers", session, {
+        case "offer": {
+          const supply = {
             name: required("name"),
             icon: fields.icon || undefined,
             supplier: required("supplier"),
             unit: fields.unit,
             size: count("size", 1, 10000000),
             cents: usd("cents", 1),
-          });
+          };
+          const { id } = await api<{ id: string }>("business/offers", session, supply);
+          if (newSupply) {
+            newSupply({ ...supply, id, created_at: new Date().toISOString() });
+            return;
+          }
           break;
+        }
         case "product": {
           if (edit.variantOf && required("name").toLowerCase() === edit.variantOf.name.trim().toLowerCase())
             throw new FieldIssue("name", "Distingue esta variante por tamaño, sabor o presentación.");
@@ -232,6 +301,10 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
             session,
             body,
           );
+          if (proceed && canQuote) {
+            saved({ kind: "quote", id: created.id });
+            return;
+          }
           if (edit.perServing) {
             edit.perServing.created({
               ...created,
@@ -268,7 +341,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
             setPreview(quote);
             return;
           }
-          if (edit.forOrder && continueOrder && quote.id && quote.created_at) {
+          if ((edit.forOrder || proceed) && continueOrder && quote.id && quote.created_at) {
             const { id, created_at, ...snapshot } = quote;
             continueOrder({ id, created_at, snapshot });
             return;
@@ -278,6 +351,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
       saved();
     } catch (e) {
       if (e instanceof FieldIssue) {
+        if (kind === "quote" && (e.key === "goal" || e.key === "available")) details(true);
         setIssue(e);
         requestAnimationFrame(() => {
           inputs.current[e.key]?.focus();
@@ -456,7 +530,14 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                     "text",
                     "La tienda o persona que te vende este ingrediente.",
                   )}
-                  <Field label="Unidad base">
+                  {!!suppliers.length && (
+                    <Chips
+                      items={suppliers.map((label) => ({ key: label, label }))}
+                      selected={fields.supplier}
+                      onPick={(v) => update("supplier", v)}
+                    />
+                  )}
+                  <Field label="¿Cómo viene el paquete?">
                     <Chips
                       items={[
                         { key: "g", label: "Gramos" },
@@ -464,9 +545,19 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                         { key: "u", label: "Unidades" },
                       ]}
                       selected={fields.unit}
-                      onPick={(v) => update("unit", v)}
+                      onPick={(v) => {
+                        if (v !== fields.unit) {
+                          setFields({ ...fields, unit: v, size: "" });
+                          setIssue(undefined);
+                        }
+                      }}
                     />
                   </Field>
+                  <Chips
+                    items={packSizes(fields.unit).map(([key, label]) => ({ key, label }))}
+                    selected={fields.size}
+                    onPick={(v) => update("size", v)}
+                  />
                   {field("size", "Cantidad total del paquete (" + fields.unit + ")", "number")}
                 </>
               )}
@@ -557,6 +648,18 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           )}
           {kind === "product" && (
             <>
+              {selectedRecipe && !edit.perServing && (
+                <Field
+                  label="¿En qué presentación lo vendes?"
+                  hint="Elige una opción o escribe otra cantidad abajo."
+                >
+                  <Chips
+                    items={formats(selectedRecipe.portions)}
+                    selected={fields.portions}
+                    onPick={(v) => update("portions", v)}
+                  />
+                </Field>
+              )}
               {!edit.perServing &&
                 field(
                   "portions",
@@ -582,6 +685,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                   portions={fields.portions}
                   packaging={fields.packaging}
                   price={fields.price}
+                  suggest={(v) => update("price", v)}
                 />
               )}
             </>
@@ -601,37 +705,93 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                       <Text style={s.text}>Precio de lista · {money(product!.price)}</Text>
                     </View>
                   </View>
-                  {field("quantity", "Cantidad de productos", "number")}
-                  {field("price", "Precio por producto (USD)", "money")}
                   {field(
-                    "goal",
-                    "Margen objetivo (%)",
+                    "quantity",
+                    "¿Cuántos productos te pidieron?",
                     "number",
-                    "Con un margen del 30 %, buscas que te queden $3 de cada $10 de venta después de cubrir los costos calculados.",
+                    product!.portions > 1
+                      ? "Cuenta cada presentación de " + product!.portions + " porciones como un producto."
+                      : undefined,
                   )}
-                  {field("available", "Minutos disponibles (opcional)", "number")}
-                  {source?.ingredients.map((line, i) => (
-                    <Field key={i} label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}>
-                      <Choice
-                        items={data!.offers
-                          .filter(
-                            (o) =>
-                              (o.id === line.id || current.has(o.id)) &&
-                              o.unit === line.unit &&
-                              o.name.toLowerCase() === line.name.toLowerCase(),
-                          )
-                          .map((o) => ({
-                            key: o.id,
-                            label: (current.has(o.id) ? "" : "Precio de la receta · ") + offerLabel(o),
-                          }))}
-                        selected={offers[i]}
-                        onPick={(id) => {
-                          setOffers(offers.map((x, j) => (i === j ? id : x)));
-                          setPreview(undefined);
-                        }}
-                      />
-                    </Field>
-                  ))}
+                  {fullBatch > 1 && (
+                    <Chips
+                      items={[
+                        { key: "1", label: "Un producto" },
+                        { key: String(fullBatch), label: "Una tanda · " + fullBatch + " productos" },
+                      ]}
+                      selected={fields.quantity}
+                      onPick={(v) => update("quantity", v)}
+                    />
+                  )}
+                  {run && (
+                    <Text style={s.label}>
+                      {run.needed} {run.needed === 1 ? "porción" : "porciones"} ·{" "}
+                      {run.batches === 1 ? "1 tanda" : run.batches + " tandas"}
+                      {run.spare ? " · Sobran " + run.spare : " · Sin sobrantes"}
+                    </Text>
+                  )}
+                  {run && run.spare >= product!.portions && (
+                    <Text style={s.small}>
+                      El cálculo incluye toda la preparación. Con lo que sobra podrías armar{" "}
+                      {Math.floor(run.spare / product!.portions)}{" "}
+                      {Math.floor(run.spare / product!.portions) === 1
+                        ? "producto adicional"
+                        : "productos adicionales"}
+                      . Solo se cuenta la venta que indicaste.
+                    </Text>
+                  )}
+                  {field("price", "Precio por producto (USD)", "money")}
+                  <Text style={s.small}>
+                    El precio de catálogo se conserva. Buscas ganar {fields.goal || "—"} % de esta venta.
+                  </Text>
+                  {!!available && !advanced && (
+                    <Text style={s.small}>Tiempo disponible · {available} min</Text>
+                  )}
+                  {source?.ingredients.some((item, i) => !current.has(offers[i] ?? item.id)) && (
+                    <Text style={s.fine}>
+                      Hay precios anteriores. Revisa los proveedores antes de calcular.
+                    </Text>
+                  )}
+                  <GhostButton
+                    label={advanced ? "Ocultar ajustes" : "Ajustar margen, tiempo o proveedores"}
+                    onPress={() => details(!advanced)}
+                  />
+                  {advanced && (
+                    <>
+                      {field(
+                        "goal",
+                        "Margen objetivo (%)",
+                        "number",
+                        "Con un margen del 30 %, buscas que te queden $3 de cada $10 de venta después de cubrir los costos calculados.",
+                      )}
+                      {field("available", "Minutos disponibles (opcional)", "number")}
+                      {source?.ingredients.map((line, i) => (
+                        <Field
+                          key={i}
+                          label={line.name + " · " + line.quantity + " " + line.unit + " por tanda"}
+                        >
+                          <Choice
+                            items={data!.offers
+                              .filter(
+                                (o) =>
+                                  (o.id === line.id || current.has(o.id)) &&
+                                  o.unit === line.unit &&
+                                  o.name.toLowerCase() === line.name.toLowerCase(),
+                              )
+                              .map((o) => ({
+                                key: o.id,
+                                label: (current.has(o.id) ? "" : "Precio de la receta · ") + offerLabel(o),
+                              }))}
+                            selected={offers[i]}
+                            onPick={(id) => {
+                              setOffers(offers.map((x, j) => (i === j ? id : x)));
+                              setPreview(undefined);
+                            }}
+                          />
+                        </Field>
+                      ))}
+                    </>
+                  )}
                 </>
               )}
               {preview && (
@@ -665,24 +825,34 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
           {!!error && <FormError text={error} />}
           <PrimaryButton
             label={
-              edit.perServing
-                ? "Guardar producto y revisar cotización"
-                : previous
-                  ? "Guardar versión " + (previous.revision + 1)
-                  : kind === "quote"
-                    ? preview
-                      ? edit.forOrder
-                        ? "Guardar y elegir cliente"
-                        : "Guardar cotización"
-                      : "Calcular"
-                    : kind === "shop"
-                      ? "Crear mi negocio"
-                      : "Guardar"
+              newSupply
+                ? "Guardar y usar en la receta"
+                : canQuote
+                  ? "Guardar y cotizar"
+                  : edit.perServing
+                    ? "Guardar producto y revisar cotización"
+                    : previous
+                      ? "Guardar versión " + (previous.revision + 1)
+                      : kind === "quote"
+                        ? preview
+                          ? edit.forOrder
+                            ? "Guardar y elegir cliente"
+                            : "Guardar cotización"
+                          : "Revisar costo y ganancia"
+                        : kind === "shop"
+                          ? "Crear mi negocio"
+                          : "Guardar"
             }
-            onPress={submit}
+            onPress={() => submit(canQuote)}
             disabled={kind === "link" && !fields.recipe}
             busy={busy}
           />
+          {canQuote && (
+            <GhostButton disabled={busy} label="Guardar solo el producto" onPress={() => submit()} />
+          )}
+          {preview && !edit.forOrder && continueOrder && (
+            <GhostButton label="Guardar y preparar pedido" disabled={busy} onPress={() => submit(true)} />
+          )}
           {preview && (
             <GhostButton label="Ajustar cotización" disabled={busy} onPress={() => setPreview(undefined)} />
           )}

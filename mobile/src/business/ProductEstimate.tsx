@@ -12,12 +12,14 @@ export function ProductEstimate({
   portions,
   packaging,
   price,
+  suggest,
 }: {
   recipe: Recipe;
   session: Session;
   portions: string;
   packaging: string;
   price: string;
+  suggest?: (v: string) => void;
 }) {
   const plan = presentation(recipe.portions, portions);
   const { current, retry } = useCosts(session, recipe, plan?.batches ?? 0);
@@ -31,7 +33,7 @@ export function ProductEstimate({
     return <Text style={s.small}>Completa el costo de empaque. Usa 0 si no lo necesitas.</Text>;
   }
   const cost = current.data.cost + pack * plan.units;
-  const estimate = simulate(cost, plan.units, { price, goal: "0", discount: "0" });
+  const estimate = simulate(cost, plan.units, { price, goal: "30", discount: "0" });
   const sale = estimate?.result;
   return (
     <Card>
@@ -61,6 +63,12 @@ export function ProductEstimate({
         <Text style={s.small}>
           Para cubrir el costo, cobra al menos {money(estimate.minimum)} por producto.
         </Text>
+      )}
+      {suggest && estimate && estimate.suggested <= 10000000 && sale?.list !== estimate.suggested && (
+        <GhostButton
+          label={"Probar " + money(estimate.suggested) + " · margen del 30 %"}
+          onPress={() => suggest((estimate.suggested / 100).toFixed(2))}
+        />
       )}
     </Card>
   );

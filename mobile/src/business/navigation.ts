@@ -65,6 +65,7 @@ export function firstSale(data: SetupData) {
     done: boolean;
     action:
       | { kind: "offer" | "recipe" }
+      | { kind: "quote" }
       | { kind: "product"; recipe?: string }
       | { kind: "link" | "quote"; product: Workshop["products"][number] }
       | { kind: "create"; quote: Workshop["quotes"][number] }
@@ -105,7 +106,7 @@ export function firstSale(data: SetupData) {
       example: "Para vender 3 cajas de 4 brownies, escribe 3 en cantidad y el precio de una sola caja.",
       label: ready.length === 1 ? "Calcular mi precio" : "Elegir un producto para cotizar",
       done: !!quotes.length,
-      action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "page", key: "product" },
+      action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "quote" },
     },
     {
       title: "¿Ya te confirmaron la compra?",
@@ -118,7 +119,13 @@ export function firstSale(data: SetupData) {
     },
   ];
   const index = steps.findIndex((s) => !s.done);
-  return { ...steps[index], step: index + 1, total: steps.length };
+  const labels = ["Insumos", "Receta", "Producto", "Cotización", "Pedido"];
+  return {
+    ...steps[index],
+    step: index + 1,
+    total: steps.length,
+    milestones: steps.map(({ done }, i) => ({ done, label: labels[i] })),
+  };
 }
 
 export function overview(data: SetupData) {

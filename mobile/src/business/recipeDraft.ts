@@ -105,3 +105,26 @@ export function grossAmount(quantity: number, unit: string, waste = 0, batches =
   const need = BigInt(quantity) * BigInt(batches) * 100n * scale;
   return Number((need + usable - 1n) / usable) / Number(scale);
 }
+
+// Solo una tanda directa. El servidor agrupa las subrecetas compartidas antes de calcularlas.
+export function draftCost(
+  lines: Line[],
+  supplies: ReadonlyMap<string, Pick<Recipe["ingredients"][number], "unit" | "size" | "cents">>,
+  work: { active: number; hourly: number; extras: number },
+) {
+  let numerator = BigInt(work.active * work.hourly + 60 * work.extras);
+  let denominator = 60n;
+  for (const line of lines) {
+    if ("recipe" in line) return null;
+    const item = supplies.get(line.offer);
+    if (!item || item.size < 1) return null;
+    const hundredths = BigInt(Math.round(grossAmount(line.quantity, item.unit, line.waste) * 100));
+    const pack = BigInt(item.size) * 100n;
+    numerator = numerator * pack + hundredths * BigInt(item.cents) * denominator;
+    denominator *= pack;
+  }
+  const cents = Number((2n * numerator + denominator) / (2n * denominator));
+  if (!Number.isSafeInteger(cents) || cents > 100000000000) return null;
+  const labor = Math.round((work.active * work.hourly) / 60);
+  return { cents, labor, materials: cents - labor - work.extras };
+}

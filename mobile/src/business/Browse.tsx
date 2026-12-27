@@ -72,17 +72,19 @@ export function Choice({
   selected,
   displayLabel,
   renderOption,
+  initiallyOpen = false,
   onPick,
   hint = "Buscar opción",
 }: {
   items: { key: string; label: string }[];
+  initiallyOpen?: boolean;
   renderOption?: (key: string) => React.ReactNode;
   displayLabel?: (key: string) => string;
   selected: string;
   onPick: (key: string) => void;
   hint?: string;
 }) {
-  const [expanded, show] = useState(false);
+  const [expanded, show] = useState(initiallyOpen && items.length > 3);
   const current = items.find((i) => i.key === selected);
   if (!items.length) return <Text style={s.small}>Sin opciones disponibles.</Text>;
   const title = (i: { key: string; label: string }) => displayLabel?.(i.key) ?? i.label;

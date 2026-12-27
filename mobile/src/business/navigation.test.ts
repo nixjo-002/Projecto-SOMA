@@ -106,7 +106,7 @@ it("abre directamente el siguiente formulario y pide elegir si hay varias opcion
   expect(overview(data).setup?.action).toEqual({ kind: "quote", product });
   const other = { ...product, family: "otra", id: "p2" };
   expect(overview({ ...data, products: [product, other] }).setup?.action).toEqual({
-    kind: "page", key: "product",
+    kind: "quote",
   });
   const web = { id: "web", webRequest: true } as Workshop["quotes"][number];
   const manual = { id: "manual" } as Workshop["quotes"][number];

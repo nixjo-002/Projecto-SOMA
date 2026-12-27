@@ -73,6 +73,7 @@ export function BusinessHome({
   startOrder,
   edit,
 }: Props & { edit: (action: Edit) => void; startOrder: () => void; open: (task: Task) => void }) {
+  const [route, showRoute] = useState(false);
   const [showExample, toggleExample] = useState(false);
   const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
@@ -150,6 +151,33 @@ export function BusinessHome({
         </Hero>
         {setup && (
           <View style={styles.lesson}>
+            <Tap
+              accessibilityRole="button"
+              accessibilityState={{ expanded: route }}
+              style={[styles.create, { minHeight: 44 }]}
+              onPress={() => showRoute(!route)}
+            >
+              <Text style={[styles.createText, { flex: 1 }]}>
+                {route ? "Ocultar recorrido" : "Cómo llegar a tu primera venta"}
+              </Text>
+              <Ionicons name={route ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+            </Tap>
+            {route &&
+              setup.milestones.map(({ done, label }, i) => (
+                <View key={label} style={s.row}>
+                  <Ionicons
+                    name={
+                      done ? "checkmark-circle" : i + 1 === setup.step ? "radio-button-on" : "ellipse-outline"
+                    }
+                    size={18}
+                    color={done || i + 1 === setup.step ? brand.forest : brand.muted}
+                  />
+                  <Text style={i + 1 === setup.step ? s.label : s.text}>
+                    {i + 1}. {label}
+                    {i + 1 === setup.step ? " · Ahora" : done ? " · Listo" : ""}
+                  </Text>
+                </View>
+              ))}
             <Text accessibilityRole="header" style={s.title}>
               {setup.title}
             </Text>
@@ -176,6 +204,15 @@ export function BusinessHome({
                 else edit(action);
               }}
             />
+            {setup.step === 1 && (
+              <Tap
+                accessibilityRole="button"
+                style={styles.secondary}
+                onPress={() => edit({ kind: "recipe" })}
+              >
+                <Text style={styles.createText}>Empezar por la receta y añadir los insumos ahí</Text>
+              </Tap>
+            )}
             {setup.step === 2 && (
               <Tap
                 accessibilityRole="button"

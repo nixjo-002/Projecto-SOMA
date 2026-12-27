@@ -64,7 +64,8 @@ export function RecipeCard({
           Trabajo · {r.active} min · Espera · {r.waiting} min
         </Text>
       </View>
-      <PrimaryButton label="Ver ficha y costos" onPress={() => open("ingredients")} />
+      <PrimaryButton label="Simular cuánto cobrar" onPress={() => open("cost")} />
+      <GhostButton label="Ver ingredientes y preparación" onPress={() => open("ingredients")} />
       <View style={s.row}>
         {current && (
           <View style={{ flex: 1 }}>
