@@ -14,6 +14,7 @@ export type Alias = {
 };
 export type Line = {
   share?: VatShare;
+  fraction?: string;
   raw: string;
   code: string;
   description: string;
@@ -36,6 +37,7 @@ export type Invoice = {
   accessKey: string;
   total: string;
   lines: Line[];
+  keyReview?: boolean;
   text?: string;
   vat?: VatGroup[];
 };
@@ -142,8 +144,8 @@ export function parseXml(source: string): Invoice {
     lines,
   };
 }
-export function parseText(text: string, layouts: string[] = []): Invoice {
-  const fields = readFields(text, layouts);
+export function parseText(text: string, layouts: string[] = [], alternates: string[] = []): Invoice {
+  const fields = readFields(text, layouts, alternates);
   const issued = date(fields.issued);
   return {
     ...fields,
@@ -151,9 +153,19 @@ export function parseText(text: string, layouts: string[] = []): Invoice {
     text,
     issued,
     purchased: issued,
-    lines: fields.lines.map((l) => blankLine(l.description, l.code, l.packs, l.total, l.raw)),
+    lines: fields.lines.map((l) => ({
+      ...blankLine(l.description, l.code, l.packs, l.total, l.raw),
+      fraction: l.fraction,
+    })),
   };
 }
+export function kilogramsToGrams(value: string | undefined) {
+  if (!value || !/^\d{1,5}[.,]\d{1,3}0{0,3}$/.test(value)) return;
+  const [kg, decimal] = value.split(/[.,]/);
+  const grams = Number(kg) * 1000 + Number(decimal.padEnd(3, "0").slice(0, 3));
+  return grams > 0 && grams <= 10000000 ? grams : undefined;
+}
+
 export function invoiceLine(l: Line) {
   if (l.name.trim().length > 90 || l.description.trim().length > 300 || l.code.trim().length > 25)
     throw Error("Usa hasta 90 caracteres en el nombre, 300 en la descripción y 25 en el código.");

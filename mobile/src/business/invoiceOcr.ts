@@ -2,31 +2,43 @@
 const decimal = /^\d{1,9}[.,]\d{2,6}$/;
 const code = /^[\w.-]{1,25}$/;
 const quantity = /^\d{1,6}(?:[.,]0{1,6})?$/;
-function rows(page: string) {
+function rows(page: string, tableOnly = false) {
+  const hasTable = tableOnly || /precio total|cantidad.*descripci|principal.*auxili/i.test(page);
   const result = [];
   for (const raw of page.split(/\r?\n/)) {
     if (raw.length > 1000) continue;
     const fields = raw
-      .trim()
       .replace(/[|“”]/g, " ")
+      .replace(/^(\d+):\s/, "$1 ")
+      .trim()
       .replace(/(\d[.,]\d+)\s+[lI]\s+(?=\d+[.,])/g, "$1 ")
       .split(/\s+/);
     const last = fields.at(-1) ?? "";
-    if (!code.test(fields[0]) || !/^\d{1,9}[.,]\d{2}$/.test(last)) continue;
+    // A wrapped barcode may sit above the description. Leave that code blank
+    // rather than using a fragment from the previous row as a supplier ID.
+    const wrapped = hasTable && /^\d+[.,]0{2,6}$/.test(fields[0]) && /^[a-záéíóúñ]/i.test(fields[1] ?? "");
+    if (wrapped) fields.unshift("");
+    if ((!wrapped && !code.test(fields[0])) || !/^\d{1,9}[.,]\d{2}$/.test(last)) continue;
     // Many RIDE tables print both a principal and an auxiliary SKU.
     const aux =
       code.test(fields[1] ?? "") &&
       quantity.test(fields[2] ?? "") &&
       (!quantity.test(fields[1]) || /[.,]/.test(fields[2]) || /auxiliar/i.test(page.slice(0, 2500)));
     const index = aux ? 2 : 1;
-    if (!quantity.test(fields[index] ?? "")) continue;
+    const fractional =
+      hasTable && /^\d+[.,]\d{1,6}$/.test(fields[index] ?? "") && !quantity.test(fields[index]);
+    if (!fractional && !quantity.test(fields[index] ?? "")) continue;
     let price = fields.length - 2;
     while (price > index + 1 && /^[\d.,%]+$/.test(fields[price - 1])) price--;
-    if (!decimal.test(fields[price]) || Number(last.replace(",", ".")) <= 0) continue;
+    // Keep a legible final amount even if the unit price lost its decimal.
+    // Such lines must be completed by hand, never treated as verified packs.
+    const damagedPrice = hasTable && /^\d{2,6}$/.test(fields[price]) && price < fields.length - 2;
+    if ((!decimal.test(fields[price]) && !damagedPrice) || Number(last.replace(",", ".")) <= 0) continue;
     const description = fields
       .slice(index + 1, price)
       .join(" ")
-      .replace(/^[-—–]+\s*/, "");
+      .replace(/(\d)\s*KKG\b/gi, "$1 KG")
+      .replace(/^[-—–!¡/\[\] _]+|[\[\] _,]+$/g, "");
     if (!/[a-záéíóúñ]/i.test(description) || /^(?:sub)?total\b/i.test(description)) continue;
     const packs = fields[index].replace(/[.,]0+$/, "");
     const total = last.replace(",", ".");
@@ -35,7 +47,21 @@ function rows(page: string) {
     const discrepancy = Math.abs(Math.round(unit * Number(packs) * 100) - Math.round(Number(total) * 100));
     const suspect =
       discrepancy > 1 && fields.slice(price + 1, -1).every((v) => /^0+(?:[.,]0+)?[.,]?$/.test(v));
-    result.push({ description, code: fields[0], packs: suspect ? "" : packs, total, raw });
+    if (
+      fractional &&
+      Math.abs(
+        Math.round(unit * Number(fields[index].replace(",", ".")) * 100) - Math.round(Number(total) * 100),
+      ) > 1
+    )
+      continue;
+    result.push({
+      description,
+      code: fields[0],
+      packs: damagedPrice || suspect || fractional || !Number(packs) ? "" : packs,
+      total,
+      raw,
+      fraction: fractional ? fields[index] : undefined,
+    });
   }
   return result;
 }
@@ -57,9 +83,16 @@ function business(s: string) {
   const named = s.match(/(?:proveedor|emisor|nombre comercial)[ \t]*:[ \t]*([^\n]+)/i)?.[1]?.trim();
   if (named) return named;
   const header = s
-    .slice(0, 1300)
+    .slice(0, 1800)
+    .split(/raz[oó]n social\s*\/|identificaci[oó]n|comprador|cliente\s*:/i)[0]
     .split(/\r?\n/)
     .map((v) => v.trim());
+  const corporate = header
+    .filter(Boolean)
+    .slice(0, 15)
+    .map((l) => l.split(/\s+(?:AMBIENTE|FECHA Y HORA)\b/i)[0])
+    .find((v) => /^[A-ZÁÉÍÓÚÑ .&()'-]{4,80} S\.A[.,]?$/.test(v));
+  if (corporate) return corporate.replace(/,$/, ".");
   const pos = header.findIndex((v) => /^AMBIENTE\s*:/i.test(v));
   const title = header.findIndex((v) => /^FACTURA$/i.test(v));
   return (
@@ -95,7 +128,19 @@ function recoverSize(row: Row, other: Row[]): Row {
   };
 }
 
-export function readFields(text: string, layouts: string[]) {
+// SRI access key, weights 2..7 from right to left. Only select an observed
+// value, never fabricate a missing digit or replace a conflicting invoice.
+function validKey(key: string) {
+  let sum = 0;
+  for (let i = 0; i < 48; i++) sum += Number(key[47 - i]) * (2 + (i % 6));
+  const check = 11 - (sum % 11);
+  return (
+    (check === 11 ? 0 : check === 10 ? 1 : check) === Number(key[48]) &&
+    key.slice(8, 10) === "01" &&
+    key[23] === "2"
+  );
+}
+export function readFields(text: string, layouts: string[], alternates: string[] = []) {
   const pages = text.split("\f");
   const selected = pages.map((page, i) => {
     const plain = rows(page),
@@ -103,7 +148,42 @@ export function readFields(text: string, layouts: string[]) {
     const score = (list: typeof plain) => list.reduce((n, r) => n + (r.packs ? 2 : 1), 0);
     const preferTable = table.length && score(table) >= score(plain);
     const selected = preferTable ? table : plain;
-    return selected.map((row) => recoverSize(row, preferTable ? plain : table));
+    const other = rows(alternates[i] ?? "", true);
+    const best = score(other) > score(selected) ? other : selected;
+    const recovered = best.map((row) =>
+      recoverSize(row, best === other ? selected : preferTable ? plain : table),
+    );
+    // Recover an omitted weighted row only when the same description and
+    // price are visible in both scans. A conflicting barcode remains blank.
+    if (other.length && table.length && selected === table) {
+      const second = best === other ? table : other;
+      const source = best === other ? alternates[i] : layouts[i];
+      const originals = source.split(/\r?\n/);
+      for (const row of second) {
+        if (
+          !row.fraction ||
+          row.description.length < 4 ||
+          second.filter((r) => r.description === row.description).length !== 1 ||
+          recovered.some(
+            (r) => r.code === row.code || r.description === row.description || r.total === row.total,
+          )
+        )
+          continue;
+        const unit = row.raw.split(row.description)[1]?.trim().split(/\s+/)[0];
+        const evidence = originals.filter(
+          (l) => l.includes(row.description) && unit && decimal.test(unit) && l.split(/\s+/).includes(unit),
+        );
+        if (evidence.length !== 1) continue;
+        const original = evidence[0];
+        const index = recovered.findIndex((r) => originals.indexOf(r.raw) > originals.indexOf(original));
+        recovered.splice(index < 0 ? recovered.length : index, 0, {
+          ...row,
+          code: original.trim().startsWith(row.code + " ") ? row.code : "",
+          raw: original + "\nSegunda lectura · " + row.raw,
+        });
+      }
+    }
+    return recovered;
   });
   const lines = selected.flat();
   if (lines.length > 80) throw Error("Se admiten hasta 80 líneas.");
@@ -111,9 +191,21 @@ export function readFields(text: string, layouts: string[]) {
   const all = text + "\n" + aligned;
   const keys = Array.from(new Set(all.match(/\b\d{49}\b/g) ?? []));
   const numbers = Array.from(new Set(all.match(/\b\d{3}-\d{3}-\d{9}\b/g) ?? []));
-  if (keys.length > 1 || numbers.length > 1)
+  const verified = keys.filter(validKey);
+  const accessKey = verified.length === 1 ? verified[0] : "";
+  const repeated =
+    keys.length > 1 &&
+    accessKey &&
+    pages.length === 1 &&
+    keys.every(
+      (k) =>
+        k.slice(0, 10) === accessKey.slice(0, 10) &&
+        k.slice(23, 39) === accessKey.slice(23, 39) &&
+        [...k].filter((v, i) => v !== accessKey[i]).length <= 2,
+    );
+  if ((keys.length > 1 && !repeated) || numbers.length > 1)
     throw Error("Se leyeron varias claves o números. Usa una sola factura y comprueba que se vea completa.");
-  const accessKey = keys[0] ?? "";
+  const serial = accessKey.slice(24, 39).replace(/^(\d{3})(\d{3})(\d{9})$/, "$1-$2-$3");
   const issued = all.match(/\bfecha(?: de)?(?: emisi[oó]n)?\s*:?\s*(\d{2}[/-]\d{2}[/-]\d{4})/i)?.[1] ?? "";
   const ruc = all.match(/\bR\.?U\.?C\.?\s*:?\s*(\d{13})\b/i)?.[1] ?? accessKey.slice(10, 23);
   const plainTotal = readTotal(text),
@@ -122,9 +214,10 @@ export function readFields(text: string, layouts: string[]) {
   return {
     lines,
     accessKey,
-    issued,
+    issued: issued || (accessKey ? accessKey.slice(0, 8).replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3") : ""),
     ruc,
-    number: numbers[0] ?? "",
+    number: numbers[0] ?? serial,
+    keyReview: keys.length > 1 || (keys.length === 1 && !accessKey),
     supplier: business(aligned) || business(text),
     total,
   };

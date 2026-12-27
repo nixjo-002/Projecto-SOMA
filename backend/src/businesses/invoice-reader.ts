@@ -1,4 +1,10 @@
-import { invoiceRows, removeRules, hasHorizontalRules } from './invoice-layout';
+import {
+  invoiceRows,
+  removeRules,
+  hasHorizontalRules,
+  retryTable,
+  damagedTable,
+} from './invoice-layout';
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -101,6 +107,7 @@ export async function readInvoice(file: string) {
   try {
     const deadline = Date.now() + 12000;
     const layouts: string[] = [];
+    const alternates: string[] = [];
     const ocr = async (image: Buffer) => {
       if (!existsSync(model))
         throw new ServiceUnavailableException(
@@ -182,6 +189,54 @@ export async function readInvoice(file: string) {
           // Sparse reading is optional. Keep the first pass if time runs out.
         }
       }
+      let alternate = '';
+      if (!pdf && Date.now() + 2000 < deadline && retryTable(rows)) {
+        try {
+          const fractional = /\b0[.,]\d{3}\s+[|/ ]*[a-z]/i.test(
+            damagedTable(rows),
+          );
+          const enhanced = await tool(
+            'magick',
+            [
+              '-limit',
+              'thread',
+              '1',
+              '-limit',
+              'disk',
+              '0',
+              file.startsWith('/9j/') ? 'jpeg:-' : 'png:-',
+              '-auto-orient',
+              ...(fractional
+                ? ['-resize', '2600x2600', '-threshold', '70%']
+                : [
+                    '-resize',
+                    '2200x2200>',
+                    '-deskew',
+                    '40%',
+                    '-threshold',
+                    '65%',
+                  ]),
+              '-colorspace',
+              'Gray',
+              '-depth',
+              '8',
+              'pgm:-',
+            ],
+            image,
+            deadline,
+          );
+          const retry = await tool(
+            'tesseract',
+            [...args, '11', '-c', 'tessedit_create_tsv=1'],
+            removeRules(enhanced),
+            deadline,
+          );
+          alternate = damagedTable(invoiceRows(retry.toString()));
+        } catch {
+          // Optional contrast pass must not replace the original reading.
+        }
+      }
+      if (alternate && alternate.length <= 20000) alternates.push(alternate);
       layouts.push(rows);
       return plain.trim() || rows;
     };
@@ -223,7 +278,11 @@ export async function readInvoice(file: string) {
       throw new BadRequestException(
         'No se pudo leer el detalle. Usa el XML o una imagen más clara.',
       );
-    return { text, layouts: layouts.join('\n').length <= 60000 ? layouts : [] };
+    return {
+      text,
+      alternates,
+      layouts: layouts.join('\n').length <= 60000 ? layouts : [],
+    };
   } catch (e) {
     if (
       e instanceof BadRequestException ||

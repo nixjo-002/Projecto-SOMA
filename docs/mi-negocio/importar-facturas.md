@@ -48,3 +48,18 @@ SOMA propone coincidencias con los nombres existentes y las equivalencias que ha
 El reparto está disponible para imágenes y PDF cuando las bases y los impuestos leídos cuadran con el detalle y el total. Si hay varias tarifas, selecciona una para cada línea según la factura. Dentro de cada tarifa se reparte el impuesto proporcionalmente al neto y se asignan los centavos restantes a los mayores residuos, en orden de factura si hay empate. El XML utiliza los impuestos que ya declara por línea.
 
 Si el resumen está incompleto o hay lecturas incompatibles, revisa los importes finales manualmente o importa el XML. La compra guarda el costo final de cada lote. El desglose del reparto se muestra durante la revisión y no se guarda como un registro tributario independiente.
+
+## Supermercados y panadería de Santo Domingo
+
+Ensayo local del 26 de diciembre de 2026. Se procesó una página de cada documento con pdftoppm a 2200 píxeles de lado largo, JPEG calidad 82. Se contabilizó una línea cuando se recuperaron una descripción identificable y su importe. El código, la cantidad y la descripción exacta pueden requerir corrección. Es una muestra pequeña de escaneos públicos, sin capturas de cámara.
+
+| Fuente | Antes | Después | Total leído |
+| --- | --- | --- | --- |
+| [Tía Indio Colorado, Defensoría Pública, p. 15](https://www.defensoria.gob.ec/images/defensoria/pdfs/lotaip2024/numeral-13/ics_int_19_jun_2024.pdf#page=15) | Bloqueo por claves discrepantes | 1 de 1, código partido pendiente | $0,49 |
+| [El Rosado, IESS, p. 33](https://www.iess.gob.ec/documents/10162/9283842/PARTE%2B13#page=33) | 3 de 6 | 4 de 6, dos cantidades pendientes | $5,57 |
+| [El Rosado, SEPS, p. 14](https://www.seps.gob.ec/wp-content/uploads/397-VELIZ-CECILIA.pdf#page=14) | Bloqueo por claves discrepantes | 2 de 3, ambas por peso | Pendiente |
+| [El Rosado, ECU 911, p. 14](https://www.ecu911.gob.ec/TransparenciaArchivo/NOVIEMBRE2018/EXP%20430%20CUR%201182-ELIZABETH%20NOEMI%20CONSTANTE%20GUALPA.pdf#page=14) | Bloqueo por claves discrepantes | 3 de 3 | $3,86 |
+
+El control de la [clave de acceso del SRI, sección 5](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/0865b7a7-b224-4c7f-9356-36d43d77179f/FICHA%20TE%CC%81CNICA%20COMPROBANTES%20ELECTRO%CC%81NICOS%20ESQUEMA%20OFFLINE%20Versio%CC%81n%202.35.pdf#page=11) compara lecturas cercanas en la misma imagen mediante el dígito verificador. Solo propone una clave observada y pide revisarla. No consulta autorizaciones. Dos números distintos o varias claves válidas mantienen el bloqueo. Una cantidad como 0,435 requiere confirmar la unidad antes de convertirla en 435 gramos.
+
+Para practicar con insumos, abre la [compra ficticia de panadería](ejemplos/panaderia-demo.pdf). Se usaron referencias del [catálogo de Megasuperior](https://megasuperior.com.ec/wp-content/uploads/2022/03/Catalogo-megasuperior.pdf). Los códigos, precios, abreviaciones y vendedor del ejercicio son simulados. En PDF y JPEG se recuperaron las cuatro líneas, sus presentaciones y el total de $210,00. El primer insumo son dos sacos de 50 kg. No se encontró una factura pública verificable del proveedor.

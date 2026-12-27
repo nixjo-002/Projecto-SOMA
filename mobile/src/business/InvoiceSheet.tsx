@@ -29,6 +29,7 @@ import {
   blankLine,
   checkHeader,
   invoiceBody,
+  kilogramsToGrams,
   invoiceLine,
   parseText,
   parseXml,
@@ -60,10 +61,14 @@ async function read(camera: boolean, session: Session) {
   if (file.size > (xml ? 1500000 : 6000000))
     throw Error("El máximo es 1,5 MB para XML y 6 MB para fotos o PDF.");
   if (xml) return parseXml(await file.text());
-  const result = await api<{ text: string; layouts?: string[] }>("business/invoice-read", session, {
-    file: await file.base64(),
-  });
-  return parseText(result.text, result.layouts);
+  const result = await api<{ text: string; layouts?: string[]; alternates?: string[] }>(
+    "business/invoice-read",
+    session,
+    {
+      file: await file.base64(),
+    },
+  );
+  return parseText(result.text, result.layouts, result.alternates);
 }
 
 function input(
@@ -111,6 +116,7 @@ function Ingredient({
       remember: false,
     });
   };
+  const grams = kilogramsToGrams(l.fraction);
   const selected = data.offers.find((i) => i.id === l.offer);
   return (
     <>
@@ -139,8 +145,22 @@ function Ingredient({
         />
       </Field>
       {l.offer === "new" && input("Nombre para tus recetas", l.name, (name) => patch({ name }))}
+      {l.fraction && (
+        <Text style={s.label}>
+          La factura indica {l.fraction}. Comprueba la unidad. Si son kilos, registra un lote con el peso
+          total en gramos.
+        </Text>
+      )}
+      {grams && !l.packs && (!selected || selected.unit === "g") && (
+        <GhostButton
+          label={"Confirmo que son kilos · Usar " + grams + " g"}
+          onPress={() => patch({ packs: "1", size: String(grams), unit: "g", remember: false })}
+        />
+      )}
       {input("¿Cuántos paquetes compraste?", l.packs, (packs) => patch({ packs }), "number-pad")}
-      <Text style={s.small}>Para dos bolsas de 1 kg, escribe 2 paquetes y 1000 g en cada uno.</Text>
+      {!l.fraction && (
+        <Text style={s.small}>Para dos bolsas de 1 kg, escribe 2 paquetes y 1000 g en cada uno.</Text>
+      )}
       {selected && !l.size && (
         <GhostButton
           label={"Usar presentación de " + selected.size + " " + selected.unit}
@@ -412,7 +432,12 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                 </Field>
                 {applied && <Text style={s.small}>Cambiar el total deshará el reparto de IVA.</Text>}
                 {input("Total de la factura (USD)", doc.total, (total) => patch({ total }), "decimal-pad")}
-                <Details label="Clave de acceso (opcional)" initiallyOpen={!!doc.accessKey}>
+                {doc.keyReview && (
+                  <Text style={s.label}>
+                    La lectura de la clave fue dudosa. Comprueba el número, el RUC y la clave con el original.
+                  </Text>
+                )}
+                <Details label="Clave de acceso (opcional)" initiallyOpen={!!doc.accessKey || doc.keyReview}>
                   {input(
                     "Clave de 49 dígitos",
                     doc.accessKey,

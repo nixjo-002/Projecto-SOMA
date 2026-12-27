@@ -8,6 +8,13 @@ const abbreviations: Record<string, string> = {
   HRNA: "HARINA",
   TRIG: "TRIGO",
   TRG: "TRIGO",
+  INTEGR: "INTEGRAL",
+  REPOST: "REPOSTERA",
+  GALLET: "GALLETERA",
+  MANTCA: "MANTECA",
+  VEG: "VEGETAL",
+  PREMEZ: "PREMEZCLA",
+  LEVADUR: "LEVADURA",
   INTEG: "INTEGRAL",
   INTGR: "INTEGRAL",
   AZU: "AZUCAR",
@@ -41,6 +48,10 @@ function terms(text: string) {
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .replace(/\d+(?:[.,]\d+)?\s*(?:KGS?|KILOS?|GRS?|GRAMOS?|G|ML|LTS?|LITROS?|L|UND|UNIDADES|U)\b/g, " ")
+    .replace(
+      /^(SACO|BLOQUE|CAJA)\s+(?:DE\s+)?(?=(?:HAR(?:INA)?|MARG(?:ARINA)?|MANTCA|MANTECA|LEVAD(?:URA)?)\b)/,
+      "",
+    )
     .replace(/^HAR(?=TRIG)/, "HAR ")
     .replace(/\b([SC])\s*\/\s*(?=[A-Z])/g, (_, prefix: string) => (prefix === "S" ? "SIN " : "CON "))
     .replace(/(\d)\s*%/g, "$1 PORCIENTO ")

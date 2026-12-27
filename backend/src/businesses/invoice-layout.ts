@@ -98,3 +98,34 @@ export function hasHorizontalRules(image: Buffer) {
   }
   return false;
 }
+
+// Retry only damaged tables. Keep the extra pass out of headers and totals.
+export function damagedTable(text: string) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) =>
+    /precio total|cantidad.*descripci|principal.*auxili/i.test(l),
+  );
+  if (start < 0) return '';
+  const body = lines.slice(start + 1);
+  const end = body.findIndex((l) =>
+    /ubtotal|forma de pago|informaci.n adicional|valor total/i.test(l),
+  );
+  const table = body.slice(0, end < 0 ? body.length : end).join('\n');
+  if (!/\d[.,]\d{2}/.test(table)) return '';
+  return table;
+}
+
+export function retryTable(text: string) {
+  const body = damagedTable(text);
+  if (!body) return false;
+  return body
+    .split('\n')
+    .some(
+      (row) =>
+        /[a-z]{3}/i.test(row) &&
+        /\d[.,]\d{2}/.test(row) &&
+        (!/\b\d+[.,]0{2,6}\s+[^\d]/.test(row) ||
+          !/[.,]\d{2}\s*$/.test(row) ||
+          /\b0[.,]\d*[1-9]\d*\s+[^\d]/.test(row.split(/[a-z]{3}/i)[0])),
+    );
+}

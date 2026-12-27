@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { blankLine, invoiceBody, parseText, parseXml, suggest } from "./invoice";
+import { blankLine, invoiceBody, kilogramsToGrams, parseText, parseXml, suggest } from "./invoice";
 
 const ruc = "1790000000001";
 const flour = {
@@ -153,4 +153,65 @@ it("recupera 60 ml solo si la otra lectura confirma el código, cantidad, import
     "",
   ])
     expect(parseText(plain, [row]).lines[0].size).toBe("");
+});
+
+it("distingue la clave repetida con ruido de dos documentos distintos", () => {
+  const key = "2212202601179000000000120010020000003411234567814";
+  const noise = key.slice(0, -2) + "54";
+  const d = parseText(key + "\n" + noise);
+  expect(d).toMatchObject({
+    keyReview: true,
+    number: "001-002-000000341",
+    issued: "2026-12-22",
+    ruc,
+    accessKey: key,
+  });
+  expect(parseText(noise)).toMatchObject({ accessKey: "", keyReview: true, number: "" });
+  expect(() => parseText(key + "\n" + key.replace("341", "342"))).toThrow("varias");
+  expect(() => parseText(key + "\f" + noise)).toThrow("varias");
+});
+it("un código sobre la descripción no se usa como cantidad ni se pega al producto contiguo", () => {
+  const d = parseText(
+    "Cantidad Descripción Precio Total\n123456789 222001\n1.00 AGUA DEMO 1.2 L, 0.4261 0.00 0.00 0.00 0.43\n465",
+  );
+  expect(d.lines).toMatchObject([{ code: "", size: "1200", unit: "ml", packs: "1", total: "0.43" }]);
+});
+it("recupera una tabla con contraste sin duplicar ni inventar paquetes por peso", () => {
+  const table =
+    "Cantidad Descripción Precio Total\n123456 | FRUTA A 2.24 0.00 | 097.\n234567 0.140 FRUTA B 4.48 0.00 0.63";
+  const retry = "123457 0.435 / FRUTA A 2.24 0.00 0.97\n234567 0.140 FRUTA B 448 0.00 0.63 /";
+  const d = parseText("", [table], [retry]);
+  expect(d.lines).toMatchObject([
+    { fraction: "0.435", code: "", total: "0.97", packs: "" },
+    { fraction: "0.140", total: "0.63", packs: "" },
+  ]);
+  expect(parseText("", [table], [retry.replace("FRUTA A", "FRUTA C")]).lines).toHaveLength(1);
+  expect(parseText("", [table], [table]).lines).toHaveLength(1);
+});
+it.each([
+  ["SACO HAR HARIMAX INTEGR 50 KG", "Harina Harimax integral", 50000],
+  ["BLOQUE MARG AMYEL 15 KILOS", "Margarina Amyel", 15000],
+  ["CAJA MANTCA VEG 27,5 KG", "Manteca vegetal", 27500],
+  ["HAR DON PAN REPOST 25KG", "Harina Don Pan repostera", 25000],
+])("identifica el insumo y el contenido de %s", (label, name, size) => {
+  const line = blankLine(label);
+  expect(line.size).toBe(String(size));
+  const offer = { ...flour, name, size };
+  expect(suggest(line, ruc, [], [offer])?.offer).toEqual(offer);
+  expect(suggest(line, ruc, [], [{ ...offer, name: name + " especial" }])).toBeNull();
+});
+it("convierte kilos solo si los gramos son exactos", () => {
+  expect(kilogramsToGrams("0,435")).toBe(435);
+  expect(kilogramsToGrams("0.140000")).toBe(140);
+  expect(kilogramsToGrams("27.50")).toBe(27500);
+  expect(kilogramsToGrams("0.0005")).toBeUndefined();
+  expect(kilogramsToGrams("0.140001")).toBeUndefined();
+});
+it("conserva el texto OCR original y evita usar la razón social del cliente", () => {
+  const doc = parseText(
+    "FACTURA\nRazón social / Nombres\nCLIENTE DEMO S.A.\n004 1 HAR REPOST 25kKG 29.00 0.00 29.00",
+  );
+  expect(doc.supplier).toBe("");
+  expect(doc.lines[0].raw).toContain("25kKG");
+  expect(doc.lines[0].size).toBe("25000");
 });

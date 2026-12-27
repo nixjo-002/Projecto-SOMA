@@ -17,7 +17,7 @@ export function readVat(sources: string[]): VatGroup[] | undefined {
   for (const text of sources) {
     for (const row of text.split(/[\n\r\f]/)) {
       const m = row.match(
-        /\b(SUBTOTAL\s+SIN\s+IMPUESTOS|SUBTOTAL|IVA)\s*(?:(\d{1,2})\s*%)?\s*[:$ ]*(\d{1,7}[.,]\d{2})(?!\d)/i,
+        /\b(SUBTOTAL\s+SIN\s+IMPUESTOS|SUBTOTAL|IVA)\s*(?:(\d{1,2})(?:[.,]0{1,2})?\s*%)?\s*[:$ ]*(\d{1,7}[.,]\d{2})(?!\d)/i,
       );
       if (!m) continue;
       const value = Number(m[3].replace(/[.,]/, ""));

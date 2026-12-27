@@ -1,4 +1,10 @@
-import { invoiceRows, removeRules, hasHorizontalRules } from './invoice-layout';
+import {
+  retryTable,
+  damagedTable,
+  invoiceRows,
+  removeRules,
+  hasHorizontalRules,
+} from './invoice-layout';
 
 it('removes crossing table rules without changing the original or short strokes', () => {
   const header = Buffer.from('P5\n500 500\n255\n');
@@ -34,4 +40,16 @@ it('keeps straight tables at their native angle', () => {
   expect(hasHorizontalRules(b)).toBe(false);
   b.fill(0, 1000, 3000);
   expect(hasHorizontalRules(b)).toBe(true);
+});
+
+it('isolates the damaged product grid from issuer, customer and totals', () => {
+  const header = 'FACTURA\nCliente\nCantidad Descripción Precio Total\n';
+  const footer = '\nForma de Pago\nVALOR TOTAL 2.50';
+  expect(retryTable(header + '001 1.00 HARINA 2.50 0.00 2.50' + footer)).toBe(
+    false,
+  );
+  const text = header + '00 HARINA 2.50 0.00 2.50' + footer;
+  expect(retryTable(text)).toBe(true);
+  expect(damagedTable(text)).toBe('00 HARINA 2.50 0.00 2.50');
+  expect(retryTable('VALOR TOTAL 2.50')).toBe(false);
 });
