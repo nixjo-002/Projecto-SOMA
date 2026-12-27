@@ -5,7 +5,12 @@ import type { CashDto } from './dto/cash.dto';
 import { lockBusiness } from './lock-business';
 import { monthlyInsights } from './insights';
 
-type Entry = CashDto & { supply?: number; day: string; snapshot: unknown };
+type Entry = CashDto & {
+  supply?: number;
+  invoice?: string;
+  day: string;
+  snapshot: unknown;
+};
 type Ledger = {
   today: string;
   entries: Entry[];
@@ -25,7 +30,7 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents,
    CASE WHEN cents > 0 THEN 'collection' ELSE 'refund' END AS source
  FROM business_collections WHERE business_id=$1
- UNION ALL SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date,
+ UNION ALL SELECT coalesce((detail->>'purchased')::date,(created_at AT TIME ZONE 'America/Guayaquil')::date),
    -coalesce(detail->>'paid',detail->>'cents')::bigint, 'purchase'
  FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
  UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END,kind
@@ -38,8 +43,8 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  )
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
- coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,o.supplier,o.name AS item
- FROM business_cash b LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
+ FROM business_cash b LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
  LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE b.business_id=$1) e),'[]') AS entries
  `,
     [id],
@@ -109,7 +114,8 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
         .filter(
           (e) =>
             e.day.startsWith(label) &&
-            (e.kind === 'expense' || (e.kind === 'bill' && !e.supply)),
+            (e.kind === 'expense' ||
+              (e.kind === 'bill' && !e.supply && !e.invoice)),
         )
         .reduce((s, e) => s + e.cents, 0);
       const days = book.days.filter((d) => d.day.startsWith(label));

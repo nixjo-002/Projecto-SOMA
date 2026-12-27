@@ -121,14 +121,18 @@ export async function monthlyInsights(
    SELECT cents, commercial FROM business_collections CROSS JOIN bounds
    WHERE business_id=$1 AND created_at>=lo AND created_at<hi
  ), events AS (
-   SELECT * FROM business_stock_events CROSS JOIN bounds
+   SELECT * FROM (SELECT business_id,kind,detail,version,quote,
+ coalesce((detail->>'purchased')::date::timestamp AT TIME ZONE 'America/Guayaquil',created_at) AS created_at
+ FROM business_stock_events) stock CROSS JOIN bounds
    WHERE business_id=$1 AND created_at>=lo AND created_at<hi
  ), purchase AS (
    SELECT version,created_at,detail->>'name' AS name,detail->>'supplier' AS supplier,
      detail->>'unit' AS unit,
      (detail->>'cents')::numeric * CASE WHEN detail->>'unit'='u' THEN 100 ELSE 100000 END
        / (detail->>'amount')::numeric AS price
-   FROM business_stock_events CROSS JOIN bounds
+   FROM (SELECT business_id,kind,detail,version,
+ coalesce((detail->>'purchased')::date::timestamp AT TIME ZONE 'America/Guayaquil',created_at) AS created_at
+ FROM business_stock_events) stock CROSS JOIN bounds
    WHERE business_id=$1 AND kind='purchase' AND created_at<hi
  ), history AS (
    SELECT *,row_number() OVER w AS position,lead(price) OVER w AS previous,

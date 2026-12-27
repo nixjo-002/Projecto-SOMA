@@ -1,3 +1,5 @@
+import { readInvoice, ReadInvoiceDto } from './invoice-reader';
+import { InvoiceDto } from './dto/invoice.dto';
 import { Body, Controller, Post } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
@@ -41,6 +43,12 @@ export class InventoryController {
   }
   @Post('contact') contact(@CurrentUser() u: AuthUser, @Body() d: ContactDto) {
     return this.service.contact(u.sub, d);
+  }
+  @Post('invoice-read') read(@Body() d: ReadInvoiceDto) {
+    return readInvoice(d.file);
+  }
+  @Post('invoice') invoice(@CurrentUser() u: AuthUser, @Body() d: InvoiceDto) {
+    return this.service.invoice(u.sub, d);
   }
   @Post('purchase') purchase(
     @CurrentUser() u: AuthUser,

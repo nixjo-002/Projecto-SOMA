@@ -1,3 +1,5 @@
+import { receiveInvoice } from './invoice';
+import type { InvoiceDto } from './dto/invoice.dto';
 import {
   BadRequestException,
   ConflictException,
@@ -81,6 +83,10 @@ export async function inventory(db: DatabaseService, id: string) {
     `SELECT number,offer,packs,received,cancelled,to_char(expected,'YYYY-MM-DD') AS expected FROM business_supply_orders WHERE business_id=$1 AND ((NOT cancelled AND received<packs) OR number>(SELECT coalesce(max(number),0)-50 FROM business_supply_orders WHERE business_id=$1)) ORDER BY number DESC`,
     [id],
   );
+  const { rows: invoiceAliases } = await pool.query(
+    'SELECT ruc,code,description,unit,size,offer FROM business_invoice_aliases WHERE business_id=$1',
+    [id],
+  );
   const { rows: events } = await pool.query(
     `SELECT version,kind,quote,detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 ORDER BY version DESC LIMIT 50`,
     [id],
@@ -90,6 +96,7 @@ export async function inventory(db: DatabaseService, id: string) {
     today: shop.today,
     ...activity,
     supplies,
+    invoiceAliases,
     lots: lots.map((l) => ({
       ...l,
       value: l.cents - share(l.cents, l.amount - l.remaining, l.amount),
@@ -176,11 +183,12 @@ export class InventoryService {
         WHERE business_id=$1 AND kind='purchase' AND lower(detail->>'supplier')=$2) AS purchased,
        (SELECT coalesce(sum(b.cents - coalesce(p.paid,0)),0)::float8
         FROM business_cash b
-        JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
-        JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer
+        LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence
+        LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
+        LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer
         LEFT JOIN (SELECT bill,sum(cents) AS paid FROM business_cash
                    WHERE business_id=$1 AND kind='payment' GROUP BY bill) p ON p.bill=b.sequence
-        WHERE b.business_id=$1 AND b.kind='bill' AND lower(o.supplier)=$2) AS remaining`,
+        WHERE b.business_id=$1 AND b.kind='bill' AND lower(coalesce(inv.supplier,o.supplier))=$2) AS remaining`,
               [shop.id, key],
             )
           ).rows[0]
@@ -284,6 +292,14 @@ export class InventoryService {
           cents: d.cents,
         },
         d.number,
+      );
+    });
+  }
+  invoice(owner: string, d: InvoiceDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      await this.verify(c, id, d.version);
+      return receiveInvoice(c, id, d, (detail) =>
+        this.record(c, id, 'purchase', detail),
       );
     });
   }
