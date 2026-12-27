@@ -1,3 +1,4 @@
+import { Details } from "./Details";
 import type { ReactNode } from "react";
 import type { NextStep } from "./guidance";
 import { CostGuide } from "./CostGuide";
@@ -72,6 +73,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       fail(e instanceof Error ? e.message : "No se pudo abrir la foto.");
     }
   }
+  const [adjusting, adjust] = useState(false);
   const [step, setStep] = useState(0);
   const [line, edit] = useState<Editing>();
   const [error, setError] = useState("");
@@ -289,6 +291,16 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
   );
   const key = line ? "line" : String(step);
   const opacity = useStepTransition(key);
+  const hasDefaults = !!Object.keys(data.costDefaults?.values ?? {}).length;
+  const activeMinutes = step === 3 ? preparation(draft).active : 0;
+  const useDefaults =
+    step === 3 &&
+    guided &&
+    !adjusting &&
+    hasDefaults &&
+    (!activeMinutes || !!(estimate.rate || estimate.goal));
+  const usual = useDefaults ? estimateCosts(estimate, activeMinutes) : null;
+  const emptyList = step === 1 && !line && !draft.lines.length;
   const total = step === 4 ? times(draft) : null;
   const estimateBatch = total && draftCost(draft.lines, offers, total);
   if (adding)
@@ -335,8 +347,8 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 0 && (
         <>
           <Text style={s.text}>
-            Piensa en lo que preparas de una sola vez. Primero anota cuánto sale. Más adelante elegirás si lo
-            vendes suelto o en cajas.
+            Una tanda es lo que preparas de una sola vez. Si horneas 12 brownies, escribe 12 aunque luego los
+            vendas en cajas.
           </Text>
           <View style={s.row}>
             {cover}
@@ -356,7 +368,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               />
             )
           )}
-          {field("portions", "Porciones vendibles por tanda", "Si una bandeja rinde 12 piezas, escribe 12.")}
+          {field("portions", "¿Cuántas porciones salen?")}
           {original && (
             <Text style={s.small}>
               Guardar crea la versión {original.revision + 1}. Tus productos y otras recetas conservarán la
@@ -369,23 +381,29 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
         <>
           <Text style={s.text}>
             {draft.lines.length
-              ? "Toca una línea para cambiarla o quitarla."
+              ? "Toca un ingrediente para cambiar la cantidad o quitarlo."
               : "Agrega lo que necesitas para una tanda de " + portions(Number(draft.portions)) + "."}
           </Text>
-          {counts < 80 && !!supplies.length && (
-            <GhostButton label="+ Agregar ingrediente" onPress={() => start(draft.lines.length, false)} />
-          )}
-          {counts < 80 && (
-            <GhostButton
-              label={supplies.length ? "Registrar un insumo que falta" : "Registrar mi primer ingrediente"}
-              onPress={() => add(true)}
-            />
-          )}
+          {counts < 80 &&
+            (emptyList ? (
+              <PrimaryButton
+                label={supplies.length ? "Elegir ingrediente" : "Registrar mi primer ingrediente"}
+                onPress={() => (supplies.length ? start(draft.lines.length, false) : add(true))}
+              />
+            ) : (
+              <GhostButton
+                label="Añadir otro ingrediente"
+                onPress={() => (supplies.length ? start(draft.lines.length, false) : add(true))}
+              />
+            ))}
           {!!extra.length && (
             <Text style={s.small}>Los insumos nuevos ya están guardados aunque salgas de la receta.</Text>
           )}
           {draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
-            <GhostButton label="+ Agregar subreceta" onPress={() => start(draft.lines.length, true)} />
+            <GhostButton
+              label="Usar otra receta como ingrediente"
+              onPress={() => start(draft.lines.length, true)}
+            />
           )}
           {!!draft.lines.length && (
             <Browse items={draft.lines} label={describe} hint="Buscar en esta receta">
@@ -411,11 +429,11 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {line && (
         <>
           {!line.part && !line.id && (
-            <GhostButton label="¿No está en la lista? Registrar insumo" onPress={() => add(true)} />
+            <GhostButton label="Registrar ingrediente nuevo" onPress={() => add(true)} />
           )}
           <Choice
             initiallyOpen={!line.id}
-            hint={line.part ? "Buscar receta" : "Buscar insumo o proveedor"}
+            hint={line.part ? "Buscar receta" : "Buscar ingrediente o proveedor"}
             renderOption={
               line.part
                 ? undefined
@@ -458,7 +476,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                 error={warning("quantity")}
               >
                 <BusinessInput
-                  {...controls("quantity", line.part ? undefined : "waste")}
+                  {...controls("quantity")}
                   keyboardType="number-pad"
                   accessibilityLabel="Cantidad necesaria"
                   value={line.quantity}
@@ -470,22 +488,31 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               </Field>
               {!line.part && (
                 <>
-                  <Field
-                    label="Merma (%)"
-                    hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
-                    error={warning("waste")}
+                  <Details
+                    label={
+                      Number(line.waste) > 0
+                        ? "Merma · " + line.waste + " %"
+                        : "¿Se pierde una parte al prepararlo?"
+                    }
+                    initiallyOpen={Number(line.waste) > 0}
                   >
-                    <BusinessInput
-                      {...controls("waste")}
-                      keyboardType="number-pad"
-                      accessibilityLabel="Merma"
-                      value={line.waste}
-                      onChangeText={(waste) => {
-                        edit({ ...line, waste });
-                        fail("");
-                      }}
-                    />
-                  </Field>
+                    <Field
+                      label="Porcentaje que se pierde (%)"
+                      hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
+                      error={warning("waste")}
+                    >
+                      <BusinessInput
+                        {...controls("waste")}
+                        keyboardType="number-pad"
+                        accessibilityLabel="Merma"
+                        value={line.waste}
+                        onChangeText={(waste) => {
+                          edit({ ...line, waste });
+                          fail("");
+                        }}
+                      />
+                    </Field>
+                  </Details>
                   {selected &&
                     /^\d+$/.test(line.quantity) &&
                     Number(line.quantity) > 0 &&
@@ -506,8 +533,19 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 2 && (
         <>
           <Text style={s.text}>
-            Cuenta cómo haces una tanda. Separa el tiempo que trabajas del que pasas esperando.
+            Amasar y decorar cuentan como trabajo. El tiempo de horno o enfriado cuenta como espera si puedes
+            hacer otra cosa.
           </Text>
+          {!draft.stages.length && (
+            <>
+              {field("active", "¿Cuántos minutos trabajas?")}
+              {field(
+                "waiting",
+                "¿Cuántos minutos esperas?",
+                "Ejemplo: 30 min de horno y 15 min de enfriado suman 45 min.",
+              )}
+            </>
+          )}
           <StageEditor
             draft={draft}
             update={update}
@@ -520,57 +558,62 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               )
             }
           />
-          {!draft.stages.length && <Eyebrow>O anota solo los tiempos totales</Eyebrow>}
-          {!draft.stages.length && (
-            <>
-              {field("active", "Trabajo activo (min)", "Solo el tiempo que dedicas a esta preparación.")}
-              {field(
-                "waiting",
-                "Horno, enfriado o espera (min)",
-                "La espera suma tiempo sin aumentar la mano de obra.",
-              )}
-            </>
-          )}
-          {field("steps", draft.stages.length ? "Notas adicionales (opcional)" : "Preparación (opcional)")}
+          {field("steps", "Notas (opcional)")}
         </>
       )}
       {step === 3 && (
         <>
-          {!!Object.keys(data.costDefaults?.values ?? {}).length && (
-            <Text style={s.small}>
-              {guided
-                ? "Partimos de los costos de tu negocio. Ajusta aquí solo lo que cambia en esta tanda."
-                : original
-                  ? "Esta versión conserva los costos de la receta. Usa la ayuda de cálculo para probar tus valores habituales."
-                  : "Puedes volver a tus costos habituales con la ayuda de cálculo."}
-            </Text>
-          )}
-          <GhostButton
-            label={
-              guided
-                ? "Ya conozco mis costos · Ingresar valores"
-                : "Ayúdame a calcular mi hora y los servicios"
-            }
-            onPress={() => {
-              guide(!guided);
-              fail("");
-            }}
-          />
-          {guided ? (
-            <CostGuide
-              previousRate={original?.hourly ?? data.recipes.find((r) => r.hourly > 0)?.hourly}
-              active={preparation(draft).active}
-              portions={Number(draft.portions)}
-              value={estimate}
-              change={(v) => {
-                setEstimate(v);
-                fail("");
-              }}
-            />
+          {usual ? (
+            <>
+              <Eyebrow>Con tus costos habituales</Eyebrow>
+              <Text style={s.title}>{money(usual.labor + usual.extras)} por tanda</Text>
+              <Text style={s.text}>
+                Trabajo · {activeMinutes} min a {money(usual.hourly)}/h · {money(usual.labor)}
+              </Text>
+              <Text style={s.text}>Servicios y otros gastos · {money(usual.extras)}</Text>
+              <Text style={s.small}>
+                En el siguiente paso sumamos los ingredientes. El empaque se añade al crear el producto.
+              </Text>
+              <GhostButton label="Ajustar solo para esta receta" onPress={() => adjust(true)} />
+            </>
           ) : (
             <>
-              {field("hourly", "Valor de tu hora (USD)", "Con 0 dejas fuera tu tiempo.")}
-              {field("extras", "Luz, agua, gas y otros gastos por tanda (USD)")}
+              {hasDefaults && (
+                <Text style={s.small}>
+                  {guided
+                    ? "Los cambios solo se aplican a esta receta."
+                    : "Puedes usar tus costos habituales con la ayuda de cálculo."}
+                </Text>
+              )}
+              <GhostButton
+                label={
+                  guided
+                    ? "Ya conozco mis costos · Ingresar valores"
+                    : "Ayúdame a calcular mi hora y los servicios"
+                }
+                onPress={() => {
+                  guide(!guided);
+                  fail("");
+                }}
+              />
+              {guided ? (
+                <CostGuide
+                  previousRate={original?.hourly ?? data.recipes.find((r) => r.hourly > 0)?.hourly}
+                  active={preparation(draft).active}
+                  portions={Number(draft.portions)}
+                  value={estimate}
+                  change={(v) => {
+                    adjust(true);
+                    setEstimate(v);
+                    fail("");
+                  }}
+                />
+              ) : (
+                <>
+                  {field("hourly", "Valor de tu hora (USD)", "Con 0 dejas fuera tu tiempo.")}
+                  {field("extras", "Luz, agua, gas y otros gastos por tanda (USD)")}
+                </>
+              )}
             </>
           )}
         </>
@@ -615,42 +658,45 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               <Text style={s.small}>Al cotizar se suman las tandas y los tiempos de las subrecetas.</Text>
             )}
           </Card>
-          <Eyebrow>Composición de la tanda</Eyebrow>
-          <Browse items={draft.lines} label={describe} hint="Buscar en la tanda">
-            {(item) => (
-              <View style={s.row} key={draft.lines.indexOf(item)}>
-                {illustration(item)}
-                <Text style={[s.text, { flex: 1 }]}>{describe(item)}</Text>
-              </View>
-            )}
-          </Browse>
-          <StageList stages={total.stages} />
-          {!!draft.steps && <Text style={s.text}>{draft.steps}</Text>}
-          <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
-          <GhostButton label="Corregir ingredientes" disabled={busy} onPress={() => page(1)} />
+          <Details label="Ver o corregir ingredientes, tiempos y costos">
+            <Browse items={draft.lines} label={describe} hint="Buscar en la tanda">
+              {(item) => (
+                <View style={s.row} key={draft.lines.indexOf(item)}>
+                  {illustration(item)}
+                  <Text style={[s.text, { flex: 1 }]}>{describe(item)}</Text>
+                </View>
+              )}
+            </Browse>
+            <StageList stages={total.stages} />
+            {!!draft.steps && <Text style={s.text}>{draft.steps}</Text>}
+            <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
+            <GhostButton label="Corregir tiempos" disabled={busy} onPress={() => page(2)} />
+            <GhostButton label="Corregir ingredientes" disabled={busy} onPress={() => page(1)} />
+          </Details>
         </>
       )}
       {!!error && <FormError text={error} />}
-      <PrimaryButton
-        disabled={step === 1 && (line ? !line.id : !draft.lines.length)}
-        busy={busy}
-        label={
-          line
-            ? line.part
-              ? "Aceptar subreceta"
-              : "Aceptar ingrediente"
-            : step === 4
-              ? original
-                ? "Guardar versión " + (original.revision + 1)
-                : "Guardar y crear producto"
-              : step === 3
-                ? "Revisar receta"
-                : step === 2
-                  ? "Calcular mis costos"
-                  : (["Añadir ingredientes", "Escribir la preparación"][step] ?? "Continuar")
-        }
-        onPress={() => next(step === 4 && !original)}
-      />
+      {!emptyList && !(line && !line.id) && (
+        <PrimaryButton
+          busy={busy}
+          label={
+            line
+              ? line.part
+                ? "Aceptar subreceta"
+                : "Aceptar ingrediente"
+              : step === 4
+                ? original
+                  ? "Guardar versión " + (original.revision + 1)
+                  : "Guardar y crear producto"
+                : step === 3
+                  ? "Revisar receta"
+                  : step === 2
+                    ? "Calcular mis costos"
+                    : (["Añadir ingredientes", "Indicar tiempos"][step] ?? "Continuar")
+          }
+          onPress={() => next(step === 4 && !original)}
+        />
+      )}
       {step === 4 && !original && (
         <GhostButton label="Guardar solo la receta" disabled={busy} onPress={() => next()} />
       )}

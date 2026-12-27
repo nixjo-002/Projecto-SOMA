@@ -54,3 +54,26 @@ Desde **Mi negocio** o **Recetas**, entra en **Mis costos habituales**. Puedes g
 La cuenta de prueba local tiene una tarifa de $4,50 por hora y $0,35 por tanda en servicios. La luz aporta $0,15, el agua $0,05 y el gas $0,15. Una receta con 30 minutos de trabajo suma $2,60 antes de ingredientes y empaque. Puedes ajustar estos valores para una receta sin cambiar los del negocio. Las versiones anteriores conservan la tarifa y el total de gastos guardados.
 
 En **Productos → Nuevo producto**, busca una receta o el nombre de una presentación. Pulsa **Usar esta receta** para elegir tamaño y precio, o toca una presentación para copiar sus datos y darle un nombre distinto. El selector agrupa los productos actuales por versión exacta de receta. Los que aún usan versiones anteriores se pueden consultar desde **Productos**.
+
+### Primera venta de panadería en Android
+
+Prueba local con ingredientes y productos ya registrados. Se descartaron los borradores del recorrido y se volvió al inicio de Mi negocio.
+
+| Paso | Qué necesita decidir la persona | Qué cambió |
+| --- | --- | --- |
+| Inicio | Qué registrar primero | La guía habla de ingredientes y explica qué datos buscar en el paquete. |
+| Receta | Cuántas piezas salen y qué usa | Un botón inicia la lista vacía. La pérdida al preparar un ingrediente se abre a petición. |
+| Preparación | Cuánto trabaja y cuánto espera | Los minutos se pueden introducir directamente. Escribir instrucciones sigue siendo opcional. |
+| Costos | Cuánto suma el trabajo | Si hay costos habituales suficientes, el paso muestra el cálculo y permite ajustarlo. La revisión agrupa los controles de corrección. |
+| Producto | Cuántas porciones lleva | Los tamaños habituales se eligen una vez. Otra cantidad abre la entrada manual. Se avisa si hay una presentación del mismo tamaño y versión. |
+| Simulación | Qué precio probar | El precio sugerido aparece junto al campo vacío. La simulación de la receta excluye empaque. |
+| Cotización | Cuánto quedaría por esa venta | El resumen y las acciones aparecen antes de abrir los gráficos y compras. La palabra caja se reconoce por el nombre del producto. |
+| Pedido | Cómo empezar sin cotización | La primera pantalla ofrece un paso según los registros disponibles. Al programar, se aclara el tiempo extra para empacar o transportar. |
+
+Se probó un borrador de 12 porciones con 500 g de harina, 30 min de trabajo y 45 min de espera. La tarifa del teléfono era $4,17/h. El cálculo dio $2,75 de harina, $2,09 de trabajo y $0,35 de servicios. El mínimo para cubrir $5,19 al vender las 12 piezas fue $0,44 por pieza antes del empaque.
+
+En otro ejercicio, una caja de cuatro brownies a $10,50 dejó $1,91 si las ocho porciones restantes no se vendían. Al vender tres cajas, la producción siguió en $7,94 y el empaque pasó a $1,95. La ganancia estimada fue $21,61 sobre una venta de $31,50.
+
+[Cantidad en cajas](primer-pedido-cajas.png) · [Resumen antes de elegir cliente](primer-pedido-ganancia.png)
+
+El recorrido en el teléfono llegó hasta la revisión previa a guardar. El alta desde una cuenta vacía, la confirmación, el cobro y la cancelación requieren otra prueba manual con una cuenta desechable. Las pruebas de PostgreSQL cubren reservas, saldos y cancelación.

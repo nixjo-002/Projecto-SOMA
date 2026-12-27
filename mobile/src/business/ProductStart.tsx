@@ -1,3 +1,4 @@
+import { Details } from "./Details";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
 import type { Session } from "../api";
@@ -33,7 +34,7 @@ export function ProductStart({
       title="¿Qué vas a vender?"
       subtitle={
         rows.length
-          ? "Usa una receta para crear otra presentación. El producto original queda igual."
+          ? "Elige una receta o copia un producto para cambiar su tamaño y precio."
           : "Con una receta podrás calcular cuánto te cuesta cada producto."
       }
       onClose={close}
@@ -43,7 +44,7 @@ export function ProductStart({
       ) : (
         <GhostButton label="Crear otra receta" onPress={createRecipe} />
       )}
-      <GhostButton label="Registrar producto sin receta" onPress={() => pick({ kind: "product" })} />
+
       <Browse
         items={rows}
         hint="Buscar receta o producto"
@@ -71,27 +72,33 @@ export function ProductStart({
               </View>
               <Ionicons name="chevron-forward" color={brand.forest} size={20} />
             </Tap>
-            {products.length > 0 && <Text style={s.small}>O copia una presentación y ajusta sus datos</Text>}
-            {products.map((p) => (
-              <Tap
-                key={p.id}
-                accessibilityRole="button"
-                accessibilityLabel={"Copiar " + p.name + ", " + portions(p.portions) + ", " + money(p.price)}
-                onPress={() => pick({ kind: "product", variantOf: p })}
-                style={[s.row, { paddingVertical: 10, borderTopWidth: 1, borderColor: brand.line }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={s.label}>{p.name}</Text>
-                  <Text style={s.small}>
-                    {portions(p.portions)} · {money(p.price)}
-                  </Text>
-                </View>
-                <Ionicons name="copy-outline" size={20} color={brand.forest} />
-              </Tap>
-            ))}
+            {products.length > 0 && (
+              <Details label={"Copiar presentación (" + products.length + ")"}>
+                {products.map((p) => (
+                  <Tap
+                    key={p.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      "Copiar " + p.name + ", " + portions(p.portions) + ", " + money(p.price)
+                    }
+                    onPress={() => pick({ kind: "product", variantOf: p })}
+                    style={[s.row, { paddingVertical: 10, borderTopWidth: 1, borderColor: brand.line }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.label}>{p.name}</Text>
+                      <Text style={s.small}>
+                        {portions(p.portions)} · {money(p.price)}
+                      </Text>
+                    </View>
+                    <Ionicons name="copy-outline" size={20} color={brand.forest} />
+                  </Tap>
+                ))}
+              </Details>
+            )}
           </Card>
         )}
       </Browse>
+      <GhostButton label="Registrar producto sin receta" onPress={() => pick({ kind: "product" })} />
     </Sheet>
   );
 }

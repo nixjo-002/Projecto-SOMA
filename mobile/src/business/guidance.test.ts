@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import {
+  orderEntry,
+  saleUnit,
   recipeShelf,
   presentationName,
   afterSave,
@@ -37,6 +39,20 @@ it("solo ofrece presentaciones vigentes de la versión exacta", () => {
     { recipe: current, products: [linked] },
   ]);
   expect(presentationName(current, "1")).toBe("Brownies · individual");
-  expect(presentationName(current, "4")).toBe("Brownies · 4 porciones");
+  expect(presentationName(current, "4")).toBe("Brownies · caja de 4");
   expect(presentationName({ ...r, name: "b".repeat(90) }, "12")).toHaveLength(90);
+});
+it("distingue cajas, unidades y tamaños personalizados sin cambiar las cantidades", () => {
+  const r = { name: "Brownies", portions: 12 } as Recipe;
+  expect(saleUnit({ name: presentationName(r, "4"), portions: 4 }).many).toBe("cajas");
+  expect(saleUnit({ name: presentationName(r, "1"), portions: 1 }).one).toBe("unidad");
+  expect(saleUnit({ name: presentationName(r, "5"), portions: 5 }).one).toBe("producto");
+  expect(presentationName(r, "12")).toBe("Brownies · 12 porciones");
+});
+it("guía al primer pedido sin exigir una cotización previa ni contar productos sin receta", () => {
+  const shop = { ...data, orders: [], quotes: [] };
+  expect(orderEntry(shop).kind).toBe("order");
+  expect(orderEntry({ ...shop, products: [], recipes: [] }).kind).toBe("recipe");
+  expect(orderEntry({ ...shop, products: [] }).kind).toBe("product");
+  expect(orderEntry({ ...shop, products: [{ ...p, recipe: null }] }).kind).toBe("link");
 });

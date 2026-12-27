@@ -73,9 +73,9 @@ export function firstSale(data: SetupData) {
   }[] = [
     {
       title: "¿Qué compras para producir?",
-      help: "Un insumo es algo que usas para preparar lo que vendes. Ten a mano el precio y el tamaño del paquete.",
+      help: "Empieza con algo que uses en tu receta, como harina. Solo necesitas saber dónde lo compraste, cuánto trae y cuánto pagaste.",
       example: "Una bolsa de harina de 1 kg cuesta $2. Registra 1000 g y $2 por la bolsa completa.",
-      label: "Registrar mi primer insumo",
+      label: "Registrar un ingrediente",
       done: !!data.offers.length,
       action: { kind: "offer" },
     },
@@ -102,9 +102,9 @@ export function firstSale(data: SetupData) {
     },
     {
       title: "¿Cuánto cobrarías?",
-      help: "Una cotización muestra cuánto cuesta preparar una venta y cuánto te queda. Puedes guardarla sin comprometerte con un cliente.",
+      help: "Elige qué te pidieron y cuántos quieren. Verás cuánto te cuesta y cuánto ganas antes de guardar.",
       example: "Para vender 3 cajas de 4 brownies, escribe 3 en cantidad y el precio de una sola caja.",
-      label: ready.length === 1 ? "Calcular mi precio" : "Elegir un producto para cotizar",
+      label: ready.length === 1 ? "Calcular mi precio" : "Calcular una venta",
       done: !!quotes.length,
       action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "quote" },
     },

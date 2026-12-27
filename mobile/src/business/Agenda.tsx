@@ -1,3 +1,4 @@
+import { orderEntry } from "./guidance";
 import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
@@ -87,8 +88,13 @@ export function Agenda({
   data,
   open,
   choose,
+  prepare,
   initialFilter = "open",
-}: { choose: () => void; initialFilter?: "open" | "due" } & Props) {
+}: {
+  prepare: (kind: "recipe" | "link" | "product") => void;
+  choose: () => void;
+  initialFilter?: "open" | "due";
+} & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
   const orders =
@@ -107,6 +113,24 @@ export function Agenda({
   const { due: pending, delivered } = balances(data.orders);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
+  if (!data.orders.length) {
+    const entry = orderEntry(data);
+    return (
+      <>
+        <Text style={s.title}>Tu primer pedido</Text>
+        <Text style={s.text}>{entry.help}</Text>
+        {entry.kind === "order" && (
+          <Text style={s.text}>
+            Después indicarás el cliente y la entrega. Podrás revisar todo antes de confirmar.
+          </Text>
+        )}
+        <PrimaryButton
+          label={entry.label}
+          onPress={() => (entry.kind === "order" ? choose() : prepare(entry.kind))}
+        />
+      </>
+    );
+  }
   const started = jobs.filter((o) => o.status === "preparing").length;
   return (
     <>
@@ -143,13 +167,7 @@ export function Agenda({
       {filter === "work" ? (
         <WorkshopTimeline data={data} days={days} lines={jobs} open={open} />
       ) : (
-        !orders.length && (
-          <Text style={s.text}>
-            {data.orders.length
-              ? "No hay pedidos en esta sección."
-              : "Para crear un pedido, elige una cotización guardada y reserva la hora de entrega."}
-          </Text>
-        )
+        !orders.length && <Text style={s.text}>No hay pedidos en esta sección.</Text>
       )}
       {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>

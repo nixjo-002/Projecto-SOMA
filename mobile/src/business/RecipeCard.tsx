@@ -1,3 +1,4 @@
+import { Details } from "./Details";
 import { SimulationQuote } from "./SimulationQuote";
 import type { SalePlan } from "./quotePlan";
 import { useState } from "react";
@@ -65,17 +66,13 @@ export function RecipeCard({
         </Text>
       </View>
       <PrimaryButton label="Simular cuánto cobrar" onPress={() => open("cost")} />
-      <GhostButton label="Ver ingredientes y preparación" onPress={() => open("ingredients")} />
-      <View style={s.row}>
+      <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
+      <Details label={current ? "Consultar o editar receta" : "Consultar receta"}>
+        <GhostButton label="Ver ingredientes y preparación" onPress={() => open("ingredients")} />
         {current && (
-          <View style={{ flex: 1 }}>
-            <GhostButton label="Editar receta" onPress={() => edit({ kind: "recipe", original: r })} />
-          </View>
+          <GhostButton label="Editar receta" onPress={() => edit({ kind: "recipe", original: r })} />
         )}
-        <View style={{ flex: 1 }}>
-          <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
-        </View>
-      </View>
+      </Details>
       {plan ? (
         <SimulationQuote
           recipe={r}

@@ -216,7 +216,7 @@ export function BusinessHome({
                 style={styles.secondary}
                 onPress={() => edit({ kind: "recipe" })}
               >
-                <Text style={styles.createText}>Empezar por la receta y añadir los insumos ahí</Text>
+                <Text style={styles.createText}>Prefiero empezar por la receta</Text>
               </Tap>
             )}
             {setup.step === 2 && (
@@ -225,7 +225,7 @@ export function BusinessHome({
                 style={styles.secondary}
                 onPress={() => edit({ kind: "offer" })}
               >
-                <Text style={styles.createText}>Agregar otro insumo</Text>
+                <Text style={styles.createText}>Añadir otro ingrediente</Text>
               </Tap>
             )}
           </View>

@@ -116,11 +116,20 @@ export function RecipeSimulator({
         {input("quantity", "Porciones")}
         {input("price", "Precio por porción ($)")}
       </View>
-      {!fields.price && (
-        <Text style={s.small}>
-          ¿Aún no tienes precio? Prueba el que te sugiere SOMA abajo. El empaque se añade al elegir el
-          producto.
-        </Text>
+      {!fields.price && estimate && estimate.suggested <= 10000000 && (
+        <>
+          <PrimaryButton
+            label={"Probar " + money(estimate.suggested) + " por porción"}
+            onPress={() => {
+              compare(undefined);
+              remember(undefined);
+              change({ ...fields, price: (estimate.suggested / 100).toFixed(2) });
+            }}
+          />
+          <Text style={s.small}>
+            Es una prueba con tu meta del {Number(fields.goal)} %. El empaque se añade al elegir el producto.
+          </Text>
+        </>
       )}
       <GhostButton
         label={
@@ -234,14 +243,16 @@ export function RecipeSimulator({
                 />
               )
             ) : (
-              <GhostButton
-                label={"Probar " + money(estimate.suggested) + " por porción"}
-                onPress={() => {
-                  compare(undefined);
-                  remember(result?.list);
-                  change({ ...fields, price: (estimate.suggested / 100).toFixed(2) });
-                }}
-              />
+              !!fields.price && (
+                <GhostButton
+                  label={"Probar " + money(estimate.suggested) + " por porción"}
+                  onPress={() => {
+                    compare(undefined);
+                    remember(result?.list);
+                    change({ ...fields, price: (estimate.suggested / 100).toFixed(2) });
+                  }}
+                />
+              )
             )}
           </View>
           {result && (

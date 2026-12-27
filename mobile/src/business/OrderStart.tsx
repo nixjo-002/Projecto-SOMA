@@ -53,16 +53,18 @@ export function OrderStart({ data, products, close, manage, selectProduct, selec
   const [mode, select] = useState(ready.length || !quotes.length ? "products" : "quotes");
   return (
     <Sheet visible fullHeight title="Nuevo pedido" onClose={close}>
-      <Segmented
-        adaptive
-        value={mode}
-        onChange={select}
-        options={[
-          { value: "products", label: "Productos" },
-          { value: "quotes", label: "Cotizaciones" },
-        ]}
-      />
-      {mode === "products" ? (
+      {quotes.length > 0 && (
+        <Segmented
+          adaptive
+          value={mode}
+          onChange={select}
+          options={[
+            { value: "products", label: "Productos" },
+            { value: "quotes", label: "Cotizaciones" },
+          ]}
+        />
+      )}
+      {mode === "products" || !quotes.length ? (
         <>
           <Text style={s.text}>
             {ready.length

@@ -240,6 +240,7 @@ function Business({ session }: { session: Session }) {
                 initialFilter={page === "balances" ? "due" : "open"}
                 data={data}
                 open={setTask}
+                prepare={(kind) => kind === "link" ? setPage("product") : setEdit({ kind })}
                 choose={() => startOrder(true)}
               />
             )}

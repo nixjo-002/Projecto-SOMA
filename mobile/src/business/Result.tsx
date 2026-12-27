@@ -1,3 +1,4 @@
+import { Details } from "./Details";
 import { grossAmount } from "./recipeDraft";
 import { FinancialSummary, AmountRow } from "./FinancialSummary";
 import { brand } from "../brand";
@@ -7,7 +8,7 @@ import { Text, View } from "react-native";
 import { Eyebrow, s } from "../member/ui";
 import { priceComparison, money, type Quote, type Recipe, portions } from "./model";
 
-export function Result({ q }: { q: Quote }) {
+export function Result({ q, compact = false }: { q: Quote; compact?: boolean }) {
   const r = q.recipe;
   const [tab, setTab] = useState<"summary" | "work" | "buy">("summary");
   const { bars, netPerUnit } = priceComparison(q);
@@ -37,118 +38,127 @@ export function Result({ q }: { q: Quote }) {
           value={money(q.simulation.list)}
         />
       )}
-      <Segmented
-        adaptive
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "summary", label: "Precio" },
-          { value: "work", label: "Tandas" },
-          { value: "buy", label: "Compras" },
-        ]}
-      />
-      {tab === "summary" && (
-        <>
-          <Eyebrow>Comparación por unidad</Eyebrow>
-          {bars.map(({ label, value, width }, index) => (
-            <View key={label} style={{ gap: 6 }}>
-              <View style={s.row}>
-                <Text style={[s.text, { flex: 1 }]}>{label}</Text>
-                <Text style={s.label}>{money(value)}</Text>
-              </View>
-              <View style={{ height: 7, borderRadius: 8, backgroundColor: brand.line }}>
-                <View
-                  style={{
-                    height: 7,
-                    borderRadius: 8,
-                    backgroundColor: [brand.muted, brand.forest, brand.gold][index],
-                    width: `${width}%`,
-                  }}
-                />
-              </View>
-            </View>
-          ))}
-          <View style={{ gap: 6 }}>
-            <Text style={s.label}>
-              {netPerUnit === 0
-                ? "El precio cubre justo el costo."
-                : (netPerUnit < 0 ? "Pérdida" : "Ganancia") +
-                  " media por unidad · " +
-                  (Math.abs(netPerUnit) < 0.5 ? "menos de $0.01" : money(Math.abs(netPerUnit)))}
-            </Text>
-            {q.suggested > q.price && (
-              <Text style={s.text}>
-                {q.goal ? "Para alcanzar tu margen" : "Para cubrir el costo"}, sube{" "}
-                {money(q.suggested - q.price)} por unidad.
-              </Text>
-            )}
-          </View>
-          <Text style={s.label}>
-            {active} min de trabajo{q.minutes > active ? " y " + (q.minutes - active) + " min de espera" : ""}
-          </Text>
-          <Text style={s.text}>
-            {q.spare === 1
-              ? "Sobra una porción. "
-              : q.spare
-                ? "Sobran " + q.spare + " porciones. "
-                : "Se vende toda la producción final. "}
-            Solo se empaca lo vendido.
-          </Text>
-        </>
+      {compact && q.spare > 0 && (
+        <Text style={s.text}>
+          El costo incluye la preparación completa.{" "}
+          {q.spare === 1 ? "Queda 1 porción" : "Quedan " + q.spare + " porciones"} sin vender.
+        </Text>
       )}
-      {tab === "buy" && q.shopping && (
-        <>
-          <Eyebrow>Compra de insumos desde cero</Eyebrow>
-          <Text style={s.title}>{money(q.shopping.total)}</Text>
-          <Text style={s.text}>
-            Aquí pagas paquetes completos. Al calcular tu ganancia solo contamos lo que usas. Si necesitas
-            parte de un huevo, contamos el huevo entero.
-          </Text>
-          {q.shopping.items.map((item) => (
-            <View key={item.id} style={{ gap: 5 }}>
-              <View style={s.divider} />
-              <View style={s.row}>
-                <Text style={[s.label, { flex: 1 }]}>{item.name}</Text>
-                <Text style={s.amount}>{money(item.cost)}</Text>
+      <Details label="Ver precios, preparación y compras" initiallyOpen={!compact}>
+        <Segmented
+          adaptive
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "summary", label: "Precio" },
+            { value: "work", label: "Tandas" },
+            { value: "buy", label: "Compras" },
+          ]}
+        />
+        {tab === "summary" && (
+          <>
+            <Eyebrow>Comparación por unidad</Eyebrow>
+            {bars.map(({ label, value, width }, index) => (
+              <View key={label} style={{ gap: 6 }}>
+                <View style={s.row}>
+                  <Text style={[s.text, { flex: 1 }]}>{label}</Text>
+                  <Text style={s.label}>{money(value)}</Text>
+                </View>
+                <View style={{ height: 7, borderRadius: 8, backgroundColor: brand.line }}>
+                  <View
+                    style={{
+                      height: 7,
+                      borderRadius: 8,
+                      backgroundColor: [brand.muted, brand.forest, brand.gold][index],
+                      width: `${width}%`,
+                    }}
+                  />
+                </View>
               </View>
-              <Text style={s.text}>
-                {item.supplier} · {item.packs} × {item.size} {item.unit}
-              </Text>
-              <Text style={s.small}>
-                Uso previsto con merma · {item.gross} {item.unit}
-              </Text>
-            </View>
-          ))}
-          <Text style={s.small}>Sin empaque, trabajo ni otros gastos. Precios de la cotización.</Text>
-        </>
-      )}
-      {tab === "work" && (
-        <>
-          <Eyebrow>Orden de preparación · {q.minutes} min</Eyebrow>
-          {q.preparations?.map((part) => (
-            <View key={part.recipe.id} style={{ gap: 8 }}>
+            ))}
+            <View style={{ gap: 6 }}>
               <Text style={s.label}>
-                {part.recipe.name} · {part.batches} {part.batches === 1 ? "tanda" : "tandas"} · {part.minutes}{" "}
-                min
+                {netPerUnit === 0
+                  ? "El precio cubre justo el costo."
+                  : (netPerUnit < 0 ? "Pérdida" : "Ganancia") +
+                    " media por unidad · " +
+                    (Math.abs(netPerUnit) < 0.5 ? "menos de $0.01" : money(Math.abs(netPerUnit)))}
               </Text>
-              <Text style={s.text}>
-                Se necesitan {portions(part.required)}.
-                {part.spare ? " Excedente de " + portions(part.spare) + "." : ""}
-              </Text>
-              <Breakdown r={part.recipe} batches={part.batches} rounded={q.roundedUsage} />
-              <View style={s.divider} />
+              {q.suggested > q.price && (
+                <Text style={s.text}>
+                  {q.goal ? "Para alcanzar tu margen" : "Para cubrir el costo"}, sube{" "}
+                  {money(q.suggested - q.price)} por unidad.
+                </Text>
+              )}
             </View>
-          ))}
-          <Text style={s.label}>
-            {r.name} · {q.batches} {q.batches === 1 ? "tanda" : "tandas"} ·{" "}
-            {q.batches * (r.active + r.waiting)} min
-          </Text>
-          <Breakdown r={r} batches={q.batches} rounded={q.roundedUsage} />
-          <Text style={s.small}>
-            Empaque por producto {money(q.product.packaging)}. Los componentes se muestran redondeados.
-          </Text>
-        </>
-      )}
+            <Text style={s.label}>
+              {active} min de trabajo
+              {q.minutes > active ? " y " + (q.minutes - active) + " min de espera" : ""}
+            </Text>
+            <Text style={s.text}>
+              {q.spare === 1
+                ? "Sobra una porción. "
+                : q.spare
+                  ? "Sobran " + q.spare + " porciones. "
+                  : "Se vende toda la producción final. "}
+              Solo se empaca lo vendido.
+            </Text>
+          </>
+        )}
+        {tab === "buy" && q.shopping && (
+          <>
+            <Eyebrow>Compra de insumos desde cero</Eyebrow>
+            <Text style={s.title}>{money(q.shopping.total)}</Text>
+            <Text style={s.text}>
+              Aquí pagas paquetes completos. Al calcular tu ganancia solo contamos lo que usas. Si necesitas
+              parte de un huevo, contamos el huevo entero.
+            </Text>
+            {q.shopping.items.map((item) => (
+              <View key={item.id} style={{ gap: 5 }}>
+                <View style={s.divider} />
+                <View style={s.row}>
+                  <Text style={[s.label, { flex: 1 }]}>{item.name}</Text>
+                  <Text style={s.amount}>{money(item.cost)}</Text>
+                </View>
+                <Text style={s.text}>
+                  {item.supplier} · {item.packs} × {item.size} {item.unit}
+                </Text>
+                <Text style={s.small}>
+                  Uso previsto con merma · {item.gross} {item.unit}
+                </Text>
+              </View>
+            ))}
+            <Text style={s.small}>Sin empaque, trabajo ni otros gastos. Precios de la cotización.</Text>
+          </>
+        )}
+        {tab === "work" && (
+          <>
+            <Eyebrow>Orden de preparación · {q.minutes} min</Eyebrow>
+            {q.preparations?.map((part) => (
+              <View key={part.recipe.id} style={{ gap: 8 }}>
+                <Text style={s.label}>
+                  {part.recipe.name} · {part.batches} {part.batches === 1 ? "tanda" : "tandas"} ·{" "}
+                  {part.minutes} min
+                </Text>
+                <Text style={s.text}>
+                  Se necesitan {portions(part.required)}.
+                  {part.spare ? " Excedente de " + portions(part.spare) + "." : ""}
+                </Text>
+                <Breakdown r={part.recipe} batches={part.batches} rounded={q.roundedUsage} />
+                <View style={s.divider} />
+              </View>
+            ))}
+            <Text style={s.label}>
+              {r.name} · {q.batches} {q.batches === 1 ? "tanda" : "tandas"} ·{" "}
+              {q.batches * (r.active + r.waiting)} min
+            </Text>
+            <Breakdown r={r} batches={q.batches} rounded={q.roundedUsage} />
+            <Text style={s.small}>
+              Empaque por producto {money(q.product.packaging)}. Los componentes se muestran redondeados.
+            </Text>
+          </>
+        )}
+      </Details>
     </>
   );
 }

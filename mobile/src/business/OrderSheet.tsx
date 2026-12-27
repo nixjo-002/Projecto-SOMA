@@ -491,7 +491,7 @@ function LineSheet({
             )}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               <View style={{ flexBasis: 126, flexGrow: 1 }}>
-                <Field label="Hora (24 h)">
+                <Field label="Hora de entrega (24 h)">
                   <BusinessInput
                     ref={hourRef}
                     invalid={attempted && !slot && !invalidBuffer}
@@ -511,7 +511,7 @@ function LineSheet({
                 </Field>
               </View>
               <View style={{ flexBasis: 126, flexGrow: 1 }}>
-                <Field label="Pausa (min)">
+                <Field label="Tiempo extra (min)">
                   <BusinessInput
                     ref={bufferRef}
                     accessibilityLabel="Minutos entre producción y entrega"
@@ -530,11 +530,14 @@ function LineSheet({
                 </Field>
               </View>
             </View>
-            <Text style={s.small}>La pausa incluye espera y traslado entre producción y entrega.</Text>
+            <Text style={s.small}>
+              Reserva minutos para empacar o llevar el pedido después de prepararlo. Si lo entregas de
+              inmediato, deja 0.
+            </Text>
             {attempted && !slot && (
               <Text style={s.fine} accessibilityRole="alert">
                 {invalidBuffer
-                  ? "Usa de 0 a 1440 minutos de pausa."
+                  ? "Usa de 0 a 1440 minutos de tiempo extra."
                   : "Escribe una hora válida, por ejemplo 16:30 o 1630."}
               </Text>
             )}

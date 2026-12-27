@@ -150,7 +150,7 @@ export function StageEditor({
       )}
       {stages.length < 30 && (
         <GhostButton
-          label={stages.length ? "Añadir paso " + (stages.length + 1) : "Escribir el primer paso"}
+          label={stages.length ? "Añadir paso " + (stages.length + 1) : "Describir paso a paso (opcional)"}
           onPress={add}
         />
       )}

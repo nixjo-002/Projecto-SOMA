@@ -1,3 +1,4 @@
+import { unusedQuotes } from "./orders";
 import { latest, type Product, type Recipe } from "./model";
 
 export type NextStep = { kind: "product" | "quote"; id: string };
@@ -62,6 +63,51 @@ export function presentationName(recipe: Recipe | undefined, amount: string) {
       ? ""
       : +amount === 1
         ? " · individual"
-        : " · " + Number(amount) + " porciones";
+        : formats(recipe.portions).some((f) => f.key === amount && +amount < recipe.portions)
+          ? " · caja de " + Number(amount)
+          : " · " + Number(amount) + " porciones";
   return recipe.name.slice(0, 90 - suffix.length).trimEnd() + suffix;
+}
+
+export function saleUnit(product: Pick<Product, "name" | "portions">) {
+  if (/\bcajas?\b/i.test(product.name)) return { one: "caja", many: "cajas", article: "Una" };
+  return product.portions === 1
+    ? { one: "unidad", many: "unidades", article: "Una" }
+    : { one: "producto", many: "productos", article: "Un" };
+}
+
+export function orderEntry(
+  data: Pick<import("./model").Workshop, "products" | "orders" | "quotes" | "recipes">,
+) {
+  const products = quotable(data.products);
+  const quotes = unusedQuotes(data);
+  if (products.length || quotes.length) {
+    return {
+      kind: "order" as const,
+      label: "Nuevo pedido",
+      help:
+        products.length && quotes.length
+          ? "Elige un producto o usa una cotización guardada."
+          : products.length
+            ? "Elige un producto y escribe cuántos te pidieron."
+            : "Elige una cotización guardada.",
+    };
+  }
+  if (!data.recipes.length)
+    return {
+      kind: "recipe" as const,
+      label: "Crear mi primera receta",
+      help: "Empieza con lo que preparas y cuánto te cuesta. Después podrás ofrecerlo por unidad o en cajas.",
+    };
+  if (data.products.length)
+    return {
+      kind: "link" as const,
+      label: "Ver productos",
+      help: "Elige un producto y pulsa «Vincular receta» para poder calcular el costo del pedido.",
+    };
+  return {
+    kind: "product" as const,
+    label: "Crear mi primer producto",
+    help: "Ya tienes una receta. Elige cómo la vendes y a qué precio.",
+  };
 }
