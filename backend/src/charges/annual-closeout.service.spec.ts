@@ -272,7 +272,7 @@ describe('AnnualCloseoutService payout safeguards', () => {
     debt = 0,
   ) {
     const client = {
-      query: jest.fn((sql: string) => {
+      query: jest.fn((...[sql]: [string, unknown[]?]) => {
         if (
           sql === 'BEGIN' ||
           sql === 'COMMIT' ||
@@ -382,7 +382,7 @@ describe('AnnualCloseoutService payout safeguards', () => {
       service.recordPayout('group', 2026, payout, 'admin'),
     ).rejects.toThrow('efectivo disponible');
     expect(
-      client.query.mock.calls.some(([sql]: [string]) =>
+      client.query.mock.calls.some(([sql]) =>
         sql.includes('INSERT INTO annual_closeout_payouts'),
       ),
     ).toBe(false);
@@ -393,10 +393,10 @@ describe('AnnualCloseoutService payout safeguards', () => {
     await expect(
       service.recordPayout('group', 2026, payout, 'admin'),
     ).resolves.toMatchObject({ id: 'new-id', duplicate: false });
-    const insert = client.query.mock.calls.find(([sql]: [string]) =>
+    const insert = client.query.mock.calls.find(([sql]) =>
       sql.includes('INSERT INTO annual_closeout_payouts'),
-    )!;
-    expect(insert[1].slice(4, 7)).toEqual([10, 20, 0]);
+    );
+    expect(insert?.[1]?.slice(4, 7)).toEqual([10, 20, 0]);
   });
 
   it('requires explicit review of remaining obligations without offsetting them automatically', async () => {
@@ -405,7 +405,7 @@ describe('AnnualCloseoutService payout safeguards', () => {
       service.recordPayout('group', 2026, payout, 'admin'),
     ).rejects.toThrow('obligaciones pendientes');
     expect(
-      client.query.mock.calls.some(([sql]: [string]) =>
+      client.query.mock.calls.some(([sql]) =>
         sql.includes('INSERT INTO annual_closeout_payouts'),
       ),
     ).toBe(false);
@@ -425,7 +425,7 @@ describe('AnnualCloseoutService payout safeguards', () => {
       service.recordPayout('group', 2026, payout, 'admin'),
     ).resolves.toMatchObject({ id: 'existing-id', duplicate: true });
     expect(
-      client.query.mock.calls.some(([sql]: [string]) =>
+      client.query.mock.calls.some(([sql]) =>
         sql.includes('INSERT INTO annual_closeout_payouts'),
       ),
     ).toBe(false);
@@ -443,7 +443,7 @@ describe('AnnualCloseoutService payout safeguards', () => {
       ),
     ).resolves.toMatchObject({ duplicate: false });
     expect(
-      plain.client.query.mock.calls.some(([sql]: [string]) =>
+      plain.client.query.mock.calls.some(([sql]) =>
         sql.includes('INSERT INTO notification_logs'),
       ),
     ).toBe(true);
@@ -461,12 +461,12 @@ describe('AnnualCloseoutService payout safeguards', () => {
       ),
     ).resolves.toMatchObject({ id: 'new-id', duplicate: false });
     expect(
-      client.query.mock.calls.some(([sql]: [string]) =>
+      client.query.mock.calls.some(([sql]) =>
         sql.includes('UPDATE annual_closeout_payout_proofs'),
       ),
     ).toBe(true);
     expect(
-      client.query.mock.calls.some(([sql]: [string]) =>
+      client.query.mock.calls.some(([sql]) =>
         sql.includes('INSERT INTO notification_logs'),
       ),
     ).toBe(true);
@@ -620,7 +620,7 @@ describe('AnnualCloseoutService: el cierre en el panel del socio', () => {
     ],
   };
   const make = (opts: { member?: boolean; status?: 'draft' | 'frozen' | null }) => {
-    const query = jest.fn((sql: string) => {
+    const query = jest.fn((...[sql]: [string, unknown[]?]) => {
       if (sql.includes('FROM savings_groups')) return Promise.resolve({ rows: [{ id: GROUP, cycle_year: 2026 }] });
       if (sql.includes('FROM group_members')) return Promise.resolve({ rows: opts.member === false ? [] : [{ '?column?': 1 }] });
       if (sql.includes('FROM annual_closeouts'))

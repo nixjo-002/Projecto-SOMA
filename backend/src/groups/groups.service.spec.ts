@@ -9,7 +9,7 @@ function setup(
   } = {},
 ) {
   const client = {
-    query: jest.fn(async (sql: string) => {
+    query: jest.fn(async (...[sql]: [string, unknown[]?]) => {
       await Promise.resolve();
       if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [] };
       if (sql.includes('INSERT INTO savings_groups'))

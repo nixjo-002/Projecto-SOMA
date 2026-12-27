@@ -15,6 +15,11 @@ describeDb('Catálogo local con PostgreSQL', () => {
   const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
   const db = { getPool: () => pool } as DatabaseService;
   const shop = new BusinessesService(db);
+  async function requireShop(owner: string) {
+    const summary = await shop.summary(owner);
+    if (!summary) throw new Error('Falta el negocio de prueba del catálogo.');
+    return summary;
+  }
   const catalog = new CatalogService(db);
   const orders = new OrdersService(db);
   const owners = [randomUUID(), randomUUID(), randomUUID()];
@@ -35,7 +40,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     }
   });
   it('separa caja, crédito y resultado, incluso al reintentar y competir dos abonos', async () => {
-    const id = (await shop.summary(b)).id;
+    const id = (await requireShop(b)).id;
     const cash = (
       kind: import('../src/businesses/dto/cash.dto').CashDto['kind'],
       sequence: number,
@@ -59,7 +64,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await expect(cash('withdrawal', 6, 1000)).rejects.toThrow();
     await cash('withdrawal', 6, 100);
     expect(
-      (await cashBook(pool, (await shop.summary(a)).id)).entries,
+      (await cashBook(pool, (await requireShop(a)).id)).entries,
     ).toHaveLength(0);
     await expect(
       cash('close', 7, 0, { label: book.today.slice(0, 7) }),
@@ -473,7 +478,9 @@ describeDb('Catálogo local con PostgreSQL', () => {
       await sharp(Buffer.from(mark.logo!, 'base64')).metadata(),
     ).toMatchObject({ width: 160, height: 40, format: 'webp', hasAlpha: true });
     await expect(shop.identity(a, identity)).rejects.toThrow('panel cambió');
-    expect((await shop.dashboard(a)).identity).toEqual(mark);
+    const dashboard = await shop.dashboard(a);
+    if (!dashboard.shop) throw new Error('Falta el panel del negocio.');
+    expect(dashboard.identity).toEqual(mark);
     const subscriptions = new SubscriptionsService(db);
     expect((await subscriptions.mine(a)).identity).toEqual(mark);
     expect((await subscriptions.mine(b)).identity).toBeNull();
@@ -499,7 +506,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
       ).logo,
     ).toBeTruthy();
     expect((await catalog.settings(a)).catalog?.logo).toBe(branded.logo);
-    expect((await shop.summary(a)).name).toBe('Casa Miel');
+    expect((await requireShop(a)).name).toBe('Casa Miel');
     const visible = await catalog.storefront(saved.code);
     expect(visible).toMatchObject({
       accent: '#283C70',
@@ -621,7 +628,7 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await expect(
       sales.book(a, { ...book, advance: { ...advance, cents: 840 } }),
     ).rejects.toThrow('saldo');
-    const business = (await shop.summary(a)).id;
+    const business = (await requireShop(a)).id;
     expect((await agenda(db, business)).customers).toHaveLength(1);
     const attempts = await Promise.allSettled([
       sales.book(a, book),

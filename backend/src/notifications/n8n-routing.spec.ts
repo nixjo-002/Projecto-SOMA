@@ -51,7 +51,7 @@ it('keeps webhook authentication and adds status updates without consuming outgo
     'http://backend/webhooks/whatsapp-status',
   );
   expect(status!.parameters.headerParameters).toEqual(
-    workflow.nodes[2].parameters.headerParameters,
+    workflow.nodes[2].parameters?.headerParameters,
   );
   expect(status!.parameters.options.timeout).toBe(25000);
   expect(status!.retryOnFail).toBe(true);

@@ -3,7 +3,7 @@ import type { ChargesReportsService } from '../charges/charges-reports.service';
 import { nextPersonalObligationDueDate, PersonalManagementService } from './personal-management.service';
 
 function makeClient(outstanding = '24.00', existingRequest = false) {
-    const query = jest.fn((sql: string) => {
+    const query = jest.fn((sql: string, params?: unknown[]) => {
         if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return Promise.resolve({ rows: [], rowCount: 0 });
         if (sql.includes('FROM personal_loans') && sql.includes('FOR UPDATE')) {
             return Promise.resolve({ rows: [{ id: 'loan-1', borrower_name: 'María', outstanding_amount: outstanding, status: 'active', lent_on: '2026-09-01' }], rowCount: 1 });
@@ -12,7 +12,7 @@ function makeClient(outstanding = '24.00', existingRequest = false) {
         if (sql.includes('INSERT INTO personal_transactions')) return Promise.resolve({ rows: [{ id: 'tx-1' }], rowCount: 1 });
         if (sql.includes('INSERT INTO personal_loan_payments')) return Promise.resolve({ rows: [], rowCount: 1 });
         if (sql.includes('UPDATE personal_loans')) {
-            const remaining = Number(query.mock.calls.at(-1)?.[1]?.[1]);
+            const remaining = Number(params?.[1]);
             return Promise.resolve({ rows: [{ outstanding_amount: remaining.toFixed(2), status: remaining === 0 ? 'paid' : 'active' }], rowCount: 1 });
         }
         throw new Error(`Consulta inesperada: ${sql}`);

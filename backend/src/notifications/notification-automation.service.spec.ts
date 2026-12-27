@@ -64,11 +64,11 @@ describe('NotificationAutomationService.runSuspendedDebtReminder', () => {
         const queue = makeQueue();
         const service = new NotificationAutomationService(db, {} as any, queue);
         expect(await service.runSuspendedDebtReminder()).toEqual({ evaluated: 2, sent: 2 });
-        const messages = queue.enqueue.mock.calls.map(call => call[1]);
+        const messages = queue.enqueue.mock.calls.map(([, message]: [unknown, string]) => message);
         expect(messages[0]).toContain('$100.00');
         expect(messages[1]).toContain('$200.00');
-        const checks = db.query.mock.calls.filter(([sql]) => sql.includes('SELECT 1 FROM notification_logs'));
-        expect(checks.map(([, params]) => params[3])).toEqual(['g1', 'g2']);
+        const checks = db.query.mock.calls.filter(([sql]: [string, unknown[]]) => sql.includes('SELECT 1 FROM notification_logs'));
+        expect(checks.map(([, params]: [string, unknown[]]) => params[3])).toEqual(['g1', 'g2']);
         expect(db.query.mock.calls[0][0]).toContain('COALESCE(automation.enabled, true)');
         expect(db.query.mock.calls[0][0]).toContain('COALESCE(automation.dry_run, false)');
     });

@@ -110,13 +110,13 @@ async function main() {
     const groups = get('../src/groups/groups.service', 'GroupsService');
     const charges = get('../src/charges/charges.service', 'ChargesService');
     const suspension = get('../src/charges/charges-suspension.service', 'ChargesSuspensionService');
-    const loans = get('../src/loans/loans.service', 'LoansService');
+    const loans: import('../src/loans/loans.service').LoansService = get('../src/loans/loans.service', 'LoansService');
     const loanRequests = get('../src/loans/loan-requests.service', 'LoanRequestsService');
-    const extra = get('../src/capital/extra-savings.service', 'ExtraSavingsService');
+    const extra: import('../src/capital/extra-savings.service').ExtraSavingsService = get('../src/capital/extra-savings.service', 'ExtraSavingsService');
     const capital = get('../src/capital/capital-books.service', 'CapitalBooksService');
     const activities = get('../src/extra-activities/extra-activities.service', 'ExtraActivitiesService');
     const allocation = get('../src/charges/allocation.service', 'AllocationService');
-    const autoApply = get('../src/receipts/auto-apply.service', 'AutoApplyService');
+    const autoApply: import('../src/receipts/auto-apply.service').AutoApplyService = get('../src/receipts/auto-apply.service', 'AutoApplyService');
     const automation = get('../src/notifications/notification-automation.service', 'NotificationAutomationService');
     const integrity = get('../src/charges/ledger-integrity.service', 'LedgerIntegrityService');
     const failedMonths = get('../src/charges/failed-months.service', 'FailedMonthsService');
@@ -184,7 +184,6 @@ async function main() {
     const suspendedAt = new Map<string, string>();
     const defaultLoans = new Set<string>();
     const loanList: Array<{ id: string; userId: string; month: number; amount: number; term: number }> = [];
-    const withdrawals: Array<{ id: string; userId: string }> = [];
     const liquidity: Array<{ id: string; amount: number; repayMonth: number | null }> = [];
     const activityIds: Array<{ id: string; plan: ActivityPlan; skip: Set<string> }> = [];
     const monthly: any[] = [];
@@ -329,8 +328,7 @@ async function main() {
                         const balance = bucket ? (bucket.free + bucket.lent) / 100 : 0;
                         if (balance < 20) continue;
                         const amount = money(Math.max(20, Math.floor(balance * w.share * 100) / 100));
-                        const r = await attempt('pedido de retiro', () => extra.requestWithdrawal(who.id, groupId, { amount, reason: 'Simulación' }), { socio: who.name, amount, libre: free });
-                        if (r?.id) withdrawals.push({ id: r.id, userId: who.id });
+                        await attempt('pedido de retiro', () => extra.requestWithdrawal(who.id, groupId, { amount, reason: 'Simulación' }), { socio: who.name, amount, libre: free });
                     }
                 }
             }
@@ -605,7 +603,7 @@ async function main() {
                     const alloc = await allocation.buildAllocation(mbr.id, groupId, total, new Date());
                     await shadowRow(intakeId, mbr.id, total, tx, alloc.strategy, alloc.allocations);
                     const r = await autoApply.tryApply({ intakeId, userId: mbr.id, groupId, amount: total, transactionId: tx, bankName: 'Banco Pichincha', destinationAccount: ACCOUNT, receiptDate: nowIso().slice(0, 10), receivedAt: new Date(), allocationResult: alloc });
-                    edge.push({ name: `Mismo comprobante reenviado (envío ${k + 1})`, expected: k === 0 ? 'aplica' : 'descarta duplicado', actual: r.applied ? 'aplica' : `no aplica (${r.reason})`, ok: k === 0 ? r.applied : r.reason === 'duplicate_receipt' });
+                    edge.push({ name: `Mismo comprobante reenviado (envío ${k + 1})`, expected: k === 0 ? 'aplica' : 'descarta duplicado', actual: r.applied ? 'aplica' : `no aplica (${r.reason})`, ok: k === 0 ? r.applied : !r.applied && r.reason === 'duplicate_receipt' });
                 }
             }
         }

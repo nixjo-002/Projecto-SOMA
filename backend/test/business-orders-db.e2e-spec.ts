@@ -27,7 +27,9 @@ describeDb('Agenda con PostgreSQL', () => {
       );
       await shop.create(id, 'Casa Miel');
     }
-    const { id } = await shop.summary(a);
+    const summary = await shop.summary(a);
+    if (!summary) throw new Error('Falta el negocio de prueba de pedidos.');
+    const { id } = summary;
     const customer = await orders.customer(a, { name: 'Luna', phone: '' });
     const foreign = await orders.customer(b, { name: 'Luna', phone: '' });
     const product = await shop.product(a, {
