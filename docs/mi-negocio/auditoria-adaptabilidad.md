@@ -13,6 +13,27 @@ Cada negocio mantiene su propio identificador, permisos y datos. La actividad `p
 - Aplicar la migración `1798332600000_business-preparations` antes de actualizar la API. Los negocios anteriores y las altas de clientes antiguos sin actividad mantienen su comportamiento. La migración no clasifica negocios por nombre ni por historial.
 - La demo local `backend/scripts/seed-phone-workshop.ts` asigna el perfil a Dulce Taller en la cuenta ficticia prevista. Se detiene si encuentra productos sin receta. En una demo limpia, repetir la carga mantiene seis recetas y ocho productos. Si ya existe alguna receta con el nombre de las tres del ejemplo compuesto, la carga omite ese conjunto para evitar vínculos accidentales.
 
+### Revisión del encargo cotidiano · af4c409c
+
+La repostera ya vende una torta de vainilla con chocolate para doce personas. Una clienta escribe por WhatsApp y pide rosas lilas. El punto de partida en la app es **Ventas → Tomar pedido → Productos → elegir la torta guardada**. El botón «Torta por encargo» abre el proceso de definir una combinación y puede desviar a quien solo quiere anotar un detalle.
+
+| Momento | Qué permite hoy | Dónde hay fricción |
+| --- | --- | --- |
+| Responder la consulta | Elegir el producto, cambiar cantidad o precio y revisar el cálculo. | La cotización se guarda antes de elegir cliente. Si se sale en ese punto, queda el cálculo sin las indicaciones ni el cliente elegido. |
+| Personalizar | Anotar decoración, dedicatoria y entrega en el pedido. | Los campos específicos dependen de que la receta tenga usos registrados. Una torta antigua puede tener solo notas generales. En este formulario no encontré cómo adjuntar la foto que envió la clienta. |
+| Añadir un adorno de pago | Cambiar el precio de venta o incluir el insumo en una receta. | Escribir «adorno de $3» deja el costo igual. Subir el precio solo cambia la venta. Adaptar la receta y guardar otro producto para un único encargo añade trabajo y registros al catálogo. |
+| Confirmar y cobrar | Elegir cliente, día y hora, revisar disponibilidad y registrar el anticipo tras confirmar. | Guardar la cotización aún no reserva el horario. Conviene distinguir una consulta de un encargo confirmado al volver a la app. |
+| Comprar y preparar | Compras muestra faltantes de pedidos confirmados. Al preparar se pueden corregir consumos, minutos y gastos. | Registrar el gasto al final sirve para medir el resultado, pero llega tarde para decidir cuánto cobrar. |
+| Entregar y revisar | Consultar cobros, saldo y diferencia entre costo previsto y real. | La ganancia calculada al cotizar es una estimación. El anticipo reduce el saldo y no cambia el costo. |
+
+**Prueba local reproducible en una copia de Dulce Taller.** Desde los servicios de la API, cotizar una unidad de $28, guardar «Rosas lilas», agendar y registrar $10 en efectivo. Se comprobó un saldo de $18 y se conservaron las seis recetas y los ocho productos. El costo estimado fue $13,18 con empaque. La prueba manual de servicios llegó hasta el anticipo. Se revisaron las pantallas en código y pasaron 288 pruebas móviles de negocio y 38 de integración de negocio con PostgreSQL. Queda medir el recorrido completo en un teléfono.
+
+**Diferencia de costos reproducida.** Después de guardar el encargo, registrar otra oferta de harina del mismo proveedor, unidad y presentación, de $1,65 a $3,30. Para una torta, la revisión de reposición calculó $13,59 y una simulación nueva del producto guardado siguió mostrando $13,18. La harina pertenece al bizcocho. La revisión actualiza las recetas internas para estimar reposición, mientras que el aviso de precios anteriores y el selector al cotizar recorren los ingredientes directos. Ambos costos tienen usos distintos. Si hay que reponer la harina, la estimación de ganancia baja de $14,82 a $14,41. El precio pagado por las existencias puede ser diferente.
+
+**Prioridad para el próximo ajuste.** Mostrar en la cotización nueva cuándo cambia el costo de reponer ingredientes de las preparaciones internas, con la cantidad pedida y el motivo de la diferencia. Mantener intactos presupuestos y pedidos anteriores. Después, probar un adicional exclusivo del pedido con costo y cobro separados. Por ejemplo, un adorno de $3 cobrado a $5 debería dejar la venta en $33 y el costo previsto en $16,18 sobre la base guardada, sin duplicar el producto ni volver a sumar el gasto al preparar. Es un criterio de aceptación pendiente.
+
+Referencias de revisión en `mobile/src/business` (`OrderStart.tsx`, `Editor.tsx`, `cake.ts`, `OrderSheet.tsx`, `Purchases.tsx`, `RunSheet.tsx`) y `backend/src/businesses` (`businesses.service.ts`, `price-review.ts`, `orders.service.ts`).
+
 ### Prueba de montaje de una torta
 
 Abrir la receta «Torta de vainilla con chocolate» y revisar un bizcocho y nueve porciones de crema. La crema rinde doce. Al pasar a revisión se debe incluir una tanda completa de crema, mostrar tres porciones sobrantes y sumar 55 minutos de trabajo y 85 de espera. El montaje aporta 20 minutos de esos 55. Cambiar la cobertura de 3 a 7 porciones y conservar 6 para el relleno, con un total de 13, debe mostrar dos tandas y 11 porciones sobrantes. Cerrar sin guardar debe conservar la receta original y el inventario.
