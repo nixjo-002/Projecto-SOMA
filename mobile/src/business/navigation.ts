@@ -50,14 +50,14 @@ export function balances(orders: Order[]) {
   return { due: pending, delivered };
 }
 
-type SetupData = Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">;
+type SetupData = Pick<Workshop, "activity" | "offers" | "recipes" | "products" | "quotes" | "orders">;
 export function firstSale(data: SetupData) {
   if (data.orders.some((o) => o.status !== "cancelled")) return null;
   const products = latest(data.products);
   const recipes = latest(data.recipes);
   const ready = products.filter((p) => p.recipe);
   const quotes = unusedQuotes(data);
-  if (products.length && !recipes.length && !ready.length && !quotes.length) {
+  if (data.activity !== "preparations" && products.length && !recipes.length && !ready.length && !quotes.length) {
     return {
       mode: "direct" as const,
       title: products.length === 1 ? products[0].name : "Tus productos están listos",
@@ -137,7 +137,7 @@ export function firstSale(data: SetupData) {
   return {
     ...steps[index],
     mode:
-      !products.length && !recipes.length && !data.offers.length && !quotes.length
+      data.activity !== "preparations" && !products.length && !recipes.length && !data.offers.length && !quotes.length
         ? ("choose" as const)
         : ("make" as const),
     step: index + 1,

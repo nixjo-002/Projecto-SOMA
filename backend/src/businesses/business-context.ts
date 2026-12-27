@@ -4,12 +4,13 @@ import type { Pool, PoolClient } from 'pg';
 export type BusinessContext = {
   id: string;
   name: string;
+  activity: 'preparations' | null;
   userId: string;
   role: 'owner';
 };
 
 // $1 siempre es el sujeto autenticado. La pertenencia no sustituye al control de plan.
-const contextSql = `SELECT b.id,b.name,m.user_id AS "userId",m.role
+const contextSql = `SELECT b.id,b.name,b.activity,m.user_id AS "userId",m.role
  FROM business_memberships m JOIN businesses b ON b.id=m.business_id
  WHERE m.user_id=$1 AND m.role='owner' AND b.owner_id=m.user_id`;
 

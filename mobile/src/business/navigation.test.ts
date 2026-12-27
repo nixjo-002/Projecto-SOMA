@@ -154,3 +154,13 @@ it("no propone asociar una receta a un producto que ya descuenta compras", () =>
   };
   expect(overview(data).setup?.action).toEqual({ kind: "product", recipe: "r" });
 });
+
+it("mantiene la guía de repostería desde el primer ingrediente hasta la presentación", () => {
+  const pastry = { ...empty, activity: "preparations" as const };
+  expect(overview(pastry).setup).toMatchObject({ mode: "make", action: { kind: "offer" } });
+  const bought = { ...pastry, offers: [{ id: "eggs", unit: "u" }] as Workshop["offers"] };
+  expect(overview(bought).setup).toMatchObject({ mode: "make", action: { kind: "recipe" } });
+  const prepared = { ...bought, recipes: [{ id: "cake", family: "cake", revision: 1 }] as Workshop["recipes"] };
+  expect(overview(prepared).setup?.action).toEqual({ kind: "product", recipe: "cake" });
+  expect(overview({ ...empty, activity: null }).setup?.mode).toBe("choose");
+});

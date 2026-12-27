@@ -2,6 +2,17 @@
 
 Auditoría local del 27 de diciembre de 2026 sobre la revisión `b602602e`. Se revisaron la APK, la tienda web y las reglas de la API. El alcance fue el flujo de negocio, desde el alta hasta el cobro. Se usaron casos simulados y pruebas de lógica. No se crearon ventas reales ni se modificaron datos.
 
+## Alcance vigente · Repostería y preparaciones
+
+El trabajo actual se limita a negocios que elaboran lo que venden. La reventa y los servicios con cita quedan aplazados. Las propuestas de recorridos mixtos de esta auditoría se conservan como antecedentes.
+
+Cada negocio mantiene su propio identificador, permisos y datos. La actividad `preparations` determina el recorrido de ese negocio. Dos reposterías siguen teniendo inventarios, recetas, clientes y movimientos separados. Se conserva el límite actual de un negocio propio por titular.
+
+- Las nuevas altas desde la app envían la actividad al crear el negocio. El servidor consulta la actividad del negocio autenticado al guardar productos. Los productos requieren una receta y no admiten vínculos de reventa con compras.
+- Una compra por unidades, por ejemplo una docena de huevos, abastece el inventario. Desde el comprobante se puede continuar a Recetas. Una receta permite definir varias presentaciones y vender lo ya preparado o tomar pedidos.
+- Aplicar la migración `1798332600000_business-preparations` antes de actualizar la API. Los negocios anteriores y las altas de clientes antiguos sin actividad mantienen su comportamiento. La migración no clasifica negocios por nombre ni por historial.
+- La demo local `backend/scripts/seed-phone-workshop.ts` asigna el perfil a Dulce Taller en la cuenta ficticia prevista. Se detiene si encuentra productos sin receta. Verificar que repetir la carga mantenga tres recetas de ejemplo con dos presentaciones cada una.
+
 ## Estado verificado en `a58166a6` · 27 de diciembre de 2026
 
 **Descartar la propuesta de otro panel financiero.** Caja y Resultados ya cubren las preguntas planteadas para quien trabaja por cuenta propia. La [auditoría de primeros días](auditoria-gestion-principiantes.md) ya los distinguía en los pasos 10 y 11. Los cambios `8be4c608` y `c12d0704` también documentan esa separación.

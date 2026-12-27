@@ -25,12 +25,54 @@ suite('Contexto de negocio con PostgreSQL', () => {
         ],
       );
     }
-    await businesses.create(first, 'Primera');
+    await businesses.create(first, 'Primera', 'preparations');
     await businesses.create(second, 'Segunda');
   });
   afterAll(async () => {
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [users]);
     await pool.end();
+  });
+
+  it('separa las preparaciones de la reventa por negocio', async () => {
+    expect(await businesses.dashboard(first)).toMatchObject({
+      activity: 'preparations',
+    });
+    expect(await businesses.dashboard(second)).toMatchObject({
+      activity: null,
+    });
+    const eggs = await businesses.offer(first, {
+      name: 'Huevos',
+      supplier: 'Granja',
+      unit: 'u',
+      size: 12,
+      cents: 240,
+    });
+    const item = { name: 'Caja', portions: 1, price: 500, packaging: 20 };
+    await expect(businesses.product(first, item)).rejects.toThrow('receta');
+    await expect(
+      businesses.product(first, { ...item, stockOffer: eggs.id }),
+    ).rejects.toThrow('receta');
+    const cake = await businesses.recipe(first, {
+      name: 'Bizcocho',
+      ingredients: [{ offer: eggs.id, quantity: 3 }],
+      portions: 6,
+      active: 20,
+      waiting: 35,
+      hourly: 400,
+      extras: 0,
+      steps: '',
+    });
+    await businesses.product(first, { ...item, recipe: cake.id });
+    await expect(
+      businesses.product(second, { ...item, recipe: cake.id }),
+    ).rejects.toThrow();
+    await businesses.product(second, item);
+    expect(await businesses.dashboard(first)).toMatchObject({
+      products: [{ recipe: cake.id }],
+    });
+    expect(await businesses.dashboard(second)).toMatchObject({
+      products: [{ recipe: null }],
+    });
   });
 
   it('resuelve al titular en la lectura, la reserva y el resumen de la APK sin cambiar el contrato', async () => {

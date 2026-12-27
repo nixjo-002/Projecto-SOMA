@@ -175,7 +175,12 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
             </Text>
             <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
             {updating ? (
-              <Text style={s.small}>Actualizando artículos…</Text>
+              <Text style={s.small}>Actualizando inventario…</Text>
+            ) : data.activity === "preparations" ? (
+              <GhostButton
+                label={data.recipes.length ? "Ver mis recetas" : "Crear mi primera receta"}
+                onPress={() => data.recipes.length ? go("recipe") : edit({ kind: "recipe" })}
+              />
             ) : (
               <ReceivedProducts
                 key={received.version}

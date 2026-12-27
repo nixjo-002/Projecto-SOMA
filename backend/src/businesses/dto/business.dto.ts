@@ -35,6 +35,11 @@ function label() {
 export class BusinessDto {
   @label() name: string;
 }
+export class CreateBusinessDto extends BusinessDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['preparations'])
+  activity?: 'preparations';
+}
 function illustration() {
   return applyDecorators(
     ValidateIf((_, v) => v !== undefined),

@@ -74,8 +74,21 @@ async function seed() {
       getPool: () => c,
     } as unknown as DatabaseService);
     if (!(await service.summary(user.id)))
-      await service.create(user.id, 'Dulce Taller');
+      await service.create(user.id, 'Dulce Taller', 'preparations');
     const shop = await service.summary(user.id);
+    if (!shop || shop.name !== 'Dulce Taller')
+      throw Error('Se esperaba el negocio de demostración Dulce Taller.');
+    const profile = await c.query(
+      `UPDATE businesses SET activity='preparations'
+        WHERE id=$1 AND owner_id=$2
+          AND (activity IS NULL OR activity='preparations')
+          AND NOT EXISTS (
+            SELECT 1 FROM business_products WHERE business_id=$1 AND recipe IS NULL
+          )`,
+      [shop.id, user.id],
+    );
+    if (!profile.rowCount)
+      throw Error('Revisa los productos sin receta antes de usar esta demo.');
     const offers = await c.query<{ id: string; name: string; unit: string }>(
       'SELECT id,name,unit FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
       [shop.id],

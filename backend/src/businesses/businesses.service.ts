@@ -72,10 +72,10 @@ export class BusinessesService {
       month,
     );
   }
-  async create(owner: string, name: string) {
+  async create(owner: string, name: string, activity?: 'preparations') {
     const [shop] = await this.rows<Business>(
-      'INSERT INTO businesses(owner_id,name) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id,name',
-      [owner, name],
+      'INSERT INTO businesses(owner_id,name,activity) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id,name',
+      [owner, name, activity ?? null],
     );
     if (!shop)
       throw new ConflictException(
@@ -177,6 +177,7 @@ export class BusinessesService {
         ),
         this.quotePage(shop.id),
         this.rows<{
+          activity: 'preparations' | null;
           identity: PanelIdentity | null;
           catalogLogo: string | null;
           catalogVersion: number | null;
@@ -185,7 +186,7 @@ export class BusinessesService {
           revision: number;
           defaults: Record<string, string>;
         }>(
-          `SELECT b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
+          `SELECT b.activity,b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
            FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
@@ -194,6 +195,7 @@ export class BusinessesService {
     for (const q of history.quotes) pending.delete(q.id);
     return {
       shop,
+      activity: calendar[0].activity,
       identity: calendar[0].identity,
       catalogMark:
         calendar[0].web && calendar[0].catalogLogo
@@ -335,7 +337,13 @@ export class BusinessesService {
     return photo;
   }
   async product(owner: string, p: ProductDto) {
-    const id = await this.business(owner);
+    const shop = await businessContext(this.db.getPool(), owner);
+    if (!shop) throw new NotFoundException('Primero crea tu negocio.');
+    if (shop.activity === 'preparations' && (!p.recipe || p.stockOffer))
+      throw new BadRequestException(
+        'Elige una receta para crear la presentación de tu preparación.',
+      );
+    const { id } = shop;
     if (p.stockOffer) {
       const [unit] = await this.rows<{ id: string }>(
         "SELECT id FROM business_offers WHERE business_id=$1 AND id=$2 AND unit='u'",

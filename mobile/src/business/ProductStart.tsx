@@ -28,23 +28,30 @@ export function ProductStart({
   createRecipe: () => void;
 }) {
   const rows = recipeShelf(data.recipes, data.products);
+  const preparing = data.activity === "preparations";
   return (
     <Sheet
       visible
       fullHeight
-      title="¿Qué vas a vender?"
-      subtitle="Puedes vender artículos comprados o productos que elaboras."
+      title={preparing ? "¿Qué receta vas a usar?" : "¿Qué vas a vender?"}
+      subtitle={preparing
+        ? "Con una receta puedes vender porciones, cajas o la preparación completa."
+        : "Puedes vender artículos comprados o productos que elaboras."}
       onClose={close}
     >
-      <PurchaseRow
-        icon="pricetag-outline"
-        title="Producto para venta directa"
-        hint="Usa las unidades de una compra o indica el costo al vender."
-        onPress={() => pick({ kind: "product", direct: true })}
-      />
-      <View style={s.divider} />
-      <Text style={s.label}>Producto elaborado con receta</Text>
-      <Text style={s.small}>Calcula los costos, prepara cotizaciones y toma pedidos.</Text>
+      {!preparing && (
+        <>
+          <PurchaseRow
+            icon="pricetag-outline"
+            title="Producto para venta directa"
+            hint="Usa las unidades de una compra o indica el costo al vender."
+            onPress={() => pick({ kind: "product", direct: true })}
+          />
+          <View style={s.divider} />
+          <Text style={s.label}>Producto elaborado con receta</Text>
+          <Text style={s.small}>Calcula los costos, prepara cotizaciones y toma pedidos.</Text>
+        </>
+      )}
       {rows.length === 0 ? (
         <PrimaryButton label="Crear mi primera receta" onPress={createRecipe} />
       ) : (

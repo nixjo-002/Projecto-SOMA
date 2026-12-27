@@ -333,7 +333,7 @@ export function BusinessHome({
                   <Text style={styles.createText}>Prefiero empezar por la receta</Text>
                 </Tap>
               )}
-              {setup.step === 2 && !data.products.length && (
+              {data.activity !== "preparations" && setup.step === 2 && !data.products.length && (
                 <PurchaseRow
                   icon="pricetag-outline"
                   title="Vender sin receta"

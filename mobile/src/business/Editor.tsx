@@ -209,7 +209,7 @@ function ItemEditor({
     [kind, selectedRecipe, base, edit.perServing, data?.products, fields.portions],
   );
   const [pricing, setPricing] = useState(false);
-  const direct = kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
+  const direct = data?.activity !== "preparations" && kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
   const stockOptions=useMemo(()=>direct && data?resaleOptions(data.offers,data.stock.lots,data.stock.today??todayEcuador()):[],[data,direct]);
   const estimate=edit.received && fields.stockOffer===edit.received.offer ? resaleEstimate(edit.received,fields.packaging,fields.price):null;
   const formatStep = kind === "product" && !direct && !edit.perServing && !pricing;
@@ -345,7 +345,7 @@ function ItemEditor({
     try {
       switch (kind) {
         case "shop":
-          await api("business", session, { name: required("name") });
+          await api("business", session, { name: required("name"), activity: "preparations" });
           break;
         case "offer": {
           const supply = {
@@ -543,8 +543,7 @@ function ItemEditor({
           )}
           {kind === "shop" && (
             <Text style={s.text}>
-              Crea tu espacio privado para calcular costos y cotizar en dólares. Los datos quedan separados de
-              tus ahorros.
+              Tu espacio de repostería y preparaciones tendrá sus propias recetas, pedidos, existencias y caja.
             </Text>
           )}
           {kind === "shop" && field("name", "Nombre del negocio")}
@@ -744,7 +743,7 @@ function ItemEditor({
             >
               <Choice
                 items={[
-                  ...(kind === "product" && !edit.variantOf
+                  ...(data?.activity !== "preparations" && kind === "product" && !edit.variantOf
                     ? [{ key: "", label: editingProduct?.recipe ? "Dejar sin receta" : "Vincular después" }]
                     : []),
                   ...recipeChoices(data?.recipes ?? [], fields.recipe),

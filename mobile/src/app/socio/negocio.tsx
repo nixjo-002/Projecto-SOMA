@@ -188,13 +188,13 @@ function Business({ session }: { session: Session }) {
           <>
             <Hero>
               <SomaMascot pose="notebook" size={86} />
-              <Text style={[s.title, { color: "white", fontSize: 28 }]}>Tu negocio, día a día</Text>
-              <Text style={s.heroText}>Registra lo que vendes, controla tus compras y consulta cuánto te queda.</Text>
+              <Text style={[s.title, { color: "white", fontSize: 28 }]}>Repostería y preparaciones</Text>
+              <Text style={s.heroText}>Calcula cuánto te cuesta cada receta, define tus precios y organiza los pedidos.</Text>
             </Hero>
             <Card>
               <Text style={s.label}>Empieza con el nombre</Text>
               <Text style={s.text}>
-                Después elige una tarea. Puedes vender un artículo, calcular el costo de lo que elaboras o registrar una compra.
+                Para probar tu primera receta solo necesitas saber cuánto te costó un ingrediente.
               </Text>
               <PrimaryButton label="Crear mi negocio" onPress={() => setEdit({ kind: "shop" })} />
             </Card>
@@ -316,7 +316,9 @@ function Business({ session }: { session: Session }) {
                 <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
                 {!products.length && (
                   <Text style={s.text}>
-                    Para una venta directa basta con el nombre y el precio. Si elaboras el producto, puedes usar una receta para calcular su costo.
+                    {data.activity === "preparations"
+                      ? "Elige una receta y dale una presentación. Por ejemplo, una caja de seis brownies."
+                      : "Para una venta directa basta con el nombre y el precio. Si elaboras el producto, puedes usar una receta para calcular su costo."}
                   </Text>
                 )}
                 {data.products.length > products.length && (
@@ -411,11 +413,11 @@ function Business({ session }: { session: Session }) {
           items={[
             ["results","Panel","home-outline","home"],
             ["order","Ventas","bag-handle-outline","bag-handle"],
-            recipes.length ? ["recipe","Recetas","book-outline","book"] : ["product","Productos","pricetag-outline","pricetag"],
+            (data.activity === "preparations" || recipes.length) ? ["recipe","Recetas","book-outline","book"] : ["product","Productos","pricetag-outline","pricetag"],
             ["stock","Inventario","cube-outline","cube"],
             ["more","Más","grid-outline","grid"],
           ] as const}
-          active={menu ? "more" : !section ? "results" : ["order",recipes.length ? "recipe" : "product","stock"].includes(section) ? section : "more"}
+          active={menu ? "more" : !section ? "results" : ["order",(data.activity === "preparations" || recipes.length) ? "recipe" : "product","stock"].includes(section) ? section : "more"}
           select={(key) => key === "more" ? toggleMenu(true) : go(key)}
         />
       )}

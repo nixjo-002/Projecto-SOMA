@@ -17,7 +17,7 @@ import {
 import { BusinessesService } from './businesses.service';
 import {
   PanelIdentityDto,
-  BusinessDto,
+  CreateBusinessDto,
   OfferDto,
   RecipeDto,
   ProductDto,
@@ -54,8 +54,8 @@ export class BusinessesController {
   @Get('summary') async summary(@CurrentUser() u: AuthUser) {
     return { shop: await this.service.summary(u.sub) };
   }
-  @Post() create(@CurrentUser() u: AuthUser, @Body() dto: BusinessDto) {
-    return this.service.create(u.sub, dto.name);
+  @Post() create(@CurrentUser() u: AuthUser, @Body() dto: CreateBusinessDto) {
+    return this.service.create(u.sub, dto.name, dto.activity);
   }
   @Post('cost-defaults') defaults(
     @CurrentUser() u: AuthUser,

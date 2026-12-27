@@ -94,7 +94,9 @@ export function Agenda({
           ) : (
             <>
               <PrimaryButton label="Registrar mi primer producto" onPress={() => prepare("product")} />
-              <Text style={s.small}>Puedes venderlo directamente o calcular su costo con una receta.</Text>
+              <Text style={s.small}>{data.activity === "preparations"
+                ? "Elige una receta y define si vendes por unidad, porción o caja."
+                : "Puedes venderlo directamente o calcular su costo con una receta."}</Text>
             </>
           )
         ) : (
