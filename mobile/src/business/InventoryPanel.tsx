@@ -1,3 +1,6 @@
+import { PurchaseRow } from "./PurchaseRow";
+import { InvoiceSheet } from "./InvoiceSheet";
+import { stockAmount } from "./purchaseReview";
 import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
 import { Editor } from "./Editor";
 import { Details } from "./Details";
@@ -246,6 +249,7 @@ export function StockSheet({
   );
   const [id, pick] = useState(plan?.id ?? "");
   const [adding, add] = useState(false);
+  const [invoice, importInvoice] = useState(false);
   const [extra, append] = useState<Offer[]>([]);
   const [receiving, receive] = useState<SupplyOrder>();
   const offers = useMemo(
@@ -371,9 +375,9 @@ export function StockSheet({
             : "") +
           (waiting ? "\nEs una compra aparte. La orden #" + waiting.number + " seguirá pendiente." : "");
         details = [
-          { label: "Disponible ahora", value: stock.before + " " + offer.unit },
-          { label: "Entran", value: "+" + amount + " " + offer.unit },
-          { label: "Quedarán", value: stock.after + " " + offer.unit, highlight: true },
+          { label: "Disponible ahora", value: stockAmount(stock.before, offer.unit) },
+          { label: "Entran", value: "+" + stockAmount(amount, offer.unit) },
+          { label: "Quedarán", value: stockAmount(stock.after, offer.unit), highlight: true },
           ...(expiry ? [{ label: "Vence", value: expiry.split("-").reverse().join("/") }] : []),
           { label: "Total", value: money(cents) },
           { label: "Sale de caja hoy", value: money(split.paid) },
@@ -405,6 +409,19 @@ export function StockSheet({
       setError((e as Error).message);
     }
   }
+  if (invoice)
+    return (
+      <InvoiceSheet
+        data={data}
+        session={session}
+        close={() => importInvoice(false)}
+        saved={() => {
+          onReceived?.();
+          close();
+          refresh();
+        }}
+      />
+    );
   if (adding)
     return (
       <Editor
@@ -454,10 +471,20 @@ export function StockSheet({
           </View>
         ) : (
           <>
-            {!id && <Text style={s.text}>Si compraste varios ingredientes, regístralos uno por uno.</Text>}
+            {!id && (
+              <>
+                <PurchaseRow
+                  icon="receipt-outline"
+                  title="Importar factura"
+                  hint="Registra varios ingredientes juntos con una foto, PDF o XML."
+                  onPress={() => importInvoice(true)}
+                />
+                <View style={s.divider} />
+              </>
+            )}
             {offers.length > 0 ? (
               <>
-                <Field label="¿Qué recibiste?">
+                <Field label="¿Qué ingrediente recibiste?">
                   <Choice
                     initiallyOpen={!id}
                     hint="Buscar ingrediente o proveedor"
@@ -540,11 +567,11 @@ export function StockSheet({
                 {balance && preview && offer && (
                   <View style={{ gap: 4 }}>
                     <Text style={s.label} accessibilityLiveRegion="polite">
-                      Quedarán {balance.after} {offer.unit} en inventario
+                      Quedarán {stockAmount(balance.after, offer.unit)} en inventario
                     </Text>
                     <Text style={s.small}>
-                      {balance.before} {offer.unit} disponibles + {preview.amount} {offer.unit} recibidos ·{" "}
-                      {money(preview.cents)} en total
+                      {stockAmount(balance.before, offer.unit)} disponibles +{" "}
+                      {stockAmount(preview.amount, offer.unit)} recibidos · {money(preview.cents)} en total
                     </Text>
                   </View>
                 )}

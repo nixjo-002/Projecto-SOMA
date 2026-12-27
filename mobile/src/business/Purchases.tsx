@@ -1,3 +1,4 @@
+import { PurchaseRow } from "./PurchaseRow";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -155,24 +156,42 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
   return (
     <>
       <Card>
-        <Text style={s.title}>{received ? "Compra registrada" : "¿Ya recibiste la compra?"}</Text>
-        <Text style={s.text}>
-          {received
-            ? "La entrada ya se registró. Puedes comprobar la cantidad y el valor de cada lote en Inventario."
-            : "Al confirmar, SOMA suma los ingredientes al inventario y registra el pago o la deuda."}
-        </Text>
-        <PrimaryButton
-          label={received ? "Registrar otro ingrediente" : "Registrar compra"}
+        <Text style={s.title}>{received ? "Compra registrada" : "¿Cómo quieres registrar la compra?"}</Text>
+        {received ? (
+          <>
+            <Text style={s.text}>
+              Ya sumamos los ingredientes al inventario y registramos el pago o la deuda.
+            </Text>
+            <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
+          </>
+        ) : (
+          <Text style={s.text}>Registra lo que ya recibiste, aunque lo pagues después.</Text>
+        )}
+        {!!active.size && (
+          <>
+            <PurchaseRow
+              icon="time-outline"
+              title={"Recibir una orden pendiente (" + active.size + ")"}
+              hint="Usa la orden que ya anotaste para evitar duplicados."
+              onPress={() => go("suppliers/orders")}
+            />
+            <View style={s.divider} />
+          </>
+        )}
+        <PurchaseRow
+          icon="receipt-outline"
+          title="Importar factura"
+          hint="Toma una foto o elige un PDF o XML. Revisa todos los ingredientes juntos."
+          onPress={() => importInvoice(true)}
+        />
+        <View style={s.divider} />
+        <PurchaseRow
+          icon="create-outline"
+          title="Anotar un ingrediente"
+          hint="Elige un ingrediente o crea uno y escribe cuánto pagaste."
           onPress={() => openDirect(true)}
         />
-        <GhostButton label="Importar factura" onPress={() => importInvoice(true)} />
-        <GhostButton label="Ver existencias" onPress={() => go("stock")} />
-        {!!active.size && (
-          <GhostButton
-            label={"Recibir órdenes pendientes · " + active.size}
-            onPress={() => go("suppliers/orders")}
-          />
-        )}
+        {!received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
       </Card>
       {date ? (
         <>

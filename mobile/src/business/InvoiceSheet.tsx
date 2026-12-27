@@ -1,3 +1,7 @@
+import { PurchaseRow } from "./PurchaseRow";
+import { nextPending, entryLabel, stockAmount } from "./purchaseReview";
+import { longDay } from "../member/format";
+import { brand, space } from "../brand";
 import { InvoiceVatReview } from "./InvoiceVatReview";
 import { canDistribute, undoVat } from "./invoiceVat";
 import { currentIds } from "./offerHistory";
@@ -83,7 +87,7 @@ function input(
     </Field>
   );
 }
-const describe = (o: Offer) => o.name + " · " + o.size + " " + o.unit + " · " + o.supplier;
+const describe = (o: Offer) => o.name + " · " + stockAmount(o.size, o.unit) + " · " + o.supplier;
 function Ingredient({
   line: l,
   change,
@@ -106,6 +110,7 @@ function Ingredient({
     return data.offers.filter((o) => ids.has(o.id));
   }, [data, doc.ruc]);
   const hint = suggest(l, doc.ruc, aliases, available);
+  const amount = entryLabel(l);
   const pick = (offer: string) => {
     const o = data.offers.find((i) => i.id === offer);
     patch({
@@ -120,14 +125,20 @@ function Ingredient({
   const selected = data.offers.find((i) => i.id === l.offer);
   return (
     <>
-      {!!l.raw && (
-        <Text selectable style={s.small}>
-          {l.raw}
-        </Text>
-      )}
-      {input("Descripción de la factura", l.description, (description) => reset({ description }))}
-      {input("Código del proveedor (opcional)", l.code, (code) => reset({ code }))}
-      <Field label="¿Qué ingrediente recibiste?">
+      <Text style={s.title}>{l.description || "Nuevo ingrediente"}</Text>
+      <Details
+        label="Corregir descripción o código"
+        initiallyOpen={!l.description || l.code.length > 25 || l.description.length > 300}
+      >
+        {!!l.raw && (
+          <Text selectable style={s.small}>
+            {l.raw}
+          </Text>
+        )}
+        {input("Descripción de la factura", l.description, (description) => reset({ description }))}
+        {input("Código del proveedor (opcional)", l.code, (code) => reset({ code }))}
+      </Details>
+      <Field label="¿Cómo se llama en tus recetas?">
         {hint && !l.offer && (
           <GhostButton
             label={(hint.known ? "Lo usaste antes · " : "Sugerencia · ") + describe(hint.offer)}
@@ -135,6 +146,7 @@ function Ingredient({
           />
         )}
         <Choice
+          collapsedLabel={hint ? "Elegir otro o crear uno" : undefined}
           hint="Buscar en mis ingredientes"
           items={[
             { key: "new", label: "Crear ingrediente nuevo" },
@@ -145,40 +157,49 @@ function Ingredient({
         />
       </Field>
       {l.offer === "new" && input("Nombre para tus recetas", l.name, (name) => patch({ name }))}
-      {l.fraction && (
-        <Text style={s.label}>
-          La factura indica {l.fraction}. Comprueba la unidad. Si son kilos, registra un lote con el peso
-          total en gramos.
-        </Text>
-      )}
-      {grams && !l.packs && (!selected || selected.unit === "g") && (
-        <GhostButton
-          label={"Confirmo que son kilos · Usar " + grams + " g"}
-          onPress={() => patch({ packs: "1", size: String(grams), unit: "g", remember: false })}
-        />
-      )}
-      {input("¿Cuántos paquetes compraste?", l.packs, (packs) => patch({ packs }), "number-pad")}
-      {!l.fraction && (
-        <Text style={s.small}>Para dos bolsas de 1 kg, escribe 2 paquetes y 1000 g en cada uno.</Text>
-      )}
-      {selected && !l.size && (
-        <GhostButton
-          label={"Usar presentación de " + selected.size + " " + selected.unit}
-          onPress={() => patch({ size: String(selected.size) })}
-        />
-      )}
-      {input("Contenido de cada paquete", l.size, (size) => patch({ size, remember: false }), "number-pad")}
-      <Segmented
-        value={l.unit}
-        options={[
-          { value: "g", label: "Gramos" },
-          { value: "ml", label: "ml" },
-          { value: "u", label: "Unidades" },
-        ]}
-        onChange={(unit) =>
-          selected && unit !== selected.unit ? reset({ unit }) : patch({ unit, remember: false })
+      <Details
+        initiallyOpen={!amount || !!l.fraction}
+        label={
+          amount
+            ? l.packs + " × " + stockAmount(Number(l.size), l.unit) + " · Entran " + amount
+            : "Completar cantidad y presentación"
         }
-      />
+      >
+        {l.fraction && (
+          <Text style={s.label}>
+            La factura indica {l.fraction}. Comprueba la unidad. Si son kilos, registra un lote con el peso
+            total en gramos.
+          </Text>
+        )}
+        {grams && !l.packs && (!selected || selected.unit === "g") && (
+          <GhostButton
+            label={"Confirmo que son kilos · Usar " + grams + " g"}
+            onPress={() => patch({ packs: "1", size: String(grams), unit: "g", remember: false })}
+          />
+        )}
+        {input("¿Cuántos paquetes compraste?", l.packs, (packs) => patch({ packs }), "number-pad")}
+        {!l.fraction && (
+          <Text style={s.small}>Para dos bolsas de 1 kg, escribe 2 paquetes y 1000 g en cada uno.</Text>
+        )}
+        {selected && !l.size && (
+          <GhostButton
+            label={"Usar presentación de " + selected.size + " " + selected.unit}
+            onPress={() => patch({ size: String(selected.size) })}
+          />
+        )}
+        {input("Contenido de cada paquete", l.size, (size) => patch({ size, remember: false }), "number-pad")}
+        <Segmented
+          value={l.unit}
+          options={[
+            { value: "g", label: "Gramos" },
+            { value: "ml", label: "ml" },
+            { value: "u", label: "Unidades" },
+          ]}
+          onChange={(unit) =>
+            selected && unit !== selected.unit ? reset({ unit }) : patch({ unit, remember: false })
+          }
+        />
+      </Details>
       {selected && (selected.size !== Number(l.size) || selected.supplier !== doc.supplier) && (
         <Text style={s.label}>
           Cambió la presentación o el proveedor. Confirma solo si sirve para las mismas recetas de{" "}
@@ -194,12 +215,7 @@ function Ingredient({
           <Text style={s.small}>Para modificar el importe, vuelve a Ingredientes y deshaz el reparto.</Text>
         </>
       ) : (
-        input(
-          "Total de la línea con impuestos y descuento (USD)",
-          l.total,
-          (total) => patch({ total }),
-          "decimal-pad",
-        )
+        input("Total de este ingrediente (USD)", l.total, (total) => patch({ total }), "decimal-pad")
       )}
       <Details label={l.expiry ? "Caduca el " + l.expiry : "Añadir caducidad del lote"}>
         <DateField
@@ -229,7 +245,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
   useMovementDraft(true);
   const today = todayEcuador();
   const [doc, set] = useState<Invoice>();
-  const [edit, editing] = useState<{ index: number; line: Line }>();
+  const [edit, editing] = useState<{ index: number; line: Line; guided?: boolean; original: Line }>();
   const [step, move] = useState(0);
   const [payment, pay] = useState(initialPayment);
   const [error, fail] = useState("");
@@ -266,6 +282,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
   const leave = () => {
     if (busy) return;
     if (!doc) return close();
+    if (edit && edit.original === edit.line) return go(2);
     ask({
       title: edit ? "¿Descartar cambios de esta línea?" : "¿Salir sin registrar la factura?",
       message: "Las existencias y la caja seguirán igual.",
@@ -286,7 +303,12 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
       ...doc,
       ...v,
       lines: reset
-        ? doc.lines.map((l) => ({ ...l, approved: false, remember: false, offer: "", name: "" }))
+        ? doc.lines.map((l) => ({
+            ...l,
+            approved: false,
+            remember: false,
+            ...(v.ruc !== undefined ? { offer: "", name: "" } : {}),
+          }))
         : doc.lines,
     });
   };
@@ -295,9 +317,12 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
   const sum =
     doc?.lines.reduce((n, l) => n + Math.round(Number(l.total.replace(",", ".")) * 100 || 0), 0) ?? 0;
   const total = Math.round(Number(doc?.total.replace(",", ".") ?? 0) * 100);
-  const open = (index: number, fragment?: Line) => {
+  const following = doc && edit?.guided ? nextPending(doc.lines, edit.index) : -1;
+  const ready = doc && !pending && doc.lines.length > 0 && total === sum;
+  const open = (index: number, fragment?: Line, guided = false) => {
     fail("");
-    editing({ index, line: fragment ?? doc?.lines[index] ?? blankLine() });
+    const line = fragment ?? doc?.lines[index] ?? blankLine();
+    editing({ index, line, original: line, guided });
   };
   function next() {
     if (!doc) return;
@@ -307,7 +332,8 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
         const lines = [...doc.lines];
         lines[edit.index] = { ...edit.line, approved: true };
         set({ ...doc, lines });
-        go(2);
+        if (following >= 0) open(following, lines[following], true);
+        else go(2);
         return;
       }
       if (step === 1) {
@@ -330,11 +356,20 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
       ask({
         title: "¿Registrar la compra?",
         message:
-          doc.supplier + " · " + doc.number + "\n" + doc.lines.length + " lotes entrarán al inventario.",
+          doc.supplier +
+          " · " +
+          doc.number +
+          "\n" +
+          (doc.lines.length === 1
+            ? "Entrará un lote al inventario."
+            : doc.lines.length + " lotes entrarán al inventario."),
         details: [
           { label: "Total", value: money(total) },
-          { label: "Salida de caja · " + doc.purchased, value: money(body.paid) },
-          { label: "Por pagar", value: money(total - body.paid) },
+          { label: "Salida de caja · " + longDay(doc.purchased, today), value: money(body.paid) },
+          {
+            label: body.due ? "Por pagar hasta el " + longDay(body.due, today) : "Por pagar",
+            value: money(total - body.paid),
+          },
         ],
         actions: [
           { label: "Volver", tone: "cancel" },
@@ -367,7 +402,15 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
             ? "Revisar ingrediente"
             : ["Importar factura", "Datos de compra", "Ingredientes", "Pago al proveedor"][step]
         }
-        subtitle={edit ? "Línea " + (edit.index + 1) : step ? "Paso " + step + " de 3" : data.shop.name}
+        subtitle={
+          edit
+            ? edit.index === doc?.lines.length
+              ? "Línea nueva"
+              : "Línea " + (edit.index + 1) + " de " + doc?.lines.length
+            : step
+              ? "Paso " + step + " de 3"
+              : data.shop.name
+        }
       >
         {!doc ? (
           <>
@@ -384,7 +427,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
           </>
         ) : (
           <>
-            {!!doc.text && step !== 3 && (
+            {!!doc.text && step !== 3 && !edit?.line.raw && (
               <Details label="Ver texto leído">
                 <Text selectable style={s.small}>
                   {doc.text}
@@ -437,7 +480,11 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     La lectura de la clave fue dudosa. Comprueba el número, el RUC y la clave con el original.
                   </Text>
                 )}
-                <Details label="Clave de acceso (opcional)" initiallyOpen={!!doc.accessKey || doc.keyReview}>
+                <Details
+                  key={error.startsWith("La clave") ? "corregir" : "clave"}
+                  label="Clave de acceso (opcional)"
+                  initiallyOpen={doc.keyReview || error.startsWith("La clave")}
+                >
                   {input(
                     "Clave de 49 dígitos",
                     doc.accessKey,
@@ -448,15 +495,50 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
               </>
             ) : step === 2 ? (
               <>
-                <Text style={s.label}>
-                  {doc.lines.length - pending} de {doc.lines.length} revisados · {money(sum)} de{" "}
-                  {money(total)}
-                </Text>
-                <Text style={s.text}>
-                  {!doc.lines.length
-                    ? "No encontramos líneas completas. Añade cada ingrediente usando el texto leído."
-                    : "Elige el ingrediente que ya usas en tus recetas para evitar duplicados."}
-                </Text>
+                <View style={{ gap: space.small }}>
+                  <Text accessibilityLiveRegion="polite" style={s.label}>
+                    {doc.lines.length - pending} de {doc.lines.length} revisados · {money(sum)} de{" "}
+                    {money(total)}
+                  </Text>
+                  {!!doc.lines.length && (
+                    <View
+                      accessible
+                      accessibilityRole="progressbar"
+                      accessibilityLabel="Ingredientes revisados"
+                      accessibilityValue={{ min: 0, max: doc.lines.length, now: doc.lines.length - pending }}
+                      style={{
+                        backgroundColor: brand.inactive,
+                        height: space.small,
+                        borderRadius: space.small,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <View
+                        style={{
+                          height: "100%",
+                          backgroundColor: brand.forest,
+                          width: (((doc.lines.length - pending) * 100) / doc.lines.length +
+                            "%") as `${number}%`,
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+                {!ready && (
+                  <Text style={s.text}>
+                    {!doc.lines.length
+                      ? "No encontramos líneas completas. Añade cada ingrediente usando el texto leído."
+                      : pending
+                        ? "Usa los ingredientes de tus recetas para mantener juntas las existencias."
+                        : "Comprueba los importes antes de continuar."}
+                  </Text>
+                )}
+                {sum !== total && !canDistribute(doc) && (
+                  <Text style={s.label}>
+                    {sum < total ? "Faltan " : "Sobran "}
+                    {money(Math.abs(total - sum))}. Revisa impuestos y descuentos.
+                  </Text>
+                )}
                 <InvoiceVatReview
                   doc={doc}
                   change={(d) => {
@@ -464,34 +546,37 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     set(d);
                   }}
                 />
-                {pending > 1 && (
+                {ready ? (
+                  <PrimaryButton label="Continuar al pago" onPress={next} />
+                ) : pending > 0 && !canDistribute(doc) ? (
                   <PrimaryButton
-                    label="Revisar siguiente pendiente"
-                    onPress={() => open(doc.lines.findIndex((l) => !l.approved))}
+                    label={
+                      pending === doc.lines.length
+                        ? "Empezar revisión"
+                        : pending === 1
+                          ? "Revisar último ingrediente"
+                          : "Seguir revisando · " + pending + " pendientes"
+                    }
+                    onPress={() => open(nextPending(doc.lines), undefined, true)}
                   />
-                )}
+                ) : null}
                 {doc.lines.map((l, i) => (
-                  <View key={i} style={{ gap: 4 }}>
-                    <Text style={s.label}>
-                      {i + 1}. {l.description} · ${l.total}
-                    </Text>
-                    {l.share && (
-                      <Text style={s.small}>
-                        Base {money(l.share.net)} · IVA {l.share.rate}% · {money(l.share.tax)}
-                      </Text>
-                    )}
-                    {!l.approved && !l.packs && (
-                      <Text style={s.label}>Comprueba la cantidad con el precio de la factura.</Text>
-                    )}
-                    {l.approved && (
-                      <Text style={s.small}>
-                        {l.name} · {l.packs} × {l.size} {l.unit}
-                      </Text>
-                    )}
-                    <GhostButton
-                      label={l.approved ? "Revisado · Editar" : "Revisar línea " + (i + 1)}
+                  <View key={i}>
+                    <PurchaseRow
+                      icon={l.approved ? "checkmark-circle" : "ellipse-outline"}
+                      approved={l.approved}
+                      title={i + 1 + ". " + (l.approved ? l.name : l.description) + " · $" + l.total}
+                      hint={
+                        (l.approved
+                          ? "Entran " + entryLabel(l)
+                          : !l.packs
+                            ? "Revisar cantidad"
+                            : entryLabel(l) || "Revisar presentación") +
+                        (l.share ? " · IVA " + money(l.share.tax) : "")
+                      }
                       onPress={() => open(i)}
                     />
+                    <View style={s.divider} />
                   </View>
                 ))}
                 {!applied &&
@@ -514,15 +599,13 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                         />
                       </View>
                     ))}
-                {!applied && doc.lines.length < 80 && (
-                  <GhostButton label="Añadir línea faltante" onPress={() => open(doc.lines.length)} />
-                )}
-                {sum !== total && !canDistribute(doc) && (
-                  <Text style={s.label}>
-                    {sum < total ? "Faltan " : "Sobran "}
-                    {money(Math.abs(total - sum))}. Revisa impuestos y descuentos.
-                  </Text>
-                )}
+                {!applied &&
+                  doc.lines.length < 80 &&
+                  (doc.lines.length ? (
+                    <GhostButton label="Añadir línea faltante" onPress={() => open(doc.lines.length)} />
+                  ) : (
+                    <PrimaryButton label="Añadir primer ingrediente" onPress={() => open(0)} />
+                  ))}
               </>
             ) : (
               <>
@@ -530,9 +613,26 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                   {money(total)} · {doc.supplier}
                 </Text>
                 <Text style={s.text}>
-                  {doc.number} · Compra del {doc.purchased}
+                  {doc.number} · Compra del {longDay(doc.purchased, today)}
                 </Text>
-                <PurchasePaymentFields payment={payment} change={pay} today={today} total={total} />
+                <Details
+                  label={"Entradas al inventario · " + doc.lines.length}
+                  initiallyOpen={doc.lines.length <= 3}
+                >
+                  {doc.lines.map((l, i) => (
+                    <View key={i} style={s.row}>
+                      <Text style={[s.text, { flex: 1 }]}>{l.name}</Text>
+                      <Text style={s.label}>+{entryLabel(l)}</Text>
+                    </View>
+                  ))}
+                </Details>
+                <PurchasePaymentFields
+                  payment={payment}
+                  change={pay}
+                  today={today}
+                  purchased={doc.purchased}
+                  total={total}
+                />
               </>
             )}
           </>
@@ -540,14 +640,18 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
         <FormError text={error} />
         {doc && (
           <>
-            <PrimaryButton
-              label={
-                edit
-                  ? "Confirmar ingrediente"
-                  : ["", "Revisar ingredientes", "Continuar al pago", "Revisar compra"][step]
-              }
-              onPress={next}
-            />
+            {(edit || step !== 2) && (
+              <PrimaryButton
+                label={
+                  edit
+                    ? following >= 0
+                      ? "Confirmar y seguir"
+                      : "Confirmar ingrediente"
+                    : ["", "Revisar ingredientes", "Continuar al pago", "Revisar compra"][step]
+                }
+                onPress={next}
+              />
+            )}
             {edit && !applied && edit.index < doc.lines.length && (
               <GhostButton
                 label="Quitar línea"
@@ -571,7 +675,16 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
               />
             )}
             {(edit || step > 1) && (
-              <GhostButton label="Volver" onPress={() => (edit ? leave() : go(step - 1))} />
+              <GhostButton
+                label={
+                  edit
+                    ? "Volver a la lista"
+                    : step === 2
+                      ? "Corregir datos de compra"
+                      : "Volver a ingredientes"
+                }
+                onPress={() => (edit ? leave() : go(step - 1))}
+              />
             )}
           </>
         )}

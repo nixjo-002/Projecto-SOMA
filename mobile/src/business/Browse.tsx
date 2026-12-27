@@ -75,8 +75,10 @@ export function Choice({
   initiallyOpen = false,
   onPick,
   hint = "Buscar opción",
+  collapsedLabel,
 }: {
   items: { key: string; label: string }[];
+  collapsedLabel?: string;
   initiallyOpen?: boolean;
   renderOption?: (key: string) => React.ReactNode;
   displayLabel?: (key: string) => string;
@@ -94,7 +96,7 @@ export function Choice({
     ) : (
       <Text style={s.text}>{title(current)}</Text>
     );
-  const list = items.length > 3 || !!current;
+  const list = items.length > 3 || !!current || !!collapsedLabel;
   return (
     <View>
       {list && (
@@ -111,7 +113,7 @@ export function Choice({
             renderOption(current.key)
           ) : (
             <Text style={[s.label, { flex: 1 }]}>
-              {current ? title(current) : "Elegir entre " + items.length + " opciones"}
+              {current ? title(current) : collapsedLabel ?? ("Elegir entre " + items.length + " opciones")}
             </Text>
           )}
           <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={19} color={brand.forest} />

@@ -1,4 +1,4 @@
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { Field, DateField, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { BusinessInput } from "./BusinessInput";
@@ -11,11 +11,13 @@ export function PurchasePaymentFields({
   payment,
   change,
   today,
+  purchased,
   total,
 }: {
   payment: PurchasePayment;
   change: (payment: PurchasePayment) => void;
   today: string;
+  purchased?: string;
   total?: number;
 }) {
   let summary;
@@ -41,11 +43,11 @@ export function PurchasePaymentFields({
         />
       </Field>
       {payment.mode === "partial" && (
-        <Field label="Abono de hoy (USD)">
+        <Field label="Abono al comprar (USD)">
           <BusinessInput
             currency
             selectTextOnFocus
-            accessibilityLabel="Abono de hoy"
+            accessibilityLabel="Abono al comprar"
             keyboardType="decimal-pad"
             value={payment.amount}
             onChangeText={(amount) => change({ ...payment, amount })}
@@ -54,14 +56,25 @@ export function PurchasePaymentFields({
       )}
       {payment.mode !== "full" && (
         <Field label="¿Cuándo debes pagar el saldo?">
-          <DateField today={today} value={payment.due} onChange={(due) => change({ ...payment, due })} />
+          <DateField
+            min={purchased}
+            today={today}
+            value={payment.due}
+            onChange={(due) => change({ ...payment, due })}
+          />
         </Field>
       )}
       {summary && (
-        <Text accessibilityLiveRegion="polite" style={s.label}>
-          {summary.paid ? "Salida de caja · " + money(summary.paid) : "Sin pago hoy"}
-          {summary.remaining ? "\nPor pagar al proveedor · " + money(summary.remaining) : " · Sin deuda"}
-        </Text>
+        <View accessibilityLiveRegion="polite">
+          <View style={s.row}>
+            <Text style={[s.text, { flex: 1 }]}>Salida de caja</Text>
+            <Text style={s.label}>{money(summary.paid)}</Text>
+          </View>
+          <View style={s.row}>
+            <Text style={[s.text, { flex: 1 }]}>Por pagar al proveedor</Text>
+            <Text style={s.label}>{money(summary.remaining)}</Text>
+          </View>
+        </View>
       )}
     </>
   );

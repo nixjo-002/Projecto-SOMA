@@ -27,6 +27,7 @@ export function InvoiceVatReview({ doc, change }: { doc: Invoice; change: (d: In
       </>
     );
   if (!canDistribute(doc)) return null;
+  const Toggle = open ? GhostButton : PrimaryButton;
   const mixed = groups.length > 1;
   const rates = doc.lines.map((_, i) => (mixed ? chosen[i] : groups[0].rate));
   const shares = allocateVat(doc, rates);
@@ -36,10 +37,7 @@ export function InvoiceVatReview({ doc, change }: { doc: Invoice; change: (d: In
       <Text style={s.small}>
         El impuesto aparece separado en la factura. Puedes incluirlo en el costo de cada ingrediente.
       </Text>
-      <GhostButton
-        label={open ? "Ocultar reparto" : "Ver cómo se reparte el IVA"}
-        onPress={() => show(!open)}
-      />
+      <Toggle label={open ? "Ocultar reparto" : "Ver cómo se reparte el IVA"} onPress={() => show(!open)} />
       {open && (
         <>
           {mixed && (
