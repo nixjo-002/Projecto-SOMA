@@ -28,6 +28,7 @@ import ManagementView from "./ManagementView";
 import { appUserAgent } from "../webPanel";
 import AdminGroupsHome from "./AdminGroupsHome";
 import NativeCash from "../manage/NativeCash";
+import NativeServices from "../manage/NativeServices";
 import NativeReceipts from "../manage/NativeReceipts";
 import { useNativeCash } from "../manage/useNativeCash";
 import Tap from "./Tap";
@@ -90,7 +91,8 @@ export default function AdminWorkspace({
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
-  const native = nativeGroups || cash.visible || nativeReceipts;
+  const nativeServices = location?.panel === "services";
+  const native = nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, payFrom);
   const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
   const activeTab = location?.group ? location.tab : location?.panel;
@@ -99,6 +101,7 @@ export default function AdminWorkspace({
     ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")
     : location?.group
     ? "Gestión del grupo"
+    : nativeServices ? "Servicios"
     : location?.panel === "personal"
       ? "Gestión personal"
       : location?.panel === "receipts"
@@ -113,6 +116,7 @@ export default function AdminWorkspace({
         back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: () => navigate(backPath) } : undefined}
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
+      {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       {cash.visible && location?.group ? (
         <NativeCash

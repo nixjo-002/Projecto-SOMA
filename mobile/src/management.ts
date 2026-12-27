@@ -1,5 +1,5 @@
 export type ManagementPanel =
-  "users" | "groups" | "personal" | "receipts" | "clock";
+  "users" | "groups" | "personal" | "receipts" | "clock" | "services";
 export const managementPanels = [
   { id: "users", label: "Usuarios", icon: "people-outline", path: "/admin" },
   {
@@ -14,6 +14,7 @@ export const managementPanels = [
     icon: "book-outline",
     path: "/admin/personal",
   },
+  { id: "services", label: "Servicios", icon: "briefcase-outline", path: "/admin/subscriptions" },
 ] as const;
 export const groupPanels = [
   { id: "overview", label: "Miembros", icon: "people-outline" },
@@ -36,7 +37,7 @@ export function paymentPath(slug: string, member: string, intake?: string) {
 export function validManagementPath(path: string) {
   return (
     /^\/admin(?:\?mobileAction=clock)?$/.test(path) ||
-    /^\/admin\/(groups|personal|receipt-review)$/.test(path) ||
+    /^\/admin\/(groups|personal|receipt-review|subscriptions)$/.test(path) ||
     path === "/admin/groups?view=manage" ||
     /^\/admin\/(groups|personal)\/[a-zA-Z0-9-]{1,120}(?:\?[^#]*)?$/.test(path)
   );
@@ -75,7 +76,7 @@ export function managementLocation(url: string, origin: string) {
           ? "personal"
           : value.pathname === "/admin/receipt-review"
             ? "receipts"
-            : "users",
+            : value.pathname === "/admin/subscriptions" ? "services" : "users",
     };
   } catch {
     return null;

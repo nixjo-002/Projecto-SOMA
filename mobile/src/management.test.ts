@@ -100,3 +100,8 @@ it("preserves the active tab but lets members and payments return to their list"
   expect(samePanel(at(paymentPath("sol", "ana")), groupPath("sol", "pagos"))).toBe(false);
   expect(samePanel(at(panel), groupPath("luna", "overview"))).toBe(false);
 });
+
+it("opens the native services panel only on its exact route", () => {
+  expect(managementLocation(origin + "/admin/subscriptions", origin)?.panel).toBe("services");
+  expect(validManagementPath("/admin/subscriptions/proof")).toBe(false);
+});

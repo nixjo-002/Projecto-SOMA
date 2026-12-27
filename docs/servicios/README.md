@@ -54,3 +54,14 @@ El primer pago se registra desde Administración. Los siguientes pueden revisars
 La migración local es `1798331200000_service-renewals.ts`. Los comprobantes se almacenan en PostgreSQL y solo el administrador principal puede abrir imágenes pendientes. Aún no hay eliminación programada de imágenes revisadas. Antes del despliegue conviene definir el plazo de conservación.
 
 Se verificó el recorrido con una pantalla aislada del componente móvil en el emulador Android, el panel web en Chrome, sesiones de prueba y un adaptador local del servicio conectado a una copia de PostgreSQL. La pasarela móvil se probó por separado. Las capturas muestran datos ficticios.
+
+## Administración desde Android
+
+Entra con una cuenta de administración de SOMA y abre **Servicios**. Necesitas conexión. Desliza hacia abajo para actualizar.
+
+1. En [Resumen](android-resumen.png) consulta el mes en curso en Ecuador. El total suma pagos individuales y transferencias vigentes de grupos. Los anticipos incluidos en las transferencias se cuentan una sola vez. Abre un vencimiento para ver la ficha.
+2. En **Titulares** busca por nombre, cédula o teléfono. La [ficha](android-titular.png) muestra contratos, historial y grupos del titular. Pulsa un grupo para abrir su configuración. La tarifa de administración proviene del grupo y su transferencia sigue el circuito automático existente.
+3. Para registrar un pago ya recibido elige el plan, escribe la referencia y [confirma el importe y el inicio](android-pago.png). Una renovación anticipada prolonga el periodo pagado. Para cambiar entre las modalidades de Mi negocio espera al vencimiento. Pausar o reanudar conserva la fecha de vencimiento.
+4. En **Revisar** abre la imagen del comprobante, verifica el ingreso y confirma la aprobación o indica el motivo para pedir una corrección. Si la conexión falla al confirmar, actualiza y consulta el historial antes de reintentar.
+
+Las capturas muestran el componente nativo en un emulador con datos ficticios. La edición de tarifas y la consulta de ingresos de meses anteriores permanecen en la administración web.
