@@ -10,11 +10,13 @@ export function ModuleBar<T extends string>({
   active,
   select,
   bottom = 0,
+  colors,
 }: {
   items: readonly (readonly [T, string, Icon, Icon])[];
   active: string;
   select: (id: T) => void;
   bottom?: number;
+  colors?: { color: string; wash: string };
 }) {
   const [typing, setTyping] = useState(Keyboard.isVisible());
   useEffect(() => {
@@ -39,10 +41,14 @@ export function ModuleBar<T extends string>({
             onPress={() => select(id)}
             style={styles.tab}
           >
-            <View style={[styles.icon, on && { backgroundColor: brand.goldWash }]}>
-              <Ionicons name={on ? filled : icon} size={22} color={on ? brand.forest : brand.muted} />
+            <View style={[styles.icon, on && { backgroundColor: colors?.wash ?? brand.goldWash }]}>
+              <Ionicons
+                name={on ? filled : icon}
+                size={22}
+                color={on ? (colors?.color ?? brand.forest) : brand.muted}
+              />
             </View>
-            <Text style={[styles.label, on && { color: brand.forest }]}>{title}</Text>
+            <Text style={[styles.label, on && { color: colors?.color ?? brand.forest }]}>{title}</Text>
           </Tap>
         );
       })}

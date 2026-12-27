@@ -173,6 +173,7 @@ export class SubscriptionsService {
       personal: boolean;
       business: boolean;
       name: string | null;
+      identity: import('../businesses/panel-identity').PanelIdentity | null;
       reminders: number | null;
       deliveries: { open: number; next: string | null } | null;
     }>(
@@ -182,8 +183,8 @@ export class SubscriptionsService {
       CASE soma_access($1,'business')
         WHEN 'legacy' THEN b.id IS NOT NULL
         WHEN 'off' THEN false
-        ELSE true END AS business,b.name FROM (SELECT $1::uuid AS target) u LEFT JOIN businesses b ON b.owner_id=u.target)
-      SELECT personal,business,name,
+        ELSE true END AS business,b.name,b.panel_identity AS identity FROM (SELECT $1::uuid AS target) u LEFT JOIN businesses b ON b.owner_id=u.target)
+      SELECT personal,business,name,identity,
         CASE WHEN personal THEN (
           SELECT count(*)::int FROM personal_obligations
           WHERE user_id=$1 AND is_active AND due_on<=${today}
@@ -204,6 +205,7 @@ export class SubscriptionsService {
     return {
       access: { personal: modules.personal, business: modules.business },
       home: { reminders: modules.reminders, deliveries: modules.deliveries },
+      identity: modules.business ? modules.identity : null,
       shopName: modules.business ? modules.name : null,
       plans: rows.filter((p) => p.previous !== '0'),
       offers: rows.filter((p) => p.previous === '0'),

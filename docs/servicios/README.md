@@ -151,3 +151,13 @@ El resumen de servicios incluye el número de pedidos abiertos y la primera entr
 Si hay entregas para hoy o atrasadas, Mi negocio aparece antes que Finanzas. Si solo hay pendientes personales para hoy, la agenda financiera se muestra primero. Al tocar Gasto o Ingreso se abre el formulario correspondiente. Para registrar el movimiento hay que completarlo y guardarlo.
 
 [Vista de los componentes de inicio con datos de ejemplo, simulada a 360 píxeles de ancho](inicio-personalizado.png)
+
+### Identidad privada del negocio
+
+En **Mi negocio → Más → Identidad del negocio**, el titular elige un nombre para mostrar en SOMA, una de cinco paletas y un logo PNG o JPEG de hasta 675 kB. También puede tocar el lápiz del panel. Sin imagen, el panel muestra las iniciales. Si hay un catálogo con logo y acceso web, puede copiarlo. La copia es independiente de las futuras ediciones del catálogo.
+
+El editor muestra una vista previa antes de guardar. El cambio aplica al panel y la tarjeta de Inicio. El nombre registrado, la página pública y los pedidos anteriores se conservan. El servidor guarda una miniatura WebP de hasta 160 × 160 píxeles y comprueba la versión para evitar que una edición antigua sobrescriba otra.
+
+La migración `1798331900000_business-identity` añade la columna opcional `businesses.panel_identity`. Las cuentas existentes siguen usando el nombre del negocio y los colores de SOMA hasta que guarden una personalización.
+
+[Editor de identidad](identidad-negocio.png) · [Tarjeta de inicio con la paleta Cacao](inicio-identidad.png). Ambas vistas usan datos de ejemplo simulados a 360 píxeles de ancho.

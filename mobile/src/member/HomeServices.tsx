@@ -3,6 +3,8 @@ import { Text, View, StyleSheet } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Tap from "../components/Tap";
+import { BusinessMark } from "../business/BusinessMark";
+import { palette, type PanelIdentity } from "../business/panelIdentity";
 import { brand } from "../brand";
 import { Card, Hero, s } from "./ui";
 import { shortcuts } from "../business/shortcuts";
@@ -17,6 +19,8 @@ function Service({
   icon,
   open,
   primary,
+  identity,
+  accent,
   actions,
 }: {
   title: string;
@@ -24,18 +28,25 @@ function Service({
   icon: Icon;
   open: () => void;
   primary: boolean;
+  accent?: string;
+  identity?: PanelIdentity | null;
   actions: Action[];
 }) {
+  const color = accent ?? palette(identity?.theme).color;
   const Surface = primary ? Hero : Card;
   return (
-    <Surface style={{ gap: 12 }}>
+    <Surface style={{ gap: 12, backgroundColor: primary ? color : brand.surface }}>
       <Tap accessibilityRole="button" onPress={open} style={[s.row, { minHeight: 50 }]}>
-        <Ionicons name={icon} size={25} color={primary ? brand.goldSoft : brand.forest} />
+        {identity ? (
+          <BusinessMark name={title} theme={identity.theme} logo={identity.logo} size={48} />
+        ) : (
+          <Ionicons name={icon} size={25} color={primary ? brand.goldSoft : color} />
+        )}
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={primary ? s.heroTitle : s.title}>{title}</Text>
           <Text style={primary ? s.heroText : s.text}>{hint}</Text>
         </View>
-        <Ionicons name="chevron-forward" size={20} color={primary ? "white" : brand.forest} />
+        <Ionicons name="chevron-forward" size={20} color={primary ? "white" : color} />
       </Tap>
       {!!actions.length && (
         <View style={styles.actions}>
@@ -46,8 +57,8 @@ function Service({
               onPress={press}
               style={[styles.action, primary && styles.light]}
             >
-              <Ionicons name={icon} color={primary ? brand.goldSoft : brand.forest} size={19} />
-              <Text style={[styles.label, primary && { color: "white" }]}>{label}</Text>
+              <Ionicons name={icon} color={primary ? brand.goldSoft : color} size={19} />
+              <Text style={[styles.label, { color: primary ? "white" : color }]}>{label}</Text>
             </Tap>
           ))}
         </View>
@@ -73,6 +84,7 @@ export function HomeServices({
   const personal = modules.finanzas && (
     <Service
       key="personal"
+      accent={brand.finance}
       title="Mis finanzas"
       icon="wallet-outline"
       primary={!hasGroup && first}
@@ -84,10 +96,11 @@ export function HomeServices({
       ]}
     />
   );
-  const name = catalog?.shopName;
+  const name = catalog?.identity?.name ?? catalog?.shopName;
   const business = modules.negocio && (
     <Service
       key="business"
+      identity={catalog?.identity}
       title={name || "Mi negocio"}
       icon="storefront-outline"
       primary={!hasGroup && !first}

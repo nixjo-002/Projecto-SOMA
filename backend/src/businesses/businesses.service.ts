@@ -1,3 +1,4 @@
+import { savePanelIdentity, type PanelIdentity } from './panel-identity';
 import {
   validateDefaults,
   type CostDefaultsDto,
@@ -19,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { DatabaseService } from '../database.service';
 import type {
+  PanelIdentityDto,
   OfferDto,
   RecipeDto,
   ProductDto,
@@ -58,6 +60,9 @@ export class BusinessesService {
     const shop = await this.summary(owner);
     if (!shop) throw new NotFoundException('Primero crea tu negocio.');
     return shop.id;
+  }
+  identity(owner: string, d: PanelIdentityDto) {
+    return savePanelIdentity(this.db.getPool(), owner, d);
   }
   cash(owner: string, dto: CashDto) {
     return recordCash(this.db, owner, dto);
@@ -174,12 +179,15 @@ export class BusinessesService {
         ),
         this.quotePage(shop.id),
         this.rows<{
+          identity: PanelIdentity | null;
+          catalogLogo: string | null;
+          catalogVersion: number | null;
           closed: string[] | null;
           web: boolean;
           revision: number;
           defaults: Record<string, string>;
         }>(
-          `SELECT c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
+          `SELECT b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
            FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
@@ -188,6 +196,14 @@ export class BusinessesService {
     for (const q of history.quotes) pending.delete(q.id);
     return {
       shop,
+      identity: calendar[0].identity,
+      catalogMark:
+        calendar[0].web && calendar[0].catalogLogo
+          ? {
+              logo: calendar[0].catalogLogo,
+              version: calendar[0].catalogVersion,
+            }
+          : null,
       costDefaults: {
         revision: calendar[0].revision,
         values: calendar[0].defaults,

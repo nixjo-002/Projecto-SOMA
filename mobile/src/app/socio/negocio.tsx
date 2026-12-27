@@ -1,3 +1,6 @@
+import { IdentitySheet } from "../../business/IdentitySheet";
+import { PurchaseRow } from "../../business/PurchaseRow";
+import { palette } from "../../business/panelIdentity";
 import { ModuleBar } from "../../components/ModuleBar";
 import { initialSection } from "../../business/shortcuts";
 import { OrderStart } from "../../business/OrderStart";
@@ -39,11 +42,13 @@ import { Editor, type Edit } from "../../business/Editor";
 import { money, portions, latest, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
+  const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
   const [counter, sellNow] = useState(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
+  const colors = palette(data?.identity?.theme);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [recipeHistory, showRecipes] = useState(false);
   const estimates = useMemo(
@@ -157,7 +162,7 @@ function Business({ session }: { session: Session }) {
                 <Text style={{color:"white",fontWeight:"700"}}>SOMA</Text>
               </Tap>
             ),
-          headerStyle: { backgroundColor: brand.forestDeep },
+          headerStyle: { backgroundColor: colors.deep },
           headerTintColor: "white",
         }}
       />
@@ -188,7 +193,7 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             {!section && (
-              <BusinessHome costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -454,6 +459,7 @@ function Business({ session }: { session: Session }) {
       </Screen>
       {data && (
         <ModuleBar
+          colors={colors}
           items={[
             ["results","Panel","home-outline","home"],
             ["order","Ventas","bag-handle-outline","bag-handle"],
@@ -465,8 +471,18 @@ function Business({ session }: { session: Session }) {
           select={(key) => key === "more" ? toggleMenu(true) : go(key)}
         />
       )}
+      {identityOpen && data && (
+        <IdentitySheet session={session} data={data} close={() => personalize(false)}
+          saved={(identity) => {
+            setData(current => current && { ...current, identity });
+            personalize(false);
+          }}
+        />
+      )}
       {menu && data && (
-        <Sheet visible title="Mi negocio" subtitle={data.shop.name} onClose={() => toggleMenu(false)}>
+        <Sheet visible title="Mi negocio" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
+          <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
+            onPress={() => { toggleMenu(false); personalize(true); }} />
           <Directory
             active={section}
             data={data}

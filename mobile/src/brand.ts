@@ -1,6 +1,7 @@
 // Paleta de marca de SOMA (la misma de la web del socio, diciembre 2026).
 export const brand = {
   forest: "#1E4D2B",
+  finance: "#195369",
   forestDeep: "#10301B",
   gold: "#C9A24A",
   goldSoft: "#E9D9AE",

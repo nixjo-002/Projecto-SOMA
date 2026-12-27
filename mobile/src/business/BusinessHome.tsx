@@ -5,7 +5,8 @@ import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, space } from "../brand";
 import Tap from "../components/Tap";
-import { SomaMascot } from "../components/SomaMascot";
+import { BusinessMark } from "./BusinessMark";
+import { palette } from "./panelIdentity";
 import { Hero, Eyebrow, s } from "../member/ui";
 import { PrimaryButton } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
@@ -70,6 +71,7 @@ export function Directory({
 }
 export function BusinessHome({
   costs,
+  personalize,
   data,
   go,
   open,
@@ -77,10 +79,13 @@ export function BusinessHome({
   edit,
 }: Props & {
   costs: ReactNode;
+  personalize: () => void;
   edit: (action: Edit) => void;
   startOrder: () => void;
   open: (task: Task) => void;
 }) {
+  const colors = palette(data.identity?.theme);
+  const name = data.identity?.name ?? data.shop.name;
   const [route, showRoute] = useState(false);
   const [showExample, toggleExample] = useState(false);
   const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
@@ -93,17 +98,40 @@ export function BusinessHome({
   return (
     <>
       <View style={styles.summary}>
-        <Hero dots={false} style={plan.first || setup ? styles.joined : undefined}>
+        <Hero
+          dots={false}
+          style={[{ backgroundColor: colors.color }, plan.first || setup ? styles.joined : undefined]}
+        >
           <View style={s.row}>
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={styles.date}>
                 {setup ? `Primera venta · Paso ${setup.step} de ${setup.total}` : weekdayLong(today)}
               </Text>
               <Text accessibilityRole="header" style={s.heroTitle}>
-                {data.shop.name}
+                {name}
               </Text>
             </View>
-            <SomaMascot pose={setup ? "notebook" : "calendar"} size={68} />
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel="Editar identidad del negocio"
+              onPress={personalize}
+            >
+              <BusinessMark name={name} theme={colors.id} logo={data.identity?.logo} size={66} />
+              <View
+                style={{
+                  position: "absolute",
+                  bottom: -4,
+                  right: -4,
+                  borderRadius: 14,
+                  backgroundColor: "white",
+                  padding: 5,
+                  borderColor: colors.color,
+                  borderWidth: 2,
+                }}
+              >
+                <Ionicons name="pencil" size={14} color={colors.color} />
+              </View>
+            </Tap>
           </View>
           {!setup && (
             <View style={[styles.metrics, stacked && styles.stacked]}>
@@ -149,7 +177,7 @@ export function BusinessHome({
                       height: 5,
                       flex: 1,
                       borderRadius: 5,
-                      backgroundColor: i < setup.step ? brand.goldSoft : brand.forestDeep,
+                      backgroundColor: i < setup.step ? brand.goldSoft : colors.deep,
                     }}
                   />
                 ))}

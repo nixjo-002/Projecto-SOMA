@@ -1,3 +1,4 @@
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { cashBook } from '../src/businesses/cash';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -456,6 +457,49 @@ describeDb('Catálogo local con PostgreSQL', () => {
       await sharp(Buffer.from(branded.logo ?? '', 'base64')).metadata(),
     ).toMatchObject({ format: 'webp', width: 384, height: 96, hasAlpha: true });
     expect((await catalog.settings(b)).catalog?.logo).not.toBe(branded.logo);
+    const identity = {
+      name: 'Mi obrador',
+      theme: 'cocoa',
+      revision: 0,
+      action: 'catalog',
+      catalogVersion: branded.version,
+    };
+    await expect(shop.identity(b, identity)).rejects.toThrow('catálogo');
+    await expect(
+      shop.identity(a, { ...identity, action: 'upload', logo: 'AAAA' }),
+    ).rejects.toThrow('PNG');
+    const mark = await shop.identity(a, identity);
+    expect(
+      await sharp(Buffer.from(mark.logo!, 'base64')).metadata(),
+    ).toMatchObject({ width: 160, height: 40, format: 'webp', hasAlpha: true });
+    await expect(shop.identity(a, identity)).rejects.toThrow('panel cambió');
+    expect((await shop.dashboard(a)).identity).toEqual(mark);
+    const subscriptions = new SubscriptionsService(db);
+    expect((await subscriptions.mine(a)).identity).toEqual(mark);
+    expect((await subscriptions.mine(b)).identity).toBeNull();
+    const keep = await shop.identity(a, {
+      ...identity,
+      revision: 1,
+      action: 'keep',
+      theme: 'berry',
+    });
+    expect(keep.logo).toBe(mark.logo);
+    expect(
+      (await shop.identity(a, { ...identity, revision: 2, action: 'remove' }))
+        .logo,
+    ).toBeNull();
+    expect(
+      (
+        await shop.identity(a, {
+          ...identity,
+          revision: 3,
+          action: 'upload',
+          logo: wideLogo.toString('base64'),
+        })
+      ).logo,
+    ).toBeTruthy();
+    expect((await catalog.settings(a)).catalog?.logo).toBe(branded.logo);
+    expect((await shop.summary(a)).name).toBe('Casa Miel');
     const visible = await catalog.storefront(saved.code);
     expect(visible).toMatchObject({
       accent: '#283C70',

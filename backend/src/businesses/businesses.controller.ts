@@ -16,6 +16,7 @@ import {
 } from '../common/decorators/current-user.decorator';
 import { BusinessesService } from './businesses.service';
 import {
+  PanelIdentityDto,
   BusinessDto,
   OfferDto,
   RecipeDto,
@@ -28,6 +29,12 @@ import {
 @Roles('user')
 export class BusinessesController {
   constructor(private service: BusinessesService) {}
+  @Post('identity') identity(
+    @CurrentUser() u: AuthUser,
+    @Body() d: PanelIdentityDto,
+  ) {
+    return this.service.identity(u.sub, d);
+  }
   @Get() dashboard(@CurrentUser() u: AuthUser) {
     return this.service.dashboard(u.sub);
   }

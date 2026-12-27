@@ -138,3 +138,16 @@ export class QuoteDto {
   offers: string[];
   @IsBoolean() save: boolean;
 }
+
+export class PanelIdentityDto extends BusinessDto {
+  @amount() revision: number;
+  @IsIn(['forest', 'cocoa', 'berry', 'ocean', 'plum']) theme: string;
+  @IsIn(['keep', 'remove', 'upload', 'catalog']) action: string;
+  @ValidateIf((d: PanelIdentityDto) => d.action === 'upload')
+  @IsBase64()
+  @MaxLength(900000)
+  logo?: string;
+  @ValidateIf((d: PanelIdentityDto) => d.action === 'catalog')
+  @amount(1)
+  catalogVersion?: number;
+}

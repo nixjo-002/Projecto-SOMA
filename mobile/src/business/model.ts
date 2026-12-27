@@ -74,6 +74,8 @@ export type Workshop = {
   orders: import("./orders").Order[];
   customers: import("./orders").Customer[];
   shop: Item;
+  identity?: import("./panelIdentity").PanelIdentity | null;
+  catalogMark?: { logo: string; version: number } | null;
   offers: Offer[];
   recipes: Recipe[];
   products: Product[];

@@ -283,7 +283,7 @@ export default function MemberFinance() {
 }
 
 const st = StyleSheet.create({
-  top: { backgroundColor: brand.forest, paddingHorizontal: 10, paddingBottom: 8 },
+  top: { backgroundColor: brand.finance, paddingHorizontal: 10, paddingBottom: 8 },
   heading: { flexShrink: 1, fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   returnMonth: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48 },
   loading: { textAlign: "center", color: brand.muted, marginTop: 24 },
