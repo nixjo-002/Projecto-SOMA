@@ -1,3 +1,4 @@
+import { quoteCosts } from "./quoteCosts";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, control, radius, space, typography } from "../brand";
@@ -28,7 +29,8 @@ export function QuotePreview({
 }) {
   const q = quote.snapshot;
   const colors = palette(theme);
-  const { loss, minimum, salePercent, costPercent } = quoteComparison(q);
+  const { cost, profit, partial } = quoteCosts(q);
+  const { loss, minimum, salePercent, costPercent } = quoteComparison({ sale: q.sale, cost, quantity: q.quantity });
   return (
     <Card style={{ gap: space.medium }}>
       <Tap
@@ -51,16 +53,16 @@ export function QuotePreview({
       </Tap>
       <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
         <Text style={[s.label, { color: loss ? brand.danger : colors.color }]}>
-          {loss ? "Pérdida prevista" : q.profit ? "Ganancia prevista" : "Sin ganancia"}
+          {loss ? "Pérdida prevista" : profit ? "Ganancia prevista" : "Sin ganancia"}
         </Text>
         <Text style={[typography.title, { color: loss ? brand.danger : colors.color }]}>
-          {money(Math.abs(q.profit))}
+          {money(Math.abs(profit))}
         </Text>
       </View>
       <View style={{ gap: space.small }}>
         {[
           { label: "Venta", value: q.sale, percent: salePercent, color: colors.color },
-          { label: "Costo", value: q.cost, percent: costPercent, color: brand.gold },
+          { label: "Costo", value: cost, percent: costPercent, color: brand.gold },
         ].map((line) => (
           <View key={line.label} style={{ gap: space.tight }}>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
@@ -71,6 +73,12 @@ export function QuotePreview({
           </View>
         ))}
       </View>
+      {partial && (
+        <Text style={s.small}>
+          Si aprovechas {q.spare === 1 ? "la porción restante" : "las " + q.spare + " porciones restantes"}.
+          {" "}Preparar todo y entregar este pedido cuesta {money(q.cost)}.
+        </Text>
+      )}
       {loss && (
         <Text style={s.small}>Con estos costos, necesitas cobrar al menos {money(minimum)} por unidad.</Text>
       )}

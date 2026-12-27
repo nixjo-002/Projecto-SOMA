@@ -1,3 +1,4 @@
+import { quoteCosts } from "./quoteCosts";
 import { PreparationPicker } from "./PreparationPicker";
 import { useCosts } from "./RecipeSimulator";
 import {resaleEstimate,type ReceiptLine} from "./receivedStock";
@@ -302,6 +303,7 @@ function ItemEditor({
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Quote | undefined>(history);
+  const reviewCosts = preview && quoteCosts(preview);
   const [initial] = useState({ fields, offers });
   const [discard, askDiscard] = useState(false);
   function exit() {
@@ -534,6 +536,9 @@ function ItemEditor({
     );
   return (
     <Sheet
+      footer={preview && !history && edit.forOrder ? (
+        <PrimaryButton label="Continuar a cliente y entrega" busy={busy} onPress={() => submit()} />
+      ) : undefined}
       pageKey={preview ? "review" : pricing ? "pricing" : "edit"}
       scrollRef={scroll}
       onResize={issue ? () => requestAnimationFrame(() => revealIssue(issue.key)) : undefined}
@@ -576,9 +581,6 @@ function ItemEditor({
     >
       {history ? (
         <>
-          <Text style={s.label}>
-            {history.quantity} × {money(history.price)}
-          </Text>
           <Result q={history} />
           {history.reference && edit.historyId && (
             <Details label="Ver foto de referencia">
@@ -1115,11 +1117,7 @@ function ItemEditor({
               )}
               {preview && (
                 <>
-                  <Text style={s.label}>
-                    {preview.quantity} {preview.quantity === 1 ? unit.one : unit.many} ×{" "}
-                    {money(preview.price)} · {preview.minutes} min de producción
-                  </Text>
-                  <Result q={preview} compact />
+                  <Result q={preview} />
                   {!!photo && <Text style={s.small}>Foto de referencia adjunta</Text>}
                   {preview.pricing && (
                     <GhostButton
@@ -1142,20 +1140,19 @@ function ItemEditor({
                       onPress={() => void submit(false, priorPrice)}
                     />
                   ) : (
-                    preview.suggested > preview.price &&
-                    preview.suggested <= 10000000 && (
+                    reviewCosts && reviewCosts.suggested > preview.price &&
+                    reviewCosts.suggested <= 10000000 && (
                       <GhostButton
                         label={
                           "Probar " +
-                          money(preview.suggested) +
+                          money(reviewCosts.suggested) +
                           " por " +
                           unit.one +
-                          " para llegar al " +
-                          preview.goal +
-                          " %"
+                          (preview.goal ? " para llegar al " + preview.goal + " %" : " para cubrir el costo") +
+                          (reviewCosts.partial ? " si aprovechas el resto" : "")
                         }
                         disabled={busy}
-                        onPress={() => void submit(false, preview.suggested)}
+                        onPress={() => void submit(false, reviewCosts.suggested)}
                       />
                     )
                   )}
@@ -1165,11 +1162,11 @@ function ItemEditor({
           )}
           {edit.forOrder && preview && (
             <Text style={s.small}>
-              Al continuar se guarda el precio en Cotizaciones. En el siguiente paso completas el cliente y la entrega.
+              Al continuar se guarda la cotización. Confirmas el pedido en el siguiente paso.
             </Text>
           )}
           {!!error && <FormError text={error} />}
-          <PrimaryButton
+          {!(preview && edit.forOrder) && <PrimaryButton
             label={
               formatStep
                 ? "Continuar al precio"
@@ -1187,9 +1184,7 @@ function ItemEditor({
                         ? "Guardar versión " + (previous.revision + 1)
                         : kind === "quote"
                           ? preview
-                            ? edit.forOrder
-                              ? "Continuar a cliente y entrega"
-                              : "Guardar cotización"
+                            ? "Guardar cotización"
                             : "Revisar costo y ganancia"
                           : kind === "link"
                             ? edit.quoteAfterLink
@@ -1202,7 +1197,7 @@ function ItemEditor({
             onPress={() => submit(canQuote)}
             disabled={kind === "link" && !fields.recipe}
             busy={busy}
-          />
+          />}
           {canQuote && !formatStep && (
             <GhostButton disabled={busy} label="Guardar solo el producto" onPress={() => submit()} />
           )}
@@ -1222,7 +1217,7 @@ function ItemEditor({
           )}
           {preview && (
             <GhostButton
-              label="Editar cotización"
+              label={edit.forOrder ? "Cambiar cantidad o precio" : "Editar cotización"}
               disabled={busy}
               onPress={() => {
                 rememberPrice(undefined);

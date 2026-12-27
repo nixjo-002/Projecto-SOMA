@@ -1,3 +1,4 @@
+import { quoteCosts } from "./quoteCosts";
 import { OrderInstructions } from "./OrderInstructions";
 import { deliveryAction, deliveryBalance } from "./handoff";
 import { isCake, orderNotes, finishingDetails } from "./cake";
@@ -127,6 +128,7 @@ function LineSheet({
   const matches = adding ? similarContacts(customers, contact) : [];
   const selected = customers.find((c) => c.id === (order?.customer ?? customer));
   const q = quote?.snapshot;
+  const estimate = q && quoteCosts(q);
   const product = q
     ? q.quantity + " × " + q.product.name
     : order
@@ -435,7 +437,12 @@ function LineSheet({
                       : ""}
                   </Text>
                 )}
-                {quote.snapshot.profit < 0 && (
+                {estimate?.partial ? (
+                  <Text style={s.small}>
+                    Quedan {quote.snapshot.spare} {quote.snapshot.spare === 1 ? "porción" : "porciones"}.
+                    {quote.snapshot.profit < 0 ? " Si se pierde el resto, la pérdida es " + money(-quote.snapshot.profit) + "." : ""}
+                  </Text>
+                ) : quote.snapshot.profit < 0 && (
                   <Text style={s.fine}>Pérdida prevista de {money(-quote.snapshot.profit)}</Text>
                 )}
                 {request && (
@@ -445,7 +452,7 @@ function LineSheet({
                       {request.name} · {request.phone}
                     </Text>
                     <Text style={s.text}>
-                      Costo previsto {money(quote.snapshot.cost)} · Resultado {money(quote.snapshot.profit)}
+                      {estimate?.partial ? "Si aprovechas el resto · " : ""}Costo {money(estimate?.cost ?? quote.snapshot.cost)} · Resultado {money(estimate?.profit ?? quote.snapshot.profit)}
                     </Text>
                     <Text style={s.small}>
                       El enlace de {request.name} mostrará el estado y la fecha de este pedido. Verifica que
