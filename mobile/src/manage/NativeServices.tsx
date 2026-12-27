@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
 import PlanEditor from "./PlanEditor";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { Row } from "./ServiceRow";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
 import { Browse } from "../business/Browse";
 import { money } from "../business/model";
-import Tap from "../components/Tap";
+import Collections from "./Collections";
 import { FieldInput } from "../components/FieldInput";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Hero, s, Eyebrow } from "../member/ui";
@@ -28,40 +28,10 @@ import {
 const path = "manage/services";
 type Props = { session: Session; onSessionEnd: () => void; onGroup: (slug: string) => void };
 type Selection = { id: string; review?: Review };
-type Tab = "summary" | "users" | "review";
+type Tab = "collections" | "summary" | "users" | "review";
 const date = (day: string) => day.split("-").reverse().join("/");
 const term = (n: number) => (n === 1 ? "1 mes" : n + " meses");
 const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo conectar con SOMA.");
-
-function Row({
-  title,
-  detail,
-  value,
-  open,
-}: {
-  title: string;
-  detail?: string;
-  value?: string;
-  open?: () => void;
-}) {
-  const row = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: open ? 10 : 4 }}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={s.label}>{title}</Text>
-        {detail && <Text style={s.small}>{detail}</Text>}
-      </View>
-      {value && <Text style={s.label}>{value}</Text>}
-      {open && <Ionicons name="chevron-forward" color={brand.muted} size={18} />}
-    </View>
-  );
-  return open ? (
-    <Tap accessibilityRole="button" onPress={open}>
-      {row}
-    </Tap>
-  ) : (
-    row
-  );
-}
 
 export default function NativeServices({ session, onSessionEnd, onGroup }: Props) {
   const [data, setData] = useState<Services>();
@@ -121,9 +91,11 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
     <>
       <View style={{ padding: 12 }}>
         <Segmented<Tab>
+          adaptive
           value={tab}
           options={[
             { value: "summary", label: "Resumen" },
+            { value: "collections", label: "Cobros" },
             { value: "users", label: "Titulares" },
             { value: "review", label: "Revisar · " + data.pending.length },
           ]}
@@ -142,7 +114,9 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           </Text>
         )}
         {!!error && <FormError text={"No se pudo actualizar. " + error} />}
-        {tab === "summary" ? (
+        {tab === "collections" ? (
+          <Collections data={data} open={open} onGroup={onGroup} />
+        ) : tab === "summary" ? (
           <>
             <Hero>
               <Eyebrow light>
@@ -192,20 +166,26 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                 hint="Buscar titular o plan"
                 label={(x) => name(x.target) + " " + title(x.plan)}
               >
-                {(x) => (
-                  <Row
-                    key={x.target + x.plan}
-                    title={name(x.target)}
-                    detail={
-                      title(x.plan) +
-                      " · " +
-                      x.status +
-                      " · " +
-                      date(x.status === "En gracia" ? x.accessUntil : x.ends)
-                    }
-                    open={users.has(x.target) ? () => open(x.target) : undefined}
-                  />
-                )}
+                {(x) => {
+                  const pending = data.pending.find(
+                    (item) => item.target === x.target && item.plan === x.plan,
+                  );
+                  return (
+                    <Row
+                      key={x.target + x.plan}
+                      title={name(x.target)}
+                      detail={
+                        title(x.plan) +
+                        " · " +
+                        x.status +
+                        " · " +
+                        date(x.status === "En gracia" ? x.accessUntil : x.ends) +
+                        (pending ? " · Comprobante en revisión" : "")
+                      }
+                      open={users.has(x.target) ? () => open(x.target, pending) : undefined}
+                    />
+                  );
+                }}
               </Browse>
             </Card>
             <Card>
@@ -219,10 +199,15 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
               >
                 {(x) => (
                   <Row
-                    key={x.groupId + x.period}
+                    key={x.id}
                     title={groups.get(x.groupId)?.name ?? "Grupo"}
                     value={money(x.cents)}
-                    detail={date(x.day) + " · " + x.name}
+                    detail={
+                      date(x.day) +
+                      " · " +
+                      x.name +
+                      (x.reconciliation === "matched" ? "" : " · Revisar en Cobros")
+                    }
                   />
                 )}
               </Browse>

@@ -21,6 +21,7 @@ export type Entry = {
   accessUntil: string;
   cents: number;
   recordedOn: string;
+  units?: number;
   reference: string | null;
 };
 export type Review = {
@@ -40,7 +41,32 @@ export type Customer = {
   personal: boolean | null;
   memberships: { id: string; status: string | null; admin: boolean }[];
 };
+export type Transfer = {
+  id: string;
+  groupId: string;
+  name: string;
+  day: string;
+  cents: number;
+  period: string;
+  reconciliation: "matched" | "voided" | "missing" | "recipient" | "kind" | "amount" | "date";
+  paid: number;
+  coveredSavings: number;
+  coveredFund: number;
+  outstanding: number;
+};
+export type CollectionMonth = {
+  month: string;
+  total: number;
+  groups: number;
+  individual: number;
+  amounts: Record<string, number>;
+  matched: number;
+  flagged: number;
+  transfers: Transfer[];
+  payments: string[];
+};
 export type Services = {
+  collections: CollectionMonth[];
   changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: string }[];
   today: string;
   users: Customer[];
@@ -55,7 +81,7 @@ export type Services = {
   plans: Plan[];
   events: Entry[];
   pending: Review[];
-  payouts: { groupId: string; name: string; day: string; cents: number; period: string }[];
+  payouts: Transfer[];
   summary: {
     forecast: number;
     total: number;

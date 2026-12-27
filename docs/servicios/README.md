@@ -64,7 +64,7 @@ Entra con una cuenta de administración de SOMA y abre **Servicios**. Necesitas 
 3. Para registrar un pago ya recibido elige el plan, escribe la referencia y [confirma el importe y el inicio](android-pago.png). Una renovación anticipada prolonga el periodo pagado. Para cambiar entre las modalidades de Mi negocio espera al vencimiento. Pausar o reanudar conserva la fecha de vencimiento.
 4. En **Revisar** abre la imagen del comprobante, verifica el ingreso y confirma la aprobación o indica el motivo para pedir una corrección. Si la conexión falla al confirmar, actualiza y consulta el historial antes de reintentar.
 
-Las capturas muestran el componente nativo en un emulador con datos ficticios. La consulta de ingresos de meses anteriores permanece en la administración web.
+Las capturas muestran el componente nativo en un emulador con datos ficticios.
 
 ### Condiciones y beneficios
 
@@ -79,3 +79,13 @@ En **Titulares → Activar o renovar** selecciona el plan y elige el tipo de ope
 - **Cortesía** concede [un período completo sin cobro](android-cortesia.png). Requiere motivo y queda registrada con valor cero.
 
 La proyección de los próximos 30 días suma una renovación por suscripción de pago activa que vence en ese plazo. Usa el importe del comprobante pendiente cuando existe y, en los demás casos, la tarifa vigente. Excluye grupos, cortesías, pausas, períodos de gracia y vencimientos pasados. El ingreso real se calcula por separado.
+
+### Centro de recaudación
+
+Abre **Servicios → Cobros** con la cuenta de administración de SOMA. El [resumen mensual](android-cobros.png) incluye el mes actual y permite elegir cualquier mes con ingresos. Las suscripciones se cuentan por fecha de registro e importe neto. Las entregas de grupos se cuentan por fecha de transferencia, incluso si la gestión corresponde al mes anterior. Las reversiones retiran la entrega del historial de ingresos. Una nueva entrega se registra en su propio mes.
+
+En **Movimientos del mes** filtra por plan, transferencias o [diferencias por revisar](android-diferencias.png). El total superior siempre corresponde al mes completo. Busca los pagos por referencia o titular y toca un pago para abrir la ficha. En **Resumen → Renovaciones** los vencimientos siguen mostrando el estado de hoy. Si ya hay un comprobante pendiente, puedes abrirlo directamente desde esa lista.
+
+La conciliación compara cada entrega con el ingreso vinculado en la cuenta personal de SOMA. Comprueba que esté vigente y coincidan destinatario, tipo de movimiento, importe y fecha. Si falta el ingreso o hay una diferencia, el importe sigue incluido en el total registrado y queda fuera del subtotal conciliado. El filtro permite localizarlo sin mover dinero. La aplicación no consulta extractos bancarios.
+
+En el [detalle de la entrega](android-entrega.png), el ejemplo muestra $6,80 pagados y dos anticipos de $0,85 cada uno. La entrega fue de $8,50. Tras recuperar $0,85 queda otro tanto pendiente. Los pagos tardíos reducen el saldo por recuperar y no generan un segundo ingreso por gestión.
