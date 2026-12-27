@@ -26,8 +26,8 @@ export class SubscriptionsController {
   @Get() list() {
     return this.service.list();
   }
-  @Post('plan') plan(@Body() d: PriceDto) {
-    return this.service.price(d);
+  @Post('plan') plan(@CurrentUser() u: AuthUser, @Body() d: PriceDto) {
+    return this.service.price(d, u.sub);
   }
   @Post() record(@CurrentUser() u: AuthUser, @Body() d: SubscriptionDto) {
     return this.service.record(u.sub, d);

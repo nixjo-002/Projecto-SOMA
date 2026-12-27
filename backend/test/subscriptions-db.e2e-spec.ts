@@ -70,7 +70,7 @@ suite('Servicios de SOMA', () => {
     expect(info.plans).not.toContainEqual(
       expect.objectContaining({ code: 'group' }),
     );
-    await expect(service.price(pay)).rejects.toThrow('cambiaron');
+    await expect(service.price(pay, 'admin')).rejects.toThrow('cambiaron');
     await expect(service.record('admin', pay)).rejects.toThrow('cambiaron');
     expect(
       (
@@ -260,5 +260,90 @@ suite('Servicios de SOMA', () => {
       [a],
     );
     expect(periods.rows[1].starts).toEqual(periods.rows[0].ends);
+    const offer = {
+      ...personal,
+      target: b,
+      plan: 'business',
+      cents: 375,
+      discount: 75,
+      reason: 'Prueba',
+      reference: randomUUID(),
+      previous: '0',
+    };
+    const latest = await pool.query<{ id: string }>(
+      'SELECT id FROM soma_service_events WHERE target=$1 ORDER BY id DESC LIMIT 1',
+      [b],
+    );
+    offer.plan = 'web';
+    offer.cents = 750;
+    offer.previous = latest.rows[0].id;
+    await expect(
+      service.record('admin', { ...offer, reason: '' }),
+    ).rejects.toThrow();
+    await expect(
+      service.record('admin', { ...offer, discount: 750 }),
+    ).rejects.toThrow();
+    const net = await service.record('admin', offer);
+    const free = {
+      ...offer,
+      previous: net.id,
+      action: 'courtesy' as const,
+      discount: 750,
+      reference: '',
+    };
+    const gift = await service.record('admin', free);
+    await expect(service.record('admin', free)).rejects.toThrow();
+    const benefits = await pool.query(
+      'SELECT cents,discount,actor,action,reference FROM soma_service_events WHERE id=ANY($1::bigint[]) ORDER BY id',
+      [[net.id, gift.id]],
+    );
+    expect(benefits.rows).toEqual([
+      {
+        cents: 675,
+        discount: 75,
+        actor: 'admin',
+        action: 'payment',
+        reference: offer.reference,
+      },
+      {
+        cents: 0,
+        discount: 750,
+        actor: 'admin',
+        action: 'courtesy',
+        reference: null,
+      },
+    ]);
+  });
+  it('audita una tarifa y rechaza cambios con revisión antigua', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const local = new SubscriptionsService({
+        getPool: () => client,
+      } as unknown as DatabaseService);
+      const change = {
+        plan: 'personal',
+        months: 3,
+        cents: 600,
+        grace: 2,
+        reminder: 10,
+        revision: 1,
+      };
+      await local.price(change, 'owner');
+      await expect(local.price(change, 'other')).rejects.toThrow();
+      const log = await client.query(
+        "SELECT actor,before_terms,after_terms FROM soma_plan_changes WHERE plan='personal' AND revision=2",
+      );
+      expect(log.rows).toMatchObject([
+        {
+          actor: 'owner',
+          before_terms: { cents: 250 },
+          after_terms: { months: 3, cents: 600, grace: 2, reminder: 10 },
+        },
+      ]);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 });

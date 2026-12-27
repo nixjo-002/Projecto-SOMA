@@ -932,7 +932,7 @@ it.each(['POST', 'GET'])('limita %s de renovaciones a la sesión del socio', asy
 describe('native service administration', () => {
   const admin = token('admin','admin');
   const path = 'manage/services';
-  it.each(['', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
+  it.each(['', '/plan', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
     fetchMock.mockResolvedValueOnce(Response.json({ active:true }));
     expect((await mobileGateway(request(path+suffix),(path+suffix).split('/'))).status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -941,7 +941,7 @@ describe('native service administration', () => {
     fetchMock.mockImplementation(async()=>Response.json({active:true}));
     const invalid = path+'/proof/invalid';
     expect((await mobileGateway(request(invalid,admin),invalid.split('/'))).status).toBe(404);
-    for(const suffix of ['', '/review']){
+    for(const suffix of ['', '/review', '/plan']){
       const route=path+suffix;
       const req=new Request(request(route,admin),{method:'POST',body:'{}',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'}});
       expect((await mobileGateway(req,route.split('/'))).status).toBe(200);
@@ -959,4 +959,16 @@ describe('native service administration', () => {
     expect(data.summary).toMatchObject({total:325,grace:1,active:0,expired:0});
     expect(data.payouts).toHaveLength(1);
   });
+});
+
+it('projects one paid renewal at current terms and keeps gifts out of receipts', async () => {
+  const event = { id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2027-01-05',recordedOn:'2026-12-05',cents:200,units:1 };
+  fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+    today:'2026-12-26',plans:[{code:'personal',cents:300}],groups:[],users:[],payouts:[],
+    pending:[{target:'b',plan:'personal',cents:250}],
+    events:[event,{...event,id:'2',target:'b'},{...event,id:'3',target:'c',action:'courtesy',cents:0},
+      {...event,id:'4',target:'d',action:'pause'},{...event,id:'5',target:'e',ends:'2027-02-01'}]
+  }));
+  const data=await (await mobileGateway(request('manage/services',token('admin','admin')),['manage','services'])).json();
+  expect(data.summary).toMatchObject({forecast:550,total:600});
 });

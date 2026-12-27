@@ -28,14 +28,14 @@ type Event = {
   cents: number;
   months: number;
 };
-const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
+const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
 @Injectable()
 export class SubscriptionsService {
   constructor(private db: DatabaseService) {}
   async list() {
     const pool = this.db.getPool();
-    const [plans, users, groups, events, date, payouts, pending] =
+    const [plans, users, groups, events, date, payouts, pending, changes] =
       await Promise.all([
         pool.query(
           "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
@@ -76,8 +76,12 @@ export class SubscriptionsService {
         pool.query(
           `SELECT id,target,plan,reference,cents,months,submitted FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
         ),
+        pool.query(`SELECT plan, revision, actor, before_terms AS "before", after_terms AS "after",
+          (created AT TIME ZONE 'America/Guayaquil')::date::text AS day
+          FROM soma_plan_changes ORDER BY created DESC LIMIT 100`),
       ]);
     return {
+      changes: changes.rows,
       pending: pending.rows,
       plans: plans.rows,
       users: users.rows,
@@ -90,7 +94,7 @@ export class SubscriptionsService {
   async mine(target: string) {
     const { rows } = await this.db.getPool().query<{ today: string }>(
       `
- SELECT ${today}::text AS today,e.id AS previous,p.code AS plan,p.title,p.cents,p.months,p.revision,
+ SELECT ${today}::text AS today,e.id AS previous,p.code AS plan,p.title,p.cents,p.months,p.revision,p.reminder,
  e.ends::text AS ends,(e.ends+e.grace)::text AS "accessUntil",
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.reviewed>now()-interval '24 hours') AS renewed,
  e.action='pause' AS paused, e.ends-${today} AS days,
@@ -182,13 +186,22 @@ export class SubscriptionsService {
       d.id,
     );
   }
-  async price(d: PlanDto & { grace?: number }) {
-    const result = await this.db
-      .getPool()
-      .query(
-        `UPDATE soma_plans SET months=$1,cents=$2,grace=coalesce($5,grace),revision=revision+1 WHERE code=$3 AND service<>'group' AND revision=$4 RETURNING revision`,
-        [d.months, d.cents, d.plan, d.revision, d.grace],
-      );
+  async price(
+    d: PlanDto & { grace?: number; reminder?: number },
+    actor: string,
+  ) {
+    const result = await this.db.getPool().query(
+      `WITH old AS (
+          SELECT * FROM soma_plans WHERE code=$3 AND service<>'group' AND revision=$4 FOR UPDATE
+        ), updated AS (
+          UPDATE soma_plans p SET months=$1,cents=$2,grace=coalesce($5,o.grace),
+            reminder=coalesce($6,o.reminder),revision=o.revision+1
+          FROM old o WHERE p.code=o.code AND p.revision=o.revision RETURNING p.*
+        )
+        INSERT INTO soma_plan_changes(plan,revision,actor,before_terms,after_terms)
+        SELECT u.code,u.revision,$7,to_jsonb(o),to_jsonb(u) FROM updated u JOIN old o USING(code)`,
+      [d.months, d.cents, d.plan, d.revision, d.grace, d.reminder, actor],
+    );
     if (!result.rowCount) throw stale();
     return { ok: true };
   }
@@ -230,16 +243,31 @@ export class SubscriptionsService {
           last.action === 'pause')
       )
         throw stale();
-      if (!renewal && proof && d.action === 'payment')
+      const courtesy = d.action === 'courtesy';
+      const grant = courtesy || d.action === 'payment';
+      const discount = d.discount ?? 0;
+      const reason = d.reason?.trim() || null;
+      if (
+        discount < 0 ||
+        discount > d.cents ||
+        (discount === d.cents) !== courtesy ||
+        (discount > 0 && (!grant || !reason || renewal)) ||
+        (discount === 0 && reason) ||
+        (courtesy && d.reference.trim())
+      )
+        throw new ConflictException(
+          'Revisa el descuento, el motivo y la referencia.',
+        );
+      if (!renewal && proof && grant)
         throw new ConflictException(
           'Revisa el comprobante pendiente antes de registrar otro cobro.',
         );
       const active = last && last.ends > d.today;
-      const payment = d.action === 'payment';
+
       let reference: string | null = null;
-      if (payment) {
-        reference = d.reference.trim();
-        if (!reference || !d.units)
+      if (grant) {
+        reference = courtesy ? null : d.reference.trim();
+        if ((!courtesy && !reference) || !d.units)
           throw new ConflictException(
             'Indica un comprobante y una cantidad válida.',
           );
@@ -266,23 +294,25 @@ export class SubscriptionsService {
         (last.action === 'pause') !== (d.action === 'resume')
       )
         throw stale();
-      const starts = payment ? (active ? last.ends : d.today) : last.starts;
+      const starts = grant ? (active ? last.ends : d.today) : last.starts;
       const result = await c.query<{ id: string }>(
-        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace)
- VALUES ($1,$2,$3,$4,$5,coalesce($6::date,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12) RETURNING id`,
+        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason)
+ VALUES ($1,$2,$3,$4,$5,coalesce($6::date,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
         [
           d.target,
           plan.service,
           d.plan,
           d.action,
           starts,
-          payment ? null : last.ends,
-          payment ? d.cents : last.cents,
-          payment ? d.units : last.units,
-          payment ? d.months : last.months,
+          grant ? null : last.ends,
+          grant ? d.cents - discount : last.cents,
+          grant ? d.units : last.units,
+          grant ? d.months : last.months,
           reference,
           actor,
-          payment ? (proof?.grace ?? plan.grace) : last.grace,
+          grant ? (proof?.grace ?? plan.grace) : last.grace,
+          discount,
+          reason,
         ],
       );
       if (renewal)

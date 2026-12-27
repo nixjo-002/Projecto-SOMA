@@ -1,5 +1,6 @@
 import {
   IsBase64,
+  IsOptional,
   IsIn,
   IsInt,
   IsUUID,
@@ -17,7 +18,10 @@ export class PlanDto {
 }
 export class SubscriptionDto extends PlanDto {
   @IsUUID() target: string;
-  @IsIn(['payment', 'pause', 'resume']) action: 'payment' | 'pause' | 'resume';
+  @IsIn(['payment', 'pause', 'resume', 'courtesy']) action:
+    'payment' | 'pause' | 'resume' | 'courtesy';
+  @IsOptional() @IsInt() @Min(0) @Max(10000000) discount?: number;
+  @IsOptional() @IsString() @MaxLength(200) reason?: string;
   @Matches(/^\d{1,19}$/) previous: string;
   @IsInt() @Min(0) @Max(10000000) units: number;
   @IsString() @MaxLength(100) reference: string;
@@ -25,6 +29,7 @@ export class SubscriptionDto extends PlanDto {
 }
 export class PriceDto extends PlanDto {
   @IsInt() @Min(0) @Max(30) grace: number;
+  @IsOptional() @IsInt() @Min(1) @Max(30) reminder?: number;
 }
 export class RenewalDto extends PlanDto {
   @Matches(/^\d{1,19}$/) previous: string;

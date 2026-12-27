@@ -475,13 +475,14 @@ function Account({
                   <span>
                     {e.action === 'payment'
                       ? planName(e.plan)
-                      : e.action === 'pause'
+                      : e.action === 'courtesy' ? 'Cortesía' : e.action === 'pause'
                         ? 'Suspensión'
                         : 'Reactivación'}
                   </span>
                   {e.action === 'payment' && <span>{money(e.cents * e.units)}</span>}
                 </div>
                 <p>{new Date(e.created).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })}</p>
+                {e.discount > 0 && <p>Descuento de {money(e.discount)} · {e.reason}</p>}
                 {e.reference && (
                   <p className="break-words text-slate-600">
                     {e.units} × {money(e.cents)} · Desde {day(e.starts)} · Renovación {day(e.ends)} ·{' '}

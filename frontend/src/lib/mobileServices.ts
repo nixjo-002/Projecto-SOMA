@@ -3,6 +3,7 @@ import { formatMemberName, type MemberNameParts } from './memberName';
 
 export type Code = 'group' | 'business' | 'personal' | 'web';
 export type Plan = {
+  reminder: number;
   grace: number;
   code: Code;
   title: string;
@@ -16,7 +17,10 @@ export type Entry = {
   plan: Code;
   service: string;
   target: string;
-  action: 'payment' | 'pause' | 'resume';
+  actor: string;
+  discount: number;
+  reason: string | null;
+  action: 'courtesy' | 'payment' | 'pause' | 'resume';
   cents: number;
   units: number;
   starts: string;
@@ -27,6 +31,7 @@ export type Entry = {
   recordedOn: string;
 };
 export type Data = {
+  changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: Code }[];
   pending: {
     id: string;
     target: string;
@@ -58,8 +63,18 @@ export type Data = {
   })[];
 };
 
-export function mobileServices({ today, plans, users, groups, events, pending, payouts }: Data) {
+export function mobileServices({ today, plans, users, groups, events, pending, payouts, changes }: Data) {
   const r = serviceIncome(today, today.slice(0, 7), events, payouts);
+  const through = new Date(Date.parse(today + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0, 10);
+  const pendingPrices = new Map(pending.map((p) => [p.target + '/' + p.plan, p.cents]));
+  const forecast = r.activeAccounts
+    .filter((e) => e.ends <= through && e.cents > 0)
+    .reduce(
+      (sum, e) =>
+        sum +
+        (pendingPrices.get(e.target + '/' + e.plan) ?? plans.find((p) => p.code === e.plan)?.cents ?? 0),
+      0,
+    );
   const due = (entries: Entry[], status: string) =>
     entries.map(({ target, plan, ends, accessUntil }) => ({
       target,
@@ -69,6 +84,7 @@ export function mobileServices({ today, plans, users, groups, events, pending, p
       status,
     }));
   return {
+    changes,
     today,
     plans,
     groups,
@@ -84,6 +100,7 @@ export function mobileServices({ today, plans, users, groups, events, pending, p
       personal: u.personal,
     })),
     summary: {
+      forecast,
       total: r.total,
       groups: r.groups,
       individual: r.individual,
