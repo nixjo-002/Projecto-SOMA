@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Circle, ExternalLink, Globe, Images, X } from 'lucide-react';
+import { BadgePercent, CheckCircle2, Circle, ExternalLink, Globe, Images, LayoutList, X } from 'lucide-react';
 import { ActionButton, InlineNotice, fieldClass, textareaClass } from '@/components/ui/BrandForm';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Card, Eyebrow, Segmented } from '@/components/user/panel/ui';
@@ -14,6 +14,8 @@ import { when } from '@/lib/business/orders';
 import { catalogStats, fetchCatalog, itemPhoto, reviewRequest, salePreview, saveCatalog } from './businessApi';
 import { OrderSchedule, type SavedQuote } from './OrderCreate';
 import { SaleBook } from './SaleBook';
+import { CampaignEditor, SectionEditor } from './CatalogSections';
+import { CatalogShare, PublicationStudio } from './CatalogShare';
 import { Chips, Devices, Field, Ghost, LogoSettings, ProductFields, PublicInfo, Small, Thumb } from './CatalogFields';
 import { MediaLibrary, type MediaTarget } from './MediaLibrary';
 
@@ -23,12 +25,12 @@ import { MediaLibrary, type MediaTarget } from './MediaLibrary';
 // (/catalogo/borrador) y las métricas. Es un piloto local: el backend solo lo abre con
 // SOMA_LOCAL_CATALOG=1 y la tarjeta solo aparece cuando el tablero trae `localCatalog`.
 // La bandeja cotiza cada solicitud (OrderSchedule con sus datos), confirma un carrito como una
-// venta (SaleBook) o archiva. Pendiente en la web: secciones, promociones, tarjeta y QR, y el
-// estudio de publicaciones.
+// venta (SaleBook) o archiva. Secciones y promociones: CatalogSections.tsx; tarjeta, QR y estudio
+// de publicaciones: CatalogShare.tsx.
 
 export type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Tab = 'design' | 'inbox' | 'stats';
-type Section = 'design' | 'brand' | 'products' | 'days';
+type Section = 'design' | 'brand' | 'products' | 'days' | 'sections' | 'campaign';
 const date = (day: string) => day.split('-').reverse().join('/');
 const COLORS = [{ key: '', label: 'De plantilla' }, { key: '#1E4D2B', label: 'Verde' }, { key: '#903D22', label: 'Terracota' }, { key: '#283C70', label: 'Azul' }, { key: '#79345F', label: 'Ciruela' }];
 
@@ -106,6 +108,7 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
     const [tab, setTab] = useState<Tab>(requests.length ? 'inbox' : 'design');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [sharing, setSharing] = useState<'card' | 'studio'>();
     const dirty =
         slug !== (saved?.slug ?? '') ||
         JSON.stringify(draft) !== JSON.stringify(editor(saved)) ||
@@ -268,7 +271,9 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
                                     <>
                                         <p className="break-all text-sm text-[#4B5A50]">{link}</p>
                                         <a href={link} target="_blank" rel="noopener noreferrer" className="press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#1E4D2B] px-4 text-[15px] font-bold text-white">Abrir catálogo guardado<ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
-                                        {dirty && <Small>El enlace muestra la última versión guardada.</Small>}
+                                        <Ghost label="Compartir tarjeta, QR o enlace" disabled={busy} onClick={() => setSharing('card')} />
+                                        <Ghost label="Estudio de publicaciones" disabled={busy} onClick={() => setSharing('studio')} />
+                                        {dirty && <Small>El enlace y lo que compartes muestran la última versión guardada.</Small>}
                                         <Ghost label="Pausar catálogo" disabled={busy} onClick={() => void save(false)} />
                                     </>
                                 ) : (
@@ -277,9 +282,27 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
                             </div>
                         </Card>
                         <Segmented label="Partes de tu página" value={section} onChange={show} options={[{ value: 'design', label: 'Diseño' }, { value: 'brand', label: 'Marca' }, { value: 'products', label: `Productos · ${ids.length}` }, { value: 'days', label: 'Fechas' }]} />
-                        <button type="button" disabled={busy} onClick={() => openLibrary({})} className="press flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[15px] font-bold text-[#13251A] shadow-[0_1px_3px_rgba(19,37,26,0.12)]"><Images className="h-5 w-5 text-[#1E4D2B]" aria-hidden="true" />Biblioteca</button>
+                        <div className="grid grid-cols-3 gap-2">
+                            {([
+                                { key: 'sections', label: `Secciones · ${draft.profile.sections?.length ?? 0}`, icon: LayoutList, press: () => show('sections') },
+                                { key: 'campaign', label: draft.profile.campaign ? `Promociones · ${draft.profile.campaign.percent} %` : 'Promociones', icon: BadgePercent, press: () => show('campaign') },
+                                { key: 'library', label: 'Biblioteca', icon: Images, press: () => openLibrary({}) },
+                            ] as const).map(({ key, label, icon: Icon, press }) => (
+                                <button key={key} type="button" disabled={busy} aria-pressed={key === 'library' ? undefined : section === key} onClick={press}
+                                    className={`press flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center text-sm font-bold shadow-[0_1px_3px_rgba(19,37,26,0.12)] ${section === key ? 'bg-[#1E4D2B] text-white' : 'bg-white text-[#13251A]'}`}>
+                                    <Icon className={`h-5 w-5 ${section === key ? 'text-[#C9A24A]' : 'text-[#1E4D2B]'}`} aria-hidden="true" />{label}
+                                </button>
+                            ))}
+                        </div>
                         <div className="lg:hidden"><LivePreview input={preview} images={images} /></div>
                         <fieldset disabled={busy} className="min-w-0 space-y-4">
+                            {section === 'sections' && (
+                                <SectionEditor blocks={draft.profile.sections ?? []} change={(sections) => change({ sections: sections.length ? sections : undefined })}
+                                    ids={ids} products={products} images={images} choose={(apply) => upload('promo', apply)} busy={busy} />
+                            )}
+                            {section === 'campaign' && (
+                                <CampaignEditor ids={ids} products={products} draft={draft} busy={busy} today={today} change={(campaign) => change({ campaign })} />
+                            )}
                             {section === 'design' && (
                                 <>
                                     <Card><ThemePicker theme={theme} select={setTheme} active={!!saved?.enabled} link={link} /></Card>
@@ -437,6 +460,8 @@ function Editor({ data, refresh, initial, onEditing }: Props & { initial: Inbox;
                     <div className="hidden lg:sticky lg:top-24 lg:block"><LivePreview input={preview} images={images} wide /></div>
                 </div>
             )}
+            {saved?.enabled && sharing === 'card' && <CatalogShare link={link} catalog={saved} name={data.shop.name} close={() => setSharing(undefined)} />}
+            {saved?.enabled && sharing === 'studio' && <PublicationStudio link={link} catalog={saved} name={data.shop.name} close={() => setSharing(undefined)} />}
             {task && ('quote' in task
                 ? <OrderSchedule data={data} quote={task.quote} request={task.request} close={() => setTask(undefined)} saved={() => void finished('Pedido confirmado')} />
                 : <SaleBook data={data} cart={task.cart} lines={task.lines} request={task.request} close={() => setTask(undefined)} saved={() => finished('Venta confirmada')} />)}

@@ -155,6 +155,8 @@ export const saveCatalog = (body: object) => call<Catalog>('catalog', body);
 export const catalogMedia = <T = unknown>(body: object) => call<T>('catalog-media', body);
 export const uploadCatalogImage = (b: { image: string; kind: string; title: string }) => call<{ id: string; thumb: string }>('catalog-image', b);
 export const catalogStats = <T>(days: number) => call<T>('catalog-stats', { days });
+// Rentabilidad de una promoción del borrador (no guarda nada).
+export const catalogOffer = <T>(body: object) => call<T>('catalog-offer', body);
 // Bandeja: cotizar una solicitud (devuelve su cotización, la misma si ya tenía) o archivarla;
 // preparar y confirmar una venta conjunta (todas las solicitudes de un carrito).
 export const reviewRequest = (id: string, action: 'quote' | 'archive') => call<Workshop['quotes'][number]>('review', { id, action });

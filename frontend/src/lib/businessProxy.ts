@@ -16,11 +16,12 @@ const READS = new Set(['', 'summary', 'catalog']);
 // versión de producto (`products`), vincularle una receta (`products/<id>/link`) y calcular o
 // guardar una cotización (`quotes`), la caja (`cash`) y el informe del mes (`insights/AAAA-MM`).
 // Presencia digital: leer y guardar la tienda (`catalog`), su biblioteca de imágenes
-// (`catalog-media`, `catalog-image`) y sus métricas (`catalog-stats`). El backend solo la abre con
+// (`catalog-media`, `catalog-image`), sus métricas (`catalog-stats`) y la rentabilidad de una
+// promoción (`catalog-offer`). El backend solo la abre con
 // SOMA_LOCAL_CATALOG=1 (piloto local). Bandeja: cotizar o archivar una solicitud (`review`) y
 // preparar y confirmar una venta conjunta (`sale-preview`, `sale-book`). Fecha de pago acordada
 // de un pedido o una venta (`payment-due`).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats', 'review', 'sale-preview', 'sale-book', 'payment-due']);
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats', 'catalog-offer', 'review', 'sale-preview', 'sale-book', 'payment-due']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
