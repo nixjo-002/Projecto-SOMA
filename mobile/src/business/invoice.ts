@@ -1,3 +1,4 @@
+import { readFields } from "./invoiceOcr";
 import { DOMParser } from "@xmldom/xmldom";
 import { numberField, type Offer } from "./model";
 import { splitPurchase, type PurchasePayment } from "./supplyOrders";
@@ -171,33 +172,15 @@ export function parseXml(source: string): Invoice {
     lines,
   };
 }
-export function parseText(text: string): Invoice {
-  const accessKey = text.match(/\b\d{49}\b/)?.[0] ?? "";
-  const issued = date(text.match(/(?:emisi[oó]n|fecha)\D{0,20}(\d{2}[/-]\d{2}[/-]\d{4})/i)?.[1] ?? "");
-  const lines: Line[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    if (raw.length > 1000) continue;
-    const m = raw
-      .trim()
-      .match(
-        /^([\w.-]{1,25})\s+(\d+(?:[.,]0+)?)\s+(.+?)\s+\d+[.,]\d{2,6}(?:\s+[\d.,%]+)*\s+([\d]+[.,]\d{2})$/,
-      );
-    if (m && /[a-z]/i.test(m[3]))
-      lines.push(blankLine(m[3], m[1], m[2].replace(/[.,]0+$/, ""), m[4].replace(",", "."), raw));
-  }
-  if (lines.length > 80) throw Error("Se admiten hasta 80 líneas.");
+export function parseText(text: string, layouts: string[] = []): Invoice {
+  const fields = readFields(text, layouts);
+  const issued = date(fields.issued);
   return {
+    ...fields,
     text,
-    accessKey,
-    ruc: text.match(/R\.?U\.?C\.?\s*:?\s*(\d{13})\b/i)?.[1] ?? accessKey.slice(10, 23),
-    supplier: text.match(/(?:proveedor|emisor|nombre comercial)\s*:\s*([^\n]+)/i)?.[1]?.trim() ?? "",
     issued,
     purchased: issued,
-    number: text.match(/\b\d{3}-\d{3}-\d{9}\b/)?.[0] ?? "",
-    total:
-      text.match(/(?:valor\s+total|total\s+a\s+pagar)\s*[:$ ]*([\d]+[.,]\d{2})\b/i)?.[1]?.replace(",", ".") ??
-      "",
-    lines,
+    lines: fields.lines.map((l) => blankLine(l.description, l.code, l.packs, l.total, l.raw)),
   };
 }
 export function invoiceLine(l: Line) {

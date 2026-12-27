@@ -61,6 +61,8 @@ VALOR TOTAL 6,25`);
   expect(suggest(doc.lines[0], ruc, [], [flour])?.offer).toEqual(flour);
   const payment = { mode: "partial" as const, amount: "2.50", due: "2027-01-01" };
   expect(() => invoiceBody(doc, payment, 0)).toThrow("Revisa cada");
+  expect(doc.lines[0].packs).toBe("");
+  doc.lines[0].packs = "2";
   doc.lines = doc.lines.map((l) => ({ ...l, name: l.description, offer: "new", approved: true }));
   expect(invoiceBody(doc, payment, 0)).toMatchObject({
     paid: 250,
@@ -68,4 +70,41 @@ VALOR TOTAL 6,25`);
     lines: [{ cents: 500 }, { cents: 125 }],
   });
   expect(() => invoiceBody({ ...doc, total: "6.24" }, payment, 0)).toThrow("no suman");
+});
+
+it("recupera código auxiliar, precio de seis decimales y unidades sin duplicar lecturas", () => {
+  const page =
+    "FACTURA 001-002-000000341\nFecha 15/12/2024\nMERCADO DEMO\nAMBIENTE: PRODUCCIÓN\n031 1.00 CAFE 2.39 0.00 2.39";
+  const d = parseText(page, [
+    "00031 58 1.00 CAFE BOTELLA 2.391304 0.00 0.00 0.00 2.39\n00069 150 1.00 AGUA 1LT 0.869565 0.00 0.00 0.00 0.87",
+  ]);
+  expect(d).toMatchObject({
+    supplier: "MERCADO DEMO",
+    issued: "2024-12-15",
+    total: "",
+    lines: [
+      { code: "00031", packs: "1", description: "CAFE BOTELLA", total: "2.39" },
+      { packs: "1", size: "1000", unit: "ml", total: "0.87" },
+    ],
+  });
+});
+it("descarta totales incompatibles y precios sin subsidio", () => {
+  expect(parseText("VALOR TOTAL SIN SUBSIDIO 5.90").total).toBe("");
+  expect(parseText("VALOR TOTAL 35.001").total).toBe("");
+  expect(parseText("VALOR TOTAL 5.00", ["VALOR TOTAL 8.00"]).total).toBe("");
+  expect(
+    parseText("Valor total: 525\nSubtotal sin impuestos: 4,57\nIVA 15%: 0,68\nSISTEMA FINANCIERO 5.25").total,
+  ).toBe("5.25");
+  expect(parseText("Valor total: 525\nSubtotal sin impuestos: 4,57\nIVA 15%: 0,68").total).toBe("");
+  expect(() => parseText("001-002-000000001 001-002-000000002")).toThrow("varias");
+});
+it("no convierte una cantidad fraccionaria en paquetes ni acepta importes nulos", () => {
+  expect(parseText("003 2.083000 EXTRA 2.142857 0.00 4.46\n007 4 CAFE 3.50 0.00 0.00").lines).toEqual([]);
+});
+it("busca el nombre comercial antes del título cuando la autorización ocupa otra columna", () => {
+  expect(
+    parseText("R.U.C.: 1790000000001\nTIENDA DEMO\nFACTURA\nFECHA DE AUTORIZACIÓN\nAMBIENTE: PRODUCCIÓN")
+      .supplier,
+  ).toBe("TIENDA DEMO");
+  expect(parseText("RUC 1790000000001\nNO TIENE LOGO\nFACTURA").supplier).toBe("");
 });

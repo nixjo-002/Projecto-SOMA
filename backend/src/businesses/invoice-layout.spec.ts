@@ -1,0 +1,37 @@
+import { invoiceRows, removeRules, hasHorizontalRules } from './invoice-layout';
+
+it('removes crossing table rules without changing the original or short strokes', () => {
+  const header = Buffer.from('P5\n500 500\n255\n');
+  const gray = Buffer.alloc(250000, 255);
+  gray.fill(0, 5000, 5500);
+  for (let i = 0; i < 500; i++) gray[i * 500 + 20] = 0;
+  gray.fill(0, 6000, 6008);
+  const image = Buffer.concat([header, gray]);
+  const clean = removeRules(image).subarray(header.length);
+  expect(clean[5020]).toBe(255);
+  expect(clean[2020]).toBe(255);
+  expect(clean[6002]).toBe(0);
+  expect(image[header.length + 5020]).toBe(0);
+  expect(removeRules(header)).toBe(header);
+});
+it('groups sparse words by position even when OCR reads each column separately', () => {
+  const word = (x: number, y: number, t: string) =>
+    [5, 1, 1, 1, 1, 1, x, y, 60, 18, 92, t].join('\t');
+  const tsv = [
+    word(300, 71, '1.00'),
+    word(10, 40, 'HARINA'),
+    word(10, 72, 'PAN'),
+    word(300, 38, '2.50'),
+  ].join('\n');
+  expect(invoiceRows(tsv)).toBe('HARINA 2.50\nPAN 1.00');
+});
+
+it('keeps straight tables at their native angle', () => {
+  const b = Buffer.concat([
+    Buffer.from('P5\n500 500\n255\n'),
+    Buffer.alloc(250000, 255),
+  ]);
+  expect(hasHorizontalRules(b)).toBe(false);
+  b.fill(0, 1000, 3000);
+  expect(hasHorizontalRules(b)).toBe(true);
+});

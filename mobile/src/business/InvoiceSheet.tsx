@@ -41,7 +41,7 @@ async function read(camera: boolean, session: Session) {
   if (camera) {
     if (!(await ImagePicker.requestCameraPermissionsAsync()).granted)
       throw Error("Activa el permiso de cámara o elige un archivo.");
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.65 });
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.82 });
     if (result.canceled) return;
     uri = result.assets[0].uri;
   } else {
@@ -58,8 +58,10 @@ async function read(camera: boolean, session: Session) {
   if (file.size > (xml ? 1500000 : 6000000))
     throw Error("El máximo es 1,5 MB para XML y 6 MB para fotos o PDF.");
   if (xml) return parseXml(await file.text());
-  const result = await api<{ text: string }>("business/invoice-read", session, { file: await file.base64() });
-  return parseText(result.text);
+  const result = await api<{ text: string; layouts?: string[] }>("business/invoice-read", session, {
+    file: await file.base64(),
+  });
+  return parseText(result.text, result.layouts);
 }
 
 function input(
@@ -364,6 +366,12 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                   Verifica los datos del vendedor. La fecha de compra determina cuándo se registra la salida
                   de caja.
                 </Text>
+                {doc.text && !doc.total && (
+                  <Text style={s.label}>
+                    No pudimos confirmar el total. Si continúa en otra página, usa el PDF completo o copia el
+                    valor final.
+                  </Text>
+                )}
                 {input("Proveedor", doc.supplier, (supplier) => patch({ supplier }))}
                 {input("RUC del proveedor", doc.ruc, (ruc) => patch({ ruc }), "number-pad")}
                 {input("Número de factura · 001-002-000000001", doc.number, (number) => patch({ number }))}
@@ -415,6 +423,9 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     <Text style={s.label}>
                       {i + 1}. {l.description} · ${l.total}
                     </Text>
+                    {!l.approved && !l.packs && (
+                      <Text style={s.label}>Comprueba la cantidad con el precio de la factura.</Text>
+                    )}
                     {l.approved && (
                       <Text style={s.small}>
                         {l.name} · {l.packs} × {l.size} {l.unit}

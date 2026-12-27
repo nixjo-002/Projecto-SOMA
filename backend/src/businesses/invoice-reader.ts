@@ -1,3 +1,4 @@
+import { invoiceRows, removeRules, hasHorizontalRules } from './invoice-layout';
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -74,7 +75,11 @@ function tool(name: string, args: string[], bytes: Buffer, deadline: number) {
         encoding: 'buffer',
         timeout,
         killSignal: 'SIGKILL',
-        maxBuffer: name === 'pdftoppm' ? 6500000 : 150000,
+        maxBuffer: ['magick', 'pdftoppm'].includes(name)
+          ? 6500000
+          : name === 'tesseract'
+            ? 500000
+            : 150000,
         env: {},
       },
       (err, out) => (err ? reject(new Error('reader failed')) : resolve(out)),
@@ -95,28 +100,90 @@ export async function readInvoice(file: string) {
   running = true;
   try {
     const deadline = Date.now() + 12000;
+    const layouts: string[] = [];
     const ocr = async (image: Buffer) => {
       if (!existsSync(model))
         throw new ServiceUnavailableException(
           'El lector local de fotos no está instalado.',
         );
-      return (
-        await tool(
-          'tesseract',
-          [
-            'stdin',
-            'stdout',
-            '--tessdata-dir',
-            '/models',
-            '-l',
-            'spa',
-            '--psm',
-            '6',
-          ],
-          image,
-          deadline,
-        )
+      const args = [
+        'stdin',
+        'stdout',
+        '--tessdata-dir',
+        '/models',
+        '-l',
+        'spa',
+        '--psm',
+      ];
+      let gray = image;
+      if (!pdf) {
+        try {
+          gray = await tool(
+            'magick',
+            [
+              '-limit',
+              'thread',
+              '1',
+              '-limit',
+              'disk',
+              '0',
+              file.startsWith('/9j/') ? 'jpeg:-' : 'png:-',
+              '-auto-orient',
+              '-resize',
+              '2200x2200>',
+              '-colorspace',
+              'Gray',
+              '-depth',
+              '8',
+              'pgm:-',
+            ],
+            image,
+            deadline,
+          );
+          if (!hasHorizontalRules(gray)) {
+            gray = await tool(
+              'magick',
+              [
+                '-limit',
+                'thread',
+                '1',
+                '-limit',
+                'disk',
+                '0',
+                'pgm:-',
+                '-deskew',
+                '40%',
+                '-depth',
+                '8',
+                'pgm:-',
+              ],
+              gray,
+              deadline,
+            );
+          }
+        } catch {
+          // The primary reader can also decode the original on hosts without ImageMagick.
+        }
+      }
+      const plain = (
+        await tool('tesseract', [...args, '6'], image, deadline)
       ).toString();
+      let rows = '';
+      if (deadline - Date.now() > 1500 && (pdf || gray !== image)) {
+        try {
+          const sparse = await tool(
+            'tesseract',
+            [...args, '11', '-c', 'tessedit_create_tsv=1'],
+            removeRules(gray),
+            deadline,
+          );
+          rows = invoiceRows(sparse.toString());
+        } catch {
+          // Sparse reading is optional. Keep the first pass if time runs out.
+        }
+      }
+      layouts.push(rows);
+      return plain.trim() || rows;
     };
     const pages: string[] = [];
     if (pdf) {
@@ -134,26 +201,29 @@ export async function readInvoice(file: string) {
             deadline,
           )
         ).toString();
+        if (text.trim().length > 70 && /\d+[.,]\d{2}/.test(text)) {
+          layouts.push('');
+          pages.push(text.replace(/\f/g, ''));
+          continue;
+        }
         pages.push(
-          text.trim().length > 70 && /\d+[.,]\d{2}/.test(text)
-            ? text
-            : await ocr(
-                await tool(
-                  'pdftoppm',
-                  [...range, '-gray', '-scale-to', '2200', '-singlefile', '-'],
-                  input,
-                  deadline,
-                ),
-              ),
+          await ocr(
+            await tool(
+              'pdftoppm',
+              [...range, '-gray', '-scale-to', '2200', '-singlefile', '-'],
+              input,
+              deadline,
+            ),
+          ),
         );
       }
     } else pages.push(await ocr(input));
-    const text = pages.join('\n').trim();
+    const text = pages.join('\f').trim();
     if (!text || text.length > 60000)
       throw new BadRequestException(
         'No se pudo leer el detalle. Usa el XML o una imagen más clara.',
       );
-    return { text };
+    return { text, layouts: layouts.join('\n').length <= 60000 ? layouts : [] };
   } catch (e) {
     if (
       e instanceof BadRequestException ||
