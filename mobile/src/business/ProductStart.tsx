@@ -5,6 +5,7 @@ import type { Session } from "../api";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { Sheet, GhostButton, PrimaryButton } from "../member/finance/kit";
+import { PurchaseRow } from "./PurchaseRow";
 import { s, Card } from "../member/ui";
 import { Browse } from "./Browse";
 import type { Edit } from "./Editor";
@@ -32,13 +33,18 @@ export function ProductStart({
       visible
       fullHeight
       title="¿Qué vas a vender?"
-      subtitle={
-        rows.length
-          ? "Elige una receta o copia un producto para cambiar su tamaño y precio."
-          : "Con una receta podrás calcular cuánto te cuesta cada producto."
-      }
+      subtitle="Puedes vender artículos comprados o productos que elaboras."
       onClose={close}
     >
+      <PurchaseRow
+        icon="pricetag-outline"
+        title="Producto para venta directa"
+        hint="Guarda su nombre y precio. Al vender indicarás el costo por unidad."
+        onPress={() => pick({ kind: "product", direct: true })}
+      />
+      <View style={s.divider} />
+      <Text style={s.label}>Producto elaborado con receta</Text>
+      <Text style={s.small}>Calcula los costos, prepara cotizaciones y toma pedidos.</Text>
       {rows.length === 0 ? (
         <PrimaryButton label="Crear mi primera receta" onPress={createRecipe} />
       ) : (
@@ -98,13 +104,6 @@ export function ProductStart({
           </Card>
         )}
       </Browse>
-      <Details label="Aún no tengo la receta">
-        <Text style={s.text}>
-          Puedes guardar el nombre, la presentación y el precio. Para cotizar y recibir pedidos tendrás que
-          vincular una receta.
-        </Text>
-        <GhostButton label="Registrar producto sin receta" onPress={() => pick({ kind: "product" })} />
-      </Details>
     </Sheet>
   );
 }

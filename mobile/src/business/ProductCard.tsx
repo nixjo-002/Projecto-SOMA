@@ -21,7 +21,7 @@ export function ProductCard({
   theme,
   estimate,
   edit,
-  showRecipes,
+  sell,
 }: {
   product: Product;
   current: boolean;
@@ -31,7 +31,7 @@ export function ProductCard({
   theme?: string;
   estimate?: NonNullable<Workshop["priceReview"]>[number];
   edit: (edit: Edit) => void;
-  showRecipes: () => void;
+  sell: () => void;
 }) {
   const [zoom, setZoom] = useState(false);
   const image = <ShelfImage item={p} session={session} source="products" theme={theme} />;
@@ -58,10 +58,14 @@ export function ProductCard({
         </View>
       </View>
       <View style={{ gap: space.tight }}>
-        <Text style={s.label}>{portions(p.portions)} por producto</Text>
-        <Text style={s.text}>
-          {p.recipe ? "Receta · " + recipeName(recipes, p.recipe) : "Sin receta vinculada"}
-        </Text>
+        {p.recipe ? (
+          <>
+            <Text style={s.label}>{portions(p.portions)} por producto</Text>
+            <Text style={s.text}>Receta · {recipeName(recipes, p.recipe)}</Text>
+          </>
+        ) : (
+          <Text style={s.text}>Venta directa · Indica el costo al vender. El inventario queda igual.</Text>
+        )}
         {!!p.packaging && <Text style={s.small}>Empaque · {money(p.packaging)} por producto</Text>}
         {p.recipe && !latestRecipes.some((r) => r.id === p.recipe) && (
           <Text style={s.small}>
@@ -97,13 +101,17 @@ export function ProductCard({
           />
         ) : (
           current && (
-            <ShelfAction
-              theme={theme}
-              icon="link-outline"
-              primary
-              label={latestRecipes.length ? "Vincular receta" : "Ir a recetas"}
-              press={latestRecipes.length ? () => edit({ kind: "link", product: p }) : showRecipes}
-            />
+            <>
+              {!!latestRecipes.length && (
+                <ItemAction
+                  icon="link-outline"
+                  item={p.name}
+                  label="Vincular receta"
+                  onPress={() => edit({ kind: "link", product: p })}
+                />
+              )}
+              <ShelfAction theme={theme} icon="cash-outline" primary label="Vender" press={sell} />
+            </>
           )
         )}
       </View>

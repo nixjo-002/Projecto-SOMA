@@ -83,7 +83,7 @@ export function BusinessHome({
   edit,
 }: Props & {
   costs: ReactNode;
-  sell: () => void;
+  sell: (product?: string) => void;
   personalize: () => void;
   edit: (action: Edit) => void;
   startOrder: () => void;
@@ -91,9 +91,11 @@ export function BusinessHome({
 }) {
   const colors = palette(data.identity?.theme);
   const name = data.identity?.name ?? data.shop.name;
+  const [making, setMaking] = useState(false);
   const [route, showRoute] = useState(false);
   const [showExample, toggleExample] = useState(false);
   const { due, setup } = useMemo(() => overview(data), [data]);
+  const choose = setup?.mode === "choose" && !making;
   const { width, fontScale } = useWindowDimensions();
   const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
   const now = useScheduleTime(lines);
@@ -112,7 +114,11 @@ export function BusinessHome({
           <View style={s.row}>
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={styles.date}>
-                {setup ? `Primera venta · Paso ${setup.step} de ${setup.total}` : weekdayLong(today)}
+                {choose
+                  ? "Primeros pasos"
+                  : setup
+                    ? `Primera venta · Paso ${setup.step} de ${setup.total}`
+                    : weekdayLong(today)}
               </Text>
               <Text accessibilityRole="header" style={s.heroTitle}>
                 {name}
@@ -179,7 +185,7 @@ export function BusinessHome({
           {!setup && due > brief.collect && (
             <Text style={s.heroText}>{money(due - brief.collect)} por cobrar después de hoy</Text>
           )}
-          {setup && (
+          {setup && !choose && (
             <>
               <View style={s.row}>
                 {Array.from({ length: setup.total }, (_, i) => (
@@ -197,97 +203,155 @@ export function BusinessHome({
             </>
           )}
         </Hero>
-        {setup && (
+        {choose ? (
           <View style={styles.lesson}>
-            <Tap
-              accessibilityRole="button"
-              accessibilityState={{ expanded: route }}
-              style={[styles.create, { minHeight: 44 }]}
-              onPress={() => showRoute(!route)}
-            >
-              <Text style={[styles.createText, { flex: 1 }]}>
-                {route ? "Ocultar recorrido" : "Cómo llegar a tu primera venta"}
-              </Text>
-              <Ionicons name={route ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
-            </Tap>
-            {route &&
-              setup.milestones.map(({ done, label }, i) => (
-                <View key={label} style={s.row}>
-                  <Ionicons
-                    name={
-                      done ? "checkmark-circle" : i + 1 === setup.step ? "radio-button-on" : "ellipse-outline"
-                    }
-                    size={18}
-                    color={done || i + 1 === setup.step ? brand.forest : brand.muted}
-                  />
-                  <Text style={i + 1 === setup.step ? s.label : s.text}>
-                    {i + 1}. {label}
-                    {i + 1 === setup.step ? " · Ahora" : done ? " · Listo" : ""}
-                  </Text>
-                </View>
-              ))}
             <Text accessibilityRole="header" style={s.title}>
-              {setup.title}
+              ¿Qué quieres hacer primero?
             </Text>
-            <Text style={s.text}>{setup.help}</Text>
-            <Tap
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showExample }}
-              style={styles.create}
-              onPress={() => toggleExample(!showExample)}
-            >
-              <Ionicons name="bulb-outline" size={20} color={brand.forest} />
-              <Text style={[styles.createText, { flex: 1 }]}>
-                {showExample ? "Ocultar ejemplo" : "Ver ejemplo con brownies"}
-              </Text>
-              <Ionicons name={showExample ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
-            </Tap>
-            {showExample && <Text style={s.text}>{setup.example}</Text>}
-            <PrimaryButton
-              label={setup.label}
-              onPress={() => {
-                const action = setup.action;
-                if (action.kind === "page") go(action.key);
-                else if (action.kind === "create") open(action);
-                else edit(action);
-              }}
+            <PurchaseRow
+              icon="pricetag-outline"
+              title="Vender un producto"
+              hint="Ya sabes el precio. Registra el artículo y cobra al entregarlo."
+              onPress={() => edit({ kind: "product", direct: true })}
             />
-            {setup.step === 1 && (
-              <>
-                <PurchaseRow
-                  icon="layers-outline"
-                  title="Ya tengo ingredientes"
-                  hint="Cuenta lo que te queda sin mover dinero."
-                  onPress={() => go("stock/opening")}
-                />
-                <View style={s.divider} />
-                <PurchaseRow
-                  icon="cart-outline"
-                  title="Hice una compra"
-                  hint="Registra lo recibido y el pago o la deuda."
-                  onPress={() => go("purchases")}
-                />
-              </>
-            )}
-            {setup.step === 1 && (
-              <Tap
-                accessibilityRole="button"
-                style={styles.secondary}
-                onPress={() => edit({ kind: "recipe" })}
-              >
-                <Text style={styles.createText}>Prefiero empezar por la receta</Text>
-              </Tap>
-            )}
-            {setup.step === 2 && (
-              <Tap
-                accessibilityRole="button"
-                style={styles.secondary}
-                onPress={() => edit({ kind: "offer" })}
-              >
-                <Text style={styles.createText}>Añadir otro ingrediente</Text>
-              </Tap>
-            )}
+            <View style={s.divider} />
+            <PurchaseRow
+              icon="calculator-outline"
+              title="Calcular cuánto cobrar"
+              hint="Si elaboras lo que vendes, suma materiales, tiempo y gastos."
+              onPress={() => setMaking(true)}
+            />
+            <View style={s.divider} />
+            <PurchaseRow
+              icon="receipt-outline"
+              title="Registrar una compra"
+              hint="Anota lo que recibiste y cuánto pagaste o quedaste debiendo."
+              onPress={() => go("purchases")}
+            />
           </View>
+        ) : setup?.mode === "direct" ? (
+          <View style={styles.lesson}>
+            <Text style={s.title}>{setup.title}</Text>
+            <Text style={s.text}>{setup.help}</Text>
+            <PrimaryButton label={setup.label} onPress={() => sell(setup.action.product)} />
+            <PurchaseRow
+              icon="add-circle-outline"
+              title="Añadir otro producto"
+              hint="Guarda otro artículo antes de vender."
+              onPress={() => edit({ kind: "product", direct: true })}
+            />
+          </View>
+        ) : (
+          setup && (
+            <View style={styles.lesson}>
+              {setup.mode === "choose" && (
+                <Tap accessibilityRole="button" style={styles.create} onPress={() => setMaking(false)}>
+                  <Ionicons name="arrow-back" size={18} color={brand.forest} />
+                  <Text style={styles.createText}>Otras formas de empezar</Text>
+                </Tap>
+              )}
+              <Tap
+                accessibilityRole="button"
+                accessibilityState={{ expanded: route }}
+                style={[styles.create, { minHeight: 44 }]}
+                onPress={() => showRoute(!route)}
+              >
+                <Text style={[styles.createText, { flex: 1 }]}>
+                  {route ? "Ocultar recorrido" : "Cómo llegar a tu primera venta"}
+                </Text>
+                <Ionicons name={route ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+              </Tap>
+              {route &&
+                setup.milestones.map(({ done, label }, i) => (
+                  <View key={label} style={s.row}>
+                    <Ionicons
+                      name={
+                        done
+                          ? "checkmark-circle"
+                          : i + 1 === setup.step
+                            ? "radio-button-on"
+                            : "ellipse-outline"
+                      }
+                      size={18}
+                      color={done || i + 1 === setup.step ? brand.forest : brand.muted}
+                    />
+                    <Text style={i + 1 === setup.step ? s.label : s.text}>
+                      {i + 1}. {label}
+                      {i + 1 === setup.step ? " · Ahora" : done ? " · Listo" : ""}
+                    </Text>
+                  </View>
+                ))}
+              <Text accessibilityRole="header" style={s.title}>
+                {setup.title}
+              </Text>
+              <Text style={s.text}>{setup.help}</Text>
+              <Tap
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showExample }}
+                style={styles.create}
+                onPress={() => toggleExample(!showExample)}
+              >
+                <Ionicons name="bulb-outline" size={20} color={brand.forest} />
+                <Text style={[styles.createText, { flex: 1 }]}>
+                  {showExample ? "Ocultar ejemplo" : "Ver ejemplo con brownies"}
+                </Text>
+                <Ionicons name={showExample ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
+              </Tap>
+              {showExample && <Text style={s.text}>{setup.example}</Text>}
+              <PrimaryButton
+                label={setup.label}
+                onPress={() => {
+                  const action = setup.action;
+                  if (action.kind === "page") go(action.key);
+                  else if (action.kind === "create") open(action);
+                  else edit(action);
+                }}
+              />
+              {setup.step === 1 && (
+                <>
+                  <PurchaseRow
+                    icon="layers-outline"
+                    title="Ya tengo ingredientes"
+                    hint="Cuenta lo que te queda sin mover dinero."
+                    onPress={() => go("stock/opening")}
+                  />
+                  <View style={s.divider} />
+                  <PurchaseRow
+                    icon="cart-outline"
+                    title="Hice una compra"
+                    hint="Registra lo recibido y el pago o la deuda."
+                    onPress={() => go("purchases")}
+                  />
+                </>
+              )}
+              {setup.step === 1 && (
+                <Tap
+                  accessibilityRole="button"
+                  style={styles.secondary}
+                  onPress={() => edit({ kind: "recipe" })}
+                >
+                  <Text style={styles.createText}>Prefiero empezar por la receta</Text>
+                </Tap>
+              )}
+              {setup.step === 2 && !data.products.length && (
+                <PurchaseRow
+                  icon="pricetag-outline"
+                  title="Vender sin receta"
+                  hint="Registra el artículo y su precio si ya está listo para vender."
+                  onPress={() => edit({ kind: "product", direct: true })}
+                />
+              )}
+              {setup.step === 2 && (
+                <Tap
+                  accessibilityRole="button"
+                  style={styles.secondary}
+                  onPress={() => edit({ kind: "offer" })}
+                >
+                  <Text style={styles.createText}>Añadir otro ingrediente</Text>
+                </Tap>
+              )}
+            </View>
+          )
         )}
         {plan.first && (
           <DayAgenda
@@ -303,9 +367,9 @@ export function BusinessHome({
         <DailyActions
           color={colors.color}
           go={go}
-          sell={sell}
+          sell={() => sell()}
           order={startOrder}
-          canSell={!!data.products.length}
+          canSell={!!data.products.length && setup?.mode !== "direct"}
           canOrder={canOrder}
           work={lines.some((o) => o.status === "confirmed" || o.status === "preparing")}
           alerts={brief.alerts}
@@ -314,9 +378,10 @@ export function BusinessHome({
       <View style={{ paddingHorizontal: space.page }}>
         <Details label="Ver todas las secciones">
           <Directory data={data} go={go} startOrder={startOrder} />
+          {!data.recipes.length && !making && setup?.mode !== "make" && costs}
         </Details>
       </View>
-      {costs}
+      {(!!data.recipes.length || making || setup?.mode === "make") && costs}
     </>
   );
 }

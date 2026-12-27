@@ -88,15 +88,28 @@ export function Agenda({
             <Text style={s.small}>Ya está listo y te pagan todo al entregar.</Text>
           </>
         )}
-        <GhostButton
-          label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
-          onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}
-        />
-        <Text style={s.small}>
-          {entryAction.kind === "order"
-            ? "Para preparar después, acordar la entrega o recibir un anticipo."
-            : entryAction.help}
-        </Text>
+        {entryAction.kind === "recipe" ? (
+          data.products.length ? (
+            <GhostButton label="Registrar otro producto" onPress={() => prepare("product")} />
+          ) : (
+            <>
+              <PrimaryButton label="Registrar mi primer producto" onPress={() => prepare("product")} />
+              <Text style={s.small}>Puedes venderlo directamente o calcular su costo con una receta.</Text>
+            </>
+          )
+        ) : (
+          <>
+            <GhostButton
+              label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
+              onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}
+            />
+            <Text style={s.small}>
+              {entryAction.kind === "order"
+                ? "Para preparar después, acordar la entrega o recibir un anticipo."
+                : entryAction.help}
+            </Text>
+          </>
+        )}
       </>
     );
   if (!data.orders.length)

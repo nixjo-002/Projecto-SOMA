@@ -50,3 +50,11 @@ Para repetir las suites existentes desde la raíz del repositorio:
 (cd mobile && npm test -- navigation.test.ts counterSale.test.ts guidance.test.ts catalog.test.ts orders.test.ts)
 (cd backend && npm test -- --runInBand src/businesses/orders.service.spec.ts src/businesses/production.spec.ts src/businesses/costing.spec.ts src/businesses/dto/catalog.dto.spec.ts)
 ```
+
+## Avance local · Panel para quien trabaja por cuenta propia
+
+Al crear un negocio, la aplicación ofrece empezar por una venta directa, calcular un costo de elaboración o registrar una compra. Las opciones se pueden combinar. No se exige declarar un sector. La barra inferior muestra Productos mientras no hay recetas. El directorio conserva el acceso a Recetas y deja Mi equipo al final del menú.
+
+Para probar el recorrido de reventa, crear un producto llamado Camiseta con precio de $8,50 y empaque de $0,15. Abrir Vender desde su ficha, indicar tres unidades y costo de compra de $5,25 por unidad. Antes de confirmar deben aparecer $25,50 de venta, $16,20 de costo y $9,30 de diferencia. Revisar también el caso de pérdida y el de costo igual al precio. Al cancelar, comprobar que la caja sigue igual.
+
+La venta directa con costo manual sigue requiriendo el costo en cada operación. No consume existencias ni vincula automáticamente un producto a las compras de su proveedor. Para cotizaciones y pedidos programados aún hace falta una receta. El siguiente cambio de gestión debe resolver el vínculo explícito entre el artículo comprado y el vendido antes de automatizar la salida de inventario.

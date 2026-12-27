@@ -45,7 +45,7 @@ function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
   const [batch, prepareBatch] = useState(false);
-  const [counter, sellNow] = useState(false);
+  const [counter, sellNow] = useState<boolean | string>(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
@@ -180,13 +180,13 @@ function Business({ session }: { session: Session }) {
           <>
             <Hero>
               <SomaMascot pose="notebook" size={86} />
-              <Text style={[s.title, { color: "white", fontSize: 28 }]}>¿Cuánto te cuesta producir?</Text>
-              <Text style={s.heroText}>Compara proveedores y calcula cuánto cobrar por tu trabajo.</Text>
+              <Text style={[s.title, { color: "white", fontSize: 28 }]}>Tu negocio, día a día</Text>
+              <Text style={s.heroText}>Registra lo que vendes, controla tus compras y consulta cuánto te queda.</Text>
             </Hero>
             <Card>
-              <Text style={s.label}>De la receta al precio</Text>
+              <Text style={s.label}>Empieza con el nombre</Text>
               <Text style={s.text}>
-                Empieza con el nombre de tu negocio y el precio de un ingrediente. Te guiaremos hasta tu primer pedido con un ejemplo de brownies. Puedes volver cuando quieras.
+                Después elige una tarea. Puedes vender un artículo, calcular el costo de lo que elaboras o registrar una compra.
               </Text>
               <PrimaryButton label="Crear mi negocio" onPress={() => setEdit({ kind: "shop" })} />
             </Card>
@@ -195,7 +195,7 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             {!section && (
-              <BusinessHome sell={() => sellNow(true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -308,7 +308,7 @@ function Business({ session }: { session: Session }) {
                 <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
                 {!products.length && (
                   <Text style={s.text}>
-                    Un producto puede ser una porción o una caja completa. Vincula una receta para cotizarlo.
+                    Para una venta directa basta con el nombre y el precio. Si elaboras el producto, puedes usar una receta para calcular su costo.
                   </Text>
                 )}
                 {data.products.length > products.length && (
@@ -333,7 +333,7 @@ function Business({ session }: { session: Session }) {
                       session={session}
                       theme={data.identity?.theme}
                       edit={setEdit}
-                      showRecipes={() => setPage("recipe")}
+                      sell={() => sellNow(p.id)}
                     />
                   )}
                 </Browse>
@@ -401,11 +401,11 @@ function Business({ session }: { session: Session }) {
           items={[
             ["results","Panel","home-outline","home"],
             ["order","Ventas","bag-handle-outline","bag-handle"],
-            ["recipe","Recetas","book-outline","book"],
+            recipes.length ? ["recipe","Recetas","book-outline","book"] : ["product","Productos","pricetag-outline","pricetag"],
             ["stock","Inventario","cube-outline","cube"],
             ["more","Más","grid-outline","grid"],
           ] as const}
-          active={menu ? "more" : !section ? "results" : ["order","recipe","stock"].includes(section) ? section : "more"}
+          active={menu ? "more" : !section ? "results" : ["order",recipes.length ? "recipe" : "product","stock"].includes(section) ? section : "more"}
           select={(key) => key === "more" ? toggleMenu(true) : go(key)}
         />
       )}
@@ -420,8 +420,6 @@ function Business({ session }: { session: Session }) {
       {teamOpen && data && <TeamSheet key={data.shop.id} session={session} shop={data.shop} close={() => showTeam(false)} />}
       {menu && data && (
         <Sheet visible title="Mi negocio" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
-          <PurchaseRow icon="people-outline" title="Mi equipo" hint="Invitar personas y gestionar sus permisos"
-            onPress={() => { toggleMenu(false); showTeam(true); }} />
           <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
             onPress={() => { toggleMenu(false); personalize(true); }} />
           <Directory
@@ -432,6 +430,8 @@ function Business({ session }: { session: Session }) {
               go(key);
             }}
           />
+          <PurchaseRow icon="people-outline" title="Mi equipo" hint="Invitar personas y gestionar sus permisos"
+            onPress={() => { toggleMenu(false); showTeam(true); }} />
         </Sheet>
       )}
       {leave && (
@@ -481,7 +481,7 @@ function Business({ session }: { session: Session }) {
         />
       )}
       {counter && data && (
-        <CounterSaleSheet data={data} session={session} close={() => sellNow(false)}
+        <CounterSaleSheet initialProduct={typeof counter === "string" ? counter : undefined} data={data} session={session} close={() => sellNow(false)}
           prepare={() => { sellNow(false); prepareBatch(true); }}
           schedule={() => { sellNow(false); startOrder(true); }}
           saved={(quote) => {

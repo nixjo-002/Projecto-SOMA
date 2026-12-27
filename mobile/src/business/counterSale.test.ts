@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { capacity, putLine, cartItems, counterTotal, counterChoices, counterInput } from "./counterSale";
+import {
+  directBalance,
+  capacity,
+  putLine,
+  cartItems,
+  counterTotal,
+  counterChoices,
+  counterInput,
+} from "./counterSale";
 import type { Product } from "./model";
 const box = { id: "p", family: "p", revision: 2, recipe: "r", portions: 2 } as Product;
 const today = "2026-12-26";
@@ -71,4 +79,13 @@ it("mantiene costos externos y limita productos distintos sin impedir correccion
   }));
   expect(() => putLine(cart, line)).toThrow("30");
   expect(putLine(cart, cart[0])).toHaveLength(30);
+});
+
+it("resta el costo y el empaque por cada unidad vendida y muestra pérdidas", () => {
+  expect(directBalance("3", "8,50", "5.25", 15)).toEqual({ sale: 2550, totalCost: 1620, profit: 930 });
+  expect(directBalance("2", "4", "4", 25)?.profit).toBe(-50);
+  expect(directBalance("1", "4.25", "4", 25)?.profit).toBe(0);
+  expect(directBalance("2", "5", "", 0)).toBeNull();
+  expect(directBalance("1", "1", "0", 0)).toBeNull();
+  expect(directBalance("0", "5", "2", 0)).toBeNull();
 });

@@ -59,6 +59,7 @@ export type Edit = {
   kind: keyof typeof titles;
   product?: Product;
   variantOf?: Product;
+  direct?: boolean;
   recipe?: string;
   original?: Recipe;
   prior?: Offer;
@@ -90,6 +91,7 @@ export function Editor(props: Props) {
   const e = props.edit;
   if (
     e.kind === "product" &&
+    !e.direct &&
     !e.product &&
     !e.variantOf &&
     !e.recipe &&
@@ -202,12 +204,13 @@ function ItemEditor({
     [kind, selectedRecipe, base, edit.perServing, data?.products, fields.portions],
   );
   const [pricing, setPricing] = useState(false);
-  const formatStep = kind === "product" && !edit.perServing && !pricing;
+  const direct = kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
+  const formatStep = kind === "product" && !direct && !edit.perServing && !pricing;
   const format = selectedRecipe ? presentation(selectedRecipe.portions, fields.portions) : null;
   const productUnit = saleUnit({ name: fields.name ?? "", portions: Number(fields.portions) });
   const [customSize, setCustomSize] = useState(false);
   const sizes = selectedRecipe ? formats(selectedRecipe.portions) : [];
-  const enterSize = customSize || !sizes.some((size) => size.key === fields.portions);
+  const enterSize = !direct && (customSize || !sizes.some((size) => size.key === fields.portions));
   const current = useMemo(
     () => (kind === "quote" && !history ? currentIds(data?.offers ?? []) : new Set<string>()),
     [kind, history, data?.offers],
@@ -805,6 +808,7 @@ function ItemEditor({
               )}
             </>
           )}
+          {direct && <Text style={s.small}>Pon el precio de una unidad, caja o paquete. Al vender indicarás su costo de compra o elaboración.</Text>}
           {kind === "product" && !formatStep && (
             <>
               {pricing && (
@@ -1048,7 +1052,7 @@ function ItemEditor({
                               : "Vincular receta"
                             : kind === "shop"
                               ? "Crear mi negocio"
-                              : "Guardar"
+                              : direct ? "Guardar producto" : "Guardar"
             }
             onPress={() => submit(canQuote)}
             disabled={kind === "link" && !fields.recipe}

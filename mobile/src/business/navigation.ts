@@ -13,14 +13,14 @@ export const groups = [
     ],
   },
   {
-    name: "Producción",
+    name: "Productos y compras",
     items: [
-      ["offer", "Ingredientes y precios", "pricetags-outline"],
-      ["recipe", "Recetas", "restaurant-outline"],
       ["product", "Productos", "cube-outline"],
       ["purchases", "Compras", "cart-outline"],
       ["suppliers", "Proveedores", "people-circle-outline"],
       ["stock", "Inventario", "layers-outline"],
+      ["offer", "Insumos y precios", "pricetags-outline"],
+      ["recipe", "Recetas", "restaurant-outline"],
     ],
   },
   {
@@ -57,6 +57,17 @@ export function firstSale(data: SetupData) {
   const recipes = latest(data.recipes);
   const ready = products.filter((p) => p.recipe);
   const quotes = unusedQuotes(data);
+  if (products.length && !recipes.length && !ready.length && !quotes.length) {
+    return {
+      mode: "direct" as const,
+      title: products.length === 1 ? products[0].name : "Tus productos están listos",
+      help: "Indica cuánto te costó cada unidad y revisa cuánto te queda. Confirma cuando hayas cobrado y entregado.",
+      step: 2,
+      total: 2,
+      label: "Registrar mi primera venta",
+      action: { kind: "sell" as const, product: products.length === 1 ? products[0].id : undefined },
+    };
+  }
   const steps: {
     title: string;
     help: string;
@@ -122,6 +133,10 @@ export function firstSale(data: SetupData) {
   const labels = ["Ingrediente", "Receta", "Producto", "Cotización", "Pedido"];
   return {
     ...steps[index],
+    mode:
+      !products.length && !recipes.length && !data.offers.length && !quotes.length
+        ? ("choose" as const)
+        : ("make" as const),
     step: index + 1,
     total: steps.length,
     milestones: steps.map(({ done }, i) => ({ done, label: labels[i] })),

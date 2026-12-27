@@ -124,3 +124,23 @@ it("abre directamente el siguiente formulario y pide elegir si hay varias opcion
   });
   expect(overview({ ...data, orders: [sample] }).setup).toBeNull();
 });
+
+it("ofrece una primera venta directa sin exigir una receta a quien revende", () => {
+  expect(overview(empty).setup?.mode).toBe("choose");
+  const old = { id: "old", family: "shirt", name: "Camiseta", revision: 1, recipe: null } as Product;
+  const current = { ...old, id: "new", revision: 2 };
+  const data = { ...empty, offers: [{}] as Workshop["offers"], products: [old, current] };
+  expect(overview(data).setup).toMatchObject({
+    mode: "direct",
+    step: 2,
+    total: 2,
+    action: { kind: "sell", product: "new" },
+  });
+  const second = { ...old, id: "cap", family: "cap" };
+  expect(overview({ ...data, products: [current, second] }).setup?.action).toEqual({
+    kind: "sell",
+    product: undefined,
+  });
+  expect(overview({ ...data, orders: [{ ...sample, status: "delivered" }] }).setup).toBeNull();
+  expect(overview({ ...data, orders: [{ ...sample, status: "cancelled" }] }).setup?.mode).toBe("direct");
+});

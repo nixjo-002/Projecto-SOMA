@@ -13,6 +13,7 @@ import { orderEntry, saleUnit } from "./guidance";
 import { money, portions, type Workshop } from "./model";
 import {
   counterTotal,
+  directBalance,
   counterChoices,
   counterInput,
   capacity,
@@ -32,6 +33,7 @@ type Review = {
   quote?: string;
 };
 type Props = {
+  initialProduct?: string;
   data: Workshop;
   session: Session;
   close: () => void;
@@ -39,7 +41,7 @@ type Props = {
   schedule: () => void;
   saved: (quote: string) => void;
 };
-export function CounterSaleSheet({ data, session, close, prepare, schedule, saved }: Props) {
+export function CounterSaleSheet({ initialProduct, data, session, close, prepare, schedule, saved }: Props) {
   useMovementDraft(true);
   const today = data.stock.today ?? todayEcuador();
   const options = useMemo(
@@ -47,8 +49,11 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
     [data.products, data.stock.lots, today],
   );
   const canSchedule = orderEntry(data).kind === "order";
-  const [choice, pick] = useState<Choice>();
-  const [outside, toggle] = useState(!options.some((o) => o.units));
+  const initial = initialProduct
+    ? options.find((o) => o.product.id === initialProduct && !o.product.recipe)
+    : undefined;
+  const [choice, pick] = useState<Choice | undefined>(initial);
+  const [outside, toggle] = useState(!!initial || !options.some((o) => o.units));
   const [cart, setCart] = useState<Line[]>([]);
   const [basket, openBasket] = useState(false);
   const color = palette(data.identity?.theme).color;
@@ -60,7 +65,7 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
   );
 
   const [count, setCount] = useState("1");
-  const [price, setPrice] = useState("");
+  const [price, setPrice] = useState(initial ? (initial.product.price / 100).toFixed(2) : "");
   const [cost, setCost] = useState("");
   const [method, pay] = useState<"cash" | "transfer">("cash");
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
@@ -72,6 +77,7 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
   const items = options.filter((o) => (outside ? !o.available : !!o.units));
   const partial = options.filter((o) => o.available && !o.units);
   const total = counterTotal(count, price);
+  const balance = product && !choice?.available ? directBalance(count, price, cost, product.packaging) : null;
   function change(line: Line, review = false) {
     try {
       if (pending.current) return;
@@ -195,10 +201,12 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
       {choice && product && unit ? (
         <>
           <View style={{ gap: 4 }}>
-            <Eyebrow>{choice.available ? "Del inventario" : "Preparado fuera de SOMA"}</Eyebrow>
+            <Eyebrow>{choice.available ? "Del inventario" : "Venta directa"}</Eyebrow>
             <Text style={s.title}>{product.name}</Text>
             <Text style={s.text}>
-              {portions(product.portions)} por {unit.one}
+              {product.recipe
+                ? portions(product.portions) + " por " + unit.one
+                : "Precio y costo por " + unit.one}
               {choice.available ? " · Puedes vender hasta " + choice.units : ""}
             </Text>
           </View>
@@ -242,7 +250,10 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
                 />
               </Field>
               <Text style={s.small}>
-                Incluye ingredientes y trabajo. Esta venta no descuenta existencias.
+                {product.recipe
+                  ? "Incluye ingredientes y trabajo."
+                  : "Indica cuánto pagaste por una unidad, sin el empaque."}{" "}
+                Esta venta no descuenta existencias.
               </Text>
             </>
           )}
@@ -250,6 +261,21 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
             <Text style={s.small}>
               SOMA suma {money(product.packaging)} de empaque al costo de cada {unit.one}.
             </Text>
+          )}
+          {balance && (
+            <View style={{ gap: 4 }} accessibilityLiveRegion="polite">
+              <Text style={s.small}>
+                Venta {money(balance.sale)} · Costo total {money(balance.totalCost)}
+              </Text>
+              <Text style={s.label}>
+                {balance.profit < 0
+                  ? "Perderías "
+                  : balance.profit === 0
+                    ? "Cubres el costo exacto"
+                    : "Te quedarían "}
+                {balance.profit !== 0 ? money(Math.abs(balance.profit)) : ""}
+              </Text>
+            </View>
           )}
           {!!error && <FormError text={error} />}
           <PrimaryButton
@@ -308,10 +334,10 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
       ) : (
         <>
           <View style={{ gap: 4 }}>
-            <Eyebrow>{outside ? "Preparado fuera de SOMA" : "Listo para vender"}</Eyebrow>
+            <Eyebrow>{outside ? "Venta directa" : "Listo para vender"}</Eyebrow>
             <Text style={s.text}>
               {outside
-                ? "Elige un producto e indica cuánto te costó prepararlo. No se descontará del inventario."
+                ? "Elige un artículo e indica su costo por unidad. Esta venta no descuenta existencias."
                 : items.length
                   ? "Toca un producto para sumar una unidad. Puedes ajustar el precio en el carrito."
                   : "Aún no hay productos listos para entregar."}
@@ -337,7 +363,7 @@ export function CounterSaleSheet({ data, session, close, prepare, schedule, save
             ))}
           {options.some((o) => !o.available) && options.some((o) => o.available) && (
             <GhostButton
-              label={outside ? "Volver al inventario" : "Lo preparé fuera de SOMA"}
+              label={outside ? "Volver al inventario" : "Ver productos con costo manual"}
               onPress={() => {
                 toggle(!outside);
                 fail("");

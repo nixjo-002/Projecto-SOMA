@@ -28,7 +28,7 @@ export function counterInput(
   version: number,
 ) {
   if (!choice.available && !cost.trim())
-    throw new Error("Costo sin empaque obligatorio. Escribe cuánto te costó preparar un producto.");
+    throw new Error("Costo sin empaque obligatorio. Escribe cuánto te costó cada unidad.");
   const quantity = numberField(count, "Cantidad", false, 1, 10000);
   if (choice.available && quantity > choice.units)
     throw new Error(
@@ -83,4 +83,17 @@ export function cartItems(cart: Line[]) {
     price,
     ...(choice.available ? { source: "stock", unitCost: undefined } : { source: "external", unitCost }),
   }));
+}
+
+export function directBalance(count: string, price: string, cost: string, packaging: number) {
+  const sale = counterTotal(count, price);
+  if (sale === null) return null;
+  try {
+    const units = numberField(count, "Cantidad", false, 1, 10000);
+    const totalCost = units * (numberField(cost, "Costo sin empaque", true) + packaging);
+    if (!Number.isSafeInteger(totalCost) || totalCost > 100000000000) return null;
+    return { sale, totalCost, profit: sale - totalCost };
+  } catch {
+    return null;
+  }
 }
