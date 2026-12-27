@@ -12,6 +12,7 @@ export function Browse<T>({
   items,
   footer,
   alwaysSearch,
+  grid,
   label,
   hint,
   children,
@@ -19,6 +20,7 @@ export function Browse<T>({
   items: T[];
   footer?: ReactNode;
   alwaysSearch?: boolean;
+  grid?: boolean;
   label: (x: T) => string;
   hint: string;
   children: (x: T) => ReactNode;
@@ -52,7 +54,13 @@ export function Browse<T>({
           )}
         </View>
       )}
-      {rows.slice(0, limit).map(children)}
+      {grid ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {rows.slice(0, limit).map(children)}
+        </View>
+      ) : (
+        rows.slice(0, limit).map(children)
+      )}
       {!rows.length && !!term && (
         <Text accessibilityLiveRegion="polite" style={s.text}>
           Sin coincidencias. Prueba con otro nombre.

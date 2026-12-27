@@ -7,6 +7,7 @@ export type Report = {
   cost: number;
   profit: number;
   count: number;
+  saleCount?: number;
   missing: number;
   undated: number;
   collected: number;

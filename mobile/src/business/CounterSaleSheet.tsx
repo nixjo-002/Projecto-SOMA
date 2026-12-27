@@ -7,11 +7,20 @@ import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "
 import { todayEcuador } from "../member/finance/input";
 import { useMovementDraft } from "../updateAccess";
 import { BusinessInput } from "./BusinessInput";
-import { Browse } from "./Browse";
-import { Option } from "./OrderStart";
+import { CounterGrid, CartRow } from "./CounterGrid";
+import { palette } from "./panelIdentity";
 import { orderEntry, saleUnit } from "./guidance";
 import { money, portions, type Workshop } from "./model";
-import { counterTotal, counterChoices, counterInput, type Choice } from "./counterSale";
+import {
+  counterTotal,
+  counterChoices,
+  counterInput,
+  capacity,
+  cartItems,
+  putLine,
+  type Line,
+  type Choice,
+} from "./counterSale";
 
 type Review = {
   sale: number;
@@ -19,8 +28,7 @@ type Review = {
   packaging: number;
   cost: number;
   profit: number;
-  remaining: number;
-  required: number;
+
   quote?: string;
 };
 type Props = {
@@ -39,7 +47,17 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
   );
   const canSchedule = orderEntry(data).kind === "order";
   const [choice, pick] = useState<Choice>();
-  const [outside, toggle] = useState(false);
+  const [outside, toggle] = useState(!options.some((o) => o.units));
+  const [cart, setCart] = useState<Line[]>([]);
+  const [basket, openBasket] = useState(false);
+  const color = palette(data.identity?.theme).color;
+  const amount = cart.reduce((n, l) => n + l.price * l.quantity, 0);
+  const units = cart.reduce((n, l) => n + l.quantity, 0);
+  const used = cart.reduce(
+    (n, l) => n + (l.choice.available ? l.quantity * l.choice.product.portions : 0),
+    0,
+  );
+
   const [count, setCount] = useState("1");
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
@@ -53,15 +71,59 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
   const items = options.filter((o) => (outside ? !o.available : !!o.units));
   const partial = options.filter((o) => o.available && !o.units);
   const total = counterTotal(count, price);
+  function change(line: Line, review = false) {
+    try {
+      if (pending.current) return;
+      const next = putLine(cart, line);
+      setCart(next);
+      if (!next.length) openBasket(false);
+      else if (review) openBasket(true);
+      pick(undefined);
+      fail("");
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+  function edit(c: Choice, quick = false) {
+    if (pending.current) return;
+    const prior = cart.find((l) => l.choice.product.id === c.product.id);
+    const price = prior?.price ?? c.product.price;
+    if (quick && c.available) {
+      change({ choice: c, quantity: (prior?.quantity ?? 0) + 1, price });
+      return;
+    }
+    setCount(String(prior?.quantity ?? 1));
+    setPrice((price / 100).toFixed(2));
+    setCost(prior?.unitCost ? (prior.unitCost / 100).toFixed(2) : "");
+    pick({ ...c, units: capacity(c, cart) });
+    fail("");
+  }
+  function back() {
+    if (pending.current) return;
+    fail("");
+    if (choice) pick(undefined);
+    else if (basket) openBasket(false);
+    else if (!cart.length) close();
+    else
+      show({
+        title: "¿Descartar el carrito?",
+        tone: "danger",
+        message: "Se quitarán los productos de esta venta. Tu inventario y tu caja quedan igual.",
+        actions: [
+          { label: "Seguir vendiendo", tone: "cancel" },
+          { label: "Descartar", tone: "danger", onPress: close },
+        ],
+      });
+  }
   async function submit(expectedCost?: number) {
-    if (!choice || pending.current) return;
+    if (!cart.length || pending.current) return;
     Keyboard.dismiss();
     pending.current = true;
     wait(true);
     fail("");
     try {
-      const body = counterInput(choice, count, price, cost, method, data.stock.version);
-      const response = await api<Review>("business/counter-sale", session, {
+      const body = { items: cartItems(cart), method, version: data.stock.version };
+      const response = await api<Review>("business/counter-cart", session, {
         ...body,
         confirm: expectedCost !== undefined,
         expectedCost,
@@ -76,9 +138,8 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
         title: loss ? "Vendes por debajo del costo" : "¿Ya entregaste y cobraste?",
         tone: loss ? "danger" : "forest",
         message:
-          body.quantity +
-          " × " +
-          choice.product.name +
+          units +
+          (units === 1 ? " unidad" : " unidades") +
           " · " +
           (method === "cash" ? "Efectivo" : "Transferencia"),
         details: [
@@ -88,14 +149,10 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
           { label: loss ? "Pérdida" : "Ganancia", value: money(Math.abs(response.profit)), highlight: true },
         ],
         note:
-          (choice.available
-            ? (response.required === 1 ? "Se descuenta " : "Se descuentan ") +
-              portions(response.required) +
-              (response.remaining === 1 ? ". Queda " : ". Quedan ") +
-              portions(response.remaining) +
-              ". "
+          (used
+            ? "Se descuenta" + (used === 1 ? "" : "n") + " del inventario " + portions(used) + ". "
             : "El inventario queda igual. ") +
-          "Confirma solo si recibiste el pago completo y entregaste el producto.",
+          "Confirma solo si recibiste el pago completo y entregaste todo.",
         actions: [
           { label: "Corregir", tone: "cancel" },
           {
@@ -118,10 +175,21 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
       busy={busy}
       fullHeight
       title="Vender ahora"
-      pageKey={product?.id ?? String(outside)}
-      onClose={() => {
-        if (!busy) close();
-      }}
+      pageKey={product?.id ?? (basket ? "basket" : String(outside))}
+      footer={
+        !choice &&
+        !basket &&
+        cart.length > 0 && (
+          <PrimaryButton
+            label={"Ver carrito (" + units + ") · " + money(amount)}
+            onPress={() => {
+              fail("");
+              openBasket(true);
+            }}
+          />
+        )
+      }
+      onClose={back}
     >
       {choice && product && unit ? (
         <>
@@ -182,11 +250,48 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
               SOMA suma {money(product.packaging)} de empaque al costo de cada {unit.one}.
             </Text>
           )}
+          {!!error && <FormError text={error} />}
+          <PrimaryButton
+            label={"Guardar en carrito" + (total === null ? "" : " · " + money(total))}
+            onPress={() => {
+              try {
+                const {
+                  quantity,
+                  price: unitPrice,
+                  unitCost,
+                } = counterInput(choice, count, price, cost, method, data.stock.version);
+                change({ choice, quantity, price: unitPrice, unitCost }, true);
+              } catch (e) {
+                fail((e as Error).message);
+              }
+            }}
+          />
+          <GhostButton label="Volver sin cambios" onPress={back} />
+        </>
+      ) : basket ? (
+        <>
+          <View style={s.row}>
+            <Text style={[s.title, { flex: 1 }]}>Tu carrito</Text>
+            <Text style={[s.title, { color }]}>{money(amount)}</Text>
+          </View>
+          {cart.map((l) => (
+            <CartRow
+              key={l.choice.product.id}
+              line={l}
+              color={color}
+              cart={cart}
+              edit={() => edit(l.choice)}
+              change={(quantity) => change({ ...l, quantity })}
+            />
+          ))}
+          <GhostButton label="Agregar más productos" onPress={back} />
           <Text style={s.label}>¿Cómo te pagaron?</Text>
           <Segmented
             adaptive
             value={method}
-            onChange={pay}
+            onChange={(v) => {
+              if (!pending.current) pay(v);
+            }}
             options={[
               { label: "Efectivo", value: "cash" },
               { label: "Transferencia", value: "transfer" },
@@ -195,73 +300,48 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
           {!!error && <FormError text={error} />}
           <PrimaryButton
             busy={busy}
-            label={total === null ? "Revisar venta" : "Revisar venta · " + money(total)}
+            label={"Revisar venta · " + money(amount)}
             onPress={() => void submit()}
-          />
-          <GhostButton
-            disabled={busy}
-            label="Cambiar producto"
-            onPress={() => {
-              pick(undefined);
-              fail("");
-            }}
           />
         </>
       ) : (
         <>
-          <Text style={s.title}>
-            {outside
-              ? "Preparado fuera de SOMA"
-              : items.length
-                ? "¿Qué entregas ahora?"
-                : "Sin productos listos en inventario"}
-          </Text>
-          <Text style={s.text}>
-            {outside
-              ? "Elige solo productos ya preparados que no registraste en SOMA. Necesitarás su costo."
-              : items.length
-                ? "Para entregas con pago completo. Se usa primero lo que vence antes."
-                : canSchedule
-                  ? "Si todavía tienes que prepararlo o te pagan después, elige Tomar pedido."
-                  : "Si ya lo preparaste, puedes registrar la venta con su costo."}
-          </Text>
-          {!!items.length && (
-            <Browse key={String(outside)} items={items} hint="Buscar producto" label={(o) => o.product.name}>
-              {(o) => (
-                <Option
-                  key={o.product.id}
-                  product={o.product}
-                  detail={
-                    portions(o.product.portions) +
-                    " por " +
-                    saleUnit(o.product).one +
-                    (outside ? "" : " · Hasta " + o.units + " para vender")
-                  }
-                  price={money(o.product.price)}
-                  choose={() => {
-                    pick(o);
-                    setPrice((o.product.price / 100).toFixed(2));
-                    setCost("");
-                    setCount("1");
-                  }}
-                />
-              )}
-            </Browse>
-          )}
+          <View style={{ gap: 4 }}>
+            <Eyebrow>{outside ? "Preparado fuera de SOMA" : "Listo para vender"}</Eyebrow>
+            <Text style={s.text}>
+              {outside
+                ? "Elige un producto e indica cuánto te costó prepararlo. No se descontará del inventario."
+                : items.length
+                  ? "Toca un producto para sumar una unidad. Puedes ajustar el precio en el carrito."
+                  : "Aún no hay productos listos para entregar."}
+            </Text>
+          </View>
+          {!!error && <FormError text={error} />}
+          <CounterGrid
+            key={String(outside)}
+            items={items}
+            cart={cart}
+            session={session}
+            color={color}
+            add={(c) => edit(c, true)}
+          />
           {!outside &&
             partial.map((o) => (
               <Text key={o.product.id} style={s.small}>
                 {o.product.name} · Hay {portions(o.available)} y necesitas {o.product.portions}.
               </Text>
             ))}
-          {options.some((o) => !o.available) && (
+          {options.some((o) => !o.available) && options.some((o) => o.available) && (
             <GhostButton
               label={outside ? "Volver al inventario" : "Lo preparé fuera de SOMA"}
-              onPress={() => toggle(!outside)}
+              onPress={() => {
+                toggle(!outside);
+                fail("");
+              }}
             />
           )}
-          {!outside && !items.length && canSchedule && (
-            <GhostButton label="Tomar pedido" onPress={schedule} />
+          {!cart.length && canSchedule && (
+            <GhostButton label="Tomar pedido para después" onPress={schedule} />
           )}
         </>
       )}

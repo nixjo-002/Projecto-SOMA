@@ -8,6 +8,7 @@ import {
   Max,
   IsUUID,
   IsArray,
+  ArrayMinSize,
   ArrayMaxSize,
   ArrayUnique,
   IsObject,
@@ -149,21 +150,44 @@ export class MinimumDto {
   @IsInt() @Min(0) @Max(100000000000000) previous: number;
 }
 
-export class CounterSaleDto extends StockDto {
+export class CounterItemDto {
   @IsUUID() product: string;
   @IsInt() @Min(1) @Max(10000) quantity: number;
   @IsInt() @Min(1) @Max(10000000) price: number;
-  @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
   @IsIn(['stock', 'external']) source: 'stock' | 'external';
-  @ValidateIf((d: CounterSaleDto) => d.source === 'external')
+  @ValidateIf((d: CounterItemDto) => d.source === 'external')
   @IsInt()
   @Min(1)
   @Max(10000000)
   unitCost?: number;
+}
+export class CounterSaleDto extends CounterItemDto {
+  @IsInt() @Min(0) @Max(2147483646) version: number;
+  @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
   @IsBoolean() confirm: boolean;
   @ValidateIf((d: CounterSaleDto) => d.confirm)
   @IsInt()
   @Min(0)
   @Max(100000000000)
+  expectedCost?: number;
+}
+
+export class CounterCartDto extends StockDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ArrayUnique((item: CounterItemDto) =>
+    typeof item?.product === 'string' ? item.product.toLowerCase() : '',
+  )
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => CounterItemDto)
+  items: CounterItemDto[];
+  @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
+  @IsBoolean() confirm: boolean;
+  @ValidateIf((d: CounterCartDto) => d.confirm)
+  @IsInt()
+  @Min(0)
+  @Max(3000000000000)
   expectedCost?: number;
 }

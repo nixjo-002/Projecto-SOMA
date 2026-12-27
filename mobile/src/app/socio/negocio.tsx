@@ -534,7 +534,7 @@ function Business({ session }: { session: Session }) {
             setPage("order/history");
             void refresh().then((fresh) => {
               const order = fresh?.orders.find((o) => o.quote === quote);
-              if (order) setTask({ kind: "detail", order });
+              if (order) setTask(order.cart ? { kind: "sale", cart: order.cart } : { kind: "detail", order });
             });
           }}
         />

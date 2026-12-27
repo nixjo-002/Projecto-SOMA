@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { counterTotal, counterChoices, counterInput } from "./counterSale";
+import { capacity, putLine, cartItems, counterTotal, counterChoices, counterInput } from "./counterSale";
 import type { Product } from "./model";
 const box = { id: "p", family: "p", revision: 2, recipe: "r", portions: 2 } as Product;
 const today = "2026-12-26";
@@ -41,4 +41,34 @@ it("actualiza el cobro en centavos solo para valores completos", () => {
   expect(counterTotal("3", "0,10")).toBe(30);
   expect(counterTotal("3", "2,")).toBeNull();
   expect(counterTotal("0", "2")).toBeNull();
+});
+it("comparte existencias entre cajas y unidades y las devuelve al quitar la caja", () => {
+  const [a, b] = counterChoices(
+    [box, { ...box, id: "s", family: "s", portions: 1 }],
+    [{ recipe: "r", remaining: 3 }],
+    today,
+  );
+  const pair = a.product.id === "p" ? a : b;
+  const single = pair === a ? b : a;
+  const line = { choice: pair, quantity: 1, price: 300 };
+  const bread = { choice: single, quantity: 1, price: 200 };
+  const cart = putLine(putLine([], line), bread);
+  expect(capacity(single, cart)).toBe(1);
+  expect(() => putLine(cart, { ...bread, quantity: 2 })).toThrow("cantidad");
+  expect(cartItems(putLine(cart, { ...line, price: 290 }))).toEqual([
+    { product: "p", quantity: 1, price: 290, source: "stock" },
+    { product: "s", quantity: 1, price: 200, source: "stock" },
+  ]);
+  expect(capacity(single, putLine(cart, { ...line, quantity: 0 }))).toBe(3);
+});
+it("mantiene costos externos y limita productos distintos sin impedir correcciones", () => {
+  const [choice] = counterChoices([box], [], today);
+  const line = { choice, quantity: 2, price: 300, unitCost: 120 };
+  expect(cartItems([line])[0]).toMatchObject({ source: "external", unitCost: 120 });
+  const cart = Array.from({ length: 30 }, (_, i) => ({
+    ...line,
+    choice: { ...choice, product: { ...box, id: String(i) } },
+  }));
+  expect(() => putLine(cart, line)).toThrow("30");
+  expect(putLine(cart, cart[0])).toHaveLength(30);
 });

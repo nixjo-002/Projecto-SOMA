@@ -41,7 +41,7 @@ export function counterInput(
     price: numberField(price, "Precio", true),
     method,
     ...(choice.available
-      ? { source: "stock" }
+      ? { source: "stock", unitCost: undefined }
       : { source: "external", unitCost: numberField(cost, "Costo sin empaque", true) }),
   };
 }
@@ -52,4 +52,35 @@ export function counterTotal(count: string, price: string) {
   } catch {
     return null;
   }
+}
+
+export type Line = { choice: Choice; quantity: number; price: number; unitCost?: number };
+export function capacity(choice: Choice, cart: Line[]) {
+  if (!choice.available) return 10000;
+  const used = cart.reduce(
+    (sum, line) =>
+      sum +
+      (line.choice.product.id !== choice.product.id && line.choice.product.recipe === choice.product.recipe
+        ? line.quantity * line.choice.product.portions
+        : 0),
+    0,
+  );
+  return Math.max(0, Math.min(10000, Math.floor((choice.available - used) / choice.product.portions)));
+}
+export function putLine(cart: Line[], line: Line) {
+  const index = cart.findIndex((l) => l.choice.product.id === line.choice.product.id);
+  if (line.quantity === 0) return cart.filter((_, i) => i !== index);
+  if (index < 0 && cart.length >= 30)
+    throw new Error("Puedes cobrar hasta 30 productos distintos en una venta.");
+  if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > capacity(line.choice, cart))
+    throw new Error("Revisa la cantidad disponible para esta presentación.");
+  return index < 0 ? [...cart, line] : cart.map((l, i) => (i === index ? line : l));
+}
+export function cartItems(cart: Line[]) {
+  return cart.map(({ choice, quantity, price, unitCost }) => ({
+    product: choice.product.id,
+    quantity,
+    price,
+    ...(choice.available ? { source: "stock", unitCost: undefined } : { source: "external", unitCost }),
+  }));
 }

@@ -1,7 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { withdraw, type Lot } from './production';
-import type { CounterSaleDto } from './dto/inventory.dto';
+import type {
+  CounterCartDto,
+  CounterItemDto,
+  CounterSaleDto,
+} from './dto/inventory.dto';
 
 type Product = {
   id: string;
@@ -12,32 +17,12 @@ type Product = {
   price: number;
 };
 
-// Called under lockBusiness. Keep the prepared cost in the same ledger used for delivered orders.
-export async function counterSale(
-  c: PoolClient,
-  id: string,
-  d: CounterSaleDto,
+type PreparedLot = Lot & { recipe: string };
+function calculateLine(
+  product: Product,
+  d: CounterItemDto,
+  lots: PreparedLot[],
 ) {
-  const {
-    rows: [product],
-  } = await c.query<Product>(
-    `
- SELECT p.id,p.name,p.recipe,p.portions,p.packaging,p.price FROM business_products p
- WHERE p.business_id=$1 AND p.id=$2 AND NOT EXISTS (
-   SELECT 1 FROM business_products newer WHERE newer.business_id=p.business_id
-   AND newer.family=p.family AND newer.revision>p.revision)`,
-    [id, d.product],
-  );
-  if (!product)
-    throw new ConflictException('El producto cambió. Actualiza la lista.');
-  const { rows: lots } = await c.query<Lot>(
-    `
- SELECT id,amount::float8,remaining::float8,cents::float8 FROM business_lots
- WHERE business_id=$1 AND recipe=$2 AND remaining>0
- AND (expiry IS NULL OR expiry >= (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date)
- ORDER BY expiry NULLS LAST,created_at,id FOR UPDATE`,
-    [id, product.recipe],
-  );
   const required = d.quantity * product.portions;
   const available = lots.reduce((n, l) => n + l.remaining, 0);
   const prior: ReturnType<typeof withdraw>[] = [];
@@ -49,11 +34,12 @@ export async function counterSale(
     let left = required;
     for (const lot of lots) {
       if (!left) break;
+      if (!lot.remaining) continue;
       const draw = withdraw(lot, Math.min(left, lot.remaining));
       prior.push(draw);
       left -= draw.amount;
     }
-  } else if (available) {
+  } else if (lots.length) {
     throw new ConflictException(
       'Ya hay porciones preparadas para esta receta. Revisa el inventario.',
     );
@@ -76,9 +62,18 @@ export async function counterSale(
     required,
     remaining: available - (d.source === 'stock' ? required : 0),
   };
-  if (!d.confirm) return review;
-  if (d.expectedCost !== cost)
-    throw new ConflictException('El costo cambió. Revisa la venta de nuevo.');
+  return { product, d, prior, review };
+}
+
+async function storeLine(
+  c: PoolClient,
+  id: string,
+  line: ReturnType<typeof calculateLine>,
+  method: CounterSaleDto['method'],
+  cart: string | null,
+) {
+  const { product, d, prior, review } = line;
+  const { sale, cost, packaging, prepared } = review;
   const snapshot = {
     counter: true,
     product,
@@ -96,11 +91,6 @@ export async function counterSale(
   } = await c.query<{ id: string }>(
     'INSERT INTO business_quotes(business_id,product,snapshot) VALUES($1,$2,$3) RETURNING id',
     [id, d.product, snapshot],
-  );
-  // A dedicated walk-in customer per business, never matched by a person's name or phone.
-  await c.query(
-    "INSERT INTO business_customers(business_id,id,name,phone) VALUES($1,$1,'Venta de mostrador','') ON CONFLICT (business_id,id) DO NOTHING",
-    [id],
   );
   const production = {
     counter: d.source,
@@ -123,18 +113,92 @@ export async function counterSale(
     },
   };
   await c.query(
-    `INSERT INTO business_orders(business_id,quote,customer,delivery,starts,finishes,completed_at,status,notes,production)
- VALUES($1,$2,$1,now(),now(),now(),now(),'delivered','',$3)`,
-    [id, quote.id, production],
+    `INSERT INTO business_orders(business_id,quote,customer,delivery,starts,finishes,completed_at,status,notes,production,sale_cart)
+ VALUES($1,$2,$1,now(),now(),now(),now(),'delivered','',$3,$4)`,
+    [id, quote.id, production, cart],
   );
   await c.query(
     'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial) VALUES($1,$2,1,$3,$4,false)',
-    [id, quote.id, sale, d.method],
+    [id, quote.id, sale, method],
   );
   for (const draw of prior)
     await c.query(
       'UPDATE business_lots SET remaining=remaining-$3 WHERE business_id=$1 AND id=$2',
       [id, draw.lot, draw.amount],
     );
-  return { ...review, quote: quote.id, name: product.name };
+  return { ...review, quote: quote.id, name: product.name, source: d.source };
+}
+
+// Caller holds the business lock. All presentations share a single mutable FEFO queue per recipe.
+export async function counterCart(
+  c: PoolClient,
+  id: string,
+  d: CounterCartDto,
+) {
+  const ids = d.items.map((item) => item.product.toLowerCase());
+  const { rows: products } = await c.query<Product>(
+    `
+ SELECT p.id,p.name,p.recipe,p.portions,p.packaging,p.price FROM business_products p
+ WHERE p.business_id=$1 AND p.id=ANY($2::uuid[]) AND NOT EXISTS (
+ SELECT 1 FROM business_products newer WHERE newer.business_id=p.business_id
+ AND newer.family=p.family AND newer.revision>p.revision)`,
+    [id, ids],
+  );
+  if (products.length !== ids.length)
+    throw new ConflictException(
+      'El producto cambió o está repetido. Actualiza la lista.',
+    );
+  const { rows: lots } = await c.query<PreparedLot>(
+    `
+ SELECT id,recipe,amount::float8,remaining::float8,cents::float8 FROM business_lots
+ WHERE business_id=$1 AND recipe=ANY($2::uuid[]) AND remaining>0
+ AND (expiry IS NULL OR expiry >= (statement_timestamp() AT TIME ZONE 'America/Guayaquil')::date)
+ ORDER BY expiry NULLS LAST,created_at,id FOR UPDATE`,
+    [id, products.map((p) => p.recipe).filter(Boolean)],
+  );
+  const queues = new Map<string, PreparedLot[]>();
+  for (const lot of lots) {
+    const queue = queues.get(lot.recipe) ?? [];
+    queue.push(lot);
+    queues.set(lot.recipe, queue);
+  }
+  const lines = d.items.map((item, i) => {
+    const product = products.find((p) => p.id === ids[i])!;
+    return calculateLine(product, item, queues.get(product.recipe ?? '') ?? []);
+  });
+  const sale = lines.reduce((sum, line) => sum + line.review.sale, 0);
+  const cost = lines.reduce((sum, line) => sum + line.review.cost, 0);
+  const packaging = lines.reduce((sum, line) => sum + line.review.packaging, 0);
+  const result = {
+    sale,
+    cost,
+    packaging,
+    prepared: cost - packaging,
+    profit: sale - cost,
+    items: lines.map((l) => ({ ...l.review, name: l.product.name })),
+  };
+  if (!d.confirm) return { ...result, saved: [], cart: null };
+  if (cost !== d.expectedCost)
+    throw new ConflictException('El costo cambió. Revisa la venta de nuevo.');
+  // A dedicated walk-in customer per business, never matched by a person's name or phone.
+  await c.query(
+    "INSERT INTO business_customers(business_id,id,name,phone) VALUES($1,$1,'Venta de mostrador','') ON CONFLICT (business_id,id) DO NOTHING",
+    [id],
+  );
+
+  const cart = lines.length > 1 ? randomUUID() : null;
+  if (cart)
+    await c.query('INSERT INTO business_carts(business_id,id) VALUES($1,$2)', [
+      id,
+      cart,
+    ]);
+  const saved: Awaited<ReturnType<typeof storeLine>>[] = [];
+  for (const line of lines)
+    saved.push(await storeLine(c, id, line, d.method, cart));
+  if (cart)
+    await c.query(
+      `INSERT INTO business_sale_payments(business_id,cart,sequence,cents,method,reference,commercial) VALUES($1,$2,1,$3,$4,'',false)`,
+      [id, cart, sale, d.method],
+    );
+  return { ...result, saved, cart };
 }

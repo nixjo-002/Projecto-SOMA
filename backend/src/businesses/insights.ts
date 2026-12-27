@@ -19,6 +19,7 @@ type Price = {
 };
 type Waste = { recipe: string; name: string; discarded: number; keep: number };
 type Month = {
+  saleCount?: number;
   delivered: Delivery[] | null;
   undated: number;
   collected: number;
@@ -144,6 +145,7 @@ export async function monthlyInsights(
       'quantity',snapshot->'quantity','sale',(snapshot->>'sale')::bigint-discount,'cost',production#>'{result,total}')
       ORDER BY completed_at DESC,quote)
     FROM closed WHERE status='delivered') AS delivered,
+   (SELECT count(DISTINCT coalesce(sale_cart,quote))::int FROM closed WHERE status='delivered') AS "saleCount",
    (SELECT count(*)::int FROM business_orders WHERE business_id=$1 AND status='delivered' AND completed_at IS NULL) AS undated,
    (SELECT coalesce(sum(cents),0) FROM receipts WHERE cents>0)::float8 AS collected,
    (SELECT coalesce(-sum(cents),0) FROM receipts WHERE commercial)::float8 AS commercial,
@@ -164,5 +166,5 @@ export async function monthlyInsights(
  `,
     [id, month + '-01'],
   );
-  return summarize(row);
+  return { ...summarize(row), saleCount: row.saleCount };
 }

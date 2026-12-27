@@ -8,12 +8,14 @@ export function Photo({
   session,
   id,
   size,
+  fallback,
   source = "products",
 }: {
   source?: "products" | "recipes";
   session: Session;
   id: string;
   size?: number;
+  fallback?: React.ReactElement;
 }) {
   const [url, setUrl] = useState("");
   const [failed, fail] = useState(false);
@@ -31,6 +33,7 @@ export function Photo({
       live = false;
     };
   }, [id, source, session, attempt, size]);
+  if (failed && fallback) return fallback;
   if (failed)
     return (
       <View style={{ width: size ?? "100%" }}>

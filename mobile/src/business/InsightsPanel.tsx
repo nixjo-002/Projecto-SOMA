@@ -96,7 +96,7 @@ function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: Retu
             <View style={{ flex: r.profit, backgroundColor: brand.forest }} />
           </View>
         )}
-        <Amount label={"Ventas entregadas (" + r.count + ")"} value={r.sales} />
+        <Amount label={"Ventas entregadas (" + (r.saleCount ?? r.count) + ")"} value={r.sales} />
         {r.missing > 0 && (
           <>
             <Text style={s.small}>Se excluyen del resultado {r.missing} entregas sin costo real.</Text>

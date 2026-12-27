@@ -20,7 +20,7 @@ type Props = {
   selectQuote: (quote: Workshop["quotes"][number]) => void;
 };
 
-export function Option({
+function Option({
   product,
   detail,
   price,

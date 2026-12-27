@@ -1,4 +1,4 @@
-import { counterSale } from './counter-sale';
+import { counterCart } from './counter-sale';
 import { receiveInvoice } from './invoice';
 import type { InvoiceDto } from './dto/invoice.dto';
 import {
@@ -21,6 +21,7 @@ import {
 } from './production';
 import type {
   CounterSaleDto,
+  CounterCartDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -323,23 +324,27 @@ export class InventoryService {
     });
   }
   counterSale(owner: string, d: CounterSaleDto) {
+    const result = this.counterCart(owner, { ...d, items: [d] });
+    return result.then((r) => (d.confirm ? r.saved[0] : r.items[0]));
+  }
+  counterCart(owner: string, d: CounterCartDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       await this.verify(c, id, d.version);
-      const result = await counterSale(c, id, d);
-      if ('quote' in result)
+      const { saved, ...review } = await counterCart(c, id, d);
+      for (const line of saved)
         await this.record(
           c,
           id,
           'finish',
           {
-            name: 'Venta de mostrador · ' + result.name,
-            cents: result.cost,
+            name: 'Venta de mostrador · ' + line.name,
+            cents: line.cost,
             counter: true,
-            portions: d.source === 'stock' ? result.required : 0,
+            portions: line.source === 'stock' ? line.required : 0,
           },
-          result.quote,
+          line.quote,
         );
-      return result;
+      return { ...review, quote: saved[0]?.quote, saved };
     });
   }
   opening(owner: string, d: OpeningDto) {

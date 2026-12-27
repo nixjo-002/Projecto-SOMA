@@ -93,6 +93,119 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('cobra una sola vez varias presentaciones sin catálogo web', async () => {
+    const a = randomUUID(),
+      b = randomUUID();
+    owners.push(a, b);
+    const {
+      id,
+      recipe,
+      offer,
+      reserve,
+      product: single,
+    } = await bakery(a, b, 1000, 400, 500);
+    const product = await shop.product(a, {
+      name: 'Caja de dos',
+      recipe: recipe.id,
+      portions: 2,
+      price: 300,
+      packaging: 20,
+    });
+    await stock.opening(a, {
+      version: 0,
+      offer: offer.id,
+      amount: 100000,
+      cents: 400,
+    });
+    const quote = await reserve(1, '11:00');
+    await stock.start(a, {
+      version: 1,
+      quote,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+    });
+    await stock.finish(a, {
+      version: 2,
+      quote,
+      confirm: true,
+      packaging: 0,
+      yields: [
+        { recipe: recipe.id, active: 5, extras: 0, produced: 4, keep: 3 },
+      ],
+    });
+
+    const box = {
+      product: product.id,
+      quantity: 1,
+      price: 300,
+      source: 'stock' as const,
+    };
+    const bread = { ...box, product: single.id, price: 200 };
+    const sale = {
+      version: 3,
+      method: 'cash' as const,
+      confirm: false,
+      items: [box, bread],
+    };
+    await expect(
+      stock.counterCart(a, {
+        ...sale,
+        items: [box, { ...bread, quantity: 2 }],
+      }),
+    ).rejects.toThrow('Faltan');
+    await expect(
+      stock.counterCart(a, { ...sale, items: [box, box] }),
+    ).rejects.toThrow('repetido');
+    await expect(
+      stock.counterCart(a, {
+        ...sale,
+        items: [box, { ...bread, source: 'external', unitCost: 20 }],
+      }),
+    ).rejects.toThrow('Ya hay');
+    expect(await stock.counterCart(a, sale)).toMatchObject({
+      cost: 170,
+      prepared: 150,
+      packaging: 20,
+      sale: 500,
+      profit: 330,
+    });
+    const save = { ...sale, confirm: true, expectedCost: 170 };
+    await expect(
+      stock.counterCart(a, { ...save, expectedCost: 150 }),
+    ).rejects.toThrow('costo');
+    expect((await inventory(db, id)).version).toBe(3);
+    expect((await cashBook(pool, id)).balance).toBe(0);
+    const race = await Promise.allSettled([
+      stock.counterCart(a, save),
+      stock.counterCart(a, save),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const current = await inventory(db, id);
+    expect(current).toMatchObject({
+      version: 5,
+      lots: [{ offer: offer.id, remaining: 50000 }],
+    });
+    expect((await cashBook(pool, id)).balance).toBe(500);
+    const dashboard = await shop.dashboard(a);
+    const cart = race.find((r) => r.status === 'fulfilled')?.value.cart;
+    expect(typeof cart).toBe('string');
+    expect(dashboard).toMatchObject({
+      salePayments: [{ cart, sequence: 1, cents: 500 }],
+    });
+    const { rows } = await pool.query<{ quantity: number }>(
+      "SELECT count(*)::int AS quantity FROM business_orders WHERE business_id=$1 AND sale_cart=$2 AND status='delivered'",
+      [id, cart],
+    );
+    expect(rows[0].quantity).toBe(2);
+    const day = (await cashBook(pool, id)).today;
+    expect(await shop.insights(a, day.slice(0, 7))).toMatchObject({
+      saleCount: 1,
+      sales: 500,
+      cost: 170,
+      profit: 330,
+      collected: 500,
+    });
+  });
   it('vende porciones listas una sola vez, sin otra tanda ni otro consumo', async () => {
     const a = randomUUID(),
       b = randomUUID();
