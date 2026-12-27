@@ -213,11 +213,13 @@ export default function Store({
   shop,
   preview = false,
   draftImages,
+  edit,
 }: {
   code: string;
   shop: Shop;
   preview?: boolean;
   draftImages?: Record<string, string>;
+  edit?: (target: "cover" | "logo" | "text" | "product", id?: string) => void;
 }) {
   const visit = useCatalogVisit(code, shop.version, preview);
   const profile = shop.profile ?? {};
@@ -352,7 +354,9 @@ export default function Store({
       (p) => [instructions[p.id]?.trim(), notes].filter(Boolean).join("\n").length > 500,
     );
     if (tooLong) {
-      setError("Las indicaciones de " + variantLabel(tooLong) + " y las generales juntas admiten 500 caracteres.");
+      setError(
+        "Las indicaciones de " + variantLabel(tooLong) + " y las generales juntas admiten 500 caracteres.",
+      );
       return;
     }
     const delivery = String(fields.get("delivery"));
@@ -447,11 +451,26 @@ export default function Store({
       )}
     </section>
   );
+  const editing = preview && draftImages && edit;
+  const shortcut = (target: "logo" | "cover" | "text", label: string) =>
+    editing && (
+      <button type="button" className={styles.shortcut} onClick={() => editing(target)}>
+        {label}
+      </button>
+    );
+  const banner =
+    profile.cover || profile.mobileCover ? (
+      <picture className={editing ? undefined : styles.banner}>
+        {profile.mobileCover && <source media="(max-width: 650px)" srcSet={media(profile.mobileCover)} />}
+        <Image fill unoptimized loading="eager" alt="" src={media(profile.cover || profile.mobileCover!)} />
+      </picture>
+    ) : null;
   const wide = !!shop.logo && profile.logoStyle === "wide";
   return (
     <main
       className={styles.store}
       data-theme={shop.theme}
+      data-editing={!!editing || undefined}
       data-font={profile.titleFont}
       data-mobile={profile.mobile}
       data-desktop={profile.desktop}
@@ -498,11 +517,15 @@ export default function Store({
             )}
             {!wide && <span>{shop.name}</span>}
           </div>
-          {preview && <small>Vista previa</small>}
-          <button type="button" onClick={open} disabled={!lines.length} aria-label={"Carrito · " + total}>
-            <ShoppingBag size={19} aria-hidden />
-            {units}
-          </button>
+          {editing
+            ? shortcut("logo", shop.logo ? "Editar logo" : "Añadir logo")
+            : preview && <small>Vista previa</small>}
+          {!editing && (
+            <button type="button" onClick={open} disabled={!lines.length} aria-label={"Carrito · " + total}>
+              <ShoppingBag size={19} aria-hidden />
+              {units}
+            </button>
+          )}
         </div>
         <header className={styles.hero}>
           <div className={styles.copy}>
@@ -512,44 +535,42 @@ export default function Store({
             </span>
             <h1>{shop.name}</h1>
             <p>{shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}</p>
+            {shortcut("text", "Editar textos")}
             <a href="#catalogo">
               Ver {shop.theme === "brasa" ? "la carta" : shop.theme === "estudio" ? "servicios" : "catálogo"}{" "}
               <ArrowDown size={17} aria-hidden />
             </a>
           </div>
-          {profile.cover || profile.mobileCover ? (
-            <picture className={styles.banner}>
-              {profile.mobileCover && (
-                <source media="(max-width: 650px)" srcSet={media(profile.mobileCover)} />
-              )}
-              <Image
-                fill
-                unoptimized
-                loading="eager"
-                alt=""
-                src={media(profile.cover || profile.mobileCover!)}
-              />
-            </picture>
-          ) : (
-            feature && (
-              <button
-                className={styles.feature}
-                onClick={() => jump(feature.id)}
-                aria-label={"Ver " + variantLabel(feature)}
-              >
-                <div className={styles.art}>{seal}</div>
-                <div className={styles.cover}>
-                  {feature.pictured ? (
-                    <Image unoptimized fill loading="eager" alt="" src={source(feature)} />
-                  ) : (
-                    seal
-                  )}
-                </div>
-                <div className={styles.caption}>
-                  {variantLabel(feature)} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
-                </div>
-              </button>
+          {banner ? (
+            editing ? (
+              <div className={styles.banner}>
+                {banner}
+                {shortcut("cover", "Editar portada")}
+              </div>
+            ) : (
+              banner
             )
+          ) : feature ? (
+            <button
+              className={styles.feature}
+              onClick={() => (editing ? editing("cover") : jump(feature.id))}
+              aria-label={editing ? "Editar portada" : "Ver " + variantLabel(feature)}
+            >
+              <div className={styles.art}>{seal}</div>
+              <div className={styles.cover}>
+                {feature.pictured ? (
+                  <Image unoptimized fill loading="eager" alt="" src={source(feature)} />
+                ) : (
+                  seal
+                )}
+              </div>
+              <div className={styles.caption}>
+                {editing ? "Editar portada" : variantLabel(feature) + " · " + money(feature.price)}{" "}
+                <ArrowUpRight size={16} aria-hidden />
+              </div>
+            </button>
+          ) : (
+            shortcut("cover", "Añadir portada")
           )}
         </header>
         {profile.infoPosition !== "bottom" && information}
@@ -605,9 +626,9 @@ export default function Store({
                     <button
                       type="button"
                       className={styles.showProduct}
-                      aria-label={"Ver detalles de " + title}
+                      aria-label={(editing ? "Editar " : "Ver detalles de ") + title}
                       aria-haspopup="dialog"
-                      onClick={() => showProduct(p.id)}
+                      onClick={() => (editing ? editing("product", p.id) : showProduct(p.id))}
                     >
                       {title} <ArrowUpRight size={16} aria-hidden />
                     </button>
@@ -632,7 +653,11 @@ export default function Store({
                   )}
                 </strong>
               </div>
-              {grouped ? (
+              {editing ? (
+                <button type="button" onClick={() => editing("product", p.id)}>
+                  {grouped ? "Editar variantes" : "Editar ficha"}
+                </button>
+              ) : grouped ? (
                 <button
                   type="button"
                   onClick={() => showProduct(p.id)}
@@ -654,7 +679,7 @@ export default function Store({
             </article>
           ))}
         </section>
-        {!!lines.length && (
+        {!editing && !!lines.length && (
           <div className={styles.basket}>
             <button onClick={open}>
               <span>
@@ -816,7 +841,11 @@ export default function Store({
                     </label>
                     <div>
                       <strong>{money(p.price * cart[p.id])}</strong>
-                      <button type="button" aria-label={"Quitar " + variantLabel(p)} onClick={() => remove(p.id)}>
+                      <button
+                        type="button"
+                        aria-label={"Quitar " + variantLabel(p)}
+                        onClick={() => remove(p.id)}
+                      >
                         Quitar
                       </button>
                     </div>

@@ -67,3 +67,27 @@ export function previewScript(url: string, message: unknown) {
     ");}true;"
   );
 }
+
+export type DraftTarget = { target: "cover" | "logo" | "text" } | { target: "product"; id: string };
+
+// The WebView can request an editor, never supply field values or save changes.
+export function draftTarget(
+  source: string,
+  url: string,
+  message: string,
+  ids: string[],
+): DraftTarget | undefined {
+  // Android WebMessageListener supplies the origin, legacy bridges supply the full URL.
+  const originOnly = source.replace(/\/$/, "") + "/catalogo/borrador" === url;
+  if ((!originOnly && source.split("#")[0] !== url) || message.length > 256) return;
+  try {
+    const data: unknown = JSON.parse(message);
+    if (!data || typeof data !== "object" || !("target" in data)) return;
+    const { target } = data;
+    if (target === "cover" || target === "logo" || target === "text") return { target };
+    if (target === "product" && "id" in data && typeof data.id === "string" && ids.includes(data.id))
+      return { target, id: data.id };
+  } catch {
+    return;
+  }
+}

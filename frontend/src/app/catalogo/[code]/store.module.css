@@ -1587,3 +1587,56 @@
 @media (max-width: 719px) {
   .productBody:has(.variants) .largePhoto { height: min(32svh, 320px); }
 }
+
+/* Los botones del borrador extienden su área táctil a toda la pieza. */
+.store[data-editing] :is(.mast, .copy) {
+  position: relative;
+  isolation: isolate;
+}
+.store[data-editing] .shortcut {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #d8e4da;
+  border-radius: 24px;
+  color: #10301b;
+  background: #fff;
+  font: 700 14px/1.25 system-ui, sans-serif;
+  box-shadow: 0 3px 14px #10301b17;
+}
+.store[data-editing] .mast .shortcut {
+  margin: 0 0 0 auto;
+}
+.store[data-editing] .banner .shortcut {
+  margin: 16px;
+  position: static;
+}
+.store[data-editing] .banner {
+  isolation: isolate;
+}
+.store[data-editing] .banner img {
+  z-index: -1;
+}
+.store[data-editing] .shortcut::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.store[data-editing] .copy a {
+  position: relative;
+  z-index: 2;
+}
+.store[data-editing] .hero > .shortcut {
+  position: relative;
+  align-self: center;
+  justify-self: center;
+  margin: 24px;
+}
+.store[data-editing] button.shortcut:not(:disabled):hover {
+  filter: none;
+  background: #f5ecd3;
+}

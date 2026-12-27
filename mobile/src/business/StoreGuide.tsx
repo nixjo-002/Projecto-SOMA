@@ -93,9 +93,9 @@ export function StoreGuide({
             },
           ]}
         >
-          <Ionicons name={count ? "eye-outline" : "basket-outline"} color={colors.deep} size={21} />
+          <Ionicons name={count ? "create-outline" : "basket-outline"} color={colors.deep} size={21} />
           <Text style={[s.label, { color: colors.deep, flexShrink: 1 }]}>
-            {count ? "Vista previa privada" : "Empezar con mis productos"}
+            {count ? "Editar sobre mi página" : "Empezar con mis productos"}
           </Text>
         </Tap>
       </View>

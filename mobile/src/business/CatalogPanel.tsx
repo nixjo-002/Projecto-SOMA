@@ -1,3 +1,5 @@
+import { VisualEdit } from "./VisualEdit";
+import type { DraftTarget, PreviewInput } from "./draftShop";
 import { ItemIcon } from "./ItemIcon";
 import { StoreGuide, titles, steps, type Step } from "./StoreGuide";
 import { reviewStore } from "./storeReview";
@@ -114,13 +116,15 @@ function Editor({
   const [images, setImages] = useState(saved?.images ?? {});
   const change = (patch: Partial<Profile>) =>
     setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
-  const [library, openLibrary] = useState<{ target?: MediaTarget }>();
+  const [library, openLibrary] = useState<{ target?: MediaTarget; protectedIds?: string[] }>();
   function upload(kind: MediaTarget["kind"], apply: MediaTarget["apply"]) {
     openLibrary({ target: { kind, apply } });
   }
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
   const [closed, setClosed] = useState(saved?.closed ?? []);
+  const [mode, setMode] = useState<"edit" | "view">("view");
+  const [target, editTarget] = useState<DraftTarget>();
   const [fullscreen, enlarge] = useState(false);
   const [customColor, customize] = useState(false);
   const [accent, setAccent] = useState(saved?.accent ?? "");
@@ -263,23 +267,22 @@ function Editor({
     section === "review" ? reviewStore(slug, saved?.slug, accent, draft, ids, data.products) : undefined;
   const position = section ? steps.indexOf(section) : -1;
   const next = returnToReview ? "review" : position >= 0 ? steps[position + 1] : undefined;
-  const preview = (
-    <CatalogPreview
-      expanded={fullscreen}
-      session={session}
-      images={images}
-      draft={draft}
-      name={data.shop.name}
-      ids={sampling ? sample : ids}
-      products={products}
-      theme={theme}
-      accent={accent}
-      intro={intro}
-      categories={categories}
-      focus={section === "products" ? expanded : ""}
-      logo={logoUri}
-    />
-  );
+  const input: PreviewInput = {
+    draft,
+    name: data.shop.name,
+    ids: sampling ? sample : ids,
+    products,
+    theme,
+    accent,
+    intro,
+    categories,
+    focus: section === "products" ? expanded : "",
+    logo: logoUri,
+  };
+  function startPreview(next: "view" | "edit") {
+    setMode(next);
+    enlarge(true);
+  }
   return (
     <>
       <Segmented
@@ -431,7 +434,7 @@ function Editor({
             active={saved?.enabled}
             dirty={dirty}
             show={show}
-            preview={() => enlarge(true)}
+            preview={() => startPreview("edit")}
             library={() => openLibrary({})}
             contact={contact}
             busy={busy}
@@ -497,7 +500,7 @@ function Editor({
                   <GhostButton
                     label={sampling ? "Vista previa con ejemplos" : "Vista previa privada"}
                     disabled={busy}
-                    onPress={() => enlarge(true)}
+                    onPress={() => startPreview("view")}
                   />
                   {expanded ? (
                     <PrimaryButton label="Volver a productos" onPress={() => expand("")} />
@@ -1137,13 +1140,58 @@ function Editor({
         <Sheet
           visible
           fullHeight
-          title="Vista previa privada"
+          title={mode === "edit" ? "Editor visual" : "Vista previa privada"}
           subtitle={sampling ? "Con productos de muestra" : data.shop.name}
           onClose={() => enlarge(false)}
         >
-          {preview}
-          <GhostButton label="Volver a editar" onPress={() => enlarge(false)} />
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "edit", label: "Editar" },
+              { value: "view", label: "Ver como cliente" },
+            ]}
+          />
+          <CatalogPreview
+            {...input}
+            expanded
+            session={session}
+            images={images}
+            editing={mode === "edit"}
+            edit={editTarget}
+          />
+          {!section && dirty && (
+            <PrimaryButton
+              label="Revisar para guardar"
+              onPress={() => {
+                enlarge(false);
+                show("review");
+              }}
+            />
+          )}
+          <GhostButton
+            label={section ? "Volver al paso anterior" : "Volver a mi página"}
+            onPress={() => enlarge(false)}
+          />
         </Sheet>
+      )}
+      {target && (
+        <VisualEdit
+          input={input}
+          target={target}
+          session={session}
+          images={images}
+          sampling={sampling}
+          close={() => editTarget(undefined)}
+          upload={(kind, apply, protectedIds) => openLibrary({ target: { kind, apply }, protectedIds })}
+          apply={(patch) => {
+            setDraft({ profile: patch.profile, lines: patch.lines });
+            setIntro(patch.intro);
+            if (patch.logoChanged) setLogo(patch.profile.logoId ? undefined : "");
+            if (patch.include) setIds([patch.include]);
+            editTarget(undefined);
+          }}
+        />
       )}
       {library && (
         <MediaLibrary
@@ -1154,6 +1202,7 @@ function Editor({
           protectedIds={
             new Set(
               [
+                ...(library.protectedIds ?? []),
                 ...sectionImages(draft.profile),
                 draft.profile.logoId,
                 draft.profile.cover,

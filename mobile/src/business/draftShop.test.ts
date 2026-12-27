@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { editor } from "./catalog";
-import { previewShop, previewScript, type PreviewInput } from "./draftShop";
+import { draftTarget, previewShop, previewScript, type PreviewInput } from "./draftShop";
 
 function sample(): PreviewInput {
   const product = {
@@ -101,4 +101,22 @@ it("simula campañas sin compartir el código ni el margen y exige combos comple
   input.draft.profile.campaign.kind = "combo";
   input.draft.profile.campaign.code = "";
   expect(() => previewShop(input)).toThrow(/combo/);
+});
+
+it("solo abre controles conocidos del borrador y productos visibles", () => {
+  const url = "http://localhost:3037/catalogo/borrador";
+  const read = (data: unknown, source = url) => draftTarget(source, url, JSON.stringify(data), ["a"]);
+  expect(read({ target: "product", id: "a", price: 0 }, url + "#catalogo")).toEqual({
+    target: "product",
+    id: "a",
+  });
+  for (const target of ["logo", "cover", "text"]) expect(read({ target })).toEqual({ target });
+  expect(read({ target: "cover" }, "http://localhost:3037/")).toEqual({ target: "cover" });
+  expect(read({ target: "cover" }, "http://localhost:3038")).toBeUndefined();
+  expect(read({ target: "cover" }, "http://localhost:3037/otra")).toBeUndefined();
+  expect(read({ target: "product", id: "b" })).toBeUndefined();
+  expect(read({ target: "logo" }, url + "-otra")).toBeUndefined();
+  expect(read({ target: "save" })).toBeUndefined();
+  expect(draftTarget(url, url, "{", [])).toBeUndefined();
+  expect(read(null)).toBeUndefined();
 });

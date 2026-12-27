@@ -6,7 +6,7 @@ import { api, apiOrigin } from "../api";
 import { GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { brand } from "../brand";
-import { previewScript, previewShop } from "./draftShop";
+import { draftTarget, previewScript, previewShop } from "./draftShop";
 import type { PreviewProps } from "./CatalogPreview";
 
 const url = apiOrigin + "/catalogo/borrador";
@@ -69,7 +69,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         inject({ id, uri: "data:image/webp;base64," + images[id] });
         sent.current.add(id);
       }
-      inject({ shop, desktop: device === "desktop", focus });
+      inject({ shop, editing: input.editing, desktop: device === "desktop", focus });
       for (const item of shop.items) {
         if (!item.pictured || item.image || sent.current.has(item.id)) continue;
         try {
@@ -108,7 +108,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
       />
       <View
         style={{
-          height: input.expanded ? Math.max(360, height - 310) : device === "mobile" ? 350 : 280,
+          height: input.expanded ? Math.max(360, height - 380) : device === "mobile" ? 350 : 280,
           overflow: "hidden",
           borderRadius: 16,
           borderColor: brand.line,
@@ -127,6 +127,10 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
             if (samePage(event.nativeEvent.url)) status("failed");
           }}
           onMessage={(event) => {
+            if (state === "ready" && input.editing && !error) {
+              const target = draftTarget(event.nativeEvent.url, url, event.nativeEvent.data, input.ids);
+              if (target) input.edit(target);
+            }
             if (
               (samePage(event.nativeEvent.url) || event.nativeEvent.url.replace(/\/$/, "") === apiOrigin) &&
               event.nativeEvent.data === "draft-ready"
@@ -153,9 +157,11 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
       <Text accessibilityLiveRegion="polite" style={[s.small, error ? { color: brand.danger } : null]}>
         {error
           ? "Vista sin actualizar. " + error
-          : input.ids.length
-            ? "Borrador privado · Puedes probar el carrito sin enviar pedidos."
-            : "Elige productos para ver sus fichas aquí."}
+          : input.editing
+            ? "Toca el logo, el texto, la portada o una ficha para hacer cambios privados."
+            : input.ids.length
+              ? "Borrador privado · Puedes probar el carrito sin enviar pedidos."
+              : "Elige productos para ver sus fichas aquí."}
       </Text>
     </View>
   );

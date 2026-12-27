@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Store, { type Shop } from "../[code]/Store";
 
-type Snapshot = { shop: Shop; desktop: boolean; focus: string };
+type Snapshot = { shop: Shop; desktop: boolean; focus: string; editing?: boolean };
 type Message = Snapshot | { id: string; uri: string };
 type BridgeWindow = Window & {
   ReactNativeWebView?: { postMessage: (data: string) => void };
@@ -56,5 +56,20 @@ export default function Draft() {
       pictured: item.pictured && !!images[item.image ?? item.id],
     })),
   };
-  return <Store key={key} shop={ready} code="" preview draftImages={images} />;
+  return (
+    <Store
+      key={key}
+      shop={ready}
+      code=""
+      preview
+      draftImages={images}
+      edit={
+        snapshot.editing
+          ? (target, id) => {
+              (window as BridgeWindow).ReactNativeWebView?.postMessage(JSON.stringify({ target, id }));
+            }
+          : undefined
+      }
+    />
+  );
 }
