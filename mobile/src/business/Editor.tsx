@@ -66,6 +66,7 @@ export type Edit = {
   icon?: string | null;
   unit?: string;
   history?: Quote;
+  retryPrice?: Pick<Quote, "price" | "quantity" | "goal">;
   forOrder?: boolean;
   quoteAfterLink?: boolean;
   perServing?: { name: string; list: number; created: (product: Product) => void };
@@ -166,7 +167,7 @@ function ItemEditor({
   const editingProduct = kind === "product" ? product : undefined;
   const previous = editingProduct;
   const base = previous ?? edit.variantOf;
-  const referencePrice = product?.price ?? edit.variantOf?.price;
+  const referencePrice = edit.retryPrice?.price ?? product?.price ?? edit.variantOf?.price;
   const [picking, setPicking] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const source = data?.recipes.find((r) => r.id === product?.recipe);
@@ -187,8 +188,8 @@ function ItemEditor({
         : edit.perServing
           ? (edit.perServing.list / 100).toFixed(2)
           : "",
-    quantity: "1",
-    goal: "30",
+    quantity: String(edit.retryPrice?.quantity ?? 1),
+    goal: String(edit.retryPrice?.goal ?? 30),
   });
   const selectedRecipe = data?.recipes.find((r) => r.id === fields.recipe);
   const sameSize = useMemo(
@@ -857,6 +858,11 @@ function ItemEditor({
                       </Text>
                     </View>
                   </View>
+                  {edit.retryPrice && (
+                    <Text style={s.small}>
+                      Nueva cotización con el mínimo calculado anteriormente. Revisa los costos actuales antes de guardar. La original se conserva.
+                    </Text>
+                  )}
                   {field(
                     "quantity",
                     "¿Cuánt" + (unit.article === "Una" ? "as " : "os ") + unit.many + " te pidieron?",

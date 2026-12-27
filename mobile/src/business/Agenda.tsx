@@ -5,8 +5,10 @@ import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
 import { balances } from "./navigation";
 import { Browse } from "./Browse";
-import { brand } from "../brand";
-import { saleTotals, saleRows } from "./sales";
+import { OrderPreview } from "./OrderPreview";
+import { PanelSummary, QuickAction } from "./PanelSummary";
+import { brand, space } from "../brand";
+import { saleRows } from "./sales";
 import { WorkshopTimeline } from "./WorkshopTimeline";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -14,80 +16,10 @@ import { Card, s, Eyebrow } from "../member/ui";
 import { GhostButton, PrimaryButton, Segmented } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
 import { todayEcuador } from "../member/finance/input";
-import { paymentLabel, collectionDay, due, paid, labels, openOrder, when, type Order } from "./orders";
+import { collectionDay, due, openOrder, type Order } from "./orders";
 import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; open: (task: Task) => void };
-function Stage({ order, title }: { order: Order; title: string }) {
-  return (
-    <View
-      style={{
-        alignSelf: "flex-start",
-        borderRadius: 12,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        backgroundColor:
-          order.status === "ready" ? "#E4F2E6" : openOrder(order) ? brand.goldWash : brand.paper,
-      }}
-    >
-      <Text style={[s.label, { color: brand.forest, fontSize: 14 }]}>{title}</Text>
-    </View>
-  );
-}
-function Summary({ order: o, data, open }: Props & { order: Order }) {
-  return (
-    <Card>
-      <View style={s.row}>
-        <View style={{ flex: 1 }}>
-          <Stage order={o} title={o.production?.counter ? "Venta inmediata" : labels[o.status]} />
-        </View>
-        <Text style={s.label}>{money(o.sale)}</Text>
-      </View>
-      <Text style={s.title}>{data.customers.find((c) => c.id === o.customer)?.name}</Text>
-      <Text style={s.label}>
-        {o.quantity} × {o.product}
-      </Text>
-      {openOrder(o) && o.status !== "ready" && <Text style={s.text}>Inicio {when(o.starts)}</Text>}
-      <Text style={s.text}>Entrega {when(o.delivery)}</Text>
-      {o.status !== "cancelled" && (
-        <Text style={s.label}>
-          {due(o) ? "Recibido " + money(paid(o)) + " · Falta " + money(due(o)) : "Pagado"}
-        </Text>
-      )}
-      {due(o) > 0 && o.paymentDue && (
-        <Text style={s.label}>{paymentLabel(o.paymentDue, data.cash?.today ?? todayEcuador())}</Text>
-      )}
-      <GhostButton
-        label={o.production?.counter ? "Ver venta" : "Ver pedido"}
-        onPress={() => open({ kind: "detail", order: o })}
-      />
-    </Card>
-  );
-}
-function SaleSummary({ order, data, open }: Props & { order: Order }) {
-  const lines = data.orders.filter((l) => l.cart === order.cart);
-  const totals = saleTotals(lines);
-  const state = lines.every((l) => l.status === order.status) ? labels[order.status] : "En curso";
-  return (
-    <Card>
-      <Stage order={order} title={"Venta · " + state} />
-      <Text style={s.title}>{data.customers.find((c) => c.id === order.customer)?.name}</Text>
-      <Text style={s.label}>
-        {lines.length} productos · {money(totals.net)}
-      </Text>
-      <Text style={s.text}>Entrega {when(order.delivery)}</Text>
-      {!totals.cancelled && (
-        <Text style={s.label}>
-          Recibido {money(totals.received)} · Falta {money(totals.due)}
-        </Text>
-      )}
-      {totals.due > 0 && order.paymentDue && (
-        <Text style={s.label}>{paymentLabel(order.paymentDue, data.cash?.today ?? todayEcuador())}</Text>
-      )}
-      <GhostButton label="Ver venta completa" onPress={() => open({ kind: "sale", cart: order.cart! })} />
-    </Card>
-  );
-}
 export function Agenda({
   data,
   open,
@@ -130,25 +62,43 @@ export function Agenda({
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
   const entryAction = orderEntry(data);
-  const actions = (
-    <>
-      {data.products.length > 0 && (
-        <>
-          <PrimaryButton label="Vender ahora" onPress={sell} />
-          <Text style={s.small}>Ya está listo y te pagan todo al entregar.</Text>
-        </>
-      )}
-      <GhostButton
-        label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
-        onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}
-      />
-      <Text style={s.small}>
-        {entryAction.kind === "order"
-          ? "Para preparar después, acordar la entrega o recibir un anticipo."
-          : entryAction.help}
-      </Text>
-    </>
-  );
+  const actions =
+    data.orders.length && data.products.length && entryAction.kind === "order" ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.small }}>
+        <QuickAction
+          label="Vender ahora"
+          icon="cash-outline"
+          theme={data.identity?.theme}
+          hint="Para entregar y cobrar todo ahora"
+          press={sell}
+        />
+        <QuickAction
+          label="Tomar pedido"
+          icon="calendar-outline"
+          theme={data.identity?.theme}
+          hint="Para acordar la entrega o recibir un anticipo"
+          press={choose}
+        />
+      </View>
+    ) : (
+      <>
+        {data.products.length > 0 && (
+          <>
+            <PrimaryButton label="Vender ahora" onPress={sell} />
+            <Text style={s.small}>Ya está listo y te pagan todo al entregar.</Text>
+          </>
+        )}
+        <GhostButton
+          label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
+          onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}
+        />
+        <Text style={s.small}>
+          {entryAction.kind === "order"
+            ? "Para preparar después, acordar la entrega o recibir un anticipo."
+            : entryAction.help}
+        </Text>
+      </>
+    );
   if (!data.orders.length)
     return (
       <>
@@ -178,11 +128,15 @@ export function Agenda({
         </Text>
       ) : filter === "due" ? (
         <View style={{ gap: 5 }}>
-          <Text style={s.title}>
-            {money(pending)} por cobrar{scoped ? " hasta hoy" : ""}
-          </Text>
-          <Amount label="Pedidos entregados" value={delivered} />
-          <Amount label="Pedidos en curso" value={pending - delivered} />
+          <PanelSummary
+            theme={data.identity?.theme}
+            label={scoped ? "Por cobrar hasta hoy" : "Por cobrar"}
+            total={pending}
+            parts={[
+              { label: "Entregados", value: delivered },
+              { label: "En curso", value: pending - delivered },
+            ]}
+          />
           <GhostButton
             label={scoped ? "Ver todos los saldos" : "Solo vencidos y de hoy"}
             onPress={() => {
@@ -220,14 +174,17 @@ export function Agenda({
         <View key={o.quote} style={{ gap: 10 }}>
           {(!i || groupDay(orders[i - 1]) !== groupDay(o)) && (
             <Eyebrow>
-              {filter === "due" ? "Cobro previsto" : "Entrega"} · {groupDay(o).split("-").reverse().join("/")}
+              {filter === "due"
+                ? "Cobro previsto"
+                : groupDay(o) === today
+                  ? "Hoy"
+                  : filter === "open" && groupDay(o) < today
+                    ? "Entrega atrasada"
+                    : "Entrega"}{" "}
+              · {groupDay(o).split("-").reverse().join("/")}
             </Eyebrow>
           )}
-          {o.cart ? (
-            <SaleSummary order={o} data={data} open={open} />
-          ) : (
-            <Summary order={o} data={data} open={open} />
-          )}
+          <OrderPreview order={o} data={data} open={open} groupedByDelivery={filter !== "due"} />
         </View>
       ))}
       {orders.length > limit && (
@@ -326,13 +283,7 @@ export function Customers({ data, open }: Props) {
               {active &&
                 shown
                   .slice(0, limit)
-                  .map((o) =>
-                    o.cart ? (
-                      <SaleSummary key={o.quote} order={o} data={data} open={open} />
-                    ) : (
-                      <Summary key={o.quote} order={o} data={data} open={open} />
-                    ),
-                  )}
+                  .map((o) => <OrderPreview key={o.quote} order={o} data={data} open={open} />)}
               {active && shown.length > limit && (
                 <GhostButton label="Ver más pedidos" onPress={() => more(limit + 5)} />
               )}

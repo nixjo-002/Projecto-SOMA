@@ -5,7 +5,7 @@ import { ModuleBar } from "../../components/ModuleBar";
 import { initialSection } from "../../business/shortcuts";
 import { OrderStart } from "../../business/OrderStart";
 import { ItemAction } from "../../business/ItemAction";
-import { AmountRow } from "../../business/FinancialSummary";
+import { QuotePreview } from "../../business/QuotePreview";
 import { RecipeCard } from "../../business/RecipeCard";
 import { OffersPanel } from "../../business/OffersPanel";
 import { Photo } from "../../business/Photo";
@@ -409,49 +409,30 @@ function Business({ session }: { session: Session }) {
                   label={(quote) => quote.snapshot.product.name}
                 >
                   {(quote) => {
-                    const { id, snapshot: q, created_at } = quote;
+                    const { id, snapshot: q } = quote;
                     const order = data.orders.find((o) => o.quote === id);
+                    const current = products.find((p) => p.id === q.product.id && p.recipe);
                     return (
-                      <Card key={id}>
-                        <Eyebrow>
-                          {new Date(created_at).toLocaleDateString("es-EC")} · Producto v
-                          {q.product.revision ?? 1}
-                        </Eyebrow>
-                        <View style={s.row}>
-                          {!q.product.pictured && (
-                            <ItemIcon icon={q.product.icon} name={q.product.name} size={56} />
-                          )}
-                          <Text style={[s.title, { flex: 1 }]}>
-                            {q.quantity} × {q.product.name}
-                          </Text>
-                        </View>
-                        <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 8 }}>
-                          <AmountRow label="Venta" value={money(q.sale)} />
-                          <AmountRow label="Costo" value={money(q.cost)} />
-                          <AmountRow
-                            label={q.profit < 0 ? "Pérdida prevista" : "Ganancia prevista"}
-                            value={money(Math.abs(q.profit))}
-                          />
-                        </View>
-                        <GhostButton
-                          label="Ver desglose"
-                          onPress={() => setEdit({ kind: "quote", history: q })}
-                        />
-                        <PrimaryButton
-                          disabled={!order && quote.webRequest === true && !data.localCatalog}
-                          label={order ? "Ver pedido" : quote.webRequest ? (data.localCatalog ? "Revisar en la bandeja web" : "Bandeja web no disponible") : "Crear pedido"}
-                          onPress={() => {
-                            if (!order && quote.webRequest) return setPage("catalog");
-                            setTask(
-                              order?.cart
-                                ? { kind: "sale", cart: order.cart }
-                                : order
-                                  ? { kind: "detail", order }
-                                  : { kind: "create", quote },
-                            );
-                          }}
-                        />
-                      </Card>
+                      <QuotePreview
+                        key={id}
+                        quote={quote}
+                        theme={data.identity?.theme}
+                        details={() => setEdit({ kind: "quote", history: q })}
+                        reprice={!order && !quote.webRequest && current ? (price) =>
+                          setEdit({ kind: "quote", product: current, retryPrice: { price, quantity: q.quantity, goal: q.goal } }) : undefined}
+                        disabled={!order && quote.webRequest === true && !data.localCatalog}
+                        action={order ? "Ver pedido" : quote.webRequest ? (data.localCatalog ? "Revisar en la bandeja web" : "Bandeja web no disponible") : "Crear pedido"}
+                        proceed={() => {
+                          if (!order && quote.webRequest) return setPage("catalog");
+                          setTask(
+                            order?.cart
+                              ? { kind: "sale", cart: order.cart }
+                              : order
+                                ? { kind: "detail", order }
+                                : { kind: "create", quote },
+                          );
+                        }}
+                      />
                     );
                   }}
                 </Browse>

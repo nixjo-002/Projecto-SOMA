@@ -14,14 +14,19 @@ En el inventario de ejemplo había tres lotes y ninguno cabía en la primera pan
 
 Los resúmenes usan el color elegido para el negocio. Las barras representan partes de un importe, con etiquetas y valores para poder leerlas sin distinguir los colores. En inventario, el conteo inicial queda visible si se empieza de cero. Con existencias se encuentra en **Más opciones de inventario**. El filtro semanal del inventario incluye hoy y los seis días siguientes, además de los vencidos. El acceso del panel diario sigue enfocado en vencidos, hoy y mañana.
 
+## Pedidos, saldos y cotizaciones
+
+- [Pedidos](auditoria-pedidos.png) destaca la hora dentro de cada fecha, el estado de preparación y el saldo. Toca el pedido para ver los detalles. Cuando una venta agrupa productos, se abre el conjunto.
+- [Saldos](auditoria-saldos.png) distingue lo que falta cobrar por pedidos entregados y en curso. En el ejemplo se deben $24. El pago de Mateo vencía el 26 y la entrega está prevista para el 27.
+- [Cotizaciones](auditoria-cotizaciones.png) compara venta y costo en la misma escala dentro de cada cotización. En el ejemplo, vender 12 panes a $1,50 suma $18 y cuesta $21,10. La pérdida prevista es $3,10.
+- [Probar el precio mínimo](auditoria-precio-minimo.png) abre una nueva cotización con la cantidad y la meta anteriores. El mínimo de $1,76 se calcula con los costos guardados. Multiplicado por 12 da $21,12. Hay que revisar la estimación actual antes de guardar. La opción aparece solo para pérdidas en cotizaciones sin pedido ni solicitud web, con la misma versión vigente del producto y dentro del límite de precio.
+
 ## Siguientes prioridades de diseño
 
 Revisión de capturas anteriores y código. Estas propuestas siguen pendientes de probar con los componentes actuales.
 
 | Prioridad | Pantalla | Dificultad observada | Cambio a probar |
 |---|---|---|---|
-| Alta | [Pedidos](ux-pedidos.png) | La fecha, el estado y el saldo se repiten entre líneas de texto. | Agrupar por día, destacar la hora y mostrar la acción de cada pedido según su estado. Mantener separados el cobro y la entrega. |
-| Alta | [Cotizaciones](ux-cotizaciones.png) | Una alerta y varios botones por cotización compiten con el producto. | Mostrar precio y ganancia juntos. En pérdidas, facilitar primero la corrección del precio. |
 | Alta | [Resultados](resultados.png) y [Taller](taller-mes.png) | El resultado, los cobros y los costos se leen en bloques parecidos. | Separar ganancia y efectivo. Marcar costos faltantes antes de interpretar una cifra. |
 | Media | [Recetas](ux-recetas.png) y [Productos](productos.png) | Varias presentaciones se distinguen principalmente por el nombre. | Mostrar la relación entre receta, rendimiento y presentación. Probar nombres largos y fotos ausentes. |
 | Media | [Métricas web](metricas.png) | Se comparan varias cantidades sin mostrar en qué paso se pierden visitas. | Agrupar visitas, carritos y solicitudes del mismo período, con el denominador visible. |
@@ -29,4 +34,4 @@ Revisión de capturas anteriores y código. Estas propuestas siguen pendientes d
 
 ## Alcance
 
-Se compararon doce capturas de referencia. Se renderizaron los tres paneles modificados con React Native Web y datos simulados en Chrome a 360 píxeles de ancho. También se comprobó Inventario y la apertura del abono a 320 píxeles. Los ejemplos aíslan el contenido del panel, sin la navegación completa. No se enviaron pagos. Quedan pendientes pruebas en Android físico con TalkBack, texto ampliado y mediciones de fluidez.
+Se compararon doce capturas de referencia. Se renderizaron los paneles modificados con React Native Web y datos simulados en Chrome a 360 píxeles de ancho. También se comprobó Inventario y la apertura del abono y del editor de precios a 320 píxeles. Los ejemplos aíslan el contenido del panel, sin la navegación completa. No se enviaron pagos. Quedan pendientes pruebas en Android físico con TalkBack, texto ampliado y mediciones de fluidez.
