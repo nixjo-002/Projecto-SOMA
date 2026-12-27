@@ -2,7 +2,19 @@
 import { catalogCards, variantLabel } from "@/lib/catalogVariants";
 import TrackingLink from "./TrackingLink";
 import { useCatalogVisit } from "./useCatalogVisit";
-import { Pencil, ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
+import {
+  Minus,
+  Search,
+  Trash2,
+  CheckCircle2,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  ArrowDown,
+  ShoppingBag,
+  Plus,
+  ArrowUpRight,
+} from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
 import { priceOffer, type Offer } from "@/lib/catalogOffer";
 import Image from "next/image";
@@ -208,6 +220,74 @@ function Showcase({
     </section>
   );
 }
+// On local HTTP previews a phone may expose getRandomValues but not randomUUID.
+function requestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (n, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0"),
+  ).join("");
+}
+function normalized(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function Quantity({
+  label,
+  value,
+  max,
+  change,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  change: (value: number) => void;
+}) {
+  return (
+    <div className={styles.quantity}>
+      <button
+        type="button"
+        disabled={value <= 1}
+        aria-label={"Restar una unidad de " + label}
+        onClick={() => change(value - 1)}
+      >
+        <Minus size={17} aria-hidden />
+      </button>
+      <input
+        aria-label={"Cantidad de " + label}
+        type="number"
+        inputMode="numeric"
+        required
+        min={1}
+        max={max}
+        value={value || ""}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (Number.isInteger(n) && n >= 0 && n <= max) change(n);
+        }}
+        onBlur={() => {
+          if (!value) change(1);
+        }}
+      />
+      <button
+        type="button"
+        disabled={value >= max}
+        aria-label={"Sumar una unidad de " + label}
+        onClick={() => change(value + 1)}
+      >
+        <Plus size={17} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 export default function Store({
   code,
   shop,
@@ -249,9 +329,37 @@ export default function Store({
   const card = (p: Product) =>
     draftImages || (preview && !code) || p === feature ? source(p) : source(p) + "?size=card";
   const [category, setCategory] = useState("");
-  const cards = catalogCards(items, category);
-  const activeCard = cards.find((entry) => entry.options.some((item) => item.id === selected));
+  const [query, search] = useState("");
+  const term = normalized(query);
+  const cards = catalogCards(items, category).filter(
+    (entry) =>
+      !term ||
+      entry.options.some((p) =>
+        normalized([variantLabel(p), p.description, p.category].join(" ")).includes(term),
+      ),
+  );
+  const [quantity, setQuantity] = useState(1);
   const current = items.find((p) => p.id === selected);
+  const additionPrice = current
+    ? priceOffer(
+        shop.items,
+        offer,
+        { ...cart, [current.id]: (cart[current.id] ?? 0) + quantity },
+        !!coupon,
+      ).find((p) => p.id === current.id)!.price
+    : 0;
+  const [checkout, setCheckout] = useState(false);
+  const [requested, setRequested] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
+  function step(delivery: boolean) {
+    setCheckout(delivery);
+    setError("");
+    requestAnimationFrame(() => {
+      dialog.current?.scrollTo(0, 0);
+      title.current?.focus({ preventScroll: true });
+    });
+  }
+  const activeCard = cards.find((entry) => entry.options.some((item) => item.id === selected));
   const views = current
     ? [current.pictured && source(current), ...(current.gallery ?? []).map(media)].filter(
         (url): url is string => !!url,
@@ -259,6 +367,7 @@ export default function Store({
     : [];
   const seal = <Seal theme={shop.theme} />;
   function showProduct(id: string) {
+    setQuantity(1);
     select(id);
     setView(0);
     detail.current?.showModal();
@@ -266,11 +375,8 @@ export default function Store({
   }
   const jump = (id: string) => {
     setCategory("");
-    if (catalogCards(items).some((entry) => entry.grouped && entry.options.some((p) => p.id === id))) {
-      showProduct(id);
-      return;
-    }
-    requestAnimationFrame(() => document.getElementById("item-" + id)?.focus());
+    search("");
+    showProduct(id);
   };
 
   const [busy, setBusy] = useState(false);
@@ -326,8 +432,8 @@ export default function Store({
     if (!Object.keys(next).length) dialog.current?.close();
   }
   function open() {
-    setError("");
-    if (!preview && !key.current) key.current = crypto.randomUUID();
+    step(false);
+    if (!preview && !key.current) key.current = requestId();
     dialog.current?.showModal();
   }
   function close() {
@@ -346,6 +452,10 @@ export default function Store({
     if (preview || busy || !lines.length) return;
     if (applies && offer?.kind === "coupon" && entered.trim() && !coupon) {
       setError("Aplica el cupón o borra el código antes de enviar.");
+      return;
+    }
+    if (!checkout) {
+      step(true);
       return;
     }
     const fields = new FormData(e.currentTarget);
@@ -409,7 +519,9 @@ export default function Store({
       }
       const result = await response.json();
       if (!result.tracking) throw Error();
+      setRequested(delivery.slice(0, 10).split("-").reverse().join("/") + " · " + delivery.slice(11, 16));
       setTracking(result.tracking);
+      title.current?.focus({ preventScroll: true });
       dialog.current?.scrollTo(0, 0);
     } catch {
       setError("No pudimos confirmar el envío. Reintenta aquí.");
@@ -606,6 +718,32 @@ export default function Store({
           <h2 id="catalogo">{titles[shop.theme]}</h2>
           <span>USD · {cards.length}</span>
         </div>
+        {!editing && items.length > 6 && (
+          <label className={styles.search}>
+            <Search size={19} aria-hidden />
+            <input
+              aria-label="Buscar en el catálogo"
+              type="search"
+              placeholder="Buscar en el catálogo"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+        )}
+        {!cards.length && !!term && (
+          <div className={styles.emptySearch} role="status">
+            <p>No encontramos coincidencias{category ? " en " + category : ""}.</p>
+            <button
+              type="button"
+              onClick={() => {
+                search("");
+                setCategory("");
+              }}
+            >
+              Ver todo el catálogo
+            </button>
+          </div>
+        )}
         {!!filters.length && (
           <nav className={styles.filters} aria-label="Categorías">
             {["", ...filters].map((label) => (
@@ -763,6 +901,7 @@ export default function Store({
                       aria-pressed={current.id === option.id}
                       onClick={() => {
                         setView(0);
+                        setQuantity(1);
                         select(option.id);
                       }}
                     >
@@ -782,17 +921,29 @@ export default function Store({
                 </strong>
               )}
               {current.description && <p>{current.description}</p>}
+              {(cart[current.id] ?? 0) < 10000 && (
+                <div className={styles.quantityRow}>
+                  Cantidad
+                  <Quantity
+                    label={variantLabel(current)}
+                    value={quantity}
+                    max={10000 - (cart[current.id] ?? 0)}
+                    change={setQuantity}
+                  />
+                </div>
+              )}
               <button
                 type="button"
-                disabled={cart[current.id] >= 10000}
+                disabled={!quantity || cart[current.id] >= 10000}
                 onClick={() => {
-                  change(current.id, (cart[current.id] ?? 0) + 1);
+                  change(current.id, (cart[current.id] ?? 0) + quantity);
                   detail.current?.close();
                   open();
                 }}
               >
-                {cart[current.id] ? "Agregar otra unidad" : "Agregar al carrito"}
-                {activeCard?.grouped && " · " + money(current.price)}
+                {cart[current.id] >= 10000
+                  ? "Límite de unidades alcanzado"
+                  : "Agregar al carrito · " + money(quantity * additionPrice)}
               </button>
               {!!cart[current.id] && (
                 <button
@@ -824,10 +975,31 @@ export default function Store({
             ×
           </button>
         </div>
-        <h2 id="title">{tracking ? "Solicitud recibida" : "Tu carrito"}</h2>
+        {!tracking && !preview && (
+          <div className={styles.progress}>
+            <span>{checkout ? "Paso 2 de 2" : "Paso 1 de 2"}</span>
+            <i />
+            <i data-active={checkout} />
+          </div>
+        )}
+        <h2 id="title" ref={title} tabIndex={-1}>
+          {tracking ? "Solicitud recibida" : checkout ? "Entrega y contacto" : "Tu carrito"}
+        </h2>
         {tracking ? (
           <div role="status">
-            <p>Total solicitado · {total}</p>
+            <div className={styles.requestSummary}>
+              <CheckCircle2 size={26} aria-hidden />
+              <div>
+                <strong>
+                  {units} {units === 1 ? "unidad" : "unidades"} · {total}
+                </strong>
+                <p>
+                  Entrega solicitada
+                  <br />
+                  {requested}
+                </p>
+              </div>
+            </div>
             <p>
               Guarda el enlace privado para consultar el estado de cada producto. El negocio aún debe
               confirmar la entrega. No se ha cobrado nada.
@@ -840,36 +1012,41 @@ export default function Store({
           </div>
         ) : (
           <form onSubmit={submit}>
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || checkout} hidden={checkout}>
               {lines.map((p) => (
                 <div key={p.id} className={styles.lineGroup}>
-                  <div className={styles.line}>
-                    <label>
-                      {variantLabel(p)} · {money(p.price)} c/u
-                      <input
-                        aria-label={"Cantidad de " + variantLabel(p)}
-                        type="number"
-                        required
-                        min="1"
-                        max="10000"
-                        value={cart[p.id] || ""}
-                        onChange={(e) => change(p.id, Number(e.target.value))}
-                      />
-                    </label>
-                    <div>
-                      <strong>{money(p.price * cart[p.id])}</strong>
+                  <div className={styles.cartItem}>
+                    <div className={styles.itemName}>
+                      {p.pictured && (
+                        <span>
+                          <Image unoptimized fill alt="" src={card(p)} />
+                        </span>
+                      )}
+                      <div>
+                        <b>{variantLabel(p)}</b>
+                        <small>{money(p.price)} por unidad</small>
+                      </div>
                       <button
                         type="button"
                         aria-label={"Quitar " + variantLabel(p)}
                         onClick={() => remove(p.id)}
                       >
-                        Quitar
+                        <Trash2 size={18} aria-hidden />
                       </button>
+                    </div>
+                    <div className={styles.quantityRow}>
+                      <Quantity
+                        label={variantLabel(p)}
+                        value={cart[p.id]}
+                        max={10000}
+                        change={(n) => change(p.id, n)}
+                      />
+                      <strong>{money(p.price * cart[p.id])}</strong>
                     </div>
                   </div>
                   <details>
                     <summary>
-                      Indicaciones para {variantLabel(p)}
+                      Añadir indicaciones
                       {instructions[p.id]?.trim() ? " ✓" : ""}
                     </summary>
                     <textarea
@@ -891,6 +1068,7 @@ export default function Store({
                     type="button"
                     onClick={() => {
                       setCoupon("");
+                      typeCoupon("");
                       setError("");
                     }}
                   >
@@ -930,68 +1108,90 @@ export default function Store({
               {offer?.kind === "combo" && applies && !savings && (
                 <p>Para activar el combo, añade cantidades iguales de {names}.</p>
               )}
-              <p role="status">
-                {savings > 0 && <b>Ahorras {money(savings)}</b>}
-                <span>Total {total}</span>
-              </p>
+              {error && !checkout && <p role="alert">{error}</p>}
+              <div className={styles.totals} role="status">
+                {savings > 0 && (
+                  <>
+                    <span>
+                      Subtotal <b>{money(amount + savings)}</b>
+                    </span>
+                    <span>
+                      Descuento <b>−{money(savings)}</b>
+                    </span>
+                  </>
+                )}
+                <span>
+                  Total <strong>{total}</strong>
+                </span>
+              </div>
               {preview ? (
                 <p>Vista previa. Aquí puedes probar el carrito sin enviar solicitudes.</p>
               ) : (
-                <>
-                  {!!shop.closed.length && (
-                    <details>
-                      <summary>Fechas sin entrega ({shop.closed.length})</summary>
-                      {shop.closed.map((d) => d.split("-").reverse().join("/")).join(" · ")}
-                    </details>
-                  )}
-                  <label>
-                    Entrega deseada · Ecuador continental
-                    <input
-                      required
-                      name="delivery"
-                      type="datetime-local"
-                      onChange={(e) =>
-                        setError(
-                          shop.closed.includes(e.target.value.slice(0, 10))
-                            ? "Sin entregas ese día. Elige otra fecha."
-                            : "",
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Nombre
-                    <input name="name" autoComplete="name" required maxLength={90} pattern=".*\S.*" />
-                  </label>
-                  <label>
-                    Teléfono de contacto
-                    <input
-                      name="phone"
-                      autoComplete="tel"
-                      type="tel"
-                      required
-                      pattern="[+]?[0-9]{7,15}"
-                      placeholder="0991234567"
-                      title="Entre 7 y 15 dígitos sin espacios"
-                    />
-                  </label>
-                  <label>
-                    Indicaciones generales del pedido
-                    <textarea name="notes" rows={2} maxLength={500} />
-                  </label>
-                  <p>
-                    Usaremos tus datos para coordinar este pedido. La entrega queda pendiente de confirmación.
-                  </p>
-                  {error && <p role="alert">{error}</p>}
-                  <button
-                    type="submit"
-                    disabled={!!(applies && offer?.kind === "coupon" && entered.trim() && !coupon)}
-                  >
-                    {busy ? "Enviando…" : "Enviar solicitud · " + total}
-                  </button>
-                </>
+                <button type="submit">Continuar con la entrega</button>
               )}
+              <button type="button" className={styles.secondary} onClick={close}>
+                Seguir comprando
+              </button>
             </fieldset>
+            {!preview && (
+              <fieldset disabled={!checkout || busy} hidden={!checkout}>
+                <div className={styles.summary}>
+                  <strong>
+                    {units} {units === 1 ? "unidad" : "unidades"} · {total}
+                  </strong>
+                  <button type="button" onClick={() => step(false)}>
+                    Editar carrito
+                  </button>
+                </div>
+                {!!shop.closed.length && (
+                  <details>
+                    <summary>Fechas sin entrega ({shop.closed.length})</summary>
+                    {shop.closed.map((d) => d.split("-").reverse().join("/")).join(" · ")}
+                  </details>
+                )}
+                <label>
+                  Entrega deseada · Ecuador continental
+                  <input
+                    required
+                    name="delivery"
+                    min={checkout ? new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16) : undefined}
+                    type="datetime-local"
+                    onChange={(e) =>
+                      setError(
+                        shop.closed.includes(e.target.value.slice(0, 10))
+                          ? "Sin entregas ese día. Elige otra fecha."
+                          : "",
+                      )
+                    }
+                  />
+                </label>
+                <label>
+                  Nombre
+                  <input name="name" autoComplete="name" required maxLength={90} pattern=".*\S.*" />
+                </label>
+                <label>
+                  Teléfono de contacto
+                  <input
+                    name="phone"
+                    autoComplete="tel"
+                    type="tel"
+                    required
+                    pattern="[+]?[0-9]{7,15}"
+                    placeholder="0991234567"
+                    title="Entre 7 y 15 dígitos sin espacios"
+                  />
+                </label>
+                <label>
+                  Indicaciones generales del pedido
+                  <textarea name="notes" rows={2} maxLength={500} />
+                </label>
+                <p>
+                  Usaremos tus datos para coordinar este pedido. La entrega queda pendiente de confirmación.
+                </p>
+                {error && <p role="alert">{error}</p>}
+                <button type="submit">{busy ? "Enviando…" : "Enviar solicitud · " + total}</button>
+              </fieldset>
+            )}
           </form>
         )}
       </dialog>

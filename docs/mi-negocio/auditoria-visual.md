@@ -107,3 +107,15 @@ Al cerrar la propuesta se recuperó la página inicial sin selección. En una se
 - [Destacados](auditoria-asistente-destacados.png). Con cuatro fotos se mostró el brownie en portada y otros tres productos en la sección. Se probó desactivar y reactivar la selección. La sesión solicitó una miniatura por producto. La propuesta necesita al menos dos fotos elegibles aparte de la portada para crear el bloque.
 
 Se probó el flujo local con React Native Web, datos de panadería simulados y el componente web de la vista previa a 320 y 375 píxeles. Se llegó a la revisión sin activar la página. Queda pendiente validar en Android físico.
+
+### Compra desde el catálogo público
+
+Probamos el componente de la tienda con siete productos y una API simulada en Chrome local. Las capturas usan fotos de demostración y una adaptación de Next Image para el navegador de prueba. No se crearon pedidos ni se enviaron datos al negocio.
+
+1. [Ficha y cantidad](auditoria-compra-ficha.png). Desde la ficha se pidieron dos brownies de $2,50. El botón mostró $5,00. La portada y los destacados abren la ficha directamente.
+2. [Carrito a 320 píxeles](auditoria-compra-carrito.png). La cantidad se puede cambiar con los botones o el teclado. Las indicaciones de cada producto se despliegan solo cuando se necesitan.
+3. [Descuento en Ébano](auditoria-compra-descuento.png). Un pan de $1,50 más un brownie de $2,50 con 10 % de descuento solo en el brownie dieron $4,00 de subtotal, $0,25 de descuento y $3,75 de total.
+4. [Entrega en móvil](auditoria-compra-entrega.png) y [en escritorio](auditoria-compra-escritorio.png). Al volver a editar el carrito se mantuvieron el nombre, el teléfono y la fecha. Los campos de Ébano siguen el fondo oscuro de la plantilla.
+5. [Solicitud recibida](auditoria-compra-recibida.png). Con dos brownies, el navegador envió una línea de dos unidades y un total esperado de 500 centavos. La pantalla muestra la fecha solicitada y el enlace de seguimiento. La entrega sigue pendiente de confirmación.
+
+Las pruebas de componente cubren también los filtros, las variantes, el cupón eliminado, una fecha bloqueada y el reintento con el mismo identificador. Queda por verificar la recepción en la bandeja del negocio contra la API local y el selector de fecha en un teléfono real.
