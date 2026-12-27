@@ -1,3 +1,5 @@
+import { PreparationPicker } from "./PreparationPicker";
+import { useCosts } from "./RecipeSimulator";
 import {resaleEstimate,type ReceiptLine} from "./receivedStock";
 import { resaleOptions } from "./counterSale";
 import { todayEcuador } from "../member/finance/input";
@@ -9,6 +11,7 @@ import {
   quoteTotals,
   saleUnit,
   presentationName,
+  presentationDrafts,
   formats,
   orderSize,
   packSizes,
@@ -179,15 +182,21 @@ function ItemEditor({
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [advanced, details] = useState(false);
   const initialRecipe = data?.recipes.find((r) => r.id === edit.recipe);
+  const preparation = kind === "product" && data?.activity === "preparations" && !edit.perServing;
+  const [switchPresentation] = useState(presentationDrafts);
+  const initialSize =
+    preparation && !base && initialRecipe && initialRecipe.portions > 1
+      ? ""
+      : String(base?.portions ?? 1);
   const [fields, setFields] = useState<Record<string, string>>({
     icon: knownIcon(base?.icon ?? edit.icon) ?? "",
     size: edit.prior ? String(edit.prior.size) : "",
     supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
-    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? presentationName(initialRecipe, "1"),
+    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? presentationName(initialRecipe, initialSize),
     recipe: base?.recipe ?? edit.recipe ?? "",
     stockOffer: edit.received?.offer ?? base?.stockOffer ?? "",
-    portions: String(base?.portions ?? 1),
+    portions: initialSize,
     packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
     price:
       referencePrice !== undefined
@@ -217,7 +226,14 @@ function ItemEditor({
   const productUnit = saleUnit({ name: fields.name ?? "", portions: Number(fields.portions) });
   const [customSize, setCustomSize] = useState(false);
   const sizes = selectedRecipe ? formats(selectedRecipe.portions) : [];
-  const enterSize = !direct && (customSize || !sizes.some((size) => size.key === fields.portions));
+  const enterSize = !direct && (customSize || (!!fields.portions && !sizes.some((size) => size.key === fields.portions)));
+  const compare = preparation && formatStep && !!selectedRecipe;
+  const estimateBatches = compare
+    ? 1
+    : kind === "link" || (kind === "product" && !formatStep)
+      ? format?.batches ?? 0
+      : 0;
+  const costs = useCosts(session, selectedRecipe, estimateBatches);
   const current = useMemo(
     () => (kind === "quote" && !history ? currentIds(data?.offers ?? []) : new Set<string>()),
     [kind, history, data?.offers],
@@ -280,6 +296,10 @@ function ItemEditor({
   function update(key: string, value: string) {
     if (issue?.key === key) setIssue(undefined);
     const next = { ...fields, [key]: value };
+    if (preparation && key === "recipe" && value !== fields.recipe && !base) {
+      setCustomSize(false);
+      next.portions = data?.recipes.find((r) => r.id === value)?.portions === 1 ? "1" : "";
+    }
     if (
       kind === "product" &&
       !base &&
@@ -291,6 +311,9 @@ function ItemEditor({
         data?.recipes.find((r) => r.id === next.recipe),
         next.portions,
       );
+    }
+    if (preparation && (fields.recipe !== next.recipe || fields.portions !== next.portions)) {
+      Object.assign(next, switchPresentation(fields, next));
     }
     setFields(next);
     setPreview(undefined);
@@ -367,6 +390,8 @@ function ItemEditor({
           if (edit.variantOf && required("name").toLowerCase() === edit.variantOf.name.trim().toLowerCase())
             throw new FieldIssue("name", "Distingue esta variante por tamaño, sabor o presentación.");
           if (edit.variantOf && !fields.recipe) throw new Error("Elige una receta para esta variante.");
+          if (preparation && !selectedRecipe) throw new Error("Elige una receta para continuar.");
+          if (compare && !fields.portions && !customSize) throw new Error("Elige cómo vas a vender la tanda.");
           if (formatStep) {
             required("name");
             count("portions");
@@ -761,7 +786,7 @@ function ItemEditor({
           )}
           {kind === "link" && selectedRecipe && product && (
             <ProductEstimate
-              session={session}
+              costs={costs}
               recipe={selectedRecipe}
               unit={saleUnit(product)}
               portions={String(product.portions)}
@@ -771,7 +796,18 @@ function ItemEditor({
           )}
           {formatStep && (
             <>
-              {selectedRecipe && !edit.perServing && (
+              {compare ? (
+                <PreparationPicker
+                  yieldCount={selectedRecipe.portions}
+                  selected={enterSize ? "custom" : fields.portions}
+                  costs={costs}
+                  pick={(value) => {
+                    setCustomSize(value === "custom");
+                    update("portions", value === "custom" ? "" : value);
+                    if (value === "custom") requestAnimationFrame(() => inputs.current.portions?.focus());
+                  }}
+                />
+              ) : selectedRecipe && !edit.perServing && (
                 <Field label="¿Cómo lo vendes?">
                   <Chips
                     items={[...sizes, { key: "custom", label: "Otra cantidad" }]}
@@ -798,7 +834,7 @@ function ItemEditor({
                   nombre que la distinga.
                 </Text>
               )}
-              {format && (
+              {format && (!compare || enterSize) && (
                 <Text accessibilityLiveRegion="polite" style={s.label}>
                   {format.batches === 1 ? "Una tanda" : format.batches + " tandas"} rinde
                   {format.batches === 1 ? "" : "n"} {format.units}{" "}
@@ -811,7 +847,7 @@ function ItemEditor({
                   .
                 </Text>
               )}
-              {!selectedRecipe && (
+              {!selectedRecipe && !preparation && (
                 <Text style={s.label}>
                   Podrás guardar el producto. Para cotizar o tomar pedidos tendrás que vincular una receta.
                 </Text>
@@ -866,7 +902,7 @@ function ItemEditor({
               )}
               {selectedRecipe && (
                 <ProductEstimate
-                  session={session}
+                  costs={costs}
                   recipe={selectedRecipe}
                   portions={fields.portions}
                   packaging={fields.packaging}

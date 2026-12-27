@@ -356,8 +356,9 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 0 && (
         <>
           <Text style={s.text}>
-            Una tanda es lo que preparas de una sola vez. Si horneas 12 brownies, escribe 12 aunque luego los
-            vendas en cajas.
+            {data.activity === "preparations"
+              ? "Si una torta alcanza para 12 personas, escribe 12. Después puedes venderla entera o por porciones. Si haces 24 galletas, escribe 24 aunque las vendas en cajas."
+              : "Una tanda es lo que preparas de una sola vez. Si horneas 12 brownies, escribe 12 aunque luego los vendas en cajas."}
           </Text>
           <View style={s.row}>
             {cover}

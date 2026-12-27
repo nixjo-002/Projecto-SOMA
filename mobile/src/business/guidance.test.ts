@@ -9,6 +9,8 @@ import {
   presentationName,
   afterSave,
   formats,
+  preparationFormats,
+  presentationDrafts,
   orderSize,
   packSizes,
   quotable,
@@ -79,4 +81,35 @@ it("cotiza dos cajas de cuatro con una tanda de doce y cobra dos empaques", () =
   expect(quoteTotals("2", "", 25)).toBeNull();
   expect(quoteTotals("1,5", "4", 25)).toBeNull();
   expect(quoteTotals("2", "3.456", 25)).toBeNull();
+});
+
+it("compara torta entera, porción y cajas sin multiplicar el costo redondeado", () => {
+  const options = preparationFormats(12, 1001);
+  expect(options.map(({ key, minimum }) => [key, minimum])).toEqual([
+    ["1", 84], ["4", 334], ["6", 501], ["12", 1001],
+  ]);
+  expect(options.at(-1)?.title).toBe("Preparación completa");
+  expect(preparationFormats(1, 0)).toMatchObject([{ key: "1", minimum: 0 }]);
+  expect(preparationFormats(7).map((o) => o.minimum)).toEqual([undefined, undefined]);
+});
+
+it("mantiene la cantidad correcta al cotizar una torta completa y una caja", () => {
+  for (const size of preparationFormats(12, 1800)) {
+    const count = Number(size.key);
+    const quote = orderSize(String(12 / count), count, 12);
+    expect(quote).toEqual({ batches: 1, needed: 12, spare: 0 });
+  }
+});
+
+it("recupera precio y empaque de cada presentación solo dentro del mismo editor", () => {
+  const change = presentationDrafts();
+  const slice = { recipe: "cake", portions: "1", price: "1.50", packaging: "0.10" };
+  const whole = { recipe: "cake", portions: "12", price: "15", packaging: "1" };
+  const other = { ...whole, recipe: "pie" };
+  const empty = { price: "", packaging: "0.00" };
+  expect(change(slice, whole)).toEqual(empty);
+  expect(change(whole, slice)).toEqual({ price: "1.50", packaging: "0.10" });
+  expect(change(slice, whole)).toEqual({ price: "15", packaging: "1" });
+  expect(change(whole, other)).toEqual(empty);
+  expect(presentationDrafts()(slice, whole)).toEqual(empty);
 });

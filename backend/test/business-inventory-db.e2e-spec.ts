@@ -93,6 +93,105 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('cotiza la torta entera o por porciones y descuenta una sola tanda al venderla', async () => {
+    const owner = randomUUID();
+    owners.push(owner);
+    await pool.query(
+      "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Dulce','Taller',$2,$3,'!')",
+      [
+        owner,
+        String(Math.floor(Math.random() * 9e9) + 1e9),
+        owner + '@example.invalid',
+      ],
+    );
+    const { id } = await shop.create(owner, 'Dulce Taller', 'preparations');
+    const { id: offer } = await shop.offer(owner, {
+      name: 'Mezcla de chocolate',
+      supplier: 'Trigal',
+      unit: 'g',
+      size: 1000,
+      cents: 800,
+    });
+    await stock.purchase(owner, {
+      version: 0,
+      offer,
+      packs: 1,
+      cents: 800,
+      paid: 800,
+    });
+    const { id: recipe } = await shop.recipe(owner, {
+      name: 'Torta de chocolate',
+      portions: 12,
+      active: 30,
+      waiting: 40,
+      hourly: 600,
+      extras: 100,
+      steps: '',
+      ingredients: [{ offer, quantity: 500 }],
+    });
+    expect(await shop.recipeCost(owner, recipe)).toMatchObject({ cost: 800 });
+    const cake = await shop.product(owner, {
+      name: 'Torta completa',
+      recipe,
+      portions: 12,
+      price: 1500,
+      packaging: 100,
+    });
+    const slice = await shop.product(owner, {
+      name: 'Porción',
+      recipe,
+      portions: 1,
+      price: 150,
+      packaging: 10,
+    });
+    const quote = { offers: [offer], save: false, goal: 30 };
+    expect(
+      await shop.quote(owner, {
+        ...quote,
+        product: cake.id,
+        price: 1500,
+        quantity: 1,
+      }),
+    ).toMatchObject({ cost: 900 });
+    expect(
+      await shop.quote(owner, {
+        ...quote,
+        product: slice.id,
+        price: 150,
+        quantity: 12,
+      }),
+    ).toMatchObject({ cost: 920 });
+    await stock.batch(owner, {
+      recipe,
+      version: 1,
+      batches: 1,
+      produced: 12,
+      confirm: true,
+      expectedCost: 800,
+      expiry: '2090-01-01',
+    });
+    await stock.counterSale(owner, {
+      product: cake.id,
+      version: 2,
+      source: 'stock',
+      quantity: 1,
+      price: 1500,
+      method: 'cash',
+      confirm: true,
+      expectedCost: 900,
+    });
+    const state = await inventory(db, id);
+    expect(state.lots.filter((l) => l.remaining)).toMatchObject([
+      { offer, remaining: 50000, value: 400 },
+    ]);
+    const book = await cashBook(pool, id);
+    expect(book.balance).toBe(700);
+    expect(await shop.insights(owner, book.today.slice(0, 7))).toMatchObject({
+      sales: 1500,
+      cost: 900,
+      profit: 600,
+    });
+  });
   it('prepara sin pedidos, guarda el rendimiento real y vende sin volver a consumir', async () => {
     const a = randomUUID(),
       b = randomUUID();

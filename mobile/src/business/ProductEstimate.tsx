@@ -1,14 +1,13 @@
 import { Text } from "react-native";
-import type { Session } from "../api";
 import { GhostButton } from "../member/finance/kit";
 import { Card, Eyebrow, s } from "../member/ui";
 import { money, numberField, type Recipe } from "./model";
-import { useCosts } from "./RecipeSimulator";
+import type { useCosts } from "./RecipeSimulator";
 import { presentation, simulate } from "./simulation";
 
 export function ProductEstimate({
   recipe,
-  session,
+  costs,
   portions,
   packaging,
   price,
@@ -16,7 +15,7 @@ export function ProductEstimate({
   suggest,
 }: {
   recipe: Recipe;
-  session: Session;
+  costs: ReturnType<typeof useCosts>;
   portions: string;
   packaging: string;
   price: string;
@@ -24,7 +23,7 @@ export function ProductEstimate({
   suggest?: (v: string) => void;
 }) {
   const plan = presentation(recipe.portions, portions);
-  const { current, retry } = useCosts(session, recipe, plan?.batches ?? 0);
+  const { current, retry } = costs;
   if (!plan) return null;
   if (current?.error) return <GhostButton label="Volver a calcular el costo" onPress={retry} />;
   if (!current?.data) return <Text style={s.small}>Calculando el costo de producción…</Text>;

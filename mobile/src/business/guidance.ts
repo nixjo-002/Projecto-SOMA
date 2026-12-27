@@ -133,3 +133,33 @@ export function orderEntry(
     help: "Ya tienes una receta. Elige cómo la vendes y a qué precio.",
   };
 }
+
+// Las opciones rápidas siempre dividen una tanda sin sobrantes.
+export function preparationFormats(yieldCount: number, batchCost?: number) {
+  return formats(yieldCount).map(({ key, label }) => {
+    const size = Number(key);
+    const units = yieldCount / size;
+    return {
+      key,
+      title: units === 1 ? "Preparación completa" : size === 1 ? "Por porción" : label,
+      detail: units === 1
+        ? "1 producto de " + yieldCount + (yieldCount === 1 ? " porción" : " porciones")
+        : size === 1 ? units + " porciones individuales" : units + " cajas por tanda",
+      minimum: batchCost === undefined ? undefined : Math.ceil(batchCost / units),
+    };
+  });
+}
+
+// Se conserva solo mientras está abierto el editor de este producto.
+export function presentationDrafts() {
+  const prices = new Map<string, { price: string; packaging: string }>();
+  return (current: Record<string, string>, next: Record<string, string>) => {
+    if (current.portions && current.recipe) {
+      prices.set(current.recipe + "/" + current.portions, {
+        price: current.price,
+        packaging: current.packaging,
+      });
+    }
+    return prices.get(next.recipe + "/" + next.portions) ?? { price: "", packaging: "0.00" };
+  };
+}

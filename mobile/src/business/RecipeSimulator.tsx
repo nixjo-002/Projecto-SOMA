@@ -20,15 +20,15 @@ type Costs = {
 };
 type Load = { key: string; data?: Costs; error?: string };
 
-export function useCosts(session: Session, recipe: Recipe, batches: number) {
+export function useCosts(session: Session, recipe: Recipe | undefined, batches: number) {
   const [load, setLoad] = useState<Load>();
   const [attempt, retry] = useState(0);
   // Todas las cantidades de una misma tanda requieren la misma producción.
-  const first = (batches - 1) * recipe.portions + 1;
-  const path = "business/recipes/" + recipe.id + "/cost" + (batches > 1 ? "/" + first : "");
+  const first = (batches - 1) * (recipe?.portions ?? 0) + 1;
+  const path = recipe ? "business/recipes/" + recipe.id + "/cost" + (batches > 1 ? "/" + first : "") : "";
   const key = path + "#" + attempt;
   useEffect(() => {
-    if (!batches || load?.key === key) return;
+    if (!path || !batches || load?.key === key) return;
     let live = true;
     const timer = setTimeout(
       () => {
