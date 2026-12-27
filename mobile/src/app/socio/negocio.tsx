@@ -30,7 +30,7 @@ import { businessTabs, sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState, useRef, useMemo } from "react";
+import { useCallback, useEffect, useState, useRef, useMemo } from "react";
 import { BackHandler, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
@@ -41,7 +41,8 @@ import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
 import { CostSettings, CostShortcut } from "../../business/CostSettings";
 import { Editor, type Edit } from "../../business/Editor";
-import { latest, recipeName, type Workshop } from "../../business/model";
+import { collectionDetail, type CollectionNotice } from "../../business/collection";
+import { latest, money, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
@@ -51,6 +52,13 @@ function Business({ session }: { session: Session }) {
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
+  const [notice, setNotice] = useState<CollectionNotice>();
+  const recorded = data && notice && collectionDetail(data, notice);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 12000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const colors = palette(data?.identity?.theme);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [recipeHistory, showRecipes] = useState(false);
@@ -203,6 +211,19 @@ function Business({ session }: { session: Session }) {
         )}
         {data && (
           <>
+            {section === "order" && notice && !task && (
+              <Card>
+                <Text style={s.label} accessibilityLiveRegion="polite">
+                  {notice.repeated ? "Este cobro ya estaba registrado" : "Cobro registrado"} · {money(notice.cents)}
+                </Text>
+                {recorded && (
+                  <GhostButton label="Ver o corregir el cobro" onPress={() => {
+                    setNotice(undefined);
+                    setTask(recorded);
+                  }} />
+                )}
+              </Card>
+            )}
             {!section && (
               <BusinessHome sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
@@ -521,7 +542,8 @@ function Business({ session }: { session: Session }) {
             setTask(null);
             void load();
           }}
-          saved={(tab) => {
+          saved={(tab, collection) => {
+            setNotice(collection);
             setTask(null);
             setPage((page === "balances" || page === "order/collect") && tab === "order" && (task.kind === "detail" || task.kind === "sale") ? page : tab);
             void load();

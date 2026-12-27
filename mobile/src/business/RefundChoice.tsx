@@ -7,7 +7,7 @@ export type RefundKind = "correction" | "commercial";
 export function RefundChoice({ value, select }: { value: RefundKind; select: (v: RefundKind) => void }) {
   return (
     <>
-      <Text style={s.label}>¿Por qué devuelves el dinero?</Text>
+      <Text style={s.label}>¿Qué quieres hacer?</Text>
       <Segmented
         adaptive
         value={value}
@@ -20,7 +20,7 @@ export function RefundChoice({ value, select }: { value: RefundKind; select: (v:
       <Text style={s.text}>
         {value === "commercial"
           ? "El total de la venta baja. El cliente no tendrá que pagar de nuevo ese importe. El resultado de este mes también bajará."
-          : "El importe volverá a quedar pendiente de cobro. Si acordaste devolverlo para siempre, elige Reembolso definitivo."}
+          : "Indica cuánto restar del cobro. Ese importe volverá a quedar pendiente."}
       </Text>
     </>
   );

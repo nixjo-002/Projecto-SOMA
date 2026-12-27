@@ -1,3 +1,5 @@
+import { CollectionButton } from "./CollectionButton";
+import type { CollectionNotice } from "./collection";
 import { quoteCosts } from "./quoteCosts";
 import { OrderInstructions } from "./OrderInstructions";
 import { deliveryAction, deliveryBalance } from "./handoff";
@@ -59,7 +61,7 @@ type Props = {
   task: Task;
   close: () => void;
   refresh: () => Promise<void>;
-  saved: (tab: string) => void;
+  saved: (tab: string, notice?: CollectionNotice) => void;
 };
 type Mode = "run" | "plan" | "customer" | "create" | "detail" | "move" | "pay" | "refund";
 const titles = {
@@ -70,7 +72,7 @@ const titles = {
   detail: "Detalle del pedido",
   move: "Reprogramar",
   pay: "Registrar cobro",
-  refund: "Registrar devolución",
+  refund: "Corregir o devolver",
 };
 const actions: Partial<Record<Status, string>> = {
   preparing: "Iniciar preparación",
@@ -169,7 +171,7 @@ function LineSheet({
     setReason("correction");
     setMode(m);
     setError("");
-    setAmount("");
+    setAmount(m === "pay" && order ? (due(order) / 100).toFixed(2) : "");
   }
   function back() {
     if (
@@ -193,13 +195,17 @@ function LineSheet({
     } else if (mode === task.kind || (mode === "run" && task.kind === "detail" && task.prepare)) close();
     else change(task.kind);
   }
-  async function send(path: string, body: unknown) {
+  async function send(path: string, body: unknown, notice?: CollectionNotice) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError("");
     try {
       const result = await api<{ id?: string; repeated?: boolean }>("business/" + path, session, body);
+      if (notice) {
+        saved("order", { ...notice, repeated: result.repeated });
+        return;
+      }
       if (result.repeated) {
         setDialog({
           title: "Movimiento ya registrado",
@@ -297,31 +303,31 @@ function LineSheet({
         (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
       );
   }
-  function collect(o: Order) {
+  function reviewRefund(o: Order) {
     try {
       const cents = numberField(amount, "Importe", true, 1, 100000000000);
       if (cents > limit) throw new Error("El máximo es " + money(limit) + ".");
       review(
-        commercial ? "Confirmar reembolso definitivo" : refund ? "Confirmar devolución" : "Confirmar cobro",
+        commercial ? "Confirmar reembolso definitivo" : "Confirmar ajuste",
         [selected?.name, product].filter(Boolean).join(" · "),
         "collections",
         {
           quote: o.quote,
           sequence: o.entries.length + 1,
-          cents: refund ? -cents : cents,
+          cents: -cents,
           commercial,
           method,
         },
-        refund,
+        true,
         [
-          { label: refund ? "A devolver" : "A registrar", value: money(cents), highlight: true },
+          { label: commercial ? "A devolver" : "A descontar del cobro", value: money(cents), highlight: true },
           { label: "Medio de pago", value: method === "cash" ? "Efectivo" : "Transferencia" },
           {
             label: "Saldo posterior",
-            value: money(commercial ? due(o) : due(o) + (refund ? cents : -cents)),
+            value: money(commercial ? due(o) : due(o) + cents),
           },
         ],
-        "Registra solo dinero que ya cambió de manos.",
+        commercial ? "Este reembolso reduce el total de la venta." : "El ajuste quedará en el historial y el importe volverá a estar pendiente.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -724,7 +730,7 @@ function LineSheet({
               (due(order) > 0 ? (
                 <>
                   <PrimaryButton
-                    label={"Registrar cobro · " + money(due(order))}
+                    label={"Cobrar · " + money(due(order))}
                     onPress={() => change("pay")}
                     busy={busy}
                   />
@@ -780,12 +786,12 @@ function LineSheet({
                   {order.status !== "ready" &&
                     (openOrder(order) ? (
                       <GhostButton
-                        label={paid(order) ? "Registrar cobro" : "Registrar anticipo o cobro"}
+                        label={paid(order) ? "Cobrar" : "Cobrar anticipo o saldo"}
                         onPress={() => change("pay")}
                         disabled={busy}
                       />
                     ) : (
-                      <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+                      <PrimaryButton label="Cobrar" onPress={() => change("pay")} busy={busy} />
                     ))}
                   <PaymentAgreement
                     order={order}
@@ -796,7 +802,7 @@ function LineSheet({
                 </>
               )}
               {!order.cart && paid(order) > 0 && (
-                <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
+                <GhostButton label="Corregir cobro o devolver dinero" onPress={() => change("refund")} disabled={busy} />
               )}
             </Card>
             {order.production?.counter && order.production.result ? (
@@ -842,31 +848,42 @@ function LineSheet({
             <Text style={s.label}>
               {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
             </Text>
+            {refund && !deliveredRefund && <Text style={s.small}>Indica cuánto restar del cobro. Ese importe volverá a quedar pendiente.</Text>}
             {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
-            <Field label="Importe (USD)">
+            <Field label={refund ? "Importe (USD)" : "Importe recibido (USD)"}>
               <BusinessInput
+                selectTextOnFocus
                 accessibilityLabel="Importe"
                 keyboardType="decimal-pad"
                 value={amount}
-                onChangeText={setAmount}
+                editable={!busy}
+                onChangeText={(text) => { setAmount(text); setError(""); }}
               />
             </Field>
-            <GhostButton label={"Usar " + money(limit)} onPress={() => setAmount((limit / 100).toFixed(2))} />
+            {(refund || amount !== (limit / 100).toFixed(2)) && (
+              <GhostButton disabled={busy} label={"Usar " + money(limit)} onPress={() => {
+                setAmount((limit / 100).toFixed(2));
+                setError("");
+              }} />
+            )}
             <Segmented
               adaptive
               value={method}
-              onChange={setMethod}
+              onChange={(next) => { if (!busy) setMethod(next); }}
               options={[
                 { value: "cash", label: "Efectivo" },
                 { value: "transfer", label: "Transferencia" },
               ]}
             />
-            <Text style={s.small}>Este registro no mueve dinero en el banco ni modifica los ahorros.</Text>
-            <PrimaryButton
-              busy={busy}
-              label={refund ? "Revisar devolución" : "Revisar cobro"}
-              onPress={() => collect(order)}
-            />
+            {refund ? (
+              <PrimaryButton busy={busy} label={commercial ? "Revisar reembolso" : "Revisar ajuste"} onPress={() => reviewRefund(order)} />
+            ) : (
+              <CollectionButton amount={amount} balance={limit} busy={busy} register={(cents) => {
+                const sequence = order.entries.length + 1;
+                void send("collections", { quote: order.quote, sequence, cents, method, commercial: false },
+                  { target: { quote: order.quote }, sequence, cents, method });
+              }} />
+            )}
           </>
         )}
         {!!error && <FormError text={error} />}

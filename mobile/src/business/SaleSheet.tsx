@@ -1,3 +1,5 @@
+import { CollectionButton } from "./CollectionButton";
+import type { CollectionNotice } from "./collection";
 import { PurchaseRow } from "./PurchaseRow";
 import { deliveryAction, deliveryBalance } from "./handoff";
 import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
@@ -35,7 +37,7 @@ type Props = {
   session: Session;
   open: (task: Task) => void;
   close: () => void;
-  saved: (tab: string) => void;
+  saved: (tab: string, notice?: CollectionNotice) => void;
 };
 function dollars(value: string, max: number, label: string) {
   return numberField(value || "0", label, true, 0, max);
@@ -93,7 +95,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
     net = undefined;
   }
   const limit = draft ? (net ?? 0) : refund ? total.received : total.due;
-  const paymentLabel = draft ? "Anticipo recibido" : refund ? "Devolución" : "Cobro";
+  const paymentLabel = draft ? "Anticipo recibido" : refund ? "Corregir o devolver" : "Cobro";
   const consistent = entries.reduce((n, e) => n + e.cents, 0) === total.received;
   async function run(fn: () => Promise<void>) {
     if (sending.current) return;
@@ -137,7 +139,18 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       ],
     });
   }
+  function register(cents: number) {
+    if (draft || mode !== "pay" || !consistent || total.cancelled) return;
+    const sequence = entries.length + 1;
+    void run(async () => {
+      const result = await api<{ repeated?: boolean }>("business/sale-payment", session, {
+        cart, sequence, payment: { commercial: false, cents, method, reference: reference.trim(), proof },
+      });
+      saved("order", { target: { cart }, sequence, cents, method, repeated: result.repeated });
+    });
+  }
   function review() {
+    if (!draft && !refund) return;
     try {
       const cents = dollars(amount, limit, paymentLabel);
       if (!cents && (!draft || proof || reference.trim())) throw Error("Indica el importe del movimiento.");
@@ -190,7 +203,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         );
       } else {
         confirm(
-          commercial ? "Reembolso definitivo" : refund ? "Registrar devolución" : "Registrar cobro",
+          commercial ? "Reembolso definitivo" : "Confirmar ajuste",
           customerName ?? "Venta",
           "sale-payment",
           { sequence: entries.length + 1, payment },
@@ -233,19 +246,25 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         {paymentLabel}
         {draft ? " · Opcional" : ""}
       </Eyebrow>
+      {refund && !deliveredRefund && <Text style={s.small}>Indica cuánto restar del cobro. Ese importe volverá a quedar pendiente.</Text>}
       {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
       <Field label={"Importe en USD · Máximo " + money(limit)}>
         <BusinessInput
           currency
+          selectTextOnFocus
           accessibilityLabel={paymentLabel}
           value={amount}
           keyboardType="decimal-pad"
-          onChangeText={setAmount}
+          editable={!busy}
+          onChangeText={(text) => { setAmount(text); setError(""); }}
           placeholder="0.00"
         />
       </Field>
-      {!draft && !refund && limit > 0 && (
-        <GhostButton label={"Usar saldo completo · " + money(limit)} onPress={() => setAmount((limit / 100).toFixed(2))} />
+      {!draft && !refund && limit > 0 && amount !== (limit / 100).toFixed(2) && (
+        <GhostButton disabled={busy} label={"Usar saldo completo · " + money(limit)} onPress={() => {
+          setAmount((limit / 100).toFixed(2));
+          setError("");
+        }} />
       )}
       <Segmented
         adaptive
@@ -254,11 +273,12 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
           { label: "Transferencia", value: "transfer" },
         ]}
         value={method}
-        onChange={setMethod}
+        onChange={(next) => { if (!busy) setMethod(next); }}
       />
       <Field label="Referencia opcional">
         <BusinessInput
           value={reference}
+          editable={!busy}
           onChangeText={setReference}
           maxLength={100}
           accessibilityLabel="Referencia"
@@ -450,7 +470,15 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         ) : mode !== "detail" ? (
           <>
             {paymentFields}
-            <PrimaryButton label="Revisar movimiento" onPress={review} busy={busy} />
+            {refund ? (
+              <PrimaryButton label={commercial ? "Revisar reembolso" : "Revisar ajuste"} onPress={review} busy={busy} />
+            ) : (
+              consistent && !total.cancelled ? (
+                <CollectionButton amount={amount} balance={limit} busy={busy} register={register} />
+              ) : (
+                <FormError text="La venta cambió. Vuelve a abrirla para consultar el saldo." />
+              )
+            )}
           </>
         ) : (
           <>
@@ -499,7 +527,10 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               <>
                 {total.due > 0 && (
                   <>
-                    <PrimaryButton label="Registrar cobro" busy={busy} onPress={() => setMode("pay")} />
+                    <PrimaryButton label={"Cobrar · " + money(total.due)} busy={busy} onPress={() => {
+                      setAmount((total.due / 100).toFixed(2));
+                      setMode("pay");
+                    }} />
                     <PaymentAgreement
                       order={lines[0]}
                       balance={total.due}
@@ -532,7 +563,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 )}
                 {total.received > 0 && (
                   <GhostButton
-                    label="Registrar devolución"
+                    label="Corregir cobro o devolver dinero"
                     disabled={busy}
                     onPress={() => {
                       setReason("correction");
