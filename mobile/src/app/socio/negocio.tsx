@@ -229,6 +229,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "cash" && data.cash && (
               <CashPanel
+                buy={() => setPage("purchases/new")}
                 showSummary={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
                 bills={page === "cash/bills"}
                 data={data}
