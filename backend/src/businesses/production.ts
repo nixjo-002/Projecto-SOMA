@@ -15,6 +15,7 @@ export type Lot = {
   source: string | null;
 };
 export type Snapshot = {
+  extra?: { name: string; cost: number; charge: number };
   recipe: StoredRecipe;
   product: { portions: number; packaging: number };
   quantity: number;
@@ -177,11 +178,15 @@ export function planRun(
     steps,
     sale: q.sale,
     estimated: q.cost,
+    ...(q.extra && { extraCost: q.extra.cost * q.quantity }),
     packaging: q.quantity * q.product.packaging,
   };
 }
 export type Run = ReturnType<typeof planRun>;
-export function closeRun(run: Run, d: Pick<FinishDto, 'yields' | 'packaging'>) {
+export function closeRun(
+  run: Run,
+  d: Pick<FinishDto, 'yields' | 'packaging' | 'extraCost'>,
+) {
   if (d.yields.length !== run.steps.length)
     throw new BadRequestException('Revisa el rendimiento de cada preparación.');
   const pool = new Map<string, Lot>();
@@ -235,14 +240,18 @@ export function closeRun(run: Run, d: Pick<FinishDto, 'yields' | 'packaging'>) {
       held,
     };
   });
+  if (d.extraCost !== undefined && run.extraCost === undefined)
+    throw new BadRequestException('Este pedido no incluye un adicional.');
+  const extraCost = d.extraCost ?? run.extraCost ?? 0;
   const total = check(
-    materials + labor + extras + reused + d.packaging - retained,
+    materials + labor + extras + reused + d.packaging + extraCost - retained,
   );
   const final = pool.get(run.steps[run.steps.length - 1].recipe);
-  if (!final || final.cents + d.packaging !== total)
+  if (!final || final.cents + d.packaging + extraCost !== total)
     throw new BadRequestException('No se pudo conciliar el costo.');
   return {
     results,
+    ...(run.extraCost !== undefined && { extraCost }),
     materials,
     labor,
     extras,

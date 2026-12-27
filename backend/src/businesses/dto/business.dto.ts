@@ -141,7 +141,41 @@ class SimulationDto {
   @amount(1) list: number;
   @amount(0, 99) discount: number;
 }
+class QuoteExtraDto {
+  @label() name: string;
+  @amount() cost: number;
+  @amount() charge: number;
+}
+
 export class QuoteDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => QuoteExtraDto)
+  extra?: QuoteExtraDto;
+  @ValidateIf((_, v) => v !== undefined)
+  @label()
+  client?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  customer?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d{2}-\d{2}-\d{2}$/)
+  day?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBase64()
+  @MaxLength(900000)
+  photo?: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  replacement?: boolean;
+  @ValidateIf((_, v) => v !== undefined)
+  @amount(0, 100_000_000_000)
+  expectedCost?: number;
   @ValidateIf((_, v) => v !== undefined)
   @IsObject()
   @ValidateNested()

@@ -6,7 +6,11 @@ import {
 } from './dto/cost-defaults.dto';
 import { CashDto } from './dto/cash.dto';
 import { cashBook, recordCash } from './cash';
-import { priceReview } from './price-review';
+import {
+  priceReview,
+  replacementRecipes,
+  type Offer as CurrentOffer,
+} from './price-review';
 import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
 import { agenda } from './orders.service';
@@ -420,7 +424,10 @@ export class BusinessesService {
   async photo(
     owner: string,
     key: string,
-    table: 'business_products' | 'business_recipes' = 'business_products',
+    table:
+      | 'business_products'
+      | 'business_recipes'
+      | 'business_quotes' = 'business_products',
     thumbnail = false,
   ) {
     const [row] = await this.rows<{ photo: Buffer }>(
@@ -458,7 +465,20 @@ export class BusinessesService {
     const recipe = await this.findRecipe(id, product.recipe);
     if (q.offers.length !== recipe.ingredients.length)
       throw new BadRequestException('Revisa los insumos.');
+    if (q.simulation && (q.extra || q.replacement))
+      throw new BadRequestException('Revisa las condiciones de la simulación.');
+    if (
+      q.day &&
+      new Date(q.day + 'T00:00:00Z').toJSON()?.slice(0, 10) !== q.day
+    )
+      throw new BadRequestException('Revisa la fecha tentativa.');
+    const price = q.price + (q.extra?.charge ?? 0);
+    if (price > 10_000_000)
+      throw new BadRequestException(
+        'El precio con el adicional supera el límite.',
+      );
     const terms = simulationTerms(q, product, recipe);
+    const originalIds = recipe.ingredients.map((i) => i.id);
     const offers = await this.offers(id, q.offers);
     recipe.ingredients = recipe.ingredients.map((item, i) => {
       const next = offers[i];
@@ -469,26 +489,80 @@ export class BusinessesService {
         throw new BadRequestException('El insumo o la unidad no coincide.');
       return { ...next, quantity: item.quantity, waste: item.waste ?? 0 };
     });
+    const catalog = recipe.components?.length ? await this.recipes(id) : [];
+    const order = { ...q, price };
+    const base = calculate(recipe, product, order, catalog);
+    let totals = base;
+    let priced = recipe;
+    const changes = new Set<string>();
+    if (q.replacement !== undefined) {
+      const current = await this.rows<CurrentOffer>(
+        'SELECT id,name,supplier,unit,size,cents,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
+        [id],
+      );
+      // Conservar los identificadores de consumo. Solo se estima el precio de reposición.
+      const used = [recipe, ...base.preparations.map((p) => p.recipe)];
+      const [root, ...parts] = replacementRecipes(used, current);
+      root.ingredients = root.ingredients.map((item, i) =>
+        originalIds[i] !== item.id ? recipe.ingredients[i] : item,
+      );
+      [root, ...parts].forEach((r, index) =>
+        r.ingredients.forEach((item, i) => {
+          if (item.cents !== used[index].ingredients[i].cents)
+            changes.add(item.name);
+        }),
+      );
+      if (q.replacement && changes.size) {
+        priced = root;
+        totals = calculate(root, product, order, parts);
+      }
+    }
+    if (
+      q.save &&
+      q.expectedCost !== undefined &&
+      q.expectedCost !== totals.cost
+    )
+      throw new ConflictException(
+        'Cambió el costo. Vuelve a calcular antes de guardar.',
+      );
+    let client = q.client;
+    if (q.customer) {
+      const [record] = await this.rows<{ name: string }>(
+        'SELECT name FROM business_customers WHERE business_id=$1 AND id=$2 AND id <> business_id',
+        [id, q.customer],
+      );
+      if (!record)
+        throw new BadRequestException('Revisa el cliente seleccionado.');
+      client = record.name;
+    }
+    const photo = q.save && q.photo ? await this.preparePhoto(q) : null;
     const snapshot = {
       ...(terms && { simulation: terms }),
+      ...(changes.size && {
+        pricing: {
+          names: [...changes],
+          original: base.cost,
+          replacement: q.replacement,
+        },
+      }),
+      ...(q.extra && { extra: q.extra }),
+      ...(q.notes && { notes: q.notes }),
+      ...(client && { client }),
+      ...(q.customer && { customer: q.customer }),
+      ...(q.day && { day: q.day }),
+      ...(photo && { reference: true }),
       product,
-      recipe,
+      recipe: priced,
       quantity: q.quantity,
-      price: q.price,
+      price,
       goal: q.goal,
-      ...calculate(
-        recipe,
-        product,
-        q,
-        recipe.components?.length ? await this.recipes(id) : [],
-      ),
+      ...totals,
     };
-    // Las ofertas y recetas son inmutables. El cliente solo elige sus identificadores.
     const result = { ...snapshot, shopping: shopping(snapshot) };
     if (!q.save) return result;
     const [saved] = await this.rows<{ id: string; created_at: Date }>(
-      'INSERT INTO business_quotes(business_id,product,snapshot) VALUES ($1,$2,$3) RETURNING id,created_at',
-      [id, q.product, JSON.stringify(snapshot)],
+      'INSERT INTO business_quotes(business_id,product,snapshot,photo) VALUES ($1,$2,$3,$4) RETURNING id,created_at',
+      [id, q.product, JSON.stringify(snapshot), photo],
     );
     return { ...result, ...saved };
   }

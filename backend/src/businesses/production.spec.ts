@@ -166,3 +166,29 @@ it('separa el costo de la masa sobrante y agrupa el chocolate de las dos etapas'
     ],
   });
 });
+
+it('carga el adorno por unidad vendida, sin repartirlo entre los sobrantes', () => {
+  const custom = planRun(
+    {
+      ...q,
+      sale: 2700,
+      cost: 1360,
+      extra: { name: 'Rosas', cost: 300, charge: 500 },
+    },
+    [{ ...lot }],
+    [],
+  );
+  expect(closeRun(custom, dto)).toMatchObject({
+    extraCost: 900,
+    total: 1260,
+    profit: 1440,
+    variance: -100,
+  });
+  expect(closeRun(custom, { ...dto, extraCost: 600 })).toMatchObject({
+    total: 960,
+    extraCost: 600,
+  });
+  expect(() =>
+    closeRun(planRun(q, [{ ...lot }], []), { ...dto, extraCost: 1 }),
+  ).toThrow('adicional');
+});

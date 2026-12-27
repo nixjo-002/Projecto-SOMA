@@ -61,14 +61,16 @@ export function dependencies(
 export function calculate(
   recipe: Recipe,
   product: Pick<ProductDto, 'portions' | 'packaging'>,
-  order: Pick<QuoteDto, 'quantity' | 'price' | 'goal'>,
+  order: Pick<QuoteDto, 'quantity' | 'price' | 'goal' | 'extra'>,
   catalog: StoredRecipe[] = [],
 ) {
   const ordered = dependencies(recipe, catalog);
   const { quantity, price, goal } = order;
   const demand = quantity * product.portions;
   const batches = Math.ceil(demand / recipe.portions);
-  let numerator = BigInt(quantity * product.packaging);
+  let numerator = BigInt(
+    quantity * (product.packaging + (order.extra?.cost ?? 0)),
+  );
   let denominator = 1n;
   let minutes = 0;
   const needs = new Map<string, number>();

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { cashBook } from '../src/businesses/cash';
 import { randomUUID } from 'node:crypto';
@@ -93,6 +94,101 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('mantiene el encargo privado y actualiza solo la cotización nueva de una preparación', async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    const { recipe } = await bakery(owner, other, 1000, 400, 500);
+    const cake = await shop.recipe(owner, {
+      name: 'Torta',
+      portions: 1,
+      active: 1,
+      waiting: 0,
+      hourly: 0,
+      extras: 0,
+      steps: '',
+      ingredients: [],
+      components: [{ recipe: recipe.id, quantity: 4 }],
+    });
+    const product = await shop.product(owner, {
+      recipe: cake.id,
+      portions: 1,
+      name: 'Torta',
+      price: 2800,
+      packaging: 120,
+    });
+    const customer = await orders.customer(owner, { name: 'Ana', phone: '' });
+    const input = {
+      product: product.id,
+      quantity: 2,
+      price: 2800,
+      goal: 30,
+      offers: [],
+      extra: { name: 'Rosas', cost: 300, charge: 500 },
+      day: '2090-02-01',
+      customer: customer.id,
+      notes: 'Lilas',
+      replacement: true,
+      save: false,
+    };
+    const initial = await shop.quote(owner, input);
+    expect(initial).toMatchObject({ cost: 1240, sale: 6600, price: 3300 });
+    const photo = (
+      await sharp({
+        create: { width: 4, height: 4, channels: 3, background: 'red' },
+      })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
+    await shop.quote(owner, {
+      ...input,
+      save: true,
+      photo,
+      expectedCost: initial.cost,
+    });
+    const panel = await shop.dashboard(owner);
+    if (!panel.shop) throw Error('Falta el negocio');
+    const saved = panel.quotes[0];
+    expect(saved.snapshot).toMatchObject({
+      client: 'Ana',
+      notes: 'Lilas',
+      day: input.day,
+      reference: true,
+    });
+    expect(saved.snapshot).not.toHaveProperty('photo');
+    expect(
+      (await shop.photo(owner, saved.id, 'business_quotes')).photo,
+    ).toBeTruthy();
+    await expect(
+      shop.photo(other, saved.id, 'business_quotes'),
+    ).rejects.toThrow();
+    await expect(
+      shop.quote(owner, { ...input, customer: randomUUID() }),
+    ).rejects.toThrow('cliente');
+    await expect(
+      shop.quote(owner, { ...input, day: '2090-02-30' }),
+    ).rejects.toThrow('fecha');
+    await shop.offer(owner, {
+      name: 'Harina',
+      supplier: 'Trigal',
+      unit: 'g',
+      size: 1000,
+      cents: 800,
+    });
+    await expect(
+      shop.quote(owner, { ...input, save: true, expectedCost: initial.cost }),
+    ).rejects.toThrow('Cambió el costo');
+    expect(await shop.quote(owner, input)).toMatchObject({
+      pricing: { original: 1240, names: ['Harina'] },
+      cost: 1640,
+      sale: 6600,
+      profit: 4960,
+    });
+    expect(
+      (await shop.quote(owner, { ...input, replacement: false })).cost,
+    ).toBe(1240);
+    expect(await shop.dashboard(owner)).toMatchObject({ quotes: [saved] });
+  });
   it('revisa una torta sin guardarla y agrupa el relleno compartido antes de costear', async () => {
     const owner = randomUUID(),
       other = randomUUID();
@@ -227,7 +323,8 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       offers: [],
       save: true,
     });
-    if (!('id' in repeat) || typeof repeat.id !== 'string') throw Error('Falta cotización');
+    if (!('id' in repeat) || typeof repeat.id !== 'string')
+      throw Error('Falta cotización');
     expect(repeat.cost).toEqual(quote.cost);
     expect(JSON.stringify(repeat)).not.toContain(notes);
     await orders.order(owner, {

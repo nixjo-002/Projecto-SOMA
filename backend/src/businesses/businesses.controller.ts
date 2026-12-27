@@ -90,6 +90,12 @@ export class BusinessesController {
   ) {
     return this.service.photo(u.sub, id, 'business_recipes', true);
   }
+  @Get('quotes/:id/photo') quotePhoto(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.photo(u.sub, id, 'business_quotes');
+  }
   @Get('recipes/:id/photo') recipePhoto(
     @CurrentUser() u: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,

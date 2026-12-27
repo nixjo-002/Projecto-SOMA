@@ -86,6 +86,11 @@ export class YieldDto {
   @IsInt() @Min(0) @Max(10000000000) extras: number;
 }
 export class FinishDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(100000000000)
+  extraCost?: number;
   @IsUUID() quote: string;
   @IsInt() @Min(0) @Max(10000000000) packaging: number;
   @IsBoolean() confirm: boolean;
