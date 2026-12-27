@@ -116,6 +116,10 @@ suite('Factura de proveedor', () => {
     });
     expect(await cashBook(pool, id)).toMatchObject({
       balance: -301,
+      paidPurchases: [
+        { day: d.purchased, invoice: d.number, supplier: 'Tienda', cents: 86 },
+        { day: d.purchased, invoice: d.number, supplier: 'Tienda', cents: 215 },
+      ],
       bills: [{ remaining: 400, supplier: 'Tienda', invoice: d.number }],
       days: [{ day: d.purchased, outgoing: 301 }],
     });
@@ -175,6 +179,10 @@ suite('Factura de proveedor', () => {
     });
     expect(await cashBook(pool, id)).toMatchObject({
       balance: -301,
+      paidPurchases: [
+        { day: d.purchased, invoice: d.number, supplier: 'Tienda', cents: 86 },
+        { day: d.purchased, invoice: d.number, supplier: 'Tienda', cents: 215 },
+      ],
       bills: [{ remaining: 250 }],
     });
   });

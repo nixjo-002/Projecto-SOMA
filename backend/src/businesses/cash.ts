@@ -26,13 +26,16 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
     rows: [book],
   } = await db.query<Ledger>(
     `
- WITH flows AS (
+ WITH purchases AS (
+ SELECT version,coalesce((detail->>'purchased')::date,(created_at AT TIME ZONE 'America/Guayaquil')::date) AS day,
+   coalesce(detail->>'paid',detail->>'cents')::bigint AS cents,
+   detail->>'name' AS name,detail->>'supplier' AS supplier,detail->>'invoice' AS invoice
+ FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
+ ), flows AS (
  SELECT (created_at AT TIME ZONE 'America/Guayaquil')::date AS day,cents,
    CASE WHEN cents > 0 THEN 'collection' ELSE 'refund' END AS source
  FROM business_collections WHERE business_id=$1
- UNION ALL SELECT coalesce((detail->>'purchased')::date,(created_at AT TIME ZONE 'America/Guayaquil')::date),
-   -coalesce(detail->>'paid',detail->>'cents')::bigint, 'purchase'
- FROM business_stock_events WHERE business_id=$1 AND kind='purchase'
+ UNION ALL SELECT day,-cents,'purchase' FROM purchases
  UNION ALL SELECT day,CASE WHEN kind='deposit' THEN cents ELSE -cents END,kind
  FROM business_cash WHERE business_id=$1 AND kind NOT IN ('bill','close')
  ), grouped AS (
@@ -43,6 +46,7 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  )
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
+ coalesce((SELECT json_agg(p ORDER BY day DESC,version DESC) FROM purchases p WHERE cents>0),'[]') AS "paidPurchases",
  coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,b.extra_quote AS "extraQuote",inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
  FROM business_cash b LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
  LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE b.business_id=$1) e),'[]') AS entries

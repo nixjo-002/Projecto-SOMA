@@ -1,4 +1,4 @@
-import { cashPeriod, type Book } from "./cash";
+import { cashPeriod, kinds, type Book } from "./cash";
 
 export const periods = { day: "Día", week: "Semana", month: "Mes", year: "Año" };
 export type Period = keyof typeof periods;
@@ -78,13 +78,35 @@ export function cashFlow(book: Book, selection: Selection) {
     row.outgoing += day.outgoing;
     rows.set(anchor, row);
   }
-  const entries = book.entries
-    .filter((e) => e.kind !== "close" && e.day >= range.start && e.day <= range.end)
-    .reverse();
+  const movements: { id: string; day: string; label: string; detail: string; cents: number }[] = [];
+  for (const e of book.entries) {
+    if (e.day < range.start || e.day > range.end || e.kind === "close" || e.kind === "bill") continue;
+    movements.push({
+      id: "entry-" + e.sequence,
+      day: e.day,
+      label: e.label,
+      detail: e.extraQuote ? "Adicional del pedido" : kinds[e.kind] + (e.bill ? " #" + e.bill : ""),
+      cents: e.kind === "deposit" ? e.cents : -e.cents,
+    });
+  }
+  for (const p of book.paidPurchases ?? []) {
+    if (p.day < range.start || p.day > range.end || !p.cents) continue;
+    movements.push({
+      id: "purchase-" + p.version,
+      day: p.day,
+      label: p.name,
+      detail: ["Compra", p.supplier, p.invoice && "Factura " + p.invoice].filter(Boolean).join(" · "),
+      cents: -p.cents,
+    });
+  }
+  movements.sort((a, b) => b.day.localeCompare(a.day));
+  const deposits = movements.filter((m) => m.cents > 0);
+  const payments = movements.filter((m) => m.cents < 0);
   return {
     range,
     totals,
-    entries,
+    deposits,
+    payments,
     rows: [...rows.values()].sort((a, b) => b.anchor.localeCompare(a.anchor)),
   };
 }

@@ -47,6 +47,14 @@ export const cashSources = {
 };
 type Movements = Partial<Record<keyof typeof cashSources, number>>;
 export type Book = {
+  paidPurchases?: {
+    version: number;
+    day: string;
+    name: string;
+    supplier: string | null;
+    invoice: string | null;
+    cents: number;
+  }[];
   entries: Entry[];
   bills: Bill[];
   balance: number;

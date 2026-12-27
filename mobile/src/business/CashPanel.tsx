@@ -47,6 +47,7 @@ type Props = {
   session: Session;
   reload: () => Promise<void>;
   orders: () => void;
+  openOrder: (order: Workshop["orders"][number]) => void;
   buy: () => void;
 };
 type Action = { kind: Kind; bill?: Bill; month?: string };
@@ -367,7 +368,7 @@ export function EntryForm({
   );
 }
 
-export function CashPanel({ showSummary, bills, book, data, session, reload, orders, buy }: Props) {
+export function CashPanel({ showSummary, bills, book, data, session, reload, orders, openOrder, buy }: Props) {
   const [tab, select] = useState<"flow" | "bills" | "plan">(bills ? "bills" : "flow");
   const [action, open] = useState<Action>();
   const current = book.today.slice(0, 7);
@@ -467,6 +468,8 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
       {tab === "flow" && (
         <>
           <CashFlow
+            data={data}
+            openOrder={openOrder}
             book={book}
             theme={data.identity?.theme}
             selection={selection}

@@ -1,3 +1,4 @@
+import { CashPayments, type PaymentProps } from "./CashPayments";
 import { useMemo } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -5,21 +6,23 @@ import { brand, control, radius, space } from "../brand";
 import Tap from "../components/Tap";
 import { Card, Hero, BigMoney, Eyebrow, s, Bar } from "../member/ui";
 import { Segmented, GhostButton } from "../member/finance/kit";
-import { Details } from "./Details";
+import { Browse } from "./Browse";
 import { Amount } from "./MoneyRows";
 import { money } from "./model";
-import { cashSources, kinds, type Book } from "./cash";
+import type { Book } from "./cash";
 import { cashFlow, periods, type Selection, type Period } from "./cashRange";
 import { palette } from "./panelIdentity";
 
 const options = (Object.keys(periods) as Period[]).map((value) => ({ value, label: periods[value] }));
 
 export function CashFlow({
+  data,
+  openOrder,
   book,
   theme,
   selection,
   select,
-}: {
+}: PaymentProps & {
   book: Book;
   theme?: string;
   selection: Selection;
@@ -27,10 +30,13 @@ export function CashFlow({
 }) {
   const colors = palette(theme);
   const { period, anchor } = selection;
-  const { range, totals, rows, entries } = useMemo(() => cashFlow(book, selection), [book, selection]);
+  const { range, totals, rows, deposits, payments } = useMemo(
+    () => cashFlow(book, selection),
+    [book, selection],
+  );
   const current = range.end === book.today;
   const peak = Math.max(1, ...rows.map((row) => Math.max(row.incoming, row.outgoing)));
-  const sources = Object.keys(totals.movements) as (keyof typeof cashSources)[];
+  const otherPayments = -totals.outgoing - (totals.movements.refund ?? 0);
   const byMonth = period === "year";
   function arrow(direction: "previous" | "next") {
     const target = range[direction];
@@ -122,77 +128,85 @@ export function CashFlow({
           onPress={() => select({ period, anchor: book.today })}
         />
       )}
-      {(period !== "day" ? rows.length > 0 : sources.length > 0) && (
-        <Card>
-          {period !== "day" && (
-            <>
-              <Eyebrow>{byMonth ? "Meses con movimientos" : "Días con movimientos"}</Eyebrow>
-              <View style={s.row}>
-                <Text style={[s.small, { flex: 1 }]}>Fecha</Text>
-                <Text style={[s.small, { flex: 1, textAlign: "right" }]}>Entradas</Text>
-                <Text style={[s.small, { flex: 1, textAlign: "right" }]}>Salidas</Text>
-                <View style={{ width: 14 }} />
-              </View>
-              {rows.map((row) => (
-                <Tap
-                  key={row.anchor}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    row.label + ", entradas " + money(row.incoming) + ", salidas " + money(row.outgoing)
-                  }
-                  onPress={() => select({ period: byMonth ? "month" : "day", anchor: row.anchor })}
-                  style={[s.row, { minHeight: control.target }]}
-                >
-                  <Text style={[s.label, { flex: 1 }]}>{row.label}</Text>
-                  {[row.incoming, row.outgoing].map((value, i) => (
-                    <View key={i} style={{ flex: 1, gap: space.tight }}>
-                      <Text style={[s.label, { textAlign: "right" }]}>{money(value)}</Text>
-                      <Bar
-                        pct={(100 * value) / peak}
-                        color={i ? brand.gold : colors.color}
-                        height={5}
-                        track={brand.paper}
-                      />
-                    </View>
-                  ))}
-                  <Ionicons name="chevron-forward" size={14} color={brand.muted} />
-                </Tap>
-              ))}
-            </>
-          )}
-          {!!sources.length && (
-            <Details
-              key={period + range.start}
-              label="Entradas y salidas por concepto"
-              initiallyOpen={period === "day"}
+      {(["collection", "refund"] as const).map((key) => {
+        const total = totals.movements[key];
+        return total ? (
+          <CashPayments
+            key={key + period + range.start}
+            data={data}
+            openOrder={openOrder}
+            start={range.start}
+            end={range.end}
+            total={total}
+          />
+        ) : null;
+      })}
+      {[
+        { label: "Aportes de capital", items: deposits, total: totals.movements.deposit ?? 0 },
+        { label: "Pagos y retiros", items: payments, total: otherPayments },
+      ].map(({ label, items, total }) =>
+        total ? (
+          <Card key={label + period + range.start}>
+            <Amount strong label={label} value={total} />
+            <Browse
+              items={items}
+              hint="Buscar por concepto o proveedor"
+              label={(item) => item.label + " " + item.detail}
             >
-              {sources
-                .sort((a, b) => totals.movements[b]! - totals.movements[a]!)
-                .map((key) => (
-                  <Amount
-                    key={key}
-                    label={cashSources[key]}
-                    value={totals.movements[key]!}
-                    color={totals.movements[key]! > 0 ? colors.color : brand.gold}
-                  />
-                ))}
-            </Details>
-          )}
-        </Card>
+              {(item) => (
+                <View
+                  key={item.id}
+                  style={{ borderTopWidth: 1, borderTopColor: brand.paper, paddingTop: space.medium }}
+                >
+                  <Amount label={item.label} value={item.cents} />
+                  <Text style={s.small}>
+                    {item.day.split("-").reverse().join("/")} · {item.detail}
+                  </Text>
+                </View>
+              )}
+            </Browse>
+            {items.reduce((sum, item) => sum + item.cents, 0) !== total && (
+              <Text style={s.small}>
+                Faltan movimientos por mostrar. Actualiza Caja para ver el detalle completo.
+              </Text>
+            )}
+          </Card>
+        ) : null,
       )}
-      {!!entries.length && (
+      {period !== "day" && rows.length > 0 && (
         <Card>
-          <Details key={period + range.start} label="Registros y cuentas del período">
-            {entries.map((e) => (
-              <View key={e.sequence}>
-                <Amount label={e.extraQuote ? "Adicional del pedido" : kinds[e.kind]} value={e.cents} />
-                <Text style={s.small}>
-                  {e.day.split("-").reverse().join("/")} · #{e.sequence} · {e.label}
-                  {e.bill ? " · Cuenta #" + e.bill : ""}
-                </Text>
-              </View>
-            ))}
-          </Details>
+          <Eyebrow>{byMonth ? "Meses con movimientos" : "Días con movimientos"}</Eyebrow>
+          <View style={s.row}>
+            <Text style={[s.small, { flex: 1 }]}>Fecha</Text>
+            <Text style={[s.small, { flex: 1, textAlign: "right" }]}>Entradas</Text>
+            <Text style={[s.small, { flex: 1, textAlign: "right" }]}>Salidas</Text>
+            <View style={{ width: 14 }} />
+          </View>
+          {rows.map((row) => (
+            <Tap
+              key={row.anchor}
+              accessibilityRole="button"
+              accessibilityLabel={
+                row.label + ", entradas " + money(row.incoming) + ", salidas " + money(row.outgoing)
+              }
+              onPress={() => select({ period: byMonth ? "month" : "day", anchor: row.anchor })}
+              style={[s.row, { minHeight: control.target }]}
+            >
+              <Text style={[s.label, { flex: 1 }]}>{row.label}</Text>
+              {[row.incoming, row.outgoing].map((value, i) => (
+                <View key={i} style={{ flex: 1, gap: space.tight }}>
+                  <Text style={[s.label, { textAlign: "right" }]}>{money(value)}</Text>
+                  <Bar
+                    pct={(100 * value) / peak}
+                    color={i ? brand.gold : colors.color}
+                    height={5}
+                    track={brand.paper}
+                  />
+                </View>
+              ))}
+              <Ionicons name="chevron-forward" size={14} color={brand.muted} />
+            </Tap>
+          ))}
         </Card>
       )}
     </>

@@ -67,3 +67,25 @@ it("navega febrero bisiesto desde el último día de marzo", () => {
     next: "2028-03-01",
   });
 });
+it("desglosa pagos, aportes y compras sin sumar deudas, cierres ni devoluciones de clientes", () => {
+  const day = book.today;
+  const base = { sequence: 1, day, label: "Luz", cents: 140, due: null, bill: null, snapshot: null };
+  const result = cashFlow(
+    {
+      ...book,
+      entries: [
+        { ...base, kind: "bill" },
+        { ...base, sequence: 2, kind: "payment", bill: 1, cents: 50 },
+        { ...base, sequence: 3, kind: "deposit" },
+        { ...base, sequence: 4, kind: "expense", label: "Gas" },
+        { ...base, sequence: 5, kind: "withdrawal" },
+        { ...base, sequence: 6, kind: "close", cents: 0 },
+      ],
+      paidPurchases: [{ version: 7, day, name: "Harina", supplier: "Molino", invoice: "123", cents: 75 }],
+    },
+    { period: "day", anchor: day },
+  );
+  expect(result.deposits.map((m) => m.cents)).toEqual([140]);
+  expect(result.payments.map((m) => m.cents)).toEqual([-50, -140, -140, -75]);
+  expect(result.payments[3].detail).toContain("Molino");
+});
