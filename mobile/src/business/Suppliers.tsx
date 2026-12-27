@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { api, type Session } from "../api";
-import { brand, typography } from "../brand";
+import { PanelSummary } from "./PanelSummary";
+import { initials, palette } from "./panelIdentity";
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { brand, typography, space, control, radius } from "../brand";
 import { Card, Eyebrow, s } from "../member/ui";
 import { Field, FormError, PrimaryButton, GhostButton, Sheet, Segmented } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
@@ -14,7 +18,7 @@ import { money, unitPrice, type Workshop } from "./model";
 import { changeLabel } from "./offerHistory";
 import { supplyAlerts } from "./insights";
 import { pending } from "./supplyOrders";
-import { orderDraft, suppliers, supplierAccounts } from "./suppliers";
+import { orderDraft, suppliers, supplierAccounts, paymentOverview } from "./suppliers";
 
 type Supplier = ReturnType<typeof suppliers>[number];
 type Profile = { revision: number; contact: string; phone: string; notes: string };
@@ -299,21 +303,39 @@ export function Suppliers({
   orders,
   reload,
 }: { reload: () => Promise<void>; orders: () => void; add: () => void } & Props) {
-  const rows = useMemo(() => suppliers(data.offers), [data.offers]);
   const accounts = useMemo(() => supplierAccounts(data.cash?.bills ?? []), [data.cash]);
+  const colors = palette(data.identity?.theme);
+  const rows = useMemo(() => {
+    const due = (name: string) => accounts.get(name.toLowerCase())?.bills[0]?.due ?? "9999";
+    return suppliers(data.offers).sort((a, b) => due(a.name).localeCompare(due(b.name)));
+  }, [accounts, data.offers]);
+  const today = data.cash?.today ?? "";
+  const overview = useMemo(() => paymentOverview(accounts, today), [accounts, today]);
   const deliveries = data.stock.supplies?.filter(pending).length ?? 0;
   const [bill, pay] = useState<Bill>();
   const [selected, open] = useState<Supplier>();
   return (
     <>
-      <PrimaryButton
-        label={
-          deliveries
+      {overview.total > 0 && (
+        <PanelSummary
+          theme={data.identity?.theme}
+          label="Por pagar a proveedores"
+          total={overview.total}
+          parts={[
+            { label: "En plazo", value: overview.upcoming },
+            { label: "Vencido", value: overview.overdue },
+          ]}
+        />
+      )}
+      <Tap style={[s.row, { minHeight: control.target }]} accessibilityRole="button" onPress={orders}>
+        <Ionicons name="cube-outline" color={colors.color} size={22} />
+        <Text style={[s.label, { flex: 1, color: colors.color }]}>
+          {deliveries
             ? "Por recibir · " + deliveries + (deliveries === 1 ? " orden" : " órdenes")
-            : "Órdenes de compra"
-        }
-        onPress={orders}
-      />
+            : "Órdenes de compra"}
+        </Text>
+        <Ionicons name="chevron-forward" color={colors.color} size={18} />
+      </Tap>
       <Browse
         items={rows}
         hint="Buscar proveedor o insumo"
@@ -323,46 +345,87 @@ export function Suppliers({
           const account = accounts.get(r.name.toLowerCase());
           return (
             <Card key={r.offer}>
-              <Text style={typography.title}>{r.name}</Text>
-              <Text numberOfLines={2} style={s.text}>
-                {[...new Set(r.lines.map((l) => l.current.name))].join(" · ")}
-              </Text>
+              <Tap
+                accessibilityRole="button"
+                accessibilityHint="Ver ficha y pedidos"
+                onPress={() => open(r)}
+                style={s.row}
+              >
+                <View
+                  style={{
+                    backgroundColor: colors.wash,
+                    borderRadius: radius.hero,
+                    minWidth: control.target,
+                    minHeight: control.target,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text accessible={false} style={[typography.action, { color: colors.color }]}>
+                    {initials(r.name)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, gap: space.tight }}>
+                  <Text style={typography.title}>{r.name}</Text>
+                  <Text numberOfLines={2} style={s.small}>
+                    {[...new Set(r.lines.map((l) => l.current.name))].join(" · ")}
+                  </Text>
+                </View>
+                <Ionicons color={brand.muted} name="chevron-forward" size={18} />
+              </Tap>
               {account && (
                 <>
-                  <Text style={s.label}>Por pagar · {money(account.remaining)}</Text>
+                  <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+                    <Text style={s.text}>Por pagar</Text>
+                    <Text style={typography.title}>{money(account.remaining)}</Text>
+                  </View>
                   <Browse
                     items={account.bills}
                     hint="Buscar cuenta o insumo"
                     label={(b) => b.item + " #" + b.sequence + " #" + b.supply}
                   >
                     {(b) => (
-                      <View key={b.sequence} style={{ gap: 4 }}>
-                        <Text style={s.text}>
+                      <View key={b.sequence} style={{ gap: space.small }}>
+                        <View style={s.divider} />
+                        <Text style={s.small}>
                           {b.invoice ? "Factura " + b.invoice : b.item + " · Orden #" + b.supply} · Cuenta #
                           {b.sequence}
                         </Text>
-                        <Text style={s.small}>
-                          {b.due < data.cash!.today
-                            ? "Venció"
-                            : b.due === data.cash!.today
-                              ? "Vence hoy"
-                              : "Vence"}{" "}
-                          · {b.due.split("-").reverse().join("/")}
-                        </Text>
-                        <PrimaryButton
-                          label={
-                            account.bills.length === 1
-                              ? "Registrar abono"
-                              : "Abonar · Saldo " + money(b.remaining)
-                          }
-                          onPress={() => pay(b)}
-                        />
+                        <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+                          <View style={{ gap: space.tight }}>
+                            <Text style={[s.label, { color: b.due < today ? brand.danger : brand.ink }]}>
+                              {b.due < today ? "Venció" : b.due === today ? "Vence hoy" : "Vence"} ·{" "}
+                              {b.due.split("-").reverse().join("/")}
+                            </Text>
+                            {account.bills.length > 1 && <Text style={s.label}>{money(b.remaining)}</Text>}
+                          </View>
+                          <Tap
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              "Registrar abono a " +
+                              r.name +
+                              ", cuenta " +
+                              b.sequence +
+                              ", saldo " +
+                              money(b.remaining)
+                            }
+                            onPress={() => pay(b)}
+                            style={{
+                              minHeight: control.target,
+                              justifyContent: "center",
+                              paddingHorizontal: space.page,
+                              borderRadius: radius.field,
+                              backgroundColor: colors.wash,
+                            }}
+                          >
+                            <Text style={[s.label, { color: colors.color }]}>Abonar</Text>
+                          </Tap>
+                        </View>
                       </View>
                     )}
                   </Browse>
                 </>
               )}
-              <GhostButton label="Ver ficha y pedidos" onPress={() => open(r)} />
             </Card>
           );
         }}

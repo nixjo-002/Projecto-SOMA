@@ -8,7 +8,12 @@ import { useMovementDraft } from "../updateAccess";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Browse } from "./Browse";
 import { BusinessInput } from "./BusinessInput";
-import { PurchaseRow } from "./PurchaseRow";
+import { Breakdown } from "./PanelSummary";
+import { ItemIcon } from "./ItemIcon";
+import { brand, space, radius, typography, control } from "../brand";
+import { palette } from "./panelIdentity";
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Amount } from "./MoneyRows";
 import { money, portions, latest, type Workshop, type Recipe } from "./model";
 import { stockAmount } from "./purchaseReview";
@@ -37,6 +42,7 @@ type Props = {
 
 export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
   useMovementDraft(true);
+  const colors = palette(data.identity?.theme);
   const today = data.stock.today ?? todayEcuador();
   const [recipe, pick] = useState<Recipe>();
   const [count, setCount] = useState("1");
@@ -107,23 +113,33 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
           </Text>
           <Browse items={latest(data.recipes)} hint="Buscar receta" label={(r) => r.name}>
             {(r) => (
-              <PurchaseRow
+              <Tap
                 key={r.id}
-                icon="restaurant-outline"
-                title={r.name}
-                hint={portions(r.portions) + " por tanda"}
+                accessibilityRole="button"
+                style={[s.row, { minHeight: control.target }]}
                 onPress={() => {
                   pick(r);
                   setCount("1");
                   setActual(undefined);
                   setExpiry("");
                 }}
-              />
+              >
+                <ItemIcon name={r.name} size={54} />
+                <View style={{ flex: 1, gap: space.tight }}>
+                  <Text style={s.label}>{r.name}</Text>
+                  <Text style={s.small}>{portions(r.portions)} por tanda</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.color} />
+              </Tap>
             )}
           </Browse>
         </>
       ) : done && output ? (
         <>
+          <View style={s.row}>
+            <ItemIcon name={recipe.name} size={72} />
+            <Ionicons name="checkmark-circle" size={32} color={colors.color} />
+          </View>
           <Eyebrow>En inventario</Eyebrow>
           <Text style={s.title}>
             {recipe.name} · {portions(output.amount)}
@@ -147,11 +163,14 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
         </>
       ) : !review ? (
         <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 16 }}>
-          <View style={{ gap: 4 }}>
-            <Text style={s.title}>{recipe.name}</Text>
-            <Text style={s.text}>
-              Una tanda es preparar la receta una vez. Rinde {portions(recipe.portions)}.
-            </Text>
+          <View style={s.row}>
+            <ItemIcon name={recipe.name} size={72} />
+            <View style={{ gap: space.tight, flex: 1 }}>
+              <Text style={s.title}>{recipe.name}</Text>
+              <Text style={s.text}>
+                Una tanda es preparar la receta una vez. Rinde {portions(recipe.portions)}.
+              </Text>
+            </View>
           </View>
           <Field label="¿Cuántas tandas preparaste?">
             <BusinessInput
@@ -190,11 +209,40 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
         </View>
       ) : (
         <>
-          <View style={{ gap: 4 }}>
-            <Eyebrow>{count === "1" ? "Una tanda" : count + " tandas"}</Eyebrow>
-            <Text style={s.title}>
-              {recipe.name} · {portions(Number(produced))}
-            </Text>
+          <View
+            style={{
+              backgroundColor: colors.wash,
+              borderRadius: radius.card,
+              padding: space.page,
+              gap: space.medium,
+            }}
+          >
+            <View style={s.row}>
+              <ItemIcon name={recipe.name} size={74} />
+              <View style={{ flex: 1, gap: space.tight }}>
+                <Text style={[s.eyebrow, { color: colors.color }]}>
+                  {Number(count) === 1 ? "Una tanda" : count + " tandas"}
+                </Text>
+                <Text style={s.title}>{recipe.name}</Text>
+                <Text style={s.text}>{portions(Number(produced))}</Text>
+              </View>
+            </View>
+            {output && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: space.tight,
+                }}
+              >
+                <Text style={[typography.label, { color: colors.deep }]}>Por porción aprox.</Text>
+                <Text style={[typography.heading, { color: colors.color }]}>
+                  {money(Math.round(output.cents / output.amount))}
+                </Text>
+              </View>
+            )}
           </View>
           {review.missing ? (
             <FormError text="Faltan ingredientes. Aún no se descontó nada." />
@@ -204,12 +252,16 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
           {review.supplies
             .filter((x) => !review.missing || x.missing)
             .map((x, i) => (
-              <View key={i} style={{ gap: 3 }}>
-                <Text style={s.label}>
-                  {x.name} · {x.missing ? "Faltan " : ""}
+              <View key={i} style={[s.row, { flexWrap: "wrap" }]}>
+                <ItemIcon kind="supply" name={x.name} size={44} />
+                <View style={{ flexGrow: 1, flexBasis: "40%" }}>
+                  <Text style={s.label}>{x.name}</Text>
+                  <Text style={s.small}>{x.supplier}</Text>
+                </View>
+                <Text style={[s.label, { color: x.missing ? brand.danger : colors.color }]}>
+                  {x.missing ? "Faltan " : ""}
                   {stockAmount((x.missing || x.amount) / 100, x.unit)}
                 </Text>
-                <Text style={s.small}>{x.supplier}</Text>
               </View>
             ))}
           {review.missing ? (
@@ -217,10 +269,14 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
           ) : (
             <>
               <View style={s.divider} />
-              <Amount label="Ingredientes" value={review.materials} />
-              <Amount label="Trabajo" value={review.labor} />
-              <Amount label="Otros costos" value={review.extras} />
               <Amount label="Costo total" value={review.total} strong />
+              <Breakdown
+                parts={[
+                  { label: "Ingredientes", value: review.materials, color: colors.color },
+                  { label: "Trabajo", value: review.labor, color: brand.gold },
+                  { label: "Otros costos", value: review.extras, color: brand.finance },
+                ]}
+              />
               <Text style={s.small}>
                 Usamos las cantidades y los tiempos de tu receta. El empaque se suma al vender.
               </Text>
@@ -231,11 +287,6 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
                     <Amount key={o.recipe} label={o.name + " · " + portions(o.amount)} value={o.cents} />
                   ))}
                 </>
-              )}
-              {output && (
-                <Text style={s.label}>
-                  {recipe.name} · {money(Math.round(output.cents / output.amount))} por porción aprox.
-                </Text>
               )}
               {!!expiry && <Text style={s.small}>Caducidad para todos los lotes · {expiry}</Text>}
               {!!error && <FormError text={error} />}

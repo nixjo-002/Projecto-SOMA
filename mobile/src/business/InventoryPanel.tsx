@@ -13,7 +13,8 @@ import { expired, horizon, replenishment } from "./replenishment";
 import { todayEcuador } from "../member/finance/input";
 import { Amount } from "./MoneyRows";
 import { ItemAction } from "./ItemAction";
-import { brand } from "../brand";
+import { PanelSummary, QuickAction } from "./PanelSummary";
+import { brand, space } from "../brand";
 import { BusinessInput } from "./BusinessInput";
 import { currentIds } from "./offerHistory";
 import { ItemIcon } from "./ItemIcon";
@@ -77,15 +78,28 @@ export function Inventory(
   const end = horizon(today);
   const totals = useMemo(() => stockValue(lots.filter((l) => !expired(l, today))), [lots, today]);
   const [expiryOnly, filterExpiry] = useState(!!props.expiryOnly);
+  const [week, showWeek] = useState(false);
   const tomorrow = new Date(Date.parse(today + "T00:00Z") + 86400000).toISOString().slice(0, 10);
   const groups = useMemo(
-    () => stockGroups(expiryOnly ? expiryWindow(lots, tomorrow) : lots, today),
-    [lots, today, expiryOnly, tomorrow],
+    () => stockGroups(expiryOnly ? expiryWindow(lots, week ? end : tomorrow) : lots, today),
+    [lots, today, expiryOnly, tomorrow, week, end],
   );
   const rows = useMemo(() => replenishment(data, today), [data, today]);
   const alerts = rows.filter((r) => r.packs || r.low || r.beforeDelivery).length;
   const stale = lots.filter((l) => expired(l, today));
   const soon = lots.filter((l) => l.expiry && l.expiry >= today && l.expiry <= end).length;
+  const theme = data.identity?.theme;
+  const openingAction = (
+    <PurchaseRow
+      icon="layers-outline"
+      title={summary ? "Contar otro ingrediente" : "Ya lo tenía al empezar"}
+      hint="Suma lo que te quedaba sin registrar un pago ni una deuda."
+      onPress={() => {
+        recordOpening("");
+        showOpening(true);
+      }}
+    />
+  );
   const [mode, setMode] = useState<"lots" | "events" | "restock">("lots");
   const [edit, setEdit] = useState<Lot | "buy" | null>(null);
   return (
@@ -95,14 +109,16 @@ export function Inventory(
           <Text style={s.title}>Revisar caducidades</Text>
           <Text style={s.text}>
             {groups.length
-              ? "Solo se muestran los lotes vencidos o que vencen hoy o mañana."
+              ? week
+                ? "Lotes vencidos o que vencen en los próximos siete días."
+                : "Solo se muestran los lotes vencidos o que vencen hoy o mañana."
               : "Ya no hay lotes por revisar."}
           </Text>
           <GhostButton label="Ver todo el inventario" onPress={() => filterExpiry(false)} />
         </Card>
       )}
       {!expiryOnly && mode === "lots" && (
-        <Card>
+        <>
           {summary && (
             <>
               <Text accessibilityLiveRegion="polite" style={s.label}>
@@ -116,61 +132,87 @@ export function Inventory(
               <View style={s.divider} />
             </>
           )}
-          <Eyebrow>Valor disponible en inventario</Eyebrow>
-          <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
-          <Text style={s.small}>
-            {lots.length
-              ? "Al iniciar la preparación se descuentan los ingredientes que uses. Cotizar o simular no cambia las cantidades."
-              : "Empieza con lo que ya tenías o registra una compra nueva."}
-          </Text>
-          {!!stale.length && (
-            <Text style={[s.label, { color: brand.danger }]}>
-              Por dar de baja · {lotCount(stale.length)} · {money(stockValue(stale).total)}
-            </Text>
+
+          {lots.length > 0 ? (
+            <PanelSummary
+              theme={theme}
+              label="Inventario disponible"
+              total={totals.total}
+              parts={[
+                { label: "Ingredientes", value: totals.supplies },
+                { label: "Preparaciones", value: totals.prepared },
+              ]}
+              action={
+                stale.length || soon
+                  ? {
+                      label: stale.length
+                        ? lotCount(stale.length) +
+                          " sin usar por caducidad · " +
+                          money(stockValue(stale).total)
+                        : lotCount(soon) + (soon === 1 ? " vence" : " vencen") + " en 7 días o menos",
+                      press: () => {
+                        showWeek(true);
+                        filterExpiry(true);
+                      },
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <Card>
+              <Text style={s.title}>¿Qué tienes a mano?</Text>
+              {openingAction}
+              <View style={s.divider} />
+              <PurchaseRow
+                icon="cart-outline"
+                title="Registrar compra"
+                hint="Suma lo que recibiste y anota cuánto pagaste o debes."
+                onPress={() => setEdit("buy")}
+              />
+            </Card>
           )}
-          {!!soon && <Text style={s.label}>Caducidad en 7 días o menos · {soon}</Text>}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.small }}>
+            {!!data.recipes.length && (
+              <QuickAction
+                theme={theme}
+                icon="restaurant-outline"
+                label="Preparar para vender"
+                hint="Convierte ingredientes en porciones sin tomar un pedido."
+                press={props.prepare}
+              />
+            )}
+            {!!lots.length && (
+              <QuickAction
+                theme={theme}
+                icon="cart-outline"
+                label="Registrar compra"
+                hint="Registra lo recibido y cuánto pagaste o debes."
+                press={() => setEdit("buy")}
+              />
+            )}
+          </View>
           {!!alerts && (
             <GhostButton label={"Revisar reposición · " + alerts} onPress={() => setMode("restock")} />
           )}
-          {!!data.recipes.length && (
-            <>
-              <PurchaseRow
-                icon="restaurant-outline"
-                title="Preparar para vender"
-                hint="Convierte ingredientes en porciones listas sin tomar un pedido."
-                onPress={props.prepare}
-              />
-              <View style={s.divider} />
-            </>
-          )}
-          <PurchaseRow
-            icon="layers-outline"
-            title={summary ? "Contar otro ingrediente" : "Ya lo tenía al empezar"}
-            hint="Suma lo que te quedaba sin registrar un pago ni una deuda."
-            onPress={() => {
-              recordOpening("");
-              showOpening(true);
-            }}
-          />
-          <View style={s.divider} />
-          <PurchaseRow
-            icon="cart-outline"
-            title="Registrar compra"
-            hint="Suma lo que recibiste y anota cuánto pagaste o debes."
-            onPress={() => setEdit("buy")}
-          />
-          <GhostButton label="Ver qué falta comprar" onPress={props.purchases} />
-          {!lots.length && !events.length && !rows.length && !!data.offers.length && (
-            <GhostButton label="Definir una reserva mínima" onPress={() => setMode("restock")} />
-          )}
-        </Card>
+          <Details label="Más opciones de inventario">
+            {!!lots.length && openingAction}
+            <GhostButton label="Ver qué falta comprar" onPress={props.purchases} />
+            {!lots.length && !events.length && !rows.length && !!data.offers.length && (
+              <GhostButton label="Definir una reserva mínima" onPress={() => setMode("restock")} />
+            )}
+            <Text style={s.small}>
+              Se descuentan ingredientes al iniciar un pedido o guardar una tanda. Cotizar y simular no cambia
+              el inventario.
+            </Text>
+          </Details>
+        </>
       )}
       {!expiryOnly && (lots.length > 0 || events.length > 0 || rows.length > 0 || mode !== "lots") && (
         <Segmented
           adaptive
           value={mode}
           options={[
-            { value: "lots", label: "Existencias" },
+            { value: "lots", label: "Lotes" },
             { value: "restock", label: "Reponer" },
             { value: "events", label: "Historial" },
           ]}
@@ -181,13 +223,8 @@ export function Inventory(
         <ReplenishmentPanel {...props} today={today} rows={rows} />
       ) : mode === "lots" ? (
         <>
-          {!expiryOnly && !!lots.length && (
-            <Text style={s.small}>
-              Agrupamos las existencias por ingrediente, proveedor y precio registrado. Cada lote conserva su
-              fecha de vencimiento.
-            </Text>
-          )}
           <Browse
+            key={expiryOnly ? "expiry" : "all"}
             items={groups}
             hint="Buscar existencia o proveedor"
             label={(g) =>

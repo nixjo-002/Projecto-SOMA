@@ -42,3 +42,14 @@ export function supplierAccounts(bills: Bill[]) {
     account.bills.sort((a, b) => a.due.localeCompare(b.due) || a.sequence - b.sequence);
   return accounts;
 }
+
+export function paymentOverview(accounts: ReturnType<typeof supplierAccounts>, today: string) {
+  let overdue = 0,
+    upcoming = 0;
+  for (const account of accounts.values())
+    for (const bill of account.bills) {
+      if (bill.due < today) overdue += bill.remaining;
+      else upcoming += bill.remaining;
+    }
+  return { overdue, upcoming, total: overdue + upcoming };
+}

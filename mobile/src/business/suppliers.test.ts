@@ -1,7 +1,7 @@
 import { splitPurchase } from "./supplyOrders";
 import type { Bill } from "./cash";
 import { expect, it } from "vitest";
-import { suppliers, orderDraft, supplierAccounts } from "./suppliers";
+import { paymentOverview, suppliers, orderDraft, supplierAccounts } from "./suppliers";
 const a = {
   id: "a",
   supplier: "Andes",
@@ -64,5 +64,6 @@ it("ordena saldos por vencimiento y excluye cuentas manuales y pagadas", () => {
     { ...first, sequence: 6, supply: null },
   ]);
   expect(rows.size).toBe(2);
+  expect(paymentOverview(rows, "2026-12-30")).toEqual({ overdue: 200, upcoming: 600, total: 800 });
   expect(rows.get("molino")).toMatchObject({ remaining: 500, bills: [{ sequence: 3 }, { sequence: 1 }] });
 });
