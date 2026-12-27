@@ -1,3 +1,5 @@
+import Tap from "../components/Tap";
+import { brand } from "../brand";
 import { PublicationStudio } from "./PublicationStudio";
 import { CatalogShare } from "./CatalogShare";
 import { CatalogStats } from "./CatalogStats";
@@ -16,6 +18,7 @@ import { api, apiOrigin, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import {
+  Sheet,
   DateField,
   Chips,
   Field,
@@ -76,7 +79,15 @@ export function CatalogPanel(props: Props) {
     return <FormError text={loaded.error ?? "Actualiza la pantalla para volver a intentar."} />;
   return <Editor {...props} initial={loaded.inbox} />;
 }
-function Editor({ session, data, open, initial, onEditing, archived, calendarSaved }: Props & { initial: Inbox }) {
+function Editor({
+  session,
+  data,
+  open,
+  initial,
+  onEditing,
+  archived,
+  calendarSaved,
+}: Props & { initial: Inbox }) {
   const [saved, setSaved] = useState(initial.catalog);
   const [sharing, setSharing] = useState<"card" | "studio">();
   const [slug, setSlug] = useState(saved?.slug ?? "");
@@ -96,6 +107,8 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
   const [closed, setClosed] = useState(saved?.closed ?? []);
+  const [fullscreen, enlarge] = useState(false);
+  const [customColor, customize] = useState(false);
   const [accent, setAccent] = useState(saved?.accent ?? "");
   const [categories, setCategories] = useState<Record<string, string>>(saved?.categories ?? {});
   const [logo, setLogo] = useState<string>();
@@ -207,12 +220,31 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
       ),
     [data.products, ids],
   );
+  const sample = useMemo(() => products.slice(0, 3).map((p) => p.id), [products]);
+  const sampling = !saved && !ids.length && sample.length > 0;
   const visible = useMemo(
     () =>
       products.filter((p) =>
         expanded ? p.id === expanded : p.name.toLowerCase().includes(search.toLowerCase().trim()),
       ),
     [products, expanded, search],
+  );
+  const preview = (
+    <CatalogPreview
+      expanded={fullscreen}
+      session={session}
+      images={images}
+      draft={draft}
+      name={data.shop.name}
+      ids={sampling ? sample : ids}
+      products={products}
+      theme={theme}
+      accent={accent}
+      intro={intro}
+      categories={categories}
+      focus={section === "products" ? expanded : ""}
+      logo={logoUri}
+    />
   );
   return (
     <>
@@ -248,12 +280,7 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
               ? first.notes
               : items
                   .filter((item) => item.notes)
-                  .map(
-                    (item) =>
-                      inquiryLabel(item, data.products) +
-                      " · " +
-                      item.notes,
-                  )
+                  .map((item) => inquiryLabel(item, data.products) + " · " + item.notes)
                   .join("\n");
             return (
               <Card key={id}>
@@ -405,10 +432,66 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
               </>
             ) : (
               <Text style={s.text}>
-                Configura tu tienda y elige qué ofrecer. Solo será visible en pruebas locales.
+                Elige productos, añade tu logo y ajusta el diseño. Prueba la página en móvil y computadora
+                antes de activarla.
               </Text>
             )}
           </Card>
+          {sampling && section !== "products" && (
+            <Card>
+              <Eyebrow>Así se vería tu tienda</Eyebrow>
+              <Text style={s.text}>
+                Prueba con {sample.length === 1 ? "tu producto" : "estos " + sample.length + " productos"} y
+                sus precios actuales. Solo tú ves este borrador.
+              </Text>
+              <Text style={s.small}>
+                {products
+                  .slice(0, 3)
+                  .map((p) => p.name + " · " + money(p.price))
+                  .join("\n")}
+              </Text>
+              <PrimaryButton label="Usar esta selección" disabled={busy} onPress={() => setIds(sample)} />
+              <GhostButton label="Elegir otros productos" onPress={() => show("products")} />
+            </Card>
+          )}
+          {!products.length && (
+            <Text style={s.text}>
+              Para mostrar precios y fotos, crea un producto vinculado a una receta. Mientras tanto puedes
+              diseñar la portada.
+            </Text>
+          )}
+          {!fullscreen && section !== "products" && preview}
+          <GhostButton
+            label={section === "products" ? "Ver productos en la página" : "Ampliar vista previa"}
+            onPress={() => enlarge(true)}
+          />
+          {section === "design" && (
+            <>
+              <GhostButton
+                label={
+                  draft.profile.cover || draft.profile.mobileCover
+                    ? "Cambiar portada en ambas pantallas"
+                    : "Subir o elegir foto de portada"
+                }
+                disabled={busy}
+                onPress={() =>
+                  upload("cover", (cover) =>
+                    change({ cover, ...(draft.profile.mobileCover ? { mobileCover: cover } : {}) }),
+                  )
+                }
+              />
+              <GhostButton
+                label={logoUri ? "Cambiar logo" : "Añadir mi logo"}
+                disabled={busy}
+                onPress={() =>
+                  upload("logo", (logoId) => {
+                    setLogo(undefined);
+                    change({ logoId });
+                  })
+                }
+              />
+            </>
+          )}
           <Segmented
             adaptive
             value={section}
@@ -440,20 +523,6 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
             }
             disabled={busy}
             onPress={() => show("campaign")}
-          />
-          <CatalogPreview
-            session={session}
-            images={images}
-            draft={draft}
-            name={data.shop.name}
-            ids={ids}
-            products={products}
-            theme={theme}
-            accent={accent}
-            intro={intro}
-            categories={categories}
-            focus={section === "products" ? expanded : ""}
-            logo={logoUri}
           />
           <View style={{ gap: 14 }} pointerEvents={busy ? "none" : "auto"}>
             {section === "campaign" && (
@@ -496,48 +565,90 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
                   />
                 </Card>
                 <Card>
-                  <Field label="Color principal">
-                    <Chips
-                      items={[
-                        { key: "", label: "De plantilla" },
-                        { key: "#1E4D2B", label: "Verde" },
-                        { key: "#903D22", label: "Terracota" },
-                        { key: "#283C70", label: "Azul" },
-                        { key: "#79345F", label: "Ciruela" },
-                      ]}
-                      selected={accent}
-                      onPick={setAccent}
-                    />
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                      <View
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 17,
-                          borderWidth: 1,
-                          borderColor: "#BBB",
-                          backgroundColor: /^#[a-f0-9]{6}$/i.test(accent) ? accent : "transparent",
-                        }}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <BusinessInput
-                          accessibilityLabel="Color personalizado"
-                          placeholder="#RRGGBB"
-                          maxLength={7}
-                          autoCapitalize="characters"
-                          autoCorrect={false}
-                          editable={!busy}
-                          value={accent}
-                          onChangeText={(text) => {
-                            const hex = text.replace(/^#/, "").toUpperCase().slice(0, 6);
-                            setAccent(hex ? "#" + hex : "");
-                          }}
-                        />
-                      </View>
-                    </View>
+                  <Field label="Color de los botones y detalles">
                     <Text style={s.small}>
-                      Introduce el código de tu marca. Si es muy claro, los botones usan un tono más oscuro.
+                      Toca un color y mira cómo cambia tu tienda. Puedes conservar el de la plantilla.
                     </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                      {[
+                        ["", "Plantilla"],
+                        ["#1E4D2B", "Verde"],
+                        ["#903D22", "Terracota"],
+                        ["#283C70", "Azul"],
+                        ["#79345F", "Ciruela"],
+                      ].map(([color, label]) => (
+                        <Tap
+                          key={label}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: accent === color }}
+                          accessibilityLabel={label}
+                          onPress={() => {
+                            setAccent(color);
+                            customize(false);
+                          }}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            paddingHorizontal: 12,
+                            minHeight: 48,
+                            gap: 8,
+                            borderRadius: 24,
+                            borderWidth: 1,
+                            borderColor: accent === color ? brand.forest : brand.line,
+                            backgroundColor: accent === color ? brand.paper : brand.surface,
+                          }}
+                        >
+                          {!!color && (
+                            <View
+                              style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: color }}
+                            />
+                          )}
+                          <Text style={s.label}>
+                            {accent === color ? "✓ " : ""}
+                            {label}
+                          </Text>
+                        </Tap>
+                      ))}
+                    </View>
+                    <GhostButton
+                      label={customColor ? "Cerrar color personalizado" : "Tengo el código de mi marca"}
+                      onPress={() => customize(!customColor)}
+                    />
+                    {(customColor || (!!accent && !/^#[a-f0-9]{6}$/i.test(accent))) && (
+                      <>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                          <View
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 17,
+                              borderWidth: 1,
+                              borderColor: "#BBB",
+                              backgroundColor: /^#[a-f0-9]{6}$/i.test(accent) ? accent : "transparent",
+                            }}
+                          />
+                          <View style={{ flex: 1 }}>
+                            <BusinessInput
+                              accessibilityLabel="Color personalizado"
+                              placeholder="#RRGGBB"
+                              maxLength={7}
+                              autoCapitalize="characters"
+                              autoCorrect={false}
+                              editable={!busy}
+                              value={accent}
+                              onChangeText={(text) => {
+                                const hex = text.replace(/^#/, "").toUpperCase().slice(0, 6);
+                                setAccent(hex ? "#" + hex : "");
+                              }}
+                            />
+                          </View>
+                        </View>
+                        <Text style={s.small}>
+                          Introduce el código de tu marca. Si es muy claro, los botones usan un tono más
+                          oscuro.
+                        </Text>
+                      </>
+                    )}
                   </Field>
                   <Field label="Tipografía de títulos">
                     <Chips
@@ -682,7 +793,8 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
               <Card>
                 <Eyebrow>Fechas sin entrega</Eyebrow>
                 <Text style={s.small}>
-                  Las solicitudes web nuevas y los cambios de entrega deberán usar otro día. Los pedidos ya confirmados se conservan.
+                  Las solicitudes web nuevas y los cambios de entrega deberán usar otro día. Los pedidos ya
+                  confirmados se conservan.
                 </Text>
                 <DateField value={day} onChange={pickDay} today={today} min={today} />
                 <GhostButton
@@ -772,6 +884,7 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
                       )}
                       {editing && (
                         <>
+                          <GhostButton label="Ver esta ficha en la página" onPress={() => enlarge(true)} />
                           <Field label="Categoría opcional">
                             <BusinessInput
                               editable={!busy}
@@ -874,6 +987,7 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
               </>
             )}
           </View>
+          <GhostButton label="Ver página con mis cambios" onPress={() => enlarge(true)} />
           {!ids.length && (
             <Text style={s.small}>En Productos, incluye al menos una ficha para activar tu página.</Text>
           )}
@@ -908,6 +1022,18 @@ function Editor({ session, data, open, initial, onEditing, archived, calendarSav
         </>
       )}
       <FormError text={error} />
+      {fullscreen && (
+        <Sheet
+          visible
+          fullHeight
+          title="Vista previa privada"
+          subtitle={sampling ? "Con productos de muestra" : data.shop.name}
+          onClose={() => enlarge(false)}
+        >
+          {preview}
+          <GhostButton label="Volver a editar" onPress={() => enlarge(false)} />
+        </Sheet>
+      )}
       {library && (
         <MediaLibrary
           session={session}

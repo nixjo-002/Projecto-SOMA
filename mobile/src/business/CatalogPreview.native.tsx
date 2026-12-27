@@ -1,6 +1,6 @@
 import { sectionImages } from "./catalog";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Text, View, useWindowDimensions } from "react-native";
 import WebView from "react-native-webview";
 import { api, apiOrigin } from "../api";
 import { GhostButton, Segmented } from "../member/finance/kit";
@@ -14,19 +14,22 @@ const source = { uri: url };
 const samePage = (target: string) => target.split("#")[0] === url;
 
 export function CatalogPreview(props: PreviewProps) {
-  const [open, toggle] = useState(false);
+  const [open, toggle] = useState(true);
   const [attempt, retry] = useState(0);
   return (
     <>
-      <GhostButton
-        label={open ? "Cerrar vista previa" : "Ver borrador en vivo"}
-        onPress={() => toggle(!open)}
-      />
+      {!props.expanded && (
+        <GhostButton
+          label={open ? "Ocultar vista previa" : "Ver mi página en vivo"}
+          onPress={() => toggle(!open)}
+        />
+      )}
       {open && <Preview key={attempt} input={props} retry={() => retry((n) => n + 1)} />}
     </>
   );
 }
 function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
+  const { height } = useWindowDimensions();
   const { session, images } = input;
   const [device, select] = useState<"mobile" | "desktop">("mobile");
   const [state, status] = useState<"loading" | "ready" | "failed">("loading");
@@ -105,7 +108,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
       />
       <View
         style={{
-          height: device === "mobile" ? 410 : 300,
+          height: input.expanded ? Math.max(360, height - 310) : device === "mobile" ? 350 : 280,
           overflow: "hidden",
           borderRadius: 16,
           borderColor: brand.line,
