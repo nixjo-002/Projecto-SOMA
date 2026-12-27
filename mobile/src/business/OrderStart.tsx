@@ -7,7 +7,9 @@ import { GhostButton, Segmented, Sheet } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { Browse } from "./Browse";
 import { ItemIcon } from "./ItemIcon";
-import { money, portions, type Product, type Workshop } from "./model";
+import { isCake } from "./cake";
+import { PurchaseRow } from "./PurchaseRow";
+import { latest, money, portions, type Recipe, type Product, type Workshop } from "./model";
 import { quoteChoices, saleUnit } from "./guidance";
 import { unusedQuotes } from "./orders";
 
@@ -16,6 +18,7 @@ type Props = {
   products: Product[];
   close: () => void;
   manage: () => void;
+  cake: (template?: Recipe) => void;
   selectProduct: (product: Product) => void;
   selectQuote: (quote: Workshop["quotes"][number]) => void;
 };
@@ -74,10 +77,39 @@ export function ProductChoices({ data, selectProduct }: Pick<Props, "data" | "se
   );
 }
 
-export function OrderStart({ data, products, close, manage, selectProduct, selectQuote }: Props) {
+export function OrderStart({ data, products, close, manage, cake, selectProduct, selectQuote }: Props) {
   const ready = useMemo(() => products.filter((p) => p.recipe), [products]);
   const quotes = useMemo(() => unusedQuotes(data), [data]);
+  const [customizing, customize] = useState(false);
+  const templates = useMemo(() => latest(data.recipes).filter(isCake), [data.recipes]);
   const [mode, select] = useState(ready.length || !quotes.length ? "products" : "quotes");
+  if (customizing)
+    return (
+      <Sheet visible fullHeight title="Torta por encargo" onClose={() => customize(false)}>
+        <PurchaseRow
+          icon="add-circle-outline"
+          title="Crear una combinación"
+          hint="Elige el bizcocho, el relleno y la decoración."
+          onPress={() => cake()}
+        />
+        <Text style={s.label}>Adaptar una receta guardada</Text>
+        <Text style={s.small}>
+          Se creará una copia. Para cambiar solo los colores o el mensaje, elige el producto en Nuevo pedido.
+        </Text>
+        <Browse items={templates} hint="Buscar torta" label={(r) => r.name}>
+          {(r) => (
+            <PurchaseRow
+              key={r.id}
+              icon="copy-outline"
+              title={r.name}
+              hint={portions(r.portions)}
+              onPress={() => cake(r)}
+            />
+          )}
+        </Browse>
+        <GhostButton label="Volver a productos" onPress={() => customize(false)} />
+      </Sheet>
+    );
   return (
     <Sheet visible fullHeight title="Nuevo pedido" onClose={close}>
       {quotes.length > 0 && (
@@ -96,10 +128,16 @@ export function OrderStart({ data, products, close, manage, selectProduct, selec
           <Text style={s.text}>
             {ready.length
               ? "Elige un producto para calcular el precio y el tiempo de preparación."
-              : products.some(p=>!p.stockOffer) && data.recipes.length
+              : products.some((p) => !p.stockOffer) && data.recipes.length
                 ? "Elige un producto para vincular su receta y calcular el pedido."
                 : "Para cotizar necesitas un producto con receta."}
           </Text>
+          {data.activity === "preparations" && data.recipes.length > 0 && (
+            <GhostButton
+              label="Torta por encargo"
+              onPress={() => (templates.length ? customize(true) : cake())}
+            />
+          )}
           <ProductChoices data={data} selectProduct={selectProduct} />
           <GhostButton label="Gestionar productos" onPress={manage} />
         </>

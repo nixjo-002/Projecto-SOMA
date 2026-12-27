@@ -15,9 +15,19 @@ Cada negocio mantiene su propio identificador, permisos y datos. La actividad `p
 
 ### Prueba de montaje de una torta
 
-Abrir la receta «Torta de vainilla con chocolate» y revisar un bizcocho y nueve porciones de crema. La crema rinde doce. Al pasar a revisión se debe incluir una tanda completa de crema, mostrar tres porciones sobrantes y sumar 55 minutos de trabajo y 85 de espera. El montaje aporta 20 minutos de esos 55. Cambiar la cantidad de crema a 13 debe mostrar dos tandas y 11 porciones sobrantes. Cerrar sin guardar debe conservar la receta original y el inventario.
+Abrir la receta «Torta de vainilla con chocolate» y revisar un bizcocho y nueve porciones de crema. La crema rinde doce. Al pasar a revisión se debe incluir una tanda completa de crema, mostrar tres porciones sobrantes y sumar 55 minutos de trabajo y 85 de espera. El montaje aporta 20 minutos de esos 55. Cambiar la cobertura de 3 a 7 porciones y conservar 6 para el relleno, con un total de 13, debe mostrar dos tandas y 11 porciones sobrantes. Cerrar sin guardar debe conservar la receta original y el inventario.
 
 La vista previa usa los precios guardados al crear cada receta y supone producción desde cero. No descuenta existencias. Una preparación utilizada en varios pasos se calcula con la demanda total de su versión. Las fracciones rápidas solo se ofrecen cuando equivalen a porciones enteras.
+
+### Tortas por encargo
+
+1. En Ventas → Tomar pedido → Productos, elegir «Torta por encargo». Se necesita al menos una receta guardada. Se puede crear una combinación o adaptar una torta guardada con otro nombre. Las recetas compuestas anteriores sin distribución por uso siguen funcionando como recetas normales.
+2. Seleccionar el rendimiento y las cantidades del bizcocho, relleno, cobertura y adicionales. Las porciones indican cuántas personas alcanza a servir una torta. Cambiar ese número no escala las cantidades. Revisar insumos, montaje y tiempos de la copia.
+3. Registrar como insumo los adornos comprados que tengan costo. Los importes se calculan con las preparaciones e insumos elegidos. La misma versión de crema puede tener varios usos que se suman antes de redondear a tandas.
+4. Continuar al producto y verificar la presentación completa preseleccionada. Añadir empaque, precio y cantidad de tortas. Revisar la cotización antes de elegir cliente y entrega.
+5. Para repetir el mismo producto elegirlo directamente en Nuevo pedido. Decoración, dedicatoria y entrega se guardan juntas en las indicaciones de ese pedido, con un límite total de 500 caracteres. No modifican el precio. Confirmar que aparecen en el pedido y al preparar, y que no se copian al siguiente.
+
+El campo opcional `uses` se guarda en los componentes existentes de la receta y en la cotización. La API valida que la suma coincida con la cantidad del componente. Actualizar la API antes de probar con la APK. No se requiere una migración adicional.
 
 ## Estado verificado en `a58166a6` · 27 de diciembre de 2026
 

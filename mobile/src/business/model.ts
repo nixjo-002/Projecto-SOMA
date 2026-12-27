@@ -11,10 +11,16 @@ export type Offer = Item & {
 };
 export type Version = Item & { family: string; revision: number };
 export type Stage = { kind: "active" | "waiting"; minutes: number; instruction: string };
+export type CakeRole = "base" | "filling" | "finish" | "extra";
+export type Component = {
+  recipe: string;
+  quantity: number;
+  uses?: { role: CakeRole; quantity: number }[];
+};
 export type Recipe = Version & {
   pictured?: boolean;
   stages?: Stage[];
-  components: { recipe: string; quantity: number }[];
+  components: Component[];
   ingredients: (Omit<Offer, "created_at"> & { quantity: number; waste?: number })[];
   active: number;
   waiting: number;

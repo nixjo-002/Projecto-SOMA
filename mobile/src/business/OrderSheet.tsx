@@ -1,3 +1,5 @@
+import { isCake, orderNotes } from "./cake";
+import { CakeSummary } from "./CakeSummary";
 import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
 import { availableDelivery, supplyWarning } from "./requestPlan";
 import { PaymentAgreement } from "./PaymentAgreement";
@@ -100,6 +102,10 @@ function LineSheet({
   const [name, setName] = useState(request?.name ?? "");
   const [phone, setPhone] = useState(request?.phone ?? "");
   const [notes, setNotes] = useState(request?.notes ?? "");
+  const [color, setColor] = useState("");
+  const [inscription, setInscription] = useState("");
+  const cake = isCake(quote?.snapshot.recipe);
+  const instructions = cake ? orderNotes(notes, color, inscription) : notes;
   const today = todayEcuador();
   const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? today);
   const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? "");
@@ -164,12 +170,12 @@ function LineSheet({
         hour !== (request?.delivery.slice(11) ?? "") ||
         day !== (request?.delivery.slice(0, 10) ?? today) ||
         buffer !== "0" ||
-        notes !== (request?.notes ?? ""))
+        color || inscription || notes !== (request?.notes ?? ""))
     ) {
       Keyboard.dismiss();
       setDialog({
         title: "¿Salir del pedido?",
-        message: "Se conservará la cotización. Perderás la selección del cliente y los cambios de entrega.",
+        message: "Se conservará la cotización. Perderás el cliente seleccionado, las indicaciones y los cambios de entrega.",
         tone: "danger",
         actions: [
           { label: "Seguir editando", tone: "cancel" },
@@ -250,13 +256,17 @@ function LineSheet({
       Keyboard.dismiss();
       return;
     }
+    if (!order && instructions.length > 500) {
+      setError("Acorta las indicaciones en " + (instructions.length - 500) + " caracteres.");
+      return;
+    }
     const common = { delivery: slot.delivery, buffer: Number(buffer) };
     const message = selected.name + " · " + product;
     const details = [
       { label: "Inicio de producción", value: when(slot.starts) },
       { label: "Fin de producción", value: when(slot.finishes) },
       { label: "Entrega", value: when(slot.delivery) },
-      ...(!order && notes.trim() ? [{ label: "Indicaciones", value: notes.trim() }] : []),
+      ...(!order && instructions.trim() ? [{ label: "Indicaciones", value: instructions.trim() }] : []),
       { label: "Total", value: money(q?.sale ?? order!.sale), highlight: true },
     ];
     if (order)
@@ -278,7 +288,7 @@ function LineSheet({
         "Confirmar pedido",
         message,
         "orders",
-        { ...common, quote: quote!.id, inquiry: request?.id, customer, notes },
+        { ...common, quote: quote!.id, inquiry: request?.id, customer, notes: instructions },
         false,
         details,
         (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
@@ -414,6 +424,7 @@ function LineSheet({
                   </View>
                   <Text style={[s.label, { maxWidth: "45%" }]}>{money(quote.snapshot.sale)}</Text>
                 </View>
+                <CakeSummary quote={quote.snapshot} />
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
@@ -595,8 +606,22 @@ function LineSheet({
                 El cliente pidió {when(request.delivery)}. Acuerda el cambio antes de confirmar.
               </Text>
             )}
+            {cake && (
+              <>
+                <Eyebrow>Solo para este pedido</Eyebrow>
+                <Field label="Colores y decoración">
+                  <BusinessInput accessibilityLabel="Colores y decoración" value={color} onChangeText={setColor}
+                    maxLength={160} placeholder="Rosas lilas y mariposas doradas" />
+                </Field>
+                <Field label="Mensaje exacto en la torta">
+                  <BusinessInput accessibilityLabel="Mensaje exacto en la torta" value={inscription}
+                    onChangeText={setInscription} maxLength={140} placeholder="Feliz cumpleaños, Ana" />
+                </Field>
+                <Text style={s.small}>Estas indicaciones no cambian el precio. Los adornos con costo se agregan a la receta.</Text>
+              </>
+            )}
             {quote && (
-              <Field label="Entrega, dirección o indicaciones">
+              <Field label="Entrega, dirección o indicaciones" hint={cake ? instructions.length + " de 500 caracteres en total" : undefined}>
                 <BusinessInput
                   multiline
                   ref={notesRef}
@@ -607,10 +632,11 @@ function LineSheet({
                 />
               </Field>
             )}
+            {instructions.length > 500 && <FormError text={"Acorta las indicaciones en " + (instructions.length - 500) + " caracteres."} />}
             <PrimaryButton
               label="Revisar pedido"
               busy={busy}
-              disabled={!!conflict || past || blocked}
+              disabled={!!conflict || past || blocked || instructions.length > 500}
               onPress={schedule}
             />
           </>
@@ -642,6 +668,7 @@ function LineSheet({
                 </View>
               ))}
             </View>
+            <CakeSummary quote={plan} />
             {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
             {plan && (
               <GhostButton

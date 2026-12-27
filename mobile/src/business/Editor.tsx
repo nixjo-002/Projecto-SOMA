@@ -66,6 +66,8 @@ export type Edit = {
   product?: Product;
   variantOf?: Product;
   direct?: boolean;
+  cake?: boolean;
+  cakeTemplate?: Recipe;
   received?:ReceiptLine;
   recipe?: string;
   original?: Recipe;
@@ -144,6 +146,8 @@ export function Editor(props: Props) {
         data={props.data}
         session={props.session}
         original={props.edit.original}
+        cake={props.edit.cake}
+        cakeTemplate={props.edit.cakeTemplate}
         close={props.close}
         saved={props.saved}
         supply={(done) => (
@@ -185,9 +189,11 @@ function ItemEditor({
   const preparation = kind === "product" && data?.activity === "preparations" && !edit.perServing;
   const [switchPresentation] = useState(presentationDrafts);
   const initialSize =
-    preparation && !base && initialRecipe && initialRecipe.portions > 1
-      ? ""
-      : String(base?.portions ?? 1);
+    edit.cake && initialRecipe
+      ? String(initialRecipe.portions)
+      : preparation && !base && initialRecipe && initialRecipe.portions > 1
+        ? ""
+        : String(base?.portions ?? 1);
   const [fields, setFields] = useState<Record<string, string>>({
     icon: knownIcon(base?.icon ?? edit.icon) ?? "",
     size: edit.prior ? String(edit.prior.size) : "",

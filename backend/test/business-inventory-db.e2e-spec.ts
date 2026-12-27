@@ -163,6 +163,86 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     expect(after.stock).toEqual(before.stock);
     const saved = await shop.recipe(owner, draft);
     expect(await shop.recipeCost(owner, saved.id)).toEqual(totals);
+    const uses = [
+      { role: 'filling', quantity: 4 },
+      { role: 'finish', quantity: 3 },
+    ];
+    const custom = {
+      ...draft,
+      components: [
+        { recipe: cream.id, quantity: 7, uses },
+        {
+          recipe: saved.id,
+          quantity: 1,
+          uses: [{ role: 'base', quantity: 1 }],
+        },
+      ],
+    };
+    await expect(
+      shop.previewRecipe(owner, {
+        ...custom,
+        components: [{ recipe: cream.id, quantity: 1, uses }],
+      }),
+    ).rejects.toThrow('distribución');
+    const cake = await shop.recipe(owner, custom);
+    const item = await shop.product(owner, {
+      recipe: cake.id,
+      portions: 10,
+      name: 'Torta con crema',
+      price: 1800,
+      packaging: 100,
+    });
+    const quote = await shop.quote(owner, {
+      product: item.id,
+      quantity: 1,
+      price: 1800,
+      goal: 30,
+      offers: [],
+      save: true,
+    });
+    expect(quote.recipe.components).toEqual(custom.components);
+    expect(
+      quote.preparations.find((p) => p.recipe.id === cream.id),
+    ).toMatchObject({ required: 14, batches: 2, spare: 6 });
+    const customer = await orders.customer(owner, { name: 'Ana', phone: '' });
+    const panel = await shop.dashboard(owner);
+    if (!panel.shop) throw Error('Falta negocio');
+    const notes = 'Rosas lilas y mariposas doradas';
+    await orders.order(owner, {
+      customer: customer.id,
+      quote: panel.quotes[0].id,
+      notes,
+      delivery: '2090-03-01T15:00',
+      buffer: 0,
+    });
+    expect(await shop.dashboard(owner)).toMatchObject({
+      orders: [{ notes }],
+      quotes: [{ snapshot: { recipe: { components: custom.components } } }],
+    });
+    const repeat = await shop.quote(owner, {
+      product: item.id,
+      quantity: 1,
+      price: 1800,
+      goal: 30,
+      offers: [],
+      save: true,
+    });
+    if (!('id' in repeat) || typeof repeat.id !== 'string') throw Error('Falta cotización');
+    expect(repeat.cost).toEqual(quote.cost);
+    expect(JSON.stringify(repeat)).not.toContain(notes);
+    await orders.order(owner, {
+      customer: customer.id,
+      quote: repeat.id,
+      notes: '',
+      delivery: '2090-03-03T15:00',
+      buffer: 0,
+    });
+    const reloaded = await shop.dashboard(owner);
+    if (!reloaded.shop) throw Error('Falta negocio');
+    expect(reloaded.orders.find((o) => o.quote === repeat.id)?.notes).toBe('');
+    expect(reloaded.recipes.find((r) => r.id === cake.id)?.steps).not.toContain(
+      notes,
+    );
   });
   it('cotiza la torta entera o por porciones y descuenta una sola tanda al venderla', async () => {
     const owner = randomUUID();

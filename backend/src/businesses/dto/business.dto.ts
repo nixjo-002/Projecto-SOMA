@@ -53,7 +53,19 @@ export class OfferDto extends BusinessDto {
   @amount(1) size: number;
   @amount(1) cents: number;
 }
+class CakeUseDto {
+  @IsIn(['base', 'filling', 'finish', 'extra']) role: string;
+  @amount(1, 10000) quantity: number;
+}
 export class ComponentDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(4)
+  @ArrayUnique((line: CakeUseDto) => line?.role)
+  @ValidateNested({ each: true })
+  @IsObject({ each: true })
+  @Type(() => CakeUseDto)
+  uses?: CakeUseDto[];
   @IsUUID() recipe: string;
   @amount(1, 10000) quantity: number;
 }

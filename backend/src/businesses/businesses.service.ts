@@ -253,6 +253,15 @@ export class BusinessesService {
     const id = await this.business(owner);
     if (!r.ingredients.length && !r.components?.length)
       throw new BadRequestException('Agrega un ingrediente o una subreceta.');
+    for (const part of r.components ?? []) {
+      if (
+        part.uses &&
+        part.uses.reduce((sum, use) => sum + use.quantity, 0) !== part.quantity
+      )
+        throw new BadRequestException(
+          'La distribución de la preparación no coincide con sus porciones.',
+        );
+    }
     if (r.stages?.length) {
       for (const kind of ['active', 'waiting'] as const) {
         const total = r.stages.reduce(

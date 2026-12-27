@@ -1,3 +1,7 @@
+import { cakeRoles, isCake } from "./cake";
+import { PurchaseRow } from "./PurchaseRow";
+import type { CakeRole } from "./model";
+import { Chips } from "../member/finance/kit";
 import { PartSize, PartSummary, useRecipeReview } from "./RecipeParts";
 import { IngredientAmount } from "./IngredientAmount";
 import { measureIngredient, type Measurement } from "./recipeMeasure";
@@ -52,17 +56,24 @@ const titles = ["Rendimiento", "Ingredientes", "Preparación", "Tu trabajo y gas
 type Props = {
   data: Workshop;
   original?: Recipe;
+  cake?: boolean;
+  cakeTemplate?: Recipe;
   session: Session;
   close: () => void;
   saved: (next?: NextStep) => void;
   supply: (done: (offer?: Offer) => void) => ReactNode;
 };
-type Editing = Measurement & { index: number; part: boolean; id: string };
+type Editing = Measurement & { index: number; part: boolean; id: string; role?: CakeRole };
 
-export function RecipeEditor({ data, original, session, close, saved, supply }: Props) {
+export function RecipeEditor({ data, original, cake = isCake(original), cakeTemplate, session, close, saved, supply }: Props) {
   useMovementDraft(true);
-  const [initial] = useState(() => draftFor(original));
-  const [guided, guide] = useState(!original);
+  const [initial] = useState(() => {
+    const value = draftFor(original ?? cakeTemplate);
+    if (cakeTemplate) value.name = "";
+    else if (cake && !original) value.portions = "";
+    return value;
+  });
+  const [guided, guide] = useState(!original && !cakeTemplate);
   const [estimate, setEstimate] = useState(() => defaultEstimate(data.costDefaults));
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<string>();
@@ -173,13 +184,14 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       );
     close();
   }
-  function start(index: number, part: boolean) {
+  function start(index: number, part: boolean, role?: CakeRole) {
     const item = draft.lines[index];
     Keyboard.dismiss();
     fail("");
     edit({
       index,
       part,
+      role: item && "recipe" in item ? item.role : role,
       id: item ? ("recipe" in item ? item.recipe : item.offer) : "",
       quantity: item ? String(item.quantity) : "",
       waste: item && "waste" in item ? String(item.waste) : "0",
@@ -195,14 +207,22 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
           ? measureIngredient(line.id, selected.unit, line).entry
           : readLine(true, line.id, line.quantity, "0");
         const lines = [...draft.lines];
-        lines[line.index] = entry;
+        lines[line.index] = "recipe" in entry && line.role ? { ...entry, role: line.role } : entry;
         ingredients(lines);
         update({ lines });
         page(1);
         return;
       }
-      if (step === 0) basics(draft);
-      if (step === 1) ingredients(draft.lines);
+      if (step === 0) {
+        const { name } = basics(draft);
+        if (cakeTemplate && name.toLowerCase() === cakeTemplate.name.trim().toLowerCase())
+          throw new FieldIssue("name", "Dale un nombre distinto a esta combinación.");
+      }
+      if (step === 1) {
+        ingredients(draft.lines);
+        if (cake && !draft.lines.some(item => "recipe" in item && item.role === "base"))
+          throw new Error("Elige la receta del bizcocho antes de continuar.");
+      }
       if (step === 2) preparation(draft);
       if (step === 3) {
         if (guided) {
@@ -251,7 +271,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
         <BusinessInput
           {...controls(key, next[key])}
           currency={key === "hourly" || key === "extras"}
-          placeholder={key === "name" ? "Ej. Brownies" : undefined}
+          placeholder={key === "name" ? cake ? "Ej. Torta de vainilla y frutos rojos" : "Ej. Brownies" : undefined}
           accessibilityLabel={label}
           value={draft[key]}
           maxLength={key === "steps" ? 2000 : 90}
@@ -265,7 +285,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
     );
   }
   function describe(item: Line) {
-    if ("recipe" in item) return recipeName(data.recipes, item.recipe) + " · " + portions(item.quantity);
+    if ("recipe" in item) return (item.role ? cakeRoles[item.role] + " · " : "") + recipeName(data.recipes, item.recipe) + " · " + portions(item.quantity);
     const o = offers.get(item.offer);
     return (
       (o?.name ?? "Insumo") +
@@ -334,7 +354,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       visible
       fullHeight
       pageKey={key}
-      title={original ? "Editar receta" : "Nueva receta"}
+      title={original ? "Editar receta" : cake ? "Torta por encargo" : "Nueva receta"}
       subtitle={step ? draft.name : data.shop.name}
       onClose={stop}
       busy={busy}
@@ -342,7 +362,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       <Animated.View style={{ opacity, gap: 8 }}>
         <View style={s.row}>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>
-            {line ? (line.part ? "Preparación guardada" : "Ingrediente") : titles[step]}
+            {line ? (line.role ? cakeRoles[line.role] : line.part ? "Preparación guardada" : "Ingrediente") : titles[step]}
           </Text>
           <Eyebrow>
             {step + 1} de {titles.length}
@@ -365,13 +385,15 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 0 && (
         <>
           <Text style={s.text}>
-            {data.activity === "preparations"
+            {cake
+              ? "Arma una torta con tus recetas guardadas. Podrás volver a vender esta combinación. El nombre del cliente y la dedicatoria se añaden al pedido."
+              : data.activity === "preparations"
               ? "Si una torta alcanza para 12 personas, escribe 12. Después puedes venderla entera o por porciones. Si haces 24 galletas, escribe 24 aunque las vendas en cajas."
               : "Una tanda es lo que preparas de una sola vez. Si horneas 12 brownies, escribe 12 aunque luego los vendas en cajas."}
           </Text>
           <View style={s.row}>
             {cover}
-            <View style={{ flex: 1 }}>{field("name", "Nombre de la receta")}</View>
+            <View style={{ flex: 1 }}>{field("name", cake ? "Nombre de la torta" : "Nombre de la receta")}</View>
           </View>
           <GhostButton
             label={photo || original?.pictured ? "Cambiar foto" : "Agregar foto"}
@@ -387,7 +409,14 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               />
             )
           )}
-          {field("portions", "¿Cuántas porciones salen?")}
+          {cakeTemplate && <Text style={s.small}>Copia de {cakeTemplate.name}. Revisa las cantidades, tiempos y costos antes de guardar con otro nombre.</Text>}
+          {cake && <Chips
+            items={["8", "12", "16", "24"].map(key => ({key, label: portions(Number(key))}))}
+            selected={draft.portions}
+            onPick={portions => update({portions})}
+          />}
+          {field("portions", cake ? "¿Para cuántas personas?" : "¿Cuántas porciones salen?",
+            cake ? "Una persona equivale a una porción. Elige las cantidades de cada preparación en el siguiente paso. Cambiar el tamaño no ajusta los ingredientes." : undefined)}
           {original && (
             <Text style={s.small}>
               Guardar crea la versión {original.revision + 1}. Tus productos y otras recetas conservarán la
@@ -399,24 +428,40 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 1 && !line && (
         <>
           <Text style={s.text}>
-            {draft.lines.length
+            {cake
+              ? "Para " + portions(Number(draft.portions)) + ", elige las recetas que necesitas. Toca una selección para cambiarla o quitarla."
+              : draft.lines.length
               ? "Toca un ingrediente para cambiar la cantidad o quitarlo."
               : "Agrega lo que necesitas para una tanda de " + portions(Number(draft.portions)) + "."}
           </Text>
+          {cake && draft.lines.length - counts < 20 && (
+            <View>
+              {(Object.keys(cakeRoles) as CakeRole[]).map(role => {
+                const used = draft.lines.some(item => "recipe" in item && item.role === role);
+                if (used && role !== "extra") return null;
+                return <PurchaseRow key={role}
+                  icon={role === "base" ? "restaurant-outline" : "add-circle-outline"}
+                  title={used ? "Añadir otro adicional" : cakeRoles[role]}
+                  hint={role === "base" && !used ? "Elige una receta guardada" : "Opcional"}
+                  onPress={() => start(draft.lines.length, true, role)}
+                />;
+              })}
+            </View>
+          )}
           {ingredientTotal && (
             <Text accessibilityLiveRegion="polite" style={s.label}>
               Ingredientes · {money(ingredientTotal.cents)} para {portions(Number(draft.portions))}
             </Text>
           )}
           {counts < 80 &&
-            (emptyList ? (
+            (emptyList && !cake ? (
               <PrimaryButton
                 label={supplies.length ? "Elegir ingrediente" : "Registrar mi primer ingrediente"}
                 onPress={() => (supplies.length ? start(draft.lines.length, false) : add(true))}
               />
             ) : (
               <GhostButton
-                label="Añadir otro ingrediente"
+                label={cake ? "Añadir insumo o adorno con costo" : "Añadir otro ingrediente"}
                 onPress={() => (supplies.length ? start(draft.lines.length, false) : add(true))}
               />
             ))}
@@ -425,7 +470,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               Los ingredientes nuevos ya están guardados aunque salgas de la receta.
             </Text>
           )}
-          {draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
+          {!cake && draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
             <GhostButton
               label="Añadir una receta guardada"
               onPress={() => start(draft.lines.length, true)}
@@ -721,6 +766,12 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
             )}
             {!guided && !total.extras && (
               <Text style={s.label}>{compound ? "Sin gastos adicionales de montaje." : "No has sumado gastos de servicios."}</Text>
+            )}
+            {cake && (
+              <View style={{ gap: 5 }}>
+                <Text style={s.label}>Composición de la torta</Text>
+                {draft.lines.map((item, i) => <Text style={s.text} key={i}>{describe(item)}</Text>)}
+              </View>
             )}
             {combined && <PartSummary parts={combined.parts} />}
           </Card>

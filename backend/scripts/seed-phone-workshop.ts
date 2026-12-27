@@ -261,8 +261,19 @@ async function seed() {
           'Ejemplo de montaje. De las 12 porciones de crema se usan 9 y sobran 3.',
         ingredients: [],
         components: [
-          { recipe: sponge.id, quantity: 1 },
-          { recipe: cream.id, quantity: 9 },
+          {
+            recipe: sponge.id,
+            quantity: 1,
+            uses: [{ role: 'base', quantity: 1 }],
+          },
+          {
+            recipe: cream.id,
+            quantity: 9,
+            uses: [
+              { role: 'filling', quantity: 6 },
+              { role: 'finish', quantity: 3 },
+            ],
+          },
         ],
         stages: [
           {

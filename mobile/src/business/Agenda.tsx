@@ -101,6 +101,9 @@ export function Agenda({
           )
         ) : (
           <>
+            {data.activity === "preparations" && entryAction.kind !== "order" && !!data.recipes.length && (
+              <PrimaryButton label="Tomar pedido" onPress={choose} />
+            )}
             <GhostButton
               label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
               onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}

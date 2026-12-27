@@ -1,8 +1,8 @@
 import { FieldIssue } from "./editorFields";
-import { numberField, type Recipe, type Stage } from "./model";
+import { numberField, type CakeRole, type Component, type Recipe, type Stage } from "./model";
 
 export type Ingredient = { offer: string; quantity: number; waste: number };
-export type Part = { recipe: string; quantity: number };
+export type Part = { recipe: string; quantity: number; role?: CakeRole };
 export type Line = Ingredient | Part;
 export function draftFor(r?: Recipe) {
   return {
@@ -16,7 +16,9 @@ export function draftFor(r?: Recipe) {
     steps: r?.steps ?? "",
     lines: [
       ...(r?.ingredients.map((i) => ({ offer: i.id, quantity: i.quantity, waste: i.waste ?? 0 })) ?? []),
-      ...(r?.components ?? []),
+      ...(r?.components ?? []).flatMap<Part>((part) =>
+        part.uses?.length ? part.uses.map((use) => ({ recipe: part.recipe, ...use })) : [part],
+      ),
     ] as Line[],
   };
 }
@@ -39,11 +41,23 @@ export function basics(d: Draft) {
 export function ingredients(lines: Line[]) {
   if (!lines.length) throw new Error("Agrega un ingrediente o una subreceta.");
   const ingredients = lines.filter((i): i is Ingredient => "offer" in i);
-  const components = lines.filter((i): i is Part => "recipe" in i);
+  const grouped = new Map<string, Component>();
+  for (const line of lines) {
+    if (!("recipe" in line)) continue;
+    const previous = grouped.get(line.recipe);
+    if (previous && (!line.role || !previous.uses || previous.uses.some((u) => u.role === line.role)))
+      throw new Error("Esa subreceta ya está incluida. Suma las porciones en una sola línea.");
+    const quantity = (previous?.quantity ?? 0) + line.quantity;
+    if (quantity > 10000) throw new Error("Una preparación admite hasta 10 000 porciones en total.");
+    grouped.set(line.recipe, {
+      recipe: line.recipe,
+      quantity,
+      ...(line.role && { uses: [...(previous?.uses ?? []), { role: line.role, quantity: line.quantity }] }),
+    });
+  }
+  const components = [...grouped.values()];
   if (components.length > 20 || ingredients.length > 80)
     throw new Error("Se admiten hasta 80 ingredientes y 20 subrecetas.");
-  if (new Set(components.map((p) => p.recipe)).size !== components.length)
-    throw new Error("Esa subreceta ya está incluida. Suma las porciones en una sola línea.");
   return { ingredients, components };
 }
 export function readLine(part: boolean, id: string, quantity: string, waste: string): Line {

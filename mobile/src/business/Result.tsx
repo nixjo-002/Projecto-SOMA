@@ -1,3 +1,4 @@
+import { CakeSummary } from "./CakeSummary";
 import { Details } from "./Details";
 import { grossAmount } from "./recipeDraft";
 import { FinancialSummary, AmountRow } from "./FinancialSummary";
@@ -133,6 +134,7 @@ export function Result({ q, compact = false }: { q: Quote; compact?: boolean }) 
         )}
         {tab === "work" && (
           <>
+            <CakeSummary quote={q} />
             <Eyebrow>Orden de preparación · {q.minutes} min</Eyebrow>
             {q.preparations?.map((part) => (
               <View key={part.recipe.id} style={{ gap: 8 }}>

@@ -1,3 +1,4 @@
+import { CakeSummary } from "./CakeSummary";
 import { BusinessInput } from "./BusinessInput";
 import React, { useState } from "react";
 import { Text } from "react-native";
@@ -215,6 +216,8 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
         subtitle={order.quantity + " × " + order.product}
         onClose={close}
       >
+        {!result && <CakeSummary quote={plan} />}
+        {!result && !!order.notes && <Text style={s.text}>{order.notes}</Text>}
         {!run && (
           <>
             <Text style={s.text}>

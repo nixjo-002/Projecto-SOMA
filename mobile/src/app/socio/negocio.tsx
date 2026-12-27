@@ -464,6 +464,10 @@ function Business({ session }: { session: Session }) {
           data={data}
           products={products}
           close={() => startOrder(false)}
+          cake={(cakeTemplate) => {
+            startOrder(false);
+            setEdit({ kind: "recipe", cake: true, cakeTemplate, forOrder: true });
+          }}
           manage={() => {
             startOrder(false);
             setPage("product");
@@ -556,7 +560,7 @@ function Business({ session }: { session: Session }) {
               void refresh().then((fresh) => {
                 if (!fresh) return;
                 const following = afterSave(next, fresh);
-                if (following) setEdit((existing) => existing ?? { ...following, forOrder: edit.forOrder });
+                if (following) setEdit((existing) => existing ?? { ...following, forOrder: edit.forOrder, cake: edit.cake });
                 else setError("Se guardó el registro. Actualiza para continuar.");
               });
               return;
