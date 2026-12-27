@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
-import { categoryOrder, findIcons, iconFor, labels } from "./itemMatching";
+import { categoryOrder, findIcons, iconFor, itemIcon, labels } from "./itemMatching";
 import { priceComparison, unitPrice } from "./model";
 
 it.each([
   ["Brownies de chocolate", "brownie"],
   ["Chocolate 70%", "chocolate"],
   ["Caja de seis brownies", "box"],
-  ["Torta de fresas", "cake"],
-  ["Tres leches", "cake"],
+  ["Torta de fresas", "wholecake"],
+  ["Tres leches", "wholecake"],
   ["Pan de queso", "bread"],
   ["Queso para pan", "cheese"],
   ["Azúcar impalpable", "sugar"],
@@ -82,7 +82,7 @@ it("prioriza el artículo y su categoría sin ocultar otras opciones", () => {
   const results = findIcons("", "Todos", "dress");
   expect(categoryOrder("dress")[0]).toBe("Moda");
   expect(results.slice(0, 3)).toEqual(["dress", "shirt", "jeans"]);
-  expect(results).toHaveLength(102);
+  expect(results).toHaveLength(103);
   expect(findIcons("cacao", "Todos", "dress")).toEqual(["chocolate"]);
   expect(findIcons("vestido", "Comidas", "dress")).toEqual([]);
 });
@@ -91,4 +91,25 @@ it("todos los identificadores se pueden guardar y encontrar por su etiqueta", ()
     expect(key).toMatch(/^[a-z]{1,32}$/);
     expect(findIcons(label, "Todos")).toContain(key);
   }
+});
+
+it.each([
+  ["Torta de vainilla con chocolate · entera", "wholecake"],
+  ["Torta de vainilla con chocolate · porción", "cakeslice"],
+  ["Torta de 12 porciones", "wholecake"],
+  ["Tres leches · individual", "cakeslice"],
+  ["Porción de cheesecake", "cakeslice"],
+  ["Pastel completo", "wholecake"],
+  ["Tajada de torta", "cakeslice"],
+])("distingue la presentación de %s en productos nuevos e históricos", (name, expected) => {
+  expect(itemIcon(name, "product")).toBe(expected);
+  expect(itemIcon(name, "product", "cake")).toBe(expected);
+});
+
+it("respeta las elecciones manuales y ofrece ambas ilustraciones", () => {
+  expect(itemIcon("Torta entera", "product", "cakeslice")).toBe("cakeslice");
+  expect(itemIcon("Porción de pastel", "product", "wholecake")).toBe("wholecake");
+  expect(findIcons("torta", "Todos")).toEqual(expect.arrayContaining(["wholecake", "cakeslice"]));
+  expect(iconFor("Rebanada de pan", "product")).toBe("bread");
+  expect(iconFor("Porción de brownie", "product")).toBe("brownie");
 });

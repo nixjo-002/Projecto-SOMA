@@ -81,7 +81,8 @@ const names = {
   chocolate: "chocolate cacao cocoa chocochip",
   cookie: "galleta galleton galletita cookie alfajor",
   cupcake: "cupcake muffin muffins magdalena ponquecito",
-  cake: "torta tarta cake pastel cheesecake bizcocho bizcochuelo ponque tresleches postre",
+  wholecake: "torta tarta cake pastel cheesecake bizcocho bizcochuelo ponque tresleches postre",
+  cakeslice: "rebanada tajada pedazo slice",
   bread: "pan panecillo baguette bollo brioche",
   flour: "harina maicena maizena fecula almidon avena trigo cereal",
   sugar: "azucar panela endulzante stevia",
@@ -106,6 +107,8 @@ const names = {
 export type IconKey = keyof typeof names | "supply" | "product";
 const dictionary = new Map<string, IconKey>();
 for (const key of Object.keys(names) as (keyof typeof names)[]) {
+  // Una rebanada también puede ser de pan. Solo identifica la forma al reconocer la torta.
+  if (key === "cakeslice") continue;
   for (const word of normalize(names[key]).split(" ")) {
     dictionary.set(word, key);
     const plural = word.endsWith("z")
@@ -114,6 +117,14 @@ for (const key of Object.keys(names) as (keyof typeof names)[]) {
     dictionary.set(plural, key);
   }
 }
+// Una torta de 12 porciones sigue siendo una torta entera.
+function cakeIcon(words: string[]): IconKey {
+  if (words.some((w) => /^(entera|entero|completa|completo)$/.test(w))) return "wholecake";
+  return words.some((w) => /^(porcion|rebanada|tajada|pedazo|slice|individual)$/.test(w))
+    ? "cakeslice"
+    : "wholecake";
+}
+
 export function iconFor(name: string, kind: "supply" | "product"): IconKey {
   const words = normalize(name)
     .replace(/\btres[\s-]+leches\b/g, "tresleches")
@@ -128,6 +139,7 @@ export function iconFor(name: string, kind: "supply" | "product"): IconKey {
     .split(/[^a-z0-9]+/);
   for (const word of words) {
     const match = dictionary.get(word);
+    if (match === "wholecake") return cakeIcon(words);
     if (match) return match;
   }
   return kind;
@@ -213,7 +225,8 @@ export const labels: Record<IconKey, string> = {
   chocolate: "Chocolate",
   cookie: "Galleta",
   cupcake: "Cupcake",
-  cake: "Torta",
+  wholecake: "Torta entera",
+  cakeslice: "Porción de torta",
   bread: "Pan",
   flour: "Harina",
   sugar: "Azúcar",
@@ -244,7 +257,8 @@ export const categories: Record<string, IconKey[]> = {
     "donut",
     "cookie",
     "brownie",
-    "cake",
+    "wholecake",
+    "cakeslice",
     "cupcake",
     "icecream",
     "chocolate",
@@ -313,6 +327,12 @@ export const categories: Record<string, IconKey[]> = {
 export function knownIcon(value?: string | null): IconKey | undefined {
   return value && Object.prototype.hasOwnProperty.call(labels, value) ? (value as IconKey) : undefined;
 }
+export function itemIcon(name: string, kind: "product" | "supply", icon?: string | null): IconKey {
+  // Las presentaciones antiguas compartían "cake", incluso las cotizaciones guardadas.
+  if (icon === "cake") return cakeIcon(normalize(name).split(/[^a-z0-9]+/));
+  return knownIcon(icon) ?? iconFor(name, kind);
+}
+
 export function categoryOrder(preferred?: IconKey) {
   const order = Object.keys(categories);
   if (!preferred || preferred === "product" || preferred === "supply") return order;

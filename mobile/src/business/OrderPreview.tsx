@@ -25,6 +25,7 @@ export function OrderPreview({
   const colors = palette(data.identity?.theme);
   const lines = order.cart ? data.orders.filter((o) => o.cart === order.cart) : [order];
   const totals = saleTotals(lines);
+  const plan = data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote];
   const same = lines.every((o) => o.status === order.status);
   const ready = same && order.status === "ready";
   const state = order.production?.counter ? "Venta inmediata" : same ? labels[order.status] : "En curso";
@@ -71,7 +72,7 @@ export function OrderPreview({
           </View>
         </View>
         <View style={s.row}>
-          <ItemIcon name={order.product} size={50} />
+          <ItemIcon name={order.product} icon={plan?.product.icon} size={50} />
           <View style={{ flex: 1, gap: space.tight }}>
             <Text style={s.label}>{customer}</Text>
             <Text style={s.text} numberOfLines={2}>

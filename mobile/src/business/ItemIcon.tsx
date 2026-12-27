@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Image } from "react-native";
-import { iconFor, knownIcon, type IconKey } from "./itemMatching";
+import { itemIcon, type IconKey } from "./itemMatching";
 
 const artwork: Record<IconKey, number> = {
   tomato: require("../../assets/items/tomato.webp"),
@@ -83,7 +83,8 @@ const artwork: Record<IconKey, number> = {
   icecream: require("../../assets/items/icecream.webp"),
   brownie: require("../../assets/items/brownie.webp"),
   butter: require("../../assets/items/butter.webp"),
-  cake: require("../../assets/items/cake.webp"),
+  cakeslice: require("../../assets/items/cake.webp"),
+  wholecake: require("../../assets/items/wholecake.webp"),
   carrot: require("../../assets/items/carrot.webp"),
   cheese: require("../../assets/items/cheese.webp"),
   chocolate: require("../../assets/items/chocolate.webp"),
@@ -117,7 +118,7 @@ export const ItemIcon = memo(function ItemIcon({
   kind?: "supply" | "product";
   size?: number;
 }) {
-  const key = knownIcon(icon) ?? iconFor(name, kind);
+  const key = itemIcon(name, kind, icon);
   return (
     <Image accessible={false} fadeDuration={0} source={artwork[key]} style={{ width: size, height: size }} />
   );
