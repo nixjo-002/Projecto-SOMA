@@ -35,10 +35,11 @@ type Props = {
   data: Workshop;
   session: Session;
   close: () => void;
+  prepare: () => void;
   schedule: () => void;
   saved: (quote: string) => void;
 };
-export function CounterSaleSheet({ data, session, close, schedule, saved }: Props) {
+export function CounterSaleSheet({ data, session, close, prepare, schedule, saved }: Props) {
   useMovementDraft(true);
   const today = data.stock.today ?? todayEcuador();
   const options = useMemo(
@@ -317,6 +318,9 @@ export function CounterSaleSheet({ data, session, close, schedule, saved }: Prop
             </Text>
           </View>
           {!!error && <FormError text={error} />}
+          {!cart.length && !!data.recipes.length && !options.some((o) => o.units) && (
+            <GhostButton label="Preparar con mis ingredientes" onPress={prepare} />
+          )}
           <CounterGrid
             key={String(outside)}
             items={items}

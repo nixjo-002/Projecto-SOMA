@@ -181,7 +181,7 @@ export function planRun(
   };
 }
 export type Run = ReturnType<typeof planRun>;
-export function closeRun(run: Run, d: FinishDto) {
+export function closeRun(run: Run, d: Pick<FinishDto, 'yields' | 'packaging'>) {
   if (d.yields.length !== run.steps.length)
     throw new BadRequestException('Revisa el rendimiento de cada preparación.');
   const pool = new Map<string, Lot>();

@@ -1,3 +1,4 @@
+import { planStockBatch } from './stock-batch';
 import { planRun, withdraw, closeRun, type Lot } from './production';
 const base = {
   id: 'base',
@@ -143,4 +144,25 @@ it('no acepta otra revisión como sustituto ni guarda más que el rendimiento', 
       [{ recipe: 'base', offer: 'otra', amount: 1 }],
     ),
   ).toThrow('consumo');
+});
+
+it('separa el costo de la masa sobrante y agrupa el chocolate de las dos etapas', () => {
+  const cake = { ...final, family: 'cake', ingredients: base.ingredients };
+  const plan = planStockBatch([base, cake], [{ ...lot }], {
+    version: 1,
+    recipe: 'r',
+    batches: 1,
+    produced: 1,
+    confirm: false,
+  });
+  expect(plan.review).toMatchObject({
+    materials: 600,
+    labor: 110,
+    total: 710,
+    supplies: [{ amount: 75000, missing: 0 }],
+    output: [
+      { recipe: 'base', amount: 3, cents: 300 },
+      { recipe: 'r', amount: 1, cents: 410 },
+    ],
+  });
 });

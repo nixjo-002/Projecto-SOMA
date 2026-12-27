@@ -191,3 +191,18 @@ export class CounterCartDto extends StockDto {
   @Max(3000000000000)
   expectedCost?: number;
 }
+
+export class StockBatchDto extends StockDto {
+  @IsUUID() recipe: string;
+  @IsInt() @Min(1) @Max(10000) batches: number;
+  @IsInt() @Min(1) @Max(1000000000000) produced: number;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  expiry?: string;
+  @IsBoolean() confirm: boolean;
+  @ValidateIf((d: StockBatchDto) => d.confirm)
+  @IsInt()
+  @Min(0)
+  @Max(100000000000)
+  expectedCost?: number;
+}

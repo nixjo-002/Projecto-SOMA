@@ -36,6 +36,7 @@ export type Stock = {
     kind: "opening" | "purchase" | "discard" | "start" | "finish";
     created: string;
     detail: {
+      batches?: number;
       counter?: boolean;
       portions?: number;
       name: string;

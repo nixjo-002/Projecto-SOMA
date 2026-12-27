@@ -20,3 +20,16 @@ Las capturas simulan una panadería en una pantalla de 360 píxeles. Para repeti
 3. Pulsa **Registrar venta** cuando hayas entregado todo y recibido el pago completo. El historial agrupa los dos productos. La caja suma $5 y el inventario descuenta tres panes, sin volver a consumir harina.
 
 Puedes combinar hasta 30 productos distintos sin contratar la página web. Si preparaste un producto fuera de SOMA y no tienes porciones de esa receta en inventario, indica el costo unitario sin empaque. Para entregar o cobrar más adelante, toma un pedido.
+
+## Preparar sin pedido
+
+En **Inventario → Preparar para vender**, elige una receta y escribe cuántas veces la preparaste. SOMA propone el rendimiento de las tandas completas. Corrige el total con las porciones que realmente obtuviste.
+
+[Ejemplo con dos tandas](tanda-inventario.png) · [Revisión del costo](tanda-costo.png)
+
+En este ejemplo simulado, una tanda de cuatro panes lleva 500 g de harina. Dos tandas usan 1 kg, aunque al final queden siete panes. Si la harina costó $4,20 y la receta tiene el trabajo y otros costos en cero, cada pan cuesta $0,60 antes del empaque.
+
+- **Revisar ingredientes y costo** permite comprobar los faltantes antes de cocinar. La revisión no reserva ingredientes.
+- **Guardar en inventario** pide confirmación. Registra una tanda terminada cuando coincidan los ingredientes, los tiempos y los gastos de la receta con lo que preparaste. Se usan primero los lotes vigentes de vencimiento más cercano.
+- Si la receta incluye otras preparaciones, se calculan desde sus ingredientes. Sus porciones sobrantes quedan en lotes separados con su parte del costo. La fecha opcional de caducidad se aplica a todos los lotes de esa operación.
+- Una vez guardada la tanda, puedes vender una presentación disponible o crear un producto con la receta seleccionada. El empaque se suma al vender. El historial del inventario muestra la producción aunque todavía no hayas vendido nada.

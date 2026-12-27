@@ -61,6 +61,7 @@ function describe(data: Workshop, l: Lot) {
 }
 export function Inventory(
   props: Props & {
+    prepare: () => void;
     expiryOnly?: boolean;
     initialOpening?: boolean;
     resume: () => void;
@@ -130,6 +131,17 @@ export function Inventory(
           {!!soon && <Text style={s.label}>Caducidad en 7 días o menos · {soon}</Text>}
           {!!alerts && (
             <GhostButton label={"Revisar reposición · " + alerts} onPress={() => setMode("restock")} />
+          )}
+          {!!data.recipes.length && (
+            <>
+              <PurchaseRow
+                icon="restaurant-outline"
+                title="Preparar para vender"
+                hint="Convierte ingredientes en porciones listas sin tomar un pedido."
+                onPress={props.prepare}
+              />
+              <View style={s.divider} />
+            </>
           )}
           <PurchaseRow
             icon="layers-outline"
@@ -269,11 +281,22 @@ export function Inventory(
                 <Eyebrow>
                   {v.invoice
                     ? "Factura " + v.invoice + " · " + v.purchased
-                    : (v.counter ? "Costo de venta" : labels[kind]) + " · " + created}
+                    : (v.batches
+                        ? "Producción para inventario"
+                        : v.counter
+                          ? "Costo de venta"
+                          : labels[kind]) +
+                      " · " +
+                      created}
                 </Eyebrow>
                 <Text style={s.label}>
                   {v.name} · {money(v.cents)}
                 </Text>
+                {!!v.batches && (
+                  <Text style={s.small}>
+                    {v.batches === 1 ? "1 tanda" : v.batches + " tandas"} · {v.portions} porciones
+                  </Text>
+                )}
                 {v.counter && (
                   <Text style={s.small}>
                     {v.portions

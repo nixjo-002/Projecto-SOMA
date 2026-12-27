@@ -93,6 +93,78 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('prepara sin pedidos, guarda el rendimiento real y vende sin volver a consumir', async () => {
+    const a = randomUUID(),
+      b = randomUUID();
+    owners.push(a, b);
+    const { id, offer, recipe, product } = await bakery(a, b, 1000, 400, 500);
+    const batch = {
+      recipe: recipe.id,
+      version: 0,
+      batches: 2,
+      produced: 7,
+      confirm: false,
+      expiry: '2090-01-01',
+    };
+    await expect(stock.batch(b, batch)).rejects.toThrow('receta');
+    expect(await stock.batch(a, batch)).toMatchObject({
+      missing: true,
+      supplies: [{ missing: 100000 }],
+    });
+    await expect(
+      stock.batch(a, { ...batch, confirm: true, expectedCost: 0 }),
+    ).rejects.toThrow('Faltan');
+    await stock.opening(a, {
+      version: 0,
+      offer: offer.id,
+      amount: 100000,
+      cents: 420,
+    });
+    const preview = { ...batch, version: 1 };
+    await expect(
+      stock.batch(a, { ...preview, expiry: '2000-01-01' }),
+    ).rejects.toThrow('caducidad');
+    expect(await stock.batch(a, preview)).toMatchObject({
+      missing: false,
+      total: 420,
+      output: [{ amount: 7, cents: 420 }],
+    });
+    const save = { ...preview, confirm: true, expectedCost: 420 };
+    await expect(
+      stock.batch(a, { ...save, expectedCost: 400 }),
+    ).rejects.toThrow('costo');
+    expect((await inventory(db, id)).version).toBe(1);
+    const race = await Promise.allSettled([
+      stock.batch(a, save),
+      stock.batch(a, save),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await inventory(db, id)).toMatchObject({
+      version: 2,
+      lots: [
+        { recipe: recipe.id, remaining: 7, value: 420, expiry: batch.expiry },
+      ],
+      usage: { [offer.id]: 100000 },
+    });
+    expect(await shop.dashboard(a)).toMatchObject({ orders: [], quotes: [] });
+    expect((await cashBook(pool, id)).balance).toBe(0);
+    await stock.counterSale(a, {
+      product: product.id,
+      version: 2,
+      source: 'stock',
+      quantity: 2,
+      price: 200,
+      method: 'cash',
+      confirm: true,
+      expectedCost: 120,
+    });
+    expect(await inventory(db, id)).toMatchObject({
+      version: 3,
+      lots: [{ remaining: 5, value: 300 }],
+      usage: { [offer.id]: 100000 },
+    });
+    expect((await cashBook(pool, id)).balance).toBe(400);
+  });
   it('cobra una sola vez varias presentaciones sin catálogo web', async () => {
     const a = randomUUID(),
       b = randomUUID();

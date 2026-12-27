@@ -17,6 +17,7 @@ import { InsightsPanel } from "../../business/InsightsPanel";
 import { SupplyOrdersPanel } from "../../business/SupplyOrdersPanel";
 import { Suppliers } from "../../business/Suppliers";
 import { Purchases } from "../../business/Purchases";
+import { StockBatchSheet } from "../../business/StockBatchSheet";
 import { Inventory } from "../../business/InventoryPanel";
 import { CounterSaleSheet } from "../../business/CounterSaleSheet";
 import { Agenda, Customers } from "../../business/Agenda";
@@ -44,6 +45,7 @@ import { money, portions, latest, recipeName, type Workshop } from "../../busine
 function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
+  const [batch, prepareBatch] = useState(false);
   const [counter, sellNow] = useState(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
@@ -233,7 +235,7 @@ function Business({ session }: { session: Session }) {
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
-              <Inventory key={page} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
+              <Inventory key={page} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda
@@ -526,8 +528,23 @@ function Business({ session }: { session: Session }) {
           }}
         />
       )}
+      {batch && data && (
+        <StockBatchSheet data={data} session={session} close={() => prepareBatch(false)}
+          buy={() => { prepareBatch(false); setPage("purchases"); }}
+          saved={(sell, productRecipe) => {
+            prepareBatch(false);
+            setPage("stock");
+            void refresh().then((fresh) => {
+              if (!fresh) return;
+              if (sell) sellNow(true);
+              else if (productRecipe) setEdit({ kind: "product", recipe: productRecipe });
+            });
+          }}
+        />
+      )}
       {counter && data && (
         <CounterSaleSheet data={data} session={session} close={() => sellNow(false)}
+          prepare={() => { sellNow(false); prepareBatch(true); }}
           schedule={() => { sellNow(false); startOrder(true); }}
           saved={(quote) => {
             sellNow(false);

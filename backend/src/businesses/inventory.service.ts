@@ -1,3 +1,5 @@
+import { planStockBatch } from './stock-batch';
+import type { StoredRecipe } from './costing';
 import { counterCart } from './counter-sale';
 import { receiveInvoice } from './invoice';
 import type { InvoiceDto } from './dto/invoice.dto';
@@ -22,6 +24,7 @@ import {
 import type {
   CounterSaleDto,
   CounterCartDto,
+  StockBatchDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -86,12 +89,16 @@ export async function inventory(db: DatabaseService, id: string) {
     `
    WITH period AS (SELECT ($2::date-27)::timestamp AT TIME ZONE 'America/Guayaquil' AS lo,
     ($2::date+1)::timestamp AT TIME ZONE 'America/Guayaquil' AS hi),
-   used AS (
-    SELECT ingredient->>'offer' AS offer,sum((ingredient->>'amount')::bigint) AS amount
-    FROM business_orders o CROSS JOIN period
-    CROSS JOIN LATERAL jsonb_array_elements(o.production->'steps') step
-    CROSS JOIN LATERAL jsonb_array_elements(step->'supplies') ingredient
+   runs AS (
+    SELECT production->'steps' AS steps FROM business_orders CROSS JOIN period
     WHERE business_id=$1 AND status='delivered' AND completed_at>=lo AND completed_at<hi
+    UNION ALL
+    SELECT detail->'batchSteps' FROM business_stock_events CROSS JOIN period
+    WHERE business_id=$1 AND kind='finish' AND detail ? 'batchSteps' AND created_at>=lo AND created_at<hi
+   ), used AS (
+    SELECT ingredient->>'offer' AS offer,sum((ingredient->>'amount')::bigint) AS amount
+    FROM runs CROSS JOIN LATERAL jsonb_array_elements(steps) step
+    CROSS JOIN LATERAL jsonb_array_elements(step->'supplies') ingredient
     GROUP BY 1)
    SELECT coalesce((SELECT jsonb_object_agg(offer,amount) FROM used WHERE offer IS NOT NULL),'{}') AS usage,
     (SELECT coalesce(sum((detail->>'cents')::bigint),0)::float8 FROM business_stock_events CROSS JOIN period
@@ -107,7 +114,7 @@ export async function inventory(db: DatabaseService, id: string) {
     [id],
   );
   const { rows: events } = await pool.query(
-    `SELECT version,kind,quote,detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 ORDER BY version DESC LIMIT 50`,
+    `SELECT version,kind,quote,detail-'batchSteps' AS detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 ORDER BY version DESC LIMIT 50`,
     [id],
   );
   return {
@@ -321,6 +328,44 @@ export class InventoryService {
       return receiveInvoice(c, id, d, (detail) =>
         this.record(c, id, 'purchase', detail),
       );
+    });
+  }
+  batch(owner: string, d: StockBatchDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      await this.verify(c, id, d.version);
+      if (d.expiry !== undefined) {
+        checkDay(d.expiry);
+        const valid = await c.query(
+          "SELECT 1 WHERE $1::date >= (statement_timestamp() AT TIME ZONE 'America/Guayaquil')::date",
+          [d.expiry],
+        );
+        if (!valid.rowCount)
+          throw new BadRequestException('La fecha de caducidad ya pasó.');
+      }
+      const { rows: catalog } = await c.query<StoredRecipe>(
+        'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,ingredients,components FROM business_recipes WHERE business_id=$1',
+        [id],
+      );
+      const lots = await readLots(c, id, true);
+      const before = new Map(lots.map((l) => [l.id, l.remaining]));
+      const { review, output, detail } = planStockBatch(catalog, lots, d);
+      if (!d.confirm) return review;
+      const { version } = await this.record(c, id, 'finish', {
+        ...detail,
+        expiry: d.expiry,
+      });
+      for (const lot of lots)
+        if (before.get(lot.id) !== lot.remaining)
+          await c.query(
+            'UPDATE business_lots SET remaining=$3 WHERE business_id=$1 AND id=$2',
+            [id, lot.id, lot.remaining],
+          );
+      for (const line of output)
+        await c.query(
+          'INSERT INTO business_lots(business_id,batch_version,recipe,amount,remaining,cents,expiry) VALUES($1,$2,$3,$4,$4,$5,$6)',
+          [id, version, line.recipe, line.amount, line.cents, d.expiry ?? null],
+        );
+      return { ...review, version };
     });
   }
   counterSale(owner: string, d: CounterSaleDto) {

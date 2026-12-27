@@ -10,6 +10,7 @@ import { InventoryService } from './inventory.service';
 import {
   CounterSaleDto,
   CounterCartDto,
+  StockBatchDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -52,6 +53,12 @@ export class InventoryController {
   }
   @Post('invoice') invoice(@CurrentUser() u: AuthUser, @Body() d: InvoiceDto) {
     return this.service.invoice(u.sub, d);
+  }
+  @Post('stock-batch') batch(
+    @CurrentUser() u: AuthUser,
+    @Body() d: StockBatchDto,
+  ) {
+    return this.service.batch(u.sub, d);
   }
   @Post('counter-cart') counterCart(
     @CurrentUser() u: AuthUser,
