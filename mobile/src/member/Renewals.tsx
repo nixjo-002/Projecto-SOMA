@@ -169,6 +169,12 @@ function RenewalCard({
         <Hero>
           <Eyebrow light>{p.title}</Eyebrow>
           <Text style={s.heroTitle}>{terms}</Text>
+          {!!p.promo && p.promoEnd && (
+            <Text style={s.heroText}>
+              Ahorra {money(p.promo)} hasta el {p.promoEnd.split("-").reverse().join("/")}. Renovación a
+              precio regular de {money(p.cents + p.promo)}.
+            </Text>
+          )}
         </Hero>
       ) : (
         <Text style={s.label}>{p.title}</Text>

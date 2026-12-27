@@ -180,6 +180,14 @@ function Compare({ plans, select }: { plans: Renewal[]; select: (code: string) =
   return (
     <>
       <Text style={s.text}>Cada precio cubre el período indicado. Elige un plan para probarlo.</Text>
+      {plans
+        .filter((p) => p.promo && p.promoEnd)
+        .map((p) => (
+          <Text key={p.plan} style={s.small}>
+            {p.title} · Precio de bienvenida hasta el {p.promoEnd?.split("-").reverse().join("/")}. Precio
+            regular {money(p.cents + (p.promo ?? 0))}.
+          </Text>
+        ))}
       {stacked ? (
         plans.map((p) => (
           <View key={p.plan} style={st.line}>
@@ -284,7 +292,10 @@ export function ServiceStore({
           adaptive
           value={p.plan}
           onChange={select}
-          options={plans.map((item) => ({ value: item.plan, label: planName(item.plan) }))}
+          options={plans.map((item) => ({
+            value: item.plan,
+            label: planName(item.plan),
+          }))}
         />
       )}
       <View style={st.gap}>
@@ -295,6 +306,12 @@ export function ServiceStore({
           </Text>
         </View>
         <Text style={s.text}>{benefits(p.plan)}</Text>
+        {!!p.promo && p.promoEnd && (
+          <Text style={s.label}>
+            Ahorra {money(p.promo)} hasta el {p.promoEnd.split("-").reverse().join("/")}. Renovación a precio
+            regular de {money(p.cents + p.promo)}.
+          </Text>
+        )}
       </View>
       <Demo key={p.plan} code={p.plan} />
       {canSubmit(p) ? (
@@ -309,7 +326,11 @@ export function ServiceStore({
 }
 
 const st = StyleSheet.create({
-  entry: { flexDirection: "row", alignItems: "center", backgroundColor: brand.forestDeep },
+  entry: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: brand.forestDeep,
+  },
   copy: { flex: 1, gap: space.small },
   gap: { gap: space.small },
   flex: { flex: 1 },
@@ -347,7 +368,12 @@ const st = StyleSheet.create({
   preview: { height: 192, width: 110, borderRadius: radius.field },
   result: { ...typography.heading, color: brand.forestDeep },
   brownie: { width: 90, height: 90 },
-  bar: { height: space.small, borderRadius: space.tight, backgroundColor: brand.forest, overflow: "hidden" },
+  bar: {
+    height: space.small,
+    borderRadius: space.tight,
+    backgroundColor: brand.forest,
+    overflow: "hidden",
+  },
   spent: { height: "100%", backgroundColor: brand.gold },
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.tight },
   option: {
@@ -362,7 +388,11 @@ const st = StyleSheet.create({
   optionText: { ...typography.label, color: brand.forest },
   chosen: { backgroundColor: brand.forest },
   white: { color: brand.surface },
-  table: { backgroundColor: brand.surface, borderRadius: radius.card, paddingHorizontal: space.medium },
+  table: {
+    backgroundColor: brand.surface,
+    borderRadius: radius.card,
+    paddingHorizontal: space.medium,
+  },
   row: {
     flexDirection: "row",
     borderBottomColor: brand.line,
@@ -372,7 +402,13 @@ const st = StyleSheet.create({
     paddingVertical: space.small,
   },
   cell: { flex: 1, alignItems: "center" },
-  head: { ...typography.small, fontWeight: "700", color: brand.forest, textAlign: "center", flex: 1 },
+  head: {
+    ...typography.small,
+    fontWeight: "700",
+    color: brand.forest,
+    textAlign: "center",
+    flex: 1,
+  },
   feature: { flex: 1.45, textAlign: "left" },
   try: { ...s.row, minHeight: control.target },
   line: { gap: space.small, borderBottomWidth: 1, borderColor: brand.line },

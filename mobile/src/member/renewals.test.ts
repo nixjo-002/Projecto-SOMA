@@ -59,3 +59,9 @@ it("separa la primera contratación de las renovaciones y vincula las instruccio
   expect(canSubmit({ ...plan, days: 8 })).toBe(false);
   expect(canSubmit({ ...plan, days: 7 })).toBe(true);
 });
+
+it("explica el fin de la prueba y no lo presenta como un cobro", () => {
+  expect(renewalStatus({ ...plan, trial: 14, days: 2 }, "2026-12-24")).toContain(
+    "26/12/2026 sin cobro automático",
+  );
+});

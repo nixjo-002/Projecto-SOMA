@@ -113,3 +113,23 @@ En **Perfil → Mis servicios → Explorar planes** puedes probar cada servicio 
 La comparación aparece cuando hay al menos dos opciones para contratar. Con texto grande o pantallas estrechas, la tienda usa una lista de funciones por plan. Cuando se pausan las contrataciones puedes seguir probando los ejemplos.
 
 Durante las 24 horas posteriores a la aprobación de una primera solicitud, [la bienvenida](tienda-bienvenida.png) ofrece un primer paso y un acceso directo al servicio activo en Inicio y Perfil. Las renovaciones mantienen su confirmación habitual. Las capturas proceden del emulador Android con un titular ficticio.
+
+## Promociones y pruebas
+
+En **Administración → Servicios → Resumen**, toca el plan y escribe el descuento en dólares y los días de vigencia. La promoción empieza al guardar. Cuenta el día actual en Ecuador continental y termina al finalizar el último día indicado. Para retirarla, vacía ambos campos y confirma. El historial guarda el precio anterior y el nuevo.
+
+- El precio de bienvenida se aplica solo a la primera contratación en la tienda de un servicio sin historial. La cuenta que ya recibió una prueba puede pagar al precio regular o recibir un descuento individual desde **Titulares**. Los beneficios no se suman.
+- El servidor valida el importe al enviar el comprobante. Si caducó la oferta, actualiza la tienda. Al aprobar un comprobante pendiente se respeta el importe enviado y solo ese importe se registra como ingreso.
+- Para ofrecer una prueba, abre **Titulares**, elige la cuenta y el plan y pulsa **Cortesía**. Elige 7, 14 o 30 días y revisa antes de confirmar. «Período completo» conserva la cortesía habitual. Hay una sola prueba inicial por servicio. Las dos modalidades de Mi negocio comparten el servicio.
+- La prueba vence sin cobro automático ni días de gracia. También pasa al control de suscripciones una cuenta con acceso previo sin contrato. Al vencer pierde ese acceso hasta que se reactive.
+- **De prueba a pago** divide los titulares de prueba que ya pagaron el mismo plan entre todos los que lo probaron, incluidos los que siguen en prueba. Es un acumulado. Renovar dos veces cuenta una sola vez. Una cortesía ordinaria no cuenta como prueba.
+
+## Validación en teléfono por USB
+
+Usa la variante de desarrollo **SOMA local** con Metro y datos ficticios. Antes de iniciar el servidor local, verifica que la base de prueba incluya la migración `1798331500000_store-offers`. Comprueba que el gateway local en el puerto 3000 apunte al servidor de prueba. Para usar USB con el teléfono, configura `adb reverse tcp:3000 tcp:3000` y `adb reverse tcp:8081 tcp:8081`. Desde `mobile/` inicia `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000 npx expo start --localhost --port 8081`. La APK de desarrollo necesita Metro durante la prueba.
+
+1. Con el administrador, configura un descuento de $1,25 por dos días en un plan de $7,50. Verifica el importe de $6,25 y la fecha antes de guardar.
+2. Como titular de prueba sin historial, compara los planes, abre la demo y verifica el precio regular y el de bienvenida. Envía un comprobante ficticio.
+3. Retira la promoción y aprueba la solicitud. Comprueba que el historial muestra $6,25 cobrados y $1,25 de descuento. Verifica el acceso y el precio regular de renovación.
+4. Con otra cuenta ficticia, activa una prueba de 14 días. Revisa el aviso de vencimiento, el acceso y que los ingresos no cambien. Registra un pago simulado del mismo plan y comprueba la conversión y la conservación de los días restantes.
+5. Repite la navegación con texto ampliado. Comprueba que se pueda cerrar el teclado, leer la confirmación y volver sin guardar.

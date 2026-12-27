@@ -1,4 +1,7 @@
 export type Renewal = {
+  trial?: number | null;
+  promo?: number;
+  promoEnd?: string | null;
   previous: string;
   instructions?: string;
   instructionRevision?: number;
@@ -24,6 +27,8 @@ export function renewalStatus(p: Renewal, today: string) {
     return p.pending ? "Alta pendiente de aprobación." : "La vigencia comienza cuando SOMA aprueba tu pago.";
   if (p.paused) return "Servicio suspendido. Contacta con SOMA para reactivarlo.";
   if (!p.ends) return "Actualiza para consultar el vencimiento.";
+  if (p.trial && p.days > 0)
+    return "Prueba de " + p.trial + " días. Termina el " + date(p.ends) + " sin cobro automático.";
   if (p.days > 0 && p.ends) return "Renovación el " + date(p.ends);
   if (p.accessUntil && p.accessUntil > today)
     return "En periodo de gracia. El acceso termina al comenzar el " + date(p.accessUntil) + ".";

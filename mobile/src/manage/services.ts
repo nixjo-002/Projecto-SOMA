@@ -7,6 +7,8 @@ export type Plan = {
   revision: number;
   grace: number;
   reminder?: number;
+  promo?: number;
+  promo_end?: string | null;
 };
 export type Entry = {
   id: string;
@@ -14,6 +16,7 @@ export type Entry = {
   plan: string;
   service: string;
   actor?: string;
+  trial?: number | null;
   discount?: number;
   reason?: string | null;
   action: "courtesy" | "pause" | "resume" | "payment";
@@ -69,7 +72,14 @@ export type CollectionMonth = {
 export type Services = {
   settings: { instructions: string; revision: number };
   collections: CollectionMonth[];
-  changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: string }[];
+  changes: {
+    day: string;
+    revision: number;
+    actor: string;
+    before: Plan;
+    after: Plan;
+    plan: string;
+  }[];
   today: string;
   users: Customer[];
   groups: {
@@ -94,7 +104,13 @@ export type Services = {
     paused: number;
     grace: number;
     expired: number;
-    due: { target: string; plan: string; ends: string; accessUntil: string; status: string }[];
+    due: {
+      target: string;
+      plan: string;
+      ends: string;
+      accessUntil: string;
+      status: string;
+    }[];
   };
 };
 
@@ -157,4 +173,32 @@ export function benefit(mode: Offer, price: number, amount: string, why: string)
   const discount = mode === "courtesy" ? price : parsePrice(amount);
   if (!why.trim() || !discount || (mode === "discount" && discount >= price)) return null;
   return { discount, reason: why.trim() };
+}
+
+export function campaign(today: string, cents: number, amount: string, duration: string) {
+  if (!amount.trim() && !duration.trim()) return { promo: 0, promoDays: 0, promo_end: null };
+  const promo = parsePrice(amount);
+  if (!promo || promo >= cents || !/^\d{1,3}$/.test(duration) || +duration < 1 || +duration > 365)
+    return null;
+  return {
+    promo,
+    promoDays: +duration,
+    promo_end: new Date(Date.parse(today) + (+duration - 1) * 86400000).toISOString().slice(0, 10),
+  };
+}
+
+export function conversions(events: Entry[], code: string) {
+  const trials = new Set<string>();
+  const paid = new Set<string>();
+  for (const e of events) {
+    if (e.plan !== code) continue;
+    if (e.trial) trials.add(e.target);
+    if (e.action === "payment") paid.add(e.target);
+  }
+  const converted = [...trials].filter((id) => paid.has(id)).length;
+  return {
+    trials: trials.size,
+    converted,
+    percent: trials.size ? Math.round((100 * converted) / trials.size) : null,
+  };
 }

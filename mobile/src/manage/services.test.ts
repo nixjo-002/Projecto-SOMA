@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { planTerms, benefit, serviceChange, serviceState, paymentOptions, type Entry } from "./services";
+import {
+  campaign,
+  conversions,
+  planTerms,
+  benefit,
+  serviceChange,
+  serviceState,
+  paymentOptions,
+  type Entry,
+} from "./services";
 
 const plan = {
   code: "web",
@@ -71,4 +80,32 @@ it("keeps free access separate from discounts and resets benefits for standard p
   expect(benefit("discount", 750, "0,50", " Promo ")).toEqual({ discount: 50, reason: "Promo" });
   expect(benefit("courtesy", 750, "", "Invitación")).toEqual({ discount: 750, reason: "Invitación" });
   expect(benefit("standard", 750, "2", "Invitación")).toEqual({ discount: 0, reason: "" });
+});
+
+it("aplica la promoción en días de calendario, incluido el primero", () => {
+  expect(campaign("2026-12-31", 750, "1,25", "2")).toEqual({
+    promo: 125,
+    promoDays: 2,
+    promo_end: "2027-01-01",
+  });
+  expect(campaign("2026-12-31", 750, "", "")).toMatchObject({ promo: 0, promo_end: null });
+  for (const [amount, days] of [
+    ["7.50", "1"],
+    ["0", "7"],
+    ["2", "366"],
+    ["", "3"],
+    ["2", ""],
+  ])
+    expect(campaign("2026-12-31", 750, amount, days)).toBeNull();
+});
+
+it("cuenta titulares por plan y evita duplicar renovaciones", () => {
+  const trial = { ...last, action: "courtesy" as const, trial: 14, cents: 0 };
+  expect(conversions([last], "web").percent).toBeNull();
+  expect(
+    conversions(
+      [last, last, trial, { ...trial, target: "b" }, { ...last, plan: "business", target: "b" }],
+      "web",
+    ),
+  ).toEqual({ trials: 2, converted: 1, percent: 50 });
 });

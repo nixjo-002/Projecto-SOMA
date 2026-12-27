@@ -8,9 +8,9 @@ import { Field, PrimaryButton, Sheet, FormError } from "../member/finance/kit";
 import { Eyebrow, s } from "../member/ui";
 import { sessionEndMessage } from "../member/useMemberGroup";
 import { Browse } from "../business/Browse";
-import { planTerms, type Plan, type Services } from "./services";
+import { campaign, planTerms, type Plan, type Services } from "./services";
 
-function describe(p: Pick<Plan, "cents" | "months" | "grace" | "reminder">) {
+function describe(p: Pick<Plan, "cents" | "months" | "grace" | "reminder" | "promo" | "promo_end">) {
   return (
     money(p.cents) +
     " por " +
@@ -19,12 +19,19 @@ function describe(p: Pick<Plan, "cents" | "months" | "grace" | "reminder">) {
     p.grace +
     " días · Aviso " +
     (p.reminder ?? 7) +
-    " días antes"
+    " días antes" +
+    (p.promo && p.promo_end
+      ? "\nAlta en tienda · " +
+        money(p.cents - p.promo) +
+        " hasta el " +
+        p.promo_end.split("-").reverse().join("/")
+      : "")
   );
 }
 
 export default function PlanEditor({
   plan,
+  today,
   session,
   changes,
   onSessionEnd,
@@ -32,6 +39,7 @@ export default function PlanEditor({
   done,
 }: {
   plan: Plan;
+  today: string;
   session: Session;
   changes: Services["changes"];
   onSessionEnd: () => void;
@@ -46,14 +54,28 @@ export default function PlanEditor({
   const lock = useRef(false);
   const [error, fail] = useState("");
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
-  const terms = planTerms(price, months, grace, reminder);
+  const active = plan.promo_end && plan.promo_end >= today ? plan.promo : 0;
+  const [amount, setAmount] = useState(active ? (active / 100).toFixed(2) : "");
+  const [days, setDays] = useState(
+    active && plan.promo_end ? String(1 + (Date.parse(plan.promo_end) - Date.parse(today)) / 86400000) : "",
+  );
+  const base = planTerms(price, months, grace, reminder);
+  const sale = campaign(today, base?.cents ?? 0, amount, days);
+  const terms = base && sale ? { ...base, ...sale } : null;
   const history = changes.filter((x) => x.plan === plan.code);
   async function save() {
     if (!terms || lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
-      await api("manage/services/plan", session, { plan: plan.code, revision: plan.revision, ...terms });
+      await api("manage/services/plan", session, {
+        today,
+        plan: plan.code,
+        revision: plan.revision,
+        ...base,
+        promo: terms.promo,
+        promoDays: terms.promoDays,
+      });
       done();
     } catch (e) {
       if (sessionEndMessage(e)) onSessionEnd();
@@ -80,7 +102,29 @@ export default function PlanEditor({
       <Field label="Aviso en el inicio de la app" hint="Entre 1 y 30 días antes del vencimiento">
         <FieldInput value={reminder} keyboardType="number-pad" onChangeText={setReminder} />
       </Field>
-      {!terms && (
+      <Eyebrow>Promoción de bienvenida</Eyebrow>
+      <Text style={s.small}>
+        Solo para primeras contrataciones en la tienda. Las renovaciones mantienen el precio normal.
+      </Text>
+      <Field label="Descuento en USD" hint="Deja ambos campos vacíos para retirar la promoción.">
+        <FieldInput
+          value={amount}
+          keyboardType="decimal-pad"
+          onChangeText={setAmount}
+          placeholder="Sin descuento"
+        />
+      </Field>
+      <Field label="Días de promoción" hint="De 1 a 365, incluido hoy en Ecuador">
+        <FieldInput value={days} keyboardType="number-pad" onChangeText={setDays} placeholder="Ej. 14" />
+      </Field>
+      {terms?.promo_end && (
+        <Text style={s.label}>
+          Precio de bienvenida · {money(terms.cents - terms.promo)} hasta el{" "}
+          {terms.promo_end.split("-").reverse().join("/")}
+        </Text>
+      )}
+      {base && !sale && <FormError text="Indica un descuento menor que el precio y la duración en días." />}
+      {!base && (
         <FormError text="Revisa los plazos y el precio. Usa entre $0,01 y $100.000,00 con hasta dos decimales." />
       )}
       {!!error && <FormError text={error} />}

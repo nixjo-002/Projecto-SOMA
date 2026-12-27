@@ -15,6 +15,7 @@ import { monthLong } from "../member/format";
 import { sessionEndMessage } from "../member/useMemberGroup";
 import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import {
+  conversions,
   benefit,
   type Offer,
   paymentOptions,
@@ -27,7 +28,11 @@ import {
 } from "./services";
 
 const path = "manage/services";
-type Props = { session: Session; onSessionEnd: () => void; onGroup: (slug: string) => void };
+type Props = {
+  session: Session;
+  onSessionEnd: () => void;
+  onGroup: (slug: string) => void;
+};
 type Selection = { id: string; review?: Review };
 type Tab = "collections" | "summary" | "users" | "review";
 const date = (day: string) => day.split("-").reverse().join("/");
@@ -108,7 +113,11 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
         key={tab}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 14 }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: 32,
+          gap: 14,
+        }}
       >
         {!!notice && (
           <Text accessibilityLiveRegion="polite" style={s.label}>
@@ -149,7 +158,14 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                   key={p.code}
                   open={loading ? undefined : () => configure(p)}
                   title={p.title}
-                  detail={money(p.cents) + " por " + term(p.months)}
+                  detail={
+                    money(p.cents) +
+                    " por " +
+                    term(p.months) +
+                    (p.promo && p.promo_end && p.promo_end >= data.today
+                      ? "\nOferta · " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
+                      : "")
+                  }
                   value={money(r.amounts[p.code] ?? 0)}
                 />
               ))}
@@ -164,6 +180,28 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                   onPress={() => change("review")}
                 />
               )}
+            </Card>
+            <Card>
+              <Eyebrow>De prueba a pago</Eyebrow>
+              <Text style={s.small}>
+                Porcentaje de titulares que pagaron el mismo plan tras probarlo. Se cuentan todas las pruebas,
+                incluidas las que siguen activas.
+              </Text>
+              {data.plans.map((p) => {
+                const result = conversions(data.events, p.code);
+                return (
+                  <Row
+                    key={p.code}
+                    title={p.title}
+                    detail={
+                      result.trials
+                        ? result.converted + " de " + result.trials + " pasaron a pago"
+                        : "Sin pruebas registradas"
+                    }
+                    value={result.percent === null ? "—" : result.percent + " %"}
+                  />
+                );
+              })}
             </Card>
             <Card>
               <Text style={s.title}>Renovaciones</Text>
@@ -290,6 +328,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
         <PlanEditor
           session={session}
           onSessionEnd={onSessionEnd}
+          today={data.today}
           plan={editing}
           changes={data.changes ?? []}
           close={() => configure(undefined)}
@@ -345,7 +384,15 @@ function Details({
   const [mode, setMode] = useState<Offer>("standard");
   const [amount, setAmount] = useState("");
   const [why, setWhy] = useState("");
-  const offer = benefit(mode, plan?.cents ?? 0, amount, why);
+  const [trial, setTrial] = useState("0");
+  const offer =
+    trial !== "0"
+      ? {
+          discount: plan?.cents ?? 0,
+          reason: "Prueba de " + trial + " días",
+          trial: Number(trial),
+        }
+      : benefit(mode, plan?.cents ?? 0, amount, why);
   const [input, edit] = useState("");
   const [photo, setPhoto] = useState("");
   const [ready, setReady] = useState(false);
@@ -395,7 +442,11 @@ function Details({
       tone: danger ? "danger" : "forest",
       actions: [
         { label: "Volver", tone: "cancel" },
-        { label, tone: danger ? "danger" : "primary", onPress: () => void send(body) },
+        {
+          label,
+          tone: danger ? "danger" : "primary",
+          onPress: () => void send(body),
+        },
       ],
     });
   }
@@ -415,16 +466,16 @@ function Details({
     if (!offer) return;
     const free = action === "courtesy";
     confirm(
-      free ? "Conceder cortesía" : "Registrar pago",
+      trial !== "0" ? "Activar prueba" : free ? "Conceder cortesía" : "Registrar pago",
       p.title +
         " · " +
-        term(p.months) +
+        (trial !== "0" ? trial + " días sin gracia ni cobro automático" : term(p.months)) +
         " desde " +
         date(start) +
         (free
           ? "\nSin cobro"
           : "\nImporte recibido " + money(p.cents - offer.discount) + " · Ref. " + input.trim()) +
-        (offer.discount
+        (offer.discount && trial === "0"
           ? "\nBeneficio por este período · " + money(offer.discount) + "\n" + offer.reason
           : "") +
         "\nSe habilitará el servicio.",
@@ -507,12 +558,15 @@ function Details({
         <>
           <Text style={s.title}>{plan.title}</Text>
           <Text style={s.text}>
-            {money(plan.cents)} por {term(plan.months)} · {plan.grace} días de gracia
+            {trial === "0"
+              ? money(plan.cents) + " por " + term(plan.months) + " · " + plan.grace + " días de gracia"
+              : "Prueba gratuita · " + trial + " días"}
           </Text>
           <Segmented<Offer>
             adaptive
             value={mode}
             onChange={(m) => {
+              setTrial("0");
               setMode(m);
               edit("");
               setAmount("");
@@ -529,7 +583,30 @@ function Details({
               <FieldInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
             </Field>
           )}
-          {mode !== "standard" && (
+          {mode === "courtesy" && !history.some((e) => e.service === plan.service) && (
+            <>
+              <Eyebrow>Duración de la cortesía</Eyebrow>
+              <Segmented<string>
+                adaptive
+                value={trial}
+                onChange={setTrial}
+                options={[
+                  { label: "Período completo", value: "0" },
+                  ...["7", "14", "30"].map((value) => ({
+                    value,
+                    label: value + " días",
+                  })),
+                ]}
+              />
+              {trial !== "0" && (
+                <Text style={s.small}>
+                  Prueba única por servicio. Al vencer se cierra el acceso, incluso si ya lo tenía por el
+                  sistema anterior. Sin gracia ni cobro automático.
+                </Text>
+              )}
+            </>
+          )}
+          {mode !== "standard" && trial === "0" && (
             <Field
               label="Motivo obligatorio"
               hint="Solo se aplica a este período. La próxima renovación usará la tarifa del plan."
@@ -555,7 +632,9 @@ function Details({
             </Field>
           )}
           <PrimaryButton
-            label={mode === "courtesy" ? "Revisar cortesía" : "Revisar pago"}
+            label={
+              trial !== "0" ? "Revisar prueba" : mode === "courtesy" ? "Revisar cortesía" : "Revisar pago"
+            }
             disabled={!offer || (mode !== "courtesy" && !input.trim())}
             busy={busy}
             onPress={() => record(plan, mode === "courtesy" ? "courtesy" : "payment")}
@@ -564,6 +643,7 @@ function Details({
             label="Volver a la ficha"
             disabled={busy}
             onPress={() => {
+              setTrial("0");
               setMode("standard");
               setAmount("");
               setWhy("");
@@ -609,7 +689,14 @@ function Details({
                       <Row
                         key={p.code}
                         title={"Activar o renovar · " + p.title}
-                        detail={money(p.cents) + " por " + term(p.months)}
+                        detail={
+                          money(p.cents) +
+                          " por " +
+                          term(p.months) +
+                          (p.promo && p.promo_end && p.promo_end >= data.today
+                            ? "\nOferta · " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
+                            : "")
+                        }
                         open={() => setPlan(p)}
                       />
                     ))}
@@ -664,7 +751,11 @@ function Details({
                       : x.action === "pause"
                         ? "Pausa"
                         : "Reanudación") +
-                  (x.discount ? " · Beneficio " + money(x.discount) + " · " + x.reason : "") +
+                  (x.trial
+                    ? " · " + x.reason
+                    : x.discount
+                      ? " · Beneficio " + money(x.discount) + " · " + x.reason
+                      : "") +
                   (x.actor ? "\nResponsable · " + x.actor : "")
                 }
                 value={x.action === "payment" ? money(x.cents) : undefined}
