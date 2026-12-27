@@ -22,12 +22,18 @@ La vista previa usa los precios guardados al crear cada receta y supone producci
 ### Tortas por encargo
 
 1. En Ventas → Tomar pedido → Productos, elegir «Torta por encargo». Se necesita al menos una receta guardada. Se puede crear una combinación o adaptar una torta guardada con otro nombre. Las recetas compuestas anteriores sin distribución por uso siguen funcionando como recetas normales.
-2. Seleccionar el rendimiento y las cantidades del bizcocho, relleno, cobertura y adicionales. Las porciones indican cuántas personas alcanza a servir una torta. Cambiar ese número no escala las cantidades. Revisar insumos, montaje y tiempos de la copia.
+2. Seleccionar el rendimiento y las cantidades del bizcocho, relleno, cobertura y adicionales. Las porciones indican cuántas personas alcanza a servir una torta. Al cambiar ese número en una torta con cantidades registradas, comparar la propuesta con la receta actual. Fijar los adornos que se usan una sola vez. Aplicar la propuesta o conservar todas las cantidades. Revisar insumos, montaje, instrucciones y tiempos de la copia.
 3. Registrar como insumo los adornos comprados que tengan costo. Los importes se calculan con las preparaciones e insumos elegidos. La misma versión de crema puede tener varios usos que se suman antes de redondear a tandas.
 4. Continuar al producto y verificar la presentación completa preseleccionada. Añadir empaque, precio y cantidad de tortas. Revisar la cotización antes de elegir cliente y entrega.
 5. Para repetir el mismo producto elegirlo directamente en Nuevo pedido. Decoración, dedicatoria y entrega se guardan juntas en las indicaciones de ese pedido, con un límite total de 500 caracteres. No modifican el precio. Confirmar que aparecen en el pedido y al preparar, y que no se copian al siguiente.
 
 El campo opcional `uses` se guarda en los componentes existentes de la receta y en la cotización. La API valida que la suma coincida con la cantidad del componente. Actualizar la API antes de probar con la APK. No se requiere una migración adicional.
+
+### Cambio de tamaño en Dulce Taller
+
+En una demo limpia, adaptar la torta de vainilla con chocolate de 12 a 18 personas. Verificar que SOMA proponga 2 bizcochos, 9 porciones de relleno y 5 de cobertura. Se redondea hacia arriba cada uso porque la receta solo admite cantidades enteras. La crema pasa de una a dos tandas, con 10 porciones sobrantes. En la base de prueba, la revisión con las cantidades propuestas dio $22,45 antes del empaque, 90 minutos de trabajo y 170 de espera. El montaje mantiene sus 20 minutos. La original conserva su costo de $11,98.
+
+Volver a 12 antes de guardar y comprobar que reaparezcan 1, 6 y 3. Mientras está abierto el editor, cada fila conserva su proporción previa al redondeo. Una edición manual fija una referencia nueva para esa fila. Los bloqueos de cantidad solo duran durante la edición. El cálculo no infiere dimensiones del molde ni modifica los tiempos o el texto de las instrucciones.
 
 ## Estado verificado en `a58166a6` · 27 de diciembre de 2026
 

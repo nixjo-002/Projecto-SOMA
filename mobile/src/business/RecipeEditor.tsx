@@ -1,3 +1,5 @@
+import { CakeScaleReview } from "./CakeScaleReview";
+import { initialScale, scaleCake } from "./cakeScale";
 import { cakeRoles, isCake } from "./cake";
 import { PurchaseRow } from "./PurchaseRow";
 import type { CakeRole } from "./model";
@@ -76,6 +78,17 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
   const [guided, guide] = useState(!original && !cakeTemplate);
   const [estimate, setEstimate] = useState(() => defaultEstimate(data.costDefaults));
   const [draft, setDraft] = useState(initial);
+  const [step, setStep] = useState(0);
+  const [scale, setScale] = useState(() => initialScale(Number(initial.portions)));
+  const [toggled, setToggled] = useState<Set<Line>>(() => new Set());
+  const people = Number(draft.portions);
+  const proposal = useMemo(() =>
+    cake && step === 0 && draft.lines.length && scale.people !== people &&
+    /^\d+$/.test(draft.portions.trim()) && people >= 1 && people <= 10000
+      ? scaleCake(draft.lines, scale, people, toggled)
+      : undefined,
+    [cake, step, draft.lines, draft.portions, scale, people, toggled],
+  );
   const [photo, setPhoto] = useState<string>();
   const [removePhoto, remove] = useState(false);
   async function choosePhoto() {
@@ -88,7 +101,6 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
     }
   }
   const [adjusting, adjust] = useState(false);
-  const [step, setStep] = useState(0);
   const [line, edit] = useState<Editing>();
   const [error, setError] = useState("");
   const [issue, setIssue] = useState<FieldIssue>();
@@ -197,7 +209,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       waste: item && "waste" in item ? String(item.waste) : "0",
     });
   }
-  async function next(createProduct = false) {
+  async function next(createProduct = false, keepAmounts = false) {
     if (busy) return;
     fail("");
     try {
@@ -217,6 +229,16 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
         const { name } = basics(draft);
         if (cakeTemplate && name.toLowerCase() === cakeTemplate.name.trim().toLowerCase())
           throw new FieldIssue("name", "Dale un nombre distinto a esta combinación.");
+        if (cake && scale.people !== people) {
+          if (proposal && !keepAmounts) {
+            if (proposal.error) throw new Error(proposal.error);
+            update({ lines: proposal.lines });
+            setScale(proposal.scale);
+          } else {
+            setScale(initialScale(people));
+          }
+        }
+        setToggled(new Set());
       }
       if (step === 1) {
         ingredients(draft.lines);
@@ -411,12 +433,29 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
           )}
           {cakeTemplate && <Text style={s.small}>Copia de {cakeTemplate.name}. Revisa las cantidades, tiempos y costos antes de guardar con otro nombre.</Text>}
           {cake && <Chips
-            items={["8", "12", "16", "24"].map(key => ({key, label: portions(Number(key))}))}
+            items={["8", "12", "16", "18", "24"].map(key => ({key, label: portions(Number(key))}))}
             selected={draft.portions}
             onPick={portions => update({portions})}
           />}
           {field("portions", cake ? "¿Para cuántas personas?" : "¿Cuántas porciones salen?",
-            cake ? "Una persona equivale a una porción. Elige las cantidades de cada preparación en el siguiente paso. Cambiar el tamaño no ajusta los ingredientes." : undefined)}
+            cake ? "Una persona equivale a una porción." : undefined)}
+          {proposal && (
+            <CakeScaleReview
+              from={scale.people}
+              plan={proposal}
+              offers={offers}
+              recipes={data.recipes}
+              toggle={(item) => {
+                setToggled((prior) => {
+                  const next = new Set(prior);
+                  if (next.has(item)) next.delete(item);
+                  else next.add(item);
+                  return next;
+                });
+                fail("");
+              }}
+            />
+          )}
           {original && (
             <Text style={s.small}>
               Guardar crea la versión {original.revision + 1}. Tus productos y otras recetas conservarán la
@@ -797,8 +836,9 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       {!emptyList && !(line && !line.id) && (
         <PrimaryButton
           busy={busy}
+          disabled={!!proposal?.error}
           label={
-            line
+            proposal ? "Aplicar cantidades y revisar" : line
               ? line.part
                 ? "Usar en mi receta"
                 : "Aceptar ingrediente"
@@ -814,6 +854,9 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
           }
           onPress={() => next(step === 4 && !original)}
         />
+      )}
+      {proposal && (
+        <GhostButton label="Conservar las cantidades actuales" disabled={busy} onPress={() => next(false, true)} />
       )}
       {step === 4 && !original && (
         <GhostButton label="Guardar solo la receta" disabled={busy} onPress={() => next()} />
