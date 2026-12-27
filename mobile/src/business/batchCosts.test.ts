@@ -7,6 +7,7 @@ import {
   profileTotals,
   estimateCosts,
   emptyEstimate,
+  withoutUtilities,
 } from "./batchCosts";
 const sample = { ...emptyEstimate, goal: "600", hours: "5", days: "20" };
 it("usa solo los minutos activos y reparte luz y gas por tanda", () => {
@@ -99,4 +100,19 @@ it("desglosa el costo por tanda y conserva las fracciones de centavo hasta la su
   ]);
   expect(estimateCosts(v, 30)).toMatchObject({ labor: 300, extras: 53 });
   expect(serviceBreakdown(emptyEstimate)).toEqual([]);
+});
+
+it("excluye los servicios solo del montaje y conserva el trabajo y otros gastos", () => {
+  const defaults = {
+    ...sample,
+    monthlyLight: "30", monthlyBatches: "60",
+    water: "3", waterBatches: "60",
+    refill: "3", batches: "20", other: "0.25",
+  };
+  expect(estimateCosts(withoutUtilities(defaults), 15)).toMatchObject({
+    labor: 150, extras: 25, electricity: 0, water: 0, gas: 0,
+  });
+  expect(estimateCosts(defaults, 15).extras).toBe(95);
+  const oven = {...emptyEstimate, bill: "20", kwh: "100", watts: "1000", minutes: "60", rate: "4"};
+  expect(estimateCosts(withoutUtilities(oven), 15)).toMatchObject({ labor: 100, extras: 0 });
 });

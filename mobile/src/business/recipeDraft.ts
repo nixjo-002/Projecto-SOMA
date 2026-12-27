@@ -128,3 +128,12 @@ export function draftCost(
   const labor = Math.round((work.active * work.hourly) / 60);
   return { cents, labor, materials: cents - labor - work.extras };
 }
+
+// Solo se ofrecen fracciones que se pueden guardar en porciones enteras.
+export function partSizes(yieldCount: number) {
+  return [
+    { key: String(yieldCount), label: "Tanda completa" },
+    ...(yieldCount % 2 === 0 ? [{ key: String(yieldCount / 2), label: "La mitad" }] : []),
+    ...(yieldCount % 4 === 0 ? [{ key: String(yieldCount / 4), label: "Un cuarto" }] : []),
+  ];
+}

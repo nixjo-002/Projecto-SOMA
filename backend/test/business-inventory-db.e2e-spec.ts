@@ -93,6 +93,77 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('revisa una torta sin guardarla y agrupa el relleno compartido antes de costear', async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    const { offer } = await bakery(owner, other, 1000, 400, 500);
+    const base = {
+      name: 'Crema',
+      portions: 10,
+      active: 10,
+      waiting: 20,
+      hourly: 600,
+      extras: 50,
+      steps: '',
+      ingredients: [{ offer: offer.id, quantity: 500 }],
+    };
+    const cream = await shop.recipe(owner, base);
+    const filling = await shop.recipe(owner, {
+      ...base,
+      name: 'Relleno',
+      portions: 1,
+      active: 5,
+      waiting: 0,
+      extras: 0,
+      ingredients: [],
+      components: [{ recipe: cream.id, quantity: 4 }],
+    });
+    const draft = {
+      ...base,
+      name: 'Torta',
+      active: 15,
+      waiting: 0,
+      extras: 0,
+      ingredients: [],
+      components: [
+        { recipe: filling.id, quantity: 1 },
+        { recipe: cream.id, quantity: 3 },
+      ],
+    };
+    const before = await shop.dashboard(owner);
+    const { parts, ...totals } = await shop.previewRecipe(owner, draft);
+    expect(parts).toMatchObject([
+      { id: cream.id, required: 7, batches: 1, spare: 3, minutes: 30 },
+      { id: filling.id, required: 1, batches: 1, spare: 0, minutes: 5 },
+    ]);
+    expect(totals).toEqual({
+      cost: 550,
+      materials: 200,
+      labor: 300,
+      extras: 50,
+      active: 30,
+      waiting: 20,
+    });
+    const more = await shop.previewRecipe(owner, {
+      ...draft,
+      components: [draft.components[0], { recipe: cream.id, quantity: 7 }],
+    });
+    expect(more.parts[0]).toMatchObject({ batches: 2, required: 11, spare: 9 });
+    expect(more.cost).toBe(900);
+    await expect(shop.previewRecipe(other, draft)).rejects.toThrow(
+      'no disponible',
+    );
+    await expect(
+      shop.previewRecipe(owner, { ...draft, previous: cream.id }),
+    ).rejects.toThrow('sí misma');
+    const after = await shop.dashboard(owner);
+    if (!before.shop || !after.shop) throw Error('Falta el negocio');
+    expect(after.recipes).toEqual(before.recipes);
+    expect(after.stock).toEqual(before.stock);
+    const saved = await shop.recipe(owner, draft);
+    expect(await shop.recipeCost(owner, saved.id)).toEqual(totals);
+  });
   it('cotiza la torta entera o por porciones y descuenta una sola tanda al venderla', async () => {
     const owner = randomUUID();
     owners.push(owner);
@@ -486,6 +557,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     const dashboard = await shop.dashboard(a);
     expect(dashboard).toMatchObject({ quotes: [{ id: quote }] });
+    if (!dashboard.shop) throw Error('Falta el negocio');
     expect(dashboard.orders).toContainEqual(
       expect.objectContaining({
         status: 'delivered',

@@ -30,6 +30,7 @@ import type {
 import {
   simulationTerms,
   batchCost,
+  batchReview,
   calculate,
   dependencies,
   type StoredRecipe,
@@ -248,7 +249,7 @@ export class BusinessesService {
       return offer;
     });
   }
-  async recipe(owner: string, r: RecipeDto) {
+  private async recipeDraft(owner: string, r: RecipeDto) {
     const id = await this.business(owner);
     if (!r.ingredients.length && !r.components?.length)
       throw new BadRequestException('Agrega un ingrediente o una subreceta.');
@@ -274,12 +275,34 @@ export class BusinessesService {
       quantity: r.ingredients[i].quantity,
       waste: r.ingredients[i].waste ?? 0,
     }));
+    const catalog = r.components?.length ? await this.recipes(id) : [];
     if (r.components?.length)
-      dependencies(
-        { ...r, ingredients },
-        await this.recipes(id),
-        version.family,
-      );
+      dependencies({ ...r, ingredients }, catalog, version.family);
+    return { id, version, ingredients, catalog };
+  }
+  async previewRecipe(owner: string, r: RecipeDto) {
+    const { ingredients, catalog } = await this.recipeDraft(owner, r);
+    const { totals, preparations } = batchReview(
+      { ...r, ingredients },
+      catalog,
+    );
+    return {
+      ...totals,
+      parts: preparations.map(
+        ({ recipe, batches, required, spare, minutes }) => ({
+          id: recipe.id,
+          name: recipe.name,
+          revision: recipe.revision,
+          batches,
+          required,
+          spare,
+          minutes,
+        }),
+      ),
+    };
+  }
+  async recipe(owner: string, r: RecipeDto) {
+    const { id, version, ingredients } = await this.recipeDraft(owner, r);
     return this.insertVersion(
       'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision,stages,photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14::bytea,(SELECT photo FROM business_recipes WHERE business_id=$1 AND id=$15)))',
       [

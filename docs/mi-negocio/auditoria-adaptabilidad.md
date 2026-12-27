@@ -11,7 +11,13 @@ Cada negocio mantiene su propio identificador, permisos y datos. La actividad `p
 - Las nuevas altas desde la app envían la actividad al crear el negocio. El servidor consulta la actividad del negocio autenticado al guardar productos. Los productos requieren una receta y no admiten vínculos de reventa con compras.
 - Una compra por unidades, por ejemplo una docena de huevos, abastece el inventario. Desde el comprobante se puede continuar a Recetas. Una receta permite definir varias presentaciones y vender lo ya preparado o tomar pedidos.
 - Aplicar la migración `1798332600000_business-preparations` antes de actualizar la API. Los negocios anteriores y las altas de clientes antiguos sin actividad mantienen su comportamiento. La migración no clasifica negocios por nombre ni por historial.
-- La demo local `backend/scripts/seed-phone-workshop.ts` asigna el perfil a Dulce Taller en la cuenta ficticia prevista. Se detiene si encuentra productos sin receta. Verificar que repetir la carga mantenga tres recetas de ejemplo con dos presentaciones cada una.
+- La demo local `backend/scripts/seed-phone-workshop.ts` asigna el perfil a Dulce Taller en la cuenta ficticia prevista. Se detiene si encuentra productos sin receta. En una demo limpia, repetir la carga mantiene seis recetas y ocho productos. Si ya existe alguna receta con el nombre de las tres del ejemplo compuesto, la carga omite ese conjunto para evitar vínculos accidentales.
+
+### Prueba de montaje de una torta
+
+Abrir la receta «Torta de vainilla con chocolate» y revisar un bizcocho y nueve porciones de crema. La crema rinde doce. Al pasar a revisión se debe incluir una tanda completa de crema, mostrar tres porciones sobrantes y sumar 55 minutos de trabajo y 85 de espera. El montaje aporta 20 minutos de esos 55. Cambiar la cantidad de crema a 13 debe mostrar dos tandas y 11 porciones sobrantes. Cerrar sin guardar debe conservar la receta original y el inventario.
+
+La vista previa usa los precios guardados al crear cada receta y supone producción desde cero. No descuenta existencias. Una preparación utilizada en varios pasos se calcula con la demanda total de su versión. Las fracciones rápidas solo se ofrecen cuando equivalen a porciones enteras.
 
 ## Estado verificado en `a58166a6` · 27 de diciembre de 2026
 

@@ -185,6 +185,110 @@ async function seed() {
           photo,
         });
     }
+    const cakeNames = [
+      'Bizcocho de vainilla',
+      'Crema de chocolate',
+      'Torta de vainilla con chocolate',
+    ];
+    const present = await c.query(
+      'SELECT 1 FROM business_recipes WHERE business_id=$1 AND name=ANY($2::text[]) LIMIT 1',
+      [shop.id, cakeNames],
+    );
+    // No enlazar una preparación propia del usuario solo porque coincide el nombre.
+    if (!present.rowCount) {
+      const [flourId, sugar, butter, eggs, chocolate, milk, vanilla] = ids;
+      const sponge = await service.recipe(user.id, {
+        name: cakeNames[0],
+        portions: 1,
+        active: 20,
+        waiting: 65,
+        hourly: 450,
+        extras: 45,
+        steps:
+          'Una tanda produce un bizcocho entero para una torta de 12 porciones.',
+        ingredients: [
+          { offer: flourId, quantity: 250 },
+          { offer: sugar, quantity: 180 },
+          { offer: butter, quantity: 120 },
+          { offer: eggs, quantity: 4 },
+          { offer: milk, quantity: 120 },
+          { offer: vanilla, quantity: 5 },
+        ],
+        stages: [
+          {
+            kind: 'active',
+            minutes: 20,
+            instruction: 'Batir, mezclar y pasar al molde',
+          },
+          { kind: 'waiting', minutes: 35, instruction: 'Hornear' },
+          { kind: 'waiting', minutes: 30, instruction: 'Dejar enfriar' },
+        ],
+      });
+      const cream = await service.recipe(user.id, {
+        name: cakeNames[1],
+        portions: 12,
+        active: 15,
+        waiting: 20,
+        hourly: 450,
+        extras: 10,
+        steps:
+          'Divide la crema en 12 porciones iguales para calcular el relleno y la decoración.',
+        ingredients: [
+          { offer: chocolate, quantity: 300 },
+          { offer: butter, quantity: 150 },
+        ],
+        stages: [
+          {
+            kind: 'active',
+            minutes: 15,
+            instruction: 'Fundir el chocolate, templar y batir con mantequilla',
+          },
+          {
+            kind: 'waiting',
+            minutes: 20,
+            instruction: 'Dejar reposar la crema',
+          },
+        ],
+      });
+      const cake = await service.recipe(user.id, {
+        name: cakeNames[2],
+        portions: 12,
+        active: 20,
+        waiting: 0,
+        hourly: 450,
+        extras: 0,
+        steps:
+          'Ejemplo de montaje. De las 12 porciones de crema se usan 9 y sobran 3.',
+        ingredients: [],
+        components: [
+          { recipe: sponge.id, quantity: 1 },
+          { recipe: cream.id, quantity: 9 },
+        ],
+        stages: [
+          {
+            kind: 'active',
+            minutes: 10,
+            instruction:
+              'Cortar el bizcocho y rellenar con 6 porciones de crema',
+          },
+          {
+            kind: 'active',
+            minutes: 10,
+            instruction: 'Decorar con otras 3 porciones de crema',
+          },
+        ],
+      });
+      for (const whole of [true, false]) {
+        await service.product(user.id, {
+          name: cakeNames[2] + (whole ? ' · entera' : ' · porción'),
+          icon: 'cake',
+          recipe: cake.id,
+          portions: whole ? 12 : 1,
+          price: whole ? 2800 : 275,
+          packaging: whole ? 120 : 20,
+        });
+      }
+    }
     await c.query('COMMIT');
     console.log('Ejemplos preparados.');
   } catch (e) {

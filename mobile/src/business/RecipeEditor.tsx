@@ -1,3 +1,4 @@
+import { PartSize, PartSummary, useRecipeReview } from "./RecipeParts";
 import { IngredientAmount } from "./IngredientAmount";
 import { measureIngredient, type Measurement } from "./recipeMeasure";
 import { stockAmount } from "./purchaseReview";
@@ -5,7 +6,7 @@ import { Details } from "./Details";
 import type { ReactNode } from "react";
 import type { NextStep } from "./guidance";
 import { CostGuide } from "./CostGuide";
-import { serviceBreakdown, excludedServices, defaultEstimate, estimateCosts } from "./batchCosts";
+import { withoutUtilities, serviceBreakdown, excludedServices, defaultEstimate, estimateCosts } from "./batchCosts";
 import { FieldIssue } from "./editorFields";
 import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
@@ -124,11 +125,16 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
   );
   const selected = line && !line.part ? offers.get(line.id) : undefined;
   const selectedPart = line?.part ? line.id : undefined;
+  const partRecipe = selectedPart ? data.recipes.find((r) => r.id === selectedPart) : undefined;
   const subOptions = useMemo(
     () => (selectedPart !== undefined ? recipeChoices(data.recipes, selectedPart, original?.family) : []),
     [data.recipes, selectedPart, original?.family],
   );
   const counts = draft.lines.filter((i) => "offer" in i).length;
+  const compound = counts < draft.lines.length;
+  const [skipUtilities, skip] = useState(false);
+  const assemblyOnly = compound && guided && skipUtilities && !adjusting;
+  const applied = assemblyOnly ? withoutUtilities(estimate) : estimate;
   function update(patch: Partial<Draft>) {
     setDraft({ ...draft, ...patch });
     fail("");
@@ -175,7 +181,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       index,
       part,
       id: item ? ("recipe" in item ? item.recipe : item.offer) : "",
-      quantity: item ? String(item.quantity) : part ? "1" : "",
+      quantity: item ? String(item.quantity) : "",
       waste: item && "waste" in item ? String(item.waste) : "0",
     });
   }
@@ -200,7 +206,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       if (step === 2) preparation(draft);
       if (step === 3) {
         if (guided) {
-          const result = estimateCosts(estimate, preparation(draft).active);
+          const result = estimateCosts(applied, preparation(draft).active);
           const costs = {
             hourly: (result.hourly / 100).toFixed(2),
             extras: (result.extras / 100).toFixed(2),
@@ -302,16 +308,19 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
     !adjusting &&
     hasDefaults &&
     (!activeMinutes || !!(estimate.rate || estimate.goal));
-  const usual = useDefaults ? estimateCosts(estimate, activeMinutes) : null;
+  const usual = useDefaults ? estimateCosts(applied, activeMinutes) : null;
   const emptyList = step === 1 && !line && !draft.lines.length;
   const total = step === 4 ? times(draft) : null;
   const ingredientTotal = useMemo(
     () => (draft.lines.length ? draftCost(draft.lines, offers, { active: 0, hourly: 0, extras: 0 }) : null),
     [draft.lines, offers],
   );
-  const services = total && guided ? serviceBreakdown(estimate) : [];
-  const omitted = guided ? excludedServices(estimate) : "";
-  const estimateBatch = total && draftCost(draft.lines, offers, total);
+  const services = total && guided ? serviceBreakdown(applied) : [];
+  const omitted = guided && !assemblyOnly ? excludedServices(applied) : "";
+  const preview = useRecipeReview(session, total && compound ? draft : undefined, original?.id);
+  const combined = preview.review;
+  const estimateBatch = combined ? { ...combined, cents: combined.cost } : total && draftCost(draft.lines, offers, total);
+  const breakdown = combined ?? total;
   if (adding)
     return supply((offer) => {
       add(false);
@@ -333,7 +342,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       <Animated.View style={{ opacity, gap: 8 }}>
         <View style={s.row}>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>
-            {line ? (line.part ? "Subreceta" : "Ingrediente") : titles[step]}
+            {line ? (line.part ? "Preparación guardada" : "Ingrediente") : titles[step]}
           </Text>
           <Eyebrow>
             {step + 1} de {titles.length}
@@ -418,7 +427,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
           )}
           {draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
             <GhostButton
-              label="Usar otra receta como ingrediente"
+              label="Añadir una receta guardada"
               onPress={() => start(draft.lines.length, true)}
             />
           )}
@@ -478,6 +487,11 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
             items={line.part ? subOptions : options}
             selected={line.id}
             onPick={(id) => {
+              if (line.part && line.id !== id) {
+                edit({ ...line, id, quantity: "" });
+                fail("");
+                return;
+              }
               const incompatible = selected && selected.unit !== offers.get(id)?.unit;
               edit(
                 incompatible
@@ -500,8 +514,14 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               }}
             />
           )}
+          {line.part && partRecipe && (
+            <PartSize recipe={partRecipe} quantity={line.quantity} change={(quantity) => {
+              edit({ ...line, quantity });
+              fail("");
+            }} />
+          )}
           {line.part && !!line.id && (
-            <Field label="Porciones necesarias" error={warning("quantity")}>
+            <Field label="¿Cuántas porciones usas en esta receta?" error={warning("quantity")}>
               <BusinessInput
                 {...controls("quantity")}
                 keyboardType="number-pad"
@@ -519,8 +539,9 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       {step === 2 && (
         <>
           <Text style={s.text}>
-            Amasar y decorar cuentan como trabajo. El tiempo de horno o enfriado cuenta como espera si puedes
-            hacer otra cosa.
+            {compound
+              ? "Anota solo el trabajo adicional, como montar y decorar la torta. SOMA sumará el tiempo de las recetas que elegiste."
+              : "Amasar y decorar cuentan como trabajo. El tiempo de horno o enfriado cuenta como espera si puedes hacer otra cosa."}
           </Text>
           {!draft.stages.length && (
             <>
@@ -549,6 +570,11 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       )}
       {step === 3 && (
         <>
+          {compound && (
+            <Text style={s.small}>
+              Las recetas guardadas ya incluyen sus propios gastos. Revisa si necesitas añadir servicios por el montaje.
+            </Text>
+          )}
           {usual ? (
             <>
               <Eyebrow>Con tus costos habituales</Eyebrow>
@@ -561,7 +587,19 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                 En el siguiente paso sumamos los ingredientes. El empaque se añade al crear el producto.
               </Text>
               {!!omitted && <Text style={s.label}>Sin incluir {omitted}.</Text>}
-              <GhostButton label="Ajustar solo para esta receta" onPress={() => adjust(true)} />
+              {compound && !!(estimate.monthlyLight || estimate.bill || estimate.water || estimate.refill) && (
+                <GhostButton
+                  label={assemblyOnly ? "Volver a sumar los servicios" : "No sumar luz, agua ni gas al montaje"}
+                  onPress={() => skip(!skipUtilities)}
+                />
+              )}
+              <GhostButton
+                label="Ajustar solo para esta receta"
+                onPress={() => {
+                  setEstimate(applied);
+                  adjust(true);
+                }}
+              />
             </>
           ) : (
             <>
@@ -612,9 +650,19 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               {cover}
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={s.title}>{portions(Number(draft.portions))}</Text>
-                <Text style={s.text}>{total.active + total.waiting} min por tanda</Text>
+                {breakdown && (!compound || combined) && (
+                  <Text style={s.text}>{breakdown.active + breakdown.waiting} min por tanda</Text>
+                )}
               </View>
             </View>
+            {compound && !combined && (
+              preview.error ? (
+                <>
+                  <FormError text={preview.error} />
+                  <GhostButton label="Volver a calcular la tanda" onPress={preview.retry} />
+                </>
+              ) : <Text accessibilityLiveRegion="polite" style={s.text}>Sumando las preparaciones…</Text>
+            )}
             {estimateBatch && (
               <>
                 <Eyebrow>Costo de la tanda sin empaque</Eyebrow>
@@ -626,15 +674,15 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               </>
             )}
             <View style={s.divider} />
-            {[
+            {breakdown && (!compound || combined) && [
               ...(estimateBatch
                 ? [
                     ["Ingredientes", money(estimateBatch.materials)],
-                    ["Trabajo · " + total.active + " min", money(estimateBatch.labor)],
+                    ["Trabajo · " + breakdown.active + " min", money(estimateBatch.labor)],
                   ]
                 : [["Trabajo", total.active + " min a " + money(total.hourly) + "/h"]]),
-              ["Espera", total.waiting + " min"],
-              ["Servicios y otros gastos", money(total.extras)],
+              ["Espera", breakdown.waiting + " min"],
+              ["Servicios y otros gastos", money(breakdown.extras)],
             ].map(([label, value]) => (
               <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
                 <Text style={s.text}>{label}</Text>
@@ -642,7 +690,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               </View>
             ))}
             {!!services.length && (
-              <Details label="Cómo se repartieron los gastos">
+              <Details label={compound ? "Gastos de este paso adicional" : "Cómo se repartieron los gastos"}>
                 {services.map(({ label, cents, batches }) => (
                   <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
                     <Text style={s.text}>
@@ -661,18 +709,22 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               </Details>
             )}
             {!!total.active && !total.hourly && (
-              <Text style={s.label}>Tu tiempo de trabajo quedó fuera del costo.</Text>
+              <Text style={s.label}>{compound ? "El tiempo de montaje quedó fuera del costo." : "Tu tiempo de trabajo quedó fuera del costo."}</Text>
             )}
             {!!omitted && (
               <Text style={s.label}>
-                Sin incluir {omitted}. Revisa si falta algún gasto antes de fijar el precio.
+                Sin incluir {omitted}{compound ? " en el montaje" : ""}. Revisa si falta algún gasto antes de fijar el precio.
               </Text>
             )}
-            {!guided && !total.extras && <Text style={s.label}>No has sumado gastos de servicios.</Text>}
-            {counts < draft.lines.length && (
-              <Text style={s.small}>Al cotizar se suman las tandas y los tiempos de las subrecetas.</Text>
+            {assemblyOnly && (
+              <Text style={s.small}>Luz, agua y gas se cuentan solo en las preparaciones guardadas que los incluyen.</Text>
             )}
+            {!guided && !total.extras && (
+              <Text style={s.label}>{compound ? "Sin gastos adicionales de montaje." : "No has sumado gastos de servicios."}</Text>
+            )}
+            {combined && <PartSummary parts={combined.parts} />}
           </Card>
+          {compound && <GhostButton label="Ajustar preparaciones" disabled={busy} onPress={() => page(1)} />}
           <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
           <Details label="Ver ingredientes y tiempos">
             <Browse items={draft.lines} label={describe} hint="Buscar en la tanda">
@@ -697,7 +749,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
           label={
             line
               ? line.part
-                ? "Aceptar subreceta"
+                ? "Usar en mi receta"
                 : "Aceptar ingrediente"
               : step === 4
                 ? original

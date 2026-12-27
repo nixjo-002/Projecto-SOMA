@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   draftCost,
+  partSizes,
   basics,
   grossAmount,
   draftFor,
@@ -138,4 +139,11 @@ it("calcula una tanda antes de guardar, redondeando al final e incluyendo la mer
   expect(draftCost(Array(5).fill({ offer: "a", quantity: 1, waste: 0 }), inputs, work)?.cents).toBe(261);
   expect(draftCost([{ recipe: "x", quantity: 2 }], inputs, work)).toBeNull();
   expect(draftCost([{ offer: "bad", quantity: 2, waste: 0 }], inputs, work)).toBeNull();
+});
+
+it("permite usar media tanda o un cuarto solo cuando son porciones enteras", () => {
+  expect(partSizes(12).map(s => s.key)).toEqual(["12", "6", "3"]);
+  expect(partSizes(10).map(s => s.key)).toEqual(["10", "5"]);
+  expect(partSizes(7).map(s => s.key)).toEqual(["7"]);
+  expect(readLine(true, "crema", partSizes(12)[1].key, "0")).toEqual({recipe: "crema", quantity: 6});
 });

@@ -69,6 +69,12 @@ export class BusinessesController {
   @Post('offers') offer(@CurrentUser() u: AuthUser, @Body() dto: OfferDto) {
     return this.service.offer(u.sub, dto);
   }
+  @Post('recipes/preview') previewRecipe(
+    @CurrentUser() u: AuthUser,
+    @Body() dto: RecipeDto,
+  ) {
+    return this.service.previewRecipe(u.sub, dto);
+  }
   @Post('recipes') recipe(@CurrentUser() u: AuthUser, @Body() dto: RecipeDto) {
     return this.service.recipe(u.sub, dto);
   }

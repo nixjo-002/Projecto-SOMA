@@ -138,6 +138,14 @@ export function batchCost(
   catalog: StoredRecipe[] = [],
   quantity = recipe.portions,
 ) {
+  return batchReview(recipe, catalog, quantity).totals;
+}
+
+export function batchReview(
+  recipe: Recipe,
+  catalog: StoredRecipe[],
+  quantity = recipe.portions,
+) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000)
     throw new BadRequestException('Indica de 1 a 10 000 porciones.');
   const { cost, minutes, preparations, batches } = calculate(
@@ -157,12 +165,15 @@ export function batchCost(
   }
   const labor = Math.round(laborMinutes / 60);
   return {
-    cost,
-    active,
-    waiting: minutes - active,
-    labor,
-    extras,
-    materials: cost - labor - extras,
+    totals: {
+      cost,
+      active,
+      waiting: minutes - active,
+      labor,
+      extras,
+      materials: cost - labor - extras,
+    },
+    preparations,
   };
 }
 

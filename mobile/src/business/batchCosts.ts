@@ -83,3 +83,9 @@ export function serviceBreakdown(value: Estimate) {
     { label: "Otros gastos", cents: amounts.other, batches: "" },
   ].filter((row) => row.cents > 0);
 }
+
+// El montaje puede requerir trabajo y materiales extra sin otro ciclo de horno.
+export function withoutUtilities(value: Estimate): Estimate {
+  const { rate, goal, days, hours, other } = value;
+  return { ...emptyEstimate, rate, goal, days, hours, other };
+}
