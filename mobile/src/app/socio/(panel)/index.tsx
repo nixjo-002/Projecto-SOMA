@@ -67,7 +67,7 @@ export default function Home() {
         />
       )}
       {session && !session.offline && !offline && <Renewals key={session.user.id} session={session} home />}
-      {session && !session.offline && !offline && <TeamInbox key={session.user.id} session={session} refreshing={refreshing} />}
+      {session && !session.offline && !offline && <TeamInbox key={"team-" + session.user.id} session={session} refreshing={refreshing} />}
       <HomeServices
         catalog={catalog}
         modules={modules}
