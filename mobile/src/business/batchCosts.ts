@@ -1,6 +1,8 @@
 import { numberField } from "./model";
 
 export const emptyEstimate = {
+  water: "",
+  waterBatches: "",
   monthlyLight: "",
   monthlyBatches: "",
   rate: "",
@@ -37,12 +39,25 @@ export function estimateCosts(v: Estimate, active: number) {
           (count(v.watts, "Potencia") / 1000) *
           (count(v.minutes, "Minutos encendido", 10080) / 60)
         : 0;
+  const water =
+    v.water || v.waterBatches
+      ? usd(v.water, "Agua del negocio") / count(v.waterBatches, "Tandas por factura de agua")
+      : 0;
   const gas =
     v.refill || v.batches
       ? usd(v.refill, "Precio de la recarga") / count(v.batches, "Tandas por recarga")
       : 0;
   const other = v.other ? numberField(v.other, "Otros gastos", true, 0) : 0;
-  const extras = Math.round(electricity + gas + other);
+  const extras = Math.round(electricity + water + gas + other);
   if (extras > 10000000) throw Error("Revisa los gastos de la tanda.");
-  return { hourly, labor: Math.round((hourly * active) / 60), electricity, gas, other, extras };
+  return { hourly, labor: Math.round((hourly * active) / 60), electricity, water, gas, other, extras };
+}
+
+export type CostDefaults = { revision: number; values: Partial<Estimate> };
+export function defaultEstimate(defaults?: CostDefaults) {
+  return { ...emptyEstimate, ...defaults?.values };
+}
+export function profileTotals(value: Estimate) {
+  const includesWork = !!(value.rate || value.goal || value.hours || value.days);
+  return estimateCosts(value, includesWork ? 60 : 0);
 }

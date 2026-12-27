@@ -1,4 +1,5 @@
-import { formats, orderSize, packSizes, quotable, type NextStep } from "./guidance";
+import { ProductStart } from "./ProductStart";
+import { presentationName, formats, orderSize, packSizes, quotable, type NextStep } from "./guidance";
 import { ActionButton } from "../components/ActionButton";
 import { BusinessInput } from "./BusinessInput";
 import { changeLabel, currentIds } from "./offerHistory";
@@ -62,11 +63,34 @@ type Props = {
   session: Session;
   close: () => void;
   saved: (next?: NextStep) => void;
+  createRecipe?: () => void;
   newSupply?: (o: Offer) => void;
 };
 
 export function Editor(props: Props) {
   const [chosen, choose] = useState<Product>();
+  const [start, pick] = useState<Edit>();
+  const e = props.edit;
+  if (
+    e.kind === "product" &&
+    !e.product &&
+    !e.variantOf &&
+    !e.recipe &&
+    !e.perServing &&
+    props.data &&
+    props.createRecipe
+  ) {
+    if (start) return <ItemEditor {...props} edit={start} close={() => pick(undefined)} />;
+    return (
+      <ProductStart
+        session={props.session}
+        data={props.data}
+        pick={pick}
+        close={props.close}
+        createRecipe={props.createRecipe}
+      />
+    );
+  }
   if (props.edit.kind === "quote" && !props.edit.product && !props.edit.history && props.data) {
     if (chosen)
       return (
@@ -145,7 +169,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder, newSuppl
     size: edit.prior ? String(edit.prior.size) : "",
     supplier: edit.prior?.supplier ?? "",
     unit: edit.unit ?? "g",
-    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? initialRecipe?.name ?? "",
+    name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? presentationName(initialRecipe, "1"),
     recipe: base?.recipe ?? edit.recipe ?? "",
     portions: String(base?.portions ?? 1),
     packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
@@ -212,7 +236,20 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder, newSuppl
   }
   function update(key: string, value: string) {
     if (issue?.key === key) setIssue(undefined);
-    setFields({ ...fields, [key]: value });
+    const next = { ...fields, [key]: value };
+    if (
+      kind === "product" &&
+      !base &&
+      !edit.perServing &&
+      (key === "recipe" || key === "portions") &&
+      fields.name === presentationName(selectedRecipe, fields.portions)
+    ) {
+      next.name = presentationName(
+        data?.recipes.find((r) => r.id === next.recipe),
+        next.portions,
+      );
+    }
+    setFields(next);
     setPreview(undefined);
     setError("");
   }

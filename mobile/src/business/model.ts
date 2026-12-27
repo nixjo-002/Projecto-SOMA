@@ -62,6 +62,7 @@ export type Quote = {
   suggested: number;
 };
 export type Workshop = {
+  costDefaults?: import("./batchCosts").CostDefaults;
   cash?: import("./cash").Book;
   priceReview?: { id: string; quantity: number; cost: number; original: number }[];
   salePayments?: import("./sales").Payment[];

@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { afterSave, formats, orderSize, packSizes, quotable } from "./guidance";
+import {
+  recipeShelf,
+  presentationName,
+  afterSave,
+  formats,
+  orderSize,
+  packSizes,
+  quotable,
+} from "./guidance";
 import type { Product, Recipe } from "./model";
 
 const p = { id: "p", family: "p", recipe: "r", revision: 1 } as Product;
@@ -20,4 +28,15 @@ it("explica cuándo hacen falta dos tandas y cuánto sobra", () => {
   expect(orderSize("3", 4, 12)).toEqual({ needed: 12, batches: 1, spare: 0 });
   expect(orderSize("4", 4, 12)).toEqual({ needed: 16, batches: 2, spare: 8 });
   for (const v of ["", "0", "1.5", "10001"]) expect(orderSize(v, 4, 12)).toBeNull();
+});
+it("solo ofrece presentaciones vigentes de la versión exacta", () => {
+  const r = { id: "r", family: "f", revision: 1, name: "Brownies", portions: 12 } as Recipe;
+  const current = { ...r, id: "r2", revision: 2 };
+  const linked = { ...p, id: "p2", revision: 2, recipe: "r2" };
+  expect(recipeShelf([r, current], [p, linked, { ...p, family: "old" }])).toEqual([
+    { recipe: current, products: [linked] },
+  ]);
+  expect(presentationName(current, "1")).toBe("Brownies · individual");
+  expect(presentationName(current, "4")).toBe("Brownies · 4 porciones");
+  expect(presentationName({ ...r, name: "b".repeat(90) }, "12")).toHaveLength(90);
 });

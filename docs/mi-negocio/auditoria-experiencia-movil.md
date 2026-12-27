@@ -46,3 +46,11 @@ El recorrido de primera venta muestra los pasos completados y el siguiente. Si t
 5. Para practicar sin guardar, usa **Simular cuánto cobrar** en la receta. Con brownies a $2,75 por porción, compara 13 con 12. Sin empaque, la primera opción produce dos tandas y deja 11 porciones sin vender. La segunda produce una tanda y mejora el resultado en $5,19. Al cotizar se incorpora el empaque de la presentación elegida.
 
 En la base del teléfono se verificaron por API las tres recetas de ejemplo y las seis presentaciones. Se compararon una tanda y una unidad de venta adicional por presentación, con doce cálculos sin guardar. Las ganancias de una tanda completa coincidieron con los cálculos móviles. Esta comprobación no sustituye recorrer el formulario en Android.
+
+### Costos habituales y presentaciones
+
+Desde **Mi negocio** o **Recetas**, entra en **Mis costos habituales**. Puedes guardar solo los gastos que conozcas. Si desconoces tu tarifa, elige **Calcularla** y escribe tu meta mensual, los días de producción y las horas diarias. Para el agua y la luz usa el gasto del negocio y las tandas del mismo período. Para el gas indica cuánto cuesta una recarga y cuántas tandas dura.
+
+La cuenta de prueba local tiene una tarifa de $4,50 por hora y $0,35 por tanda en servicios. La luz aporta $0,15, el agua $0,05 y el gas $0,15. Una receta con 30 minutos de trabajo suma $2,60 antes de ingredientes y empaque. Puedes ajustar estos valores para una receta sin cambiar los del negocio. Las versiones anteriores conservan la tarifa y el total de gastos guardados.
+
+En **Productos → Nuevo producto**, busca una receta o el nombre de una presentación. Pulsa **Usar esta receta** para elegir tamaño y precio, o toca una presentación para copiar sus datos y darle un nombre distinto. El selector agrupa los productos actuales por versión exacta de receta. Los que aún usan versiones anteriores se pueden consultar desde **Productos**.

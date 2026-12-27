@@ -43,3 +43,25 @@ export function orderSize(quantity: string, portions: number, yieldCount: number
   const batches = Math.ceil(needed / yieldCount);
   return { needed, batches, spare: batches * yieldCount - needed };
 }
+
+export function recipeShelf(recipes: Recipe[], products: Product[]) {
+  const groups = new Map<string, Product[]>();
+  for (const product of quotable(products)) {
+    const id = product.recipe!;
+    const row = groups.get(id) ?? [];
+    row.push(product);
+    groups.set(id, row);
+  }
+  return latest(recipes).map((recipe) => ({ recipe, products: groups.get(recipe.id) ?? [] }));
+}
+
+export function presentationName(recipe: Recipe | undefined, amount: string) {
+  if (!recipe) return "";
+  const suffix =
+    !/^\d+$/.test(amount) || +amount < 1 || (recipe.portions === 1 && +amount === 1)
+      ? ""
+      : +amount === 1
+        ? " · individual"
+        : " · " + Number(amount) + " porciones";
+  return recipe.name.slice(0, 90 - suffix.length).trimEnd() + suffix;
+}

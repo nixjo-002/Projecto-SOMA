@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
@@ -67,12 +67,18 @@ export function Directory({
   );
 }
 export function BusinessHome({
+  costs,
   data,
   go,
   open,
   startOrder,
   edit,
-}: Props & { edit: (action: Edit) => void; startOrder: () => void; open: (task: Task) => void }) {
+}: Props & {
+  costs: ReactNode;
+  edit: (action: Edit) => void;
+  startOrder: () => void;
+  open: (task: Task) => void;
+}) {
   const [route, showRoute] = useState(false);
   const [showExample, toggleExample] = useState(false);
   const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
@@ -234,6 +240,7 @@ export function BusinessHome({
           />
         )}
       </View>
+      {costs}
       <Directory data={data} go={go} startOrder={startOrder} />
     </>
   );

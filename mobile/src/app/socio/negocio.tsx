@@ -32,10 +32,12 @@ import { useSession } from "../../sessionContext";
 import { Hero, Card, Screen, Eyebrow, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
+import { CostSettings, CostShortcut } from "../../business/CostSettings";
 import { Editor, type Edit } from "../../business/Editor";
 import { money, portions, latest, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
+  const [settingCosts, configureCosts] = useState(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
@@ -190,7 +192,7 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             {!section && (
-              <BusinessHome edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -245,6 +247,7 @@ function Business({ session }: { session: Session }) {
             {section === "offer" && <OffersPanel offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
               <>
+                <CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />
                 <PrimaryButton label="Nueva receta" onPress={() => setEdit({ kind: "recipe" })} />
                 {!recipes.length && (
                   <Text style={s.text}>
@@ -513,8 +516,17 @@ function Business({ session }: { session: Session }) {
           }}
         />
       )}
+      {data && settingCosts && (
+        <CostSettings session={session} defaults={data.costDefaults} close={() => configureCosts(false)}
+          saved={(costDefaults) => {
+            setData((current) => current && { ...current, costDefaults });
+            configureCosts(false);
+          }}
+        />
+      )}
       {edit && (
         <Editor
+          createRecipe={() => setEdit({ kind: "recipe" })}
           edit={edit}
           session={session}
           data={data}

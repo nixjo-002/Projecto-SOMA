@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text } from "react-native";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, GhostButton } from "../member/finance/kit";
+import { Field, GhostButton, Segmented } from "../member/finance/kit";
 import { BusinessInput } from "./BusinessInput";
 import { money } from "./model";
-import { estimateCosts, type Estimate } from "./batchCosts";
+import { estimateCosts, profileTotals, type Estimate } from "./batchCosts";
 
 export function CostGuide({
   value,
@@ -12,13 +12,17 @@ export function CostGuide({
   active,
   portions,
   previousRate,
+  profile = false,
 }: {
   previousRate?: number;
+  profile?: boolean;
   value: Estimate;
   change: (v: Estimate) => void;
   active: number;
   portions: number;
 }) {
+  const [direct, chooseDirect] = useState(!!value.rate || (profile && !value.goal));
+  const [water, showWater] = useState(!!(value.water || value.waterBatches));
   const [byDevice, device] = useState(!!(value.bill || value.watts || value.minutes || value.kwh));
   const [light, showLight] = useState(byDevice || !!(value.monthlyLight || value.monthlyBatches));
   const [gas, showGas] = useState(!!(value.refill || value.batches));
@@ -37,9 +41,11 @@ export function CostGuide({
       </Field>
     );
   }
-  let total;
+  const laborDraft = useRef(value);
+  const lightDraft = useRef(value);
+  let total: ReturnType<typeof estimateCosts> | undefined;
   try {
-    total = estimateCosts(value, active);
+    total = profile ? profileTotals(value) : estimateCosts(value, active);
   } catch {
     /* El botón de revisión indica el campo pendiente. */
   }
@@ -49,18 +55,46 @@ export function CostGuide({
     <>
       {active > 0 && (
         <Card>
-          <Eyebrow>Tu trabajo · {active} min</Eyebrow>
-          {value.rate ? (
-            <GhostButton
-              label={"Usando " + money(Number(value.rate) * 100) + "/h · Calcular de nuevo"}
-              onPress={() => change({ ...value, rate: "" })}
-            />
+          <Eyebrow>{profile ? "Valor de tu hora" : "Tu trabajo · " + active + " min"}</Eyebrow>
+          <Segmented
+            adaptive
+            value={direct ? "direct" : "goal"}
+            options={[
+              { value: "direct", label: "Sé mi tarifa" },
+              { value: "goal", label: "Calcularla" },
+            ]}
+            onChange={(key) => {
+              const next = key === "direct";
+              if (next === direct) return;
+              const prior = laborDraft.current;
+              laborDraft.current = value;
+              chooseDirect(next);
+              change({
+                ...value,
+                rate: next ? prior.rate || (total?.hourly ? (total.hourly / 100).toFixed(2) : "") : "",
+                goal: next ? "" : prior.goal,
+                hours: next ? "" : prior.hours,
+                days: next ? "" : prior.days,
+              });
+            }}
+          />
+          {direct ? (
+            input("rate", "Por hora de trabajo (USD)", "4,50", true)
           ) : (
             <>
               {!!previousRate && (
                 <GhostButton
                   label={"Usar " + money(previousRate) + "/h de otra receta"}
-                  onPress={() => change({ ...value, rate: (previousRate / 100).toFixed(2) })}
+                  onPress={() => {
+                    chooseDirect(true);
+                    change({
+                      ...value,
+                      rate: (previousRate / 100).toFixed(2),
+                      goal: "",
+                      days: "",
+                      hours: "",
+                    });
+                  }}
                 />
               )}
               <Text style={s.text}>
@@ -72,7 +106,7 @@ export function CostGuide({
               {input("hours", "Horas de producción por día", "5")}
             </>
           )}
-          {total && (
+          {total && !profile && (
             <Text style={s.label}>
               {money(total.hourly)} por hora · {money(total.labor)} en esta tanda
             </Text>
@@ -90,15 +124,17 @@ export function CostGuide({
           <GhostButton
             label={byDevice ? "Usar gasto mensual del negocio" : "Calcular con la factura y el equipo"}
             onPress={() => {
+              const prior = lightDraft.current;
+              lightDraft.current = value;
               device(!byDevice);
               change({
                 ...value,
-                bill: "",
-                kwh: "",
-                watts: "",
-                minutes: "",
-                monthlyLight: "",
-                monthlyBatches: "",
+                bill: !byDevice ? prior.bill : "",
+                kwh: !byDevice ? prior.kwh : "",
+                watts: !byDevice ? prior.watts : "",
+                minutes: !byDevice ? prior.minutes : "",
+                monthlyLight: byDevice ? prior.monthlyLight : "",
+                monthlyBatches: byDevice ? prior.monthlyBatches : "",
               });
             }}
           />
@@ -146,6 +182,26 @@ export function CostGuide({
           />
         </Card>
       )}
+      {!water ? (
+        <GhostButton label="Añadir agua" onPress={() => showWater(true)} />
+      ) : (
+        <Card>
+          <Eyebrow>Agua · opcional</Eyebrow>
+          <Text style={s.text}>
+            Usa solo la parte de la factura que corresponde al negocio, incluida la limpieza.
+          </Text>
+          {input("water", "Gasto de agua del negocio (USD)", "6", true)}
+          {input("waterBatches", "Tandas durante ese período", "40")}
+          {total && !!value.water && <Text style={s.label}>Agua por tanda · {component(total.water)}</Text>}
+          <GhostButton
+            label="Excluir agua"
+            onPress={() => {
+              showWater(false);
+              change({ ...value, water: "", waterBatches: "" });
+            }}
+          />
+        </Card>
+      )}
       {!gas ? (
         <GhostButton label="Añadir gas" onPress={() => showGas(true)} />
       ) : (
@@ -171,7 +227,15 @@ export function CostGuide({
       ) : (
         <GhostButton label="Añadir otro gasto" onPress={() => showOther(true)} />
       )}
-      {total && (
+      {profile && total && (
+        <Card>
+          <Eyebrow>Valores para tus próximas recetas</Eyebrow>
+          <Text style={s.title}>{total.hourly ? money(total.hourly) + " por hora" : "Hora por definir"}</Text>
+          <Text style={s.label}>{money(total.extras)} de gastos por tanda</Text>
+          <Text style={s.small}>El trabajo se calcula aparte según los minutos activos de cada receta.</Text>
+        </Card>
+      )}
+      {!profile && total && (
         <Card>
           <Eyebrow>Trabajo y gastos de esta tanda</Eyebrow>
           <Text style={s.title}>
@@ -180,7 +244,7 @@ export function CostGuide({
           </Text>
           <Text style={s.small}>
             Faltan ingredientes y empaque. Guardaremos {money(total.hourly)}/h y {money(total.extras)} de
-            gastos por tanda. Los datos de la factura no se guardan.
+            gastos por tanda. Estos ajustes solo se aplican a esta receta.
           </Text>
         </Card>
       )}

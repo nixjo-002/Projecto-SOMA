@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { NextStep } from "./guidance";
 import { CostGuide } from "./CostGuide";
-import { emptyEstimate, estimateCosts } from "./batchCosts";
+import { defaultEstimate, estimateCosts } from "./batchCosts";
 import { FieldIssue } from "./editorFields";
 import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
@@ -59,7 +59,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
   useMovementDraft(true);
   const [initial] = useState(() => draftFor(original));
   const [guided, guide] = useState(!original);
-  const [estimate, setEstimate] = useState(emptyEstimate);
+  const [estimate, setEstimate] = useState(() => defaultEstimate(data.costDefaults));
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<string>();
   const [removePhoto, remove] = useState(false);
@@ -536,9 +536,20 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
       )}
       {step === 3 && (
         <>
+          {!!Object.keys(data.costDefaults?.values ?? {}).length && (
+            <Text style={s.small}>
+              {guided
+                ? "Partimos de los costos de tu negocio. Ajusta aquí solo lo que cambia en esta tanda."
+                : original
+                  ? "Esta versión conserva los costos de la receta. Usa la ayuda de cálculo para probar tus valores habituales."
+                  : "Puedes volver a tus costos habituales con la ayuda de cálculo."}
+            </Text>
+          )}
           <GhostButton
             label={
-              guided ? "Ya conozco mis costos · Ingresar valores" : "Ayúdame a calcular mi hora, luz y gas"
+              guided
+                ? "Ya conozco mis costos · Ingresar valores"
+                : "Ayúdame a calcular mi hora y los servicios"
             }
             onPress={() => {
               guide(!guided);
@@ -559,7 +570,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
           ) : (
             <>
               {field("hourly", "Valor de tu hora (USD)", "Con 0 dejas fuera tu tiempo.")}
-              {field("extras", "Luz, gas y otros gastos por tanda (USD)")}
+              {field("extras", "Luz, agua, gas y otros gastos por tanda (USD)")}
             </>
           )}
         </>
@@ -593,7 +604,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                   ]
                 : [["Trabajo", total.active + " min a " + money(total.hourly) + "/h"]]),
               ["Espera", total.waiting + " min"],
-              ["Luz, gas y otros gastos", money(total.extras)],
+              ["Luz, agua, gas y otros gastos", money(total.extras)],
             ].map(([label, value]) => (
               <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
                 <Text style={s.text}>{label}</Text>

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { estimateCosts, emptyEstimate } from "./batchCosts";
+import { defaultEstimate, profileTotals, estimateCosts, emptyEstimate } from "./batchCosts";
 const sample = { ...emptyEstimate, goal: "600", hours: "5", days: "20" };
 it("usa solo los minutos activos y reparte luz y gas por tanda", () => {
   expect(
@@ -39,4 +39,28 @@ it("reutiliza la hora y reparte solo la luz del negocio", () => {
   const value = { ...emptyEstimate, rate: "4,50", monthlyLight: "12", monthlyBatches: "40" };
   expect(estimateCosts(value, 30)).toMatchObject({ hourly: 450, labor: 225, extras: 30 });
   expect(() => estimateCosts({ ...value, monthlyBatches: "0" }, 30)).toThrow();
+});
+it("reparte agua, luz y gas sin alterar el perfil al ajustar una receta", () => {
+  const profile = {
+    revision: 1,
+    values: {
+      rate: "4.50",
+      monthlyLight: "6",
+      monthlyBatches: "40",
+      water: "2",
+      waterBatches: "40",
+      refill: "3",
+      batches: "20",
+    },
+  };
+  const v = defaultEstimate(profile);
+  expect(estimateCosts(v, 30)).toMatchObject({ labor: 225, electricity: 15, water: 5, gas: 15, extras: 35 });
+  v.water = "8";
+  expect(profileTotals(defaultEstimate(profile)).extras).toBe(35);
+});
+it("permite guardar solo el agua y avisa si falta el número de tandas", () => {
+  const v = { ...emptyEstimate, water: "6", waterBatches: "40" };
+  expect(profileTotals(v)).toMatchObject({ hourly: 0, extras: 15 });
+  expect(() => profileTotals({ ...v, waterBatches: "" })).toThrow();
+  expect(() => profileTotals({ ...v, waterBatches: "0" })).toThrow();
 });
