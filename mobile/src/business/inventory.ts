@@ -23,6 +23,7 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
 }
 
 export type Stock = {
+  openings?: string[];
   invoiceAliases?: import("./invoice").Alias[];
   today?: string;
   usage?: Record<string, number>;
@@ -32,7 +33,7 @@ export type Stock = {
   lots: Lot[];
   events: {
     version: number;
-    kind: "purchase" | "discard" | "start" | "finish";
+    kind: "opening" | "purchase" | "discard" | "start" | "finish";
     created: string;
     detail: {
       name: string;

@@ -15,7 +15,7 @@ export const groups = [
   {
     name: "Producción",
     items: [
-      ["offer", "Insumos", "pricetags-outline"],
+      ["offer", "Ingredientes y precios", "pricetags-outline"],
       ["recipe", "Recetas", "restaurant-outline"],
       ["product", "Productos", "cube-outline"],
       ["purchases", "Compras", "cart-outline"],
@@ -72,10 +72,10 @@ export function firstSale(data: SetupData) {
       | { kind: "page"; key: string };
   }[] = [
     {
-      title: "¿Qué compras para producir?",
-      help: "Empieza con algo que uses en tu receta, como harina. Solo necesitas saber dónde lo compraste, cuánto trae y cuánto pagaste.",
+      title: "¿Cómo quieres empezar?",
+      help: "Para calcular el costo de una receta basta con el precio de un ingrediente. Puedes contar tus existencias después.",
       example: "Una bolsa de harina de 1 kg cuesta $2. Registra 1000 g y $2 por la bolsa completa.",
-      label: "Registrar un ingrediente",
+      label: "Anotar solo el precio",
       done: !!data.offers.length,
       action: { kind: "offer" },
     },
@@ -119,7 +119,7 @@ export function firstSale(data: SetupData) {
     },
   ];
   const index = steps.findIndex((s) => !s.done);
-  const labels = ["Insumos", "Receta", "Producto", "Cotización", "Pedido"];
+  const labels = ["Ingrediente", "Receta", "Producto", "Cotización", "Pedido"];
   return {
     ...steps[index],
     step: index + 1,

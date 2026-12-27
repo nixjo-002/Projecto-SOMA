@@ -1,7 +1,9 @@
+import { PurchaseRow } from "./PurchaseRow";
+import { Details } from "./Details";
 import { useMemo, useState, type ReactNode } from "react";
 import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { brand } from "../brand";
+import { brand, space } from "../brand";
 import Tap from "../components/Tap";
 import { SomaMascot } from "../components/SomaMascot";
 import { Hero, Eyebrow, s } from "../member/ui";
@@ -211,6 +213,23 @@ export function BusinessHome({
               }}
             />
             {setup.step === 1 && (
+              <>
+                <PurchaseRow
+                  icon="layers-outline"
+                  title="Ya tengo ingredientes"
+                  hint="Cuenta lo que te queda sin mover dinero."
+                  onPress={() => go("stock/opening")}
+                />
+                <View style={s.divider} />
+                <PurchaseRow
+                  icon="cart-outline"
+                  title="Hice una compra"
+                  hint="Registra lo recibido y el pago o la deuda."
+                  onPress={() => go("purchases")}
+                />
+              </>
+            )}
+            {setup.step === 1 && (
               <Tap
                 accessibilityRole="button"
                 style={styles.secondary}
@@ -241,7 +260,15 @@ export function BusinessHome({
         )}
       </View>
       {costs}
-      <Directory data={data} go={go} startOrder={startOrder} />
+      {setup ? (
+        <View style={{ paddingHorizontal: space.page }}>
+          <Details label="Ver todas las secciones">
+            <Directory data={data} go={go} startOrder={startOrder} />
+          </Details>
+        </View>
+      ) : (
+        <Directory data={data} go={go} startOrder={startOrder} />
+      )}
     </>
   );
 }

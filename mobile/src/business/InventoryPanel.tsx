@@ -1,3 +1,4 @@
+import { OpeningSheet } from "./OpeningSheet";
 import { PurchaseRow } from "./PurchaseRow";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { stockAmount } from "./purchaseReview";
@@ -35,7 +36,13 @@ import { money, numberField, type Offer, type Workshop } from "./model";
 import { stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
-const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: "Costo del pedido" };
+const labels = {
+  opening: "Inventario inicial",
+  purchase: "Compra",
+  discard: "Baja",
+  start: "Consumo",
+  finish: "Costo del pedido",
+};
 const lotCount = (count: number) => (count === 1 ? "1 lote" : count + " lotes");
 function describe(data: Workshop, l: Lot) {
   const offer = data.offers.find((o) => o.id === l.offer);
@@ -51,8 +58,12 @@ function describe(data: Workshop, l: Lot) {
     amount: l.recipe ? l.remaining : l.remaining / 100,
   };
 }
-export function Inventory(props: Props & { purchases: () => void; orders: () => void }) {
+export function Inventory(
+  props: Props & { initialOpening?: boolean; resume: () => void; purchases: () => void; orders: () => void },
+) {
   const { data } = props;
+  const [summary, recordOpening] = useState("");
+  const [opening, showOpening] = useState(!!props.initialOpening);
   const { lots, events } = data.stock;
   const today = data.stock.today ?? todayEcuador();
   const end = horizon(today);
@@ -68,12 +79,25 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
     <>
       {mode === "lots" && (
         <Card>
+          {summary && (
+            <>
+              <Text accessibilityLiveRegion="polite" style={s.label}>
+                Inventario inicial guardado
+              </Text>
+              <Text style={s.text}>{summary}</Text>
+              <Text style={s.small}>Tu caja y tus deudas siguen igual.</Text>
+              {!data.orders.length && (
+                <PrimaryButton label="Continuar con mi primera venta" onPress={props.resume} />
+              )}
+              <View style={s.divider} />
+            </>
+          )}
           <Eyebrow>Valor disponible en inventario</Eyebrow>
           <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
           <Text style={s.small}>
             {lots.length
               ? "Al iniciar la preparación se descuentan los ingredientes que uses. Cotizar o simular no cambia las cantidades."
-              : "Registra lo que ya recibiste. Cada compra suma existencias, incluso si la pagarás después."}
+              : "Empieza con lo que ya tenías o registra una compra nueva."}
           </Text>
           {!!stale.length && (
             <Text style={[s.label, { color: brand.danger }]}>
@@ -84,7 +108,22 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
           {!!alerts && (
             <GhostButton label={"Revisar reposición · " + alerts} onPress={() => setMode("restock")} />
           )}
-          <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
+          <PurchaseRow
+            icon="layers-outline"
+            title={summary ? "Contar otro ingrediente" : "Ya lo tenía al empezar"}
+            hint="Suma lo que te quedaba sin registrar un pago ni una deuda."
+            onPress={() => {
+              recordOpening("");
+              showOpening(true);
+            }}
+          />
+          <View style={s.divider} />
+          <PurchaseRow
+            icon="cart-outline"
+            title="Registrar compra"
+            hint="Suma lo que recibiste y anota cuánto pagaste o debes."
+            onPress={() => setEdit("buy")}
+          />
           <GhostButton label="Ver qué falta comprar" onPress={props.purchases} />
           {!lots.length && !events.length && !rows.length && !!data.offers.length && (
             <GhostButton label="Definir una reserva mínima" onPress={() => setMode("restock")} />
@@ -109,7 +148,7 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
         <>
           {!!lots.length && (
             <Text style={s.small}>
-              Agrupamos las compras por ingrediente, proveedor y precio registrado. Cada lote conserva su
+              Agrupamos las existencias por ingrediente, proveedor y precio registrado. Cada lote conserva su
               fecha de vencimiento.
             </Text>
           )}
@@ -144,16 +183,14 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
                         {offer
                           ? offer.supplier +
                             " · " +
-                            offer.size +
-                            " " +
-                            offer.unit +
+                            stockAmount(offer.size, offer.unit) +
                             " · Referencia " +
                             money(offer.cents)
                           : item.origin}
                       </Text>
                     </View>
                   </View>
-                  <Amount label={g.quantity + " " + item.unit + " disponibles"} value={g.value} />
+                  <Amount label={"Disponible · " + stockAmount(g.quantity, item.unit)} value={g.value} />
                   {!!g.expired && (
                     <Text style={[s.label, { color: brand.danger }]}>
                       Fuera del disponible por caducidad · {lotCount(g.expired)}
@@ -171,7 +208,7 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
                           <Text style={s.small}>
                             {detail.origin} · {l.created}
                           </Text>
-                          <Amount label={detail.amount + " " + detail.unit} value={l.value} />
+                          <Amount label={stockAmount(detail.amount, detail.unit)} value={l.value} />
                           {!!l.expiry && (
                             <Text style={[s.label, expired(l, today) && { color: brand.danger }]}>
                               {expired(l, today) ? "Vencido" : l.expiry === today ? "Vence hoy" : "Vence"} ·{" "}
@@ -216,13 +253,24 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
                 )}
                 {!!v.amount && (
                   <Text style={s.text}>
-                    {v.prepared ? v.amount : v.amount / 100} {v.unit} · {v.reason ?? v.supplier}
+                    {v.prepared ? v.amount + " " + v.unit : stockAmount(v.amount / 100, v.unit ?? "")} ·{" "}
+                    {v.reason ?? v.supplier}
                   </Text>
                 )}
               </Card>
             )}
           </Browse>
         </>
+      )}
+      {opening && (
+        <OpeningSheet
+          {...props}
+          saved={(text) => {
+            recordOpening(text);
+            showOpening(false);
+          }}
+          close={() => showOpening(false)}
+        />
       )}
       {edit && <StockSheet {...props} lot={edit === "buy" ? null : edit} close={() => setEdit(null)} />}
     </>

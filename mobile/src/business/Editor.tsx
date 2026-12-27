@@ -74,6 +74,7 @@ type Props = {
   saved: (next?: NextStep) => void;
   createRecipe?: () => void;
   forPurchase?: boolean;
+  forOpening?: boolean;
   newSupply?: (o: Offer) => void;
 };
 
@@ -162,7 +163,17 @@ export function Editor(props: Props) {
     );
   return <ItemEditor {...props} />;
 }
-function ItemEditor({ edit, data, session, close, saved, continueOrder, newSupply, forPurchase }: Props) {
+function ItemEditor({
+  edit,
+  data,
+  session,
+  close,
+  saved,
+  continueOrder,
+  newSupply,
+  forPurchase,
+  forOpening,
+}: Props) {
   const { kind, product, history } = edit;
   useMovementDraft(!history);
   const editingProduct = kind === "product" ? product : undefined;
@@ -670,9 +681,11 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder, newSuppl
                     : fields.unit === "ml"
                       ? "1 litro equivale a 1000 ml. "
                       : "En una docena hay 12 unidades. "}
-                  {forPurchase
-                    ? "El precio se guardará ahora. La cantidad entrará en inventario cuando confirmes la compra."
-                    : "Guardar el precio no suma existencias. Cuando recibas el ingrediente, regístralo en Compras."}
+                  {forOpening
+                    ? "Guarda el precio del paquete completo. A continuación indica cuánto te queda."
+                    : forPurchase
+                      ? "El precio se guardará ahora. La cantidad entrará en inventario cuando confirmes la compra."
+                      : "Guardar el precio no suma existencias. Cuando recibas el ingrediente, regístralo en Compras."}
                 </Text>
               )}
             </>
@@ -898,7 +911,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder, newSuppl
           <PrimaryButton
             label={
               newSupply
-                ? forPurchase
+                ? forPurchase || forOpening
                   ? "Guardar precio y continuar"
                   : "Guardar y usar en la receta"
                 : canQuote
