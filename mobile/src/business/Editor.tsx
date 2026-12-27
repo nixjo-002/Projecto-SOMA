@@ -1,3 +1,5 @@
+import { resaleOptions } from "./counterSale";
+import { todayEcuador } from "../member/finance/input";
 import { presentation } from "./simulation";
 import { Details } from "./Details";
 import { ProductStart } from "./ProductStart";
@@ -182,6 +184,7 @@ function ItemEditor({
     unit: edit.unit ?? "g",
     name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? presentationName(initialRecipe, "1"),
     recipe: base?.recipe ?? edit.recipe ?? "",
+    stockOffer: base?.stockOffer ?? "",
     portions: String(base?.portions ?? 1),
     packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
     price:
@@ -205,6 +208,7 @@ function ItemEditor({
   );
   const [pricing, setPricing] = useState(false);
   const direct = kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
+  const stockOptions=useMemo(()=>direct && data?resaleOptions(data.offers,data.stock.lots,data.stock.today??todayEcuador()):[],[data,direct]);
   const formatStep = kind === "product" && !direct && !edit.perServing && !pricing;
   const format = selectedRecipe ? presentation(selectedRecipe.portions, fields.portions) : null;
   const productUnit = saleUnit({ name: fields.name ?? "", portions: Number(fields.portions) });
@@ -369,6 +373,7 @@ function ItemEditor({
           }
           const body = {
             previous: editingProduct?.id,
+            stockOffer: direct ? fields.stockOffer || null : undefined,
             removePhoto,
             name: required("name"),
             icon: fields.icon || undefined,
@@ -641,7 +646,7 @@ function ItemEditor({
                     "supplier",
                     "Proveedor",
                     "text",
-                    "La tienda o persona que te vende este ingrediente.",
+                    "La tienda o persona que te vende el artículo.",
                   )}
                   {!!suppliers.length && (
                     <Chips
@@ -650,7 +655,7 @@ function ItemEditor({
                       onPick={(v) => update("supplier", v)}
                     />
                   )}
-                  <Field label="¿Cómo viene el paquete?">
+                  <Field label="¿Cómo viene el paquete?" hint={forPurchase?"Para vender por unidad, elige Unidades. Si compras cada pieza por separado, escribe 1 en la cantidad del paquete.":undefined}>
                     <Chips
                       items={[
                         { key: "g", label: "Gramos" },
@@ -808,7 +813,15 @@ function ItemEditor({
               )}
             </>
           )}
-          {direct && <Text style={s.small}>Pon el precio de una unidad, caja o paquete. Al vender indicarás su costo de compra o elaboración.</Text>}
+          {direct && (
+            <Field label="¿De dónde sale el costo?" hint={fields.stockOffer
+                ? "Cada venta descontará una unidad del artículo elegido. SOMA calculará su costo según los lotes disponibles."
+                : stockOptions.length ? "Si eliges una compra, SOMA descontará las unidades vendidas. Con costo manual el inventario queda igual."
+                : "Al vender indicarás el costo. Para descontar existencias, registra una compra en unidades y vuelve a editar este producto."}>
+              <Choice items={[{key:"",label:"Indicar el costo al vender"},...stockOptions]}
+                hint="Buscar artículo o proveedor" selected={fields.stockOffer} onPick={v=>update("stockOffer",v)} />
+            </Field>
+          )}
           {kind === "product" && !formatStep && (
             <>
               {pricing && (

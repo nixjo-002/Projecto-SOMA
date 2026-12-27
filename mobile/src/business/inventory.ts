@@ -38,6 +38,7 @@ export type Stock = {
     detail: {
       batches?: number;
       counter?: boolean;
+      units?: number;
       portions?: number;
       name: string;
       cents: number;

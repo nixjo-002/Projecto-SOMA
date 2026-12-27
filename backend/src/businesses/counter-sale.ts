@@ -12,24 +12,32 @@ type Product = {
   id: string;
   name: string;
   recipe: string | null;
+  stockOffer: string | null;
   portions: number;
   packaging: number;
   price: number;
 };
 
-type PreparedLot = Lot & { recipe: string };
-function calculateLine(
-  product: Product,
-  d: CounterItemDto,
-  lots: PreparedLot[],
-) {
-  const required = d.quantity * product.portions;
+// Las compras se guardan en centésimas de unidad. Las recetas usan porciones enteras.
+const unitScale = 100;
+function queueKey(item: { recipe: string | null; offer: string | null }) {
+  return item.offer ? 'offer:' + item.offer : 'recipe:' + item.recipe;
+}
+function calculateLine(product: Product, d: CounterItemDto, lots: Lot[]) {
+  const scale = product.stockOffer ? unitScale : 1;
+  const required = d.quantity * product.portions * scale;
+  if (product.stockOffer && d.source !== 'stock')
+    throw new ConflictException(
+      'Este producto usa inventario. Actualiza las existencias antes de vender.',
+    );
   const available = lots.reduce((n, l) => n + l.remaining, 0);
   const prior: ReturnType<typeof withdraw>[] = [];
   if (d.source === 'stock') {
     if (available < required)
       throw new ConflictException(
-        'Faltan porciones preparadas. Revisa el inventario o crea un pedido.',
+        product.stockOffer
+          ? 'No hay suficientes unidades disponibles. Revisa las compras y los vencimientos.'
+          : 'Faltan porciones preparadas. Revisa el inventario o crea un pedido.',
       );
     let left = required;
     for (const lot of lots) {
@@ -59,8 +67,10 @@ function calculateLine(
     prepared,
     packaging,
     profit: sale - cost,
-    required,
-    remaining: available - (d.source === 'stock' ? required : 0),
+    required: required / scale,
+    remaining: Math.floor(
+      (available - (d.source === 'stock' ? required : 0)) / scale,
+    ),
   };
   return { product, d, prior, review };
 }
@@ -126,10 +136,16 @@ async function storeLine(
       'UPDATE business_lots SET remaining=remaining-$3 WHERE business_id=$1 AND id=$2',
       [id, draw.lot, draw.amount],
     );
-  return { ...review, quote: quote.id, name: product.name, source: d.source };
+  return {
+    ...review,
+    quote: quote.id,
+    name: product.name,
+    source: d.source,
+    stockOffer: product.stockOffer,
+  };
 }
 
-// Caller holds the business lock. All presentations share a single mutable FEFO queue per recipe.
+// Caller holds the business lock. All presentations share a single mutable FEFO queue per recipe or purchased article.
 export async function counterCart(
   c: PoolClient,
   id: string,
@@ -138,7 +154,7 @@ export async function counterCart(
   const ids = d.items.map((item) => item.product.toLowerCase());
   const { rows: products } = await c.query<Product>(
     `
- SELECT p.id,p.name,p.recipe,p.portions,p.packaging,p.price FROM business_products p
+ SELECT p.id,p.name,p.recipe,p.stock_offer AS "stockOffer",p.portions,p.packaging,p.price FROM business_products p
  WHERE p.business_id=$1 AND p.id=ANY($2::uuid[]) AND NOT EXISTS (
  SELECT 1 FROM business_products newer WHERE newer.business_id=p.business_id
  AND newer.family=p.family AND newer.revision>p.revision)`,
@@ -148,23 +164,33 @@ export async function counterCart(
     throw new ConflictException(
       'El producto cambió o está repetido. Actualiza la lista.',
     );
-  const { rows: lots } = await c.query<PreparedLot>(
+  const { rows: lots } = await c.query<Lot>(
     `
- SELECT id,recipe,amount::float8,remaining::float8,cents::float8 FROM business_lots
- WHERE business_id=$1 AND recipe=ANY($2::uuid[]) AND remaining>0
+ SELECT id,recipe,offer,amount::float8,remaining::float8,cents::float8 FROM business_lots
+ WHERE business_id=$1 AND (recipe=ANY($2::uuid[]) OR offer=ANY($3::uuid[])) AND remaining>0
  AND (expiry IS NULL OR expiry >= (statement_timestamp() AT TIME ZONE 'America/Guayaquil')::date)
  ORDER BY expiry NULLS LAST,created_at,id FOR UPDATE`,
-    [id, products.map((p) => p.recipe).filter(Boolean)],
+    [
+      id,
+      products.map((p) => p.recipe).filter(Boolean),
+      products.map((p) => p.stockOffer).filter(Boolean),
+    ],
   );
-  const queues = new Map<string, PreparedLot[]>();
+  const queues = new Map<string, Lot[]>();
   for (const lot of lots) {
-    const queue = queues.get(lot.recipe) ?? [];
+    const queue = queues.get(queueKey(lot)) ?? [];
     queue.push(lot);
-    queues.set(lot.recipe, queue);
+    queues.set(queueKey(lot), queue);
   }
   const lines = d.items.map((item, i) => {
     const product = products.find((p) => p.id === ids[i])!;
-    return calculateLine(product, item, queues.get(product.recipe ?? '') ?? []);
+    return calculateLine(
+      product,
+      item,
+      queues.get(
+        queueKey({ recipe: product.recipe, offer: product.stockOffer }),
+      ) ?? [],
+    );
   });
   const sale = lines.reduce((sum, line) => sum + line.review.sale, 0);
   const cost = lines.reduce((sum, line) => sum + line.review.cost, 0);

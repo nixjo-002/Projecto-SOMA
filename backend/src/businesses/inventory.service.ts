@@ -96,11 +96,17 @@ export async function inventory(db: DatabaseService, id: string) {
     UNION ALL
     SELECT detail->'batchSteps' FROM business_stock_events CROSS JOIN period
     WHERE business_id=$1 AND kind='finish' AND detail ? 'batchSteps' AND created_at>=lo AND created_at<hi
-   ), used AS (
-    SELECT ingredient->>'offer' AS offer,sum((ingredient->>'amount')::bigint) AS amount
+   ), withdrawals AS (
+    SELECT ingredient->>'offer' AS offer,(ingredient->>'amount')::bigint AS amount
     FROM runs CROSS JOIN LATERAL jsonb_array_elements(steps) step
     CROSS JOIN LATERAL jsonb_array_elements(step->'supplies') ingredient
-    GROUP BY 1)
+    UNION ALL
+    SELECT detail->>'offer',(detail->>'units')::bigint*100
+    FROM business_stock_events CROSS JOIN period
+    WHERE business_id=$1 AND kind='finish' AND detail ? 'units' AND detail->>'counter'='true'
+      AND created_at>=lo AND created_at<hi
+   ), used AS (
+    SELECT offer,sum(amount) AS amount FROM withdrawals GROUP BY offer)
    SELECT coalesce((SELECT jsonb_object_agg(offer,amount) FROM used WHERE offer IS NOT NULL),'{}') AS usage,
     (SELECT coalesce(sum((detail->>'cents')::bigint),0)::float8 FROM business_stock_events CROSS JOIN period
     WHERE business_id=$1 AND kind='discard' AND created_at>=lo AND created_at<hi) AS losses`,
@@ -381,7 +387,9 @@ export class InventoryService {
             name: 'Venta de mostrador · ' + line.name,
             cents: line.cost,
             counter: true,
-            portions: line.source === 'stock' ? line.required : 0,
+            ...(line.stockOffer
+              ? { units: line.required, offer: line.stockOffer }
+              : { portions: line.source === 'stock' ? line.required : 0 }),
           },
           line.quote,
         );

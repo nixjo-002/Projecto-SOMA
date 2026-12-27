@@ -96,7 +96,7 @@ export function OrderStart({ data, products, close, manage, selectProduct, selec
           <Text style={s.text}>
             {ready.length
               ? "Elige un producto para calcular el precio y el tiempo de preparación."
-              : products.length && data.recipes.length
+              : products.some(p=>!p.stockOffer) && data.recipes.length
                 ? "Elige un producto para vincular su receta y calcular el pedido."
                 : "Para cotizar necesitas un producto con receta."}
           </Text>

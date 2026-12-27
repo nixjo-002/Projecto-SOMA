@@ -172,7 +172,7 @@ export class BusinessesService {
         ),
         this.recipes(shop.id),
         this.rows<Product & { pictured: boolean }>(
-          'SELECT id,family,revision,name,icon,recipe,portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
+          'SELECT id,family,revision,name,icon,recipe,stock_offer AS "stockOffer",portions,packaging,price,photo IS NOT NULL AS pictured FROM business_products WHERE business_id=$1 ORDER BY created_at DESC',
           args,
         ),
         this.quotePage(shop.id),
@@ -336,12 +336,31 @@ export class BusinessesService {
   }
   async product(owner: string, p: ProductDto) {
     const id = await this.business(owner);
+    if (p.stockOffer) {
+      const [unit] = await this.rows<{ id: string }>(
+        "SELECT id FROM business_offers WHERE business_id=$1 AND id=$2 AND unit='u'",
+        [id, p.stockOffer],
+      );
+      if (!unit || p.recipe || p.portions !== 1)
+        throw new BadRequestException(
+          'Elige una compra por unidades para un producto sin receta.',
+        );
+    } else if (p.previous && p.stockOffer === undefined) {
+      const [linked] = await this.rows<{ id: string }>(
+        'SELECT id FROM business_products WHERE business_id=$1 AND id=$2 AND stock_offer IS NOT NULL',
+        [id, p.previous],
+      );
+      if (linked)
+        throw new ConflictException(
+          'Revisa el vínculo de inventario antes de guardar.',
+        );
+    }
     if (p.recipe) await this.findRecipe(id, p.recipe);
     const photo = await this.preparePhoto(p);
     const version = await this.next(id, 'business_products', p.previous);
     return this.insertVersion(
-      `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision,icon)
-    VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::bytea,(SELECT photo FROM business_products WHERE business_id=$1 AND id=$8)),$9,$10,$11)`,
+      `INSERT INTO business_products(business_id,name,recipe,portions,price,packaging,photo,family,revision,icon,stock_offer)
+    VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::bytea,(SELECT photo FROM business_products WHERE business_id=$1 AND id=$8)),$9,$10,$11,$12)`,
       [
         id,
         p.name,
@@ -354,6 +373,7 @@ export class BusinessesService {
         version.family,
         version.revision,
         p.icon ?? null,
+        p.stockOffer ?? null,
       ],
     );
   }
@@ -380,7 +400,7 @@ export class BusinessesService {
     const id = await this.business(owner);
     await this.findRecipe(id, recipe);
     const [row] = await this.rows<{ id: string }>(
-      'UPDATE business_products SET recipe=$3 WHERE business_id=$1 AND id=$2 AND recipe IS NULL AND NOT EXISTS (SELECT 1 FROM business_products newer WHERE newer.business_id=$1 AND newer.family=business_products.family AND newer.revision>business_products.revision) RETURNING id',
+      'UPDATE business_products SET recipe=$3 WHERE business_id=$1 AND id=$2 AND recipe IS NULL AND stock_offer IS NULL AND NOT EXISTS (SELECT 1 FROM business_products newer WHERE newer.business_id=$1 AND newer.family=business_products.family AND newer.revision>business_products.revision) RETURNING id',
       [id, key, recipe],
     );
     if (!row)

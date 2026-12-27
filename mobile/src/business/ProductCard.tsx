@@ -22,6 +22,8 @@ export function ProductCard({
   estimate,
   edit,
   sell,
+  source,
+  restock,
 }: {
   product: Product;
   current: boolean;
@@ -32,6 +34,8 @@ export function ProductCard({
   estimate?: NonNullable<Workshop["priceReview"]>[number];
   edit: (edit: Edit) => void;
   sell: () => void;
+  source?: { name: string; units: number };
+  restock: () => void;
 }) {
   const [zoom, setZoom] = useState(false);
   const image = <ShelfImage item={p} session={session} source="products" theme={theme} />;
@@ -63,6 +67,13 @@ export function ProductCard({
             <Text style={s.label}>{portions(p.portions)} por producto</Text>
             <Text style={s.text}>Receta · {recipeName(recipes, p.recipe)}</Text>
           </>
+        ) : p.stockOffer ? (
+          <>
+            <Text style={s.label}>
+              {source?.units ? source.units + " disponibles" : "Sin unidades disponibles"}
+            </Text>
+            <Text style={s.small}>Costo de compra automático · {source?.name}</Text>
+          </>
         ) : (
           <Text style={s.text}>Venta directa · Indica el costo al vender. El inventario queda igual.</Text>
         )}
@@ -83,6 +94,9 @@ export function ProductCard({
             onPress={() => edit({ kind: "product", product: p })}
           />
         )}
+        {current && p.stockOffer && !!source?.units && (
+          <ItemAction icon="cart-outline" item={p.name} label="Reponer" onPress={restock} />
+        )}
         {current && !!p.recipe && (
           <ItemAction
             icon="copy-outline"
@@ -102,7 +116,7 @@ export function ProductCard({
         ) : (
           current && (
             <>
-              {!!latestRecipes.length && (
+              {!p.stockOffer && !!latestRecipes.length && (
                 <ItemAction
                   icon="link-outline"
                   item={p.name}
@@ -110,7 +124,17 @@ export function ProductCard({
                   onPress={() => edit({ kind: "link", product: p })}
                 />
               )}
-              <ShelfAction theme={theme} icon="cash-outline" primary label="Vender" press={sell} />
+              {p.stockOffer && !source?.units ? (
+                <ShelfAction
+                  theme={theme}
+                  icon="cart-outline"
+                  primary
+                  label="Registrar compra"
+                  press={restock}
+                />
+              ) : (
+                <ShelfAction theme={theme} icon="cash-outline" primary label="Vender" press={sell} />
+              )}
             </>
           )
         )}

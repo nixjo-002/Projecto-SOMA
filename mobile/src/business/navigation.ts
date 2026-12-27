@@ -61,13 +61,16 @@ export function firstSale(data: SetupData) {
     return {
       mode: "direct" as const,
       title: products.length === 1 ? products[0].name : "Tus productos están listos",
-      help: "Indica cuánto te costó cada unidad y revisa cuánto te queda. Confirma cuando hayas cobrado y entregado.",
+      help: products.some((p) => p.stockOffer)
+        ? "SOMA calcula el costo de los artículos vinculados a tus compras. Confirma la venta cuando hayas cobrado y entregado."
+        : "Indica cuánto te costó cada unidad y revisa cuánto te queda. Confirma cuando hayas cobrado y entregado.",
       step: 2,
       total: 2,
       label: "Registrar mi primera venta",
       action: { kind: "sell" as const, product: products.length === 1 ? products[0].id : undefined },
     };
   }
+  const unlinked = products.filter((p) => !p.stockOffer);
   const steps: {
     title: string;
     help: string;
@@ -102,13 +105,13 @@ export function firstSale(data: SetupData) {
       title: "¿Cómo lo vendes?",
       help: "El producto es lo que recibe el cliente. Elige la receta, cuántas piezas incluye y cuánto cuesta el empaque.",
       example: "De una tanda de 12 brownies salen 3 cajas de 4. Cada caja es un producto con 4 porciones.",
-      label: products.length ? "Vincular una receta" : "Crear mi primer producto",
+      label: unlinked.length ? "Vincular una receta" : "Crear mi primer producto",
       done: !!ready.length,
       action:
-        products.length > 1
+        unlinked.length > 1
           ? { kind: "page", key: "product" }
-          : products.length
-            ? { kind: "link", product: products[0] }
+          : unlinked.length
+            ? { kind: "link", product: unlinked[0] }
             : { kind: "product", recipe: recipes.length === 1 ? recipes[0].id : undefined },
     },
     {

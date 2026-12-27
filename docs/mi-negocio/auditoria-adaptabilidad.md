@@ -58,3 +58,16 @@ Al crear un negocio, la aplicación ofrece empezar por una venta directa, calcul
 Para probar el recorrido de reventa, crear un producto llamado Camiseta con precio de $8,50 y empaque de $0,15. Abrir Vender desde su ficha, indicar tres unidades y costo de compra de $5,25 por unidad. Antes de confirmar deben aparecer $25,50 de venta, $16,20 de costo y $9,30 de diferencia. Revisar también el caso de pérdida y el de costo igual al precio. Al cancelar, comprobar que la caja sigue igual.
 
 La venta directa con costo manual sigue requiriendo el costo en cada operación. No consume existencias ni vincula automáticamente un producto a las compras de su proveedor. Para cotizaciones y pedidos programados aún hace falta una receta. El siguiente cambio de gestión debe resolver el vínculo explícito entre el artículo comprado y el vendido antes de automatizar la salida de inventario.
+
+## Reventa vinculada a compras · Segunda entrega local
+
+La migración `1798332500000_business-resale.ts` agrega una referencia opcional a la oferta de compra del mismo negocio. No completa vínculos por nombre ni modifica ventas existentes. Aplicarla antes de actualizar el servidor y la aplicación. La reversión se bloquea si alguna versión de producto conserva el vínculo.
+
+1. En Compras, registrar Camiseta azul en unidades. Si cada pieza se compra por separado, indicar una unidad por paquete, 20 unidades recibidas y $100 en total.
+2. En Productos, crear o editar un producto de venta directa. En «¿De dónde sale el costo?» elegir el artículo y proveedor registrados. Fijar el precio en $8 y dejar el empaque a cero.
+3. Abrir Vender, indicar tres unidades y revisar la venta. Deben aparecer $24 de cobro, $15 de costo y $9 de ganancia. La revisión no descuenta unidades.
+4. Confirmar después de cobrar y entregar. Verificar que quedan 17 unidades con valor de $85. Usar Reponer desde la ficha para recibir otro lote del mismo artículo, indicando el importe real aunque haya cambiado.
+
+Cada unidad vendida descuenta una unidad comprada. Se usan primero los lotes con vencimiento más cercano, excluyendo los caducados. Las referencias distintas conservan saldos independientes. Dos productos que señalan la misma referencia comparten las existencias. El costo incluye el empaque y las salidas alimentan la sugerencia de reposición de las últimas cuatro semanas.
+
+El vínculo cubre ventas inmediatas de artículos por unidad. Si el proveedor o la presentación cambian y se crea otra referencia, sus lotes quedan separados. El modo manual sigue disponible para artículos sin vínculo. Los pedidos programados y las cotizaciones aún requieren receta.

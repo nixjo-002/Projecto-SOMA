@@ -1,11 +1,32 @@
-import { latest, numberField, type Product } from "./model";
+import { latest, numberField, type Product, type Offer, offerLabel } from "./model";
 import type { Lot } from "./inventory";
 
-export function counterChoices(
-  products: Product[],
-  lots: Pick<Lot, "recipe" | "expiry" | "remaining">[],
-  today: string,
-) {
+type SaleLot = Pick<Lot, "remaining" | "expiry"> & Partial<Pick<Lot, "offer" | "recipe">>;
+
+export function purchasedUnits(lots: SaleLot[], today: string) {
+  const totals = new Map<string, number>();
+  for (const l of lots)
+    if (l.offer && (!l.expiry || l.expiry >= today)) {
+      totals.set(l.offer, (totals.get(l.offer) ?? 0) + l.remaining);
+    }
+  for (const [key, value] of totals) totals.set(key, Math.floor(value / 100));
+  return totals;
+}
+
+export function resaleOptions(offers: Offer[], lots: SaleLot[], today: string) {
+  const stock = purchasedUnits(lots, today);
+  return offers
+    .filter((o) => o.unit === "u")
+    .map((o) => ({
+      key: o.id,
+      label: o.name + " · " + (stock.get(o.id) ?? 0) + " disponibles · " + offerLabel(o),
+      available: stock.get(o.id) ?? 0,
+    }))
+    .sort((a, b) => b.available - a.available);
+}
+
+export function counterChoices(products: Product[], lots: SaleLot[], today: string) {
+  const purchased = purchasedUnits(lots, today);
   const ready = new Map<string, number>();
   for (const lot of lots) {
     if (lot.recipe && (!lot.expiry || lot.expiry >= today))
@@ -13,7 +34,9 @@ export function counterChoices(
   }
   return latest(products)
     .map((product) => {
-      const available = ready.get(product.recipe ?? "") ?? 0;
+      const available = product.stockOffer
+        ? (purchased.get(product.stockOffer) ?? 0)
+        : (ready.get(product.recipe ?? "") ?? 0);
       return { product, available, units: Math.floor(available / product.portions) };
     })
     .sort((a, b) => Number(!!b.units) - Number(!!a.units));
@@ -27,12 +50,18 @@ export function counterInput(
   method: "cash" | "transfer",
   version: number,
 ) {
+  if (choice.product.stockOffer && !choice.units)
+    throw new Error("No quedan unidades disponibles. Registra la compra antes de vender.");
   if (!choice.available && !cost.trim())
     throw new Error("Costo sin empaque obligatorio. Escribe cuánto te costó cada unidad.");
   const quantity = numberField(count, "Cantidad", false, 1, 10000);
   if (choice.available && quantity > choice.units)
     throw new Error(
-      "Solo puedes entregar " + choice.units + " con lo que tienes listo. Para preparar más, toma un pedido.",
+      choice.product.stockOffer
+        ? "Solo quedan " + choice.units + " unidades disponibles."
+        : "Solo puedes entregar " +
+            choice.units +
+            " con lo que tienes listo. Para preparar más, toma un pedido.",
     );
   return {
     version,
@@ -56,11 +85,14 @@ export function counterTotal(count: string, price: string) {
 
 export type Line = { choice: Choice; quantity: number; price: number; unitCost?: number };
 export function capacity(choice: Choice, cart: Line[]) {
-  if (!choice.available) return 10000;
+  if (!choice.available) return choice.product.stockOffer ? 0 : 10000;
   const used = cart.reduce(
     (sum, line) =>
       sum +
-      (line.choice.product.id !== choice.product.id && line.choice.product.recipe === choice.product.recipe
+      (line.choice.product.id !== choice.product.id &&
+      (choice.product.stockOffer
+        ? line.choice.product.stockOffer === choice.product.stockOffer
+        : line.choice.product.recipe === choice.product.recipe)
         ? line.quantity * line.choice.product.portions
         : 0),
     0,
@@ -81,7 +113,9 @@ export function cartItems(cart: Line[]) {
     product: choice.product.id,
     quantity,
     price,
-    ...(choice.available ? { source: "stock", unitCost: undefined } : { source: "external", unitCost }),
+    ...(choice.available || choice.product.stockOffer
+      ? { source: "stock", unitCost: undefined }
+      : { source: "external", unitCost }),
   }));
 }
 

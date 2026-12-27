@@ -144,3 +144,13 @@ it("ofrece una primera venta directa sin exigir una receta a quien revende", () 
   expect(overview({ ...data, orders: [{ ...sample, status: "delivered" }] }).setup).toBeNull();
   expect(overview({ ...data, orders: [{ ...sample, status: "cancelled" }] }).setup?.mode).toBe("direct");
 });
+
+it("no propone asociar una receta a un producto que ya descuenta compras", () => {
+  const data = {
+    ...empty,
+    offers: [{}] as Workshop["offers"],
+    recipes: [{ id: "r", family: "r", revision: 1 }] as Workshop["recipes"],
+    products: [{ id: "p", family: "p", revision: 1, recipe: null, stockOffer: "ref" } as Product],
+  };
+  expect(overview(data).setup?.action).toEqual({ kind: "product", recipe: "r" });
+});

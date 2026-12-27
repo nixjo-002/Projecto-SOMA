@@ -150,7 +150,12 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
   const [invoice, importInvoice] = useState(false);
   const [direct, openDirect] = useState(initial === "new");
   const [received, record] = useState(false);
-  const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string }>();
+  const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string } | undefined>(
+    () => {
+      const source = data.offers.find((o) => o.id === initial && o.unit === "u");
+      return source ? { id: source.id, packs: 1, cents: source.cents } : undefined;
+    },
+  );
   const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
   const total = lines.reduce((n, l) => n + l.estimate, 0);
   return (
@@ -160,9 +165,17 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
         {received ? (
           <>
             <Text style={s.text}>
-              Ya sumamos los ingredientes al inventario y registramos el pago o la deuda.
+              Ya sumamos los artículos al inventario y registramos el pago o la deuda.
             </Text>
             <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
+            {data.offers.some((o) => o.unit === "u") && (
+              <PurchaseRow
+                icon="pricetag-outline"
+                title="¿Lo vas a revender?"
+                hint="Crea o edita un producto y elige la compra como origen del costo."
+                onPress={() => go("product")}
+              />
+            )}
           </>
         ) : (
           <Text style={s.text}>Registra lo que ya recibiste, aunque lo pagues después.</Text>
@@ -181,14 +194,14 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
         <PurchaseRow
           icon="receipt-outline"
           title="Importar factura"
-          hint="Toma una foto o elige un PDF o XML. Revisa todos los ingredientes juntos."
+          hint="Toma una foto o elige un PDF o XML. Revisa los artículos antes de guardar."
           onPress={() => importInvoice(true)}
         />
         <View style={s.divider} />
         <PurchaseRow
           icon="create-outline"
-          title="Anotar un ingrediente"
-          hint="Elige un ingrediente o crea uno y escribe cuánto pagaste."
+          title="Anotar una compra"
+          hint="Elige el artículo, la cantidad y cuánto pagaste. Para reventa usa unidades."
           onPress={() => openDirect(true)}
         />
         {!received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}

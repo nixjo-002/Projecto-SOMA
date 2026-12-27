@@ -24,6 +24,7 @@ export type Recipe = Version & {
   portions: number;
 };
 export type Product = Version & {
+  stockOffer?: string | null;
   icon?: string | null;
   recipe: string | null;
   portions: number;

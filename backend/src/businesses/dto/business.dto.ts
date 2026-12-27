@@ -110,6 +110,8 @@ export class LinkDto {
   @IsUUID() recipe: string;
 }
 export class ProductDto extends PhotoVersionDto {
+  @ValidateIf((_, v) => v !== undefined && v !== null) @IsUUID() stockOffer?:
+    string | null;
   @illustration() icon?: string;
 
   @ValidateIf((_, v) => v !== undefined) @IsUUID() recipe?: string;

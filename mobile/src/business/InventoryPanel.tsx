@@ -336,12 +336,14 @@ export function Inventory(
                 )}
                 {v.counter && (
                   <Text style={s.small}>
-                    {v.portions
-                      ? "Salida de inventario · " +
-                        v.portions +
-                        " " +
-                        (v.portions === 1 ? "porción" : "porciones")
-                      : "Preparado fuera de SOMA · Sin salida de inventario"}
+                    {v.units
+                      ? "Salida de inventario · " + v.units + (v.units === 1 ? " unidad" : " unidades")
+                      : v.portions
+                        ? "Salida de inventario · " +
+                          v.portions +
+                          " " +
+                          (v.portions === 1 ? "porción" : "porciones")
+                        : "Costo manual · Sin salida de inventario"}
                   </Text>
                 )}
                 {kind === "purchase" && (
@@ -589,7 +591,8 @@ export function StockSheet({
     );
   if (receiving)
     return <SupplyForm order={receiving} data={data} session={session} close={exit} refresh={refresh} />;
-  const label = item ? "Cantidad · " + item.unit : "Número de paquetes";
+  const singleUnit = offer?.unit === "u" && offer.size === 1;
+  const label = item ? "Cantidad · " + item.unit : singleUnit ? "Unidades recibidas" : "Número de paquetes";
   return (
     <>
       <Sheet
@@ -609,7 +612,10 @@ export function StockSheet({
               {offer.name} · {offer.supplier}
             </Text>
             <Text style={s.text}>
-              {offer.size} {offer.unit} por paquete · {money(plan.cents)}
+              {singleUnit
+                ? "Precio de referencia por unidad"
+                : offer.size + " " + offer.unit + " por paquete"}{" "}
+              · {money(plan.cents)}
             </Text>
             {target && (
               <Text style={s.text}>
@@ -625,7 +631,7 @@ export function StockSheet({
                 <PurchaseRow
                   icon="receipt-outline"
                   title="Importar factura"
-                  hint="Registra varios ingredientes juntos con una foto, PDF o XML."
+                  hint="Registra varios artículos juntos con una foto, PDF o XML."
                   onPress={() => importInvoice(true)}
                 />
                 <View style={s.divider} />
@@ -633,10 +639,10 @@ export function StockSheet({
             )}
             {offers.length > 0 ? (
               <>
-                <Field label="¿Qué ingrediente recibiste?">
+                <Field label="¿Qué recibiste?">
                   <Choice
                     initiallyOpen={!id}
-                    hint="Buscar ingrediente o proveedor"
+                    hint="Buscar artículo o proveedor"
                     items={offers.map((o) => ({
                       key: o.id,
                       label:
@@ -648,10 +654,10 @@ export function StockSheet({
                     }}
                   />
                 </Field>
-                {!id && <GhostButton label="Añadir un ingrediente nuevo" onPress={() => add(true)} />}
+                {!id && <GhostButton label="Añadir un artículo nuevo" onPress={() => add(true)} />}
               </>
             ) : (
-              <PrimaryButton label="Registrar mi primer ingrediente" onPress={() => add(true)} />
+              <PrimaryButton label="Registrar mi primer artículo" onPress={() => add(true)} />
             )}
             {extra.some((o) => o.id === id) && (
               <Text style={s.small}>
@@ -696,15 +702,15 @@ export function StockSheet({
             ) : (
               <>
                 <Field
-                  label="Total de este ingrediente (USD)"
+                  label="Total de la compra de este artículo (USD)"
                   hint={
                     price.trim()
                       ? "Comprueba el total si cambiaste la cantidad."
-                      : "Si el precio cambió, escribe el total de estos paquetes."
+                      : "Si cambió el precio, escribe el total por toda la cantidad recibida."
                   }
                 >
                   <BusinessInput
-                    accessibilityLabel="Total de este ingrediente"
+                    accessibilityLabel="Total de la compra de este artículo"
                     currency
                     selectTextOnFocus
                     keyboardType="decimal-pad"

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   directBalance,
+  resaleOptions,
   capacity,
   putLine,
   cartItems,
@@ -88,4 +89,70 @@ it("resta el costo y el empaque por cada unidad vendida y muestra pérdidas", ()
   expect(directBalance("2", "5", "", 0)).toBeNull();
   expect(directBalance("1", "1", "0", 0)).toBeNull();
   expect(directBalance("0", "5", "2", 0)).toBeNull();
+});
+
+it("mantiene separadas las compras de otras referencias y las porciones de recetas", () => {
+  const p = { ...box, recipe: null, portions: 1, stockOffer: "blue" };
+  const [blue, other, red, bread] = counterChoices(
+    [
+      p,
+      { ...p, id: "other", family: "b" },
+      { ...p, id: "red", family: "red", stockOffer: "red" },
+      { ...box, id: "bread", family: "bread", recipe: "blue" },
+    ],
+    [
+      { offer: "blue", remaining: 2000 },
+      { offer: "blue", remaining: 300, expiry: "2026-12-25" },
+      { offer: "red", remaining: 100 },
+      { recipe: "blue", remaining: 4 },
+    ],
+    today,
+  );
+  expect(blue.units).toBe(20);
+  const cart = [{ choice: blue, quantity: 3, price: 800 }];
+  expect(capacity(other, cart)).toBe(17);
+  expect(capacity(red, cart)).toBe(1);
+  expect(capacity(bread, cart)).toBe(2);
+  expect(counterInput(blue, "3", "8", "", "cash", 2)).toMatchObject({
+    source: "stock",
+    quantity: 3,
+    price: 800,
+  });
+  expect(cartItems(cart)).toEqual([{ product: "p", quantity: 3, price: 800, source: "stock" }]);
+  expect(() => putLine(cart, { choice: other, quantity: 18, price: 800 })).toThrow("cantidad");
+});
+it("un producto vinculado agotado nunca pasa a costo manual", () => {
+  const p = { ...box, recipe: null, portions: 1, stockOffer: "blue" };
+  const [choice] = counterChoices([p], [{ offer: "blue", remaining: 99 }], today);
+  expect(capacity(choice, [])).toBe(0);
+  expect(() => counterInput(choice, "1", "8", "5", "cash", 2)).toThrow("No quedan unidades");
+  expect(() => putLine([], { choice, quantity: 1, price: 800, unitCost: 500 })).toThrow("cantidad");
+});
+
+it("solo propone referencias en unidades e identifica cada compra por separado", () => {
+  const base = {
+    name: "Camiseta",
+    supplier: "Textiles",
+    size: 10,
+    cents: 5000,
+    unit: "u",
+    created_at: "2026-12-01",
+  };
+  const options = resaleOptions(
+    [
+      { ...base, id: "a" },
+      { ...base, id: "b" },
+      { ...base, id: "c", unit: "g" },
+    ],
+    [
+      { offer: "a", remaining: 200 },
+      { offer: "b", remaining: 2000 },
+      { offer: "c", remaining: 1000 },
+    ],
+    today,
+  );
+  expect(options.map((o) => [o.key, o.available])).toEqual([
+    ["b", 20],
+    ["a", 2],
+  ]);
 });

@@ -37,11 +37,21 @@ type Props = {
   data: Workshop;
   session: Session;
   close: () => void;
+  restock: () => void;
   prepare: () => void;
   schedule: () => void;
   saved: (quote: string) => void;
 };
-export function CounterSaleSheet({ initialProduct, data, session, close, prepare, schedule, saved }: Props) {
+export function CounterSaleSheet({
+  initialProduct,
+  data,
+  session,
+  close,
+  restock,
+  prepare,
+  schedule,
+  saved,
+}: Props) {
   useMovementDraft(true);
   const today = data.stock.today ?? todayEcuador();
   const options = useMemo(
@@ -50,20 +60,32 @@ export function CounterSaleSheet({ initialProduct, data, session, close, prepare
   );
   const canSchedule = orderEntry(data).kind === "order";
   const initial = initialProduct
-    ? options.find((o) => o.product.id === initialProduct && !o.product.recipe)
+    ? options.find(
+        (o) => o.product.id === initialProduct && !o.product.recipe && (!o.product.stockOffer || o.units > 0),
+      )
     : undefined;
   const [choice, pick] = useState<Choice | undefined>(initial);
-  const [outside, toggle] = useState(!!initial || !options.some((o) => o.units));
+  const [outside, toggle] = useState(
+    initial
+      ? !initial.available
+      : !options.some((o) => o.units) && options.some((o) => !o.available && !o.product.stockOffer),
+  );
   const [cart, setCart] = useState<Line[]>([]);
   const [basket, openBasket] = useState(false);
   const color = palette(data.identity?.theme).color;
   const amount = cart.reduce((n, l) => n + l.price * l.quantity, 0);
   const units = cart.reduce((n, l) => n + l.quantity, 0);
   const used = cart.reduce(
-    (n, l) => n + (l.choice.available ? l.quantity * l.choice.product.portions : 0),
+    (n, l) =>
+      n + (l.choice.available && !l.choice.product.stockOffer ? l.quantity * l.choice.product.portions : 0),
     0,
   );
 
+  const resaleCount = cart.reduce((n, l) => n + (l.choice.product.stockOffer ? l.quantity : 0), 0);
+  const deductions = [
+    used ? portions(used) : "",
+    resaleCount ? resaleCount + (resaleCount === 1 ? " unidad comprada" : " unidades compradas") : "",
+  ].filter(Boolean);
   const [count, setCount] = useState("1");
   const [price, setPrice] = useState(initial ? (initial.product.price / 100).toFixed(2) : "");
   const [cost, setCost] = useState("");
@@ -74,7 +96,7 @@ export function CounterSaleSheet({ initialProduct, data, session, close, prepare
   const pending = useRef(false);
   const product = choice?.product;
   const unit = product && saleUnit(product);
-  const items = options.filter((o) => (outside ? !o.available : !!o.units));
+  const items = options.filter((o) => (outside ? !o.available && !o.product.stockOffer : !!o.units));
   const partial = options.filter((o) => o.available && !o.units);
   const total = counterTotal(count, price);
   const balance = product && !choice?.available ? directBalance(count, price, cost, product.packaging) : null;
@@ -156,8 +178,8 @@ export function CounterSaleSheet({ initialProduct, data, session, close, prepare
           { label: loss ? "Pérdida" : "Ganancia", value: money(Math.abs(response.profit)), highlight: true },
         ],
         note:
-          (used
-            ? "Se descuenta" + (used === 1 ? "" : "n") + " del inventario " + portions(used) + ". "
+          (deductions.length
+            ? "Salida de inventario · " + deductions.join(" y ") + ". "
             : "El inventario queda igual. ") +
           "Confirma solo si recibiste el pago completo y entregaste todo.",
         actions: [
@@ -206,7 +228,9 @@ export function CounterSaleSheet({ initialProduct, data, session, close, prepare
             <Text style={s.text}>
               {product.recipe
                 ? portions(product.portions) + " por " + unit.one
-                : "Precio y costo por " + unit.one}
+                : product.stockOffer
+                  ? "Costo automático según tus compras"
+                  : "Precio y costo por " + unit.one}
               {choice.available ? " · Puedes vender hasta " + choice.units : ""}
             </Text>
           </View>
@@ -361,7 +385,20 @@ export function CounterSaleSheet({ initialProduct, data, session, close, prepare
                 {o.product.name} · Hay {portions(o.available)} y necesitas {o.product.portions}.
               </Text>
             ))}
-          {options.some((o) => !o.available) && options.some((o) => o.available) && (
+          {!cart.length && options.some((o) => o.product.stockOffer && !o.units) && (
+            <>
+              <Text style={s.small}>
+                Sin unidades disponibles ·{" "}
+                {options
+                  .filter((o) => o.product.stockOffer && !o.units)
+                  .slice(0, 3)
+                  .map((o) => o.product.name)
+                  .join(", ")}
+              </Text>
+              <GhostButton label="Registrar compra" onPress={restock} />
+            </>
+          )}
+          {options.some((o) => !o.available && !o.product.stockOffer) && options.some((o) => o.units) && (
             <GhostButton
               label={outside ? "Volver al inventario" : "Ver productos con costo manual"}
               onPress={() => {

@@ -39,7 +39,7 @@ export function ProductStart({
       <PurchaseRow
         icon="pricetag-outline"
         title="Producto para venta directa"
-        hint="Guarda su nombre y precio. Al vender indicarás el costo por unidad."
+        hint="Usa las unidades de una compra o indica el costo al vender."
         onPress={() => pick({ kind: "product", direct: true })}
       />
       <View style={s.divider} />

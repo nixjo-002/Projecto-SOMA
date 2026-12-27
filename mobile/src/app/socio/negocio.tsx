@@ -1,3 +1,5 @@
+import { purchasedUnits } from "../../business/counterSale";
+import { todayEcuador } from "../../member/finance/input";
 import { TeamSheet } from "../../business/TeamSheet";
 import { IdentitySheet } from "../../business/IdentitySheet";
 import { PurchaseRow } from "../../business/PurchaseRow";
@@ -59,6 +61,12 @@ function Business({ session }: { session: Session }) {
   const [productHistory, showProducts] = useState(false);
   const recipes = useMemo(() => latest(data?.recipes ?? []), [data]);
   const products = useMemo(() => latest(data?.products ?? []), [data]);
+  const resale = useMemo(() => {
+    const units = purchasedUnits(data?.stock.lots ?? [], data?.stock.today ?? todayEcuador());
+    return new Map(data?.offers.filter(o => o.unit === "u").map(o => [o.id, {
+      name: o.name + " · " + o.supplier, units: units.get(o.id) ?? 0,
+    }]));
+  }, [data]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const { section: entry } = useLocalSearchParams<{ section?: string }>();
@@ -333,6 +341,8 @@ function Business({ session }: { session: Session }) {
                       session={session}
                       theme={data.identity?.theme}
                       edit={setEdit}
+                      source={p.stockOffer ? resale.get(p.stockOffer) : undefined}
+                      restock={() => setPage("purchases/" + p.stockOffer)}
                       sell={() => sellNow(p.id)}
                     />
                   )}
@@ -482,6 +492,7 @@ function Business({ session }: { session: Session }) {
       )}
       {counter && data && (
         <CounterSaleSheet initialProduct={typeof counter === "string" ? counter : undefined} data={data} session={session} close={() => sellNow(false)}
+          restock={() => { sellNow(false); setPage("purchases/new"); }}
           prepare={() => { sellNow(false); prepareBatch(true); }}
           schedule={() => { sellNow(false); startOrder(true); }}
           saved={(quote) => {

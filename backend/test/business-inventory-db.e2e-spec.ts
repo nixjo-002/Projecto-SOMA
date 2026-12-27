@@ -40,7 +40,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       );
       await shop.create(id, 'Taller');
     }
-    const { id } = await shop.summary(a);
+    const { id } = (await shop.summary(a))!;
     const customer = await orders.customer(a, { name: 'Sol', phone: '' });
     const offer = await shop.offer(a, {
       name: 'Harina',
@@ -732,7 +732,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     ).rejects.toThrow('equivalencia');
     await stock.purchase(id, body);
     expect(
-      (await inventory(db, (await shop.summary(id)).id)).lots[0],
+      (await inventory(db, (await shop.summary(id))!.id)).lots[0],
     ).toMatchObject({
       offer: target.id,
       purchasedOffer: real.id,
@@ -986,6 +986,156 @@ describeDb('Inventario y producción con PostgreSQL', () => {
           { expiry: null },
         ],
       },
+    });
+  });
+  async function resale() {
+    const { id, item } = await supplierShop();
+    const offer = (
+      await shop.offer(id, {
+        ...item,
+        name: 'Camiseta',
+        unit: 'u',
+        size: 1,
+        cents: 500,
+      })
+    ).id;
+    const details = {
+      name: 'Camiseta azul',
+      portions: 1,
+      price: 800,
+      packaging: 0,
+      stockOffer: offer,
+    };
+    const product = (await shop.product(id, details)).id;
+    const line = { product, price: 800, source: 'stock' as const, quantity: 3 };
+    const sale = {
+      items: [line],
+      method: 'cash' as const,
+      version: 1,
+      confirm: false,
+    };
+    return { id, offer, details, product, line, sale };
+  }
+  it('vende tres de veinte camisetas y conserva el costo real sin descontar al simular', async () => {
+    const { id, offer, details, product, line, sale } = await resale();
+    await stock.purchase(id, { version: 0, offer, packs: 20, cents: 10000 });
+    await expect(stock.counterCart(id, sale)).resolves.toMatchObject({
+      sale: 2400,
+      cost: 1500,
+      profit: 900,
+      items: [{ remaining: 17 }],
+    });
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: { version: 1, lots: [{ remaining: 2000, value: 10000 }] },
+      products: [{ stockOffer: offer }],
+    });
+    await expect(
+      stock.counterCart(id, {
+        ...sale,
+        items: [{ ...line, source: 'external', unitCost: 1 }],
+      }),
+    ).rejects.toThrow('inventario');
+    await expect(
+      stock.counterCart(id, { ...sale, confirm: true, expectedCost: 1499 }),
+    ).rejects.toThrow('costo');
+    await stock.counterCart(id, { ...sale, confirm: true, expectedCost: 1500 });
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: {
+        version: 2,
+        lots: [{ remaining: 1700, value: 8500 }],
+        usage: { [offer]: 300 },
+        events: [{ detail: { units: 3, offer } }, {}],
+      },
+      orders: [{ quantity: 3, production: { result: { profit: 900 } } }],
+    });
+    await expect(
+      shop.product(id, {
+        ...details,
+        previous: product,
+        stockOffer: undefined,
+      }),
+    ).rejects.toThrow('inventario');
+    await shop.product(id, { ...details, previous: product, stockOffer: null });
+    await expect(
+      stock.counterCart(id, { ...sale, version: 2 }),
+    ).rejects.toThrow('producto cambió');
+  });
+  it('comparte lotes entre productos, prioriza el vencimiento y excluye caducados en la reventa', async () => {
+    const { id, offer, details, line, sale } = await resale();
+    await stock.purchase(id, { version: 0, offer, packs: 2, cents: 1001 });
+    await stock.purchase(id, {
+      version: 1,
+      offer,
+      packs: 1,
+      cents: 300,
+      expiry: '2080-12-11',
+    });
+    await stock.purchase(id, {
+      version: 2,
+      offer,
+      packs: 1,
+      cents: 1,
+      expiry: '2020-01-01',
+    });
+    const other = await shop.product(id, {
+      ...details,
+      name: 'Segunda',
+      packaging: 10,
+    });
+    const items = [
+      { ...line, quantity: 1 },
+      { ...line, quantity: 2, product: other.id },
+    ];
+    await expect(
+      stock.counterCart(id, { ...sale, version: 3, items: [line, items[1]] }),
+    ).rejects.toThrow('unidades');
+    await expect(
+      stock.counterCart(id, {
+        ...sale,
+        version: 3,
+        items,
+        confirm: true,
+        expectedCost: 1321,
+      }),
+    ).resolves.toMatchObject({
+      cost: 1321,
+      items: [{ cost: 300 }, { cost: 1021 }],
+    });
+    await expect(
+      stock.counterCart(id, { ...sale, version: 5 }),
+    ).rejects.toThrow('unidades');
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: { lots: [{ remaining: 100, value: 1 }] },
+    });
+  });
+  it('impide vincular otros negocios, peso o recetas y solo entrega la última unidad una vez', async () => {
+    const { id, offer, details, line, sale } = await resale();
+    const other = await supplierShop();
+    await expect(shop.product(other.id, details)).rejects.toThrow('unidades');
+    await expect(
+      shop.product(id, {
+        ...details,
+        stockOffer: (await shop.offer(id, other.item)).id,
+      }),
+    ).rejects.toThrow('unidades');
+    await expect(
+      shop.product(id, { ...details, recipe: randomUUID() }),
+    ).rejects.toThrow('unidades');
+    await stock.purchase(id, { version: 0, offer, packs: 1, cents: 500 });
+    const save = {
+      ...sale,
+      items: [{ ...line, quantity: 1 }],
+      confirm: true,
+      expectedCost: 500,
+    };
+    const results = await Promise.allSettled([
+      stock.counterCart(id, save),
+      stock.counterCart(id, save),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await shop.dashboard(id)).toMatchObject({
+      stock: { version: 2, lots: [] },
+      orders: [{ sale: 800 }],
     });
   });
 });

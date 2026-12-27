@@ -18,7 +18,7 @@ export function quotable(products: Product[]) {
 
 export function quoteChoices(products: Product[], hasRecipes: boolean) {
   return latest(products)
-    .filter((p) => p.recipe || hasRecipes)
+    .filter((p) => !p.stockOffer && (p.recipe || hasRecipes))
     .sort((a, b) => Number(!!b.recipe) - Number(!!a.recipe));
 }
 
@@ -121,7 +121,7 @@ export function orderEntry(
       label: "Crear mi primera receta",
       help: "Empieza con lo que preparas y cuánto te cuesta. Después podrás ofrecerlo por unidad o en cajas.",
     };
-  if (data.products.length)
+  if (latest(data.products).some((p) => !p.stockOffer))
     return {
       kind: "link" as const,
       label: "Vincular receta y cotizar",

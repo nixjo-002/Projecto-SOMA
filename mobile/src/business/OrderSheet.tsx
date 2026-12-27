@@ -695,7 +695,7 @@ function LineSheet({
             {order.production?.counter && order.production.result ? (
               <View style={{ gap: 8 }}>
                 <AmountRow
-                  label={order.production.counter === "stock" ? "Del inventario" : "Preparado fuera de SOMA"}
+                  label={order.production.counter === "stock" ? "Del inventario" : "Costo manual"}
                   value={money(order.production.result.reused)}
                 />
                 <AmountRow label="Empaque" value={money(order.production.result.packaging)} />
