@@ -1,7 +1,9 @@
 import { Choice } from "./Browse";
 import { Amount, CashBars } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
-import { CashWeek } from "./CashWeek";
+import { CashFlow } from "./CashFlow";
+import { cashRange, type Selection } from "./cashRange";
+import { Details } from "./Details";
 import { palette } from "./panelIdentity";
 import { brand, space, radius, typography, control } from "../brand";
 
@@ -23,11 +25,9 @@ import {
 } from "../member/finance/kit";
 import { money, numberField, type Workshop } from "./model";
 import { paymentLabel } from "./orders";
-import { shiftMonth } from "./insights";
+
 import {
-  cashSources,
   receivables,
-  cashPeriod,
   forecast,
   kinds,
   monthlyExpenses,
@@ -38,6 +38,7 @@ import {
 } from "./cash";
 
 type Props = {
+  showSummary: () => void;
   bills?: boolean;
   book: Book;
   data: Workshop;
@@ -257,33 +258,17 @@ export function EntryForm({
   );
 }
 
-function MovementSummary({ book, period }: { book: Book; period: string }) {
-  const { opening, incoming, outgoing, movements, closing } = cashPeriod(book, period);
-  return (
-    <>
-      <Amount label="Saldo inicial" value={opening} />
-      <CashBars incoming={incoming} outgoing={outgoing} />
-      <Amount label="Saldo final" value={closing} strong />
-      {Object.keys(movements).length > 0 && (
-        <>
-          <View style={s.divider} />
-          <Eyebrow>Detalle de movimientos</Eyebrow>
-          {(Object.keys(movements) as (keyof typeof cashSources)[])
-            .sort((a, b) => movements[b]! - movements[a]!)
-            .map((key) => (
-              <Amount key={key} label={cashSources[key]} value={movements[key]!} />
-            ))}
-        </>
-      )}
-    </>
-  );
-}
-
-export function CashPanel({ bills, book, data, session, reload, orders }: Props) {
-  const [tab, select] = useState<"day" | "bills" | "plan" | "month">(bills ? "bills" : "day");
+export function CashPanel({ showSummary, bills, book, data, session, reload, orders }: Props) {
+  const [tab, select] = useState<"flow" | "bills" | "plan">(bills ? "bills" : "flow");
   const [action, open] = useState<Action>();
   const current = book.today.slice(0, 7);
-  const [month, setMonth] = useState(current);
+  const [selected, setSelected] = useState<Selection>();
+  const selection = useMemo(
+    () => selected ?? { period: "day" as const, anchor: book.today },
+    [selected, book.today],
+  );
+  const viewingCurrent = cashRange(selection, book.today).end === book.today;
+  const month = selection.anchor.slice(0, 7);
   const f = useMemo(() => forecast(book, data), [book, data]);
   const colors = palette(data.identity?.theme);
   const immediate = f.bills.filter((b) => b.due <= book.today).reduce((sum, b) => sum + b.remaining, 0);
@@ -291,49 +276,59 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
   const nextDue = f.bills[0]?.due;
   const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
   const names = new Map(data.customers.map((c) => [c.id, c.name]));
-  const days = book.days.filter((d) => d.day.startsWith(month));
-  const entries = book.entries.filter((e) => e.day.startsWith(month) && e.kind !== "close").reverse();
   const closed = book.entries.find((e) => e.kind === "close" && e.label === month)?.snapshot;
   const actions: Kind[] = ["expense", "bill", "deposit", "withdrawal"];
   return (
     <>
-      <Hero dots={false} style={{ backgroundColor: colors.color, gap: space.medium }}>
-        <View>
-          <Text style={[s.eyebrow, { color: brand.surface }]}>Saldo actual en caja</Text>
-          <BigMoney light value={book.balance / 100} size={36} />
-        </View>
-        {(!!f.owed || !!f.plan.total) && (
-          <>
-            <View style={{ gap: space.tight }}>
-              <Amount light label="Cuentas por pagar" value={f.owed} />
-              <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
-            </View>
-            <View
-              style={{
-                backgroundColor: colors.deep,
-                borderRadius: radius.field,
-                padding: space.medium,
-                gap: space.tight,
-              }}
-            >
-              <Amount
-                light
-                label={f.available < 0 ? "Falta por cubrir" : "Quedaría libre"}
-                value={Math.abs(f.available)}
-              />
-              {book.balance > 0 && f.available >= 0 && (
-                <Bar pct={(100 * f.available) / book.balance} color={brand.gold} height={space.small} />
-              )}
-              <Text style={[typography.small, { color: brand.surface }]}>
-                {f.available < 0
-                  ? "El saldo actual no alcanza para los pagos previstos."
-                  : "Tras cubrir ambos importes, sin contar cobros pendientes."}
-              </Text>
-            </View>
-          </>
-        )}
-      </Hero>
-      {tab !== "bills" && !!nextDue && (
+      <Segmented
+        adaptive
+        value={tab}
+        onChange={select}
+        options={[
+          { value: "flow", label: "Flujo" },
+          { value: "bills", label: "Cuentas" },
+          { value: "plan", label: "Previsión" },
+        ]}
+      />
+      {tab !== "flow" && (
+        <Hero dots={false} style={{ backgroundColor: colors.color, gap: space.medium }}>
+          <View>
+            <Text style={[s.eyebrow, { color: brand.surface }]}>Saldo actual en caja</Text>
+            <BigMoney light value={book.balance / 100} size={36} />
+          </View>
+          {(!!f.owed || !!f.plan.total) && (
+            <>
+              <View style={{ gap: space.tight }}>
+                <Amount light label="Cuentas por pagar" value={f.owed} />
+                <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
+              </View>
+              <View
+                style={{
+                  backgroundColor: colors.deep,
+                  borderRadius: radius.field,
+                  padding: space.medium,
+                  gap: space.tight,
+                }}
+              >
+                <Amount
+                  light
+                  label={f.available < 0 ? "Falta por cubrir" : "Quedaría libre"}
+                  value={Math.abs(f.available)}
+                />
+                {book.balance > 0 && f.available >= 0 && (
+                  <Bar pct={(100 * f.available) / book.balance} color={brand.gold} height={space.small} />
+                )}
+                <Text style={[typography.small, { color: brand.surface }]}>
+                  {f.available < 0
+                    ? "El saldo actual no alcanza para los pagos previstos."
+                    : "Tras cubrir ambos importes, sin contar cobros pendientes."}
+                </Text>
+              </View>
+            </>
+          )}
+        </Hero>
+      )}
+      {tab !== "bills" && !!nextDue && (tab === "plan" || (viewingCurrent && immediate > 0)) && (
         <Tap
           accessibilityRole="button"
           onPress={() => select("bills")}
@@ -346,7 +341,7 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           <Ionicons name="chevron-forward" size={18} color={colors.color} />
         </Tap>
       )}
-      {!!f.delays.length && (
+      {tab !== "flow" && !!f.delays.length && (
         <View style={{ gap: 6 }}>
           <Text style={s.label}>Hay insumos que podrían llegar tarde</Text>
           {f.delays.map((delay, i) => (
@@ -361,35 +356,34 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           </Text>
         </View>
       )}
-      <Segmented
-        adaptive
-        value={tab}
-        onChange={select}
-        options={[
-          { value: "day", label: "Hoy" },
-          { value: "bills", label: "Cuentas" },
-          { value: "plan", label: "Flujo" },
-          { value: "month", label: "Mes" },
-        ]}
-      />
-      {tab === "day" && (
+      {tab === "flow" && (
         <>
-          <CashWeek key={book.today} book={book} theme={data.identity?.theme} />
-          {book.balance < 0 && (
+          <CashFlow
+            book={book}
+            theme={data.identity?.theme}
+            selection={selection}
+            select={(next) => {
+              setSelected(next);
+              showSummary();
+            }}
+          />
+          {selection.period === "day" && selection.anchor === book.today && book.balance < 0 && (
             <Text style={s.small}>
               Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.
             </Text>
           )}
-          <Card>
-            <Eyebrow>Registrar movimiento</Eyebrow>
-            <Chips
-              items={actions.map((key) => ({ key, label: kinds[key] }))}
-              onPick={(key) => open({ kind: key as Kind })}
-            />
-            <Text style={s.small}>
-              Los aportes y retiros modifican el saldo sin cambiar el resultado de las ventas.
-            </Text>
-          </Card>
+          {viewingCurrent && (
+            <Card>
+              <Eyebrow>Registrar hoy</Eyebrow>
+              <Chips
+                items={actions.map((key) => ({ key, label: kinds[key] }))}
+                onPick={(key) => open({ kind: key as Kind })}
+              />
+              <Text style={s.small}>
+                Los aportes y retiros modifican el saldo sin cambiar el resultado de las ventas.
+              </Text>
+            </Card>
+          )}
         </>
       )}
       {tab === "bills" && (
@@ -454,19 +448,9 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
           {!f.timeline.length && <Text style={s.text}>Sin movimientos previstos.</Text>}
         </Card>
       )}
-      {tab === "month" && (
-        <>
-          <Card>
-            <Text style={s.title}>{date(month)}</Text>
-            <GhostButton
-              label="Mes anterior"
-              disabled={month === "2000-01"}
-              onPress={() => setMonth(shiftMonth(month, -1))}
-            />
-            {month < current && (
-              <GhostButton label="Mes siguiente" onPress={() => setMonth(shiftMonth(month, 1))} />
-            )}
-            {!closed && <MovementSummary book={book} period={month} />}
+      {tab === "flow" && selection.period === "month" && (
+        <Card>
+          <Details key={month} label={(closed ? "Cierre guardado" : "Gastos y cierre") + " · " + date(month)}>
             <Amount label="Gastos del mes" value={monthlyExpenses(book, month)} />
             <Text style={s.small}>
               Las cuentas por pagar cuentan como gasto al registrarlas. Las compras de inventario se reflejan
@@ -491,27 +475,8 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             ) : (
               <Text style={s.small}>El cierre estará disponible al terminar el mes.</Text>
             )}
-          </Card>
-          <Card>
-            <Eyebrow>Caja por día</Eyebrow>
-            {days.map((d) => (
-              <Text style={s.text} key={d.day}>
-                {date(d.day)} · +{money(d.incoming)} · −{money(d.outgoing)}
-              </Text>
-            ))}
-            {!days.length && <Text style={s.small}>Sin movimientos de dinero.</Text>}
-          </Card>
-          <Card>
-            <Eyebrow>Cuentas y movimientos de caja</Eyebrow>
-            {entries.map((e) => (
-              <Text key={e.sequence} style={s.text}>
-                #{e.sequence} · {date(e.day)} · {e.extraQuote ? "Adicional del pedido" : kinds[e.kind]}{" "}
-                {e.bill ? "#" + e.bill : ""} · {e.label} · {money(e.cents)}
-              </Text>
-            ))}
-            {!entries.length && <Text style={s.small}>Sin registros.</Text>}
-          </Card>
-        </>
+          </Details>
+        </Card>
       )}
       {action && (
         <EntryForm

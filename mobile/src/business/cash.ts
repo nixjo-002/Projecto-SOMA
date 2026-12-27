@@ -53,14 +53,14 @@ export type Book = {
   today: string;
   days: { day: string; incoming: number; outgoing: number; movements?: Movements }[];
 };
-export function cashPeriod(book: Book, period: string) {
+export function cashPeriod(book: Book, period: string, end?: string) {
   let opening = 0,
     incoming = 0,
     outgoing = 0;
   const movements: Movements = {};
   for (const day of book.days) {
     if (day.day < period) opening += day.incoming - day.outgoing;
-    if (!day.day.startsWith(period)) continue;
+    if (end ? day.day < period || day.day > end : !day.day.startsWith(period)) continue;
     incoming += day.incoming;
     outgoing += day.outgoing;
     for (const key of Object.keys(cashSources) as (keyof typeof cashSources)[]) {
