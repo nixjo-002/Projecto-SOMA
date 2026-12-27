@@ -147,6 +147,7 @@ export class SubscriptionsService {
  p.revision,p.reminder,p.grace,s.instructions,s.revision AS "instructionRevision",
  e.ends::text AS ends,(e.ends+e.grace)::text AS "accessUntil",
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.reviewed>now()-interval '24 hours') AS renewed,
+ EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.previous IS NULL AND approved.reviewed>now()-interval '24 hours') AS enrolled,
  coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
  FROM soma_plans p CROSS JOIN soma_payment_instructions s

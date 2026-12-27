@@ -238,7 +238,7 @@ suite('Servicios de SOMA', () => {
       ]);
       expect(reviews.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(await service.mine(b)).toMatchObject({
-        plans: [{ renewed: true, pending: false }],
+        plans: [{ renewed: true, enrolled: false, pending: false }],
       });
       expect(
         (
@@ -401,7 +401,7 @@ suite('Servicios de SOMA', () => {
       ]);
       expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(await service.mine(user)).toMatchObject({
-        plans: [{ plan: 'web', renewed: true }],
+        plans: [{ plan: 'web', renewed: true, enrolled: true }],
         offers: [{ plan: 'personal' }],
       });
       await expect(
