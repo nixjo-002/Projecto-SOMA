@@ -41,7 +41,11 @@ export class SubscriptionsService {
           "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
         ),
         pool.query(
-          `SELECT u.id,u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,u.cedula,p.is_active AS personal FROM users u LEFT JOIN personal_profiles p ON u.id=p.user_id WHERE u.closed_at IS NULL AND u.account_owner_id IS NULL AND NOT coalesce(u.is_soma,false) ORDER BY u.second_name,u.first_name`,
+          `SELECT u.id,u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,u.cedula,
+          u.telefono,u.is_active AS active,p.is_active AS personal,
+          coalesce((SELECT json_agg(json_build_object('id',gm.group_id,'status',gm.status,'admin',gm.is_group_admin))
+                    FROM group_members gm WHERE gm.user_id=u.id),'[]') AS memberships
+          FROM users u LEFT JOIN personal_profiles p ON u.id=p.user_id WHERE u.closed_at IS NULL AND u.account_owner_id IS NULL AND NOT coalesce(u.is_soma,false) ORDER BY u.second_name,u.first_name`,
         ),
         pool.query(
           `SELECT g.id,g.name,g.cycle_year,g.slug,

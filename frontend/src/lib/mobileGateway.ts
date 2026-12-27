@@ -1,3 +1,4 @@
+import { mobileServices } from './mobileServices';
 import type { CashStatementData } from './cashStatement';
 import { cashPaymentDetail, reversalHistory, historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
@@ -189,6 +190,27 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts[0] === 'manage' && parts[1] === 'services') {
+      if (claims.role !== 'admin') return json({ message: 'Solo para la administración de SOMA.' }, 403);
+      if (request.method === 'GET') {
+        if (path === 'manage/services') return json(mobileServices(await upstream('/subscriptions')));
+        if (parts.length === 4 && parts[2] === 'proof' && UUID.test(parts[3])) {
+          return json(await upstream('/subscriptions/proof/' + parts[3]));
+        }
+      }
+      if (request.method === 'POST' && ['manage/services', 'manage/services/review'].includes(path)) {
+        try {
+          const body = await readJsonLimited(request, API_BODY_LIMIT);
+          return json(await upstream(path.endsWith('/review') ? '/subscriptions/review' : '/subscriptions',
+            { method: 'POST', body: JSON.stringify(body) }));
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+      }
+      return json({ message: 'Operación no disponible.' }, 404);
+    }
     if (path === 'renewals') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       if (request.method === 'GET') return json(await upstream('/subscriptions/me'));

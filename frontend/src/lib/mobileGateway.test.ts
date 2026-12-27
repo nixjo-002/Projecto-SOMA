@@ -928,3 +928,35 @@ it.each(['POST', 'GET'])('limita %s de renovaciones a la sesión del socio', asy
   expect((await mobileGateway(req, ['renewals'])).status).toBe(200);
   expect(fetchMock).toHaveBeenLastCalledWith('/subscriptions/me', expect.anything(), token());
 });
+
+describe('native service administration', () => {
+  const admin = token('admin','admin');
+  const path = 'manage/services';
+  it.each(['', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active:true }));
+    expect((await mobileGateway(request(path+suffix),(path+suffix).split('/'))).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('restricts proof paths and forwards only supported actions',async()=>{
+    fetchMock.mockImplementation(async()=>Response.json({active:true}));
+    const invalid = path+'/proof/invalid';
+    expect((await mobileGateway(request(invalid,admin),invalid.split('/'))).status).toBe(404);
+    for(const suffix of ['', '/review']){
+      const route=path+suffix;
+      const req=new Request(request(route,admin),{method:'POST',body:'{}',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'}});
+      expect((await mobileGateway(req,route.split('/'))).status).toBe(200);
+      expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/subscriptions'+suffix);
+    }
+  });
+  it('combines current receipts once and preserves the grace deadline',async()=>{
+    fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+      today:'2026-12-10',plans:[],groups:[],pending:[],users:[{first_name:'Ana',last_name:'Vera'}],
+      events:[{id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2026-12-10',accessUntil:'2026-12-12',recordedOn:'2026-12-01',cents:250,units:1}],
+      payouts:[{day:'2026-12-01',cents:75},{day:'2026-11-01',cents:50}]
+    }));
+    const data=await (await mobileGateway(request(path,admin),path.split('/'))).json();
+    expect(data.users[0].name).toBe('Vera - Ana');
+    expect(data.summary).toMatchObject({total:325,grace:1,active:0,expired:0});
+    expect(data.payouts).toHaveLength(1);
+  });
+});

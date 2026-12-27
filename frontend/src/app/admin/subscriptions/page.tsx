@@ -2,63 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { CircleDollarSign, UsersRound, Store, Wallet, Globe } from 'lucide-react';
-import { serviceIncome, type GroupIncome } from '@/lib/serviceIncome';
+import { serviceIncome } from '@/lib/serviceIncome';
 import Link from 'next/link';
 import AdminFeePayoutPanel from '@/components/admin/groups/[slug]/admin-fee/AdminFeePayoutPanel';
 import AdminSidebar from '@/components/admin/Sidebar';
 import SomaSelect from '@/components/ui/SomaSelect';
 import { somaConfirm, somaPrompt } from '@/components/ui/SomaDialog';
-import { formatMemberName, type MemberNameParts } from '@/lib/memberName';
+import { formatMemberName } from '@/lib/memberName';
 
-type Code = 'group' | 'business' | 'personal' | 'web';
-type Plan = {
-  grace: number;
-  code: Code;
-  title: string;
-  service: string;
-  months: number;
-  cents: number;
-  revision: number;
-};
-type Entry = {
-  id: string;
-  plan: Code;
-  service: string;
-  target: string;
-  action: 'payment' | 'pause' | 'resume';
-  cents: number;
-  units: number;
-  starts: string;
-  ends: string;
-  accessUntil: string;
-  reference: string;
-  created: string;
-  recordedOn: string;
-};
-type Data = {
-  pending: {
-    id: string;
-    target: string;
-    plan: Code;
-    reference: string;
-    cents: number;
-    months: number;
-    submitted: string;
-  }[];
-  today: string;
-  plans: Plan[];
-  events: Entry[];
-  payouts: (GroupIncome & MemberNameParts)[];
-  groups: {
-    id: string;
-    name: string;
-    cycle_year: number;
-    slug: string | null;
-    amount: string | null;
-    enabled: boolean | null;
-  }[];
-  users: (MemberNameParts & { id: string; cedula: string; personal: boolean })[];
-};
+import type { Code, Plan, Entry, Data } from '@/lib/mobileServices';
+
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
 const day = (date: string) => date.split('-').reverse().join('/');
 const period = (months: number) => (months === 1 ? 'mes' : months + ' meses');

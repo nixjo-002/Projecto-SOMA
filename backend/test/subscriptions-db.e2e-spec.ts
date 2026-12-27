@@ -46,6 +46,12 @@ suite('Servicios de SOMA', () => {
       [g, a, b],
     );
     const info = await service.list();
+    expect(info.users).toContainEqual(
+      expect.objectContaining({
+        id: a,
+        memberships: [expect.objectContaining({ id: g })],
+      }),
+    );
     const pay = {
       action: 'payment' as const,
       plan: 'group',
