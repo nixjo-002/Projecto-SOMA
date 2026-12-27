@@ -84,3 +84,9 @@ it("keeps shortages visible when accepting a sale", () => {
   expect(supplyWarning([])).toBe("");
   expect(supplyWarning(supplyCheck(data, [quote, quote], "2027-02-01T12:00"))).toContain("150 g de Harina");
 });
+
+it("respeta pedidos de la versión anterior antes de aceptar el siguiente encargo", () => {
+  const next = { ...quote, shopping: { items: [{ ...flour, id: "b", gross: 500 }], total: 330 } };
+  const input = { ...data, stock: { ...data.stock, versions: { a: "b" } } };
+  expect(supplyCheck(input, [next], "2027-02-01T12:00")).toMatchObject([{ shortage: 150 }]);
+});

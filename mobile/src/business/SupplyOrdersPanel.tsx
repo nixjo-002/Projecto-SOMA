@@ -1,4 +1,4 @@
-import { purchaseBalance } from "./inventory";
+import { stockId, purchaseBalance } from "./inventory";
 import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -41,9 +41,9 @@ export function SupplyForm({
   const item = data.offers.find((o) => o.id === id);
   const options = useMemo(() => {
     const current = currentIds(data.offers);
-    const active = new Set(data.stock.supplies?.filter(pending).map((o) => o.offer));
+    const active = new Set(data.stock.supplies?.filter(pending).map((o) => stockId(data.stock, o.offer)));
     return data.offers
-      .filter((o) => current.has(o.id) && !active.has(o.id))
+      .filter((o) => current.has(o.id) && !active.has(stockId(data.stock, o.id)))
       .map((o) => ({ key: o.id, label: o.name + " · " + o.supplier + " · " + o.size + " " + o.unit }));
   }, [data]);
   function check(cancel = false) {
@@ -78,7 +78,7 @@ export function SupplyForm({
       }
       const cents = numberField(cost, "Costo recibido", true, 1, 100000000);
       const { paid, due } = splitPurchase(cents, payment);
-      const balance = purchaseBalance(data.stock.lots, data.stock.today ?? today, id, item.size * packs);
+      const balance = purchaseBalance(data.stock.lots, data.stock.today ?? today, id, item.size * packs, data.stock.versions);
       confirm({
         body: {
           ...base,

@@ -36,7 +36,7 @@ import {
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, type Offer, type Workshop } from "./model";
-import { stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
+import { stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = {
@@ -82,8 +82,8 @@ export function Inventory(
   const [week, showWeek] = useState(false);
   const tomorrow = new Date(Date.parse(today + "T00:00Z") + 86400000).toISOString().slice(0, 10);
   const groups = useMemo(
-    () => stockGroups(expiryOnly ? expiryWindow(lots, week ? end : tomorrow) : lots, today),
-    [lots, today, expiryOnly, tomorrow, week, end],
+    () => stockGroups(expiryOnly ? expiryWindow(lots, week ? end : tomorrow) : lots, today, data.stock.versions),
+    [lots, today, expiryOnly, tomorrow, week, end, data.stock.versions],
   );
   const rows = useMemo(() => replenishment(data, today), [data, today]);
   const alerts = rows.filter((r) => r.packs || r.low || r.beforeDelivery).length;
@@ -240,7 +240,8 @@ export function Inventory(
             {(g) => {
               const first = g.lots[0];
               const item = describe(data, first);
-              const offer = data.offers.find((o) => o.id === first.offer);
+              const current = first.offer && stockId(data.stock, first.offer);
+              const offer = data.offers.find((o) => o.id === current);
               return (
                 <Card key={g.id}>
                   <View style={s.row}>
@@ -270,6 +271,11 @@ export function Inventory(
                     }
                     value={g.value}
                   />
+                  {offer && g.lots.some((lot) => lot.offer !== offer.id) && (
+                    <Text style={s.small}>
+                      Incluye compras a precios anteriores. Cada lote conserva su costo.
+                    </Text>
+                  )}
                   {!!g.expired && (
                     <Text style={[s.label, { color: brand.danger }]}>
                       Fuera del disponible por caducidad · {lotCount(g.expired)}
@@ -409,7 +415,7 @@ export function StockSheet({
     [data.offers, current, extra],
   );
   const offer = extra.find((o) => o.id === id) ?? data.offers.find((o) => o.id === id);
-  const waiting = data.stock.supplies?.find((o) => o.offer === id && pending(o) > 0);
+  const waiting = data.stock.supplies?.find((o) => stockId(data.stock, o.offer) === stockId(data.stock, id) && pending(o) > 0);
   function exit() {
     close();
     if (extra.length) refresh();
@@ -458,7 +464,7 @@ export function StockSheet({
   }
   const preview = totals();
   const balance =
-    preview && offer ? purchaseBalance(data.stock.lots, today, target?.id ?? offer.id, preview.amount) : null;
+    preview && offer ? purchaseBalance(data.stock.lots, today, target?.id ?? offer.id, preview.amount, data.stock.versions) : null;
   async function send(body: object) {
     setBusy(true);
     try {
@@ -505,7 +511,7 @@ export function StockSheet({
           expiry: expiry || undefined,
           ...(target ? { replace: target.id, equivalent: true } : {}),
         };
-        const stock = purchaseBalance(data.stock.lots, today, target?.id ?? id, amount);
+        const stock = purchaseBalance(data.stock.lots, today, target?.id ?? id, amount, data.stock.versions);
         message =
           offer.name +
           " · " +

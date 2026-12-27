@@ -1,3 +1,4 @@
+import { stockId } from "./inventory";
 import { ReceivedProducts } from "./ReceivedProducts";
 import type { PurchaseReceipt } from "./receivedStock";
 import type { Edit } from "./Editor";
@@ -150,7 +151,7 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
   );
   const [ordering, setOrdering] = useState<Line>();
   const active = useMemo(
-    () => new Map(data.stock.supplies?.filter(pending).map((o) => [o.offer, o.number])),
+    () => new Map(data.stock.supplies?.filter(pending).map((o) => [stockId(data.stock, o.offer), o.number])),
     [data],
   );
   const [invoice, importInvoice] = useState(false);

@@ -1,3 +1,4 @@
+import { stockId } from "./inventory";
 import type { Workshop } from "./model";
 import { collectionDay, due, type Order } from "./orders";
 import { supplyOrders } from "./supplyOrders";
@@ -89,27 +90,32 @@ export function monthlyExpenses(book: Book | undefined, month: string) {
 export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "offers" | "purchases">) {
   const estimate = weekly(data, book.today);
   // Un suministro posterior queda disponible para las siguientes preparaciones.
-  const committed = new Map<string, { left: number; expected: string }>();
+  const committed = new Map<string, { left: number; expected: string }[]>();
   const delays: { name: string; needed: string; expected: string; cost: number }[] = [];
   const purchases: { day: string; cost: number }[] = [];
   for (const order of supplyOrders(data)) {
     if (!order.left) continue;
-    committed.set(order.offer, order);
+    const id = stockId(data.stock, order.offer);
+    const entries = committed.get(id) ?? [];
+    entries.push(order);
+    committed.set(id, entries);
     if (order.expected > estimate.end) continue;
     purchases.push({ day: order.expected, cost: order.left * order.item.cents });
   }
   for (const item of estimate.items) {
-    const supply = committed.get(item.id);
+    const supplies = committed.get(item.id) ?? [];
     const needed = item.date < book.today ? book.today : item.date;
     let packs = item.packs;
     const unitPrice = item.cost / item.packs;
-    if (supply?.left) {
+    for (const supply of supplies) {
+      if (!supply.left || !packs) continue;
       const matched = Math.min(supply.left, packs);
       if (supply.expected <= needed && supply.expected >= book.today) {
         supply.left -= matched;
         packs -= matched;
       } else {
         delays.push({ name: item.name, needed, expected: supply.expected, cost: matched * unitPrice });
+        break;
       }
     }
     if (packs) purchases.push({ day: needed, cost: packs * unitPrice });

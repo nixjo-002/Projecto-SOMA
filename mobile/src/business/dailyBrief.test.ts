@@ -97,3 +97,7 @@ it("avisa de una orden pendiente antes de volver a comprar", () => {
   const supplies = [{ number: 5, offer: "egg", expected: today, packs: 1, received: 0, cancelled: false }];
   expect(brief({ ...input, stock: { ...data.stock, supplies } }).alerts[0].page).toBe("suppliers/orders");
 });
+
+it("cuenta harina comprada con otro precio para calcular las tandas de hoy", () => {
+  expect(batchCapacity(recipe, [lot("egg", 300), lot("new", 20000)], today, { flour: "new" })).toBe(2);
+});

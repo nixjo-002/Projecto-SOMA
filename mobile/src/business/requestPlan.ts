@@ -1,5 +1,5 @@
 import { inquiryLabel, type Inquiry } from "./catalog";
-import { stockQueue } from "./inventory";
+import { stockId, stockQueue } from "./inventory";
 import type { Quote, Workshop } from "./model";
 import { laterDelivery, previewSlot, type Order, when } from "./orders";
 
@@ -60,15 +60,15 @@ export function supplyCheck(data: Pick<Workshop, "stock" | "purchases">, plans: 
   for (const plan of plans) {
     const date = new Date(time).toISOString().slice(0, 10);
     for (const item of plan.shopping!.items) {
-      ingredients.set(item.id, item);
-      added.push({ date, id: item.id, gross: item.gross });
+      ingredients.set(stockId(data.stock, item.id), item);
+      added.push({ date, id: stockId(data.stock, item.id), gross: item.gross });
     }
     time += plan.minutes * 60000;
   }
   const reserved = Object.entries(data.purchases).flatMap(([date, day]) =>
     day.items
-      .filter((item) => ingredients.has(item.id))
-      .map((item) => ({ date, id: item.id, gross: item.gross })),
+      .filter((item) => ingredients.has(stockId(data.stock, item.id)))
+      .map((item) => ({ date, id: stockId(data.stock, item.id), gross: item.gross })),
   );
   function deficits(rows: Demand[]) {
     const take = stockQueue(data.stock);

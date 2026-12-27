@@ -22,7 +22,13 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
   return { supplies, prepared, count, total: supplies + prepared };
 }
 
+// Solo la API decide qué versiones de precio comparten existencias.
+type Versions = Record<string, string>;
+export function stockId(stock: Pick<Stock, "versions">, id: string) {
+  return stock.versions?.[id] ?? id;
+}
 export type Stock = {
+  versions?: Versions;
   openings?: string[];
   invoiceAliases?: import("./invoice").Alias[];
   today?: string;
@@ -102,14 +108,15 @@ export function stockQueue(stock: Stock) {
   const lists = new Map<string, Lot[]>();
   for (const lot of stock.lots) {
     if (!lot.offer) continue;
-    const list = lists.get(lot.offer) ?? [];
+    const id = stockId(stock, lot.offer);
+    const list = lists.get(id) ?? [];
     list.push({ ...lot });
-    lists.set(lot.offer, list);
+    lists.set(id, list);
   }
   for (const list of lists.values())
     list.sort((a, b) => (b.expiry ?? "9999").localeCompare(a.expiry ?? "9999"));
   return (id: string, date: string, needed: number) => {
-    const list = lists.get(id);
+    const list = lists.get(stockId(stock, id));
     const day = stock.today && date < stock.today ? stock.today : date;
     while (list?.length && needed > 0) {
       const lot = list[list.length - 1];
@@ -135,7 +142,14 @@ export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "pur
   > = {};
   for (const date of Object.keys(purchases).sort()) {
     const day = purchases[date];
-    const items = day.items.map((item) => {
+    const grouped = new Map<string, Day["items"][number]>();
+    for (const line of day.items) {
+      const id = stockId(stock, line.id);
+      const prior = grouped.get(id);
+      const item = !prior || line.id === id ? line : prior;
+      grouped.set(id, { ...item, id, gross: (prior?.gross ?? 0) + line.gross });
+    }
+    const items = Array.from(grouped.values(), (item) => {
       const deficit = take(item.id, date, Math.round(item.gross * 100)) - (balances.get(item.id) ?? 0);
       const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
       balances.set(item.id, packs * item.size * 100 - deficit);
@@ -166,13 +180,15 @@ export function consumptionBalances(run: Run, stock: Stock, today: string, field
     for (const item of step.supplies) {
       const edited = fields[step.recipe + item.offer];
       const amount = edited === undefined ? item.amount : rawAmount(edited, item.unit, item.name);
-      needed.set(item.offer, (needed.get(item.offer) ?? 0) + amount);
+      const id = stockId(stock, item.offer);
+      needed.set(id, (needed.get(id) ?? 0) + amount);
     }
   }
   const available = new Map<string, number>();
   for (const lot of stock.lots) {
     if (!lot.offer || (lot.expiry && lot.expiry < today)) continue;
-    available.set(lot.offer, (available.get(lot.offer) ?? 0) + lot.remaining);
+    const id = stockId(stock, lot.offer);
+    available.set(id, (available.get(id) ?? 0) + lot.remaining);
   }
   return Array.from(needed, ([id, used]) => {
     const before = available.get(id) ?? 0;
@@ -204,15 +220,15 @@ export function purchaseTotals(quantity: string, price: string, size: number, un
   return { packs, cents, amount: packs * size };
 }
 
-// La producción descuenta por oferta exacta. Los sustitutos cuentan para la
+// Las versiones comparten existencias. Los sustitutos cuentan para la
 // oferta de destino y las preparaciones ya están expresadas en porciones.
-export function stockGroups(lots: Lot[], today: string) {
+export function stockGroups(lots: Lot[], today: string, versions?: Versions) {
   const groups = new Map<
     string,
     { id: string; lots: Lot[]; quantity: number; value: number; expired: number }
   >();
   for (const lot of lots) {
-    const id = lot.offer ? "offer:" + lot.offer : "recipe:" + (lot.recipe ?? lot.id);
+    const id = lot.offer ? "offer:" + (versions?.[lot.offer] ?? lot.offer) : "recipe:" + (lot.recipe ?? lot.id);
     const row = groups.get(id) ?? { id, lots: [], quantity: 0, value: 0, expired: 0 };
     row.lots.push(lot);
     if (lot.expiry && lot.expiry < today) row.expired++;
@@ -228,9 +244,10 @@ export function stockGroups(lots: Lot[], today: string) {
   }));
 }
 
-export function purchaseBalance(lots: Lot[], today: string, offer: string, incoming: number) {
+export function purchaseBalance(lots: Lot[], today: string, offer: string, incoming: number, versions?: Versions) {
+  const target = versions?.[offer] ?? offer;
   const current = lots.reduce(
-    (sum, lot) => (lot.offer === offer && (!lot.expiry || lot.expiry >= today) ? sum + lot.remaining : sum),
+    (sum, lot) => (lot.offer && (versions?.[lot.offer] ?? lot.offer) === target && (!lot.expiry || lot.expiry >= today) ? sum + lot.remaining : sum),
     0,
   );
   return { before: current / 100, after: (current + incoming * 100) / 100 };

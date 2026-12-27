@@ -83,7 +83,7 @@ export function OpeningSheet({ data, session, close, saved, refresh }: Props) {
     }
   }
   const result = preview();
-  const balance = offer && purchaseBalance(data.stock.lots, today, offer.id, (result?.amount ?? 0) / 100);
+  const balance = offer && purchaseBalance(data.stock.lots, today, offer.id, (result?.amount ?? 0) / 100, data.stock.versions);
   async function save(body: object, summary: string) {
     if (lock.current) return;
     lock.current = true;

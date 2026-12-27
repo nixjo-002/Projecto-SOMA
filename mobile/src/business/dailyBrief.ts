@@ -1,6 +1,6 @@
+import { stockId, type Lot } from "./inventory";
 import { plural } from "../member/format";
 import type { dayPlan } from "./dayPlan";
-import type { Lot } from "./inventory";
 import { supplyAlerts } from "./insights";
 import { money, type Recipe, type Workshop } from "./model";
 import { collectionDay, due, type Order } from "./orders";
@@ -14,19 +14,21 @@ export function expiryWindow(lots: Lot[], end: string) {
 }
 
 // Solo una receta directa. No se promete inventario para dos pedidos a la vez.
-export function batchCapacity(recipe: Recipe, lots: Lot[], date: string) {
+export function batchCapacity(recipe: Recipe, lots: Lot[], date: string, versions?: Record<string, string>) {
   if (recipe.components?.length || !recipe.ingredients.length) return null;
   const available = new Map<string, number>();
   for (const l of lots) {
     if (!l.offer || (l.expiry && l.expiry < date)) continue;
-    available.set(l.offer, (available.get(l.offer) ?? 0) + l.remaining);
+    const key = versions?.[l.offer] ?? l.offer;
+    available.set(key, (available.get(key) ?? 0) + l.remaining);
   }
   const seen = new Set<string>();
   let capacity = Infinity;
   for (const line of recipe.ingredients) {
-    if (seen.has(line.id) || line.quantity <= 0) return null;
-    seen.add(line.id);
-    const stock = available.get(line.id) ?? 0;
+    const id = versions?.[line.id] ?? line.id;
+    if (seen.has(id) || line.quantity <= 0) return null;
+    seen.add(id);
+    const stock = available.get(id) ?? 0;
     const upper = Math.floor(stock / (100 * line.quantity));
     let low = 0,
       high = upper;
@@ -84,7 +86,7 @@ export function dailyBrief(data: Workshop, plan: ReturnType<typeof dayPlan>) {
       )
     : undefined;
   if (gap) {
-    const inbound = data.stock.supplies?.find((o) => o.offer === gap.id && pending(o));
+    const inbound = data.stock.supplies?.find((o) => stockId(data.stock, o.offer) === gap.id && pending(o));
     alerts.push({
       icon: "basket-outline",
       title: "Faltan " + gap.shortage + " " + gap.unit + " de " + gap.name,
@@ -102,7 +104,7 @@ export function dailyBrief(data: Workshop, plan: ReturnType<typeof dayPlan>) {
       data.quotes.find((q) => q.id === next.order.quote)?.snapshot ?? data.olderPlans?.[next.order.quote];
     if (quote?.recipe && !quote.preparations?.length) {
       const date = next.at.slice(0, 10);
-      const capacity = batchCapacity(quote.recipe, data.stock.lots, date < today ? today : date);
+      const capacity = batchCapacity(quote.recipe, data.stock.lots, date < today ? today : date, data.stock.versions);
       if (capacity !== null && capacity > 0)
         alerts.push({
           icon: "layers-outline",

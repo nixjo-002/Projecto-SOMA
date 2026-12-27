@@ -40,7 +40,7 @@ function Minimum({ data, session, refresh, initial, close }: Props & { initial?:
         </Text>
       ) : (
         <Choice
-          items={data.offers.map((o) => ({
+          items={data.offers.filter((o) => !data.stock.versions?.[o.id]).map((o) => ({
             key: o.id,
             label: o.name + " · " + offerLabel(o) + " · " + o.created_at.slice(0, 10),
           }))}
@@ -115,7 +115,7 @@ export function ReplenishmentPanel({
               </Text>
               {!!r.order && (
                 <Text style={s.small}>
-                  Orden #{r.order.number} ·{" "}
+                  {r.orderCount > 1 ? r.orderCount + " órdenes" : "Orden #" + r.order.number} ·{" "}
                   {r.arriving ? r.arriving + " paquetes previstos" : "Fuera del plazo de esta semana"}
                 </Text>
               )}

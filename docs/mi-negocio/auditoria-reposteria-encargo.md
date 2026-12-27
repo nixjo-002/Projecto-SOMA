@@ -2,7 +2,15 @@
 
 Revisión local de `18229f42`, 27 de diciembre de 2026. El negocio de prueba fue Dulce Taller, con seis recetas, ocho productos y cero lotes iniciales. Se usaron copias desechables de PostgreSQL y los servicios de SOMA. Las observaciones de pantallas corresponden a lectura de código. Quedan pendientes el recorrido táctil, la cámara, el teclado, la legibilidad y los tiempos en un teléfono. La entrada de factura se probó con datos estructurados de prueba, sin evaluar reconocimiento óptico.
 
-## Decisión
+## Seguimiento · Existencias tras actualizar precios
+
+Se repitieron los dos recorridos de la sección 1 tras corregir el inventario. En ambos se pudo elaborar la torta sin recomprar harina, entregar y liquidar los $33. El costo real fue $16,60, la ganancia $16,40 y la deuda de la factura $9,90. Los valores de la tabla original documentan el fallo previo. Siguen pendientes las diferencias entre estimaciones y la duplicación del gasto descritas en las secciones 2 y 3.
+
+En negocios con actividad `preparations`, el servidor agrupa las ofertas del mismo negocio que coinciden en nombre, proveedor, unidad y tamaño, sin distinguir mayúsculas. Se utiliza el destino del lote cuando ya hubo sustitución expresa. Los consumos utilizan primero los lotes vigentes que vencen antes y conservan el importe de cada lote. La agrupación no reescribe compras, consumos ni recetas. Las reservas mínimas previas se consolidan usando el mayor umbral hasta que el usuario lo edite.
+
+Para comprobarlo en Android, actualizar primero la API local y volver a abrir el negocio. Registrar otro precio de la misma presentación y comprar a crédito con la nueva oferta. Verificar una sola existencia en Inventario, los costos separados de los lotes, la disponibilidad al preparar con la receta anterior y la ausencia de una compra duplicada. Probar un segundo pedido que exceda el saldo y comprobar que solo se sugiere cubrir el faltante. No hace falta migrar la base.
+
+## Decisión de la auditoría inicial
 
 Resolver primero la continuidad entre precios, compras e inventario. Una repostera puede tener harina y verse obligada a registrar otra compra para preparar una torta. Conservar el catálogo, las versiones de recetas, las cotizaciones aceptadas y el costo histórico de los lotes.
 

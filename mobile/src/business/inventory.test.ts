@@ -97,6 +97,13 @@ it("suma el faltante de varias etapas, respeta las correcciones y excluye vencid
   expect(consumptionBalances(run, stock, today, { masaa: "10,25", cremaa: "50" })).toEqual([
     { id: "a", before: 100, used: 60.25, after: 39.75, shortage: 0 },
   ]);
+  const versions = { a: "b" };
+  run.steps[1].supplies[0].offer = "b";
+  expect(consumptionBalances(run, { ...stock, versions }, today, {})).toEqual([
+    { id: "b", before: 200, used: 240, after: 0, shortage: 40 },
+  ]);
+  expect(purchaseBalance(stock.lots, today, "a", 50, versions)).toEqual({ before: 200, after: 250 });
+  expect(stockGroups(stock.lots, today, versions)).toMatchObject([{ quantity: 200, expired: 1 }]);
   expect(lot.remaining).toBe(10000);
 });
 
