@@ -13,7 +13,8 @@ import { weekdayLong } from "../member/format";
 import { Card, Eyebrow, s } from "../member/ui";
 import { Details } from "./Details";
 import { Browse, Choice } from "./Browse";
-import { supplyAlerts } from "./insights";
+import { shoppingDays } from "./shoppingDays";
+import { todayEcuador } from "../member/finance/input";
 import { SupplyForm } from "./SupplyOrdersPanel";
 import { pending } from "./supplyOrders";
 import { StockSheet } from "./InventoryPanel";
@@ -22,7 +23,7 @@ import { money, unitPrice, type Workshop } from "./model";
 import { changeLabel } from "./offerHistory";
 import { priceIndex, purchaseOptions, review } from "./planning";
 
-type Line = ReturnType<typeof purchaseOptions>;
+type Line = ReturnType<typeof purchaseOptions> & { verify?: string; ordered: number };
 type Props = {
   data: Workshop;
   session: Session;
@@ -75,10 +76,25 @@ function Supply({
           </Text>
         )}
       </View>
-      {waiting ? (
-        <PrimaryButton label={"Recibir orden #" + waiting} onPress={order} />
-      ) : planned ? (
-        <PrimaryButton label={"Registrar compra · " + money(line.estimate)} onPress={() => buy()} />
+      {!!waiting && (
+        <>
+          <Text style={s.small}>
+            {line.verify
+              ? "La entrega del " +
+                weekdayLong(line.verify) +
+                " está fuera de plazo. Confirma si llegará antes de comprar."
+              : line.ordered
+                ? "Ya descontamos " + line.ordered + " × " + line.size + " " + unit + " por recibir."
+                : "Hay una orden para otra preparación. Revisa la cantidad antes de comprar."}
+          </Text>
+          <GhostButton label={"Revisar orden #" + waiting} onPress={order} />
+        </>
+      )}
+      {planned ? (
+        <PrimaryButton
+          label={(waiting ? "Registrar faltante · " : "Registrar compra · ") + money(line.estimate)}
+          onPress={() => buy()}
+        />
       ) : (
         <Text style={s.text}>Sin precio vigente. Revisa las ofertas en Insumos.</Text>
       )}
@@ -140,14 +156,28 @@ function Supply({
 }
 
 export function Purchases({ data, session, refresh, go, initial, edit, sell, updating }: Props) {
-  const alerts = useMemo(() => supplyAlerts(data), [data]);
-  const dates = useMemo(() => [...new Set(alerts.map((a) => a.date))], [alerts]);
+  const today = todayEcuador();
+  const days = useMemo(() => shoppingDays(data, today), [data, today]);
+  const dates = useMemo(
+    () =>
+      Object.values(days)
+        .filter((d) => d.buy.length || d.waiting.length)
+        .map((d) => d.date),
+    [days],
+  );
   const [selected, pick] = useState(initial);
   const date = selected && dates.includes(selected) ? selected : dates[0];
+  const day = days[date];
   const index = useMemo(() => priceIndex(data.offers), [data.offers]);
   const lines = useMemo(
-    () => alerts.filter((a) => a.date === date).map((a) => purchaseOptions(index, a)),
-    [alerts, index, date],
+    () =>
+      (day?.buy ?? []).map((item) => ({
+        ...purchaseOptions(index, { ...item, date: day.date }),
+        ordered: item.ordered,
+        verify: item.verify,
+        order: item.order,
+      })),
+    [day, index],
   );
   const [ordering, setOrdering] = useState<Line>();
   const active = useMemo(
@@ -165,63 +195,70 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
   );
   const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
   const total = lines.reduce((n, l) => n + l.estimate, 0);
+  const fromAgenda = !!initial && dates.includes(initial) && !received && !!date;
+  const registration = (
+    <Card>
+      <Text style={s.title}>{received ? "Compra registrada" : "¿Cómo quieres registrar la compra?"}</Text>
+      {received ? (
+        <>
+          <Text style={s.text}>Ya sumamos los artículos al inventario y registramos el pago o la deuda.</Text>
+          <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
+          {!updating &&
+            data.orders.some((o) => o.status === "confirmed") &&
+            data.activity === "preparations" && (
+              <GhostButton label="Volver a producción" onPress={() => go("order/work")} />
+            )}
+          {updating ? (
+            <Text style={s.small}>Actualizando inventario…</Text>
+          ) : data.activity === "preparations" ? (
+            <GhostButton
+              label={data.recipes.length ? "Ver mis recetas" : "Crear mi primera receta"}
+              onPress={() => (data.recipes.length ? go("recipe") : edit({ kind: "recipe" }))}
+            />
+          ) : (
+            <ReceivedProducts
+              key={received.version}
+              receipt={received}
+              data={data}
+              edit={edit}
+              go={go}
+              sell={sell}
+            />
+          )}
+        </>
+      ) : (
+        <Text style={s.text}>Registra lo que ya recibiste, aunque lo pagues después.</Text>
+      )}
+      {!!active.size && (
+        <>
+          <PurchaseRow
+            icon="time-outline"
+            title={"Recibir una orden pendiente (" + active.size + ")"}
+            hint="Usa la orden que ya anotaste para evitar duplicados."
+            onPress={() => go("suppliers/orders")}
+          />
+          <View style={s.divider} />
+        </>
+      )}
+      <PurchaseRow
+        icon="receipt-outline"
+        title="Importar factura"
+        hint="Toma una foto o elige un PDF o XML. Revisa los artículos antes de guardar."
+        onPress={() => importInvoice(true)}
+      />
+      <View style={s.divider} />
+      <PurchaseRow
+        icon="create-outline"
+        title="Anotar una compra"
+        hint="Elige el artículo, la cantidad y cuánto pagaste. "
+        onPress={() => openDirect(true)}
+      />
+      {!received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
+    </Card>
+  );
   return (
     <>
-      <Card>
-        <Text style={s.title}>{received ? "Compra registrada" : "¿Cómo quieres registrar la compra?"}</Text>
-        {received ? (
-          <>
-            <Text style={s.text}>
-              Ya sumamos los artículos al inventario y registramos el pago o la deuda.
-            </Text>
-            <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
-            {updating ? (
-              <Text style={s.small}>Actualizando inventario…</Text>
-            ) : data.activity === "preparations" ? (
-              <GhostButton
-                label={data.recipes.length ? "Ver mis recetas" : "Crear mi primera receta"}
-                onPress={() => data.recipes.length ? go("recipe") : edit({ kind: "recipe" })}
-              />
-            ) : (
-              <ReceivedProducts
-                key={received.version}
-                receipt={received}
-                data={data}
-                edit={edit}
-                go={go}
-                sell={sell}
-              />
-            )}
-          </>
-        ) : (
-          <Text style={s.text}>Registra lo que ya recibiste, aunque lo pagues después.</Text>
-        )}
-        {!!active.size && (
-          <>
-            <PurchaseRow
-              icon="time-outline"
-              title={"Recibir una orden pendiente (" + active.size + ")"}
-              hint="Usa la orden que ya anotaste para evitar duplicados."
-              onPress={() => go("suppliers/orders")}
-            />
-            <View style={s.divider} />
-          </>
-        )}
-        <PurchaseRow
-          icon="receipt-outline"
-          title="Importar factura"
-          hint="Toma una foto o elige un PDF o XML. Revisa los artículos antes de guardar."
-          onPress={() => importInvoice(true)}
-        />
-        <View style={s.divider} />
-        <PurchaseRow
-          icon="create-outline"
-          title="Anotar una compra"
-          hint="Elige el artículo, la cantidad y cuánto pagaste. Para reventa usa unidades."
-          onPress={() => openDirect(true)}
-        />
-        {!received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
-      </Card>
+      {!fromAgenda && registration}
       {date ? (
         <>
           <View style={{ paddingHorizontal: space.page, gap: space.small }}>
@@ -236,46 +273,64 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
             ) : (
               <Eyebrow>{weekdayLong(date)}</Eyebrow>
             )}
-            <Text style={[typography.heading, { fontSize: 34, color: brand.forest }]}>{money(total)}</Text>
-            <Text style={s.text}>
-              Compra estimada · {lines.length === 1 ? "1 insumo" : lines.length + " insumos"}
-            </Text>
-            <Text style={s.small}>
-              Ya descontamos las existencias útiles. Una orden al proveedor solo suma inventario cuando
-              recibes la entrega.
-            </Text>
+            {!!lines.length && (
+              <>
+                <Text style={s.text}>
+                  Por comprar · {lines.length === 1 ? "1 insumo" : lines.length + " insumos"}
+                </Text>
+                <Text style={[typography.heading, { color: brand.forest }]}>{money(total)} estimados</Text>
+              </>
+            )}
+            {!!day.waiting.length && (
+              <PurchaseRow
+                icon="time-outline"
+                title={lines.length ? "Ya pedido al proveedor" : "Solo falta recibir"}
+                hint={
+                  day.waiting
+                    .map((i) => i.name + " · " + i.ordered + " × " + i.size + " " + i.unit)
+                    .join("\n") + "\nConfirma la recepción para sumar al inventario."
+                }
+                onPress={() => go("suppliers/orders")}
+              />
+            )}
+            {fromAgenda && !!lines.length && (
+              <GhostButton label="Ya compré · Importar factura" onPress={() => importInvoice(true)} />
+            )}
             {dates[0] !== date && (
               <Text style={s.small}>Esta cantidad supone que ya hiciste las compras de días anteriores.</Text>
             )}
           </View>
-          <Browse
-            key={date}
-            items={lines}
-            hint="Buscar insumo o proveedor"
-            label={(l) => l.name + " " + l.supplier}
-          >
-            {(line) => (
-              <Supply
-                key={line.id}
-                line={line}
-                waiting={active.get(line.id) ?? 0}
-                order={() => (active.has(line.id) ? go("suppliers/orders") : setOrdering(line))}
-                buy={(option) =>
-                  setBuy(
-                    option
-                      ? { id: option.id, packs: option.packs, cents: option.cents, replace: line.id }
-                      : { id: line.id, packs: line.packs, cents: line.estimate / line.packs },
-                  )
-                }
-              />
-            )}
-          </Browse>
+          {!!lines.length && (
+            <Browse
+              key={date}
+              items={lines}
+              hint="Buscar insumo o proveedor"
+              label={(l) => l.name + " " + l.supplier}
+            >
+              {(line) => (
+                <Supply
+                  key={line.id}
+                  line={line}
+                  waiting={line.order ?? active.get(line.id) ?? 0}
+                  order={() => (active.has(line.id) ? go("suppliers/orders") : setOrdering(line))}
+                  buy={(option) =>
+                    setBuy(
+                      option
+                        ? { id: option.id, packs: option.packs, cents: option.cents, replace: line.id }
+                        : { id: line.id, packs: line.packs, cents: line.estimate / line.packs },
+                    )
+                  }
+                />
+              )}
+            </Browse>
+          )}
         </>
       ) : (
         <Text style={s.text}>
           Por ahora no faltan ingredientes para pedidos confirmados. Puedes comprar para tener reserva.
         </Text>
       )}
+      {fromAgenda && registration}
       {!!risks.length && (
         <Text style={s.label}>
           Revisa los precios de {risks.length === 1 ? "1 producto" : risks.length + " productos"} con menor
@@ -331,7 +386,7 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
       )}
       {!!ordering && (
         <SupplyForm
-          initial={{ offer: ordering.id, packs: ordering.packs, expected: date }}
+          initial={{ offer: ordering.id, packs: ordering.packs, expected: date < today ? today : date }}
           data={data}
           session={session}
           refresh={refresh}

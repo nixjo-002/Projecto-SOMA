@@ -248,6 +248,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "order" && (
               <Agenda
+                go={setPage}
                 key={page}
                 todayOnly={page === "order/today" || page === "order/collect"}
                 initialFilter={page === "order/work" ? "work" : page === "balances" || page === "order/collect" ? "due" : page === "order/history" ? "history" : "open"}

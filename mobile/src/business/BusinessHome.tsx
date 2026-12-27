@@ -355,7 +355,8 @@ export function BusinessHome({
         )}
         {plan.first && (
           <DayAgenda
-            buy={(date) => go("purchases/" + date)}
+            brief={brief}
+            go={go}
             plan={plan}
             data={data}
             open={open}
@@ -372,7 +373,7 @@ export function BusinessHome({
           canSell={!!data.products.length && setup?.mode !== "direct"}
           canOrder={canOrder}
           work={lines.some((o) => o.status === "confirmed" || o.status === "preparing")}
-          alerts={brief.alerts}
+          alerts={plan.first ? brief.alerts.filter((a) => a !== brief.shoppingAlert) : brief.alerts}
         />
       )}
       <View style={{ paddingHorizontal: space.page }}>

@@ -21,6 +21,7 @@ import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; open: (task: Task) => void };
 export function Agenda({
+  go,
   data,
   open,
   choose,
@@ -29,6 +30,7 @@ export function Agenda({
   initialFilter = "open",
   todayOnly = false,
 }: {
+  go: (page: string) => void;
   prepare: (kind: "recipe" | "link" | "product") => void;
   choose: () => void;
   sell: () => void;
@@ -184,7 +186,7 @@ export function Agenda({
         }}
       />
       {filter === "work" ? (
-        <WorkshopTimeline data={data} days={days} lines={jobs} open={open} />
+        <WorkshopTimeline go={go} data={data} days={days} lines={jobs} open={open} />
       ) : (
         !orders.length && <Text style={s.text}>No hay pedidos en esta sección.</Text>
       )}

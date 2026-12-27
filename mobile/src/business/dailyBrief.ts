@@ -1,11 +1,10 @@
-import { stockId, type Lot } from "./inventory";
+import type { Lot } from "./inventory";
 import { plural } from "../member/format";
 import type { dayPlan } from "./dayPlan";
-import { supplyAlerts } from "./insights";
+import { shoppingDays, shoppingAction } from "./shoppingDays";
 import { money, type Recipe, type Workshop } from "./model";
 import { collectionDay, due, type Order } from "./orders";
 import { grossAmount } from "./recipeDraft";
-import { pending } from "./supplyOrders";
 
 export function expiryWindow(lots: Lot[], end: string) {
   return lots
@@ -80,22 +79,12 @@ export function dailyBrief(data: Workshop, plan: ReturnType<typeof dayPlan>) {
       page: "stock/expiry",
     });
   }
-  const gap = Object.keys(data.purchases).some((day) => day <= tomorrow)
-    ? supplyAlerts({ purchases: data.purchases, stock: { ...data.stock, today } }).find(
-        (a) => a.date <= tomorrow,
-      )
-    : undefined;
-  if (gap) {
-    const inbound = data.stock.supplies?.find((o) => stockId(data.stock, o.offer) === gap.id && pending(o));
-    alerts.push({
-      icon: "basket-outline",
-      title: "Faltan " + gap.shortage + " " + gap.unit + " de " + gap.name,
-      hint: inbound
-        ? "Revisa la orden #" + inbound.number + " antes de comprar."
-        : (gap.date <= today ? "Para hoy" : "Para mañana") + " · Revisar lista de compras",
-      page: inbound ? "suppliers/orders" : "purchases/" + gap.date,
-    });
-  }
+  const shopping = shoppingDays(data, today);
+  const gap = Object.values(shopping).find(
+    (day) => day.date <= tomorrow && (day.buy.length || day.waiting.length),
+  );
+  const shoppingAlert = gap && shoppingAction(gap, today);
+  if (shoppingAlert) alerts.unshift(shoppingAlert);
   const next = [...plan.todayRows, ...plan.tomorrowRows].find(
     (r) => r.kind === "work" && r.order.status === "confirmed",
   );
@@ -104,7 +93,12 @@ export function dailyBrief(data: Workshop, plan: ReturnType<typeof dayPlan>) {
       data.quotes.find((q) => q.id === next.order.quote)?.snapshot ?? data.olderPlans?.[next.order.quote];
     if (quote?.recipe && !quote.preparations?.length) {
       const date = next.at.slice(0, 10);
-      const capacity = batchCapacity(quote.recipe, data.stock.lots, date < today ? today : date, data.stock.versions);
+      const capacity = batchCapacity(
+        quote.recipe,
+        data.stock.lots,
+        date < today ? today : date,
+        data.stock.versions,
+      );
       if (capacity !== null && capacity > 0)
         alerts.push({
           icon: "layers-outline",
@@ -114,5 +108,5 @@ export function dailyBrief(data: Workshop, plan: ReturnType<typeof dayPlan>) {
         });
     }
   }
-  return { scheduled, past, collect, alerts, collectionLabel: money(collect) };
+  return { scheduled, past, collect, alerts, shopping, shoppingAlert, collectionLabel: money(collect) };
 }

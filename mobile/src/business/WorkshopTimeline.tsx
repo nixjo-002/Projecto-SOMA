@@ -9,13 +9,14 @@ import { longDay, weekdayLong } from "../member/format";
 import { Card, Empty, s } from "../member/ui";
 import { ItemIcon } from "./ItemIcon";
 import * as Clipboard from "expo-clipboard";
-import { netPurchases, shoppingList } from "./inventory";
+import { shoppingDays, type ShoppingDay } from "./shoppingDays";
+import { shoppingList } from "./inventory";
 import { money, type Workshop } from "./model";
 import type { Task } from "./OrderSheet";
 import type { Order } from "./orders";
 import { nextWorkChange, type productionDays, visibleDays, workStatus } from "./workshopSchedule";
 
-export function Shopping({ list }: { list: Workshop["purchases"][string] }) {
+export function Shopping({ list, go }: { list: ShoppingDay; go: (page: string) => void }) {
   const [expanded, toggle] = useState(false);
   const [feedback, setFeedback] = useState("");
   async function copy() {
@@ -26,7 +27,8 @@ export function Shopping({ list }: { list: Workshop["purchases"][string] }) {
       setFeedback("No se pudo copiar la lista");
     }
   }
-  const covered = list.items.every((i) => !i.packs);
+  const buying = list.buy.length > 0;
+  const covered = !buying && !list.waiting.length;
   return (
     <View style={{ gap: 8 }}>
       <Tap
@@ -43,15 +45,17 @@ export function Shopping({ list }: { list: Workshop["purchases"][string] }) {
           size={21}
           color={brand.forest}
         />
-        <Text style={[s.label, { flex: 1 }]}>{covered ? "Insumos cubiertos" : "Por comprar"}</Text>
-        {!covered && <Text style={s.label}>{money(list.total)}</Text>}
+        <Text style={[s.label, { flex: 1 }]}>
+          {covered ? "Insumos previstos" : buying ? "Por comprar" : "Por recibir"}
+        </Text>
+        {buying && <Text style={s.label}>{money(list.total)}</Text>}
         <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={brand.forest} />
       </Tap>
       {expanded && (
         <>
           <Text style={s.small}>
-            Para {list.count} {list.count === 1 ? "preparación sin iniciar" : "preparaciones sin iniciar"}.
-            Incluye existencias y compras previstas de días anteriores. No descuenta preparaciones guardadas.
+            Para {list.count} {list.count === 1 ? "preparación sin iniciar" : "preparaciones sin iniciar"}. El
+            cálculo cuenta las compras previstas para días anteriores. Confirma lo recibido antes de preparar.
           </Text>
           {list.items.map((item) => (
             <View key={item.id} style={styles.line}>
@@ -62,16 +66,32 @@ export function Shopping({ list }: { list: Workshop["purchases"][string] }) {
                 <Text style={s.small}>
                   Con merma · {item.gross} {item.unit}
                 </Text>
+                {!!item.ordered && (
+                  <Text style={s.text}>
+                    Por recibir · {item.ordered} × {item.size} {item.unit}
+                  </Text>
+                )}
+                {item.verify && (
+                  <Text style={styles.late}>
+                    Revisa la entrega del {weekdayLong(item.verify)} antes de comprar.
+                  </Text>
+                )}
                 {!!item.packs && (
                   <Text style={s.text}>
-                    {item.packs} × {item.size} {item.unit}
+                    Comprar · {item.packs} × {item.size} {item.unit}
                   </Text>
                 )}
               </View>
-              <Text style={s.label}>{item.packs ? money(item.cost) : "Cubierto"}</Text>
+              <Text style={s.label}>{item.packs ? money(item.cost) : item.ordered ? "" : "Previsto"}</Text>
             </View>
           ))}
-          {!covered && <GhostButton label="Copiar faltantes por proveedor" onPress={copy} />}
+          {!covered && (
+            <GhostButton
+              label={buying ? "Revisar compras" : "Revisar órdenes"}
+              onPress={() => go(buying ? "purchases/" + list.date : "suppliers/orders")}
+            />
+          )}
+          {buying && <GhostButton label="Copiar faltantes por proveedor" onPress={copy} />}
           {!!feedback && (
             <Text accessibilityLiveRegion="polite" style={s.small}>
               {feedback}
@@ -109,22 +129,24 @@ export function WorkshopTimeline({
   data,
   days,
   lines,
+  go,
   open,
 }: {
   data: Workshop;
   days: ReturnType<typeof productionDays>;
   lines: Order[];
+  go: (page: string) => void;
   open: (task: Task) => void;
 }) {
   const [limit, more] = useState(8);
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 330;
-  const purchases = useMemo(() => netPurchases(data), [data]);
   const clients = useMemo(() => new Map(data.customers.map((c) => [c.id, c.name])), [data.customers]);
   const products = useMemo(() => new Map(data.quotes.map((q) => [q.id, q.snapshot.product])), [data.quotes]);
   const visibleLines = useMemo(() => lines.slice(0, limit), [lines, limit]);
   const now = useScheduleTime(visibleLines);
   const today = todayEcuador(new Date(now));
+  const purchases = useMemo(() => shoppingDays(data, today), [data, today]);
   if (!days.length)
     return (
       <Empty
@@ -203,7 +225,7 @@ export function WorkshopTimeline({
                 </Tap>
               );
             })}
-            {purchases[day] && <Shopping list={purchases[day]} />}
+            {purchases[day] && <Shopping go={go} list={purchases[day]} />}
           </Card>
         );
       })}

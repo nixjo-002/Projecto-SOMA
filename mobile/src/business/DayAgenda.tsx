@@ -7,8 +7,9 @@ import { GhostButton, Segmented, Sheet } from "../member/finance/kit";
 import { weekdayLong } from "../member/format";
 import { s } from "../member/ui";
 import { deliveryDay } from "./deliveryClock";
-import { dayPlan, planTask, type Moment } from "./dayPlan";
-import { netPurchases } from "./inventory";
+import { dayPlan, dayWork, planTask, type Moment } from "./dayPlan";
+import type { dailyBrief } from "./dailyBrief";
+import { PurchaseRow } from "./PurchaseRow";
 import { ItemIcon } from "./ItemIcon";
 import { money, type Workshop } from "./model";
 import type { Task } from "./OrderSheet";
@@ -17,7 +18,8 @@ import { Shopping } from "./WorkshopTimeline";
 type Props = {
   data: Workshop;
   plan: ReturnType<typeof dayPlan>;
-  buy: (date: string) => void;
+  brief: ReturnType<typeof dailyBrief>;
+  go: (page: string) => void;
   open: (task: Task) => void;
 };
 
@@ -62,7 +64,9 @@ function ActionRow({
       style={styles.action}
     >
       <View style={styles.when}>
-        <Text style={[styles.kind, urgent && styles.late]}>{label}</Text>
+        <Text style={[styles.kind, urgent && styles.late]}>
+          {delivery && item.unfinished && !urgent ? "Entrega prevista" : label}
+        </Text>
         <Text style={[styles.time, urgent && styles.late]}>
           {at.startsWith(today) ? "" : deliveryDay(at.slice(0, 10), today) + " · "}
           {at.slice(11)}
@@ -77,6 +81,15 @@ function ActionRow({
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={s.label}>{delivery ? name : description}</Text>
           <Text style={typography.body}>{delivery ? description : name}</Text>
+          {delivery && item.unfinished > 0 && (
+            <Text style={styles.kind}>
+              {group
+                ? item.unfinished + " sin terminar"
+                : order.status === "preparing"
+                  ? "En preparación"
+                  : "Falta preparar"}
+            </Text>
+          )}
           <Text style={typography.caption}>{detail}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={brand.forest} />
@@ -86,11 +99,11 @@ function ActionRow({
 }
 
 function DayDetails({
-  data,
+  brief,
   plan,
   open,
   index,
-  buy,
+  go,
   close,
 }: Props & {
   index: ReturnType<typeof plannerIndex>;
@@ -102,10 +115,13 @@ function DayDetails({
   const [limit, setLimit] = useState(8);
   const date = plan[day];
   const rows = day === "today" ? plan.todayRows : plan.tomorrowRows;
-  const shopping = useMemo(() => netPurchases(data), [data])[date];
+  const shopping = brief.shopping[date];
+  const earlier = Object.values(brief.shopping).find(
+    (d) => d.date < date && (d.buy.length || d.waiting.length),
+  );
   const deliveries = rows.filter((item) => item.kind === "delivery");
   const balance = deliveries.reduce((sum, item) => sum + item.balance, 0);
-  const work = rows.length - deliveries.length;
+  const work = dayWork(rows);
   const carry = rows.some((row) => row.at.slice(0, 10) < date);
   return (
     <Sheet visible fullHeight title="Agenda" onClose={close} pageKey={date}>
@@ -144,13 +160,22 @@ function DayDetails({
           <Text style={typography.body}>Sin preparaciones ni entregas pendientes.</Text>
         )}
       </View>
-      {shopping && <Shopping key={date} list={shopping} />}
-      {!!shopping?.total && (
+      {earlier && (
         <GhostButton
-          label="Comparar precios y comprar"
+          label={"Revisar pendientes del " + weekdayLong(earlier.date)}
           onPress={() => {
             close();
-            buy(date);
+            go("purchases/" + earlier.date);
+          }}
+        />
+      )}
+      {shopping && (
+        <Shopping
+          key={date}
+          list={shopping}
+          go={(page) => {
+            close();
+            go(page);
           }}
         />
       )}
@@ -174,14 +199,21 @@ function DayDetails({
   );
 }
 
-export function DayAgenda({ data, plan, open, buy, all }: Props & { all: () => void }) {
+export function DayAgenda({ data, plan, open, brief, go, all }: Props & { all: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const index = useMemo(() => plannerIndex(data), [data]);
   if (!plan.first) return null;
+  const work = dayWork(plan.todayRows);
+  const alert = brief.shoppingAlert;
   const upcoming = plan.todayRows.length + plan.tomorrowRows.length > 0;
   return (
     <View style={{ paddingHorizontal: space.page }}>
       <ActionRow item={plan.first} today={plan.today} index={index} open={open} />
+      {alert && (
+        <View style={styles.divider}>
+          <PurchaseRow {...alert} onPress={() => go(alert.page)} />
+        </View>
+      )}
       <Tap
         accessibilityRole="button"
         accessibilityHint={upcoming ? "Consultar hoy y mañana" : "Consultar entregas futuras"}
@@ -189,12 +221,16 @@ export function DayAgenda({ data, plan, open, buy, all }: Props & { all: () => v
         style={styles.link}
       >
         <Ionicons name="calendar-outline" size={19} color={brand.forest} />
-        <Text style={[styles.kind, { flex: 1 }]}>{upcoming ? "Ver agenda" : "Ver próximos pedidos"}</Text>
+        <Text style={[styles.kind, { flex: 1 }]}>
+          {upcoming ? "Ver agenda" : "Ver próximos pedidos"}
+          {work > 0 ? " · " + work + (work === 1 ? " preparación hoy" : " preparaciones hoy") : ""}
+        </Text>
         <Ionicons name="arrow-forward" size={18} color={brand.forest} />
       </Tap>
       {expanded && (
         <DayDetails
-          buy={buy}
+          brief={brief}
+          go={go}
           data={data}
           plan={plan}
           open={open}
