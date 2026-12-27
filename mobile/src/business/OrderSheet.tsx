@@ -1,3 +1,5 @@
+import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
+import { availableDelivery, supplyWarning } from "./requestPlan";
 import { PaymentAgreement } from "./PaymentAgreement";
 import { ItemIcon } from "./ItemIcon";
 import { AmountRow } from "./FinancialSummary";
@@ -128,11 +130,17 @@ function LineSheet({
   const editingSlot = mode === "create" || mode === "move";
   const past = editingSlot && !!slot && startsInPast(slot);
   const suggested =
-    editingSlot && slot && conflict && !past ? earlierSlot(slot, data.orders, order?.quote) : null;
-  const alternative =
-    editingSlot && slot && (past || conflict) && !suggested
-      ? laterDelivery(slot, data.orders, order?.quote)
+    editingSlot && slot && conflict && !past && !blocked
+      ? earlierSlot(slot, data.orders, order?.quote)
       : null;
+  const alternative =
+    editingSlot && slot && (past || conflict || blocked) && !suggested
+      ? request || order?.webRequest
+        ? availableDelivery(slot, data.orders, data.closedDays ?? [], order?.quote)
+        : laterDelivery(slot, data.orders, order?.quote)
+      : null;
+  const start = request && q && slot && !past && !blocked && !conflict ? slot.starts : undefined;
+  const supplies = useRequestSupplies(data, start, q);
   const [attempted, setAttempted] = useState(false);
   const invalidBuffer = !/^\d+$/.test(buffer) || Number(buffer) > 1440;
   const plan = order
@@ -273,7 +281,7 @@ function LineSheet({
         { ...common, quote: quote!.id, inquiry: request?.id, customer, notes },
         false,
         details,
-        "Se reservará la franja. Los cobros se registran aparte.",
+        (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
       );
   }
   function collect(o: Order) {
@@ -580,6 +588,12 @@ function LineSheet({
                   />
                 )}
               </View>
+            )}
+            {start && <RequestSupplies result={supplies} />}
+            {request && slot && slot.delivery !== request.delivery && (
+              <Text style={s.small}>
+                El cliente pidió {when(request.delivery)}. Acuerda el cambio antes de confirmar.
+              </Text>
             )}
             {quote && (
               <Field label="Entrega, dirección o indicaciones">

@@ -119,3 +119,15 @@ Probamos el componente de la tienda con siete productos y una API simulada en Ch
 5. [Solicitud recibida](auditoria-compra-recibida.png). Con dos brownies, el navegador envió una línea de dos unidades y un total esperado de 500 centavos. La pantalla muestra la fecha solicitada y el enlace de seguimiento. La entrega sigue pendiente de confirmación.
 
 Las pruebas de componente cubren también los filtros, las variantes, el cupón eliminado, una fecha bloqueada y el reintento con el mismo identificador. Queda por verificar la recepción en la bandeja del negocio contra la API local y el selector de fecha en un teléfono real.
+
+### Pedidos web recibidos por el negocio
+
+Se probó la bandeja de la APK con React Native Web a 320 y 375 píxeles y respuestas simuladas. Los nombres, teléfonos, costos y existencias son datos de prueba.
+
+- [Bandeja](auditoria-pedidos-bandeja.png). Dos solicitudes para hoy ordenadas por entrega. Cuatro brownies y dos panes forman un solo pedido de $13,00. La indicación «Sin nueces» aparece junto a los brownies. Al actualizar se consulta la bandeja sin sustituir el diseño que se está editando.
+- [Revisión](auditoria-pedidos-revision.png). Para entregar a las 21:30 se necesitan 50 minutos de preparación. El horario propuesto empieza a las 20:40. Se prevén $3,00 de costo y $10,00 de resultado.
+- [Confirmación a 320 píxeles](auditoria-pedidos-confirmacion.png). El aviso de 500 g de harina faltantes permanece visible junto al saldo por cobrar. El cálculo usa copias de los lotes, sus vencimientos y la demanda ya programada. El faltante es adicional a lo que ya hacía falta comprar.
+- [Día bloqueado](auditoria-pedidos-bloqueo.png) y [propuesta alternativa](auditoria-pedidos-alternativa.png). SOMA impidió confirmar el día cerrado. Al probar la fecha siguiente, mantuvo la hora solicitada y recordó acordar el cambio con el cliente.
+- [Rechazo de un producto](auditoria-pedidos-rechazo.png). Tras aceptar el diálogo de prueba, se retiraron los brownies. Los panes siguieron pendientes por $3,00.
+
+Quedan pendientes la prueba de extremo a extremo contra el servidor local, el marcador telefónico en Android físico y la comprobación del seguimiento desde el enlace del cliente. El contador de nuevas solicitudes se actualiza al pulsar el botón de recarga.

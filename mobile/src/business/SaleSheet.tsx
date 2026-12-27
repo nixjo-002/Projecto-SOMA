@@ -1,3 +1,6 @@
+import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
+import { availableDelivery, supplyWarning } from "./requestPlan";
+import { Details } from "./Details";
 import { PaymentAgreement } from "./PaymentAgreement";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
@@ -20,7 +23,7 @@ import {
 import { todayEcuador } from "../member/finance/input";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, type Workshop } from "./model";
-import { when, labels, overlaps, previewSlot, earlierSlot } from "./orders";
+import { when, labels, overlaps, previewSlot, startsInPast, earlierSlot } from "./orders";
 import { paymentReceipt, saleTotals, type SaleTask } from "./sales";
 import type { Task } from "./OrderSheet";
 
@@ -39,7 +42,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   const { cart, draft } = task;
   const [mode, setMode] = useState<"detail" | "pay" | "refund">("detail");
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
-  const [customer, pick] = useState("");
+  const customers = data.customers.filter((c) => c.id !== data.shop.id);
+  const [customer, pick] = useState(draft && !customers.length ? "new" : "");
   const today = todayEcuador();
   const [day, pickDay] = useState(draft?.request.delivery.slice(0, 10) ?? today);
   const [hour, setHour] = useState(draft?.request.delivery.slice(11) ?? "");
@@ -64,7 +68,14 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   const blocked = !!data.closedDays?.includes(day);
   const slot = previewSlot(day, hour, minutes, buffer);
   const conflict = slot && data.orders.some((o) => overlaps(slot, o));
-  const suggested = slot && conflict ? earlierSlot(slot, data.orders) : null;
+  const past = !!slot && startsInPast(slot);
+  const suggested = slot && conflict && !past && !blocked ? earlierSlot(slot, data.orders) : null;
+  const alternative =
+    slot && (blocked || past || conflict) && !suggested
+      ? availableDelivery(slot, data.orders, data.closedDays ?? [])
+      : null;
+  const start = draft && slot && !past && !blocked && !conflict ? slot.starts : undefined;
+  const supplies = useRequestSupplies(data, start, draft?.lines);
   const customerName = data.customers.find((c) => c.id === (draft ? customer : lines[0]?.customer))?.name;
   const refund = mode === "refund";
   const [reason, setReason] = useState<RefundKind>("correction");
@@ -142,7 +153,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       if (draft) {
         const reduction = dollars(discount, original, "Descuento");
         if (!customer) throw Error("Selecciona un cliente o crea el contacto de la solicitud.");
-        if (!slot || blocked || conflict || net === undefined)
+        if (!slot || startsInPast(slot) || blocked || conflict || net === undefined)
           throw Error("Revisa la entrega y el tiempo de producción.");
         const name = customer === "new" ? draft.request.name + " (nuevo)" : customerName;
         confirm(
@@ -160,6 +171,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
             advance: cents ? payment : undefined,
           },
           [
+            { label: "Inicio de preparación", value: when(slot.starts) },
             { label: "Entrega", value: when(slot.delivery) },
             { label: "Descuento", value: money(reduction) },
             { label: "Total", value: money(net), highlight: true },
@@ -169,7 +181,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               ? { label: "Pérdida prevista", value: money(predicted - net) }
               : { label: "Resultado previsto", value: money(net - predicted) },
           ],
-          "Se reservarán todas las tandas.",
+          supplyWarning(supplies) + "Se reservará el tiempo de preparación.",
         );
       } else {
         confirm(
@@ -271,7 +283,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
             : image
               ? "Comprobante"
               : draft
-                ? "Venta del carrito"
+                ? "Revisar pedido"
                 : mode === "detail"
                   ? "Venta completa"
                   : paymentLabel
@@ -296,7 +308,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         ) : draft ? (
           <>
             <Card>
-              <Eyebrow>Solicitud web · {draft.request.phone}</Eyebrow>
+              <Eyebrow>Pedido web · {draft.request.phone}</Eyebrow>
               {draft.lines.map((q) => (
                 <Text style={s.label} key={q.id}>
                   {q.snapshot.quantity} × {q.snapshot.product.name} · {money(q.snapshot.sale)}
@@ -306,15 +318,17 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               <Text style={s.text}>
                 Subtotal {money(original)} · Costo previsto {money(predicted)}
               </Text>
-              <Field label="Descuento total en USD">
-                <BusinessInput
-                  accessibilityLabel="Descuento"
-                  keyboardType="decimal-pad"
-                  value={discount}
-                  onChangeText={setDiscount}
-                  placeholder="0.00"
-                />
-              </Field>
+              <Details label={discount ? "Descuento · $" + discount : "Añadir descuento"}>
+                <Field label="Descuento total en USD">
+                  <BusinessInput
+                    accessibilityLabel="Descuento"
+                    keyboardType="decimal-pad"
+                    value={discount}
+                    onChangeText={setDiscount}
+                    placeholder="0.00"
+                  />
+                </Field>
+              </Details>
               {net === undefined ? (
                 <FormError text="El descuento debe estar entre cero y el subtotal." />
               ) : (
@@ -334,51 +348,77 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 </>
               )}
             </Card>
-            <Field label="Cliente">
-              <Choice
-                hint="Buscar cliente o teléfono"
-                items={[
-                  { key: "new", label: "Crear · " + draft.request.name },
-                  ...data.customers.map((c) => ({
-                    key: c.id,
-                    label: c.name + (c.phone ? " · " + c.phone : ""),
-                  })),
-                ]}
-                selected={customer}
-                onPick={pick}
-              />
-            </Field>
+            {!customers.length ? (
+              <Text style={s.small}>Al confirmar se creará el contacto de {draft.request.name}.</Text>
+            ) : (
+              <Field label="Cliente">
+                <Choice
+                  hint="Buscar cliente o teléfono"
+                  items={[
+                    { key: "new", label: "Crear · " + draft.request.name },
+                    ...customers.map((c) => ({
+                      key: c.id,
+                      label: c.name + (c.phone ? " · " + c.phone : ""),
+                    })),
+                  ]}
+                  selected={customer}
+                  onPick={pick}
+                />
+              </Field>
+            )}
             <Card>
-              <Eyebrow>Entrega conjunta · Ecuador continental</Eyebrow>
-              <DateField value={day} onChange={pickDay} today={today} min={today} />
-              {blocked && (
-                <Text accessibilityRole="alert" style={s.text}>
-                  Este día está bloqueado para entregas web. Elige otra fecha.
-                </Text>
-              )}
-              <Field label="Hora de entrega">
-                <BusinessInput
-                  accessibilityLabel="Hora de entrega"
-                  value={hour}
-                  onChangeText={setHour}
-                  maxLength={5}
-                  keyboardType="number-pad"
-                />
-              </Field>
-              <Field label="Minutos entre producción y entrega">
-                <BusinessInput
-                  accessibilityLabel="Anticipación"
-                  value={buffer}
-                  onChangeText={setBuffer}
-                  keyboardType="number-pad"
-                />
-              </Field>
+              <Eyebrow>Entrega · Ecuador continental</Eyebrow>
               {slot && (
-                <Text style={s.label}>
-                  {minutes} min · Inicio {when(slot.starts)}
+                <>
+                  <Text style={s.title}>{when(slot.delivery)}</Text>
+                  <Text style={s.text}>
+                    Empieza el {when(slot.starts)} · {minutes} min de preparación
+                  </Text>
+                </>
+              )}
+              {blocked && <FormError text="Este día está bloqueado para entregas web. Elige otra fecha." />}
+              <Details label="Ajustar fecha y horario" initiallyOpen={!slot}>
+                <DateField value={day} onChange={pickDay} today={today} min={today} />
+                <Field label="Hora de entrega">
+                  <BusinessInput
+                    accessibilityLabel="Hora de entrega"
+                    placeholder="Ej. 1430"
+                    value={hour}
+                    onChangeText={setHour}
+                    maxLength={5}
+                    keyboardType="number-pad"
+                  />
+                </Field>
+                <Field label="Tiempo para entregar (minutos)">
+                  <BusinessInput
+                    accessibilityLabel="Anticipación"
+                    value={buffer}
+                    onChangeText={setBuffer}
+                    keyboardType="number-pad"
+                  />
+                </Field>
+              </Details>
+              {!slot && <FormError text="Revisa la hora y los minutos para entregar." />}
+              {past ? (
+                <FormError text="Ya no alcanza el tiempo para preparar este pedido." />
+              ) : (
+                !!conflict && <FormError text="Se cruza con otro pedido." />
+              )}
+              {alternative && (
+                <GhostButton
+                  label={"Probar entrega · " + when(alternative)}
+                  onPress={() => {
+                    pickDay(alternative.slice(0, 10));
+                    setHour(alternative.slice(11));
+                    setError("");
+                  }}
+                />
+              )}
+              {slot && slot.delivery !== draft.request.delivery && (
+                <Text style={s.small}>
+                  El cliente pidió {when(draft.request.delivery)}. Acuerda el cambio antes de confirmar.
                 </Text>
               )}
-              {!!conflict && <FormError text="Se cruza con otro pedido." />}
               {suggested && (
                 <GhostButton
                   label={"Iniciar " + when(suggested.start)}
@@ -386,12 +426,16 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 />
               )}
             </Card>
-            {paymentFields}
+            {start && <RequestSupplies result={supplies} />}
+            <Details label={amount ? "Anticipo · $" + amount : "Registrar anticipo recibido"}>
+              {paymentFields}
+            </Details>
+            {!customer && <Text style={s.small}>Selecciona el cliente que recibirá este pedido.</Text>}
             <PrimaryButton
-              label="Revisar venta"
+              label="Revisar y confirmar"
               onPress={review}
               busy={busy}
-              disabled={blocked || !!conflict || !slot || net === undefined}
+              disabled={!customer || blocked || past || !!conflict || !slot || net === undefined}
             />
           </>
         ) : mode !== "detail" ? (

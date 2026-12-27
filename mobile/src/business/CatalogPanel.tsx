@@ -19,7 +19,8 @@ import { LivePreview } from "./LivePreview";
 import { CatalogPreview, type PreviewDevice, type LiveArea } from "./CatalogPreview";
 import { Thumb, PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
 import { StoreColors, StoreFonts, ThemePicker } from "./ThemePicker";
-import { ItemAction } from "./ItemAction";
+import { RequestInbox } from "./RequestInbox";
+import { orderNotes } from "./requestPlan";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useMemo, useState } from "react";
 import { MediaLibrary, type MediaTarget } from "./MediaLibrary";
@@ -40,7 +41,6 @@ import {
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, type Workshop } from "./model";
-import { when } from "./orders";
 import type { Task } from "./OrderSheet";
 import {
   editor,
@@ -140,6 +140,7 @@ function Editor({
   const [intro, setIntro] = useState(saved?.intro ?? "");
   const [theme, setTheme] = useState<Catalog["theme"]>(saved?.theme ?? "miel");
   const [ids, setIds] = useState(saved?.products ?? []);
+  const [notice, notify] = useState("");
   const [requests, setRequests] = useState(initial.requests);
   const [tab, setTab] = useState<"design" | "inbox" | "stats">(requests.length ? "inbox" : "design");
   const [busy, setBusy] = useState(false);
@@ -317,132 +318,84 @@ function Editor({
       {tab === "stats" ? (
         <CatalogStats session={session} />
       ) : tab === "inbox" ? (
-        <>
-          <Text style={s.small}>
-            Desliza hacia abajo para actualizar. Al cotizar conservas el precio solicitado. Solo se reserva
-            tiempo al confirmar el pedido.
-          </Text>
-          {!requests.length && (
-            <Card>
-              <Text style={s.label}>Sin solicitudes pendientes</Text>
-              <Text style={s.text}>
-                {saved?.enabled
-                  ? "Aquí verás lo que tus clientes pidan desde la página."
-                  : "Cuando actives tu página, aquí podrás revisar lo que pide cada cliente."}
-              </Text>
-              <GhostButton label="Ir a mi página" onPress={() => setTab("design")} />
-            </Card>
-          )}
-          {groups.map(({ id, items, total }) => {
-            const first = items[0];
-            const sameNotes = items.every((item) => item.notes === first.notes);
-            const notes = sameNotes
-              ? first.notes
-              : items
-                  .filter((item) => item.notes)
-                  .map((item) => inquiryLabel(item, data.products) + " · " + item.notes)
-                  .join("\n");
-            return (
-              <Card key={id}>
-                <Eyebrow>Entrega solicitada · {when(first.delivery)}</Eyebrow>
-                <Text style={s.title}>{first.name}</Text>
-                <Text selectable style={s.text}>
-                  {first.phone}
-                </Text>
-                {sameNotes && !!first.notes && <Text style={s.text}>{first.notes}</Text>}
-                <Text style={s.label}>Por revisar · {money(total)}</Text>
-                {first.cart && (
-                  <>
-                    <PrimaryButton
-                      label="Revisar venta completa"
-                      disabled={dirty}
-                      busy={busy}
-                      onPress={() =>
-                        void send(async () => {
-                          const { lines } = await api<{ lines: Workshop["quotes"] }>(
-                            "business/sale-preview",
-                            session,
-                            { cart: first.cart },
-                          );
-                          open({
-                            kind: "sale",
-                            cart: first.cart!,
-                            draft: { lines, request: { ...first, notes } },
-                          });
-                        })
-                      }
-                    />
-                    <Text style={s.small}>
-                      Puedes gestionar una sola entrega o tramitar cada producto por separado.
-                    </Text>
-                  </>
-                )}
-                {items.map((r) => {
-                  const name = inquiryLabel(r, data.products);
-                  const label = r.quote ? "Retomar pedido" : "Cotizar y revisar";
-                  const review = () => void send(() => quote(r));
-                  return (
-                    <View
-                      key={r.id}
-                      style={{ gap: 10, borderTopWidth: 1, borderColor: "#E4E1D6", paddingTop: 12 }}
-                    >
-                      <Text style={s.label}>
-                        {r.quantity} × {name} · {money(r.quantity * r.price)}
-                      </Text>
-                      {!sameNotes && !!r.notes && <Text style={s.text}>{r.notes}</Text>}
-                      <View
-                        style={
-                          first.cart
-                            ? {
-                                flexDirection: "row",
-                                flexWrap: "wrap",
-                                justifyContent: "space-between",
-                                columnGap: 12,
-                              }
-                            : undefined
-                        }
-                      >
-                        {first.cart ? (
-                          <ItemAction
-                            icon="document-text-outline"
-                            item={name}
-                            label={label}
-                            disabled={busy || dirty}
-                            onPress={review}
-                          />
-                        ) : (
-                          <PrimaryButton label={label} busy={busy} disabled={dirty} onPress={review} />
-                        )}
-                        <ItemAction
-                          icon="archive-outline"
-                          item={name}
-                          label="Archivar"
-                          disabled={busy}
-                          onPress={() =>
-                            confirm(
-                              "Archivar producto",
-                              "Este producto saldrá de la bandeja. El cliente verá que no se aceptó. Las cotizaciones se conservan.",
-                              async () => {
-                                await api("business/review", session, { id: r.id, action: "archive" });
-                                setRequests(requests.filter((i) => i.id !== r.id));
-                                if (r.quote) archived(r.quote);
-                              },
-                            )
-                          }
-                        />
-                      </View>
-                      {dirty && (
-                        <Text style={s.small}>
-                          Guarda o descarta tus cambios de diseño antes de abrir el pedido.
-                        </Text>
-                      )}
-                    </View>
-                  );
-                })}
-              </Card>
-            );
-          })}
-        </>
+        <RequestInbox
+          groups={groups}
+          data={data}
+          today={today}
+          enabled={!!saved?.enabled}
+          busy={busy}
+          dirty={dirty}
+          error={error}
+          notice={notice}
+          design={() => setTab("design")}
+          refresh={() =>
+            void send(async () => {
+              notify("");
+              const latest = await api<Inbox>("business/catalog", session);
+              const known = new Set(groups.map((group) => group.id));
+              const count = groupRequests(latest.requests).filter((group) => !known.has(group.id)).length;
+              setRequests(latest.requests);
+              notify(
+                count === 1
+                  ? "1 solicitud nueva"
+                  : count
+                    ? count + " solicitudes nuevas"
+                    : "Bandeja actualizada",
+              );
+            })
+          }
+          call={(phone) =>
+            void send(async () => {
+              if (!/^\+?\d{7,15}$/.test(phone)) throw Error("Revisa el teléfono del cliente.");
+              await Linking.openURL("tel:" + phone);
+            })
+          }
+          archive={(item) =>
+            confirm(
+              "Rechazar producto",
+              item.name +
+                " verá que no aceptaste " +
+                item.quantity +
+                " × " +
+                inquiryLabel(item, data.products) +
+                ". Solo este producto saldrá de la bandeja." +
+                (item.quote ? " Se conserva la cotización." : ""),
+              async () => {
+                await api("business/review", session, { id: item.id, action: "archive" });
+                setRequests((prev) => prev.filter((i) => i.id !== item.id));
+                notify("Producto rechazado");
+                if (item.quote) archived(item.quote);
+              },
+            )
+          }
+          review={(items, together) =>
+            void send(async () => {
+              const first = items[0];
+              if (!together || !first.cart) return quote(first);
+              const { lines } = await api<{ lines: Workshop["quotes"] }>("business/sale-preview", session, {
+                cart: first.cart,
+              });
+              if (
+                lines.length !== items.length ||
+                items.some(
+                  (item) =>
+                    !lines.some(
+                      (q) =>
+                        q.snapshot.product.id === item.product &&
+                        q.snapshot.quantity === item.quantity &&
+                        q.snapshot.sale === item.quantity * item.price,
+                    ),
+                )
+              )
+                throw Error("La solicitud cambió. Actualiza la bandeja antes de continuar.");
+              open({
+                kind: "sale",
+                cart: first.cart,
+                draft: { lines, request: { ...first, notes: orderNotes(items, data.products) } },
+              });
+            })
+          }
+        />
       ) : (
         <>
           <StoreGuide
@@ -1090,7 +1043,7 @@ function Editor({
           )}
         </>
       )}
-      {!section && <FormError text={error} />}
+      {!section && tab !== "inbox" && <FormError text={error} />}
       {fullscreen && (
         <Sheet
           visible
