@@ -211,5 +211,15 @@ export async function receiveInvoice(
       JSON.stringify(lines),
     ],
   );
-  return { version, bill };
+  return {
+    version,
+    bill,
+    received: lines
+      .filter((line) => line.unit === 'u')
+      .map((line) => ({
+        offer: line.offer,
+        units: line.size * line.packs,
+        cents: line.cents,
+      })),
+  };
 }

@@ -241,7 +241,7 @@ function Business({ session }: { session: Session }) {
               <Suppliers reload={load} orders={() => setPage("suppliers/orders")} data={data} session={session} add={() => setPage("offer")} />
             )}
             {section === "purchases" && (
-              <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
+              <Purchases updating={loading || !!error} sell={sellNow} edit={setEdit} data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
               <Inventory key={page} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
@@ -557,6 +557,10 @@ function Business({ session }: { session: Session }) {
                 if (following) setEdit((existing) => existing ?? { ...following, forOrder: edit.forOrder });
                 else setError("Se guardó el registro. Actualiza para continuar.");
               });
+              return;
+            }
+            if (edit.received) {
+              void load();
               return;
             }
             const firstStep =

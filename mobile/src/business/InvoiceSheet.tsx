@@ -1,3 +1,4 @@
+import type { PurchaseReceipt } from "./receivedStock";
 import { PurchaseRow } from "./PurchaseRow";
 import { nextPending, entryLabel, stockAmount } from "./purchaseReview";
 import { longDay } from "../member/format";
@@ -240,7 +241,7 @@ function Ingredient({
   );
 }
 
-type Props = { data: Workshop; session: Session; close: () => void; saved: () => void };
+type Props = { data: Workshop; session: Session; close: () => void; saved: (receipt:PurchaseReceipt) => void };
 export function InvoiceSheet({ data, session, close, saved }: Props) {
   useMovementDraft(true);
   const today = todayEcuador();
@@ -378,8 +379,8 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
             tone: "primary",
             onPress: () =>
               void run(async () => {
-                await api("business/invoice", session, body);
-                saved();
+                const receipt=await api<PurchaseReceipt>("business/invoice", session, body);
+                saved(receipt);
                 close();
               }),
           },

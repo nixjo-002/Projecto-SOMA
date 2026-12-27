@@ -1018,7 +1018,12 @@ describeDb('Inventario y producción con PostgreSQL', () => {
   }
   it('vende tres de veinte camisetas y conserva el costo real sin descontar al simular', async () => {
     const { id, offer, details, product, line, sale } = await resale();
-    await stock.purchase(id, { version: 0, offer, packs: 20, cents: 10000 });
+    expect(
+      await stock.purchase(id, { version: 0, offer, packs: 20, cents: 10000 }),
+    ).toEqual({
+      version: 1,
+      received: [{ offer, units: 20, cents: 10000 }],
+    });
     await expect(stock.counterCart(id, sale)).resolves.toMatchObject({
       sale: 2400,
       cost: 1500,

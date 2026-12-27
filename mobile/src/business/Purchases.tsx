@@ -1,3 +1,6 @@
+import { ReceivedProducts } from "./ReceivedProducts";
+import type { PurchaseReceipt } from "./receivedStock";
+import type { Edit } from "./Editor";
 import { PurchaseRow } from "./PurchaseRow";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { useMemo, useState } from "react";
@@ -25,6 +28,9 @@ type Props = {
   refresh: () => void;
   go: (key: string) => void;
   initial?: string;
+  edit: (edit: Edit) => void;
+  sell: (id: string) => void;
+  updating: boolean;
 };
 
 function Supply({
@@ -132,7 +138,7 @@ function Supply({
   );
 }
 
-export function Purchases({ data, session, refresh, go, initial }: Props) {
+export function Purchases({ data, session, refresh, go, initial, edit, sell, updating }: Props) {
   const alerts = useMemo(() => supplyAlerts(data), [data]);
   const dates = useMemo(() => [...new Set(alerts.map((a) => a.date))], [alerts]);
   const [selected, pick] = useState(initial);
@@ -149,7 +155,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
   );
   const [invoice, importInvoice] = useState(false);
   const [direct, openDirect] = useState(initial === "new");
-  const [received, record] = useState(false);
+  const [received, record] = useState<PurchaseReceipt>();
   const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string } | undefined>(
     () => {
       const source = data.offers.find((o) => o.id === initial && o.unit === "u");
@@ -168,12 +174,16 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
               Ya sumamos los artículos al inventario y registramos el pago o la deuda.
             </Text>
             <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
-            {data.offers.some((o) => o.unit === "u") && (
-              <PurchaseRow
-                icon="pricetag-outline"
-                title="¿Lo vas a revender?"
-                hint="Crea o edita un producto y elige la compra como origen del costo."
-                onPress={() => go("product")}
+            {updating ? (
+              <Text style={s.small}>Actualizando artículos…</Text>
+            ) : (
+              <ReceivedProducts
+                key={received.version}
+                receipt={received}
+                data={data}
+                edit={edit}
+                go={go}
+                sell={sell}
               />
             )}
           </>
@@ -297,8 +307,8 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
           data={data}
           session={session}
           close={() => importInvoice(false)}
-          saved={() => {
-            record(true);
+          saved={(receipt) => {
+            record(receipt);
             refresh();
           }}
         />
@@ -310,7 +320,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
           lot={null}
           close={() => openDirect(false)}
           refresh={refresh}
-          onReceived={() => record(true)}
+          onReceived={record}
         />
       )}
       {!!ordering && (
@@ -325,7 +335,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
       {!!buy && (
         <StockSheet
           lot={null}
-          onReceived={() => record(true)}
+          onReceived={record}
           plan={buy}
           data={data}
           session={session}

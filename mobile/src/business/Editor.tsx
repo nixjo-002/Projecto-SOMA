@@ -1,3 +1,4 @@
+import {resaleEstimate,type ReceiptLine} from "./receivedStock";
 import { resaleOptions } from "./counterSale";
 import { todayEcuador } from "../member/finance/input";
 import { presentation } from "./simulation";
@@ -62,6 +63,7 @@ export type Edit = {
   product?: Product;
   variantOf?: Product;
   direct?: boolean;
+  received?:ReceiptLine;
   recipe?: string;
   original?: Recipe;
   prior?: Offer;
@@ -184,7 +186,7 @@ function ItemEditor({
     unit: edit.unit ?? "g",
     name: base?.name ?? edit.ingredient ?? edit.perServing?.name ?? presentationName(initialRecipe, "1"),
     recipe: base?.recipe ?? edit.recipe ?? "",
-    stockOffer: base?.stockOffer ?? "",
+    stockOffer: edit.received?.offer ?? base?.stockOffer ?? "",
     portions: String(base?.portions ?? 1),
     packaging: ((base?.packaging ?? 0) / 100).toFixed(2),
     price:
@@ -209,6 +211,7 @@ function ItemEditor({
   const [pricing, setPricing] = useState(false);
   const direct = kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
   const stockOptions=useMemo(()=>direct && data?resaleOptions(data.offers,data.stock.lots,data.stock.today??todayEcuador()):[],[data,direct]);
+  const estimate=edit.received && fields.stockOffer===edit.received.offer ? resaleEstimate(edit.received,fields.packaging,fields.price):null;
   const formatStep = kind === "product" && !direct && !edit.perServing && !pricing;
   const format = selectedRecipe ? presentation(selectedRecipe.portions, fields.portions) : null;
   const productUnit = saleUnit({ name: fields.name ?? "", portions: Number(fields.portions) });
@@ -529,7 +532,10 @@ function ItemEditor({
               guardar.
             </Text>
           )}
-          {previous && !pricing && (
+          {previous && edit.received && (
+            <Text style={s.text}>Al guardar, las próximas ventas de {previous.name} descontarán unidades de esta compra. Las ventas anteriores se conservan.</Text>
+          )}
+          {previous && !edit.received && !pricing && (
             <Text style={s.text}>
               Vas a crear la versión {previous.revision + 1}. Las cotizaciones anteriores conservarán su
               precio y receta.
@@ -818,8 +824,12 @@ function ItemEditor({
                 ? "Cada venta descontará una unidad del artículo elegido. SOMA calculará su costo según los lotes disponibles."
                 : stockOptions.length ? "Si eliges una compra, SOMA descontará las unidades vendidas. Con costo manual el inventario queda igual."
                 : "Al vender indicarás el costo. Para descontar existencias, registra una compra en unidades y vuelve a editar este producto."}>
-              <Choice items={[{key:"",label:"Indicar el costo al vender"},...stockOptions]}
-                hint="Buscar artículo o proveedor" selected={fields.stockOffer} onPick={v=>update("stockOffer",v)} />
+              {edit.received ? (
+                <Text style={s.label}>{data?.offers.find(o=>o.id===fields.stockOffer)?.name} · {edit.received.units} {edit.received.units===1?"unidad recibida":"unidades recibidas"}</Text>
+              ) : (
+                <Choice items={[{key:"",label:"Indicar el costo al vender"},...stockOptions]}
+                  hint="Buscar artículo o proveedor" selected={fields.stockOffer} onPick={v=>update("stockOffer",v)} />
+              )}
             </Field>
           )}
           {kind === "product" && !formatStep && (
@@ -844,6 +854,16 @@ function ItemEditor({
                 "price",
                 edit.perServing ? "Precio de catálogo (USD)" : "Precio por " + productUnit.one + " (USD)",
                 "money",
+              )}
+              {estimate && (
+                <View style={{gap:8}}>
+                  <Text style={s.label}>Costo por unidad con empaque · {money(estimate.cost)}</Text>
+                  {estimate.profit!==null && <Text accessibilityLiveRegion="polite" style={[s.label,{color:estimate.profit<0?brand.danger:brand.forest}]}>
+                    {estimate.profit<0?"Perderías "+money(-estimate.profit):estimate.profit===0?"Cubres el costo":"Te quedarían "+money(estimate.profit)} por unidad
+                  </Text>}
+                  {estimate.suggested!==null&&<GhostButton label={"Usar "+money(estimate.suggested)+" para un margen del 30 %"} onPress={()=>update("price",(estimate.suggested!/100).toFixed(2))}/>}
+                  <Text style={s.small}>Estimación con esta compra. Al vender, SOMA usa los costos de los lotes que salen.</Text>
+                </View>
               )}
               {selectedRecipe && (
                 <ProductEstimate
@@ -1051,6 +1071,8 @@ function ItemEditor({
                     ? "Guardar y cotizar"
                     : edit.perServing
                       ? "Guardar producto y revisar cotización"
+                      : previous && edit.received
+                        ? "Guardar vínculo y precio"
                       : previous
                         ? "Guardar versión " + (previous.revision + 1)
                         : kind === "quote"

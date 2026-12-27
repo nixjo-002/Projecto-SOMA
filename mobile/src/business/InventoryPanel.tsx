@@ -1,3 +1,4 @@
+import type { PurchaseReceipt } from "./receivedStock";
 import { expiryWindow } from "./dailyBrief";
 import { OpeningSheet } from "./OpeningSheet";
 import { PurchaseRow } from "./PurchaseRow";
@@ -390,7 +391,7 @@ export function StockSheet({
 }: Props & {
   lot: Lot | null;
   close: () => void;
-  onReceived?: () => void;
+  onReceived?: (receipt:PurchaseReceipt) => void;
   plan?: { id: string; packs: number; cents: number; replace?: string };
 }) {
   useMovementDraft(true);
@@ -461,11 +462,11 @@ export function StockSheet({
   async function send(body: object) {
     setBusy(true);
     try {
-      await api("business/" + (lot ? "discard" : "purchase"), session, {
+      const receipt=await api<PurchaseReceipt>("business/" + (lot ? "discard" : "purchase"), session, {
         ...body,
         version: data.stock.version,
       });
-      if (!lot) onReceived?.();
+      if (!lot) onReceived?.(receipt);
       close();
       refresh();
     } catch (e) {
@@ -566,8 +567,8 @@ export function StockSheet({
         data={data}
         session={session}
         close={() => importInvoice(false)}
-        saved={() => {
-          onReceived?.();
+        saved={(receipt) => {
+          onReceived?.(receipt);
           close();
           refresh();
         }}

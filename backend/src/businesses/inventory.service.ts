@@ -538,7 +538,7 @@ export class InventoryService {
         d.expiry,
       ],
     );
-    return this.record(c, id, 'purchase', {
+    const result = await this.record(c, id, 'purchase', {
       ...offer,
       ...(supply === undefined ? {} : { supply, paid }),
       purchasedOffer: d.offer,
@@ -549,6 +549,19 @@ export class InventoryService {
       cents: d.cents,
       lot: lot.id,
     });
+    return {
+      ...result,
+      received:
+        offer.unit === 'u'
+          ? [
+              {
+                offer: (d.replace ?? d.offer).toLowerCase(),
+                units: amount / 100,
+                cents: d.cents,
+              },
+            ]
+          : [],
+    };
   }
   discard(owner: string, d: DiscardDto) {
     return lockBusiness(this.db, owner, async (c, id) => {

@@ -71,3 +71,15 @@ La migración `1798332500000_business-resale.ts` agrega una referencia opcional 
 Cada unidad vendida descuenta una unidad comprada. Se usan primero los lotes con vencimiento más cercano, excluyendo los caducados. Las referencias distintas conservan saldos independientes. Dos productos que señalan la misma referencia comparten las existencias. El costo incluye el empaque y las salidas alimentan la sugerencia de reposición de las últimas cuatro semanas.
 
 El vínculo cubre ventas inmediatas de artículos por unidad. Si el proveedor o la presentación cambian y se crea otra referencia, sus lotes quedan separados. El modo manual sigue disponible para artículos sin vínculo. Los pedidos programados y las cotizaciones aún requieren receta.
+
+## De la compra a la venta · Acceso desde el comprobante
+
+La respuesta de compra manual y de factura incluye `received` con la referencia de inventario, las unidades y los centavos reales de cada línea recibida por unidad. Si una línea se asignó a un artículo existente, se devuelve el destino del lote. No hay migración adicional. La app también admite respuestas anteriores sin este campo.
+
+En **Compras**, después de guardar una compra o importar una factura, revisar **Artículos recibidos**. Las líneas de una misma referencia se suman. Dos referencias con el mismo nombre permanecen separadas.
+
+- Para un artículo nuevo, pulsar **Crear producto para vender** y comprobar nombre, referencia, empaque y precio. El precio de venta se deja en blanco hasta que la persona lo indique o acepte la sugerencia.
+- Si ya se vende con costo manual, usar **Vincular a un producto existente**. Solo aparecen productos actuales de una unidad sin receta ni vínculo. Verificar el nombre y el precio antes de confirmar. Las ventas anteriores conservan su costo.
+- Si la referencia ya tiene un producto, comprobar que aparece **Vender**. Cuando hay varios, usar **Ver productos** para elegir. El comprobante sigue visible al guardar cada ficha hasta salir de Compras.
+
+La sugerencia usa el costo medio de esta compra y el empaque por unidad. Divide el costo entre 0,70 y redondea el precio hacia arriba al centavo para un margen del 30 %. Con costo de $5 y sin empaque ofrece $7,15. El costo final depende de los lotes efectivamente consumidos. Pagar la deuda del proveedor es una operación independiente de cobrar al cliente.

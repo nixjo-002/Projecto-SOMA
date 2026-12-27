@@ -25,7 +25,7 @@ suite('Factura de proveedor', () => {
       ],
     );
     await shop.create(owner, 'Taller');
-    const { id } = await shop.summary(owner);
+    const { id } = (await shop.summary(owner))!;
     const flour = await shop.offer(owner, {
       name: 'Harina',
       supplier: 'Molino',
@@ -47,6 +47,8 @@ suite('Factura de proveedor', () => {
     const sugar = {
       ...line,
       name: 'Azúcar',
+      size: 10,
+      unit: 'u',
       code: '002',
       description: 'AZ BL',
       packs: 1,
@@ -90,6 +92,16 @@ suite('Factura de proveedor', () => {
       stock.invoice(owner, d),
     ]);
     expect(result.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const saved = result.find((r) => r.status === 'fulfilled');
+    const [{ id: sugarId }] = (
+      await pool.query<{ id: string }>(
+        "SELECT id FROM business_offers WHERE business_id=$1 AND name='Azúcar'",
+        [id],
+      )
+    ).rows;
+    expect(saved).toMatchObject({
+      value: { received: [{ offer: sugarId, units: 10, cents: 200 }] },
+    });
     await expect(stock.invoice(owner, { ...d, version: 2 })).rejects.toThrow(
       'ya está',
     );
@@ -138,5 +150,32 @@ suite('Factura de proveedor', () => {
     await expect(
       stock.invoice(owner, { ...d, number: '001-002-000000002', version: 2 }),
     ).rejects.toThrow('cerrado');
+
+    if (saved?.status !== 'fulfilled')
+      throw new Error('Falta la factura confirmada');
+    const [received] = saved.value.received;
+    const product = await shop.product(owner, {
+      name: 'Azúcar individual',
+      price: 50,
+      packaging: 5,
+      portions: 1,
+      stockOffer: received.offer,
+    });
+    const sale = await stock.counterCart(owner, {
+      items: [{ product: product.id, source: 'stock', quantity: 3, price: 50 }],
+      confirm: true,
+      expectedCost: 75,
+      method: 'cash',
+      version: saved.value.version,
+    });
+    expect(sale).toMatchObject({
+      sale: 150,
+      profit: 75,
+      items: [{ remaining: 7 }],
+    });
+    expect(await cashBook(pool, id)).toMatchObject({
+      balance: -301,
+      bills: [{ remaining: 250 }],
+    });
   });
 });
