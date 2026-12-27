@@ -14,7 +14,6 @@ import { OffersPanel } from "../../business/OffersPanel";
 import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
-import { InsightsPanel } from "../../business/InsightsPanel";
 import { SupplyOrdersPanel } from "../../business/SupplyOrdersPanel";
 import { Suppliers } from "../../business/Suppliers";
 import { Purchases } from "../../business/Purchases";
@@ -238,9 +237,6 @@ function Business({ session }: { session: Session }) {
                 reload={load}
                 orders={() => setPage("balances")}
               />
-            )}
-            {section === "insights" && (
-              <InsightsPanel plan={page === "insights/plan"} data={data} session={session} inventory={() => setPage("stock")} />
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel

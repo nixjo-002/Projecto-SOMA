@@ -56,7 +56,8 @@ it("cuenta una sola entrega por carrito y conserva saldos de entregados y antici
 });
 it("solo ofrece áreas activas para el negocio", () => {
   const keys = sections({}).flatMap((g) => g.items.map((i) => i[0]));
-  expect(keys).toHaveLength(10);
+  expect(keys).toHaveLength(9);
+  expect(sections({}).every(({ items }) => items.length > 0)).toBe(true);
   expect(keys).toContain("suppliers");
   expect(keys).toContain("purchases");
   expect(keys).not.toContain("cash");
@@ -186,6 +187,8 @@ it("prioriza Caja en repostería y deja Recetas junto a Productos en Más", () =
   expect(businessTabs(pastry).map(([key]) => key)).toEqual(["results", "order", "cash", "stock", "more"]);
   const extra = moreSections(pastry).flatMap(({ items }) => items.map(([key]) => key));
   expect(extra).not.toContain("cash");
+  expect(extra).not.toContain("insights");
+  expect(moreSections(pastry).map(({ name }) => name)).not.toContain("Finanzas");
   expect(extra).toContain("recipe");
   expect(businessTabs({ ...pastry, cash: undefined })[2][0]).toBe("recipe");
   expect(businessTabs({ recipes: [], cash })[2][0]).toBe("product");

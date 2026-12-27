@@ -354,10 +354,10 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
                   <Text style={s.small}>
                     Resultado por {l.quantity} {l.quantity === 1 ? "unidad" : "unidades"} · {money(l.profit)}
                   </Text>
+                  <GhostButton label="Revisar precio de venta" onPress={() => edit({ kind: "product", product: l.product })} />
                 </View>
               )}
             </Browse>
-            <GhostButton label="Revisar precios de venta" onPress={() => go("insights/plan")} />
           </Card>
         )}
         <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />

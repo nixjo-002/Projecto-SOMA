@@ -27,7 +27,6 @@ export const groups = [
     name: "Finanzas",
     items: [
       ["cash", "Caja", "wallet-outline"],
-      ["insights", "Resultados", "stats-chart-outline"],
     ],
   },
 ] as const;
@@ -37,7 +36,7 @@ export function sections(data: Pick<Workshop, "cash" | "localCatalog">) {
     items: [...g.items].filter(([key]) =>
       key === "catalog" ? data.localCatalog : key === "cash" ? !!data.cash : true,
     ),
-  }));
+  })).filter(({ items }) => items.length > 0);
 }
 type NavigationData = Pick<Workshop, "activity" | "recipes" | "cash" | "localCatalog">;
 
