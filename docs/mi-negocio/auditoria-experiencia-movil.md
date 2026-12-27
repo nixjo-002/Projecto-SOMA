@@ -77,3 +77,20 @@ En otro ejercicio, una caja de cuatro brownies a $10,50 dejó $1,91 si las ocho 
 [Cantidad en cajas](primer-pedido-cajas.png) · [Resumen antes de elegir cliente](primer-pedido-ganancia.png)
 
 El recorrido en el teléfono llegó hasta la revisión previa a guardar. El alta desde una cuenta vacía, la confirmación, el cobro y la cancelación requieren otra prueba manual con una cuenta desechable. Las pruebas de PostgreSQL cubren reservas, saldos y cancelación.
+
+### De la compra al consumo en panadería
+
+| Situación | Acción | Qué cambia |
+| --- | --- | --- |
+| Consulté cuánto cuesta la harina | En **Insumos**, guardar el precio del paquete | Queda una referencia para calcular recetas. Las existencias y la caja siguen iguales. |
+| Pedí harina para otro día | En **Compras**, abrir **Proveedores, órdenes y precios** y crear una orden | Queda pendiente de recepción. SOMA no envía mensajes al proveedor. |
+| Llegó la harina de esa orden | Abrir la orden y registrar solo los paquetes recibidos | Se suma lo recibido y se registra el pago o la deuda. El resto de la orden sigue pendiente. |
+| Compré directamente en la tienda | Usar **Registrar compra** desde **Compras** o **Inventario** | Es la misma entrada en ambos lugares. Registrar cada ingrediente una vez, con su propio importe. |
+| Quiero comprobar cuánto queda | Abrir **Inventario** y desplegar los lotes del ingrediente | Se ven cantidad, valor y caducidad. Se excluyen del disponible los lotes vencidos. Una preparación se cuenta en porciones. |
+| Voy a hornear | Revisar el consumo y confirmar el inicio de la preparación | Se descuentan ingredientes y porciones reutilizadas. Una simulación o cotización deja intactas las existencias. |
+
+En Android se probaron dos paquetes de harina de 1000 g a $5,50. Al contado la revisión mostró $11 de salida de caja y $0 de deuda. A crédito mostró $0 de salida y $11 por pagar el 30/12/2026. En ambos casos se proyectaron 2000 g disponibles. Se salió antes de confirmar para conservar los datos de la cuenta. [Ver la revisión a crédito](compra-harina-credito.png).
+
+Una factura con varios ingredientes requiere una entrada por ingrediente. La compra registra el costo real del lote y conserva la referencia usada por las recetas. El inventario mantiene separados los registros de precio de cada presentación. Los sustitutos aceptados cuentan para la presentación de destino y conservan el origen del lote.
+
+Se comprobaron en PostgreSQL local la recepción parcial, el rechazo de una recepción duplicada, los abonos y la cancelación del resto de una orden. En móvil se probaron las cantidades por oferta, la caducidad y el consumo de un mismo ingrediente en varias etapas.

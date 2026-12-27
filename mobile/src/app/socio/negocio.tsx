@@ -232,7 +232,7 @@ function Business({ session }: { session: Session }) {
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
-              <Inventory orders={() => setPage("suppliers/orders")} addOffer={() => setPage("offer")} data={data} session={session} refresh={load} />
+              <Inventory orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda
@@ -245,7 +245,7 @@ function Business({ session }: { session: Session }) {
               />
             )}
             {section === "customer" && <Customers data={data} open={setTask} />}
-            {section === "offer" && <OffersPanel offers={data.offers} edit={setEdit} />}
+            {section === "offer" && <OffersPanel buy={() => setPage("purchases/new")} offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
               <>
                 <CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />

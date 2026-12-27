@@ -75,14 +75,24 @@ function PriceRow({ line, best, edit }: { line: PriceLine; best: boolean; edit: 
   );
 }
 
-export function OffersPanel({ offers, edit }: { offers: Offer[]; edit: (v: Edit) => void }) {
+export function OffersPanel({
+  offers,
+  edit,
+  buy,
+}: {
+  buy: () => void;
+  offers: Offer[];
+  edit: (v: Edit) => void;
+}) {
   const groups = useMemo(() => offerHistory(offers), [offers]);
   return (
     <>
+      <Text style={s.text}>
+        Guarda precios para calcular recetas. Si ya recibiste los ingredientes, registra la compra para que
+        entren al inventario.
+      </Text>
       <PrimaryButton label="Registrar precio" onPress={() => edit({ kind: "offer" })} />
-      {!offers.length && (
-        <Text style={s.text}>Registra un ingrediente y compara ofertas por kilo, litro o unidad.</Text>
-      )}
+      <GhostButton label="Ya compré los ingredientes" onPress={buy} />
       <Browse
         alwaysSearch
         items={groups}

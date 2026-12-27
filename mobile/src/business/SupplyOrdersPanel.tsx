@@ -1,3 +1,4 @@
+import { purchaseBalance } from "./inventory";
 import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -77,6 +78,7 @@ export function SupplyForm({
       }
       const cents = numberField(cost, "Costo recibido", true, 1, 100000000);
       const { paid, due } = splitPurchase(cents, payment);
+      const balance = purchaseBalance(data.stock.lots, data.stock.today ?? today, id, item.size * packs);
       confirm({
         body: {
           ...base,
@@ -89,7 +91,19 @@ export function SupplyForm({
         },
         summary:
           summary +
-          " · Costo " +
+          "\nInventario · " +
+          balance.before +
+          " " +
+          item.unit +
+          " + " +
+          packs * item.size +
+          " " +
+          item.unit +
+          " = " +
+          balance.after +
+          " " +
+          item.unit +
+          "\nCosto " +
           money(cents) +
           (expiry ? "\nCaducidad · " + date(expiry) : "") +
           "\nSalida de caja · " +
@@ -149,6 +163,12 @@ export function SupplyForm({
         </>
       ) : (
         <>
+          {!order && (
+            <Text style={s.small}>
+              Usa una orden si todavía esperas la entrega. Cuando recibas los paquetes, registra aquí la
+              cantidad y el pago. SOMA no envía la orden al proveedor.
+            </Text>
+          )}
           {!order &&
             !initial &&
             (options.length ? (

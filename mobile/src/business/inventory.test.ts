@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { stockValue, netPurchases, rawAmount, missingSupplies, purchaseTotals, type Run } from "./inventory";
+import {
+  consumptionBalances,
+  stockGroups,
+  purchaseBalance,
+  stockValue,
+  netPurchases,
+  rawAmount,
+  missingSupplies,
+  purchaseTotals,
+  type Run,
+} from "./inventory";
 it("respeta las centésimas y exige unidades enteras", () => {
   expect(rawAmount("12,35", "g", "Harina")).toBe(1235);
   expect(rawAmount("2", "u", "Huevos")).toBe(200);
@@ -84,5 +94,26 @@ it("suma el faltante de varias etapas, respeta las correcciones y excluye vencid
   expect(missingSupplies(run, stock, today, {})).toEqual([{ id: "a", shortage: 140 }]);
   expect(missingSupplies(run, stock, today, { masaa: "10,25" })).toEqual([{ id: "a", shortage: 30.25 }]);
   expect(missingSupplies(run, stock, today, { masaa: "50", cremaa: "50" })).toEqual([]);
+  expect(consumptionBalances(run, stock, today, { masaa: "10,25", cremaa: "50" })).toEqual([
+    { id: "a", before: 100, used: 60.25, after: 39.75, shortage: 0 },
+  ]);
   expect(lot.remaining).toBe(10000);
+});
+
+it("muestra el saldo por oferta, sin mezclar precios, vencidos ni recetas", () => {
+  const flour = { id: "l1", offer: "a", recipe: null, remaining: 12525, value: 25, created: "" };
+  const lots = [
+    flour,
+    { ...flour, id: "l2", purchasedOffer: "b", remaining: 50000, expiry: "2026-12-26" },
+    { ...flour, id: "l3", expiry: "2026-12-25" },
+    { ...flour, id: "l4", offer: "b" },
+    { ...flour, id: "l5", offer: null, recipe: "pan", remaining: 3 },
+  ];
+  const rows = stockGroups(lots, "2026-12-26");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toMatchObject({ quantity: 625.25, value: 50, expired: 1 });
+  expect(rows[0].lots).toHaveLength(3);
+  expect(rows[2].quantity).toBe(3);
+  expect(purchaseBalance(lots, "2026-12-26", "a", 2000)).toEqual({ before: 625.25, after: 2625.25 });
+  expect(purchaseBalance([], "2026-12-26", "a", 1000)).toEqual({ before: 0, after: 1000 });
 });

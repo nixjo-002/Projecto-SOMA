@@ -5,6 +5,7 @@ import { brand, space, typography } from "../brand";
 import { GhostButton, PrimaryButton } from "../member/finance/kit";
 import { weekdayLong } from "../member/format";
 import { Card, Eyebrow, s } from "../member/ui";
+import { Details } from "./Details";
 import { Browse, Choice } from "./Browse";
 import { supplyAlerts } from "./insights";
 import { SupplyForm } from "./SupplyOrdersPanel";
@@ -72,7 +73,7 @@ function Supply({
       ) : (
         <Text style={s.text}>Sin precio vigente. Revisa las ofertas en Insumos.</Text>
       )}
-      {!waiting && <GhostButton label="Crear orden de compra" onPress={order} />}
+      {!waiting && <GhostButton label="Anotar orden para recibir después" onPress={order} />}
       {saving > 0 && (
         <Text style={typography.label}>
           Con {choices[0].supplier} pagarías {money(saving)} menos por esta cantidad.
@@ -144,14 +145,36 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
     () => new Map(data.stock.supplies?.filter(pending).map((o) => [o.offer, o.number])),
     [data],
   );
+  const [direct, openDirect] = useState(initial === "new");
+  const [received, record] = useState(false);
   const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string }>();
   const risks = useMemo(() => review(data, 0).lines.filter((l) => l.cost > l.original), [data]);
   const total = lines.reduce((n, l) => n + l.estimate, 0);
   return (
     <>
+      <Card>
+        <Text style={s.title}>{received ? "Compra registrada" : "¿Ya recibiste la compra?"}</Text>
+        <Text style={s.text}>
+          {received
+            ? "La entrada ya se registró. Puedes comprobar la cantidad y el valor de cada lote en Inventario."
+            : "Al confirmar, SOMA suma los ingredientes al inventario y registra el pago o la deuda."}
+        </Text>
+        <PrimaryButton
+          label={received ? "Registrar otro ingrediente" : "Registrar compra"}
+          onPress={() => openDirect(true)}
+        />
+        <GhostButton label="Ver existencias" onPress={() => go("stock")} />
+        {!!active.size && (
+          <GhostButton
+            label={"Recibir órdenes pendientes · " + active.size}
+            onPress={() => go("suppliers/orders")}
+          />
+        )}
+      </Card>
       {date ? (
         <>
           <View style={{ paddingHorizontal: space.page, gap: space.small }}>
+            <Text style={s.title}>Lo que falta para tus pedidos</Text>
             {dates.length > 1 ? (
               <Choice
                 selected={date}
@@ -165,6 +188,10 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
             <Text style={[typography.heading, { fontSize: 34, color: brand.forest }]}>{money(total)}</Text>
             <Text style={s.text}>
               Compra estimada · {lines.length === 1 ? "1 insumo" : lines.length + " insumos"}
+            </Text>
+            <Text style={s.small}>
+              Ya descontamos las existencias útiles. Una orden al proveedor solo suma inventario cuando
+              recibes la entrega.
             </Text>
             {dates[0] !== date && (
               <Text style={s.small}>Esta cantidad supone que ya hiciste las compras de días anteriores.</Text>
@@ -194,37 +221,52 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
           </Browse>
         </>
       ) : (
-        <Card>
-          <Text style={s.title}>Sin compras pendientes</Text>
-          <Text style={s.text}>
-            Aquí verás lo que falta para los pedidos confirmados antes de empezar a producir.
-          </Text>
-          <GhostButton label="Abrir inventario" onPress={() => go("stock")} />
-        </Card>
+        <Text style={s.text}>
+          Por ahora no faltan ingredientes para pedidos confirmados. Puedes comprar para tener reserva.
+        </Text>
       )}
       {!!risks.length && (
-        <Card>
-          <Eyebrow>Margen en riesgo · Catálogo</Eyebrow>
-          <Text style={s.text}>
-            Con los últimos precios de reposición ganarías menos al mantener el precio de venta.
-          </Text>
-          <Browse items={risks} label={(l) => l.product.name} hint="Buscar producto">
-            {(l) => (
-              <View key={l.id}>
-                <Text style={s.label}>
-                  {l.product.name} · {money(l.cost - l.original)} menos
-                </Text>
-                <Text style={s.small}>
-                  Resultado por {l.quantity} {l.quantity === 1 ? "unidad" : "unidades"} · {money(l.profit)}
-                </Text>
-              </View>
-            )}
-          </Browse>
-          <GhostButton label="Revisar precios de venta" onPress={() => go("insights/plan")} />
-        </Card>
+        <Text style={s.label}>
+          Revisa los precios de {risks.length === 1 ? "1 producto" : risks.length + " productos"} con menor
+          ganancia estimada.
+        </Text>
       )}
-      <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
-      <GhostButton label="Proveedores y solicitudes" onPress={() => go("suppliers")} />
+      <Details label="Proveedores, órdenes y precios">
+        <GhostButton label="Pedir al proveedor o recibir entregas" onPress={() => go("suppliers/orders")} />
+        {!!risks.length && (
+          <Card>
+            <Eyebrow>Margen en riesgo · Catálogo</Eyebrow>
+            <Text style={s.text}>
+              Con los últimos precios de reposición ganarías menos al mantener el precio de venta.
+            </Text>
+            <Browse items={risks} label={(l) => l.product.name} hint="Buscar producto">
+              {(l) => (
+                <View key={l.id}>
+                  <Text style={s.label}>
+                    {l.product.name} · {money(l.cost - l.original)} menos
+                  </Text>
+                  <Text style={s.small}>
+                    Resultado por {l.quantity} {l.quantity === 1 ? "unidad" : "unidades"} · {money(l.profit)}
+                  </Text>
+                </View>
+              )}
+            </Browse>
+            <GhostButton label="Revisar precios de venta" onPress={() => go("insights/plan")} />
+          </Card>
+        )}
+        <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
+        <GhostButton label="Proveedores y solicitudes" onPress={() => go("suppliers")} />
+      </Details>
+      {direct && (
+        <StockSheet
+          data={data}
+          session={session}
+          lot={null}
+          close={() => openDirect(false)}
+          refresh={refresh}
+          onReceived={() => record(true)}
+        />
+      )}
       {!!ordering && (
         <SupplyForm
           initial={{ offer: ordering.id, packs: ordering.packs, expected: date }}
@@ -237,6 +279,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
       {!!buy && (
         <StockSheet
           lot={null}
+          onReceived={() => record(true)}
           plan={buy}
           data={data}
           session={session}

@@ -1,5 +1,8 @@
 import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
-import { splitPurchase } from "./supplyOrders";
+import { Editor } from "./Editor";
+import { Details } from "./Details";
+import { SupplyForm } from "./SupplyOrdersPanel";
+import { pending, type SupplyOrder, splitPurchase } from "./supplyOrders";
 import { ReplenishmentPanel } from "./ReplenishmentPanel";
 import { expired, horizon, replenishment } from "./replenishment";
 import { todayEcuador } from "../member/finance/input";
@@ -25,8 +28,8 @@ import {
   Sheet,
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
-import { money, numberField, offerLabel, type Workshop } from "./model";
-import { stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
+import { money, numberField, type Offer, type Workshop } from "./model";
+import { stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = { purchase: "Compra", discard: "Baja", start: "Consumo", finish: "Costo del pedido" };
@@ -45,12 +48,13 @@ function describe(data: Workshop, l: Lot) {
     amount: l.recipe ? l.remaining : l.remaining / 100,
   };
 }
-export function Inventory(props: Props & { addOffer: () => void; orders: () => void }) {
+export function Inventory(props: Props & { purchases: () => void; orders: () => void }) {
   const { data } = props;
   const { lots, events } = data.stock;
   const today = data.stock.today ?? todayEcuador();
   const end = horizon(today);
   const totals = useMemo(() => stockValue(lots.filter((l) => !expired(l, today))), [lots, today]);
+  const groups = useMemo(() => stockGroups(lots, today), [lots, today]);
   const rows = useMemo(() => replenishment(data, today), [data, today]);
   const alerts = rows.filter((r) => r.packs || r.low || r.beforeDelivery).length;
   const stale = lots.filter((l) => expired(l, today));
@@ -61,24 +65,13 @@ export function Inventory(props: Props & { addOffer: () => void; orders: () => v
     <>
       {mode === "lots" && (
         <Card>
-          <Eyebrow>Inventario disponible</Eyebrow>
+          <Eyebrow>Valor disponible en inventario</Eyebrow>
           <Text style={[s.title, { fontSize: 30 }]}>{money(totals.total)}</Text>
-          {totals.total > 0 && (
-            <View style={{ flexDirection: "row", height: 9, borderRadius: 5, overflow: "hidden" }}>
-              <View style={{ flex: totals.supplies, backgroundColor: brand.forest }} />
-              <View style={{ flex: totals.prepared, backgroundColor: brand.gold }} />
-            </View>
-          )}
-          <Amount
-            label={"Insumos · " + lotCount(totals.count)}
-            value={totals.supplies}
-            color={brand.forest}
-          />
-          <Amount
-            label={"Preparaciones · " + lotCount(lots.length - stale.length - totals.count)}
-            value={totals.prepared}
-            color={brand.gold}
-          />
+          <Text style={s.small}>
+            {lots.length
+              ? "Al iniciar la preparación se descuentan los ingredientes que uses. Cotizar o simular no cambia las cantidades."
+              : "Registra lo que ya recibiste. Cada compra suma existencias, incluso si la pagarás después."}
+          </Text>
           {!!stale.length && (
             <Text style={[s.label, { color: brand.danger }]}>
               Por dar de baja · {lotCount(stale.length)} · {money(stockValue(stale).total)}
@@ -88,78 +81,110 @@ export function Inventory(props: Props & { addOffer: () => void; orders: () => v
           {!!alerts && (
             <GhostButton label={"Revisar reposición · " + alerts} onPress={() => setMode("restock")} />
           )}
-          {data.offers.length ? (
-            <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
-          ) : (
-            <GhostButton label="Registrar el primer insumo" onPress={props.addOffer} />
+          <PrimaryButton label="Registrar compra" onPress={() => setEdit("buy")} />
+          <GhostButton label="Ver qué falta comprar" onPress={props.purchases} />
+          {!lots.length && !events.length && !rows.length && !!data.offers.length && (
+            <GhostButton label="Definir una reserva mínima" onPress={() => setMode("restock")} />
           )}
         </Card>
       )}
-      <Segmented
-        value={mode}
-        options={[
-          { value: "lots", label: "Lotes" },
-          { value: "restock", label: "Reponer" },
-          { value: "events", label: "Historial" },
-        ]}
-        onChange={setMode}
-      />
+      {(lots.length > 0 || events.length > 0 || rows.length > 0 || mode !== "lots") && (
+        <Segmented
+          adaptive
+          value={mode}
+          options={[
+            { value: "lots", label: "Existencias" },
+            { value: "restock", label: "Reponer" },
+            { value: "events", label: "Historial" },
+          ]}
+          onChange={setMode}
+        />
+      )}
       {mode === "restock" ? (
         <ReplenishmentPanel {...props} today={today} rows={rows} />
       ) : mode === "lots" ? (
         <>
-          {!lots.length && (
-            <Text style={s.text}>
-              Registrar el precio de un insumo no agrega existencias. Cuando lo compres, registra la cantidad
-              que recibiste.
+          {!!lots.length && (
+            <Text style={s.small}>
+              Agrupamos las compras por ingrediente, proveedor y precio registrado. Cada lote conserva su
+              fecha de vencimiento.
             </Text>
           )}
           <Browse
-            items={lots}
+            items={groups}
             hint="Buscar existencia o proveedor"
-            label={(l) => {
-              const i = describe(data, l);
-              return i.name + " " + i.origin;
-            }}
+            label={(g) =>
+              g.lots
+                .map((l) => {
+                  const i = describe(data, l);
+                  return i.name + " " + i.origin;
+                })
+                .join(" ")
+            }
           >
-            {(l) => {
-              const item = describe(data, l);
+            {(g) => {
+              const first = g.lots[0];
+              const item = describe(data, first);
+              const offer = data.offers.find((o) => o.id === first.offer);
               return (
-                <Card key={l.id}>
+                <Card key={g.id}>
                   <View style={s.row}>
                     <ItemIcon
                       icon={item.icon}
                       name={item.name ?? ""}
-                      kind={l.offer ? "supply" : "product"}
-                      size={52}
+                      kind={offer ? "supply" : "product"}
+                      size={50}
                     />
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={s.title}>{item.name}</Text>
                       <Text style={s.small}>
-                        {item.origin} · {l.created}
+                        {offer
+                          ? offer.supplier +
+                            " · " +
+                            offer.size +
+                            " " +
+                            offer.unit +
+                            " · Referencia " +
+                            money(offer.cents)
+                          : item.origin}
                       </Text>
                     </View>
                   </View>
-                  {!!l.expiry && (
-                    <Text style={[s.label, expired(l, today) && { color: brand.danger }]}>
-                      {expired(l, today)
-                        ? "Vencido · No disponible"
-                        : l.expiry === today
-                          ? "Vence hoy"
-                          : "Vence"}{" "}
-                      · {l.expiry.split("-").reverse().join("/")}
+                  <Amount label={g.quantity + " " + item.unit + " disponibles"} value={g.value} />
+                  {!!g.expired && (
+                    <Text style={[s.label, { color: brand.danger }]}>
+                      Fuera del disponible por caducidad · {lotCount(g.expired)}
                     </Text>
                   )}
-                  <Amount label={item.amount + " " + item.unit} value={l.value} />
-                  <View style={s.divider} />
-                  <View style={{ alignItems: "flex-end" }}>
-                    <ItemAction
-                      icon="remove-circle-outline"
-                      label="Dar de baja"
-                      item={[item.name, item.origin, l.created].join(" · ")}
-                      onPress={() => setEdit(l)}
-                    />
-                  </View>
+                  <Details
+                    label={"Ver " + lotCount(g.lots.length) + " y registrar bajas"}
+                    initiallyOpen={!!g.expired}
+                  >
+                    {g.lots.map((l) => {
+                      const detail = describe(data, l);
+                      return (
+                        <View key={l.id} style={{ gap: 5 }}>
+                          <View style={s.divider} />
+                          <Text style={s.small}>
+                            {detail.origin} · {l.created}
+                          </Text>
+                          <Amount label={detail.amount + " " + detail.unit} value={l.value} />
+                          {!!l.expiry && (
+                            <Text style={[s.label, expired(l, today) && { color: brand.danger }]}>
+                              {expired(l, today) ? "Vencido" : l.expiry === today ? "Vence hoy" : "Vence"} ·{" "}
+                              {l.expiry.split("-").reverse().join("/")}
+                            </Text>
+                          )}
+                          <ItemAction
+                            icon="remove-circle-outline"
+                            label="Dar de baja"
+                            item={[detail.name, detail.origin, l.created].join(" · ")}
+                            onPress={() => setEdit(l)}
+                          />
+                        </View>
+                      );
+                    })}
+                  </Details>
                 </Card>
               );
             }}
@@ -178,6 +203,14 @@ export function Inventory(props: Props & { addOffer: () => void; orders: () => v
                 <Text style={s.label}>
                   {v.name} · {money(v.cents)}
                 </Text>
+                {kind === "purchase" && (
+                  <Text style={s.small}>
+                    Al recibir · Pagaste {money(v.paid ?? v.cents)}
+                    {v.paid !== undefined && v.paid < v.cents
+                      ? " · Quedaron a crédito " + money(v.cents - v.paid)
+                      : ""}
+                  </Text>
+                )}
                 {!!v.amount && (
                   <Text style={s.text}>
                     {v.prepared ? v.amount : v.amount / 100} {v.unit} · {v.reason ?? v.supplier}
@@ -199,9 +232,11 @@ export function StockSheet({
   close,
   refresh,
   plan,
+  onReceived,
 }: Props & {
   lot: Lot | null;
   close: () => void;
+  onReceived?: () => void;
   plan?: { id: string; packs: number; cents: number; replace?: string };
 }) {
   useMovementDraft(true);
@@ -209,8 +244,41 @@ export function StockSheet({
     () => (plan || lot ? new Set<string>() : currentIds(data.offers)),
     [data.offers, plan, lot],
   );
-  const [id, pick] = useState(plan?.id ?? data.offers.find((o) => current.has(o.id))?.id ?? "");
-  const offer = data.offers.find((o) => o.id === id);
+  const [id, pick] = useState(plan?.id ?? "");
+  const [adding, add] = useState(false);
+  const [extra, append] = useState<Offer[]>([]);
+  const [receiving, receive] = useState<SupplyOrder>();
+  const offers = useMemo(
+    () => [...extra, ...data.offers.filter((o) => current.has(o.id) && !extra.some((e) => e.id === o.id))],
+    [data.offers, current, extra],
+  );
+  const offer = extra.find((o) => o.id === id) ?? data.offers.find((o) => o.id === id);
+  const waiting = data.stock.supplies?.find((o) => o.offer === id && pending(o) > 0);
+  function exit() {
+    close();
+    if (extra.length) refresh();
+  }
+  function leavePurchase(action: () => void) {
+    if (lot || (!expiry && !price && quantity === String(plan?.packs ?? 1) && payment.mode === "full"))
+      return action();
+    setDialog({
+      title: "¿Descartar los datos de la compra?",
+      message: "Se perderán los cambios de esta entrada. Los precios ya guardados se conservan.",
+      actions: [
+        { label: "Seguir editando", tone: "cancel" },
+        { label: "Descartar cambios", tone: "danger", onPress: action },
+      ],
+    });
+  }
+  function select(v: string) {
+    if (v === id) return;
+    pick(v);
+    setQuantity("1");
+    setPayment(initialPayment);
+    setExpiry("");
+    setPrice("");
+    setError("");
+  }
   const target = plan?.replace ? data.offers.find((o) => o.id === plan.replace) : undefined;
   const item = lot ? describe(data, lot) : null;
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
@@ -233,6 +301,8 @@ export function StockSheet({
     }
   }
   const preview = totals();
+  const balance =
+    preview && offer ? purchaseBalance(data.stock.lots, today, target?.id ?? offer.id, preview.amount) : null;
   async function send(body: object) {
     setBusy(true);
     try {
@@ -240,6 +310,7 @@ export function StockSheet({
         ...body,
         version: data.stock.version,
       });
+      if (!lot) onReceived?.();
       close();
       refresh();
     } catch (e) {
@@ -250,6 +321,7 @@ export function StockSheet({
   function review() {
     try {
       let body: object, message: string;
+      let details: SomaDialogSpec["details"];
       if (lot && item) {
         const amount = lot.recipe
           ? numberField(quantity, "Porciones", false, 1, lot.remaining)
@@ -277,6 +349,7 @@ export function StockSheet({
           expiry: expiry || undefined,
           ...(target ? { replace: target.id, equivalent: true } : {}),
         };
+        const stock = purchaseBalance(data.stock.lots, today, target?.id ?? id, amount);
         message =
           offer.name +
           " · " +
@@ -287,36 +360,38 @@ export function StockSheet({
           offer.size +
           " " +
           offer.unit +
-          "\nEntran " +
-          amount +
-          " " +
-          offer.unit +
-          " al inventario." +
-          "\nTotal · " +
-          money(cents) +
-          "\nSalida de caja · " +
-          money(split.paid) +
-          (split.remaining
-            ? "\nPor pagar · " +
-              money(split.remaining) +
-              " hasta el " +
-              payment.due.split("-").reverse().join("/")
-            : "") +
-          "\nSOMA registra la compra una sola vez. No agregues otro gasto." +
-          (expiry ? "\nCaducidad · " + expiry.split("-").reverse().join("/") : "") +
           (target
-            ? "\nConfirmo que este insumo es equivalente. Todo el lote se usará para recetas de " +
+            ? "\nConfirmo que es equivalente. Todo el lote se usará para las recetas de " +
               target.supplier +
               " · " +
               target.size +
               " " +
               target.unit +
               "."
-            : "");
+            : "") +
+          (waiting ? "\nEs una compra aparte. La orden #" + waiting.number + " seguirá pendiente." : "");
+        details = [
+          { label: "Disponible ahora", value: stock.before + " " + offer.unit },
+          { label: "Entran", value: "+" + amount + " " + offer.unit },
+          { label: "Quedarán", value: stock.after + " " + offer.unit, highlight: true },
+          ...(expiry ? [{ label: "Vence", value: expiry.split("-").reverse().join("/") }] : []),
+          { label: "Total", value: money(cents) },
+          { label: "Sale de caja hoy", value: money(split.paid) },
+          {
+            label: split.remaining
+              ? "Por pagar hasta " + payment.due.split("-").reverse().join("/")
+              : "Deuda",
+            value: money(split.remaining),
+          },
+        ];
       } else return;
       setDialog({
         title: lot ? "Confirmar baja" : target ? "Confirmar sustitución" : "Confirmar compra",
         message,
+        details,
+        note: lot
+          ? undefined
+          : "SOMA registra el movimiento de caja y la deuda que corresponda. No vuelvas a anotar este gasto.",
         actions: [
           { label: "Volver", tone: "cancel" },
           {
@@ -330,6 +405,24 @@ export function StockSheet({
       setError((e as Error).message);
     }
   }
+  if (adding)
+    return (
+      <Editor
+        edit={{ kind: "offer" }}
+        forPurchase
+        data={data}
+        session={session}
+        close={() => add(false)}
+        saved={() => add(false)}
+        newSupply={(o) => {
+          append((list) => [o, ...list]);
+          select(o.id);
+          add(false);
+        }}
+      />
+    );
+  if (receiving)
+    return <SupplyForm order={receiving} data={data} session={session} close={exit} refresh={refresh} />;
   const label = item ? "Cantidad · " + item.unit : "Número de paquetes";
   return (
     <>
@@ -338,11 +431,11 @@ export function StockSheet({
         busy={busy}
         title={lot ? "Dar de baja" : "Registrar compra"}
         subtitle={item?.name ?? data.shop.name}
-        onClose={close}
+        onClose={() => leavePurchase(exit)}
       >
         {item ? (
           <Text style={s.text}>
-            Disponible · {item.amount} {item.unit} · {item.origin}
+            Cantidad del lote · {item.amount} {item.unit} · {item.origin}
           </Text>
         ) : plan && offer ? (
           <View style={{ gap: 4 }}>
@@ -360,78 +453,123 @@ export function StockSheet({
             )}
           </View>
         ) : (
-          <Field label="Insumo y presentación">
-            <Choice
-              hint="Buscar insumo o proveedor"
-              items={data.offers
-                .filter((o) => current.has(o.id))
-                .map((o) => ({ key: o.id, label: o.name + " · " + offerLabel(o) }))}
-              selected={id}
-              onPick={(v) => {
-                pick(v);
-                setPayment(initialPayment);
-                setExpiry("");
-                setPrice("");
-              }}
-            />
-          </Field>
-        )}
-        <Field label={label}>
-          <BusinessInput
-            accessibilityLabel={label}
-            keyboardType={lot ? "decimal-pad" : "number-pad"}
-            selectTextOnFocus
-            value={quantity}
-            onChangeText={setQuantity}
-          />
-        </Field>
-        {lot ? (
-          <Field label="Motivo">
-            <BusinessInput
-              accessibilityLabel="Motivo"
-              value={reason}
-              maxLength={160}
-              onChangeText={setReason}
-            />
-          </Field>
-        ) : (
           <>
-            <Field
-              label="Total de la compra (USD)"
-              hint={
-                price.trim()
-                  ? "Comprueba el total si cambiaste la cantidad."
-                  : "Se usa el precio registrado. Escribe el total del recibo si fue distinto."
-              }
-            >
-              <BusinessInput
-                accessibilityLabel="Total de la compra"
-                currency
-                selectTextOnFocus
-                keyboardType="decimal-pad"
-                value={price}
-                placeholder={suggested}
-                onChangeText={setPrice}
-              />
-            </Field>
-            <Field label="Caducidad del lote · opcional">
-              <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
-            </Field>
-            <PurchasePaymentFields
-              payment={payment}
-              change={setPayment}
-              today={today}
-              total={preview?.cents}
-            />
-            {preview && offer && (
+            {!id && <Text style={s.text}>Si compraste varios ingredientes, regístralos uno por uno.</Text>}
+            {offers.length > 0 ? (
+              <>
+                <Field label="¿Qué recibiste?">
+                  <Choice
+                    initiallyOpen={!id}
+                    hint="Buscar ingrediente o proveedor"
+                    items={offers.map((o) => ({
+                      key: o.id,
+                      label:
+                        o.name + " · " + o.supplier + " · " + o.size + " " + o.unit + " · " + money(o.cents),
+                    }))}
+                    selected={id}
+                    onPick={(v) => {
+                      if (v !== id) leavePurchase(() => select(v));
+                    }}
+                  />
+                </Field>
+                {!id && <GhostButton label="Añadir un ingrediente nuevo" onPress={() => add(true)} />}
+              </>
+            ) : (
+              <PrimaryButton label="Registrar mi primer ingrediente" onPress={() => add(true)} />
+            )}
+            {extra.some((o) => o.id === id) && (
               <Text style={s.small}>
-                Entran {preview.amount} {offer.unit} al inventario. El precio de tus recetas se conserva.
+                Precio guardado. Falta confirmar la compra para que entre al inventario.
               </Text>
             )}
           </>
         )}
-        <FormError text={error} />
-        <PrimaryButton label={lot ? "Revisar baja" : "Revisar compra"} busy={busy} onPress={review} />
+        {waiting && !lot && (
+          <>
+            <Text style={s.label}>
+              La orden #{waiting.number} tiene {pending(waiting)} paquetes pendientes. Si es esa entrega,
+              recíbela desde la orden.
+            </Text>
+            <GhostButton
+              label={"Recibir orden #" + waiting.number}
+              onPress={() => leavePurchase(() => receive(waiting))}
+            />
+            <Eyebrow>Solo si es otra compra</Eyebrow>
+          </>
+        )}
+        {(lot || offer) && (
+          <>
+            <Field label={label}>
+              <BusinessInput
+                accessibilityLabel={label}
+                keyboardType={lot ? "decimal-pad" : "number-pad"}
+                selectTextOnFocus
+                value={quantity}
+                onChangeText={setQuantity}
+              />
+            </Field>
+            {lot ? (
+              <Field label="Motivo">
+                <BusinessInput
+                  accessibilityLabel="Motivo"
+                  value={reason}
+                  maxLength={160}
+                  onChangeText={setReason}
+                />
+              </Field>
+            ) : (
+              <>
+                <Field
+                  label="Total de este ingrediente (USD)"
+                  hint={
+                    price.trim()
+                      ? "Comprueba el total si cambiaste la cantidad."
+                      : "Si el precio cambió, escribe el total de estos paquetes."
+                  }
+                >
+                  <BusinessInput
+                    accessibilityLabel="Total de este ingrediente"
+                    currency
+                    selectTextOnFocus
+                    keyboardType="decimal-pad"
+                    value={price}
+                    placeholder={suggested}
+                    onChangeText={setPrice}
+                  />
+                </Field>
+                {balance && preview && offer && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={s.label} accessibilityLiveRegion="polite">
+                      Quedarán {balance.after} {offer.unit} en inventario
+                    </Text>
+                    <Text style={s.small}>
+                      {balance.before} {offer.unit} disponibles + {preview.amount} {offer.unit} recibidos ·{" "}
+                      {money(preview.cents)} en total
+                    </Text>
+                  </View>
+                )}
+                <Details
+                  label={
+                    expiry ? "Vence el " + expiry.split("-").reverse().join("/") : "Añadir fecha de caducidad"
+                  }
+                >
+                  <Field label="Caducidad del lote · opcional">
+                    <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
+                  </Field>
+                </Details>
+                <PurchasePaymentFields
+                  payment={payment}
+                  change={setPayment}
+                  today={today}
+                  total={preview?.cents}
+                />
+                <Text style={s.small}>Tus recetas conservan su precio de referencia.</Text>
+              </>
+            )}
+            <FormError text={error} />
+            <PrimaryButton label={lot ? "Revisar baja" : "Revisar compra"} busy={busy} onPress={review} />
+          </>
+        )}
       </Sheet>
       <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
     </>

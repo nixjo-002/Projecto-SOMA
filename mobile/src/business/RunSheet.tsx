@@ -9,7 +9,7 @@ import { DateField, Field, FormError, GhostButton, PrimaryButton, Sheet } from "
 import { money, numberField, type Workshop, type Quote } from "./model";
 import { purchaseForRun } from "./planning";
 import { StockSheet } from "./InventoryPanel";
-import { missingSupplies, rawAmount, type Run, type Outcome } from "./inventory";
+import { consumptionBalances, missingSupplies, rawAmount, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
 
 export function CostSummary({ result: r, cancelled = false }: { result: Outcome; cancelled?: boolean }) {
@@ -102,10 +102,17 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
       setBusy(false);
     }
   }
-  function confirm(title: string, message: string, path: string, body: object) {
+  function confirm(
+    title: string,
+    message: string,
+    path: string,
+    body: object,
+    details?: SomaDialogSpec["details"],
+  ) {
     setDialog({
       title,
       message,
+      details,
       actions: [
         { label: "Volver", tone: "cancel" },
         {
@@ -135,9 +142,16 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
       confirm(
         "Iniciar preparación",
         order.product +
-          "\nSe descontarán los insumos indicados y las porciones utilizadas. Cancelar el pedido después no los devuelve al inventario.",
+          "\nAl confirmar se descuentan los ingredientes y las porciones reutilizadas. Cancelar después no los devuelve.",
         "produce",
         { ...base, reuse, uses },
+        consumptionBalances(run, data.stock, today, fields).map(({ id, before, used, after }) => {
+          const o = data.offers.find((o) => o.id === id)!;
+          return {
+            label: o.name + " · " + o.supplier + " · " + o.size + " " + o.unit,
+            value: before + " − " + used + " = " + after + " " + o.unit,
+          };
+        }),
       );
       return;
     }
@@ -206,7 +220,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
             <Text style={s.text}>
               {lots.length
                 ? "Selecciona solo lotes cuya conservación hayas verificado. Se usará hasta la cantidad necesaria, primero los que vencen antes."
-                : "Calcula el consumo según la receta cotizada y las existencias actuales."}
+                : "Primero comprueba si tienes suficiente para la receta. Las existencias se descuentan cuando confirmas el inicio."}
             </Text>
             {lots.map((l) => {
               const recipe = recipes.find((r) => r.id === l.recipe)!;
@@ -238,7 +252,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
           <Text style={s.small}>
             {finish
               ? "Indica lo obtenido en cada etapa. Los excedentes sin guardar quedan como descarte en el costo del pedido."
-              : "Ajusta las cantidades antes de retirar. Se consumen primero los lotes que vencen antes."}
+              : "Revisa cuánto vas a usar. SOMA elegirá primero los lotes que vencen antes y te mostrará cuánto queda antes de confirmar."}
           </Text>
         )}
         {!result &&
@@ -275,7 +289,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
                         </Field>
                       )}
                       {field(t.recipe + "time", "Minutos de trabajo", t.active)}
-                      {field(t.recipe + "extras", "Extras · USD", t.extras / 100)}
+                      {field(t.recipe + "extras", "Servicios y otros gastos (USD)", t.extras / 100)}
                     </>
                   )
                 : t.supplies.map((i) => (
