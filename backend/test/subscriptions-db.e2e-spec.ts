@@ -389,7 +389,47 @@ suite('Servicios de SOMA', () => {
       expect((await service.mine(user)).offers).toContainEqual(
         expect.objectContaining({ plan: 'web', reason: 'Foto borrosa' }),
       );
-      await service.submit(user, request);
+      const promo = {
+        plan: 'web',
+        months: 1,
+        cents: 750,
+        revision: 1,
+        promo: 125,
+        promoDays: 7,
+      };
+      await expect(
+        service.price({ ...promo, promo: 750 }, user),
+      ).rejects.toThrow();
+      await expect(
+        service.price({ ...promo, today: '2000-01-01' }, user),
+      ).rejects.toThrow();
+      await service.price(promo, user);
+      expect((await service.mine(user)).offers).toContainEqual(
+        expect.objectContaining({ plan: 'web', cents: 625, promo: 125 }),
+      );
+      await pool.query(
+        "UPDATE soma_plans SET promo_end=(now() AT TIME ZONE 'America/Guayaquil')::date-1 WHERE code='web' AND revision=2",
+      );
+      expect((await service.mine(user)).offers).toContainEqual(
+        expect.objectContaining({ plan: 'web', cents: 750, promo: 0 }),
+      );
+      await expect(
+        service.submit(user, { ...request, revision: 2, cents: 625 }),
+      ).rejects.toThrow();
+      await pool.query(
+        "UPDATE soma_plans SET promo_end=(now() AT TIME ZONE 'America/Guayaquil')::date WHERE code='web' AND revision=2",
+      );
+      await expect(
+        service.submit(user, { ...request, revision: 2 }),
+      ).rejects.toThrow();
+      await service.submit(user, { ...request, revision: 2, cents: 625 });
+      await service.price(
+        { ...promo, revision: 2, promo: 0, promoDays: 0 },
+        user,
+      );
+      expect((await service.mine(user)).offers).toContainEqual(
+        expect.objectContaining({ plan: 'web', pending: true, cents: 625 }),
+      );
       const approval = {
         id: await pending(),
         decision: 'approve' as const,
@@ -410,12 +450,89 @@ suite('Servicios de SOMA', () => {
       expect(
         (
           await pool.query(
-            'SELECT cents FROM soma_service_events WHERE target=$1',
+            'SELECT cents,discount FROM soma_service_events WHERE target=$1',
             [user],
           )
         ).rows,
-      ).toEqual([{ cents: 750 }]);
+      ).toEqual([{ cents: 625, discount: 125 }]);
+      const trial = {
+        plan: 'personal',
+        revision: 1,
+        months: 1,
+        cents: 250,
+        action: 'courtesy' as const,
+        reference: '',
+        units: 1,
+        previous: '0',
+        target: user,
+        today: (await service.list()).today,
+        trial: 14,
+        discount: 250,
+        reason: 'Prueba',
+      };
+      const entry = await service.record('admin', trial);
+      expect((await service.mine(user)).plans).toContainEqual(
+        expect.objectContaining({
+          plan: 'personal',
+          days: 14,
+          cents: 250,
+          trial: 14,
+        }),
+      );
+      await expect(
+        service.record('admin', { ...trial, previous: entry.id }),
+      ).rejects.toThrow();
+      const regular = {
+        plan: trial.plan,
+        target: user,
+        units: 1,
+        today: trial.today,
+        months: 1,
+        revision: 1,
+        cents: 250,
+        reference: '',
+      };
+      const pause = await service.record('admin', {
+        ...regular,
+        previous: entry.id,
+        action: 'pause',
+      });
+      const resume = await service.record('admin', {
+        ...regular,
+        previous: pause.id,
+        action: 'resume',
+      });
+      expect((await service.mine(user)).plans).toContainEqual(
+        expect.objectContaining({ trial: 14, days: 14 }),
+      );
+      await service.record('admin', {
+        ...regular,
+        previous: resume.id,
+        action: 'payment',
+        reference: randomUUID(),
+      });
+      const paidPlans = (await service.mine(user)).plans;
+      expect(
+        paidPlans.find((p) => p.plan === 'personal')?.days,
+      ).toBeGreaterThanOrEqual(42);
+      expect(paidPlans).toContainEqual(
+        expect.objectContaining({
+          trial: null,
+          plan: 'personal',
+        }),
+      );
     } finally {
+      await pool.query(
+        `WITH removed AS (DELETE FROM soma_plan_changes WHERE plan='web' AND actor=$1 RETURNING revision)
+        UPDATE soma_plans SET promo=0,promo_end=NULL,revision=1 WHERE code='web' AND revision IN (SELECT revision FROM removed)`,
+        [user],
+      );
+      await pool.query('DELETE FROM personal_categories WHERE user_id=$1', [
+        user,
+      ]);
+      await pool.query('DELETE FROM personal_profiles WHERE user_id=$1', [
+        user,
+      ]);
       await pool.query('DELETE FROM soma_renewals WHERE target=$1', [user]);
       await pool.query('DELETE FROM soma_service_events WHERE target=$1', [
         user,

@@ -17,6 +17,7 @@ export class PlanDto {
   @IsInt() @Min(1) @Max(36) months: number;
 }
 export class SubscriptionDto extends PlanDto {
+  @IsOptional() @IsIn([7, 14, 30]) trial?: number;
   @IsUUID() target: string;
   @IsIn(['payment', 'pause', 'resume', 'courtesy']) action:
     'payment' | 'pause' | 'resume' | 'courtesy';
@@ -28,6 +29,9 @@ export class SubscriptionDto extends PlanDto {
   @Matches(/^20\d\d-\d\d-\d\d$/) today: string;
 }
 export class PriceDto extends PlanDto {
+  @IsOptional() @Matches(/^20\d\d-\d\d-\d\d$/) today?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(9999999) promo?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(365) promoDays?: number;
   @IsInt() @Min(0) @Max(30) grace: number;
   @IsOptional() @IsInt() @Min(1) @Max(30) reminder?: number;
 }

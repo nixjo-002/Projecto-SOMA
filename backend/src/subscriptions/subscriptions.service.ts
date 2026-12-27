@@ -16,6 +16,7 @@ import type {
 } from './dto/subscription.dto';
 
 const today = "(now() AT TIME ZONE 'America/Guayaquil')::date";
+const promotion = `CASE WHEN e.id IS NULL AND p.promo_end>=${today} THEN p.promo ELSE 0 END`;
 const stale = () =>
   new ConflictException('Los datos cambiaron. Actualiza antes de confirmar.');
 type Event = {
@@ -30,7 +31,7 @@ type Event = {
   cents: number;
   months: number;
 };
-const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
+const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,trial,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
 export function subscriptionPayouts(pool: Pick<Pool, 'query'>) {
   return pool.query<{
@@ -85,7 +86,7 @@ export class SubscriptionsService {
       settings,
     ] = await Promise.all([
       pool.query(
-        "SELECT * FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
+        "SELECT *,promo_end::text AS promo_end FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
       ),
       pool.query(
         `SELECT u.id,u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,u.cedula,
@@ -139,19 +140,23 @@ export class SubscriptionsService {
   async mine(target: string) {
     const { rows } = await this.db
       .getPool()
-      .query<{ today: string; previous: string }>(
+      .query<{ today: string; previous: string; plan: string; days: number }>(
         `
  SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,
- CASE WHEN r.reviewed IS NULL THEN coalesce(r.cents,p.cents) ELSE p.cents END AS cents,
+ CASE WHEN r.reviewed IS NULL AND r.id IS NOT NULL THEN r.cents ELSE p.cents-${promotion} END AS cents,
+ CASE WHEN r.id IS NULL OR r.reviewed IS NOT NULL THEN ${promotion} ELSE 0 END AS promo,
+ p.promo_end::text AS "promoEnd",
  CASE WHEN r.reviewed IS NULL THEN coalesce(r.months,p.months) ELSE p.months END AS months,
  p.revision,p.reminder,p.grace,s.instructions,s.revision AS "instructionRevision",
- e.ends::text AS ends,(e.ends+e.grace)::text AS "accessUntil",
+ CASE WHEN e.action='resume' THEN (SELECT t.trial FROM soma_service_events t
+ WHERE t.target=$1 AND t.service=p.service AND t.trial IS NOT NULL AND t.ends=e.ends)
+ ELSE e.trial END AS trial,e.ends::text AS ends,(e.ends+e.grace)::text AS "accessUntil",
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.reviewed>now()-interval '24 hours') AS renewed,
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.previous IS NULL AND approved.reviewed>now()-interval '24 hours') AS enrolled,
  coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
  FROM soma_plans p CROSS JOIN soma_payment_instructions s
- LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action FROM soma_service_events
+ LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial FROM soma_service_events
  WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
  LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months FROM soma_renewals
  WHERE target=$1 AND service=p.service AND (reviewed IS NULL OR (plan=p.code AND previous IS NOT DISTINCT FROM e.id))
@@ -198,10 +203,10 @@ export class SubscriptionsService {
           );
       }
       const result = await c.query(
-        `INSERT INTO soma_renewals(target,plan,service,previous,cents,months,grace,reference,proof)
- SELECT $1,p.code,p.service,e.id,p.cents,p.months,p.grace,$7,$8 FROM soma_plans p
+        `INSERT INTO soma_renewals(target,plan,service,previous,cents,months,grace,reference,proof,promo)
+ SELECT $1,p.code,p.service,e.id,$4,p.months,p.grace,$7,$8,${promotion} FROM soma_plans p
  LEFT JOIN LATERAL (SELECT * FROM soma_service_events WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
- WHERE p.code=$2 AND p.service<>'group' AND p.revision=$3 AND p.cents=$4 AND p.months=$5
+ WHERE p.code=$2 AND p.service<>'group' AND p.revision=$3 AND p.cents-${promotion}=$4 AND p.months=$5
  AND ((e.id IS NULL AND $6::text='0') OR (e.id::text=$6 AND e.plan=p.code AND e.action<>'pause' AND e.ends<=${today}+7))
  AND NOT EXISTS(SELECT 1 FROM soma_service_events WHERE lower(reference)=lower($7))
  AND NOT EXISTS(SELECT 1 FROM soma_renewals WHERE target=$1 AND reviewed IS NULL AND lower(reference)=lower($7))
@@ -268,20 +273,44 @@ export class SubscriptionsService {
     );
   }
   async price(
-    d: PlanDto & { grace?: number; reminder?: number },
+    d: PlanDto & {
+      grace?: number;
+      reminder?: number;
+      promo?: number;
+      promoDays?: number;
+      today?: string;
+    },
     actor: string,
   ) {
+    if (
+      (d.promo == null) !== (d.promoDays == null) ||
+      (d.promo ?? 0) >= d.cents ||
+      !!d.promo !== !!d.promoDays
+    )
+      throw new ConflictException('Revisa el descuento y su duración.');
     const result = await this.db.getPool().query(
       `WITH old AS (
-          SELECT * FROM soma_plans WHERE code=$3 AND service<>'group' AND revision=$4 FOR UPDATE
+          SELECT * FROM soma_plans WHERE code=$3 AND service<>'group' AND revision=$4 AND ($8::int IS NOT NULL OR promo<$2) AND ($10::text IS NULL OR $10=${today}::text) FOR UPDATE
         ), updated AS (
           UPDATE soma_plans p SET months=$1,cents=$2,grace=coalesce($5,o.grace),
+            promo=coalesce($8,o.promo),promo_end=CASE WHEN $9::int IS NULL THEN o.promo_end WHEN $9=0 THEN NULL ELSE ${today}+$9-1 END,
             reminder=coalesce($6,o.reminder),revision=o.revision+1
           FROM old o WHERE p.code=o.code AND p.revision=o.revision RETURNING p.*
         )
         INSERT INTO soma_plan_changes(plan,revision,actor,before_terms,after_terms)
         SELECT u.code,u.revision,$7,to_jsonb(o),to_jsonb(u) FROM updated u JOIN old o USING(code)`,
-      [d.months, d.cents, d.plan, d.revision, d.grace, d.reminder, actor],
+      [
+        d.months,
+        d.cents,
+        d.plan,
+        d.revision,
+        d.grace,
+        d.reminder,
+        actor,
+        d.promo,
+        d.promoDays,
+        d.today,
+      ],
     );
     if (!result.rowCount) throw stale();
     return { ok: true };
@@ -312,8 +341,8 @@ export class SubscriptionsService {
       if ((last?.id ?? '0') !== d.previous) throw stale();
       const {
         rows: [proof],
-      } = await c.query<{ id: string; grace: number }>(
-        'SELECT id,grace FROM soma_renewals WHERE target=$1 AND service=$2 AND reviewed IS NULL FOR UPDATE',
+      } = await c.query<{ id: string; grace: number; promo: number }>(
+        'SELECT id,grace,promo FROM soma_renewals WHERE target=$1 AND service=$2 AND reviewed IS NULL FOR UPDATE',
         [d.target, plan.service],
       );
       if (
@@ -323,6 +352,13 @@ export class SubscriptionsService {
       )
         throw stale();
       const courtesy = d.action === 'courtesy';
+      if (
+        d.trial != null &&
+        (!courtesy || last || ![7, 14, 30].includes(d.trial))
+      )
+        throw new ConflictException(
+          'La prueba solo está disponible al iniciar un servicio.',
+        );
       const grant = courtesy || d.action === 'payment';
       const discount = d.discount ?? 0;
       const reason = d.reason?.trim() || null;
@@ -375,8 +411,8 @@ export class SubscriptionsService {
         throw stale();
       const starts = grant ? (active ? last.ends : d.today) : last.starts;
       const result = await c.query<{ id: string }>(
-        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason)
- VALUES ($1,$2,$3,$4,$5,coalesce($6::date,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason,trial)
+ VALUES ($1,$2,$3,$4,$5,coalesce($6::date,$5::date+$15::int,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [
           d.target,
           plan.service,
@@ -389,9 +425,10 @@ export class SubscriptionsService {
           grant ? d.months : last.months,
           reference,
           actor,
-          grant ? (proof?.grace ?? plan.grace) : last.grace,
-          discount,
-          reason,
+          d.trial ? 0 : grant ? (proof?.grace ?? plan.grace) : last.grace,
+          renewal ? proof?.promo : discount,
+          renewal && proof?.promo ? 'Promoción de bienvenida' : reason,
+          d.trial ?? null,
         ],
       );
       if (renewal)
