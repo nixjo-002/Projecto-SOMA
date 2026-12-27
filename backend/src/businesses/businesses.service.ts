@@ -1,3 +1,7 @@
+import {
+  validateDefaults,
+  type CostDefaultsDto,
+} from './dto/cost-defaults.dto';
 import { CashDto } from './dto/cash.dto';
 import { cashBook, recordCash } from './cash';
 import { priceReview } from './price-review';
@@ -139,6 +143,18 @@ export class BusinessesService {
   async earlierQuotes(owner: string, before: string) {
     return this.quotePage(await this.business(owner), before);
   }
+  async saveDefaults(owner: string, dto: CostDefaultsDto) {
+    const values = validateDefaults(dto.values);
+    const [row] = await this.rows<{ revision: number }>(
+      `UPDATE businesses SET cost_defaults=$2::jsonb,cost_revision=cost_revision+1 WHERE owner_id=$1 AND cost_revision=$3 RETURNING cost_revision AS revision`,
+      [owner, JSON.stringify(values), dto.revision],
+    );
+    if (!row)
+      throw new ConflictException(
+        'Los costos cambiaron. Actualiza el negocio antes de volver a guardar.',
+      );
+    return { revision: row.revision, values };
+  }
   async dashboard(owner: string) {
     const shop = await this.summary(owner);
     if (!shop) return { shop: null };
@@ -157,8 +173,13 @@ export class BusinessesService {
           args,
         ),
         this.quotePage(shop.id),
-        this.rows<{ closed: string[] | null; web: boolean }>(
-          `SELECT c.closed, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
+        this.rows<{
+          closed: string[] | null;
+          web: boolean;
+          revision: number;
+          defaults: Record<string, string>;
+        }>(
+          `SELECT c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
            FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
@@ -167,6 +188,10 @@ export class BusinessesService {
     for (const q of history.quotes) pending.delete(q.id);
     return {
       shop,
+      costDefaults: {
+        revision: calendar[0].revision,
+        values: calendar[0].defaults,
+      },
       localCatalog:
         process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web === true,
       cash: await cashBook(this.db.getPool(), shop.id),

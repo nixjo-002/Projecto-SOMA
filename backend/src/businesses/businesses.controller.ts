@@ -1,3 +1,4 @@
+import { CostDefaultsDto } from './dto/cost-defaults.dto';
 import { CashDto } from './dto/cash.dto';
 import {
   Body,
@@ -48,6 +49,12 @@ export class BusinessesController {
   }
   @Post() create(@CurrentUser() u: AuthUser, @Body() dto: BusinessDto) {
     return this.service.create(u.sub, dto.name);
+  }
+  @Post('cost-defaults') defaults(
+    @CurrentUser() u: AuthUser,
+    @Body() dto: CostDefaultsDto,
+  ) {
+    return this.service.saveDefaults(u.sub, dto);
   }
   @Post('cash') cash(@CurrentUser() u: AuthUser, @Body() dto: CashDto) {
     return this.service.cash(u.sub, dto);

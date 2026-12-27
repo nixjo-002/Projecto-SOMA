@@ -29,6 +29,31 @@ describeDb('Mi negocio con PostgreSQL', () => {
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [owners]);
     await pool.end();
   });
+  it('guarda costos privados, evita sobrescrituras y permite limpiarlos', async () => {
+    const values = {
+      rate: '4,50',
+      monthlyLight: '12',
+      monthlyBatches: '40',
+      water: '6',
+      waterBatches: '40',
+      refill: '3',
+      batches: '20',
+    };
+    const saved = await service.saveDefaults(a, { revision: 0, values });
+    expect(saved).toEqual({ revision: 1, values: { ...values, rate: '4.50' } });
+    await expect(
+      service.saveDefaults(a, { revision: 0, values: {} }),
+    ).rejects.toThrow('cambiaron');
+    expect(await service.dashboard(a)).toMatchObject({ costDefaults: saved });
+    expect(await service.dashboard(b)).toMatchObject({
+      costDefaults: { revision: 0, values: {} },
+    });
+    expect(await service.summary(a)).not.toHaveProperty('costDefaults');
+    await service.saveDefaults(a, { revision: 1, values: {} });
+    expect(await service.dashboard(a)).toMatchObject({
+      costDefaults: { revision: 2, values: {} },
+    });
+  });
   it('aísla negocios, fotos y ofertas y conserva el costo al cambiar de proveedor', async () => {
     const input = {
       name: 'Cacao',
@@ -77,6 +102,13 @@ describeDb('Mi negocio con PostgreSQL', () => {
     };
     await expect(service.quote(b, q)).rejects.toThrow();
     expect((await service.quote(a, q)).cost).toBe(1240);
+    const before = await service.dashboard(a);
+    if (!('costDefaults' in before)) throw new Error('Falta el negocio');
+    await service.saveDefaults(a, {
+      revision: before.costDefaults.revision,
+      values: { rate: '9.00', water: '10', waterBatches: '25' },
+    });
+    expect((await service.quote(a, { ...q, save: false })).cost).toBe(1240);
     const other = await service.offer(a, {
       ...input,
       supplier: 'Valle',
