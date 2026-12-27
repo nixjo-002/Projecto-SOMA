@@ -1,3 +1,4 @@
+import { TeamInbox } from "../../../business/TeamInbox";
 import { Renewals } from "../../../member/Renewals";
 import { HomeServices } from "../../../member/HomeServices";
 import { Managed } from "../../../member/Managed";
@@ -23,6 +24,7 @@ export default function Home() {
     recent,
     setRecent,
     offline,
+    refreshing,
     refresh,
     accounts: { managed, failed },
     services: { modules, data: catalog, failed: serviceError, refreshIfChanged },
@@ -65,6 +67,7 @@ export default function Home() {
         />
       )}
       {session && !session.offline && !offline && <Renewals key={session.user.id} session={session} home />}
+      {session && !session.offline && !offline && <TeamInbox key={session.user.id} session={session} refreshing={refreshing} />}
       <HomeServices
         catalog={catalog}
         modules={modules}

@@ -224,6 +224,28 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         throw error;
       }
     }
+    if (parts[0] === 'workspaces') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const shop = parts.length === 3 && UUID.test(parts[1]);
+      const route = '/businesses/' + path;
+      if (request.method === 'GET' && (path === 'workspaces/inbox' ||
+          (shop && ['orders', 'production', 'team', 'invitations'].includes(parts[2])))) {
+        return json(await upstream(route));
+      }
+      if (request.method !== 'POST' || !(path === 'workspaces/reply' ||
+          (shop && ['team', 'invitations', 'cancel'].includes(parts[2])))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      try {
+        const body = await readJsonLimited(request, 2048);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts[0] === 'business') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);

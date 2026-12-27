@@ -1,3 +1,4 @@
+import { ThrottlerModule } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
@@ -34,6 +35,7 @@ suite('Acceso del equipo por negocio vía HTTP', () => {
       .send(data);
   beforeAll(async () => {
     const module = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }])],
       controllers: [TeamController],
       providers: [
         TeamService,
@@ -60,7 +62,7 @@ suite('Acceso del equipo por negocio vía HTTP', () => {
     server = app.getHttpServer() as Server;
     for (const user of users)
       await pool.query(
-        "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES($1,'Ana','Paz',$2,$3,'!')",
+        "INSERT INTO users(id,first_name,second_name,cedula,email,password,is_active) VALUES($1,'Ana','Paz',$2,$3,'!',true)",
         [
           user,
           String(Math.floor(Math.random() * 9e9) + 1e9),
@@ -231,6 +233,110 @@ suite('Acceso del equipo por negocio vía HTTP', () => {
         'DELETE FROM business_memberships WHERE business_id=$1 AND user_id=$2',
         [a, outsider],
       );
+    }
+  });
+  const post = (user: string, path: string, data: object) =>
+    request(server)
+      .post(base + '/' + path)
+      .set('test-user', user)
+      .send(data);
+  const invite = { email: outsider + '@example.invalid', role: 'seller' };
+  it('solo permite al destinatario aceptar una vez y nunca concede el rol de titular', async () => {
+    try {
+      await post(manager, a + '/invitations', invite).expect(403);
+      await post(owner, a + '/invitations', {
+        ...invite,
+        role: 'owner',
+      }).expect(400);
+      await post(owner, a + '/invitations', {
+        ...invite,
+        email: employee + '@example.invalid',
+      }).expect(409);
+      await post(owner, a + '/invitations', invite).expect(201);
+      await post(owner, a + '/invitations', invite).expect(409);
+      const [{ id }] = await service.pending(owner, a);
+      await get(outsider, '/inbox')
+        .expect(200)
+        .expect((res) =>
+          expect(res.body).toMatchObject({
+            workspaces: [],
+            invitations: [{ id, role: 'seller' }],
+          }),
+        );
+      await get(outsider, '/' + a + '/orders').expect(404);
+      await post(other, 'reply', { id, action: 'accept' }).expect(404);
+      await post(other, b + '/cancel', { id }).expect(409);
+      const replies = await Promise.all(
+        [1, 2].map(() => post(outsider, 'reply', { id, action: 'accept' })),
+      );
+      expect(replies.map((r) => r.status).sort()).toEqual([201, 404]);
+      await get(outsider, '/' + a + '/orders').expect(200);
+      await get(outsider, '/' + a + '/team').expect(403);
+      expect(await service.pending(owner, a)).toEqual([]);
+    } finally {
+      await pool.query('DELETE FROM business_memberships WHERE user_id=$1', [
+        outsider,
+      ]);
+      await pool.query('DELETE FROM business_invitations WHERE recipient=$1', [
+        outsider,
+      ]);
+    }
+  });
+  it('permite cancelar, rechazar y renovar sin reactivar la invitación anterior', async () => {
+    const send = async () => {
+      await post(owner, a + '/invitations', invite).expect(201);
+      return (await service.inbox(outsider)).invitations[0].id;
+    };
+    const cancelled = await send();
+    await post(owner, a + '/cancel', { id: cancelled }).expect(201);
+    await post(outsider, 'reply', { id: cancelled, action: 'accept' }).expect(
+      404,
+    );
+    await post(outsider, 'reply', {
+      id: await send(),
+      action: 'decline',
+    }).expect(201);
+    const expired = await send();
+    await pool.query(
+      'UPDATE business_invitations SET expires=now() WHERE id=$1',
+      [expired],
+    );
+    await post(outsider, 'reply', { id: expired, action: 'accept' }).expect(
+      404,
+    );
+    expect((await service.inbox(outsider)).invitations).toEqual([]);
+    expect(await send()).not.toBe(expired);
+    await post(outsider, 'reply', { id: expired, action: 'accept' }).expect(
+      404,
+    );
+    expect(await service.workspaces(outsider)).toEqual([]);
+  });
+  it('oculta las invitaciones al pausar el plan y conserva el destinatario original', async () => {
+    const target = manager;
+    const invitation = {
+      email: target.toUpperCase() + '@EXAMPLE.INVALID',
+      role: 'operator',
+    };
+    try {
+      await post(other, b + '/invitations', invitation).expect(201);
+      const [{ id }] = (await service.inbox(target)).invitations;
+      await pool.query(
+        "INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,actor) VALUES($1,'business','business','pause',current_date,current_date+30,375,1,1,'local')",
+        [other],
+      );
+      expect((await service.inbox(target)).invitations).toEqual([]);
+      await post(target, 'reply', { id, action: 'accept' }).expect(404);
+      await pool.query('DELETE FROM soma_service_events WHERE target=$1', [
+        other,
+      ]);
+      expect((await service.inbox(target)).invitations).toMatchObject([
+        { id, ownerName: 'Paz - Ana' },
+      ]);
+      await post(target, 'reply', { id, action: 'decline' }).expect(201);
+    } finally {
+      await pool.query('DELETE FROM soma_service_events WHERE target=$1', [
+        other,
+      ]);
     }
   });
 });

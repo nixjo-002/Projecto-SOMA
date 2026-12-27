@@ -117,3 +117,13 @@ Las rutas nuevas bajo `businesses/workspaces` devuelven los negocios disponibles
 El titular puede cambiar el perfil de un empleado o retirar su acceso con la revisión que recibió al consultar el equipo. Si otra petición ya cambió ese acceso, el servidor devuelve 409 y la interfaz deberá volver a consultar el equipo. El servidor bloquea la membresía durante la lectura. Una operación en curso puede finalizar antes de la revocación. La siguiente petición vuelve a comprobar el permiso.
 
 Las pruebas HTTP usan identidad simulada, guardia de roles y PostgreSQL local. Cubren dos negocios con el mismo nombre y código de pedido, cambios concurrentes, revocación, pausa del servicio y protección del titular. Las rutas de titular en `businesses/me` siguen separadas. Quedan pendientes invitaciones, integración móvil, acciones operativas de empleados y registro histórico de cambios de acceso.
+
+## Tercera etapa local · Invitaciones y Mi equipo
+
+En **Mi negocio → Menú → Mi equipo**, el titular consulta quién tiene acceso y quién aún debe aceptar. Para invitar, escribe el correo de una cuenta SOMA activa, elige un perfil y revisa el permiso antes de confirmar. La invitación aparece en **Inicio → Mis equipos** de la otra persona al abrir o actualizar Inicio. No se envían correos ni mensajes externos. Se puede participar sin tener un negocio propio.
+
+La invitación queda vinculada al identificador de la cuenta encontrada. Se exige una coincidencia única entre cuentas activas independientes. El titular puede cancelar el envío pendiente. Al aceptar, la misma transacción consume la invitación y crea la membresía. Rechazarla la elimina. Al pasar siete días, deja de aparecer y se puede enviar una nueva con otro identificador. La pausa del servicio oculta temporalmente el acceso y las invitaciones sin extender su vencimiento.
+
+Cada colaborador ve el nombre del negocio, el titular y su perfil. Al abrir el negocio consulta sus agendas autorizadas. El administrador puede cambiar entre pedidos y preparación. Estas vistas son de consulta, no se guardan para uso sin conexión y se vuelven a consultar al abrirlas. La revocación se comprueba en la siguiente solicitud. Una agenda ya abierta no recibe cambios en tiempo real.
+
+Aplicar `1798332400000_business-invitations.ts` después de las dos migraciones anteriores y antes de actualizar el servidor, la pasarela móvil y la app. La reversión se detiene si quedan invitaciones vigentes. Las membresías ya aceptadas se conservan en `business_memberships`. Las pruebas HTTP locales usan identidad simulada. Sigue pendiente validar el flujo completo con dos sesiones reales y un teléfono.

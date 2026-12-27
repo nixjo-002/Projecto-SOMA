@@ -1,3 +1,4 @@
+import { TeamSheet } from "../../business/TeamSheet";
 import { IdentitySheet } from "../../business/IdentitySheet";
 import { PurchaseRow } from "../../business/PurchaseRow";
 import { palette } from "../../business/panelIdentity";
@@ -121,6 +122,7 @@ function Business({ session }: { session: Session }) {
     }, [load]),
   );
   const [menu, toggleMenu] = useState(false);
+  const [teamOpen, showTeam] = useState(false);
   const active =
     data &&
     sections(data)
@@ -415,8 +417,11 @@ function Business({ session }: { session: Session }) {
           }}
         />
       )}
+      {teamOpen && data && <TeamSheet key={data.shop.id} session={session} shop={data.shop} close={() => showTeam(false)} />}
       {menu && data && (
         <Sheet visible title="Mi negocio" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
+          <PurchaseRow icon="people-outline" title="Mi equipo" hint="Invitar personas y gestionar sus permisos"
+            onPress={() => { toggleMenu(false); showTeam(true); }} />
           <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
             onPress={() => { toggleMenu(false); personalize(true); }} />
           <Directory

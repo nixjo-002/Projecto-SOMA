@@ -989,3 +989,23 @@ it('keeps the collection month, settlement period and open advances separate', a
   expect(data.collections[1].transfers[0]).toMatchObject({name:'Vera - Ana',outstanding:50,coveredSavings:50,period:'2026-11'});
   expect(data.collections[1].transfers[0]).not.toHaveProperty('privateNote');
 });
+
+describe('Equipos de Mi negocio', () => {
+  const base = 'workspaces/11111111-1111-4111-8111-111111111111/';
+  it('limita las rutas del equipo por método, identificador y operación', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    for (const path of ['workspaces/inbox', base + 'team', base + 'invitations', base + 'orders', base + 'production']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(200);
+    }
+    for (const path of ['workspaces/reply', base + 'team', base + 'invitations', base + 'cancel']) {
+      const post = new Request(request(path), { method: 'POST', body: '{}' });
+      expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+      expect(fetchMock).toHaveBeenLastCalledWith('/businesses/' + path, expect.objectContaining({ method: 'POST' }), token());
+    }
+    for (const path of ['workspaces/reply', 'workspaces/me/team', base + 'cancel', base + 'cash', base + 'team/more']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+    const post = new Request(request(base + 'orders'), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, (base + 'orders').split('/'))).status).toBe(404);
+  });
+});
