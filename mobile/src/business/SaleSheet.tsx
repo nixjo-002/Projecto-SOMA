@@ -1,3 +1,5 @@
+import { PurchaseRow } from "./PurchaseRow";
+import { deliveryAction, deliveryBalance } from "./handoff";
 import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
 import { availableDelivery, supplyWarning } from "./requestPlan";
 import { Details } from "./Details";
@@ -61,6 +63,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   useMovementDraft(!!draft || mode !== "detail" || busy);
   const lines = data.orders.filter((l) => l.cart === cart).sort((a, b) => a.starts.localeCompare(b.starts));
   const total = saleTotals(lines);
+  const unfinished = lines.filter((line) => line.status === "confirmed" || line.status === "preparing");
+  const pending = unfinished.find((line) => line.status === "preparing") ?? unfinished[0];
+  const DeliveryButton = total.due > 0 ? GhostButton : PrimaryButton;
   const entries = (data.salePayments ?? []).filter((e) => e.cart === cart);
   const original = draft?.lines.reduce((s, q) => s + q.snapshot.sale, 0) ?? 0;
   const predicted = draft?.lines.reduce((s, q) => s + q.snapshot.cost, 0) ?? 0;
@@ -239,6 +244,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
           placeholder="0.00"
         />
       </Field>
+      {!draft && !refund && limit > 0 && (
+        <GhostButton label={"Usar saldo completo · " + money(limit)} onPress={() => setAmount((limit / 100).toFixed(2))} />
+      )}
       <Segmented
         adaptive
         options={[
@@ -274,6 +282,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   return (
     <>
       <Sheet
+        pageKey={mode}
         visible
         fullHeight
         busy={busy}
@@ -469,6 +478,23 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               )}
             </Card>
             {!consistent && <FormError text="Los movimientos cambiaron. Cierra y actualiza la agenda." />}
+            {!busy && pending && (
+              <PurchaseRow
+                icon="time-outline"
+                title={
+                  (pending.status === "preparing" ? "Terminar " : "Preparar ") +
+                  pending.quantity +
+                  " × " +
+                  pending.product
+                }
+                hint={
+                  unfinished.length === 1
+                    ? "Es lo último que falta para entregar todo."
+                    : "Quedan " + unfinished.length + " preparaciones para esta entrega."
+                }
+                onPress={() => open({ kind: "detail", order: pending })}
+              />
+            )}
             {consistent && !total.cancelled && (
               <>
                 {total.due > 0 && (
@@ -482,6 +508,28 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                     />
                   </>
                 )}
+                {lines.every((l) => l.status === "ready") && (
+                  <DeliveryButton
+                    label={deliveryAction(total.due, true)}
+                    disabled={busy}
+                    onPress={() =>
+                      confirm(
+                        deliveryAction(total.due, true),
+                        customerName +
+                          " · " +
+                          lines.length +
+                          " productos\n" +
+                          deliveryBalance(total.due, lines[0].paymentDue),
+                        "sale-status",
+                        { status: "delivered", payments: entries.length },
+                        lines.map((line, index) => ({
+                          label: "Producto " + (index + 1),
+                          value: line.quantity + " × " + line.product + (line.notes ? "\n" + line.notes : ""),
+                        })),
+                      )
+                    }
+                  />
+                )}
                 {total.received > 0 && (
                   <GhostButton
                     label="Registrar devolución"
@@ -490,24 +538,6 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                       setReason("correction");
                       setMode("refund");
                     }}
-                  />
-                )}
-                {lines.every((l) => l.status === "ready") && (
-                  <PrimaryButton
-                    label="Registrar entrega conjunta"
-                    busy={busy}
-                    onPress={() =>
-                      confirm(
-                        "Registrar entrega",
-                        customerName +
-                          " · " +
-                          lines.length +
-                          " productos\nPendiente de cobro " +
-                          money(total.due),
-                        "sale-status",
-                        { status: "delivered", payments: entries.length },
-                      )
-                    }
                   />
                 )}
               </>

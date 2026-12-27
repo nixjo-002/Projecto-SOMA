@@ -1,4 +1,6 @@
-import { isCake, orderNotes } from "./cake";
+import { OrderInstructions } from "./OrderInstructions";
+import { deliveryAction, deliveryBalance } from "./handoff";
+import { isCake, orderNotes, finishingDetails } from "./cake";
 import { QuoteReference } from "./QuoteReference";
 import { CakeSummary } from "./CakeSummary";
 import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
@@ -34,7 +36,6 @@ import {
   due,
   paid,
   labels,
-  next,
   openOrder,
   when,
   previewSlot,
@@ -267,7 +268,7 @@ function LineSheet({
       { label: "Inicio de producción", value: when(slot.starts) },
       { label: "Fin de producción", value: when(slot.finishes) },
       { label: "Entrega", value: when(slot.delivery) },
-      ...(!order && instructions.trim() ? [{ label: "Indicaciones", value: instructions.trim() }] : []),
+      ...(!order ? finishingDetails(instructions, q) : []),
       { label: "Total", value: money(q?.sale ?? order!.sale), highlight: true },
     ];
     if (order)
@@ -327,7 +328,7 @@ function LineSheet({
   }
   function advance(o: Order, status: Status) {
     review(
-      actions[status]!,
+      status === "delivered" ? deliveryAction(due(o)) : actions[status]!,
       selected?.name +
         " · " +
         product +
@@ -339,7 +340,7 @@ function LineSheet({
             ? "Se libera la franja. Los consumos y las bajas de inventario se conservan."
             : "Se libera la franja y se conserva el historial."
           : status === "delivered"
-            ? "Pendiente de cobro " + money(due(o))
+            ? deliveryBalance(due(o), o.paymentDue)
             : "Nuevo estado · " + labels[status]),
       "status",
       {
@@ -350,6 +351,7 @@ function LineSheet({
         payments: o.entries.length,
       },
       status === "cancelled",
+      status === "cancelled" ? undefined : finishingDetails(o.notes, plan),
     );
   }
   if (mode === "run" && order)
@@ -427,7 +429,9 @@ function LineSheet({
                 </View>
                 <CakeSummary quote={quote.snapshot} />
                 <QuoteReference q={quote.snapshot} id={quote.id} session={session} />
-                {!!quote.snapshot.client && !customer && <Text style={s.label}>Cotización para {quote.snapshot.client}</Text>}
+                {!!quote.snapshot.client && !customer && (
+                  <Text style={s.label}>Cotización para {quote.snapshot.client}</Text>
+                )}
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
@@ -613,18 +617,33 @@ function LineSheet({
               <>
                 <Eyebrow>Solo para este pedido</Eyebrow>
                 <Field label="Colores y decoración">
-                  <BusinessInput accessibilityLabel="Colores y decoración" value={color} onChangeText={setColor}
-                    maxLength={160} placeholder="Rosas lilas y mariposas doradas" />
+                  <BusinessInput
+                    accessibilityLabel="Colores y decoración"
+                    value={color}
+                    onChangeText={setColor}
+                    maxLength={160}
+                    placeholder="Rosas lilas y mariposas doradas"
+                  />
                 </Field>
                 <Field label="Mensaje exacto en la torta">
-                  <BusinessInput accessibilityLabel="Mensaje exacto en la torta" value={inscription}
-                    onChangeText={setInscription} maxLength={140} placeholder="Feliz cumpleaños, Ana" />
+                  <BusinessInput
+                    accessibilityLabel="Mensaje exacto en la torta"
+                    value={inscription}
+                    onChangeText={setInscription}
+                    maxLength={140}
+                    placeholder="Feliz cumpleaños, Ana"
+                  />
                 </Field>
-                <Text style={s.small}>Estas indicaciones no cambian el precio. Los adornos con costo se agregan a la receta.</Text>
+                <Text style={s.small}>
+                  Estas indicaciones no cambian el precio. Los adornos con costo se agregan a la receta.
+                </Text>
               </>
             )}
             {quote && (
-              <Field label="Entrega, dirección o indicaciones" hint={cake ? instructions.length + " de 500 caracteres en total" : undefined}>
+              <Field
+                label="Entrega, dirección o indicaciones"
+                hint={cake ? instructions.length + " de 500 caracteres en total" : undefined}
+              >
                 <BusinessInput
                   multiline
                   ref={notesRef}
@@ -635,7 +654,11 @@ function LineSheet({
                 />
               </Field>
             )}
-            {instructions.length > 500 && <FormError text={"Acorta las indicaciones en " + (instructions.length - 500) + " caracteres."} />}
+            {instructions.length > 500 && (
+              <FormError
+                text={"Acorta las indicaciones en " + (instructions.length - 500) + " caracteres."}
+              />
+            )}
             <PrimaryButton
               label="Revisar pedido"
               busy={busy}
@@ -673,7 +696,53 @@ function LineSheet({
             </View>
             <CakeSummary quote={plan} />
             <QuoteReference q={plan} id={order.quote} session={session} />
-            {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
+            <OrderInstructions notes={order.notes} />
+            {!order.cart && openOrder(order) && (order.status !== "ready" || !due(order)) && (
+              <Text style={s.label}>{due(order) > 0 ? "Por cobrar " + money(due(order)) : "Pagado"}</Text>
+            )}
+            {order.cart && (
+              <GhostButton
+                label="Ver pedido completo y cobro"
+                onPress={() => open({ kind: "sale", cart: order.cart! })}
+              />
+            )}
+            {order.status === "ready" &&
+              !order.cart &&
+              (due(order) > 0 ? (
+                <>
+                  <PrimaryButton
+                    label={"Registrar cobro · " + money(due(order))}
+                    onPress={() => change("pay")}
+                    busy={busy}
+                  />
+                  <GhostButton
+                    label={deliveryAction(due(order))}
+                    onPress={() => advance(order, "delivered")}
+                    disabled={busy}
+                  />
+                </>
+              ) : (
+                <PrimaryButton
+                  label={deliveryAction(0)}
+                  onPress={() => advance(order, "delivered")}
+                  busy={busy}
+                />
+              ))}
+            {(order.status === "confirmed" || order.status === "preparing") && (
+              <PrimaryButton
+                label={
+                  order.status === "confirmed"
+                    ? "Iniciar preparación"
+                    : order.production
+                      ? "Revisar y terminar preparación"
+                      : "Marcar listo"
+                }
+                busy={busy}
+                onPress={() =>
+                  order.status === "confirmed" || order.production ? change("run") : advance(order, "ready")
+                }
+              />
+            )}
             {plan && (
               <GhostButton
                 label={order.cart ? "Ver cotización antes del descuento" : "Ver tandas, costos y compras"}
@@ -710,7 +779,16 @@ function LineSheet({
               ))}
               {!order.cart && due(order) > 0 && (
                 <>
-                  <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+                  {order.status !== "ready" &&
+                    (openOrder(order) ? (
+                      <GhostButton
+                        label={paid(order) ? "Registrar cobro" : "Registrar anticipo o cobro"}
+                        onPress={() => change("pay")}
+                        disabled={busy}
+                      />
+                    ) : (
+                      <PrimaryButton label="Registrar cobro" onPress={() => change("pay")} busy={busy} />
+                    ))}
                   <PaymentAgreement
                     order={order}
                     balance={due(order)}
@@ -742,23 +820,6 @@ function LineSheet({
                   cancelled={order.status === "cancelled"}
                 />
               )
-            )}
-            {order.cart && (
-              <GhostButton
-                label="Ver venta completa"
-                onPress={() => open({ kind: "sale", cart: order.cart! })}
-              />
-            )}
-            {next[order.status] && !(order.cart && order.status === "ready") && (
-              <PrimaryButton
-                label={actions[next[order.status]!]!}
-                busy={busy}
-                onPress={() =>
-                  order.status === "confirmed" || (order.status === "preparing" && order.production)
-                    ? change("run")
-                    : advance(order, next[order.status]!)
-                }
-              />
             )}
             {!order.cart && order.status === "confirmed" && (
               <GhostButton label="Reprogramar" onPress={() => change("move")} disabled={busy} />

@@ -1,3 +1,5 @@
+import { OrderInstructions } from "./OrderInstructions";
+import { finishingDetails } from "./cake";
 import { QuoteReference } from "./QuoteReference";
 import { CakeSummary } from "./CakeSummary";
 import { BusinessInput } from "./BusinessInput";
@@ -187,6 +189,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
         " de costo real. Se guardarán solo las porciones indicadas.",
       "finish",
       { ...body, confirm: true },
+      finishingDetails(order.notes, plan),
     );
   }
   function shortages() {
@@ -224,8 +227,8 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
         onClose={close}
       >
         {!result && <CakeSummary quote={plan} />}
-        {!result && <QuoteReference q={plan} id={order.quote} session={session} />}
-        {!result && !!order.notes && <Text style={s.text}>{order.notes}</Text>}
+        <OrderInstructions notes={order.notes} />
+        <QuoteReference q={plan} id={order.quote} session={session} />
         {!run && (
           <>
             <Text style={s.text}>

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cakeDetails, isCake, orderNotes } from "./cake";
+import { cakeDetails, isCake, orderNotes, orderInstructions, finishingDetails } from "./cake";
 import { draftFor, ingredients, recipeBody, type Part } from "./recipeDraft";
 import type { Quote, Recipe } from "./model";
 
@@ -67,4 +67,23 @@ it("mantiene la dedicatoria y la decoración en las indicaciones de cada pedido"
     "Decoración · Lila\nMensaje en la torta · Para Ana\nRetiro en tienda",
   );
   expect(orderNotes("Otra entrega", "", " ")).toBe("Otra entrega");
+});
+
+it("separa la personalización sin perder acentos, signos ni indicaciones de entrega", () => {
+  const notes = orderNotes("Av. Quito · local 3\nEntregar a José", "Rosas lilas", "¡Feliz día, Ma · 60!");
+  const q = { quantity: 2, extra: { name: "Vela", cost: 40, charge: 90 } } as Quote;
+  expect(finishingDetails(notes, q)).toEqual([
+    { label: "Decoración", value: "Rosas lilas" },
+    { label: "Mensaje en la torta", value: "¡Feliz día, Ma · 60!" },
+    { label: "Indicaciones", value: "Av. Quito · local 3\nEntregar a José" },
+    { label: "Adicional", value: "2 × Vela" },
+  ]);
+});
+it("admite solo dedicatoria y conserva las notas libres de pedidos anteriores", () => {
+  expect(orderInstructions(orderNotes("", "", "Ana"))).toEqual([
+    { label: "Mensaje en la torta", value: "Ana" },
+  ]);
+  const legacy = "Llamar antes\nDecoración · consultar";
+  expect(orderInstructions(legacy)).toEqual([{ label: "Indicaciones", value: legacy }]);
+  expect(finishingDetails("")).toEqual([]);
 });
