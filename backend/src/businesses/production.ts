@@ -1,3 +1,4 @@
+import type { Versions } from './supply-versions';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { shopping } from './shopping';
 import type { StoredRecipe } from './costing';
@@ -73,6 +74,7 @@ export function planRun(
   lots: Lot[],
   reuse: string[],
   uses?: UseDto[],
+  versions: Versions = {},
 ) {
   const chosen = lots.filter((l) => l.recipe && reuse.includes(l.id));
   if (chosen.length !== reuse.length)
@@ -126,6 +128,15 @@ export function planRun(
       ];
     })
     .reverse();
+  // Los pasos comparten los mismos lotes mutables, en orden de vencimiento.
+  const packages = new Map<string, Lot[]>();
+  for (const lot of lots) {
+    if (!lot.offer) continue;
+    const key = versions[lot.offer] ?? lot.offer;
+    const queue = packages.get(key) ?? [];
+    queue.push(lot);
+    packages.set(key, queue);
+  }
   const steps = stages.map(({ ingredients, ...stage }) => {
     const supplies = ingredients.map((item) => {
       lines++;
@@ -134,7 +145,7 @@ export function planRun(
       if (item.unit === 'u' && amount % 100)
         throw new BadRequestException('Usa unidades enteras.');
       const used = draw(
-        lots.filter((l) => l.offer === item.id),
+        packages.get(versions[item.id] ?? item.id) ?? [],
         amount,
       );
       if (uses && used.missing)

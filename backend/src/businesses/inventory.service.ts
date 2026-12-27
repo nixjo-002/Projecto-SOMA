@@ -1,3 +1,4 @@
+import { supplyVersions, pendingPackages } from './supply-versions';
 import { businessContext } from './business-context';
 import { planStockBatch } from './stock-batch';
 import type { StoredRecipe } from './costing';
@@ -84,6 +85,7 @@ export async function inventory(db: DatabaseService, id: string) {
     [id],
   );
   const lots = await readLots(pool, id);
+  const versions = await supplyVersions(pool, id);
   const {
     rows: [activity],
   } = await pool.query<{ usage: Record<string, number>; losses: number }>(
@@ -126,6 +128,7 @@ export async function inventory(db: DatabaseService, id: string) {
   );
   return {
     version: shop.stock_version,
+    versions,
     openings: shop.openings,
     today: shop.today,
     ...activity,
@@ -250,9 +253,17 @@ export class InventoryService {
   }
   minimum(owner: string, d: MinimumDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
+      const versions = await supplyVersions(c, id);
+      const current = versions[d.offer.toLowerCase()] ?? d.offer.toLowerCase();
+      const ids = [
+        current,
+        ...Object.keys(versions).filter((key) => versions[key] === current),
+      ];
       const result = await c.query(
-        `UPDATE business_offers SET minimum=$3 WHERE business_id=$1 AND id=$2 AND minimum=$4 AND (unit<>'u' OR $3::bigint%100=0)`,
-        [id, d.offer, d.minimum, d.previous],
+        `UPDATE business_offers SET minimum=$3 WHERE business_id=$1 AND id=ANY($2::uuid[])
+          AND (unit<>'u' OR $3::bigint%100=0)
+          AND (SELECT max(minimum) FROM business_offers WHERE business_id=$1 AND id=ANY($2::uuid[]))=$4`,
+        [id, ids, d.minimum, d.previous],
       );
       if (!result.rowCount)
         throw new ConflictException(
@@ -265,6 +276,10 @@ export class InventoryService {
     return lockBusiness(this.db, owner, async (c, id) => {
       await this.verify(c, id, d.version);
       checkDay(d.expected);
+      if ((await pendingPackages(c, id))(d.offer.toLowerCase()))
+        throw new ConflictException(
+          'Ya existe una orden pendiente para esta presentación.',
+        );
       const result = await c.query(
         `INSERT INTO business_supply_orders(business_id,number,offer,packs,expected)
       SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM business_offers WHERE business_id=$1 AND id=$3)
@@ -350,7 +365,12 @@ export class InventoryService {
       );
       const lots = await readLots(c, id, true);
       const before = new Map(lots.map((l) => [l.id, l.remaining]));
-      const { review, output, detail } = planStockBatch(catalog, lots, d);
+      const { review, output, detail } = planStockBatch(
+        catalog,
+        lots,
+        d,
+        await supplyVersions(c, id),
+      );
       if (!d.confirm) return review;
       const { version } = await this.record(c, id, 'finish', {
         ...detail,
@@ -621,6 +641,7 @@ export class InventoryService {
         lots,
         d.reuse,
         'uses' in d ? d.uses : undefined,
+        await supplyVersions(c, id),
       );
       if (!('uses' in d)) return run;
       for (const l of lots)

@@ -1,3 +1,4 @@
+import { pendingPackages } from './supply-versions';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import type { InvoiceDto } from './dto/invoice.dto';
@@ -75,6 +76,7 @@ export async function receiveInvoice(
     'SELECT id,name,unit,size,supplier FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC',
     [id],
   );
+  const pending = await pendingPackages(c, id);
   const lines = [];
   let allocated = 0,
     subtotal = 0,
@@ -116,11 +118,7 @@ export async function receiveInvoice(
       items.unshift(source);
     }
     const offer = target?.id ?? source.id;
-    const open = await c.query(
-      'SELECT number FROM business_supply_orders WHERE business_id=$1 AND offer=ANY($2::uuid[]) AND NOT cancelled AND received<packs',
-      [id, [offer, source.id]],
-    );
-    if (open.rowCount)
+    if (pending(offer) || pending(source.id))
       throw new ConflictException(
         'Hay una orden pendiente de ' +
           name +

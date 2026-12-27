@@ -29,6 +29,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     size: number,
     cents: number,
     quantity: number,
+    preparations = false,
   ) {
     for (const id of [a, b]) {
       await pool.query(
@@ -39,7 +40,11 @@ describeDb('Inventario y producción con PostgreSQL', () => {
           id + '@example.invalid',
         ],
       );
-      await shop.create(id, 'Taller');
+      await shop.create(
+        id,
+        'Taller',
+        preparations ? 'preparations' : undefined,
+      );
     }
     const { id } = (await shop.summary(a))!;
     const customer = await orders.customer(a, { name: 'Sol', phone: '' });
@@ -94,6 +99,152 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('comparte los lotes de una presentación entre precios sin mezclar productos ni negocios', async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    const { id, recipe, offer, reserve } = await bakery(
+      owner,
+      other,
+      1000,
+      165,
+      500,
+      true,
+    );
+    const pack = {
+      name: 'Harina',
+      supplier: 'Trigal',
+      unit: 'g' as const,
+      size: 1000,
+      cents: 330,
+    };
+    await stock.minimum(owner, {
+      offer: offer.id,
+      previous: 0,
+      minimum: 30000,
+    });
+    const recent = await shop.offer(owner, pack);
+    const foreign = await shop.offer(other, pack);
+    const unrelated = await Promise.all([
+      shop.offer(owner, { ...pack, name: 'Harina integral' }),
+      shop.offer(owner, { ...pack, supplier: 'Otro' }),
+      shop.offer(owner, { ...pack, size: 500 }),
+      shop.offer(owner, { ...pack, unit: 'ml' }),
+    ]);
+    const state = await shop.dashboard(owner);
+    if (!state.shop) throw Error('Falta negocio');
+    expect(state.stock.versions).toEqual({ [offer.id]: recent.id });
+    expect(state.offers.find((o) => o.id === recent.id)?.minimum).toBe(30000);
+    await stock.minimum(owner, {
+      offer: recent.id,
+      previous: 30000,
+      minimum: 0,
+    });
+    await expect(
+      stock.minimum(owner, { offer: offer.id, previous: 30000, minimum: 1 }),
+    ).rejects.toThrow();
+    let version = 0;
+    for (const item of unrelated)
+      await stock.purchase(owner, {
+        version: version++,
+        offer: item.id,
+        packs: 1,
+        cents: 330,
+      });
+    await stock.purchase(other, {
+      version: 0,
+      offer: foreign.id,
+      packs: 1,
+      cents: 330,
+    });
+    const quote = await reserve(4, '11:00');
+    const plan = () => stock.start(owner, { version, quote, reuse: [] });
+    expect((await plan()).steps[0].supplies[0].missing).toBe(50000);
+    await stock.invoice(owner, {
+      version: version++,
+      ruc: '1790000000001',
+      number: '001-002-000000001',
+      supplier: pack.supplier,
+      issued: state.stock.today,
+      purchased: state.stock.today,
+      cents: 330,
+      paid: 0,
+      due: '2090-01-01',
+      lines: [
+        {
+          ...pack,
+          code: '001',
+          description: 'HAR TRIG',
+          packs: 1,
+          remember: true,
+          offer: recent.id,
+        },
+      ],
+    });
+    const batch = {
+      version,
+      recipe: recipe.id,
+      batches: 1,
+      produced: 4,
+      confirm: false,
+    };
+    expect(await stock.batch(owner, batch)).toMatchObject({
+      missing: false,
+      materials: 165,
+    });
+    const supplied = (await plan()).steps[0].supplies[0];
+    expect(supplied).toMatchObject({ offer: offer.id, missing: 0, cents: 165 });
+    const lot = supplied.draws[0].lot;
+    await pool.query(
+      "UPDATE business_lots SET expiry='2000-01-01' WHERE business_id=$1 AND id=$2",
+      [id, lot],
+    );
+    expect((await plan()).steps[0].supplies[0].missing).toBe(50000);
+    await pool.query(
+      'UPDATE business_lots SET expiry=NULL WHERE business_id=$1 AND id=$2',
+      [id, lot],
+    );
+    await stock.purchase(owner, {
+      version: version++,
+      offer: offer.id,
+      packs: 1,
+      cents: 165,
+      expiry: '2090-01-01',
+    });
+    await pool.query(
+      'UPDATE business_lots SET remaining=20000 WHERE business_id=$1 AND offer=$2',
+      [id, offer.id],
+    );
+    const run = await stock.start(owner, {
+      version: version++,
+      quote,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+    });
+    expect(run.steps[0].supplies[0]).toMatchObject({
+      cents: 132,
+      draws: [
+        { amount: 20000, cents: 33 },
+        { lot, amount: 30000, cents: 99 },
+      ],
+    });
+    const after = await inventory(db, id);
+    expect(after.lots.find((l) => l.id === lot)?.remaining).toBe(70000);
+    expect(
+      after.lots.filter((l) => unrelated.some((i) => i.id === l.offer)),
+    ).toHaveLength(4);
+    const order = {
+      version,
+      number: 1,
+      offer: offer.id,
+      packs: 1,
+      expected: '2090-05-01',
+    };
+    await stock.supply(owner, order);
+    await expect(
+      stock.supply(owner, { ...order, number: 2, offer: recent.id }),
+    ).rejects.toThrow('pendiente');
+  });
   it('mantiene el encargo privado y actualiza solo la cotización nueva de una preparación', async () => {
     const owner = randomUUID(),
       other = randomUUID();

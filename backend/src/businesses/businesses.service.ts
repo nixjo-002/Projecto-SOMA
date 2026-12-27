@@ -171,7 +171,7 @@ export class BusinessesService {
       await Promise.all([
         inventory(this.db, shop.id),
         agenda(this.db, shop.id),
-        this.rows<Offer & { created_at: Date }>(
+        this.rows<Offer & { created_at: Date; minimum: number }>(
           'SELECT id,name,icon,supplier,unit,size,cents,minimum::float8,created_at FROM business_offers WHERE business_id=$1 ORDER BY created_at DESC,id DESC',
           args,
         ),
@@ -196,6 +196,15 @@ export class BusinessesService {
           args,
         ),
       ]);
+    // Una sola reserva por presentación. Mantener el mayor umbral configurado
+    // entre sus precios anteriores hasta que el negocio lo cambie.
+    const minimums = new Map<string, number>();
+    for (const offer of offers) {
+      const key = stock.versions[offer.id] ?? offer.id;
+      minimums.set(key, Math.max(offer.minimum, minimums.get(key) ?? 0));
+    }
+    for (const offer of offers)
+      offer.minimum = minimums.get(stock.versions[offer.id] ?? offer.id)!;
     const { pending, ...agendaData } = schedule;
     for (const q of history.quotes) pending.delete(q.id);
     return {

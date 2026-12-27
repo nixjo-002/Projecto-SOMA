@@ -1,3 +1,4 @@
+import type { Versions } from './supply-versions';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { calculate, type StoredRecipe } from './costing';
 import { planRun, closeRun, type Lot } from './production';
@@ -8,6 +9,7 @@ export function planStockBatch(
   catalog: StoredRecipe[],
   lots: Lot[],
   d: StockBatchDto,
+  versions: Versions = {},
 ) {
   const recipe = catalog.find((r) => r.id === d.recipe.toLowerCase());
   if (
@@ -30,6 +32,8 @@ export function planStockBatch(
     { recipe, product, quantity: d.batches, cost, preparations, sale: 0 },
     lots,
     [],
+    undefined,
+    versions,
   );
   const grouped = new Map<
     string,
@@ -41,11 +45,12 @@ export function planStockBatch(
   for (const step of run.steps)
     for (const item of step.supplies) {
       const { offer, name, supplier, unit, amount, missing } = item;
-      const prior = grouped.get(offer);
+      const key = versions[offer] ?? offer;
+      const prior = grouped.get(key);
       if (prior) {
         prior.amount += amount;
         prior.missing += missing;
-      } else grouped.set(offer, { name, supplier, unit, amount, missing });
+      } else grouped.set(key, { name, supplier, unit, amount, missing });
     }
   const supplies = [...grouped.values()];
   const missing = supplies.some((s) => s.missing);
