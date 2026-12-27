@@ -4,12 +4,10 @@ import { palette } from "../../business/panelIdentity";
 import { ModuleBar } from "../../components/ModuleBar";
 import { initialSection } from "../../business/shortcuts";
 import { OrderStart } from "../../business/OrderStart";
-import { ItemAction } from "../../business/ItemAction";
+import { ProductCard } from "../../business/ProductCard";
 import { QuotePreview } from "../../business/QuotePreview";
 import { RecipeCard } from "../../business/RecipeCard";
 import { OffersPanel } from "../../business/OffersPanel";
-import { Photo } from "../../business/Photo";
-import { ItemIcon } from "../../business/ItemIcon";
 import SomaDialog from "../../components/SomaDialog";
 import { CashPanel } from "../../business/CashPanel";
 import { CatalogPanel } from "../../business/CatalogPanel";
@@ -30,17 +28,17 @@ import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, useRef, useMemo } from "react";
-import { BackHandler, Text, View, ActivityIndicator } from "react-native";
+import { BackHandler, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
 import { api, type Session } from "../../api";
 import { useSession } from "../../sessionContext";
-import { Hero, Card, Screen, Eyebrow, s, useGroupPage } from "../../member/ui";
+import { Hero, Card, Screen, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
 import { CostSettings, CostShortcut } from "../../business/CostSettings";
 import { Editor, type Edit } from "../../business/Editor";
-import { money, portions, latest, recipeName, type Workshop } from "../../business/model";
+import { latest, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
@@ -276,6 +274,7 @@ function Business({ session }: { session: Session }) {
                     <RecipeCard
                       key={r.id}
                       recipe={r}
+                      presentations={products.filter((p) => p.recipe === r.id)}
                       added={(product) =>
                         setData((prev) => (prev ? { ...prev, products: [product, ...prev.products] } : prev))
                       }
@@ -321,66 +320,18 @@ function Business({ session }: { session: Session }) {
                   label={(p) => p.name + " " + recipeName(data.recipes, p.recipe)}
                 >
                   {(p) => (
-                    <Card key={p.id}>
-                      <Eyebrow>
-                        Versión {p.revision} · {products.includes(p) ? "Actual" : "Anterior"}
-                      </Eyebrow>
-                      {p.pictured && <Photo session={session} id={p.id} />}
-                      <View style={s.row}>
-                        {!p.pictured && <ItemIcon icon={p.icon} name={p.name} />}
-                        <Text style={[s.title, { flex: 1 }]}>{p.name}</Text>
-                        <Text style={s.amount}>{money(p.price)}</Text>
-                      </View>
-                      <Text style={s.text}>
-                        {recipeName(data.recipes, p.recipe)} · {portions(p.portions)}
-                      </Text>
-                      <CostNotice estimate={estimates.get(p.id)} price={p.price} />
-                      {p.recipe && !recipes.some((r) => r.id === p.recipe) && (
-                        <Text style={[s.small, { lineHeight: 19 }]}>
-                          Hay una receta más reciente. Este producto sigue usando la versión indicada.
-                        </Text>
-                      )}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          flexWrap: "wrap",
-                          justifyContent: "space-between",
-                          columnGap: 12,
-                        }}
-                      >
-                        {products.includes(p) && (
-                          <ItemAction
-                            icon="create-outline"
-                            item={p.name}
-                            label="Editar producto"
-                            onPress={() => setEdit({ kind: "product", product: p })}
-                          />
-                        )}
-                        {products.includes(p) && !!p.recipe && (
-                          <ItemAction
-                            icon="copy-outline"
-                            item={p.name}
-                            label="Crear variante"
-                            onPress={() => setEdit({ kind: "product", variantOf: p })}
-                          />
-                        )}
-                        {p.recipe ? (
-                          <ItemAction
-                            icon="calculator-outline"
-                            item={p.name}
-                            label="Cotizar"
-                            onPress={() => setEdit({ kind: "quote", product: p })}
-                          />
-                        ) : !products.includes(p) ? null : recipes.length ? (
-                          <GhostButton
-                            label="Vincular receta"
-                            onPress={() => setEdit({ kind: "link", product: p })}
-                          />
-                        ) : (
-                          <GhostButton label="Ir a recetas" onPress={() => setPage("recipe")} />
-                        )}
-                      </View>
-                    </Card>
+                    <ProductCard
+                      key={p.id}
+                      product={p}
+                      current={products.includes(p)}
+                      recipes={data.recipes}
+                      latestRecipes={recipes}
+                      estimate={estimates.get(p.id)}
+                      session={session}
+                      theme={data.identity?.theme}
+                      edit={setEdit}
+                      showRecipes={() => setPage("recipe")}
+                    />
                   )}
                 </Browse>
               </>
@@ -610,26 +561,4 @@ function Business({ session }: { session: Session }) {
 export default function BusinessPage() {
   const { session } = useSession();
   return session ? <Business key={session.user.id} session={session} /> : null;
-}
-
-function CostNotice({
-  estimate,
-  price,
-}: {
-  estimate?: NonNullable<Workshop["priceReview"]>[number];
-  price: number;
-}) {
-  if (!estimate || estimate.cost <= estimate.original) return null;
-  const { quantity, cost, original } = estimate;
-  const net = quantity * price - cost;
-  return (
-    <View style={{ borderTopWidth: 1, borderColor: brand.line, paddingTop: 12, gap: 6 }}>
-      <Text style={s.label}>Subió el costo de reposición</Text>
-      <Text style={s.small}>
-        Con los últimos precios, producir {quantity} {quantity === 1 ? "unidad" : "unidades"} costaría{" "}
-        {money(cost - original)} más. {net < 0 ? "Pérdida" : "Ganancia"} estimada por unidad ·{" "}
-        {money(Math.abs(net) / quantity)}
-      </Text>
-    </View>
-  );
 }

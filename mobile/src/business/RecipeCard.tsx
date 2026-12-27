@@ -4,20 +4,25 @@ import type { SalePlan } from "./quotePlan";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Session } from "../api";
-import { brand } from "../brand";
+import { ShelfImage, ShelfAction } from "./Shelf";
+import { ItemAction } from "./ItemAction";
+import Tap from "../components/Tap";
+import { palette } from "./panelIdentity";
+import { brand, space, control } from "../brand";
 import { Card, Eyebrow, Hero, s } from "../member/ui";
-import { GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
+import { GhostButton, Segmented, Sheet } from "../member/finance/kit";
 import type { Edit } from "./Editor";
 import { ItemIcon } from "./ItemIcon";
 import { Photo } from "./Photo";
 import { StageList } from "./RecipeStages";
-import { portions, recipeName, type Recipe, type Workshop } from "./model";
+import { money, portions, recipeName, type Recipe, type Workshop } from "./model";
 import { RecipeSimulator } from "./RecipeSimulator";
 import { defaultScenario } from "./simulation";
 
 type Tab = "ingredients" | "work" | "cost";
 export function RecipeCard({
   recipe: r,
+  presentations,
   data,
   current,
   edit,
@@ -26,6 +31,7 @@ export function RecipeCard({
   added,
 }: {
   recipe: Recipe;
+  presentations: Workshop["products"];
   data: Workshop;
   current: boolean;
   edit: (v: Edit) => void;
@@ -37,42 +43,131 @@ export function RecipeCard({
   const [plan, setPlan] = useState<SalePlan>();
   const [scenario, setScenario] = useState(() => defaultScenario(r.portions));
   const version = "Versión " + r.revision + " · " + (current ? "Actual" : "Anterior");
+  const theme = data.identity?.theme;
+  const colors = palette(theme);
   return (
-    <Card>
-      <View style={s.row}>
-        {r.pictured ? (
-          <Photo session={session} source="recipes" id={r.id} size={80} />
-        ) : (
-          <ItemIcon name={r.name} size={74} />
-        )}
-        <View style={{ flex: 1, gap: 4 }}>
-          <Eyebrow>{version}</Eyebrow>
+    <Card style={{ gap: space.medium }}>
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel={
+          r.name + ", " + version + ", " + portions(r.portions) + " por tanda. Ver ingredientes"
+        }
+        onPress={() => open("ingredients")}
+        style={s.row}
+      >
+        <ShelfImage source="recipes" session={session} item={r} theme={theme} />
+        <View style={{ flex: 1, gap: space.tight }}>
+          <Text style={s.small}>{version}</Text>
           <Text style={s.title}>{r.name}</Text>
+          <Text style={[s.label, { color: colors.color }]}>{portions(r.portions)} por tanda</Text>
+        </View>
+      </Tap>
+      <View style={{ gap: space.small }}>
+        <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+          <Text style={s.label}>
+            {r.active + r.waiting} min{r.components?.length ? " + subrecetas" : ""}
+          </Text>
           <Text style={s.small}>
-            {portions(r.portions)} · {r.active + r.waiting} min{r.components?.length ? " + subrecetas" : ""}
+            {r.active} de trabajo · {r.waiting} de espera
           </Text>
         </View>
-      </View>
-      <View style={{ backgroundColor: brand.paper, borderRadius: 14, padding: 12, gap: 5 }}>
-        <Text style={s.label}>
-          {r.ingredients.length} {r.ingredients.length === 1 ? "ingrediente" : "ingredientes"}
-          {r.components?.length
-            ? " · " + r.components.length + (r.components.length === 1 ? " subreceta" : " subrecetas")
-            : ""}
-          {r.stages?.length ? " · " + r.stages.length + (r.stages.length === 1 ? " etapa" : " etapas") : ""}
-        </Text>
-        <Text style={s.small}>
-          Trabajo · {r.active} min · Espera · {r.waiting} min
-        </Text>
-      </View>
-      <PrimaryButton label="Simular cuánto cobrar" onPress={() => open("cost")} />
-      <GhostButton label="Crear producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
-      <Details label={current ? "Consultar o editar receta" : "Consultar receta"}>
-        <GhostButton label="Ver ingredientes y preparación" onPress={() => open("ingredients")} />
-        {current && (
-          <GhostButton label="Editar receta" onPress={() => edit({ kind: "recipe", original: r })} />
+        {r.active + r.waiting > 0 && (
+          <View
+            style={{
+              height: space.small,
+              borderRadius: space.small,
+              flexDirection: "row",
+              overflow: "hidden",
+            }}
+          >
+            <View style={{ flex: r.active, backgroundColor: colors.color }} />
+            <View style={{ flex: r.waiting, backgroundColor: brand.gold }} />
+          </View>
         )}
-      </Details>
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          columnGap: space.medium,
+          justifyContent: "space-between",
+        }}
+      >
+        <ItemAction
+          item={r.name}
+          icon="list-outline"
+          label={
+            r.components?.length
+              ? "Ingredientes y bases"
+              : r.ingredients.length + (r.ingredients.length === 1 ? " ingrediente" : " ingredientes")
+          }
+          onPress={() => open("ingredients")}
+        />
+        <ItemAction
+          item={r.name}
+          icon="time-outline"
+          label={
+            r.stages?.length
+              ? r.stages.length + (r.stages.length === 1 ? " etapa" : " etapas")
+              : "Preparación"
+          }
+          onPress={() => open("work")}
+        />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.medium }}>
+        {current && (
+          <ItemAction
+            item={r.name}
+            icon="create-outline"
+            label="Editar"
+            onPress={() => edit({ kind: "recipe", original: r })}
+          />
+        )}
+        <ShelfAction
+          primary
+          label="Simular precio"
+          icon="calculator-outline"
+          theme={theme}
+          press={() => open("cost")}
+        />
+        {!presentations.length && (
+          <ShelfAction
+            label="Crear producto"
+            icon="add"
+            theme={theme}
+            press={() => edit({ kind: "product", recipe: r.id })}
+          />
+        )}
+      </View>
+      {!!presentations.length && (
+        <Details
+          label={
+            presentations.length === 1
+              ? "1 producto vinculado"
+              : presentations.length + " productos vinculados"
+          }
+        >
+          {presentations.map((p) => (
+            <Tap
+              key={p.id}
+              accessibilityRole="button"
+              accessibilityLabel={"Cotizar " + p.name + " por " + money(p.price)}
+              style={[s.row, { minHeight: control.target }]}
+              onPress={() => edit({ kind: "quote", product: p })}
+            >
+              <ItemIcon name={p.name} icon={p.icon} size={42} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.label}>{p.name}</Text>
+                <Text style={s.small}>
+                  {portions(p.portions)} · {money(p.price)}
+                </Text>
+              </View>
+              <Text style={[s.label, { color: colors.color }]}>Cotizar</Text>
+            </Tap>
+          ))}
+          <GhostButton label="Crear otro producto" onPress={() => edit({ kind: "product", recipe: r.id })} />
+        </Details>
+      )}
       {plan ? (
         <SimulationQuote
           recipe={r}

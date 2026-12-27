@@ -6,15 +6,15 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { palette } from "./panelIdentity";
+import { PanelSummary } from "./PanelSummary";
 import { Details } from "./Details";
 import { ItemIcon } from "./ItemIcon";
-import { BigMoney, Hero } from "../member/ui";
 import { brand, space, typography } from "../brand";
 import Tap from "../components/Tap";
 import { monthLong } from "../member/format";
 import { todayEcuador } from "../member/finance/input";
 import { GhostButton, FormError, Segmented } from "../member/finance/kit";
-import { Bar, Card, Eyebrow, s } from "../member/ui";
+import { BigMoney, Hero, Bar, Card, Eyebrow, s } from "../member/ui";
 import { money, type Workshop } from "./model";
 import { percent, shiftMonth, supplyAlerts, type Report } from "./insights";
 
@@ -194,57 +194,93 @@ function Sales({
     </>
   );
 }
-function WorkshopReview({ r, data, inventory }: { r: Report; data: Workshop; inventory: () => void }) {
-  const alerts = supplyAlerts(data);
+function WorkshopReview({ r, data }: { r: Report; data: Workshop }) {
+  const theme = data.identity?.theme;
+  const colors = palette(theme);
   return (
     <>
-      <Card>
-        <Eyebrow>Costos del mes</Eyebrow>
-        <Amount label="Bajas de inventario" value={r.losses} />
-        <Amount label="Pedidos cancelados" value={r.cancelledCost} />
-        <Text style={s.small}>
-          Las cancelaciones incluyen el costo cerrado o, si la tanda quedó abierta, solo lo retirado.
-        </Text>
-      </Card>
-      <Card>
-        <Eyebrow>Excedentes al cerrar tandas</Eyebrow>
-        {!r.waste.length && <Text style={s.text}>Sin excedentes registrados este mes.</Text>}
-        {r.waste.map((w) => (
-          <View key={w.recipe}>
-            <Text style={s.label}>
-              {w.name} · v{data.recipes.find((i) => i.id === w.recipe)?.revision ?? 1}
-            </Text>
-            <Text style={s.text}>
-              Porciones descartadas · {w.discarded}
-              {"\n"}Porciones guardadas · {w.keep}
-            </Text>
-          </View>
-        ))}
-        <Text style={s.small}>El costo de la tanda ya incluye los descartes.</Text>
-      </Card>
-      <Card>
-        <Eyebrow>Insumos para pedidos confirmados</Eyebrow>
-        <Text style={s.title}>
-          {alerts.length
-            ? "Por comprar · " + money(alerts.reduce((n, i) => n + i.cost, 0))
-            : "Sin faltantes previstos"}
-        </Text>
-        {alerts.map((i) => (
-          <View key={i.id + i.date} style={{ gap: 5 }}>
-            <View style={s.divider} />
-            <Amount label={i.name + " · " + i.supplier} value={i.cost} />
-            <Text style={s.small}>
-              {i.date.split("-").reverse().join("/")} · {i.packs} × {i.size} {i.unit}
-            </Text>
-          </View>
-        ))}
-        <Text style={s.small}>
-          Proyección de hoy, independiente del mes elegido. No descuenta preparaciones hasta que decidas
-          reutilizarlas.
-        </Text>
-        <GhostButton label="Abrir inventario" onPress={inventory} />
-      </Card>
+      <PanelSummary
+        theme={theme}
+        label="Bajas y cancelaciones del mes"
+        total={r.losses + r.cancelledCost}
+        parts={[
+          { label: "Inventario", value: r.losses },
+          { label: "Cancelaciones", value: r.cancelledCost },
+        ]}
+      />
+      <Text style={s.small}>
+        En pedidos cancelados se incluye el costo final o, si la tanda quedó abierta, solo lo retirado.
+      </Text>
+      <Text style={s.title}>Sobrantes de pedidos</Text>
+      {!r.waste.length ? (
+        <Text style={s.text}>Sin sobrantes registrados este mes.</Text>
+      ) : (
+        <>
+          {r.waste.map((w) => (
+            <Card key={w.recipe}>
+              <View style={s.row}>
+                <ItemIcon name={w.name} size={54} />
+                <View style={{ flex: 1, gap: space.tight }}>
+                  <Text style={s.label}>
+                    {w.name} · v{data.recipes.find((i) => i.id === w.recipe)?.revision ?? 1}
+                  </Text>
+                  <Text style={s.small}>
+                    {w.keep + w.discarded} {w.keep + w.discarded === 1 ? "porción extra" : "porciones extra"}
+                  </Text>
+                </View>
+              </View>
+              <Bar
+                pct={(100 * w.keep) / Math.max(1, w.keep + w.discarded)}
+                color={colors.color}
+                track={brand.gold}
+                height={space.small}
+              />
+              <View style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+                <Text style={s.label}>Guardadas · {w.keep}</Text>
+                <Text style={s.label}>Descartadas · {w.discarded}</Text>
+              </View>
+            </Card>
+          ))}
+          <Text style={s.small}>El costo de la tanda ya incluye los descartes.</Text>
+        </>
+      )}
     </>
+  );
+}
+function CurrentSupplies({ data, inventory }: Pick<Props, "data" | "inventory">) {
+  const alerts = supplyAlerts(data);
+  const colors = palette(data.identity?.theme);
+  return (
+    <Card style={{ gap: space.small }}>
+      <Eyebrow>Hoy · Pedidos confirmados</Eyebrow>
+      <Text style={[s.title, { color: colors.color }]}>
+        {alerts.length
+          ? "Por comprar · " + money(alerts.reduce((n, i) => n + i.cost, 0))
+          : "Sin faltantes previstos"}
+      </Text>
+      {!!alerts.length && (
+        <Details label="Ver insumos pendientes">
+          {alerts.map((i) => (
+            <View key={i.id + i.date} style={s.row}>
+              <ItemIcon kind="supply" name={i.name} size={44} />
+              <View style={{ flex: 1, gap: space.tight }}>
+                <Text style={s.label}>
+                  {i.name} · {money(i.cost)}
+                </Text>
+                <Text style={s.small}>
+                  {i.supplier} · {i.packs} × {i.size} {i.unit}
+                </Text>
+                <Text style={s.small}>Para el {i.date.split("-").reverse().join("/")}</Text>
+              </View>
+            </View>
+          ))}
+          <Text style={s.small}>
+            Esta previsión no descuenta preparaciones guardadas hasta que elijas reutilizarlas.
+          </Text>
+        </Details>
+      )}
+      <GhostButton label="Abrir inventario" onPress={inventory} />
+    </Card>
   );
 }
 function Suppliers({ r }: { r: Report }) {
@@ -336,6 +372,12 @@ export function InsightsPanel({ session, data, inventory, plan }: Props) {
         <PlanPanel data={data} inventory={inventory} />
       ) : (
         <>
+          {tab === "work" && (
+            <>
+              <CurrentSupplies data={data} inventory={inventory} />
+              <Eyebrow>Historial del taller</Eyebrow>
+            </>
+          )}
           <View style={[s.row, { justifyContent: "space-between" }]}>
             {([-1, 0, 1] as const).map((step) => {
               if (!step)
@@ -389,7 +431,7 @@ export function InsightsPanel({ session, data, inventory, plan }: Props) {
           ) : tab === "suppliers" ? (
             <Suppliers r={r} />
           ) : (
-            <WorkshopReview r={r} data={data} inventory={inventory} />
+            <WorkshopReview r={r} data={data} />
           )}
         </>
       )}

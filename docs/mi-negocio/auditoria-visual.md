@@ -30,14 +30,20 @@ En [Resultados](auditoria-resultados.png), las entregas del mes suman $182. La p
 - En el [gráfico de siete días](auditoria-caja-semana.png), toca una fecha o usa las flechas. El día 23 empieza con $20, entran $55 y salen $8. Termina con $67. El día 24 conserva ese saldo sin registrar movimientos.
 - El aviso de pagos abre **Cuentas**. En el [ejemplo con saldo insuficiente](auditoria-caja-faltante.png), una deuda de $154 deja un faltante de $36. Consultar el aviso no registra un abono.
 
+## Recetas, Productos y Taller
+
+- En [Recetas](auditoria-recetas.png) una tanda de pan rinde 12 porciones y requiere 25 minutos de trabajo y 45 de espera. La barra muestra esos tiempos de la receta principal. Abre **Productos vinculados** para cotizar una pieza o una caja de seis. La lista reúne las presentaciones vigentes que usan esa versión exacta de la receta.
+- En [Productos](auditoria-productos.png) se muestran el precio, las porciones, el empaque con costo y la versión de la receta. Si falta el vínculo, la acción principal permite crearlo. Las fichas usan miniaturas o ilustraciones. Al tocar una foto se solicita la imagen completa.
+- En [Resultados → Taller](auditoria-taller.png) la previsión de compras de los pedidos confirmados se mantiene arriba al cambiar de mes. El historial muestra las bajas, cancelaciones y porciones guardadas o descartadas al cerrar los pedidos del período.
+
+Se probaron las acciones de cotizar desde una receta y vincular un producto sin receta. A 320 píxeles se comprobó el ajuste de nombres largos, el cambio de mes con insumos pendientes y la apertura de una foto de prueba con respuestas locales simuladas.
+
 ## Siguientes prioridades de diseño
 
 Revisión de capturas anteriores y código. Estas propuestas siguen pendientes de probar con los componentes actuales.
 
 | Prioridad | Pantalla | Dificultad observada | Cambio a probar |
 |---|---|---|---|
-| Alta | [Taller](taller-mes.png) | El resumen histórico y la previsión de existencias comparten pantalla. | Diferenciar el mes consultado de las necesidades actuales de producción. |
-| Media | [Recetas](ux-recetas.png) y [Productos](productos.png) | Varias presentaciones se distinguen principalmente por el nombre. | Mostrar la relación entre receta, rendimiento y presentación. Probar nombres largos y fotos ausentes. |
 | Media | [Métricas web](metricas.png) | Se comparan varias cantidades sin mostrar en qué paso se pierden visitas. | Agrupar visitas, carritos y solicitudes del mismo período, con el denominador visible. |
 | Conservar | [Inicio](panel-diario.png) y [Mostrador](venta-carrito.png) | El inicio ya prioriza el trabajo del día y el carrito mantiene visible el importe. | Usarlos como referencia de jerarquía. Comprobar legibilidad con texto ampliado. |
 

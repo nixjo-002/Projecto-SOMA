@@ -9,12 +9,14 @@ export function Photo({
   id,
   size,
   fallback,
+  expanded,
   source = "products",
 }: {
   source?: "products" | "recipes";
   session: Session;
   id: string;
   size?: number;
+  expanded?: boolean;
   fallback?: React.ReactElement;
 }) {
   const [url, setUrl] = useState("");
@@ -53,8 +55,8 @@ export function Photo({
         fail(true);
       }}
       accessibilityLabel={source === "recipes" ? "Foto de la receta" : "Foto del producto"}
-      resizeMode={source === "recipes" ? "contain" : "cover"}
-      style={{ width: size ?? "100%", height: size ?? 180, borderRadius: 16 }}
+      resizeMode={expanded || source === "recipes" ? "contain" : "cover"}
+      style={{ width: size ?? "100%", height: expanded ? 340 : (size ?? 180), borderRadius: 16 }}
       source={{ uri: url }}
     />
   ) : (
