@@ -64,4 +64,18 @@ Entra con una cuenta de administración de SOMA y abre **Servicios**. Necesitas 
 3. Para registrar un pago ya recibido elige el plan, escribe la referencia y [confirma el importe y el inicio](android-pago.png). Una renovación anticipada prolonga el periodo pagado. Para cambiar entre las modalidades de Mi negocio espera al vencimiento. Pausar o reanudar conserva la fecha de vencimiento.
 4. En **Revisar** abre la imagen del comprobante, verifica el ingreso y confirma la aprobación o indica el motivo para pedir una corrección. Si la conexión falla al confirmar, actualiza y consulta el historial antes de reintentar.
 
-Las capturas muestran el componente nativo en un emulador con datos ficticios. La edición de tarifas y la consulta de ingresos de meses anteriores permanecen en la administración web.
+Las capturas muestran el componente nativo en un emulador con datos ficticios. La consulta de ingresos de meses anteriores permanece en la administración web.
+
+### Condiciones y beneficios
+
+En **Resumen → Ingresos por plan** toca una fila para modificar el precio total del período, la duración de 1 a 36 meses, la gracia de 0 a 30 días y el aviso de 1 a 30 días. [Compara los valores antes de confirmar](android-plan.png). Un cambio conserva los períodos ya concedidos y las condiciones de los comprobantes pendientes. La aplicación muestra los cambios del plan entre las últimas 100 modificaciones globales con fecha y responsable. La base conserva el historial completo desde la migración `1798331300000_service-terms`.
+
+El aviso se muestra al abrir el inicio de la app del titular. El valor inicial es de siete días. El envío de comprobantes se habilita siete días antes del vencimiento, independientemente del aviso. No hay mensajes externos ni notificaciones en segundo plano.
+
+En **Titulares → Activar o renovar** selecciona el plan y elige el tipo de operación.
+
+- **Normal** registra el importe de lista y exige la referencia del comprobante.
+- **Descuento** resta una cantidad fija en USD solo para el período elegido. Registra el motivo y la referencia del importe neto recibido.
+- **Cortesía** concede [un período completo sin cobro](android-cortesia.png). Requiere motivo y queda registrada con valor cero.
+
+La proyección de los próximos 30 días suma una renovación por suscripción de pago activa que vence en ese plazo. Usa el importe del comprobante pendiente cuando existe y, en los demás casos, la tarifa vigente. Excluye grupos, cortesías, pausas, períodos de gracia y vencimientos pasados. El ingreso real se calcula por separado.

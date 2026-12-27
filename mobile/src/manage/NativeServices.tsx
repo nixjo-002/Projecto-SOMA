@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
+import PlanEditor from "./PlanEditor";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
@@ -13,6 +14,8 @@ import { monthLong } from "../member/format";
 import { sessionEndMessage } from "../member/useMemberGroup";
 import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import {
+  benefit,
+  type Offer,
   paymentOptions,
   serviceChange,
   serviceState,
@@ -66,6 +69,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [tab, change] = useState<Tab>("summary");
+  const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
   const [revision, refresh] = useState(0);
   useEffect(() => {
@@ -150,9 +154,16 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
               </Text>
             </Hero>
             <Card>
-              <Eyebrow>Suscripciones</Eyebrow>
+              <Eyebrow>Ingresos por plan</Eyebrow>
+              <Text style={s.small}>Toca un plan para cambiar sus condiciones.</Text>
               {data.plans.map((p) => (
-                <Row key={p.code} title={p.title} value={money(r.amounts[p.code] ?? 0)} />
+                <Row
+                  key={p.code}
+                  open={loading ? undefined : () => configure(p)}
+                  title={p.title}
+                  detail={money(p.cents) + " por " + term(p.months)}
+                  value={money(r.amounts[p.code] ?? 0)}
+                />
               ))}
               <View style={s.divider} />
               <Text style={s.text}>
@@ -168,6 +179,12 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
             </Card>
             <Card>
               <Text style={s.title}>Renovaciones</Text>
+              <Row title="Proyección a 30 días" value={money(r.forecast)} />
+              <Text style={s.small}>
+                Si cada suscripción de pago activa que vence en ese plazo se renueva una vez. Se usa la tarifa
+                actual o el importe en revisión.
+              </Text>
+              <View style={s.divider} />
               <Text style={s.small}>En gracia, próximas a vencer en 7 días y vencidas.</Text>
               {!r.due.length && <Text style={s.text}>Sin vencimientos por atender.</Text>}
               <Browse
@@ -254,6 +271,21 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           </Card>
         )}
       </ScrollView>
+      {editing && (
+        <PlanEditor
+          session={session}
+          onSessionEnd={onSessionEnd}
+          plan={editing}
+          changes={data.changes ?? []}
+          close={() => configure(undefined)}
+          done={() => {
+            notify("Condiciones actualizadas · " + editing.title);
+            configure(undefined);
+            setData(undefined);
+            load();
+          }}
+        />
+      )}
       {selected && (
         <Details
           key={selected.review?.id ?? selected.id}
@@ -295,6 +327,10 @@ function Details({
   const { id, review: proof } = selected;
   const user = data.users.find((u) => u.id === id);
   const [plan, setPlan] = useState<Plan>();
+  const [mode, setMode] = useState<Offer>("standard");
+  const [amount, setAmount] = useState("");
+  const [why, setWhy] = useState("");
+  const offer = benefit(mode, plan?.cents ?? 0, amount, why);
   const [input, edit] = useState("");
   const [photo, setPhoto] = useState("");
   const [ready, setReady] = useState(false);
@@ -351,22 +387,33 @@ function Details({
   function record(p: Plan, action: Entry["action"]) {
     const last = history.find((e) => e.service === p.service);
     const start = last && last.ends > data.today ? last.ends : data.today;
+    const body = serviceChange(id, data.today, p, last, action, input);
+    if (action === "pause" || action === "resume") {
+      confirm(
+        action === "pause" ? "Pausar acceso" : "Reanudar acceso",
+        p.title + "\nEl vencimiento se mantiene. No se registra un cobro.",
+        body,
+        action === "pause",
+      );
+      return;
+    }
+    if (!offer) return;
+    const free = action === "courtesy";
     confirm(
-      action === "payment" ? "Registrar pago" : action === "pause" ? "Pausar acceso" : "Reanudar acceso",
+      free ? "Conceder cortesía" : "Registrar pago",
       p.title +
-        "\n" +
-        (action === "payment"
-          ? money(p.cents) +
-            " por " +
-            term(p.months) +
-            " desde " +
-            date(start) +
-            "\nReferencia " +
-            input.trim() +
-            "\nSe habilitará el servicio."
-          : "El vencimiento se mantiene. No se registra un cobro."),
-      serviceChange(id, data.today, p, last, action, input),
-      action === "pause",
+        " · " +
+        term(p.months) +
+        " desde " +
+        date(start) +
+        (free
+          ? "\nSin cobro"
+          : "\nImporte recibido " + money(p.cents - offer.discount) + " · Ref. " + input.trim()) +
+        (offer.discount
+          ? "\nBeneficio por este período · " + money(offer.discount) + "\n" + offer.reason
+          : "") +
+        "\nSe habilitará el servicio.",
+      { ...body, ...offer, reference: free ? "" : body.reference },
     );
   }
   return (
@@ -447,24 +494,64 @@ function Details({
           <Text style={s.text}>
             {money(plan.cents)} por {term(plan.months)} · {plan.grace} días de gracia
           </Text>
-          <Field label="Referencia única del pago recibido">
-            <FieldInput
-              maxLength={100}
-              value={input}
-              onChangeText={edit}
-              placeholder="Número de comprobante"
-            />
-          </Field>
+          <Segmented<Offer>
+            adaptive
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              edit("");
+              setAmount("");
+              setWhy("");
+            }}
+            options={[
+              { label: "Normal", value: "standard" },
+              { label: "Descuento", value: "discount" },
+              { label: "Cortesía", value: "courtesy" },
+            ]}
+          />
+          {mode === "discount" && (
+            <Field label="Descuento en USD" hint="Debe ser menor que el precio del período">
+              <FieldInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+            </Field>
+          )}
+          {mode !== "standard" && (
+            <Field
+              label="Motivo obligatorio"
+              hint="Solo se aplica a este período. La próxima renovación usará la tarifa del plan."
+            >
+              <FieldInput value={why} onChangeText={setWhy} maxLength={200} />
+            </Field>
+          )}
+          {offer && (
+            <Text style={s.label}>
+              {mode === "courtesy"
+                ? "Acceso sin cobro"
+                : "Total recibido · " + money(plan.cents - offer.discount)}
+            </Text>
+          )}
+          {mode !== "courtesy" && (
+            <Field label="Referencia única del pago recibido">
+              <FieldInput
+                maxLength={100}
+                value={input}
+                onChangeText={edit}
+                placeholder="Número de comprobante"
+              />
+            </Field>
+          )}
           <PrimaryButton
-            label="Revisar pago"
-            disabled={!input.trim()}
+            label={mode === "courtesy" ? "Revisar cortesía" : "Revisar pago"}
+            disabled={!offer || (mode !== "courtesy" && !input.trim())}
             busy={busy}
-            onPress={() => record(plan, "payment")}
+            onPress={() => record(plan, mode === "courtesy" ? "courtesy" : "payment")}
           />
           <GhostButton
             label="Volver a la ficha"
             disabled={busy}
             onPress={() => {
+              setMode("standard");
+              setAmount("");
+              setWhy("");
               setPlan(undefined);
               edit("");
               fail("");
@@ -506,7 +593,7 @@ function Details({
                     {paymentOptions(plans, data.today, last).map((p) => (
                       <Row
                         key={p.code}
-                        title={"Registrar pago · " + p.title}
+                        title={"Activar o renovar · " + p.title}
                         detail={money(p.cents) + " por " + term(p.months)}
                         open={() => setPlan(p)}
                       />
@@ -555,7 +642,15 @@ function Details({
                 detail={
                   date(x.recordedOn) +
                   " · " +
-                  (x.action === "payment" ? x.reference : x.action === "pause" ? "Pausa" : "Reanudación")
+                  (x.action === "payment"
+                    ? x.reference
+                    : x.action === "courtesy"
+                      ? "Cortesía"
+                      : x.action === "pause"
+                        ? "Pausa"
+                        : "Reanudación") +
+                  (x.discount ? " · Beneficio " + money(x.discount) + " · " + x.reason : "") +
+                  (x.actor ? "\nResponsable · " + x.actor : "")
                 }
                 value={x.action === "payment" ? money(x.cents) : undefined}
               />

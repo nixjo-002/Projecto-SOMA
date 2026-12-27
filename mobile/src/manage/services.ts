@@ -6,13 +6,17 @@ export type Plan = {
   months: number;
   revision: number;
   grace: number;
+  reminder?: number;
 };
 export type Entry = {
   id: string;
   target: string;
   plan: string;
   service: string;
-  action: "pause" | "resume" | "payment";
+  actor?: string;
+  discount?: number;
+  reason?: string | null;
+  action: "courtesy" | "pause" | "resume" | "payment";
   ends: string;
   accessUntil: string;
   cents: number;
@@ -37,6 +41,7 @@ export type Customer = {
   memberships: { id: string; status: string | null; admin: boolean }[];
 };
 export type Services = {
+  changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: string }[];
   today: string;
   users: Customer[];
   groups: {
@@ -52,6 +57,7 @@ export type Services = {
   pending: Review[];
   payouts: { groupId: string; name: string; day: string; cents: number; period: string }[];
   summary: {
+    forecast: number;
     total: number;
     individual: number;
     groups: number;
@@ -95,4 +101,32 @@ export function serviceChange(
     action,
     reference: reference.trim(),
   };
+}
+
+export function parsePrice(value: string) {
+  const match = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  if (!match) return 0;
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return cents <= 10000000 ? cents : 0;
+}
+export function planTerms(price: string, months: string, grace: string, reminder: string) {
+  const cents = parsePrice(price);
+  if (
+    !cents ||
+    ![months, grace, reminder].every((s) => /^\d{1,2}$/.test(s)) ||
+    +months < 1 ||
+    +months > 36 ||
+    +grace > 30 ||
+    +reminder < 1 ||
+    +reminder > 30
+  )
+    return null;
+  return { cents, months: +months, grace: +grace, reminder: +reminder };
+}
+export type Offer = "standard" | "discount" | "courtesy";
+export function benefit(mode: Offer, price: number, amount: string, why: string) {
+  if (mode === "standard") return { discount: 0, reason: "" };
+  const discount = mode === "courtesy" ? price : parsePrice(amount);
+  if (!why.trim() || !discount || (mode === "discount" && discount >= price)) return null;
+  return { discount, reason: why.trim() };
 }

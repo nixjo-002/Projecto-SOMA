@@ -8,7 +8,7 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { FieldInput } from "../components/FieldInput";
 import { Field, FormError, GhostButton, PrimaryButton } from "./finance/kit";
 import { Card, Eyebrow, s } from "./ui";
-import { renewalRequest, renewalStatus, type Renewal } from "./renewals";
+import { showRenewal, renewalRequest, renewalStatus, type Renewal } from "./renewals";
 
 export function Renewals({ session, home = false }: { session: Session; home?: boolean }) {
   const [data, set] = useState<{ plans: Renewal[]; today: string }>();
@@ -37,7 +37,7 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
       <GhostButton label="Volver a consultar mis planes" onPress={() => refresh((r) => r + 1)} />
     );
   if (!data) return null;
-  const plans = data.plans.filter((p) => !home || p.days <= 7 || p.pending || p.renewed);
+  const plans = data.plans.filter((p) => !home || showRenewal(p));
   if (!plans.length) return null;
   return (
     <>
@@ -101,6 +101,9 @@ function RenewalCard({
         </Text>
       )}
       <Text style={s.text}>{renewalStatus(p, today)}</Text>
+      {p.days > 7 && !p.paused && !p.pending && p.days <= (p.reminder ?? 7) && (
+        <Text style={s.small}>Podrás enviar tu comprobante desde 7 días antes del vencimiento.</Text>
+      )}
       {p.pending || sent ? (
         <>
           <Text style={s.label}>Comprobante en revisión</Text>

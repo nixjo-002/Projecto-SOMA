@@ -8,6 +8,7 @@ export type Renewal = {
   ends: string;
   accessUntil: string;
   days: number;
+  reminder?: number;
   paused: boolean;
   pending: boolean;
   renewed?: boolean;
@@ -31,4 +32,8 @@ export function renewalRequest(p: Renewal, reference: string, proof: string) {
     reference: reference.trim(),
     proof,
   };
+}
+
+export function showRenewal(p: Renewal) {
+  return p.pending || p.renewed || (!p.paused && p.days <= (p.reminder ?? 7));
 }

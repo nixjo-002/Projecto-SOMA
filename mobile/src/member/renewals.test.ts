@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { renewalStatus, renewalRequest } from "./renewals";
+import { showRenewal, renewalStatus, renewalRequest } from "./renewals";
 const plan = {
   plan: "personal",
   title: "Finanzas",
@@ -29,4 +29,10 @@ it("envía solo los datos de renovación y el comprobante", () => {
     reference: "ABC",
     proof: "image",
   });
+});
+it("shows the configured home reminder without hiding pending proofs", () => {
+  expect(showRenewal({ ...plan, days: 10, reminder: 10 })).toBe(true);
+  expect(showRenewal({ ...plan, days: 11, reminder: 10 })).toBe(false);
+  expect(showRenewal({ ...plan, paused: true })).toBe(false);
+  expect(showRenewal({ ...plan, days: 11, pending: true })).toBe(true);
 });
