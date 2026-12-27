@@ -972,3 +972,20 @@ it('projects one paid renewal at current terms and keeps gifts out of receipts',
   const data=await (await mobileGateway(request('manage/services',token('admin','admin')),['manage','services'])).json();
   expect(data.summary).toMatchObject({forecast:550,total:600});
 });
+
+it('keeps the collection month, settlement period and open advances separate', async () => {
+  const payment = {id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2027-03-01',recordedOn:'2026-12-29',cents:200,units:1,discount:50};
+  const transfer = {id:'p',day:'2026-12-30',period:'2026-11',groupId:'g',paid:50,coveredSavings:50,coveredFund:50,savings:0,fund:50,cents:150,reconciliation:'matched',first_name:'Ana',last_name:'Vera',privateNote:'private'};
+  fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+    today:'2027-01-01',plans:[],groups:[],users:[],pending:[],
+    events:[payment,{...payment,id:'2',action:'courtesy',cents:0},{...payment,id:'3',action:'pause'}],
+    payouts:[transfer,{...transfer,id:'q',reconciliation:'voided'}]
+  }));
+  const data=await (await mobileGateway(request('manage/services',token('admin','admin')),['manage','services'])).json();
+  expect(data.collections).toMatchObject([
+    {month:'2027-01',total:0,matched:0,flagged:0},
+    {month:'2026-12',total:500,amounts:{personal:200},payments:['1'],groups:300,matched:150,flagged:150}
+  ]);
+  expect(data.collections[1].transfers[0]).toMatchObject({name:'Vera - Ana',outstanding:50,coveredSavings:50,period:'2026-11'});
+  expect(data.collections[1].transfers[0]).not.toHaveProperty('privateNote');
+});

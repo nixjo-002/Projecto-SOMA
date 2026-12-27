@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import {
   ConflictException,
   Injectable,
@@ -30,6 +31,42 @@ type Event = {
 };
 const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
+export function subscriptionPayouts(pool: Pick<Pool, 'query'>) {
+  return pool.query<{
+    id: string;
+    reconciliation: string;
+    paid: number;
+    coveredSavings: number;
+    coveredFund: number;
+    groupId: string;
+    day: string;
+    cents: number;
+    savings: number;
+    fund: number;
+  }>(`
+        SELECT p.id, p.group_id AS "groupId", p.paid_on::text AS day, p.period,
+               (p.paid_total*100)::float8 AS paid,
+               (p.covered_savings*100)::float8 AS "coveredSavings",
+               (p.covered_fund*100)::float8 AS "coveredFund",
+               CASE WHEN t.id IS NULL THEN 'missing'
+                    WHEN t.voided_at IS NOT NULL THEN 'voided'
+                    WHEN t.user_id IS DISTINCT FROM p.recipient_user_id THEN 'recipient'
+                    WHEN t.kind IS DISTINCT FROM 'income' THEN 'kind'
+                    WHEN t.amount IS DISTINCT FROM p.total THEN 'amount'
+                    WHEN t.occurred_on IS DISTINCT FROM p.paid_on THEN 'date'
+                    ELSE 'matched' END AS reconciliation,
+               u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,
+               (p.total*100)::float8 AS cents,
+               (coalesce(sum(a.fee_out + a.agasajo_out),0)*100)::float8 AS savings,
+               (coalesce(sum(a.fund_out),0)*100)::float8 AS fund
+        FROM admin_fee_payouts p
+        JOIN users u ON u.id=p.recipient_user_id
+        LEFT JOIN personal_transactions t ON t.id=p.personal_transaction_id
+        LEFT JOIN admin_fee_advances a ON a.payout_id=p.id
+        WHERE p.reversed_at IS NULL
+        GROUP BY p.id,u.id,t.id ORDER BY p.paid_on DESC,p.id`);
+}
+
 @Injectable()
 export class SubscriptionsService {
   constructor(private db: DatabaseService) {}
@@ -56,23 +93,7 @@ export class SubscriptionsService {
           `SELECT ${fields} FROM soma_service_events ORDER BY id DESC`,
         ),
         pool.query<{ day: string }>(`SELECT ${today}::text AS day`),
-        pool.query<{
-          groupId: string;
-          day: string;
-          cents: number;
-          savings: number;
-          fund: number;
-        }>(`
-        SELECT p.group_id AS "groupId", p.paid_on::text AS day, p.period,
-               u.first_name,u.middle_name,u.second_name AS last_name,u.second_last_name,
-               (p.total*100)::float8 AS cents,
-               (coalesce(sum(a.fee_out + a.agasajo_out),0)*100)::float8 AS savings,
-               (coalesce(sum(a.fund_out),0)*100)::float8 AS fund
-        FROM admin_fee_payouts p
-        JOIN users u ON u.id=p.recipient_user_id
-        LEFT JOIN admin_fee_advances a ON a.payout_id=p.id
-        WHERE p.reversed_at IS NULL
-        GROUP BY p.id,u.id ORDER BY p.paid_on DESC,p.id`),
+        subscriptionPayouts(pool),
         pool.query(
           `SELECT id,target,plan,reference,cents,months,submitted FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
         ),

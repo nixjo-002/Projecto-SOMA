@@ -1,5 +1,8 @@
 import { randomUUID } from 'crypto';
-import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
+import {
+  SubscriptionsService,
+  subscriptionPayouts,
+} from '../src/subscriptions/subscriptions.service';
 import { DatabaseService } from '../src/database.service';
 import { ChargesService } from '../src/charges/charges.service';
 import { ChargesReportsService } from '../src/charges/charges-reports.service';
@@ -167,7 +170,7 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
     ).toEqual([1.5, 0.5, 0.5, 0.5]);
 
     // Ingreso en la cuenta personal, el mismo monto y el día del corte en Ecuador.
-    const [income] = rowsOf<{
+    const [personalIncome] = rowsOf<{
       kind: string;
       amount: string;
       occurred_on: string;
@@ -178,13 +181,22 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
         [payout.personal_transaction_id],
       ),
     );
-    expect(income).toEqual({
+    expect(personalIncome).toEqual({
       kind: 'income',
       amount: '1.50',
       occurred_on: '2027-01-13',
       voided_at: null,
     });
 
+    expect(await income()).toMatchObject([
+      {
+        id: payout.id,
+        reconciliation: 'matched',
+        paid: 50,
+        coveredSavings: 50,
+        coveredFund: 50,
+      },
+    ]);
     // La gestión sigue pendiente para Beto y Caro.
     const statuses = rowsOf<{ user_id: string; status: string }>(
       await db.query(
@@ -251,6 +263,39 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
     }
   });
 
+  it('detecta diferencias en la cuenta personal sin registrar otro cobro', async () => {
+    const client = await db.getClient();
+    try {
+      await client.query('BEGIN');
+      const check = async (status: string) => {
+        const rows = (await subscriptionPayouts(client)).rows.filter(
+          (p) => p.groupId === groupId,
+        );
+        expect(rows).toMatchObject([{ cents: 150, reconciliation: status }]);
+      };
+      await client.query(
+        `UPDATE personal_transactions SET amount=1.49 WHERE id IN
+                (SELECT personal_transaction_id FROM admin_fee_payouts WHERE group_id=$1)`,
+        [groupId],
+      );
+      await check('amount');
+      await client.query(
+        `UPDATE personal_transactions SET amount=1.50, occurred_on=occurred_on+1 WHERE id IN
+                (SELECT personal_transaction_id FROM admin_fee_payouts WHERE group_id=$1)`,
+        [groupId],
+      );
+      await check('date');
+      await client.query(
+        'UPDATE admin_fee_payouts SET personal_transaction_id=NULL WHERE group_id=$1',
+        [groupId],
+      );
+      await check('missing');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('un cargo de gestión ya entregado no se puede borrar', async () => {
     await expect(charges.deleteCharge(adminFee[ids.Caro])).rejects.toThrow(
       /gestión/,
@@ -260,7 +305,14 @@ describeDb('Pago de la gestión a la administración (Postgres real)', () => {
   it('cuando Beto paga la gestión, su ahorro vuelve y la caja también', async () => {
     await pay(adminFee[ids.Beto], 0.5, '2027-02-02T15:00:00Z');
     expect(await income()).toMatchObject([
-      { day: '2027-01-13', cents: 150, savings: 0, fund: 50 },
+      {
+        day: '2027-01-13',
+        cents: 150,
+        savings: 0,
+        fund: 50,
+        coveredSavings: 50,
+        reconciliation: 'matched',
+      },
     ]);
     expect(await cash()).toBe(39.5);
     expect(await card()).toBe(39.5);

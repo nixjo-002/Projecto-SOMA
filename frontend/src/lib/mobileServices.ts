@@ -30,6 +30,14 @@ export type Entry = {
   created: string;
   recordedOn: string;
 };
+type Transfer = GroupIncome &
+  MemberNameParts & {
+    id: string;
+    reconciliation: 'matched' | 'missing' | 'voided' | 'recipient' | 'kind' | 'amount' | 'date';
+    paid: number;
+    coveredSavings: number;
+    coveredFund: number;
+  };
 export type Data = {
   changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: Code }[];
   pending: {
@@ -44,7 +52,7 @@ export type Data = {
   today: string;
   plans: Plan[];
   events: Entry[];
-  payouts: (GroupIncome & MemberNameParts)[];
+  payouts: Transfer[];
   groups: {
     id: string;
     name: string;
@@ -62,6 +70,55 @@ export type Data = {
     memberships: { id: string; status: string | null; admin: boolean | null }[];
   })[];
 };
+
+function transfer(p: Transfer) {
+  return {
+    id: p.id,
+    groupId: p.groupId,
+    day: p.day,
+    period: p.period,
+    cents: p.cents,
+    name: formatMemberName(p),
+    reconciliation: p.reconciliation,
+    paid: p.paid,
+    coveredSavings: p.coveredSavings,
+    coveredFund: p.coveredFund,
+    outstanding: p.savings + p.fund,
+  };
+}
+
+// Group by the local date of receipt, independent of the group's billing period.
+function collections(today: string, events: Entry[], payouts: Transfer[]) {
+  const buckets = new Map<string, { payments: Entry[]; groups: Transfer[] }>();
+  function bucket(day: string) {
+    const month = day.slice(0, 7);
+    if (!buckets.has(month)) buckets.set(month, { payments: [], groups: [] });
+    return buckets.get(month)!;
+  }
+  bucket(today);
+  for (const event of events) {
+    if (event.service !== 'group' && event.action === 'payment')
+      bucket(event.recordedOn).payments.push(event);
+  }
+  for (const p of payouts) bucket(p.day).groups.push(p);
+  return [...buckets]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([month, { payments, groups }]) => {
+      const income = serviceIncome(today, month, payments, groups);
+      const matched = groups.reduce((sum, p) => sum + (p.reconciliation === 'matched' ? p.cents : 0), 0);
+      return {
+        month,
+        total: income.total,
+        individual: income.individual,
+        groups: income.groups,
+        amounts: Object.fromEntries(income.amounts),
+        matched,
+        flagged: income.groups - matched,
+        transfers: groups.map(transfer),
+        payments: payments.map((e) => e.id),
+      };
+    });
+}
 
 export function mobileServices({ today, plans, users, groups, events, pending, payouts, changes }: Data) {
   const r = serviceIncome(today, today.slice(0, 7), events, payouts);
@@ -111,12 +168,7 @@ export function mobileServices({ today, plans, users, groups, events, pending, p
       amounts: Object.fromEntries(r.amounts),
       due: [...due(r.grace, 'En gracia'), ...due(r.soon, 'Vence pronto'), ...due(r.expired, 'Vencido')],
     },
-    payouts: r.paid.map((p) => ({
-      groupId: p.groupId,
-      day: p.day,
-      period: p.period,
-      cents: p.cents,
-      name: formatMemberName(p),
-    })),
+    payouts: r.paid.map(transfer),
+    collections: collections(today, events, payouts),
   };
 }
