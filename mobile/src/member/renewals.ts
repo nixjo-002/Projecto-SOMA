@@ -15,6 +15,7 @@ export type Renewal = {
   paused: boolean;
   pending: boolean;
   renewed?: boolean;
+  enrolled?: boolean;
   reason: string | null;
 };
 const date = (day: string) => day.split("-").reverse().join("/");

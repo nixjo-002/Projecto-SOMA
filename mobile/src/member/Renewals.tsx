@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { Image, Text, View } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import Tap from "../components/Tap";
-import { brand } from "../brand";
+import { Image, Text } from "react-native";
+import { ServiceStore, StoreEntry, Welcome } from "./ServiceStore";
+import { storePlans, firstSteps } from "./storeModel";
 import { useFocusEffect } from "expo-router";
 import { api, type Session } from "../api";
 import { pickImage } from "../business/pickImage";
@@ -11,7 +10,7 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { FieldInput } from "../components/FieldInput";
 import { Sheet, Field, FormError, GhostButton, PrimaryButton } from "./finance/kit";
 import { Card, Hero, Eyebrow, s } from "./ui";
-import { canSubmit, benefits, showRenewal, renewalRequest, renewalStatus, type Renewal } from "./renewals";
+import { canSubmit, showRenewal, renewalRequest, renewalStatus, type Renewal } from "./renewals";
 
 type Catalog = { plans: Renewal[]; offers?: Renewal[]; today: string };
 const price = (p: Renewal) => money(p.cents) + " por " + (p.months === 1 ? "un mes" : p.months + " meses");
@@ -20,6 +19,7 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
   const [data, set] = useState<Catalog>();
   const [failed, fail] = useState(false);
   const [browse, show] = useState(false);
+  const [preview, select] = useState("");
   const [choice, choose] = useState("");
   const [busy, lock] = useState(false);
   const generation = useRef(0);
@@ -50,14 +50,16 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
   const plans = [...data.plans, ...offers.filter((p) => p.pending || p.reason)].filter(
     (p) => !home || showRenewal(p),
   );
-  const available = offers.filter((p) => !p.pending);
+  const available = storePlans(offers);
   const current = available.find((p) => p.plan === choice);
   function close() {
     choose("");
+    select("");
     show(false);
     lock(false);
   }
   function checkout(p: Renewal) {
+    select(p.plan);
     choose(p.plan);
     show(true);
   }
@@ -82,21 +84,18 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
           />
         ),
       )}
-      {!home && available.length > 0 && (
-        <Card>
-          <Text style={s.title}>Planes de SOMA</Text>
-          <Text style={s.text}>Compara funciones, precios y duración antes de elegir.</Text>
-          <PrimaryButton label="Explorar planes" onPress={() => show(true)} />
-        </Card>
-      )}
+      {!home && available.length > 0 && <StoreEntry open={() => show(true)} />}
       {browse && (
         <Sheet
           visible
-          title={current ? "Contratar plan" : "Planes de SOMA"}
-          subtitle={current ? "Pago y activación" : "Elige el servicio que necesitas"}
+          fullHeight
+          title={
+            current ? "Contratar plan" : preview === "compare" ? "Comparar planes" : "Tienda de servicios"
+          }
+          subtitle={current ? "Pago y activación" : undefined}
           busy={busy}
           onClose={close}
-          pageKey={choice}
+          pageKey={choice ? "pay" : preview === "compare" ? "compare" : "browse"}
         >
           {current ? (
             <>
@@ -111,42 +110,10 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
                 }}
                 onBusy={lock}
               />
-              <GhostButton label="Volver a los planes" disabled={busy} onPress={() => choose("")} />
+              <GhostButton label="Volver al plan" disabled={busy} onPress={() => choose("")} />
             </>
           ) : (
-            <>
-              {available.map((p) => (
-                <Tap
-                  key={p.plan}
-                  accessibilityRole="button"
-                  accessibilityHint="Ver las condiciones y cómo pagar"
-                  onPress={() => checkout(p)}
-                  style={{ gap: 9, paddingVertical: 6 }}
-                >
-                  <View style={s.row}>
-                    <Ionicons
-                      name={
-                        p.plan === "personal"
-                          ? "wallet-outline"
-                          : p.plan === "business"
-                            ? "storefront-outline"
-                            : "globe-outline"
-                      }
-                      size={24}
-                      color={brand.forest}
-                    />
-                    <Text style={[s.title, { flex: 1 }]}>{p.title}</Text>
-                    <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-                  </View>
-                  <Text style={s.text}>{benefits(p.plan)}</Text>
-                  <Text style={[s.label, { color: brand.forest }]}>{price(p)}</Text>
-                  <View style={s.divider} />
-                </Tap>
-              ))}
-              <Text style={s.small}>
-                La administración de grupos se cobra al grupo según su configuración.
-              </Text>
-            </>
+            <ServiceStore plans={available} selected={preview} select={select} checkout={checkout} />
           )}
         </Sheet>
       )}
@@ -206,10 +173,14 @@ function RenewalCard({
       ) : (
         <Text style={s.label}>{p.title}</Text>
       )}
-      {p.renewed && (
-        <Text style={s.label} accessibilityLiveRegion="polite">
-          Pago aprobado · Servicio activo
-        </Text>
+      {firstSteps(p) ? (
+        <Welcome plan={p} name={session.user.nickname || session.user.firstName} />
+      ) : (
+        p.renewed && (
+          <Text style={s.label} accessibilityLiveRegion="polite">
+            Pago aprobado · Servicio activo
+          </Text>
+        )
       )}
 
       <Text style={s.text}>{renewalStatus(p, today)}</Text>

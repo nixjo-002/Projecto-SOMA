@@ -95,9 +95,21 @@ En el [detalle de la entrega](android-entrega.png), el ejemplo muestra $6,80 pag
 Aplica la migración `1798331400000_service-enrollment` antes de actualizar el servidor. Permite guardar una solicitud sin contrato anterior y crea la configuración de pago inicialmente vacía. Los cobros, contratos y accesos previos se conservan.
 
 1. Como administrador de SOMA abre **Servicios → Resumen → Cómo pagar a SOMA**. Escribe los datos de recepción de pagos y revisa el texto antes de publicarlo. Es común a los planes individuales y visible para los socios. Vaciar el texto pausa las nuevas contrataciones y mantiene las solicitudes recibidas y las renovaciones.
-2. Como titular entra en **Perfil → Mis servicios → Explorar planes**. [Compara las modalidades disponibles](android-planes.png). Los servicios ya contratados tienen su propia sección de renovación. Finanzas personales y Mi negocio son independientes. La administración de grupos se liquida desde el grupo.
-3. Toca una opción y comprueba [precio, vigencia y forma de pago](android-contratar.png). Los datos bancarios de la captura son ficticios. Si antes disponías de acceso sin contrato, la aprobación del primer pago establece el vencimiento del servicio. Mi negocio sin web deja fuera de línea el catálogo público.
+2. Como titular entra en **Perfil → Mis servicios → Explorar planes**. Toca **Comparar planes** para [ver las diferencias](android-planes.png) entre los servicios disponibles. Los servicios ya contratados tienen su propia sección de renovación. Finanzas personales y Mi negocio son independientes. La administración de grupos se liquida desde el grupo.
+3. Prueba un servicio, pulsa **Elegir plan** y comprueba [precio, vigencia y forma de pago](android-contratar.png). Los datos bancarios de la captura son ficticios. Si antes disponías de acceso sin contrato, la aprobación del primer pago establece el vencimiento del servicio. Mi negocio sin web deja fuera de línea el catálogo público.
 4. Tras pagar, añade la referencia y la imagen del comprobante. Confirma el envío. Mientras el pago de Mi negocio está en revisión, se oculta la otra modalidad. Si cambia la tarifa o se actualizan las instrucciones antes de enviar, vuelve a consultar el plan. Si ya pagaste, verifica la operación con SOMA antes de repetirla.
 5. En **Servicios → Revisar** el administrador identifica cada comprobante como alta o renovación. Contrasta el ingreso antes de aprobar. Si pide una corrección, el titular verá el motivo en Inicio y Perfil y podrá volver a enviarlo. Al aprobar se registra el ingreso y comienza la vigencia del plan.
 
 La aprobación es manual. La aplicación no ejecuta la transferencia bancaria ni realiza débitos automáticos.
+
+### Tienda de servicios
+
+En **Perfil → Mis servicios → Explorar planes** puedes probar cada servicio disponible. El precio y el período que aparecen junto al nombre corresponden al plan configurado en SOMA. Las demostraciones usan datos de ejemplo en el teléfono y no guardan cambios en la cuenta.
+
+- En [Finanzas personales](tienda-finanzas.png), cambia el presupuesto de alimentos para ver cómo se ajustan los gastos y el saldo.
+- En [Mi negocio](tienda-negocio.png), cambia la cantidad de brownies del pedido. El costo incluye un empaque por pedido.
+- En [Mi negocio con web](tienda-web.png), alterna entre Miel, Bosque y Ébano para previsualizar tres de las plantillas disponibles. La elección solo afecta a la muestra.
+
+La comparación aparece cuando hay al menos dos opciones para contratar. Con texto grande o pantallas estrechas, la tienda usa una lista de funciones por plan. Cuando se pausan las contrataciones puedes seguir probando los ejemplos.
+
+Durante las 24 horas posteriores a la aprobación de una primera solicitud, [la bienvenida](tienda-bienvenida.png) ofrece un primer paso y un acceso directo al servicio activo en Inicio y Perfil. Las renovaciones mantienen su confirmación habitual. Las capturas proceden del emulador Android con un titular ficticio.
