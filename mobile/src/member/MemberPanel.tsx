@@ -1,3 +1,5 @@
+import { useManaged } from "./Managed";
+import { useServices } from "./useServices";
 import { replaceReminders } from "./reminders";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
@@ -94,17 +96,21 @@ function usePanelData() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [load, syncVersion]),
   );
+  const accounts = useManaged(!!session?.offline || !!savedAt, groups);
+  const services = useServices(session, groups?.length ?? 0, accounts.managed.length);
   const [recent, setRecent] = useState<string>();
   return {
     groups,
     summaries,
+    accounts,
+    services,
     savedAt,
     refreshing,
     error,
     recent,
     setRecent,
     offline: !!session?.offline || !!savedAt,
-    refresh: () => void load(true),
+    refresh: () => { void load(true); void services.reload(); },
   };
 }
 

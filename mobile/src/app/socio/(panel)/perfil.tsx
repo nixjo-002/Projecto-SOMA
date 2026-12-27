@@ -1,5 +1,5 @@
 import { Renewals } from "../../../member/Renewals";
-import { BusinessEntry } from "../../../business/BusinessEntry";
+
 import { MascotOptions } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -161,7 +161,7 @@ export default function MemberProfileScreen() {
             </View>
           </Hero>
           {session && !offline && <Renewals key={session.user.id} session={session} />}
-          <BusinessEntry />
+
 
           <Card>
             <Eyebrow>Tus datos</Eyebrow>

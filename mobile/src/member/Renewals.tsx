@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Image, Text } from "react-native";
 import { ServiceStore, StoreEntry, Welcome } from "./ServiceStore";
 import { storePlans, firstSteps } from "./storeModel";
-import { useFocusEffect } from "expo-router";
+import { usePanel } from "./MemberPanel";
 import { api, type Session } from "../api";
 import { pickImage } from "../business/pickImage";
 import { money } from "../business/model";
@@ -12,38 +12,14 @@ import { Sheet, Field, FormError, GhostButton, PrimaryButton } from "./finance/k
 import { Card, Hero, Eyebrow, s } from "./ui";
 import { canSubmit, showRenewal, renewalRequest, renewalStatus, type Renewal } from "./renewals";
 
-type Catalog = { plans: Renewal[]; offers?: Renewal[]; today: string };
 const price = (p: Renewal) => money(p.cents) + " por " + (p.months === 1 ? "un mes" : p.months + " meses");
 
 export function Renewals({ session, home = false }: { session: Session; home?: boolean }) {
-  const [data, set] = useState<Catalog>();
-  const [failed, fail] = useState(false);
+  const { services: { data, failed, reload } } = usePanel();
   const [browse, show] = useState(false);
   const [preview, select] = useState("");
   const [choice, choose] = useState("");
   const [busy, lock] = useState(false);
-  const generation = useRef(0);
-  const reload = useCallback(() => {
-    const request = ++generation.current;
-    api<Catalog>("renewals", session)
-      .then((result) => {
-        if (request === generation.current) {
-          set(result);
-          fail(false);
-        }
-      })
-      .catch(() => {
-        if (request === generation.current) fail(true);
-      });
-  }, [session]);
-  useFocusEffect(
-    useCallback(() => {
-      reload();
-      return () => {
-        generation.current++;
-      };
-    }, [reload]),
-  );
   if (failed) return home ? null : <GhostButton label="Volver a consultar mis planes" onPress={reload} />;
   if (!data) return null;
   const offers = data.offers ?? [];

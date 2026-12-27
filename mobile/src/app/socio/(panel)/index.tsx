@@ -1,6 +1,6 @@
 import { Renewals } from "../../../member/Renewals";
 import { BusinessEntry } from "../../../business/BusinessEntry";
-import { Managed, useManaged } from "../../../member/Managed";
+import { Managed } from "../../../member/Managed";
 import { useMemo } from "react";
 import { ActivityBell } from "../../../member/ActivityBell";
 import { router } from "expo-router";
@@ -12,17 +12,18 @@ import { panelGroups } from "../../../member/panelGroups";
 import { GroupRow, PanelScreen } from "../../../member/PanelScreen";
 import { todayEcuador } from "../../../member/finance/input";
 import { weekdayLong } from "../../../member/format";
-import { Eyebrow, s } from "../../../member/ui";
+import { Card, Eyebrow, s } from "../../../member/ui";
 import Tap from "../../../components/Tap";
 
 export default function Home() {
   const { session } = useSession();
-  const { groups, summaries, recent, setRecent, offline, refresh } = usePanel();
+  const { groups, summaries, recent, setRecent, offline, refresh,
+    accounts: { managed, failed }, services: { modules, data: catalog, failed: serviceError }
+  } = usePanel();
   const { featured, payments, loans, previous } = useMemo(
     () => panelGroups(groups ?? [], summaries, recent),
     [groups, summaries, recent],
   );
-  const { managed, failed } = useManaged(offline, groups);
   const summary = featured && summaries[featured.id];
   const name = session?.user.firstName?.trim().split(/\s+/)[0];
   return (
@@ -37,7 +38,23 @@ export default function Home() {
       {featured && <GroupSummary group={featured} data={summary?.data} savedAt={summary?.savedAt}
         onOpen={() => setRecent(featured.id)} unavailable={summary === null} />}
       {session && !session.offline && !offline && <Renewals key={session.user.id} session={session} home />}
-      <BusinessEntry home expanded={groups?.length === 0 && !managed.length} />
+      {modules.negocio && <BusinessEntry name={catalog?.shopName} expanded={groups?.length === 0 && !managed.length} />}
+      {modules.finanzas && groups?.length === 0 && !managed.length && (
+        <Card>
+          <Tap accessibilityRole="button" onPress={()=>router.navigate("/socio/finanzas")} style={{gap:6,minHeight:48}}>
+            <Text style={s.title}>Mis finanzas</Text>
+            <Text style={s.text}>Consulta tu saldo y registra ingresos o gastos.</Text>
+            <Text style={s.label}>Abrir finanzas →</Text>
+          </Tap>
+        </Card>
+      )}
+      {groups?.length === 0 && !managed.length && !offline && catalog && !modules.negocio && !modules.finanzas && (
+        <Tap accessibilityRole="button" style={{paddingVertical:16}} onPress={()=>router.navigate("/socio/perfil")}>
+          <Text style={s.title}>Explora los servicios de SOMA</Text>
+          <Text style={s.text}>En Perfil puedes elegir un plan y consultar tus solicitudes.</Text>
+        </Tap>
+      )}
+      {serviceError && !offline && <Tap accessibilityRole="button" onPress={refresh} style={{paddingVertical:14}}><Text style={s.label}>No se pudieron actualizar tus servicios. Reintentar</Text></Tap>}
       <Managed managed={managed} failed={failed} />
       {payments.length > 0 && <Eyebrow>Otros pagos · {payments.length}</Eyebrow>}
       {payments.slice(0, 2).map((group) => <GroupRow key={group.id} group={group} mode="payment" />)}

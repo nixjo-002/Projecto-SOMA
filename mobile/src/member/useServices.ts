@@ -1,0 +1,65 @@
+import { useCallback, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { api, type Session } from "../api";
+import { isConnectionError, readCopy, saveCopy } from "../offline/store";
+import { todayEcuador } from "./finance/input";
+import { personalRequest } from "./personalRequest";
+import { availableModules, type ServiceCatalog } from "./serviceNavigation";
+
+export function useServices(session: Session | null, groups: number, managed: number) {
+  const [data, set] = useState<ServiceCatalog>();
+  const [failed, fail] = useState(false);
+  const [savedFinance, remember] = useState(false);
+  const generation = useRef(0);
+  const reload = useCallback(async () => {
+    if (!session) return;
+    const request = ++generation.current;
+    const current = () => generation.current === request;
+    const user = session.user.id;
+    async function offlineFinance() {
+      const permission = await readCopy<{ enabled: boolean; until: string | null }>(user, "finance-access");
+      const month = await readCopy(user, personalRequest(todayEcuador().slice(0, 7)).key);
+      if (current())
+        remember(
+          !!month &&
+            (!permission ||
+              (permission.data.enabled &&
+                (!permission.data.until || permission.data.until > todayEcuador()))),
+        );
+    }
+    if (session.offline) return offlineFinance();
+    try {
+      const catalog = await api<ServiceCatalog>("renewals", session);
+      if (!current()) return;
+      set(catalog);
+      fail(false);
+      const plan = catalog.plans.find((p) => p.plan === "personal");
+      void saveCopy(user, "finance-access", {
+        enabled: availableModules(catalog, 0, 0, false, false).finanzas,
+        until: plan?.accessUntil ?? plan?.ends ?? null,
+      });
+    } catch (error) {
+      if (current() && isConnectionError(error)) await offlineFinance();
+      if (current()) fail(true);
+    }
+  }, [session]);
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active") void reload();
+      });
+      return () => {
+        generation.current++;
+        sub.remove();
+      };
+    }, [reload]),
+  );
+  return {
+    data,
+    failed,
+    reload,
+    modules: availableModules(data, groups, managed, !!session?.offline || (failed && !data), savedFinance),
+  };
+}

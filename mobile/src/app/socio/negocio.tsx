@@ -1,3 +1,4 @@
+import { ModuleBar } from "../../components/ModuleBar";
 import { initialSection } from "../../business/shortcuts";
 import { OrderStart } from "../../business/OrderStart";
 import { ItemAction } from "../../business/ItemAction";
@@ -23,7 +24,7 @@ import { afterSave, quoteEntry } from "../../business/guidance";
 import { sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState, useRef, useMemo } from "react";
 import { BackHandler, Text, View, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -138,7 +139,7 @@ function Business({ session }: { session: Session }) {
         options={{
           headerShown: true,
           title: page === "suppliers/orders" ? "Órdenes de compra" : section === "catalog" ? "Presencia digital" : (active?.[1] ?? "Mi negocio"),
-          headerBackVisible: !active,
+          headerBackVisible: false,
           headerLeft: active
             ? () => (
                 <Tap
@@ -150,19 +151,12 @@ function Business({ session }: { session: Session }) {
                   <Ionicons name="arrow-back" color="white" size={24} />
                 </Tap>
               )
-            : undefined,
-          headerRight: active
-            ? () => (
-                <Tap
-                  accessibilityLabel="Cambiar sección"
-                  accessibilityRole="button"
-                  style={{ minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" }}
-                  onPress={() => toggleMenu(true)}
-                >
-                  <Ionicons name="grid-outline" color="white" size={23} />
-                </Tap>
-              )
-            : undefined,
+            : () => (
+              <Tap accessibilityRole="button" accessibilityLabel="Volver a SOMA" onPress={() => router.canGoBack() ? router.back() : router.replace("/socio")} style={{minHeight:48,flexDirection:"row",alignItems:"center",paddingRight:10}}>
+                <Ionicons name="chevron-back" color="white" size={20} />
+                <Text style={{color:"white",fontWeight:"700"}}>SOMA</Text>
+              </Tap>
+            ),
           headerStyle: { backgroundColor: brand.forestDeep },
           headerTintColor: "white",
         }}
@@ -458,6 +452,19 @@ function Business({ session }: { session: Session }) {
           </>
         )}
       </Screen>
+      {data && (
+        <ModuleBar
+          items={[
+            ["results","Panel","home-outline","home"],
+            ["order","Ventas","bag-handle-outline","bag-handle"],
+            ["recipe","Recetas","book-outline","book"],
+            ["stock","Inventario","cube-outline","cube"],
+            ["more","Más","grid-outline","grid"],
+          ] as const}
+          active={menu ? "more" : !section ? "results" : ["order","recipe","stock"].includes(section) ? section : "more"}
+          select={(key) => key === "more" ? toggleMenu(true) : go(key)}
+        />
+      )}
       {menu && data && (
         <Sheet visible title="Mi negocio" subtitle={data.shop.name} onClose={() => toggleMenu(false)}>
           <Directory

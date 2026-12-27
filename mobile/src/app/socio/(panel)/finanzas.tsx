@@ -2,7 +2,7 @@ import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -207,7 +207,8 @@ export default function MemberFinance() {
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 6 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text accessibilityRole="header" style={st.heading}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
+          <Tap accessibilityRole="button" accessibilityLabel="Volver a SOMA" onPress={()=>router.navigate("/socio")} style={{width:44,minHeight:48,justifyContent:"center",alignItems:"center"}}><Ionicons name="arrow-back" color="white" size={23}/></Tap>
+          <Text accessibilityRole="header" style={[st.heading,{flex:1}]}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
           {data && tab === "movements" ? (
             <Tap accessibilityRole="button" accessibilityLabel="Registrar movimiento" onPress={() => setDialog({ type: "movement", kind: "expense", account })}
               style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 8 }}>
@@ -217,7 +218,6 @@ export default function MemberFinance() {
           ) : null}
         </View>
       </View>
-      {data ? <FinanceNav data={data} tab={tab} select={selectTab} /> : null}
       <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
         {typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
@@ -261,8 +261,11 @@ export default function MemberFinance() {
           <Text style={st.loading}>Cargando…</Text>
         ) : null}
       </Screen>
+      <View style={{paddingBottom:insets.bottom,backgroundColor:"white"}}>
+        {data ? <FinanceNav data={data} tab={tab} select={selectTab} /> : null}
+      </View>
       {notice ? (
-        <View pointerEvents="none" style={[st.notice, { bottom: 16 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <View pointerEvents="none" style={[st.notice, { bottom: insets.bottom + 76 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
           {celebrate ? <SomaMascot pose={celebrate} size={60} /> : <Ionicons name="checkmark-circle" size={20} color={brand.forest} />}
           <Text style={st.noticeText}>{notice}</Text>
         </View>

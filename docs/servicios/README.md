@@ -133,3 +133,13 @@ Usa la variante de desarrollo **SOMA local** con Metro y datos ficticios. Antes 
 3. Retira la promoción y aprueba la solicitud. Comprueba que el historial muestra $6,25 cobrados y $1,25 de descuento. Verifica el acceso y el precio regular de renovación.
 4. Con otra cuenta ficticia, activa una prueba de 14 días. Revisa el aviso de vencimiento, el acceso y que los ingresos no cambien. Registra un pago simulado del mismo plan y comprueba la conversión y la conservación de los días restantes.
 5. Repite la navegación con texto ampliado. Comprueba que se pueda cerrar el teclado, leer la confirmación y volver sin guardar.
+
+## Navegación según los servicios de la cuenta
+
+Inicio y Perfil están siempre disponibles. Grupos incluye cuentas propias y a cargo. La tienda sigue en Perfil incluso antes de activar un servicio. La respuesta de `/subscriptions/me` incluye `access.personal`, `access.business` y `shopName`. Se respeta el periodo de gracia y se ocultan los servicios pausados o vencidos. Los perfiles financieros activos y negocios creados antes de la tienda conservan su acceso. Una solicitud inicial pendiente por sí sola no habilita un módulo.
+
+En Mi negocio la barra cambia a Panel, Ventas, Recetas, Inventario y Más. La flecha vuelve al panel del negocio y el botón SOMA permite salir. En Finanzas se usan Resumen, Movimientos, Planificar y Más. Al entrar en un grupo se conserva su navegación interna.
+
+Vista comparativa de los componentes en un ancho simulado de 360 píxeles. Cada bloque representa una cuenta o pantalla diferente.
+
+![Barras de navegación según los servicios](navegacion-por-servicios.png)

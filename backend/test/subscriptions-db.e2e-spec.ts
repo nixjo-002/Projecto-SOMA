@@ -110,12 +110,14 @@ suite('Servicios de SOMA', () => {
         )
       ).rows[0];
     expect(await access()).toEqual({ state: 'personal', business: 'legacy' });
+    expect((await service.mine(a)).access.personal).toBe(true);
     const pause = await service.record('admin', {
       ...personal,
       action: 'pause',
       previous: receipt.id,
     });
     expect((await access()).state).toBe('off');
+    expect((await service.mine(a)).access.personal).toBe(false);
     const resume = await service.record('admin', {
       ...personal,
       action: 'resume',
@@ -140,6 +142,10 @@ suite('Servicios de SOMA', () => {
     try {
       process.env.SOMA_LOCAL_CATALOG = '1';
       await shop.create(b, 'Negocio local');
+      expect(await service.mine(b)).toMatchObject({
+        access: { business: true },
+        shopName: 'Negocio local',
+      });
       expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
       const basic = {
         ...personal,
@@ -203,6 +209,7 @@ suite('Servicios de SOMA', () => {
       );
       await expect(service.submit(a, request)).rejects.toThrow();
       expect(await service.mine(b)).toMatchObject({
+        access: { business: true },
         plans: [{ days: 0, pending: false }],
       });
       expect(await shop.dashboard(b)).toMatchObject({ localCatalog: true });
@@ -225,6 +232,10 @@ suite('Servicios de SOMA', () => {
         [web.id, info.today],
       );
       expect(await shop.dashboard(b)).toMatchObject({ localCatalog: false });
+      expect(await service.mine(b)).toMatchObject({
+        access: { business: false },
+        shopName: null,
+      });
       await service.submit(b, request);
       const approval = {
         id: await pending(),
@@ -345,6 +356,10 @@ suite('Servicios de SOMA', () => {
     );
     try {
       expect((await service.mine(user)).offers).toHaveLength(3);
+      expect((await service.mine(user)).access).toEqual({
+        personal: false,
+        business: false,
+      });
       await expect(service.submit(user, request)).rejects.toThrow(
         'instrucciones',
       );
@@ -441,6 +456,7 @@ suite('Servicios de SOMA', () => {
       ]);
       expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(await service.mine(user)).toMatchObject({
+        access: { personal: false, business: true },
         plans: [{ plan: 'web', renewed: true, enrolled: true }],
         offers: [{ plan: 'personal' }],
       });
