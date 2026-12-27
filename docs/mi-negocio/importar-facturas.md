@@ -29,3 +29,22 @@ Prueba local del 26 de diciembre de 2026 con páginas públicas renderizadas en 
 | [Estación Parada Santo Domingo, Judicatura, p. 15](https://www.funcionjudicial.gob.ec/lotaip/documentosdirecciones/financiero/2023/ABRIL/9999-1713487302-18-03-2023.pdf#page=15) | Se leyó $5,00 y se ignoró el valor sin subsidio. El proveedor quedó pendiente. La cantidad fraccionaria no se convierte en paquetes. |
 
 Al rotar dos grados y recomprimir la primera página del minimercado con calidad 76, se conservaron cuatro importes y una cantidad quedó pendiente. Estos resultados corresponden a esas imágenes concretas. Los servicios y el combustible se usaron para probar cabeceras e importes. No se registraron compras. Las pruebas automatizadas utilizan datos ficticios.
+
+## Abreviaciones y reparto de IVA
+
+En **Mi negocio → Compras → Importar factura**, abre el [PDF de práctica con IVA mixto](ejemplos/compra-iva-demo.pdf). En el paso de ingredientes pulsa **Ver cómo se reparte el IVA**. Las tarifas de este ejemplo son ficticias.
+
+| Línea | Nombre en el inventario de ejemplo | Base con descuento | Tarifa elegida | IVA | Costo del lote |
+| --- | --- | ---: | ---: | ---: | ---: |
+| HAR. TRIG 1 KG | Harina de trigo | $5,00 | 0 % | $0,00 | $5,00 |
+| CHOC AMG 70% 500G | Chocolate amargo 70 % | $2,95 | 15 % | $0,44 | $3,39 |
+| ESENC VAIN 60ML | Esencia de vainilla | $1,05 | 15 % | $0,16 | $1,21 |
+| Total | | $9,00 | | $0,60 | $9,60 |
+
+Confirma el reparto y revisa cada ingrediente. La primera línea contiene dos bolsas de un kilo. El descuento de la segunda ya está incluido en la base. Para cambiar un importe, añadir una línea o quitarla, pulsa **Deshacer reparto de IVA**. Puedes cerrar la revisión antes de registrar la compra.
+
+SOMA propone coincidencias con los nombres existentes y las equivalencias que hayas decidido recordar para el proveedor. Conserva diferencias de marca, cereal, sabor y concentración. Una sugerencia requiere confirmación. No crea ingredientes al leer el documento.
+
+El reparto está disponible para imágenes y PDF cuando las bases y los impuestos leídos cuadran con el detalle y el total. Si hay varias tarifas, selecciona una para cada línea según la factura. Dentro de cada tarifa se reparte el impuesto proporcionalmente al neto y se asignan los centavos restantes a los mayores residuos, en orden de factura si hay empate. El XML utiliza los impuestos que ya declara por línea.
+
+Si el resumen está incompleto o hay lecturas incompatibles, revisa los importes finales manualmente o importa el XML. La compra guarda el costo final de cada lote. El desglose del reparto se muestra durante la revisión y no se guarda como un registro tributario independiente.

@@ -1,6 +1,7 @@
+import { readVat, type VatGroup, type VatShare } from "./invoiceVat";
 import { readFields } from "./invoiceOcr";
 import { DOMParser } from "@xmldom/xmldom";
-import { numberField, type Offer } from "./model";
+import { numberField } from "./model";
 import { splitPurchase, type PurchasePayment } from "./supplyOrders";
 
 export type Alias = {
@@ -12,6 +13,7 @@ export type Alias = {
   offer: string;
 };
 export type Line = {
+  share?: VatShare;
   raw: string;
   code: string;
   description: string;
@@ -35,14 +37,9 @@ export type Invoice = {
   total: string;
   lines: Line[];
   text?: string;
+  vat?: VatGroup[];
 };
-const normalize = (v: string) =>
-  v
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, " ")
-    .trim();
+export { suggest } from "./invoiceNames";
 function date(s: string) {
   const iso = s.trim().split(/[/-]/).reverse().join("-");
   return /^20\d\d-\d\d-\d\d$/.test(iso) &&
@@ -53,7 +50,9 @@ function date(s: string) {
 }
 function contents(desc: string) {
   const match = Array.from(
-    desc.toUpperCase().matchAll(/(\d+(?:[.,]\d+)?)\s*(KGS?|KILOS?|GRS?|G|ML|LTS?|L|UND|UNIDADES|U)\b/g),
+    desc
+      .toUpperCase()
+      .matchAll(/(\d+(?:[.,]\d+)?)\s*(KGS?|KILOS?|GRS?|GRAMOS?|G|ML|LTS?|LITROS?|L|UND|UNIDADES|U)\b/g),
   );
   if (match.length !== 1 || /\d\s*[xX×]\s*\d/.test(desc)) return { size: "", unit: "" };
   const [, n, u] = match[0];
@@ -76,35 +75,6 @@ export function blankLine(description = "", code = "", packs = "", total = "", r
     remember: false,
     approved: false,
   };
-}
-export function suggest(line: Line, ruc: string, aliases: Alias[], offers: Offer[]) {
-  const match = aliases.find(
-    (a) =>
-      a.ruc === ruc &&
-      a.code === line.code.trim() &&
-      a.description === line.description.trim().toUpperCase() &&
-      a.size === Number(line.size) &&
-      a.unit === line.unit,
-  );
-  const known = offers.find((o) => o.id === match?.offer && o.unit === line.unit);
-  if (known) return { offer: known, known: true };
-  const terms = normalize(
-    line.description.replace(/\d+(?:[.,]\d+)?\s*(?:KGS?|GRS?|G|ML|LTS?|L|UND|U)\b/gi, " "),
-  )
-    .replace(/^HAR(?: |(?=TRIG))/, "HARINA ")
-    .replace(/^AZUC? /, "AZUCAR ")
-    .replace(/\bTRIG\b/, "TRIGO");
-  const words = (s: string) =>
-    s
-      .split(" ")
-      .filter((w) => w && w !== "DE")
-      .join(" ");
-  const candidates = offers.filter(
-    (o) => (!line.unit || o.unit === line.unit) && words(normalize(o.name)) === words(terms),
-  );
-  const exact = candidates.filter((o) => o.size === Number(line.size));
-  const pick = exact.length ? exact : candidates;
-  return pick.length === 1 ? { offer: pick[0], known: false } : null;
 }
 function parseRoot(source: string) {
   if (source.length > 1500000 || /<!DOCTYPE|<!ENTITY/i.test(source)) throw Error("XML no admitido.");
@@ -177,6 +147,7 @@ export function parseText(text: string, layouts: string[] = []): Invoice {
   const issued = date(fields.issued);
   return {
     ...fields,
+    vat: readVat([text, ...layouts]),
     text,
     issued,
     purchased: issued,

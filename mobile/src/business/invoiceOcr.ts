@@ -73,13 +73,37 @@ function business(s: string) {
     ) ?? ""
   );
 }
+// A second reading can clarify a damaged package suffix, e.g. GOML vs 60ML.
+// Require a unique matching row and a real numeric reading. Never substitute
+// letters for digits based solely on their appearance.
+type Row = ReturnType<typeof rows>[number];
+function recoverSize(row: Row, other: Row[]): Row {
+  const match = row.description.match(/^(.+\s)([0-9OGISB]+)(ML|KG|GR|G|LT|L)$/i);
+  if (!match || !row.packs || /^\d+$/.test(match[2])) return row;
+  const candidates = other.filter(
+    (r) => r.code === row.code && r.packs === row.packs && r.total === row.total,
+  );
+  if (candidates.length !== 1) return row;
+  const alt = candidates[0].description.match(/^(.+\s)(\d+)(ML|KG|GR|G|LT|L)$/i);
+  if (!alt || match[1] !== alt[1] || match[3] !== alt[3]) return row;
+  const similar: Record<string, string> = { O: "0", G: "6", I: "1", S: "5", B: "8" };
+  if (match[2].toUpperCase().replace(/[OGISB]/g, (c) => similar[c]) !== alt[2]) return row;
+  return {
+    ...row,
+    description: candidates[0].description,
+    raw: row.raw + "\nSegunda lectura · " + candidates[0].description,
+  };
+}
+
 export function readFields(text: string, layouts: string[]) {
   const pages = text.split("\f");
   const selected = pages.map((page, i) => {
     const plain = rows(page),
       table = rows(layouts[i] ?? "");
     const score = (list: typeof plain) => list.reduce((n, r) => n + (r.packs ? 2 : 1), 0);
-    return table.length && score(table) >= score(plain) ? table : plain;
+    const preferTable = table.length && score(table) >= score(plain);
+    const selected = preferTable ? table : plain;
+    return selected.map((row) => recoverSize(row, preferTable ? plain : table));
   });
   const lines = selected.flat();
   if (lines.length > 80) throw Error("Se admiten hasta 80 líneas.");

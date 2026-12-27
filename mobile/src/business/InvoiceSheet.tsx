@@ -1,3 +1,5 @@
+import { InvoiceVatReview } from "./InvoiceVatReview";
+import { canDistribute, undoVat } from "./invoiceVat";
 import { currentIds } from "./offerHistory";
 import { useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -163,11 +165,21 @@ function Ingredient({
           {selected.name}.
         </Text>
       )}
-      {input(
-        "Total de la línea con impuestos y descuento (USD)",
-        l.total,
-        (total) => patch({ total }),
-        "decimal-pad",
+      {l.share ? (
+        <>
+          <Text style={s.label}>
+            Base {money(l.share.net)} · IVA {l.share.rate}% · {money(l.share.tax)}
+          </Text>
+          <Text style={s.label}>Costo de la línea · ${l.total}</Text>
+          <Text style={s.small}>Para modificar el importe, vuelve a Ingredientes y deshaz el reparto.</Text>
+        </>
+      ) : (
+        input(
+          "Total de la línea con impuestos y descuento (USD)",
+          l.total,
+          (total) => patch({ total }),
+          "decimal-pad",
+        )
       )}
       <Details label={l.expiry ? "Caduca el " + l.expiry : "Añadir caducidad del lote"}>
         <DateField
@@ -245,6 +257,10 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
   };
   const patch = (v: Partial<Invoice>) => {
     if (!doc) return;
+    if (v.total !== undefined && doc.lines.some((l) => l.share)) {
+      set({ ...undoVat(doc), ...v });
+      return;
+    }
     const reset = v.ruc !== undefined || v.supplier !== undefined;
     set({
       ...doc,
@@ -254,6 +270,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
         : doc.lines,
     });
   };
+  const applied = doc?.lines.some((l) => l.share);
   const pending = doc?.lines.filter((l) => !l.approved).length ?? 0;
   const sum =
     doc?.lines.reduce((n, l) => n + Math.round(Number(l.total.replace(",", ".")) * 100 || 0), 0) ?? 0;
@@ -281,6 +298,8 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
         return;
       }
       if (step === 2) {
+        if (canDistribute(doc))
+          throw Error("Revisa el reparto de IVA al inicio de la lista o corrige los importes.");
         invoiceBody(doc, initialPayment, data.stock.version);
         go(3);
         return;
@@ -391,6 +410,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     onChange={(purchased) => patch({ purchased })}
                   />
                 </Field>
+                {applied && <Text style={s.small}>Cambiar el total deshará el reparto de IVA.</Text>}
                 {input("Total de la factura (USD)", doc.total, (total) => patch({ total }), "decimal-pad")}
                 <Details label="Clave de acceso (opcional)" initiallyOpen={!!doc.accessKey}>
                   {input(
@@ -412,6 +432,13 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     ? "No encontramos líneas completas. Añade cada ingrediente usando el texto leído."
                     : "Elige el ingrediente que ya usas en tus recetas para evitar duplicados."}
                 </Text>
+                <InvoiceVatReview
+                  doc={doc}
+                  change={(d) => {
+                    fail("");
+                    set(d);
+                  }}
+                />
                 {pending > 1 && (
                   <PrimaryButton
                     label="Revisar siguiente pendiente"
@@ -423,6 +450,11 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     <Text style={s.label}>
                       {i + 1}. {l.description} · ${l.total}
                     </Text>
+                    {l.share && (
+                      <Text style={s.small}>
+                        Base {money(l.share.net)} · IVA {l.share.rate}% · {money(l.share.tax)}
+                      </Text>
+                    )}
                     {!l.approved && !l.packs && (
                       <Text style={s.label}>Comprueba la cantidad con el precio de la factura.</Text>
                     )}
@@ -437,10 +469,10 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     />
                   </View>
                 ))}
-                {doc.lines.length < 80 && (
+                {!applied && doc.lines.length < 80 && (
                   <GhostButton label="Añadir línea faltante" onPress={() => open(doc.lines.length)} />
                 )}
-                {sum !== total && (
+                {sum !== total && !canDistribute(doc) && (
                   <Text style={s.label}>
                     {sum < total ? "Faltan " : "Sobran "}
                     {money(Math.abs(total - sum))}. Revisa impuestos y descuentos.
@@ -471,7 +503,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
               }
               onPress={next}
             />
-            {edit && edit.index < doc.lines.length && (
+            {edit && !applied && edit.index < doc.lines.length && (
               <GhostButton
                 label="Quitar línea"
                 onPress={() =>

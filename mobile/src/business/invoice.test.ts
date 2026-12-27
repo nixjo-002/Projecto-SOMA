@@ -108,3 +108,49 @@ it("busca el nombre comercial antes del título cuando la autorización ocupa ot
   ).toBe("TIENDA DEMO");
   expect(parseText("RUC 1790000000001\nNO TIENE LOGO\nFACTURA").supplier).toBe("");
 });
+
+it.each([
+  ["HRNA TRG INTEG 1 KILO", "Harina de trigo integral", "g", 1000],
+  ["AZUC. BLCA 500 GRAMOS", "Azúcar blanca", "g", 500],
+  ["LECH. DESLACT. 1 LITRO", "Leche deslactosada", "ml", 1000],
+  ["ESENC VAIN 60ML", "Esencia de vainilla", "ml", 60],
+  ["CHOC AMG 70% 500G", "Chocolate amargo 70 %", "g", 500],
+])("reconoce %s sin perder variantes", (text, name, unit, size) => {
+  const line = blankLine(text);
+  const target = { ...flour, name, unit, size };
+  expect(line.size).toBe(String(size));
+  expect(suggest(line, ruc, [], [target])?.offer).toEqual(target);
+});
+it("conserva cereal, marca, concentración y variantes de una asociación", () => {
+  const alias = {
+    ruc,
+    code: "001",
+    description: "HAR. TRIG S/P 1KG",
+    size: 1000,
+    unit: "g",
+    offer: flour.id,
+  };
+  const match = (name: string) => suggest(blankLine(name, "001"), ruc, [alias], [flour]);
+  expect(match("HAR TRIGO S/P 1000 G")?.known).toBe(true);
+  for (const name of ["HAR TRIGO C/P 1kg", "TORTILLAS HAR TRIG 1KG", "HAR MAIZ 1KG", "HAR TRIG MARCA 1kg"])
+    expect(match(name)).toBeNull();
+  expect(
+    suggest(blankLine("CHOC AMG 70% 1KG"), ruc, [], [{ ...flour, name: "Chocolate amargo 60%" }]),
+  ).toBeNull();
+});
+it("recupera 60 ml solo si la otra lectura confirma el código, cantidad, importe y producto", () => {
+  const plain = "003 1 ESENC VAIN GOML 1.05 0.00 1.05\n005 2 AZUCAR 500G 1.00 0.00 2.00";
+  const other = "003 1 ESENC VAIN 60ML 1.05 0.00 1.05";
+  expect(parseText(plain, [other]).lines[0]).toMatchObject({
+    size: "60",
+    description: "ESENC VAIN 60ML",
+    approved: false,
+  });
+  for (const row of [
+    other.replace("003", "004"),
+    other.replace("VAIN", "FRESA"),
+    other.replace("60ML", "80ML"),
+    "",
+  ])
+    expect(parseText(plain, [row]).lines[0].size).toBe("");
+});
