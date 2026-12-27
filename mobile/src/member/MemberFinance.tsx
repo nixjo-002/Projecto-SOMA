@@ -21,7 +21,7 @@ import Tap from "../components/Tap";
 // por cobrar violeta, metas dorado.
 export const COLOR = { income: "#2E7D4F", expense: "#C2412D", payable: "#B7791F", receivable: "#7C5CBF" };
 
-export type FinanceTab = "summary" | "movements" | "plans" | "goals" | "loans" | "interest" | "somaFund";
+export type FinanceTab = "summary" | "movements" | "plans" | "goals" | "agenda" | "loans" | "interest" | "somaFund";
 
 const dateOnly = (value: string) => value.slice(0, 10);
 const monthTitle = (month: string) => `${monthLong(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
@@ -45,7 +45,7 @@ type Props = {
 
 export default function MemberFinance({ data, today, tab, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
 
-  const current = tab === "goals" ? "plans" : tab;
+  const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
   return (
@@ -78,7 +78,7 @@ export default function MemberFinance({ data, today, tab, onTab, account, onAcco
         />
       ) : null}
       {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
-      {current === "plans" ? <Planner key={tab} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
+      {current === "plans" ? <Planner key={tab} agenda={tab==="agenda"} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -483,8 +483,8 @@ const concepts: Record<string, string> = {
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
-function Planner({ data, open, today, goals }: Pick<Props, "data" | "today" | "open"> & { goals: boolean }) {
-  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : data.outlook ? "month" : "agenda");
+function Planner({ data, open, today, goals, agenda }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; agenda:boolean }) {
+  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : agenda ? "agenda" : data.outlook ? "month" : "agenda");
   const [index, setIndex] = useState(0);
   const [expanded, expand] = useState("");
   const m = data.outlook?.months[index];

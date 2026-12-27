@@ -1,3 +1,4 @@
+import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { cashBook } from '../src/businesses/cash';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -182,6 +183,15 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       ]),
     );
     expect((await cashBook(pool, id)).balance).toBe(300);
+    const catalog = new SubscriptionsService(db);
+    expect((await catalog.mine(a)).home.deliveries).toEqual({
+      open: 1,
+      next: '2090-01-01T11:00',
+    });
+    expect((await catalog.mine(b)).home.deliveries).toEqual({
+      open: 0,
+      next: null,
+    });
     const day = (await cashBook(pool, id)).today;
     expect(await shop.insights(a, day.slice(0, 7))).toMatchObject({
       count: 1,
@@ -191,16 +201,14 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       collected: 300,
     });
     const dashboard = await shop.dashboard(a);
-    expect(dashboard).toMatchObject({
-      quotes: [{ id: quote }],
-      orders: expect.arrayContaining([
-        expect.objectContaining({
-          status: 'delivered',
-          sale: 300,
-          entries: [expect.objectContaining({ cents: 300, method: 'cash' })],
-        }),
-      ]),
-    });
+    expect(dashboard).toMatchObject({ quotes: [{ id: quote }] });
+    expect(dashboard.orders).toContainEqual(
+      expect.objectContaining({
+        status: 'delivered',
+        sale: 300,
+        entries: [expect.objectContaining({ cents: 300, method: 'cash' })],
+      }),
+    );
     await pool.query(
       "UPDATE business_lots SET expiry='2000-01-01' WHERE business_id=$1 AND recipe=$2",
       [id, recipe.id],

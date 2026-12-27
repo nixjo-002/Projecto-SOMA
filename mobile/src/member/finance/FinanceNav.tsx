@@ -23,7 +23,7 @@ export function FinanceNav({ data, tab, select }: { data: MyFinance; tab: Financ
     ["interest", "Interés", "trending-up-outline", "Rendimiento de tu cuenta", !!data.overview_view?.interest],
     ["somaFund", "Fondos de SOMA", "business-outline", "Detalle por grupo y concepto", !!data.soma_fund_view?.count || !!data.linked_groups.length],
   ] as const;
-  const active = tab === "goals" ? "plans" : tab;
+  const active = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const selected = secondary.some(([id]) => id === active);
   return (
     <>

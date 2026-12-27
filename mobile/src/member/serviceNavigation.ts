@@ -1,6 +1,7 @@
 import type { Renewal } from "./renewals";
 export type ServiceCatalog = {
   plans: Renewal[];
+  home?: { reminders: number | null; deliveries: { open: number; next: string | null } | null };
   shopName?: string | null;
   offers?: Renewal[];
   today: string;

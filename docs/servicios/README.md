@@ -143,3 +143,11 @@ En Mi negocio la barra cambia a Panel, Ventas, Recetas, Inventario y Más. La fl
 Vista comparativa de los componentes en un ancho simulado de 360 píxeles. Cada bloque representa una cuenta o pantalla diferente.
 
 ![Barras de navegación según los servicios](navegacion-por-servicios.png)
+
+### Inicio personalizado
+
+El resumen de servicios incluye el número de pedidos abiertos y la primera entrega en hora de Ecuador. Los productos de una misma venta se cuentan una sola vez. En Finanzas se cuentan los planes y obligaciones que vencen hoy o ya vencieron, excepto recordatorios pospuestos. Estos datos se omiten cuando el servicio está deshabilitado.
+
+Si hay entregas para hoy o atrasadas, Mi negocio aparece antes que Finanzas. Si solo hay pendientes personales para hoy, la agenda financiera se muestra primero. Al tocar Gasto o Ingreso se abre el formulario correspondiente. Para registrar el movimiento hay que completarlo y guardarlo.
+
+[Vista de los componentes de inicio con datos de ejemplo, simulada a 360 píxeles de ancho](inicio-personalizado.png)

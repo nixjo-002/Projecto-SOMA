@@ -1,3 +1,4 @@
+import { currentRevision } from "../offline/freshness";
 import { useCallback, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -12,8 +13,10 @@ export function useServices(session: Session | null, groups: number, managed: nu
   const [failed, fail] = useState(false);
   const [savedFinance, remember] = useState(false);
   const generation = useRef(0);
+  const revision = useRef<number | null>(null);
   const reload = useCallback(async () => {
     if (!session) return;
+    revision.current = currentRevision();
     const request = ++generation.current;
     const current = () => generation.current === request;
     const user = session.user.id;
@@ -44,22 +47,27 @@ export function useServices(session: Session | null, groups: number, managed: nu
       if (current()) fail(true);
     }
   }, [session]);
+  const refreshIfChanged = useCallback(() => {
+    if (revision.current !== currentRevision()) void reload();
+  }, [reload]);
   useFocusEffect(
     useCallback(() => {
-      void reload();
+      refreshIfChanged();
       const sub = AppState.addEventListener("change", (state) => {
         if (state === "active") void reload();
       });
       return () => {
+        revision.current = null;
         generation.current++;
         sub.remove();
       };
-    }, [reload]),
+    }, [refreshIfChanged, reload]),
   );
   return {
     data,
     failed,
     reload,
+    refreshIfChanged,
     modules: availableModules(data, groups, managed, !!session?.offline || (failed && !data), savedFinance),
   };
 }

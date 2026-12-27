@@ -169,20 +169,41 @@ export class SubscriptionsService {
     // Pre-store accounts retain only modules that were actually provisioned.
     const {
       rows: [modules],
-    } = await this.db
-      .getPool()
-      .query<{ personal: boolean; business: boolean; name: string | null }>(
-        `SELECT soma_access($1,'personal') <> 'off' AND EXISTS(
+    } = await this.db.getPool().query<{
+      personal: boolean;
+      business: boolean;
+      name: string | null;
+      reminders: number | null;
+      deliveries: { open: number; next: string | null } | null;
+    }>(
+      `WITH modules AS MATERIALIZED (SELECT b.id,soma_access($1,'personal') <> 'off' AND EXISTS(
         SELECT 1 FROM personal_profiles WHERE user_id=$1 AND is_active
       ) AS personal,
       CASE soma_access($1,'business')
         WHEN 'legacy' THEN b.id IS NOT NULL
         WHEN 'off' THEN false
-        ELSE true END AS business,b.name FROM (SELECT $1::uuid AS target) u LEFT JOIN businesses b ON b.owner_id=u.target`,
-        [target],
-      );
+        ELSE true END AS business,b.name FROM (SELECT $1::uuid AS target) u LEFT JOIN businesses b ON b.owner_id=u.target)
+      SELECT personal,business,name,
+        CASE WHEN personal THEN (
+          SELECT count(*)::int FROM personal_obligations
+          WHERE user_id=$1 AND is_active AND due_on<=${today}
+          AND (remind_after IS NULL OR remind_after<=now())
+        ) + (
+          SELECT count(*)::int FROM personal_plans
+          WHERE user_id=$1 AND status='planned' AND planned_on<=${today}
+        ) END AS reminders,
+        CASE WHEN business AND id IS NOT NULL THEN (
+          SELECT jsonb_build_object('open',count(DISTINCT coalesce(o.sale_cart,o.quote)),
+            'next',to_char(min(o.delivery) AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD"T"HH24:MI'))
+          FROM business_orders o WHERE o.business_id=modules.id
+          AND o.status IN ('confirmed','preparing','ready')
+        ) END AS deliveries
+      FROM modules`,
+      [target],
+    );
     return {
       access: { personal: modules.personal, business: modules.business },
+      home: { reminders: modules.reminders, deliveries: modules.deliveries },
       shopName: modules.business ? modules.name : null,
       plans: rows.filter((p) => p.previous !== '0'),
       offers: rows.filter((p) => p.previous === '0'),

@@ -22,6 +22,8 @@ suite('Servicios de SOMA', () => {
     );
     await pool.query('DELETE FROM group_members WHERE group_id=$1', [g]);
     await pool.query('DELETE FROM savings_groups WHERE id=$1', [g]);
+    await pool.query('DELETE FROM personal_plans WHERE user_id=$1', [a]);
+    await pool.query('DELETE FROM personal_obligations WHERE user_id=$1', [a]);
     await pool.query('DELETE FROM personal_categories WHERE user_id=$1', [a]);
     await pool.query('DELETE FROM personal_profiles WHERE user_id=$1', [a]);
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [[a, b]]);
@@ -111,6 +113,23 @@ suite('Servicios de SOMA', () => {
       ).rows[0];
     expect(await access()).toEqual({ state: 'personal', business: 'legacy' });
     expect((await service.mine(a)).access.personal).toBe(true);
+    await pool.query(
+      `INSERT INTO personal_obligations(user_id,frequency,amount,description,due_on,remind_after,is_active)
+    VALUES ($1,'one_time',2,'Hoy',$2,NULL,true),
+    ($1,'one_time',2,'Mañana',$2::date+1,NULL,true),
+    ($1,'one_time',2,'Pospuesto',$2,now()+interval '1 hour',true),
+    ($1,'one_time',2,'Inactivo',$2,NULL,false)`,
+      [a, info.today],
+    );
+    await pool.query(
+      `INSERT INTO personal_plans(user_id,kind,amount,planned_on,description)
+    VALUES ($1,'income',9,$2,'Hoy'),($1,'expense',4,$2::date+1,'Después')`,
+      [a, info.today],
+    );
+    expect((await service.mine(a)).home).toEqual({
+      reminders: 2,
+      deliveries: null,
+    });
     const pause = await service.record('admin', {
       ...personal,
       action: 'pause',
@@ -118,6 +137,7 @@ suite('Servicios de SOMA', () => {
     });
     expect((await access()).state).toBe('off');
     expect((await service.mine(a)).access.personal).toBe(false);
+    expect((await service.mine(a)).home.reminders).toBeNull();
     const resume = await service.record('admin', {
       ...personal,
       action: 'resume',

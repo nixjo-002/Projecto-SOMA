@@ -2,7 +2,7 @@ import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -49,6 +49,13 @@ export default function MemberFinance() {
     return () => listener.remove();
   }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { action } = useLocalSearchParams<{action?:string}>();
+  useFocusEffect(useCallback(() => {
+    if (!action) return;
+    router.setParams({ action: undefined });
+    selectTab(action === "agenda" ? "agenda" : "summary");
+    if (action === "expense" || action === "income") setDialog({ type: "movement", kind: action, account });
+  }, [action, account, selectTab]));
   useMovementDraft(dialog?.type === "movement");
   const [celebrate, setCelebrate] = useState<"success" | "saving" | null>(null);
   const [notice, setNotice] = useState("");
