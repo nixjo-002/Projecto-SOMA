@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { showRenewal, renewalStatus, renewalRequest } from "./renewals";
+import { canSubmit, showRenewal, renewalStatus, renewalRequest } from "./renewals";
 const plan = {
   plan: "personal",
   title: "Finanzas",
@@ -35,4 +35,27 @@ it("shows the configured home reminder without hiding pending proofs", () => {
   expect(showRenewal({ ...plan, days: 11, reminder: 10 })).toBe(false);
   expect(showRenewal({ ...plan, paused: true })).toBe(false);
   expect(showRenewal({ ...plan, days: 11, pending: true })).toBe(true);
+});
+it("separa la primera contratación de las renovaciones y vincula las instrucciones", () => {
+  const offer = {
+    ...plan,
+    previous: "0",
+    ends: null,
+    accessUntil: null,
+    instructions: "Datos de prueba",
+    instructionRevision: 3,
+  };
+  expect(showRenewal(offer)).toBe(false);
+  expect(showRenewal({ ...offer, reason: "Corregir" })).toBe(true);
+  expect(renewalStatus(offer, plan.ends)).toContain("aprueba");
+  expect(canSubmit(offer)).toBe(true);
+  expect(canSubmit({ ...offer, instructions: " " })).toBe(false);
+  expect(canSubmit({ ...offer, pending: true })).toBe(false);
+  expect(renewalRequest(offer, " ABC ", "foto")).toMatchObject({
+    previous: "0",
+    reference: "ABC",
+    instructionRevision: 3,
+  });
+  expect(canSubmit({ ...plan, days: 8 })).toBe(false);
+  expect(canSubmit({ ...plan, days: 7 })).toBe(true);
 });

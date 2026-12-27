@@ -25,6 +25,7 @@ export type Entry = {
   reference: string | null;
 };
 export type Review = {
+  enrollment?: boolean;
   id: string;
   target: string;
   plan: string;
@@ -66,6 +67,7 @@ export type CollectionMonth = {
   payments: string[];
 };
 export type Services = {
+  settings: { instructions: string; revision: number };
   collections: CollectionMonth[];
   changes: { day: string; revision: number; actor: string; before: Plan; after: Plan; plan: string }[];
   today: string;

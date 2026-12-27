@@ -89,3 +89,15 @@ En **Movimientos del mes** filtra por plan, transferencias o [diferencias por re
 La conciliación compara cada entrega con el ingreso vinculado en la cuenta personal de SOMA. Comprueba que esté vigente y coincidan destinatario, tipo de movimiento, importe y fecha. Si falta el ingreso o hay una diferencia, el importe sigue incluido en el total registrado y queda fuera del subtotal conciliado. El filtro permite localizarlo sin mover dinero. La aplicación no consulta extractos bancarios.
 
 En el [detalle de la entrega](android-entrega.png), el ejemplo muestra $6,80 pagados y dos anticipos de $0,85 cada uno. La entrega fue de $8,50. Tras recuperar $0,85 queda otro tanto pendiente. Los pagos tardíos reducen el saldo por recuperar y no generan un segundo ingreso por gestión.
+
+### Primera contratación desde Android
+
+Aplica la migración `1798331400000_service-enrollment` antes de actualizar el servidor. Permite guardar una solicitud sin contrato anterior y crea la configuración de pago inicialmente vacía. Los cobros, contratos y accesos previos se conservan.
+
+1. Como administrador de SOMA abre **Servicios → Resumen → Cómo pagar a SOMA**. Escribe los datos de recepción de pagos y revisa el texto antes de publicarlo. Es común a los planes individuales y visible para los socios. Vaciar el texto pausa las nuevas contrataciones y mantiene las solicitudes recibidas y las renovaciones.
+2. Como titular entra en **Perfil → Mis servicios → Explorar planes**. [Compara las modalidades disponibles](android-planes.png). Los servicios ya contratados tienen su propia sección de renovación. Finanzas personales y Mi negocio son independientes. La administración de grupos se liquida desde el grupo.
+3. Toca una opción y comprueba [precio, vigencia y forma de pago](android-contratar.png). Los datos bancarios de la captura son ficticios. Si antes disponías de acceso sin contrato, la aprobación del primer pago establece el vencimiento del servicio. Mi negocio sin web deja fuera de línea el catálogo público.
+4. Tras pagar, añade la referencia y la imagen del comprobante. Confirma el envío. Mientras el pago de Mi negocio está en revisión, se oculta la otra modalidad. Si cambia la tarifa o se actualizan las instrucciones antes de enviar, vuelve a consultar el plan. Si ya pagaste, verifica la operación con SOMA antes de repetirla.
+5. En **Servicios → Revisar** el administrador identifica cada comprobante como alta o renovación. Contrasta el ingreso antes de aprobar. Si pide una corrección, el titular verá el motivo en Inicio y Perfil y podrá volver a enviarlo. Al aprobar se registra el ingreso y comienza la vigencia del plan.
+
+La aprobación es manual. La aplicación no ejecuta la transferencia bancaria ni realiza débitos automáticos.

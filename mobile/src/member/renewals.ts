@@ -1,12 +1,15 @@
 export type Renewal = {
   previous: string;
+  instructions?: string;
+  instructionRevision?: number;
+  grace?: number;
   plan: string;
   title: string;
   cents: number;
   months: number;
   revision: number;
-  ends: string;
-  accessUntil: string;
+  ends: string | null;
+  accessUntil: string | null;
   days: number;
   reminder?: number;
   paused: boolean;
@@ -16,9 +19,12 @@ export type Renewal = {
 };
 const date = (day: string) => day.split("-").reverse().join("/");
 export function renewalStatus(p: Renewal, today: string) {
+  if (p.previous === "0")
+    return p.pending ? "Alta pendiente de aprobación." : "La vigencia comienza cuando SOMA aprueba tu pago.";
   if (p.paused) return "Servicio suspendido. Contacta con SOMA para reactivarlo.";
-  if (p.days > 0) return "Renovación el " + date(p.ends);
-  if (p.accessUntil > today)
+  if (!p.ends) return "Actualiza para consultar el vencimiento.";
+  if (p.days > 0 && p.ends) return "Renovación el " + date(p.ends);
+  if (p.accessUntil && p.accessUntil > today)
     return "En periodo de gracia. El acceso termina al comenzar el " + date(p.accessUntil) + ".";
   return "Venció el " + date(p.ends) + ". El servicio se reactivará al validar el pago.";
 }
@@ -26,6 +32,7 @@ export function renewalRequest(p: Renewal, reference: string, proof: string) {
   return {
     plan: p.plan,
     previous: p.previous,
+    ...(p.previous === "0" ? { instructionRevision: p.instructionRevision } : {}),
     revision: p.revision,
     months: p.months,
     cents: p.cents,
@@ -35,5 +42,20 @@ export function renewalRequest(p: Renewal, reference: string, proof: string) {
 }
 
 export function showRenewal(p: Renewal) {
+  if (p.previous === "0") return p.pending || !!p.reason;
   return p.pending || p.renewed || (!p.paused && p.days <= (p.reminder ?? 7));
+}
+
+export function canSubmit(p: Renewal) {
+  return (
+    !p.paused &&
+    !p.pending &&
+    (p.previous === "0" ? !!p.instructions?.trim() && !!p.instructionRevision : p.days <= 7)
+  );
+}
+export function benefits(code: string) {
+  if (code === "personal") return "Organiza ingresos, gastos y saldos personales.";
+  if (code === "business")
+    return "Gestiona productos, recetas, costos, compras y pedidos. Sin página pública.";
+  return "Incluye toda la gestión de Mi negocio y una página web con tu marca, fotos y catálogo.";
 }

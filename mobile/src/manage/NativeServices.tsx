@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
+import { PaymentInstructions } from "./PaymentInstructions";
 import PlanEditor from "./PlanEditor";
 import { Row } from "./ServiceRow";
 import { api, type Session } from "../api";
@@ -39,6 +40,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [tab, change] = useState<Tab>("summary");
+  const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
   const [revision, refresh] = useState(0);
@@ -128,6 +130,18 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
               </Text>
             </Hero>
             <Card>
+              {data.settings && (
+                <Row
+                  title="Cómo pagar a SOMA"
+                  detail={
+                    data.settings.instructions
+                      ? "Instrucciones publicadas · Editar"
+                      : "Configura el pago para habilitar nuevas contrataciones"
+                  }
+                  open={loading ? undefined : () => editInstructions(true)}
+                />
+              )}
+              <View style={s.divider} />
               <Eyebrow>Ingresos por plan</Eyebrow>
               <Text style={s.small}>Toca un plan para cambiar sus condiciones.</Text>
               {data.plans.map((p) => (
@@ -247,7 +261,9 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                 <Row
                   key={x.id}
                   title={name(x.target)}
-                  detail={title(x.plan) + " · " + x.reference}
+                  detail={
+                    (x.enrollment ? "Alta" : "Renovación") + " · " + title(x.plan) + " · " + x.reference
+                  }
                   value={money(x.cents)}
                   open={() => open(x.target, x)}
                 />
@@ -256,6 +272,20 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           </Card>
         )}
       </ScrollView>
+      {instructions && (
+        <PaymentInstructions
+          session={session}
+          settings={data.settings}
+          onSessionEnd={onSessionEnd}
+          close={() => editInstructions(false)}
+          done={() => {
+            editInstructions(false);
+            notify("Instrucciones de pago actualizadas.");
+            setData(undefined);
+            load();
+          }}
+        />
+      )}
       {editing && (
         <PlanEditor
           session={session}
@@ -416,7 +446,7 @@ function Details({
       {proof ? (
         <>
           <Text style={s.title}>
-            {title(proof.plan)} · {money(proof.cents)}
+            {proof.enrollment ? "Alta" : "Renovación"} · {title(proof.plan)} · {money(proof.cents)}
           </Text>
           <Text style={s.text}>
             {term(proof.months)} · Ref. {proof.reference}
