@@ -4,7 +4,7 @@ import { saleRows } from "./sales";
 
 export const groups = [
   {
-    name: "Ventas",
+    name: "Comercial",
     items: [
       ["order", "Ventas y pedidos", "bag-handle-outline"],
       ["customer", "Clientes", "people-outline"],
@@ -13,7 +13,7 @@ export const groups = [
     ],
   },
   {
-    name: "Productos y compras",
+    name: "Producción y compras",
     items: [
       ["product", "Productos", "cube-outline"],
       ["purchases", "Compras", "cart-outline"],
@@ -39,6 +39,27 @@ export function sections(data: Pick<Workshop, "cash" | "localCatalog">) {
     ),
   }));
 }
+type NavigationData = Pick<Workshop, "activity" | "recipes" | "cash" | "localCatalog">;
+
+export function businessTabs(data: NavigationData) {
+  return [
+    ["results", "Panel", "home-outline", "home"],
+    ["order", "Ventas", "bag-handle-outline", "bag-handle"],
+    data.activity === "preparations" || data.recipes.length
+      ? (["recipe", "Recetas", "book-outline", "book"] as const)
+      : (["product", "Productos", "pricetag-outline", "pricetag"] as const),
+    ["stock", "Inventario", "cube-outline", "cube"],
+    ["more", "Más", "grid-outline", "grid"],
+  ] as const;
+}
+
+export function moreSections(data: NavigationData) {
+  const tabs = new Set<string>(businessTabs(data).map(([key]) => key));
+  return sections(data)
+    .map(({ name, items }) => ({ name, items: items.filter(([key]) => !tabs.has(key)) }))
+    .filter(({ items }) => items.length > 0);
+}
+
 export function balances(orders: Order[]) {
   let pending = 0;
   let delivered = 0;

@@ -1,6 +1,6 @@
 import { initialSection, shortcuts } from "./shortcuts";
 import { expect, it } from "vitest";
-import { overview, sections, searchRows } from "./navigation";
+import { businessTabs, moreSections, overview, sections, searchRows } from "./navigation";
 import type { Workshop, Product } from "./model";
 import type { Order } from "./orders";
 
@@ -163,4 +163,19 @@ it("mantiene la guía de repostería desde el primer ingrediente hasta la presen
   const prepared = { ...bought, recipes: [{ id: "cake", family: "cake", revision: 1 }] as Workshop["recipes"] };
   expect(overview(prepared).setup?.action).toEqual({ kind: "product", recipe: "cake" });
   expect(overview({ ...empty, activity: null }).setup?.mode).toBe("choose");
+});
+
+it("mantiene cada sección disponible una sola vez entre la barra y Más", () => {
+  for (const data of [
+    { activity: "preparations" as const, recipes: [] },
+    { recipes: [] },
+    { recipes: [{}] as Workshop["recipes"], localCatalog: true, cash: {} as Workshop["cash"] },
+  ]) {
+    const tabs: string[] = businessTabs(data).map(([key]) => key);
+    const extra = moreSections(data).flatMap(({ items }) => items.map(([key]) => key));
+    expect(extra).toContain(tabs.includes("recipe") ? "product" : "recipe");
+    expect(extra.filter((key) => tabs.includes(key))).toEqual([]);
+    const all = sections(data).flatMap(({ items }) => items.map(([key]) => key));
+    expect([...tabs, ...extra].sort()).toEqual(["results", "more", ...all].sort());
+  }
 });

@@ -26,7 +26,7 @@ import { OrderSheet, type Task } from "../../business/OrderSheet";
 import { Browse } from "../../business/Browse";
 import { BusinessHome, Directory } from "../../business/BusinessHome";
 import { afterSave, quoteEntry } from "../../business/guidance";
-import { sections } from "../../business/navigation";
+import { businessTabs, sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -36,7 +36,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
 import { api, type Session } from "../../api";
 import { useSession } from "../../sessionContext";
-import { Hero, Card, Screen, s, useGroupPage } from "../../member/ui";
+import { Eyebrow, Hero, Card, Screen, s, useGroupPage } from "../../member/ui";
 import Tap from "../../components/Tap";
 import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finance/kit";
 import { CostSettings, CostShortcut } from "../../business/CostSettings";
@@ -59,6 +59,7 @@ function Business({ session }: { session: Session }) {
     [data?.priceReview],
   );
   const [productHistory, showProducts] = useState(false);
+  const tabs = data ? businessTabs(data) : [];
   const recipes = useMemo(() => latest(data?.recipes ?? []), [data]);
   const products = useMemo(() => latest(data?.products ?? []), [data]);
   const resale = useMemo(() => {
@@ -81,7 +82,7 @@ function Business({ session }: { session: Session }) {
       if (editing.current && target !== "catalog") setLeave(target);
       else setPage(target);
     },
-    [setPage],
+    [setPage, setLeave],
   );
   const [savedDays, setSavedDays] = useState<string[]>();
   const [readingHistory, setReadingHistory] = useState(false);
@@ -122,7 +123,7 @@ function Business({ session }: { session: Session }) {
     } finally {
       if (request === loadId.current) setLoading(false);
     }
-  }, [session]);
+  }, [session, setLoading, setError, setSavedDays, setHistoryError, setData]);
   const load = useCallback(async () => { await refresh(); }, [refresh]);
   useFocusEffect(
     useCallback(() => {
@@ -412,14 +413,8 @@ function Business({ session }: { session: Session }) {
       {data && (
         <ModuleBar
           colors={colors}
-          items={[
-            ["results","Panel","home-outline","home"],
-            ["order","Ventas","bag-handle-outline","bag-handle"],
-            (data.activity === "preparations" || recipes.length) ? ["recipe","Recetas","book-outline","book"] : ["product","Productos","pricetag-outline","pricetag"],
-            ["stock","Inventario","cube-outline","cube"],
-            ["more","Más","grid-outline","grid"],
-          ] as const}
-          active={menu ? "more" : !section ? "results" : ["order",(data.activity === "preparations" || recipes.length) ? "recipe" : "product","stock"].includes(section) ? section : "more"}
+          items={tabs}
+          active={menu ? "more" : !section ? "results" : tabs.some(([key]) => key === section) ? section : "more"}
           select={(key) => key === "more" ? toggleMenu(true) : go(key)}
         />
       )}
@@ -433,9 +428,7 @@ function Business({ session }: { session: Session }) {
       )}
       {teamOpen && data && <TeamSheet key={data.shop.id} session={session} shop={data.shop} close={() => showTeam(false)} />}
       {menu && data && (
-        <Sheet visible title="Mi negocio" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
-          <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
-            onPress={() => { toggleMenu(false); personalize(true); }} />
+        <Sheet visible title="Más opciones" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
           <Directory
             active={section}
             data={data}
@@ -444,6 +437,9 @@ function Business({ session }: { session: Session }) {
               go(key);
             }}
           />
+          <Eyebrow>Configuración</Eyebrow>
+          <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
+            onPress={() => { toggleMenu(false); personalize(true); }} />
           <PurchaseRow icon="people-outline" title="Mi equipo" hint="Invitar personas y gestionar sus permisos"
             onPress={() => { toggleMenu(false); showTeam(true); }} />
         </Sheet>
