@@ -1,3 +1,4 @@
+import { QuoteReference } from "./QuoteReference";
 import { CakeSummary } from "./CakeSummary";
 import { BusinessInput } from "./BusinessInput";
 import React, { useState } from "react";
@@ -29,6 +30,7 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
           : money(Math.abs(r.variance)) + (r.variance > 0 ? " más" : " menos") + " de costo que lo previsto"}
       </Text>
       <Text style={s.text}>
+        {!!r.extraCost && "Adicional " + money(r.extraCost) + "\n"}
         Insumos {money(r.materials)} · Trabajo {money(r.labor)}
         {"\n"}Extras {money(r.extras)} · Empaque {money(r.packaging)}
       </Text>
@@ -158,6 +160,8 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
     }
     const body = {
       ...base,
+      extraCost: run.extraCost === undefined ? undefined :
+        numberField(value("extraCost", run.extraCost / 100), "Adicional", true, 0, 1e11),
       packaging: numberField(value("pack", run.packaging / 100), "Empaque", true, 0, 1e10),
       yields: run.steps.map((t) => ({
         recipe: t.recipe,
@@ -217,6 +221,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
         onClose={close}
       >
         {!result && <CakeSummary quote={plan} />}
+        {!result && <QuoteReference q={plan} id={order.quote} session={session} />}
         {!result && !!order.notes && <Text style={s.text}>{order.notes}</Text>}
         {!run && (
           <>
@@ -292,7 +297,7 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
                         </Field>
                       )}
                       {field(t.recipe + "time", "Minutos de trabajo", t.active)}
-                      {field(t.recipe + "extras", "Servicios y otros gastos (USD)", t.extras / 100)}
+                      {field(t.recipe + "extras", run.extraCost !== undefined ? "Otros gastos sin el adicional (USD)" : "Servicios y otros gastos (USD)", t.extras / 100)}
                     </>
                   )
                 : t.supplies.map((i) => (
@@ -303,6 +308,8 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
                   ))}
             </Card>
           ))}
+        {!result && finish && run?.extraCost !== undefined &&
+          field("extraCost", "Costo total del adicional · USD", run.extraCost / 100)}
         {!result && finish && run && field("pack", "Empaque total · USD", run.packaging / 100)}
         {result && <CostSummary result={result} />}
         {purchasedAt !== undefined && (

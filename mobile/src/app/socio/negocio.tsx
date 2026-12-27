@@ -371,8 +371,8 @@ function Business({ session }: { session: Session }) {
                       <GhostButton label={readingHistory ? "Cargando…" : "Cargar cotizaciones anteriores"} disabled={readingHistory} onPress={earlierQuotes} />
                     </>
                   )}
-                  hint="Buscar producto cotizado"
-                  label={(quote) => quote.snapshot.product.name}
+                  hint="Buscar producto o cliente"
+                  label={(quote) => [quote.snapshot.product.name, quote.snapshot.client].join(" ")}
                 >
                   {(quote) => {
                     const { id, snapshot: q } = quote;
@@ -383,7 +383,7 @@ function Business({ session }: { session: Session }) {
                         key={id}
                         quote={quote}
                         theme={data.identity?.theme}
-                        details={() => setEdit({ kind: "quote", history: q })}
+                        details={() => setEdit({ kind: "quote", history: q, historyId: id })}
                         reprice={!order && !quote.webRequest && current ? (price) =>
                           setEdit({ kind: "quote", product: current, retryPrice: { price, quantity: q.quantity, goal: q.goal } }) : undefined}
                         disabled={!order && quote.webRequest === true && !data.localCatalog}

@@ -1,4 +1,5 @@
 import { isCake, orderNotes } from "./cake";
+import { QuoteReference } from "./QuoteReference";
 import { CakeSummary } from "./CakeSummary";
 import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
 import { availableDelivery, supplyWarning } from "./requestPlan";
@@ -98,16 +99,16 @@ function LineSheet({
   const order = task.kind === "detail" ? task.order : undefined;
   const quote = task.kind === "create" ? task.quote : undefined;
   const request = task.kind === "create" ? task.request : undefined;
-  const [customer, setCustomer] = useState("");
-  const [name, setName] = useState(request?.name ?? "");
+  const [customer, setCustomer] = useState(quote?.snapshot.customer ?? "");
+  const [name, setName] = useState(request?.name ?? quote?.snapshot.client ?? "");
   const [phone, setPhone] = useState(request?.phone ?? "");
-  const [notes, setNotes] = useState(request?.notes ?? "");
+  const [notes, setNotes] = useState(request?.notes ?? quote?.snapshot.notes ?? "");
   const [color, setColor] = useState("");
   const [inscription, setInscription] = useState("");
   const cake = isCake(quote?.snapshot.recipe);
   const instructions = cake ? orderNotes(notes, color, inscription) : notes;
   const today = todayEcuador();
-  const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? today);
+  const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? quote?.snapshot.day ?? today);
   const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? "");
   const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
   const [amount, setAmount] = useState("");
@@ -425,6 +426,8 @@ function LineSheet({
                   <Text style={[s.label, { maxWidth: "45%" }]}>{money(quote.snapshot.sale)}</Text>
                 </View>
                 <CakeSummary quote={quote.snapshot} />
+                <QuoteReference q={quote.snapshot} id={quote.id} session={session} />
+                {!!quote.snapshot.client && !customer && <Text style={s.label}>Cotización para {quote.snapshot.client}</Text>}
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
@@ -669,6 +672,7 @@ function LineSheet({
               ))}
             </View>
             <CakeSummary quote={plan} />
+            <QuoteReference q={plan} id={order.quote} session={session} />
             {!!order.notes && <Text style={s.text}>{order.notes}</Text>}
             {plan && (
               <GhostButton

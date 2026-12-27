@@ -28,10 +28,10 @@ export function quoteEntry(product: Product, forOrder = false) {
     : { kind: "link" as const, product, forOrder, quoteAfterLink: true };
 }
 
-export function quoteTotals(quantity: string, price: string, packaging: number) {
+export function quoteTotals(quantity: string, price: string, packaging: number, charge = "") {
   try {
     const count = numberField(quantity, "Cantidad", false, 1, 10000);
-    const unit = numberField(price, "Precio", true, 1);
+    const unit = numberField(price, "Precio", true, 1) + numberField(charge || "0", "Adicional", true, 0);
     return { count, unit, sale: unit * count, packaging: packaging * count };
   } catch {
     return null;

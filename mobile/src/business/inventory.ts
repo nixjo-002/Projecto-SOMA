@@ -54,6 +54,7 @@ export type Stock = {
   }[];
 };
 export type Outcome = {
+  extraCost?: number;
   total: number;
   profit: number;
   variance: number;
@@ -66,6 +67,7 @@ export type Outcome = {
   results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
 };
 export type Run = {
+  extraCost?: number;
   counter?: "stock" | "external";
   estimated: number;
   packaging: number;

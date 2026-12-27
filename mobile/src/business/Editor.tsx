@@ -39,7 +39,8 @@ import { useState, useMemo, useRef } from "react";
 import { Image, Text, View, type ScrollView, type TextInput } from "react-native";
 import { api, type Session } from "../api";
 import { s } from "../member/ui";
-import { Sheet, Chips, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
+import { quoteDetails } from "./quoteDetails";
+import { DateField, Sheet, Chips, Field, FormError, PrimaryButton, GhostButton } from "../member/finance/kit";
 import {
   type Product,
   type Offer,
@@ -76,6 +77,7 @@ export type Edit = {
   icon?: string | null;
   unit?: string;
   history?: Quote;
+  historyId?: string;
   retryPrice?: Pick<Quote, "price" | "quantity" | "goal">;
   forOrder?: boolean;
   quoteAfterLink?: boolean;
@@ -244,12 +246,20 @@ function ItemEditor({
     () => (kind === "quote" && !history ? currentIds(data?.offers ?? []) : new Set<string>()),
     [kind, history, data?.offers],
   );
+  const clientOptions = useMemo(() => {
+    if (kind !== "quote" || !data || history) return [];
+    const clients = data.customers.filter((c) => c.id !== data.shop.id);
+    return clients.length ? [
+      { key: "", label: "Cliente nuevo o por definir" },
+      ...clients.map((c) => ({ key: c.id, label: c.name + (c.phone ? " · " + c.phone : "") })),
+    ] : [];
+  }, [kind, data, history]);
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
   const available = fields.available ?? "";
   const run = source && product ? orderSize(fields.quantity, product.portions, source.portions) : null;
   const unit = saleUnit(product ?? { name: "", portions: 2 });
   const totals =
-    kind === "quote" && product ? quoteTotals(fields.quantity, fields.price, product.packaging) : null;
+    kind === "quote" && product ? quoteTotals(fields.quantity, fields.price, product.packaging, fields.charge) : null;
   const fullBatch = source && product ? Math.floor(source.portions / product.portions) : 0;
   const canQuote = kind === "product" && !previous && !edit.perServing && !!selectedRecipe;
   const suppliers = useMemo(
@@ -302,6 +312,8 @@ function ItemEditor({
   function update(key: string, value: string) {
     if (issue?.key === key) setIssue(undefined);
     const next = { ...fields, [key]: value };
+    if (key === "customer") next.client = "";
+    if (key === "price" || key === "charge") rememberPrice(undefined);
     if (preparation && key === "recipe" && value !== fields.recipe && !base) {
       setCustomSize(false);
       next.portions = data?.recipes.find((r) => r.id === value)?.portions === 1 ? "1" : "";
@@ -326,12 +338,12 @@ function ItemEditor({
     setError("");
   }
   function field(key: string, label: string, type: "text" | "number" | "money" = "text", hint?: string) {
-    const next = order[order.indexOf(key) + 1];
+    const next = order.includes(key) ? order[order.indexOf(key) + 1] : undefined;
     const warning = issue?.key === key ? issue.message : undefined;
     return (
       <Field label={label} error={warning} hint={hint}>
         <BusinessInput
-          multiline={key === "name" && kind === "product"}
+          multiline={key === "notes" || (key === "name" && kind === "product")}
           currency={type === "money"}
           placeholder={type === "money" ? "0.00" : undefined}
           ref={(node) => {
@@ -342,7 +354,7 @@ function ItemEditor({
           invalid={!!warning}
           value={fields[key] ?? ""}
           onChangeText={(v) => update(key, key === "name" ? v.replace(/[\r\n]+/g, " ") : v)}
-          maxLength={90}
+          maxLength={key === "notes" ? 500 : 90}
           returnKeyType={next ? "next" : "done"}
           submitBehavior={next ? "submit" : "blurAndSubmit"}
           onSubmitEditing={next ? () => inputs.current[next]?.focus() : undefined}
@@ -366,7 +378,7 @@ function ItemEditor({
     }
   }
   const [priorPrice, rememberPrice] = useState<number>();
-  async function submit(proceed = false, trial?: number) {
+  async function submit(proceed = false, trial?: number, changePricing?: boolean) {
     if (sending.current) return;
     sending.current = true;
     setError("");
@@ -451,21 +463,31 @@ function ItemEditor({
           break;
         case "quote": {
           const quantity = count("quantity");
-          const price = trial ?? usd("price", 1);
+          const info = quoteDetails(fields);
+          const price = trial === undefined ? usd("price", 1) : trial - (info.extra?.charge ?? 0);
           const goal = count("goal", 0, 99);
           if (available) readAmount("available", available);
+          const saving = !!preview && trial === undefined && changePricing === undefined;
           const quote = await api<Quote & { id?: string; created_at?: string }>("business/quotes", session, {
             product: product!.id,
             offers,
+            ...info,
+            replacement: data?.activity === "preparations"
+              ? changePricing ?? (fields.pricing !== "original")
+              : undefined,
+            expectedCost: saving ? preview?.cost : undefined,
+            photo: saving ? photo : undefined,
             quantity,
             price,
             goal,
-            save: !!preview && trial === undefined,
+            save: saving,
           });
-          if (!preview || trial !== undefined) {
+          if (!saving) {
+            if (changePricing !== undefined)
+              setFields({ ...fields, pricing: changePricing ? "current" : "original" });
             if (trial !== undefined) {
               rememberPrice(priorPrice === undefined ? preview?.price : undefined);
-              setFields({ ...fields, price: (trial / 100).toFixed(2) });
+              setFields({ ...fields, price: (price / 100).toFixed(2) });
             }
             setPreview(quote);
             return;
@@ -482,11 +504,15 @@ function ItemEditor({
       if (e instanceof FieldIssue) {
         if (kind === "quote" && (e.key === "goal" || e.key === "available")) details(true);
         setIssue(e);
+        if (["addon", "cost", "charge"].includes(e.key)) setError("Revisa el adicional. " + e.message);
         requestAnimationFrame(() => {
           inputs.current[e.key]?.focus();
           requestAnimationFrame(() => revealIssue(e.key));
         });
-      } else setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      } else {
+        if (e instanceof Error && e.message.includes("Cambió el costo")) setPreview(undefined);
+        setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      }
     } finally {
       sending.current = false;
       setBusy(false);
@@ -554,6 +580,11 @@ function ItemEditor({
             {history.quantity} × {money(history.price)}
           </Text>
           <Result q={history} />
+          {history.reference && edit.historyId && (
+            <Details label="Ver foto de referencia">
+              <Photo source="quotes" expanded id={edit.historyId} session={session} />
+            </Details>
+          )}
         </>
       ) : (
         <View ref={form} collapsable={false} pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
@@ -960,7 +991,35 @@ function ItemEditor({
                       onPick={(v) => update("quantity", v)}
                     />
                   )}
-                  {field("price", "Precio por " + unit.one + " (USD)", "money")}
+                  {field("price", "Precio por " + unit.one + " (USD)", "money", fields.charge ? "Precio base sin el adicional." : undefined)}
+                  {data?.activity === "preparations" && (
+                    <>
+                      <Details label={fields.addon || "Añadir un detalle con costo"} initiallyOpen={!!(fields.addon || fields.cost || fields.charge)}>
+                        <Text style={s.small}>Por cada {unit.one}. Se incluye una vez en el costo de preparación. El catálogo queda igual.</Text>
+                        {field("addon", "Adicional", "text", "Ej. Mariposa de chocolate")}
+                        {field("cost", "¿Cuánto te cuesta? (USD)", "money")}
+                        {field("charge", "¿Cuánto sumas al precio? (USD)", "money", "Déjalo vacío si va incluido.")}
+                      </Details>
+                      <Details label={fields.client || (fields.customer && clientOptions.find(c => c.key === fields.customer)?.label) || "Cliente, fecha y referencia"} initiallyOpen={!!(fields.client || fields.day || fields.notes || fields.customer || photo)}>
+                        {clientOptions.length > 0 && (
+                          <Choice
+                            hint="Buscar cliente"
+                            items={clientOptions}
+                            selected={fields.customer ?? ""}
+                            onPick={v => update("customer", v)}
+                          />
+                        )}
+                        {!fields.customer && field("client", "Nombre del cliente", "text", "Podrás registrarlo al confirmar.")}
+                        <Field label="Fecha tentativa" hint="El horario se reserva al confirmar el pedido.">
+                          <DateField value={fields.day ?? ""} today={todayEcuador()} min={todayEcuador()} optional onChange={v => update("day", v)} />
+                        </Field>
+                        {field("notes", "Indicaciones", "text", "Ej. Rosas lilas y letras doradas")}
+                        {photo && <Image accessibilityLabel="Foto del encargo" resizeMode="contain" source={{uri: "data:image/jpeg;base64," + photo}} style={{width:"100%",height:200}} />}
+                        <GhostButton label={photo ? "Quitar foto" : "Adjuntar foto de referencia"} onPress={() => photo ? setPhoto(undefined) : void choose()} />
+                        <Text style={s.small}>La referencia queda en la cotización y el pedido. No se publica en tu tienda.</Text>
+                      </Details>
+                    </>
+                  )}
                   {(totals || run) && (
                     <View style={{ gap: 6 }}>
                       {totals && (
@@ -995,9 +1054,9 @@ function ItemEditor({
                       )}
                     </View>
                   )}
-                  {totals && totals.unit !== product!.price ? (
+                  {totals && quoteTotals(fields.quantity, fields.price, 0)?.unit !== product!.price ? (
                     <GhostButton
-                      label={"Volver al precio de lista · " + money(product!.price)}
+                      label={"Restablecer precio base · " + money(product!.price)}
                       onPress={() => update("price", (product!.price / 100).toFixed(2))}
                     />
                   ) : null}
@@ -1059,6 +1118,14 @@ function ItemEditor({
                     {money(preview.price)} · {preview.minutes} min de producción
                   </Text>
                   <Result q={preview} compact />
+                  {!!photo && <Text style={s.small}>Foto de referencia adjunta</Text>}
+                  {preview.pricing && (
+                    <GhostButton
+                      label={preview.pricing.replacement ? "Recalcular con costos de la receta" : "Recalcular con precios actuales"}
+                      disabled={busy}
+                      onPress={() => void submit(false, undefined, !preview.pricing?.replacement)}
+                    />
+                  )}
                   {!!available && (
                     <Text style={preview.minutes > Number(available) ? s.fine : s.label}>
                       {preview.minutes > Number(available)
@@ -1153,7 +1220,7 @@ function ItemEditor({
           )}
           {preview && (
             <GhostButton
-              label="Cambiar cantidad o precio"
+              label="Editar cotización"
               disabled={busy}
               onPress={() => {
                 rememberPrice(undefined);

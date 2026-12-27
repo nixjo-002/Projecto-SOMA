@@ -40,7 +40,7 @@ export function QuotePreview({
         <ItemIcon icon={q.product.icon} name={q.product.name} size={54} />
         <View style={{ flex: 1, gap: space.tight }}>
           <Text style={s.small}>
-            {new Date(quote.created_at).toLocaleDateString("es-EC")} · Producto v{q.product.revision ?? 1}
+            {q.client && q.client + " · "}{new Date(quote.created_at).toLocaleDateString("es-EC")} · Producto v{q.product.revision ?? 1}
           </Text>
           <Text style={s.label}>
             {q.quantity} × {q.product.name}
@@ -75,7 +75,7 @@ export function QuotePreview({
         <Text style={s.small}>Con estos costos, necesitas cobrar al menos {money(minimum)} por unidad.</Text>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.small }}>
-        {loss && reprice && minimum <= 10000000 && (
+        {loss && reprice && !q.extra && minimum <= 10000000 && (
           <Tap
             accessibilityRole="button"
             onPress={() => reprice(minimum)}

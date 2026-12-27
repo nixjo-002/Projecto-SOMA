@@ -13,7 +13,18 @@ Cada negocio mantiene su propio identificador, permisos y datos. La actividad `p
 - Aplicar la migración `1798332600000_business-preparations` antes de actualizar la API. Los negocios anteriores y las altas de clientes antiguos sin actividad mantienen su comportamiento. La migración no clasifica negocios por nombre ni por historial.
 - La demo local `backend/scripts/seed-phone-workshop.ts` asigna el perfil a Dulce Taller en la cuenta ficticia prevista. Se detiene si encuentra productos sin receta. En una demo limpia, repetir la carga mantiene seis recetas y ocho productos. Si ya existe alguna receta con el nombre de las tres del ejemplo compuesto, la carga omite ese conjunto para evitar vínculos accidentales.
 
-### Revisión del encargo cotidiano · af4c409c
+### Encargos sobre productos guardados · actualización local
+
+En Ventas → Tomar pedido → Productos, elegir primero la presentación habitual. La opción «Crear otra combinación de torta» queda debajo para quienes quieran registrar una receta diferente.
+
+1. Probar una torta de doce porciones a $28. El adicional se registra por unidad. Con un adorno de $3 y un recargo de $5, el cliente paga $33. Con dos tortas paga $66. El campo de cobro vacío conserva el precio base. Este gasto puntual no consume existencias ni registra una compra.
+2. Elegir un cliente o anotar un nombre provisional, una fecha tentativa, las indicaciones y una imagen. Guardar solo la cotización y volver a buscarla por cliente. Abrir la foto en el historial. Al retomar, verificar los datos y confirmar cliente y hora. Un nombre provisional necesita registro o selección antes de confirmar. La fecha tentativa no reserva agenda.
+3. Cambiar el precio de la harina de Dulce Taller de $1,65 a $3,30 manteniendo proveedor, unidad y presentación. En una nueva cotización el costo pasa de $13,18 a $13,59. Con el adorno pasa a $16,59 y la ganancia prevista a $16,41. Comparar con la receta guardada. Si cambia el costo mientras se revisa, recalcular antes de guardar. Verificar que el encargo anterior sigue igual.
+4. Al preparar, comprobar la referencia y ajustar el costo total del adicional si cambió. El monto se incluye una sola vez, separado de los gastos por tanda y del valor de los sobrantes.
+
+La migración `1798332700000_business-quote-photo` debe preceder al cambio de API. La referencia JPEG se guarda en la cotización y se consulta bajo demanda desde el negocio autenticado. No se añade a la galería pública. El flujo admite una referencia y un concepto adicional por cotización. Para decoraciones distintas se requieren encargos separados.
+
+### Revisión del encargo cotidiano · antecedentes en af4c409c
 
 La repostera ya vende una torta de vainilla con chocolate para doce personas. Una clienta escribe por WhatsApp y pide rosas lilas. El punto de partida en la app es **Ventas → Tomar pedido → Productos → elegir la torta guardada**. El botón «Torta por encargo» abre el proceso de definir una combinación y puede desviar a quien solo quiere anotar un detalle.
 
@@ -42,7 +53,7 @@ La vista previa usa los precios guardados al crear cada receta y supone producci
 
 ### Tortas por encargo
 
-1. En Ventas → Tomar pedido → Productos, elegir «Torta por encargo». Se necesita al menos una receta guardada. Se puede crear una combinación o adaptar una torta guardada con otro nombre. Las recetas compuestas anteriores sin distribución por uso siguen funcionando como recetas normales.
+1. En Ventas → Tomar pedido → Productos, elegir «Crear otra combinación de torta». Se necesita al menos una receta guardada. Se puede crear una combinación o adaptar una torta guardada con otro nombre. Las recetas compuestas anteriores sin distribución por uso siguen funcionando como recetas normales.
 2. Seleccionar el rendimiento y las cantidades del bizcocho, relleno, cobertura y adicionales. Las porciones indican cuántas personas alcanza a servir una torta. Al cambiar ese número en una torta con cantidades registradas, comparar la propuesta con la receta actual. Fijar los adornos que se usan una sola vez. Aplicar la propuesta o conservar todas las cantidades. Revisar insumos, montaje, instrucciones y tiempos de la copia.
 3. Registrar como insumo los adornos comprados que tengan costo. Los importes se calculan con las preparaciones e insumos elegidos. La misma versión de crema puede tener varios usos que se suman antes de redondear a tandas.
 4. Continuar al producto y verificar la presentación completa preseleccionada. Añadir empaque, precio y cantidad de tortas. Revisar la cotización antes de elegir cliente y entrega.

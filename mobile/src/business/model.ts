@@ -39,6 +39,13 @@ export type Product = Version & {
   pictured: boolean;
 };
 export type Quote = {
+  client?: string;
+  customer?: string;
+  day?: string;
+  notes?: string;
+  reference?: boolean;
+  extra?: { name: string; cost: number; charge: number };
+  pricing?: { names: string[]; original: number; replacement: boolean };
   roundedUsage?: boolean;
   simulation?: { recipe: string; list: number; discount: number };
   shopping?: {

@@ -127,18 +127,20 @@ export function OrderStart({ data, products, close, manage, cake, selectProduct,
         <>
           <Text style={s.text}>
             {ready.length
-              ? "Elige un producto para calcular el precio y el tiempo de preparación."
+              ? data.activity === "preparations"
+                ? "Elige un producto. Podrás añadir adornos, indicaciones y una foto."
+                : "Elige un producto para calcular el precio y el tiempo de preparación."
               : products.some((p) => !p.stockOffer) && data.recipes.length
                 ? "Elige un producto para vincular su receta y calcular el pedido."
                 : "Para cotizar necesitas un producto con receta."}
           </Text>
+          <ProductChoices data={data} selectProduct={selectProduct} />
           {data.activity === "preparations" && data.recipes.length > 0 && (
             <GhostButton
-              label="Torta por encargo"
+              label="Crear otra combinación de torta"
               onPress={() => (templates.length ? customize(true) : cake())}
             />
           )}
-          <ProductChoices data={data} selectProduct={selectProduct} />
           <GhostButton label="Gestionar productos" onPress={manage} />
         </>
       ) : (
@@ -149,13 +151,13 @@ export function OrderStart({ data, products, close, manage, cake, selectProduct,
               : "No hay cotizaciones disponibles entre las últimas 50. Puedes empezar desde Productos."}
           </Text>
           <View style={{ gap: 6 }}>
-            <Browse items={quotes} hint="Buscar cotización" label={(q) => q.snapshot.product.name}>
+            <Browse items={quotes} hint="Buscar cotización" label={(q) => [q.snapshot.product.name, q.snapshot.client].join(" ")}>
               {(q) => (
                 <Option
                   key={q.id}
                   product={q.snapshot.product}
                   detail={
-                    new Date(q.created_at).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" }) +
+                    (q.snapshot.client ? q.snapshot.client + " · " : "") + new Date(q.created_at).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" }) +
                     " · " +
                     q.snapshot.minutes +
                     " min"

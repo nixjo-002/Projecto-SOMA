@@ -24,6 +24,17 @@ export function Result({ q, compact = false }: { q: Quote; compact?: boolean }) 
         goal={q.goal}
         packaging={q.product.packaging * q.quantity}
       />
+      {(q.client || q.day) && <Text style={s.label}>{[q.client, q.day?.split("-").reverse().join("/")].filter(Boolean).join(" · ")}</Text>}
+      {!!q.notes && <Text style={s.text}>{q.notes}</Text>}
+      {q.extra && <Text style={s.text}>{q.quantity} × {q.extra.name} · Costo {money(q.extra.cost * q.quantity)} · Cobro {money(q.extra.charge * q.quantity)} incluidos</Text>}
+      {q.pricing && (
+        <Text style={s.small}>
+          {q.pricing.replacement
+            ? "Costo con precios actuales " + money(q.cost) + " · Con la receta guardada " + money(q.pricing.original)
+            : "Usas los costos de la receta guardada."}
+          {"\n"}Cambió el precio de {q.pricing.names.join(", ")}.
+        </Text>
+      )}
       {!q.roundedUsage &&
         [r, ...(q.preparations ?? []).map((p) => p.recipe)].some((recipe) =>
           recipe.ingredients.some((item) => item.waste),

@@ -12,7 +12,7 @@ export function Photo({
   expanded,
   source = "products",
 }: {
-  source?: "products" | "recipes";
+  source?: "products" | "recipes" | "quotes";
   session: Session;
   id: string;
   size?: number;
@@ -54,7 +54,7 @@ export function Photo({
         setUrl("");
         fail(true);
       }}
-      accessibilityLabel={source === "recipes" ? "Foto de la receta" : "Foto del producto"}
+      accessibilityLabel={source === "quotes" ? "Referencia del encargo" : source === "recipes" ? "Foto de la receta" : "Foto del producto"}
       resizeMode={expanded || source === "recipes" ? "contain" : "cover"}
       style={{ width: size ?? "100%", height: expanded ? 340 : (size ?? 180), borderRadius: 16 }}
       source={{ uri: url }}
