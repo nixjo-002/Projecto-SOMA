@@ -3,7 +3,7 @@ import Tap from "../components/Tap";
 import { BusinessInput } from "./BusinessInput";
 import { Text, View } from "react-native";
 import { brand } from "../brand";
-import { Field, GhostButton, Segmented } from "../member/finance/kit";
+import { Chips, Field, GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { stageTotals, type Draft } from "./recipeDraft";
 import type { Stage } from "./model";
@@ -111,7 +111,16 @@ export function StageEditor({
               ]}
               onChange={(kind) => change(i, { kind })}
             />
-            <Field label="Instrucción">
+            {!stage.instruction.trim() && (
+              <Chips
+                items={(stage.kind === "active"
+                  ? ["Mezclar", "Amasar", "Dar forma"]
+                  : ["Dejar reposar", "Hornear", "Dejar enfriar"]
+                ).map((label) => ({ key: label, label }))}
+                onPick={(instruction) => change(i, { instruction })}
+              />
+            )}
+            <Field label="¿Qué haces en este paso?">
               <BusinessInput
                 accessibilityLabel={"Instrucción de la etapa " + (i + 1)}
                 value={stage.instruction}
@@ -132,7 +141,13 @@ export function StageEditor({
                 onChangeText={(minutes) => change(i, { minutes })}
               />
             </Field>
-            <GhostButton label="Listo" onPress={() => select(-1)} />
+            <GhostButton
+              label="Listo"
+              disabled={
+                !stage.instruction.trim() || !/^\d+$/.test(stage.minutes) || Number(stage.minutes) > 10080
+              }
+              onPress={() => select(-1)}
+            />
             <GhostButton
               label="Quitar paso"
               onPress={() =>
