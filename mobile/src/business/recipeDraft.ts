@@ -61,7 +61,7 @@ export function stageTotals(stages: Stage[]) {
   for (const stage of stages) total[stage.kind] += stage.minutes;
   return total;
 }
-export function times(d: Draft) {
+export function preparation(d: Draft) {
   if (d.stages.length > 30) throw new Error("Usa hasta 30 etapas.");
   const stages = d.stages.map((stage, index) => {
     const instruction = stage.instruction.trim();
@@ -84,6 +84,11 @@ export function times(d: Draft) {
   return {
     ...totals,
     ...(stages.length ? { stages } : {}),
+  };
+}
+export function times(d: Draft) {
+  return {
+    ...preparation(d),
     hourly: recipeNumber("hourly", d.hourly, "Valor de tu hora", true, 0),
     extras: recipeNumber("extras", d.extras, "Otros costos", true, 0),
     steps: d.steps,

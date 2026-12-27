@@ -1,0 +1,48 @@
+import { numberField } from "./model";
+
+export const emptyEstimate = {
+  monthlyLight: "",
+  monthlyBatches: "",
+  rate: "",
+  goal: "",
+  days: "",
+  hours: "",
+  bill: "",
+  kwh: "",
+  watts: "",
+  minutes: "",
+  refill: "",
+  batches: "",
+  other: "",
+};
+export type Estimate = typeof emptyEstimate;
+
+export function estimateCosts(v: Estimate, active: number) {
+  const usd = (s: string, label: string) => numberField(s, label, true);
+  const count = (s: string, label: string, max = 100000) => numberField(s, label, false, 1, max);
+  const hourly = !active
+    ? 0
+    : v.rate
+      ? usd(v.rate, "Valor de la hora")
+      : Math.round(
+          usd(v.goal, "Tu sueldo mensual") /
+            (count(v.days, "Días de trabajo", 31) * count(v.hours, "Horas al día", 24)),
+        );
+  if (active && !hourly) throw Error("Revisa tu sueldo y tus horas de trabajo.");
+  const electricity =
+    v.monthlyLight || v.monthlyBatches
+      ? usd(v.monthlyLight, "Luz del negocio") / count(v.monthlyBatches, "Tandas al mes")
+      : v.bill || v.kwh || v.watts || v.minutes
+        ? (usd(v.bill, "Valor de la luz") / count(v.kwh, "Consumo de la factura")) *
+          (count(v.watts, "Potencia") / 1000) *
+          (count(v.minutes, "Minutos encendido", 10080) / 60)
+        : 0;
+  const gas =
+    v.refill || v.batches
+      ? usd(v.refill, "Precio de la recarga") / count(v.batches, "Tandas por recarga")
+      : 0;
+  const other = v.other ? numberField(v.other, "Otros gastos", true, 0) : 0;
+  const extras = Math.round(electricity + gas + other);
+  if (extras > 10000000) throw Error("Revisa los gastos de la tanda.");
+  return { hourly, labor: Math.round((hourly * active) / 60), electricity, gas, other, extras };
+}

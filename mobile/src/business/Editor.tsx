@@ -8,6 +8,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ItemIcon } from "./ItemIcon";
 import { Photo, pickPhoto } from "./Photo";
 import { brand } from "../brand";
+import { ProductEstimate } from "./ProductEstimate";
 import { RecipeEditor } from "./RecipeEditor";
 import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
@@ -103,6 +104,7 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
     quantity: "1",
     goal: "30",
   });
+  const selectedRecipe = data?.recipes.find((r) => r.id === fields.recipe);
   const current = useMemo(
     () => (kind === "quote" && !history ? currentIds(data?.offers ?? []) : new Set<string>()),
     [kind, history, data?.offers],
@@ -517,7 +519,10 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
             </Text>
           )}
           {!edit.perServing && (kind === "product" || kind === "link") && (
-            <Field label="Receta">
+            <Field
+              label="¿Cómo preparas este producto?"
+              hint="Elige la receta de una tanda. Puedes usar la misma receta para vender unidades y cajas."
+            >
               <Choice
                 items={[
                   ...(kind === "product" && !edit.variantOf
@@ -528,7 +533,27 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                 selected={fields.recipe}
                 onPick={(v) => update("recipe", v)}
               />
+              {selectedRecipe && (
+                <>
+                  <Text style={s.label}>
+                    {selectedRecipe.name} · Rinde {selectedRecipe.portions} porciones
+                  </Text>
+                  <Text style={s.small}>
+                    {selectedRecipe.ingredients.length} ingredientes · {selectedRecipe.active} min de trabajo
+                    · {selectedRecipe.waiting} min de espera
+                  </Text>
+                </>
+              )}
             </Field>
+          )}
+          {kind === "link" && selectedRecipe && product && (
+            <ProductEstimate
+              session={session}
+              recipe={selectedRecipe}
+              portions={String(product.portions)}
+              packaging={(product.packaging / 100).toFixed(2)}
+              price={(product.price / 100).toFixed(2)}
+            />
           )}
           {kind === "product" && (
             <>
@@ -549,6 +574,15 @@ function ItemEditor({ edit, data, session, close, saved, continueOrder }: Props)
                 "price",
                 edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
                 "money",
+              )}
+              {selectedRecipe && (
+                <ProductEstimate
+                  session={session}
+                  recipe={selectedRecipe}
+                  portions={fields.portions}
+                  packaging={fields.packaging}
+                  price={fields.price}
+                />
               )}
             </>
           )}

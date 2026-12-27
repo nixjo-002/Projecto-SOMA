@@ -1,3 +1,5 @@
+import { CostGuide } from "./CostGuide";
+import { emptyEstimate, estimateCosts } from "./batchCosts";
 import { FieldIssue } from "./editorFields";
 import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
@@ -25,17 +27,20 @@ import {
   readLine,
   recipeBody,
   times,
+  preparation,
   type Draft,
   type Line,
 } from "./recipeDraft";
 
-const titles = ["Rendimiento", "Ingredientes", "Tiempo y costos", "Revisión"];
+const titles = ["Rendimiento", "Ingredientes", "Preparación", "Tu trabajo y gastos", "Revisión"];
 type Props = { data: Workshop; original?: Recipe; session: Session; close: () => void; saved: () => void };
 type Editing = { index: number; part: boolean; id: string; quantity: string; waste: string };
 
 export function RecipeEditor({ data, original, session, close, saved }: Props) {
   useMovementDraft(true);
   const [initial] = useState(() => draftFor(original));
+  const [guided, guide] = useState(!original);
+  const [estimate, setEstimate] = useState(emptyEstimate);
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<string>();
   const [removePhoto, remove] = useState(false);
@@ -127,7 +132,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
     if (draft !== initial || photo || removePhoto)
       return ask(
         "¿Descartar los cambios?",
-        "Se perderán los cambios de los cuatro pasos.",
+        "Se perderán los cambios de la receta.",
         "Descartar cambios",
         close,
       );
@@ -160,8 +165,19 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       }
       if (step === 0) basics(draft);
       if (step === 1) ingredients(draft.lines);
-      if (step === 2) times(draft);
-      if (step < 3) {
+      if (step === 2) preparation(draft);
+      if (step === 3) {
+        if (guided) {
+          const result = estimateCosts(estimate, preparation(draft).active);
+          const costs = {
+            hourly: (result.hourly / 100).toFixed(2),
+            extras: (result.extras / 100).toFixed(2),
+          };
+          times({ ...draft, ...costs });
+          update(costs);
+        } else times(draft);
+      }
+      if (step < 4) {
         page(step + 1);
         return;
       }
@@ -184,9 +200,8 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
     const next: Record<string, string> = {
       name: "portions",
       active: "waiting",
-      waiting: "hourly",
+      waiting: "steps",
       hourly: "extras",
-      extras: "steps",
     };
     const text = key === "steps" || key === "name";
     return (
@@ -245,7 +260,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
   );
   const key = line ? "line" : String(step);
   const opacity = useStepTransition(key);
-  const total = step === 3 ? times(draft) : null;
+  const total = step === 4 ? times(draft) : null;
   return (
     <Sheet
       visible
@@ -261,7 +276,9 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>
             {line ? (line.part ? "Subreceta" : "Ingrediente") : titles[step]}
           </Text>
-          <Eyebrow>{step + 1} de 4</Eyebrow>
+          <Eyebrow>
+            {step + 1} de {titles.length}
+          </Eyebrow>
         </View>
         <View style={s.row}>
           {titles.map((t, i) => (
@@ -396,7 +413,11 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
           </Field>
           {!line.part && (
             <>
-              <Field label="Merma (%)" hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0." error={warning("waste")}>
+              <Field
+                label="Merma (%)"
+                hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
+                error={warning("waste")}
+              >
                 <BusinessInput
                   {...controls("waste")}
                   keyboardType="number-pad"
@@ -424,6 +445,22 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
       )}
       {step === 2 && (
         <>
+          <Text style={s.text}>
+            Cuenta cómo haces una tanda. Separa el tiempo que trabajas del que pasas esperando.
+          </Text>
+          <StageEditor
+            draft={draft}
+            update={update}
+            confirmRemove={(i, action) =>
+              ask(
+                "¿Quitar el paso " + (i + 1) + "?",
+                "Se eliminarán su instrucción y sus minutos.",
+                "Quitar",
+                action,
+              )
+            }
+          />
+          {!draft.stages.length && <Eyebrow>O anota solo los tiempos totales</Eyebrow>}
           {!draft.stages.length && (
             <>
               {field("active", "Trabajo activo (min)", "Solo el tiempo que dedicas a esta preparación.")}
@@ -434,21 +471,37 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
               )}
             </>
           )}
-          <StageEditor
-            draft={draft}
-            update={update}
-            confirmRemove={(i, action) =>
-              ask(
-                "¿Quitar la etapa " + (i + 1) + "?",
-                "Se eliminarán su instrucción y sus minutos.",
-                "Quitar",
-                action,
-              )
-            }
-          />
-          {field("hourly", "Valor de tu hora (USD)", "Si tu hora vale $6, 20 minutos de trabajo cuestan $2. Con 0 dejas fuera tu tiempo.")}
-          {field("extras", "Energía y otros costos (USD)")}
           {field("steps", draft.stages.length ? "Notas adicionales (opcional)" : "Preparación (opcional)")}
+        </>
+      )}
+      {step === 3 && (
+        <>
+          <GhostButton
+            label={
+              guided ? "Ya conozco mis costos · Ingresar valores" : "Ayúdame a calcular mi hora, luz y gas"
+            }
+            onPress={() => {
+              guide(!guided);
+              fail("");
+            }}
+          />
+          {guided ? (
+            <CostGuide
+              previousRate={original?.hourly ?? data.recipes.find((r) => r.hourly > 0)?.hourly}
+              active={preparation(draft).active}
+              portions={Number(draft.portions)}
+              value={estimate}
+              change={(v) => {
+                setEstimate(v);
+                fail("");
+              }}
+            />
+          ) : (
+            <>
+              {field("hourly", "Valor de tu hora (USD)", "Con 0 dejas fuera tu tiempo.")}
+              {field("extras", "Luz, gas y otros gastos por tanda (USD)")}
+            </>
+          )}
         </>
       )}
       {total && (
@@ -465,7 +518,7 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
             {[
               ["Trabajo", total.active + " min a " + money(total.hourly) + "/h"],
               ["Espera", total.waiting + " min"],
-              ["Otros costos", money(total.extras)],
+              ["Luz, gas y otros gastos", money(total.extras)],
             ].map(([label, value]) => (
               <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
                 <Text style={s.text}>{label}</Text>
@@ -499,13 +552,15 @@ export function RecipeEditor({ data, original, session, close, saved }: Props) {
             ? line.part
               ? "Aceptar subreceta"
               : "Aceptar ingrediente"
-            : step === 3
+            : step === 4
               ? original
                 ? "Guardar versión " + (original.revision + 1)
                 : "Guardar receta"
-              : step === 2
+              : step === 3
                 ? "Revisar receta"
-                : "Continuar"
+                : step === 2
+                  ? "Calcular mis costos"
+                  : "Continuar"
         }
         onPress={next}
       />

@@ -20,7 +20,7 @@ type Costs = {
 };
 type Load = { key: string; data?: Costs; error?: string };
 
-function useCosts(session: Session, recipe: Recipe, batches: number) {
+export function useCosts(session: Session, recipe: Recipe, batches: number) {
   const [load, setLoad] = useState<Load>();
   const [attempt, retry] = useState(0);
   // Todas las cantidades de una misma tanda requieren la misma producción.
