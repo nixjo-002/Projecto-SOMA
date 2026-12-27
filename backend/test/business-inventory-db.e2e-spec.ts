@@ -99,6 +99,70 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('guarda el contacto con el pedido una sola vez, incluso si se reintenta', async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    const { id, product, offer } = await bakery(
+      owner,
+      other,
+      1000,
+      165,
+      500,
+      true,
+    );
+    const saved = await shop.quote(owner, {
+      product: product.id,
+      offers: [offer.id],
+      quantity: 1,
+      price: 200,
+      goal: 30,
+      save: true,
+    });
+    if (!('id' in saved) || typeof saved.id !== 'string')
+      throw Error('Falta cotización');
+    const booking = {
+      quote: saved.id,
+      delivery: '2090-03-10T12:00',
+      buffer: 0,
+      notes: '',
+      customer: 'new',
+      newCustomer: { name: 'Ana', phone: '0991234567' },
+    };
+    const contacts = async () =>
+      (
+        await pool.query<{ id: string }>(
+          "SELECT id FROM business_customers WHERE business_id=$1 AND name='Ana'",
+          [id],
+        )
+      ).rows;
+    const outsider = await orders.customer(other, { name: 'Ana', phone: '' });
+    await expect(
+      orders.order(owner, { ...booking, customer: outsider.id }),
+    ).rejects.toThrow('Elige');
+    await expect(
+      orders.order(owner, {
+        ...booking,
+        customer: outsider.id,
+        newCustomer: undefined,
+      }),
+    ).rejects.toThrow('disponible');
+    await expect(
+      orders.order(owner, { ...booking, delivery: '2000-01-01T12:00' }),
+    ).rejects.toThrow();
+    expect(await contacts()).toHaveLength(0);
+    const result = await Promise.allSettled([
+      orders.order(owner, booking),
+      orders.order(owner, booking),
+    ]);
+    expect(result.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const customers = await contacts();
+    expect(customers).toHaveLength(1);
+    expect((await shop.dashboard(owner)).orders).toMatchObject([
+      { customer: customers[0].id },
+    ]);
+  });
+
   it('usa el precio comprado en simulación y venta, y vincula el pago al costo real una sola vez', async () => {
     const owner = randomUUID(),
       other = randomUUID();

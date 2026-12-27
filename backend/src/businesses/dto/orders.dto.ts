@@ -1,5 +1,7 @@
 import {
   IsBoolean,
+  IsObject,
+  ValidateNested,
   IsIn,
   IsInt,
   IsString,
@@ -11,6 +13,7 @@ import {
   MaxLength,
   NotEquals,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { BusinessDto } from './business.dto';
 
 export class CustomerDto extends BusinessDto {
@@ -23,7 +26,14 @@ export class ScheduleDto {
 }
 export class OrderDto extends ScheduleDto {
   @ValidateIf((_, v) => v !== undefined) @IsUUID() inquiry?: string;
-  @IsUUID() customer: string;
+  @ValidateIf((_, v) => v !== 'new')
+  @IsUUID()
+  customer: string;
+  @ValidateIf((o: OrderDto, v) => o.customer === 'new' || v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CustomerDto)
+  newCustomer?: CustomerDto;
   @IsString() @MaxLength(500) notes: string;
 }
 export class MoveOrderDto extends ScheduleDto {

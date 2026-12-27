@@ -188,16 +188,21 @@ export class OrdersService {
   }
 
   customer(owner: string, d: CustomerDto) {
-    return lockBusiness(this.db, owner, async (c, id) => {
-      const {
-        rows: [row],
-      } = await c.query<{ id: string }>(
-        'INSERT INTO business_customers(business_id,name,phone) VALUES ($1,$2,$3) RETURNING id',
-        [id, d.name, d.phone],
-      );
-      return row;
-    });
+    return lockBusiness(this.db, owner, (c, id) =>
+      this.createCustomer(c, id, d),
+    );
   }
+
+  private async createCustomer(c: PoolClient, id: string, d: CustomerDto) {
+    const {
+      rows: [row],
+    } = await c.query<{ id: string }>(
+      'INSERT INTO business_customers(business_id,name,phone) VALUES ($1,$2,$3) RETURNING id',
+      [id, d.name, d.phone],
+    );
+    return row;
+  }
+
   private async reserve(c: PoolClient, id: string, d: ScheduleDto) {
     const {
       rows: [q],
@@ -252,19 +257,28 @@ export class OrdersService {
         throw new ConflictException(
           'Esta solicitud cambió o pertenece a la tienda. Revisa la bandeja de Presencia digital.',
         );
-      const customer = await c.query(
-        'SELECT 1 FROM business_customers WHERE business_id=$1 AND id=$2',
-        [id, d.customer],
-      );
-      if (!customer.rowCount)
-        throw new NotFoundException('Cliente no disponible.');
+      if ((d.customer === 'new') !== !!d.newCustomer)
+        throw new BadRequestException(
+          'Elige un cliente o indica los datos del nuevo contacto.',
+        );
+      let customerId = d.customer;
+      if (!d.newCustomer) {
+        const customer = await c.query(
+          'SELECT 1 FROM business_customers WHERE business_id=$1 AND id=$2 AND id<>business_id',
+          [id, customerId],
+        );
+        if (!customer.rowCount)
+          throw new NotFoundException('Cliente no disponible.');
+      }
       const slot = await this.reserve(c, id, d);
+      if (d.newCustomer)
+        customerId = (await this.createCustomer(c, id, d.newCustomer)).id;
       await c.query(
         'INSERT INTO business_orders(business_id,quote,customer,delivery,starts,finishes,notes) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [
           id,
           d.quote,
-          d.customer,
+          customerId,
           slot.delivery,
           slot.starts,
           slot.finishes,

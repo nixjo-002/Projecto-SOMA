@@ -247,13 +247,13 @@ function ItemEditor({
     [kind, history, data?.offers],
   );
   const clientOptions = useMemo(() => {
-    if (kind !== "quote" || !data || history) return [];
+    if (kind !== "quote" || !data || history || edit.forOrder) return [];
     const clients = data.customers.filter((c) => c.id !== data.shop.id);
     return clients.length ? [
       { key: "", label: "Cliente nuevo o por definir" },
       ...clients.map((c) => ({ key: c.id, label: c.name + (c.phone ? " · " + c.phone : "") })),
     ] : [];
-  }, [kind, data, history]);
+  }, [kind, data, history, edit.forOrder]);
   const [offers, setOffers] = useState(source?.ingredients.map((i) => i.id) ?? []);
   const available = fields.available ?? "";
   const run = source && product ? orderSize(fields.quantity, product.portions, source.portions) : null;
@@ -541,9 +541,9 @@ function ItemEditor({
       fullHeight={kind === "quote" || kind === "product"}
       title={
         preview && !history
-          ? "Revisar cotización"
+          ? edit.forOrder ? "Revisar precio" : "Revisar cotización"
           : edit.forOrder && kind === "quote"
-            ? "Cotizar pedido"
+            ? "Producto y precio"
             : history
               ? "Cotización guardada"
               : previous
@@ -1000,7 +1000,8 @@ function ItemEditor({
                         {field("cost", "¿Cuánto te cuesta? (USD)", "money")}
                         {field("charge", "¿Cuánto sumas al precio? (USD)", "money", "Déjalo vacío si va incluido.")}
                       </Details>
-                      <Details label={fields.client || (fields.customer && clientOptions.find(c => c.key === fields.customer)?.label) || "Cliente, fecha y referencia"} initiallyOpen={!!(fields.client || fields.day || fields.notes || fields.customer || photo)}>
+                      <Details label={edit.forOrder ? "Foto de referencia" : fields.client || (fields.customer && clientOptions.find(c => c.key === fields.customer)?.label) || "Cliente, fecha y referencia"} initiallyOpen={!!(fields.client || fields.day || fields.notes || fields.customer || photo)}>
+                        {!edit.forOrder && (<>
                         {clientOptions.length > 0 && (
                           <Choice
                             hint="Buscar cliente"
@@ -1009,11 +1010,12 @@ function ItemEditor({
                             onPick={v => update("customer", v)}
                           />
                         )}
-                        {!fields.customer && field("client", "Nombre del cliente", "text", "Podrás registrarlo al confirmar.")}
+                        {!fields.customer && field("client", "Nombre para la cotización (opcional)", "text", "Si haces el pedido, llevaremos este nombre al formulario de entrega.")}
                         <Field label="Fecha tentativa" hint="El horario se reserva al confirmar el pedido.">
                           <DateField value={fields.day ?? ""} today={todayEcuador()} min={todayEcuador()} optional onChange={v => update("day", v)} />
                         </Field>
                         {field("notes", "Indicaciones", "text", "Ej. Rosas lilas y letras doradas")}
+                        </>)}
                         {photo && <Image accessibilityLabel="Foto del encargo" resizeMode="contain" source={{uri: "data:image/jpeg;base64," + photo}} style={{width:"100%",height:200}} />}
                         <GhostButton label={photo ? "Quitar foto" : "Adjuntar foto de referencia"} onPress={() => photo ? setPhoto(undefined) : void choose()} />
                         <Text style={s.small}>La referencia queda en la cotización y el pedido. No se publica en tu tienda.</Text>
@@ -1163,7 +1165,7 @@ function ItemEditor({
           )}
           {edit.forOrder && preview && (
             <Text style={s.small}>
-              Se guardará la cotización. Confirmarás el pedido después de elegir cliente y entrega.
+              Al continuar se guarda el precio en Cotizaciones. En el siguiente paso completas el cliente y la entrega.
             </Text>
           )}
           {!!error && <FormError text={error} />}
@@ -1186,7 +1188,7 @@ function ItemEditor({
                         : kind === "quote"
                           ? preview
                             ? edit.forOrder
-                              ? "Guardar y elegir cliente"
+                              ? "Continuar a cliente y entrega"
                               : "Guardar cotización"
                             : "Revisar costo y ganancia"
                           : kind === "link"

@@ -8,7 +8,7 @@ import { availableDelivery, supplyWarning } from "./requestPlan";
 import { PaymentAgreement } from "./PaymentAgreement";
 import { ItemIcon } from "./ItemIcon";
 import { AmountRow } from "./FinancialSummary";
-import { ItemAction } from "./ItemAction";
+import { contactDraft, initialContact, similarContacts } from "./orderCustomer";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
@@ -100,8 +100,12 @@ function LineSheet({
   const order = task.kind === "detail" ? task.order : undefined;
   const quote = task.kind === "create" ? task.quote : undefined;
   const request = task.kind === "create" ? task.request : undefined;
-  const [customer, setCustomer] = useState(quote?.snapshot.customer ?? "");
-  const [name, setName] = useState(request?.name ?? quote?.snapshot.client ?? "");
+  const customers = data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id);
+  const initialName = request?.name ?? quote?.snapshot.client ?? "";
+  const initialId = initialContact(customers, quote?.snapshot.customer, initialName);
+  const [customer, setCustomer] = useState(initialId);
+  const [creating, setCreating] = useState(initialId === "new");
+  const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(request?.phone ?? "");
   const [notes, setNotes] = useState(request?.notes ?? quote?.snapshot.notes ?? "");
   const [color, setColor] = useState("");
@@ -118,9 +122,9 @@ function LineSheet({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState("");
-  const [customers, setCustomers] = useState(() =>
-    data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id),
-  );
+  const {contact, error: contactError} = contactDraft(name, phone);
+  const adding = !!quote && creating;
+  const matches = adding ? similarContacts(customers, contact) : [];
   const selected = customers.find((c) => c.id === (order?.customer ?? customer));
   const q = quote?.snapshot;
   const product = q
@@ -168,11 +172,11 @@ function LineSheet({
   function back() {
     if (
       mode === "create" &&
-      (customer ||
+      (customer !== initialId || name !== initialName || phone !== (request?.phone ?? "") ||
         hour !== (request?.delivery.slice(11) ?? "") ||
-        day !== (request?.delivery.slice(0, 10) ?? today) ||
+        day !== (request?.delivery.slice(0, 10) ?? quote?.snapshot.day ?? today) ||
         buffer !== "0" ||
-        color || inscription || notes !== (request?.notes ?? ""))
+        color || inscription || notes !== (request?.notes ?? quote?.snapshot.notes ?? ""))
     ) {
       Keyboard.dismiss();
       setDialog({
@@ -194,14 +198,6 @@ function LineSheet({
     setError("");
     try {
       const result = await api<{ id?: string; repeated?: boolean }>("business/" + path, session, body);
-      if (path === "customers" && quote && result.id) {
-        setCustomers([...customers, { name: name.trim(), phone, id: result.id }]);
-        setCustomer(result.id);
-        setPhone("");
-        setName("");
-        change("create");
-        return;
-      }
       if (result.repeated) {
         setDialog({
           title: "Movimiento ya registrado",
@@ -243,7 +239,8 @@ function LineSheet({
   function schedule() {
     setAttempted(true);
     setError("");
-    if (!selected) {
+    const recipient = adding ? contact : selected;
+    if (!recipient || (adding && contactError)) {
       Keyboard.dismiss();
       formRef.current?.scrollTo({ y: 0, animated: true });
       return;
@@ -263,8 +260,10 @@ function LineSheet({
       return;
     }
     const common = { delivery: slot.delivery, buffer: Number(buffer) };
-    const message = selected.name + " · " + product;
+    const message = recipient.name + " · " + product;
     const details = [
+      ...(adding ? [{ label: "Nuevo cliente", value: recipient.name }] : []),
+      ...(recipient.phone ? [{label:"Teléfono", value:recipient.phone}] : []),
       { label: "Inicio de producción", value: when(slot.starts) },
       { label: "Fin de producción", value: when(slot.finishes) },
       { label: "Entrega", value: when(slot.delivery) },
@@ -290,7 +289,7 @@ function LineSheet({
         "Confirmar pedido",
         message,
         "orders",
-        { ...common, quote: quote!.id, inquiry: request?.id, customer, notes: instructions },
+        { ...common, quote: quote!.id, inquiry: request?.id, customer: adding ? "new" : customer, newCustomer: adding ? contact : undefined, notes: instructions },
         false,
         details,
         (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
@@ -354,6 +353,29 @@ function LineSheet({
       status === "cancelled" ? undefined : finishingDetails(o.notes, plan),
     );
   }
+  const contactFields = (<>
+            <Field label="Nombre del cliente">
+              <BusinessInput
+                accessibilityLabel="Nombre del cliente"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => phoneRef.current?.focus()}
+                value={name}
+                onChangeText={setName}
+                maxLength={90}
+              />
+            </Field>
+            <Field label="Teléfono (opcional)">
+              <BusinessInput
+                ref={phoneRef}
+                accessibilityLabel="Teléfono"
+                value={phone}
+                keyboardType="phone-pad"
+                onChangeText={setPhone}
+                maxLength={20}
+              />
+            </Field>
+  </>);
   if (mode === "run" && order)
     return (
       <RunSheet
@@ -379,38 +401,14 @@ function LineSheet({
       >
         {mode === "customer" && (
           <>
-            <Field label="Nombre del cliente">
-              <BusinessInput
-                accessibilityLabel="Nombre del cliente"
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => phoneRef.current?.focus()}
-                value={name}
-                onChangeText={setName}
-                maxLength={90}
-              />
-            </Field>
-            <Field label="Teléfono (opcional)">
-              <BusinessInput
-                ref={phoneRef}
-                accessibilityLabel="Teléfono"
-                value={phone}
-                keyboardType="phone-pad"
-                onChangeText={setPhone}
-                maxLength={20}
-              />
-            </Field>
+            {contactFields}
             <PrimaryButton
               label="Guardar cliente"
               busy={busy}
               disabled={!name.trim()}
               onPress={() => {
-                const digits = phone.replace(/[\s()-]/g, "");
-                if (!/^(?:[+]?[0-9]{7,15})?$/.test(digits)) {
-                  setError("Revisa el teléfono (7 a 15 dígitos).");
-                  return;
-                }
-                void send("customers", { name: name.trim(), phone: digits });
+                if (contactError) return setError(contactError);
+                void send("customers", contact);
               }}
             />
           </>
@@ -429,9 +427,6 @@ function LineSheet({
                 </View>
                 <CakeSummary quote={quote.snapshot} />
                 <QuoteReference q={quote.snapshot} id={quote.id} session={session} />
-                {!!quote.snapshot.client && !customer && (
-                  <Text style={s.label}>Cotización para {quote.snapshot.client}</Text>
-                )}
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}
@@ -458,35 +453,33 @@ function LineSheet({
                     </Text>
                   </Card>
                 )}
-                {customers.length === 0 ? (
-                  <View>
-                    <Text style={s.label}>Cliente</Text>
-                    <Text style={s.small}>Solo necesitas su nombre. El teléfono es opcional.</Text>
-                    {attempted && (
-                      <Text accessibilityRole="alert" style={s.fine}>
-                        Crea el cliente para poder revisar el pedido.
-                      </Text>
+                <Text style={s.label}>¿Para quién es el pedido?</Text>
+                {customers.length > 0 && (
+                  <Segmented
+                    adaptive
+                    value={creating ? "new" : "existing"}
+                    options={[{value:"existing",label:"Mis clientes"},{value:"new",label:"Nuevo cliente"}]}
+                    onChange={(key) => {setCreating(key==="new");setAttempted(false);setError("");}}
+                  />
+                )}
+                {adding ? (
+                  <>
+                    {contactFields}
+                    {attempted && !!contactError && <FormError text={contactError} />}
+                    {matches.length > 0 && (
+                      <>
+                        <Text style={s.label}>¿Ya está en tus clientes?</Text>
+                        <Choice hint="Buscar coincidencia" items={matches.map((c)=>({key:c.id,label:c.name+(c.phone?" · "+c.phone:"")}))}
+                          selected="" onPick={(id)=>{setCustomer(id);setCreating(false);setError("");}} />
+                      </>
                     )}
-                    <GhostButton label="Crear mi primer cliente" onPress={() => change("customer")} />
-                  </View>
+                    <Text style={s.small}>El contacto se guardará cuando confirmes el pedido.</Text>
+                  </>
                 ) : (
-                  <View>
-                    <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
-                      <Text style={s.label}>Cliente</Text>
-                      <ItemAction
-                        label="Nuevo cliente"
-                        item=""
-                        icon="person-add-outline"
-                        onPress={() => change("customer")}
-                      />
-                    </View>
-                    {attempted && !selected && (
-                      <Text accessibilityRole="alert" style={s.fine}>
-                        Elige un cliente o crea uno.
-                      </Text>
-                    )}
+                  <>
                     <Choice
                       hint="Buscar cliente o teléfono"
+                      collapsedLabel="Elegir cliente"
                       items={customers.map((c) => ({
                         key: c.id,
                         label: c.name + (c.phone ? " · " + c.phone : ""),
@@ -494,7 +487,8 @@ function LineSheet({
                       selected={customer}
                       onPick={setCustomer}
                     />
-                  </View>
+                    {attempted && !selected && <FormError text="Elige un cliente o toca Nuevo cliente." />}
+                  </>
                 )}
               </>
             )}
