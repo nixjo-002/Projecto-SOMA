@@ -8,6 +8,7 @@ import { s } from "../member/ui";
 import { Browse } from "./Browse";
 import { ItemIcon } from "./ItemIcon";
 import { money, portions, type Product, type Workshop } from "./model";
+import { quoteChoices, saleUnit } from "./guidance";
 import { unusedQuotes } from "./orders";
 
 type Props = {
@@ -47,6 +48,32 @@ function Option({
   );
 }
 
+export function ProductChoices({ data, selectProduct }: Pick<Props, "data" | "selectProduct">) {
+  const products = useMemo(
+    () => quoteChoices(data.products, !!data.recipes.length),
+    [data.products, data.recipes.length],
+  );
+  return (
+    <Browse
+      items={products}
+      hint="Buscar producto o presentación"
+      label={(p) => p.name + " " + portions(p.portions)}
+    >
+      {(p) => (
+        <Option
+          key={p.id}
+          product={p}
+          detail={
+            p.recipe ? portions(p.portions) + " por " + saleUnit(p).one : "Falta receta · Vincular y cotizar"
+          }
+          price={money(p.price)}
+          choose={() => selectProduct(p)}
+        />
+      )}
+    </Browse>
+  );
+}
+
 export function OrderStart({ data, products, close, manage, selectProduct, selectQuote }: Props) {
   const ready = useMemo(() => products.filter((p) => p.recipe), [products]);
   const quotes = useMemo(() => unusedQuotes(data), [data]);
@@ -69,21 +96,11 @@ export function OrderStart({ data, products, close, manage, selectProduct, selec
           <Text style={s.text}>
             {ready.length
               ? "Elige un producto para calcular el precio y el tiempo de preparación."
-              : "Para cotizar necesitas un producto con receta."}
+              : products.length && data.recipes.length
+                ? "Elige un producto para vincular su receta y calcular el pedido."
+                : "Para cotizar necesitas un producto con receta."}
           </Text>
-          <View style={{ gap: 6 }}>
-            <Browse items={ready} hint="Buscar producto" label={(p) => p.name}>
-              {(p) => (
-                <Option
-                  key={p.id}
-                  product={p}
-                  detail={portions(p.portions) + " por producto"}
-                  price={money(p.price)}
-                  choose={() => selectProduct(p)}
-                />
-              )}
-            </Browse>
-          </View>
+          <ProductChoices data={data} selectProduct={selectProduct} />
           <GhostButton label="Gestionar productos" onPress={manage} />
         </>
       ) : (

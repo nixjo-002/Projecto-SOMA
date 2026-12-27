@@ -98,7 +98,13 @@ export function ProductStart({
           </Card>
         )}
       </Browse>
-      <GhostButton label="Registrar producto sin receta" onPress={() => pick({ kind: "product" })} />
+      <Details label="Aún no tengo la receta">
+        <Text style={s.text}>
+          Puedes guardar el nombre, la presentación y el precio. Para cotizar y recibir pedidos tendrás que
+          vincular una receta.
+        </Text>
+        <GhostButton label="Registrar producto sin receta" onPress={() => pick({ kind: "product" })} />
+      </Details>
     </Sheet>
   );
 }

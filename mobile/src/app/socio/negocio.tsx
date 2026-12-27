@@ -18,7 +18,7 @@ import { Agenda, Customers } from "../../business/Agenda";
 import { OrderSheet, type Task } from "../../business/OrderSheet";
 import { Browse } from "../../business/Browse";
 import { BusinessHome, Directory } from "../../business/BusinessHome";
-import { afterSave } from "../../business/guidance";
+import { afterSave, quoteEntry } from "../../business/guidance";
 import { sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -240,7 +240,7 @@ function Business({ session }: { session: Session }) {
                 initialFilter={page === "balances" ? "due" : "open"}
                 data={data}
                 open={setTask}
-                prepare={(kind) => kind === "link" ? setPage("product") : setEdit({ kind })}
+                prepare={(kind) => kind === "link" ? startOrder(true) : setEdit({ kind })}
                 choose={() => startOrder(true)}
               />
             )}
@@ -382,7 +382,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "quote" && (
               <>
-                {products.some((p) => p.recipe) ? (
+                {products.length && recipes.length ? (
                   <PrimaryButton label="Nueva cotización" onPress={() => setEdit({ kind: "quote" })} />
                 ) : (
                   <PrimaryButton label="Preparar un producto para cotizar" onPress={() => setPage("product")} />
@@ -495,7 +495,7 @@ function Business({ session }: { session: Session }) {
           }}
           selectProduct={(product) => {
             startOrder(false);
-            setEdit({ kind: "quote", product, forOrder: true });
+            setEdit(quoteEntry(product, true));
           }}
         />
       )}
@@ -544,11 +544,11 @@ function Business({ session }: { session: Session }) {
           saved={(next) => {
             setEdit(null);
             if (next) {
-              setPage(edit.kind);
+              setPage(edit.kind === "link" ? (edit.forOrder ? "order" : "quote") : edit.kind);
               void refresh().then((fresh) => {
                 if (!fresh) return;
                 const following = afterSave(next, fresh);
-                if (following) setEdit((existing) => existing ?? following);
+                if (following) setEdit((existing) => existing ?? { ...following, forOrder: edit.forOrder });
                 else setError("Se guardó el registro. Actualiza para continuar.");
               });
               return;

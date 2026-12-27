@@ -12,6 +12,7 @@ export function ProductEstimate({
   portions,
   packaging,
   price,
+  unit = { one: "producto", many: "productos" },
   suggest,
 }: {
   recipe: Recipe;
@@ -19,6 +20,7 @@ export function ProductEstimate({
   portions: string;
   packaging: string;
   price: string;
+  unit?: { one: string; many: string };
   suggest?: (v: string) => void;
 }) {
   const plan = presentation(recipe.portions, portions);
@@ -37,17 +39,18 @@ export function ProductEstimate({
   const sale = estimate?.result;
   return (
     <Card>
-      <Eyebrow>Si vendes toda la producción en este formato</Eyebrow>
-      <Text style={s.label}>
-        {plan.batches === 1 ? "Una tanda" : plan.batches + " tandas"} ·{" "}
-        {plan.units === 1 ? "1 producto" : plan.units + " productos"} de {portions}{" "}
-        {Number(portions) === 1 ? "porción" : "porciones"}
-      </Text>
+      <Eyebrow>
+        Si vendes {plan.units} {plan.units === 1 ? unit.one : unit.many}
+      </Eyebrow>
       {!!plan.spare && (
-        <Text style={s.small}>Quedan {plan.spare} porciones sin vender. Su costo ya está incluido.</Text>
+        <Text style={s.small}>
+          {plan.spare === 1 ? "Queda 1 porción" : "Quedan " + plan.spare + " porciones"} sin vender. Su costo
+          ya está incluido.
+        </Text>
       )}
       <Text style={s.text}>
-        Preparación {money(current.data.cost)} · Empaques {money(pack * plan.units)}
+        {plan.batches === 1 ? "1 tanda" : plan.batches + " tandas"} · {money(current.data.cost)}
+        {pack ? " + " + money(pack * plan.units) + " de empaque" : ""}
       </Text>
       {sale && (
         <>
@@ -61,12 +64,18 @@ export function ProductEstimate({
       )}
       {estimate && (
         <Text style={s.small}>
-          Para cubrir el costo, cobra al menos {money(estimate.minimum)} por producto.
+          Para cubrir el costo, cobra al menos {money(estimate.minimum)} por {unit.one}.
         </Text>
       )}
-      {suggest && estimate && estimate.suggested <= 10000000 && sale?.list !== estimate.suggested && (
+      {plan.units > 1 && (
+        <Text style={s.small}>
+          Si vendes solo {unit.one === "producto" ? "un" : "una"} {unit.one}, necesitas{" "}
+          {money(current.data.cost + pack)} para cubrir la producción y su empaque.
+        </Text>
+      )}
+      {suggest && estimate && estimate.suggested <= 10000000 && !sale?.meets && (
         <GhostButton
-          label={"Probar " + money(estimate.suggested) + " · margen del 30 %"}
+          label={"Usar " + money(estimate.suggested) + " por " + unit.one + " · margen del 30 %"}
           onPress={() => suggest((estimate.suggested / 100).toFixed(2))}
         />
       )}

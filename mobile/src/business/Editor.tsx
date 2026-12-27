@@ -1,6 +1,9 @@
+import { presentation } from "./simulation";
 import { Details } from "./Details";
 import { ProductStart } from "./ProductStart";
 import {
+  quoteEntry,
+  quoteTotals,
   saleUnit,
   presentationName,
   formats,
@@ -21,7 +24,8 @@ import { Photo, pickPhoto } from "./Photo";
 import { brand } from "../brand";
 import { ProductEstimate } from "./ProductEstimate";
 import { RecipeEditor } from "./RecipeEditor";
-import { Browse, Choice } from "./Browse";
+import { ProductChoices } from "./OrderStart";
+import { Choice } from "./Browse";
 import SomaDialog from "../components/SomaDialog";
 import { useMovementDraft } from "../updateAccess";
 import { FieldIssue, readAmount, requiredText } from "./editorFields";
@@ -63,6 +67,7 @@ export type Edit = {
   unit?: string;
   history?: Quote;
   forOrder?: boolean;
+  quoteAfterLink?: boolean;
   perServing?: { name: string; list: number; created: (product: Product) => void };
 };
 type Props = {
@@ -105,7 +110,11 @@ export function Editor(props: Props) {
   if (props.edit.kind === "quote" && !props.edit.product && !props.edit.history && props.data) {
     if (chosen)
       return (
-        <ItemEditor {...props} edit={{ ...props.edit, product: chosen }} close={() => choose(undefined)} />
+        <ItemEditor
+          {...props}
+          edit={quoteEntry(chosen, props.edit.forOrder)}
+          close={() => choose(undefined)}
+        />
       );
     return (
       <Sheet
@@ -115,29 +124,7 @@ export function Editor(props: Props) {
         subtitle="Elige la presentación que recibirá tu cliente."
         onClose={props.close}
       >
-        <Browse
-          items={quotable(props.data.products)}
-          hint="Buscar por nombre o presentación"
-          label={(p) => p.name}
-        >
-          {(p) => (
-            <Tap
-              accessibilityRole="button"
-              key={p.id}
-              onPress={() => choose(p)}
-              style={[s.row, { paddingVertical: 12, borderBottomWidth: 1, borderColor: brand.line }]}
-            >
-              <ItemIcon name={p.name} icon={p.icon} size={46} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={s.label}>{p.name}</Text>
-                <Text style={s.small}>
-                  {money(p.price)} · {p.portions === 1 ? "1 porción" : p.portions + " porciones"}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-            </Tap>
-          )}
-        </Browse>
+        <ProductChoices data={props.data} selectProduct={choose} />
       </Sheet>
     );
   }
@@ -213,6 +200,10 @@ function ItemEditor({
         : undefined,
     [kind, selectedRecipe, base, edit.perServing, data?.products, fields.portions],
   );
+  const [pricing, setPricing] = useState(false);
+  const formatStep = kind === "product" && !edit.perServing && !pricing;
+  const format = selectedRecipe ? presentation(selectedRecipe.portions, fields.portions) : null;
+  const productUnit = saleUnit({ name: fields.name ?? "", portions: Number(fields.portions) });
   const [customSize, setCustomSize] = useState(false);
   const sizes = selectedRecipe ? formats(selectedRecipe.portions) : [];
   const enterSize = customSize || !sizes.some((size) => size.key === fields.portions);
@@ -224,6 +215,8 @@ function ItemEditor({
   const available = fields.available ?? "";
   const run = source && product ? orderSize(fields.quantity, product.portions, source.portions) : null;
   const unit = saleUnit(product ?? { name: "", portions: 2 });
+  const totals =
+    kind === "quote" && product ? quoteTotals(fields.quantity, fields.price, product.packaging) : null;
   const fullBatch = source && product ? Math.floor(source.portions / product.portions) : 0;
   const canQuote = kind === "product" && !previous && !edit.perServing && !!selectedRecipe;
   const suppliers = useMemo(
@@ -242,8 +235,11 @@ function ItemEditor({
     });
   }
   const [issue, setIssue] = useState<FieldIssue>();
-  const order =
-    kind === "offer"
+  const order = formatStep
+    ? enterSize
+      ? ["name", "portions"]
+      : ["name"]
+    : kind === "offer"
       ? edit.prior
         ? ["cents"]
         : ["name", "supplier", "size", "cents"]
@@ -329,7 +325,8 @@ function ItemEditor({
       setError(e instanceof Error ? e.message : "No se pudo leer la imagen.");
     }
   }
-  async function submit(proceed = false) {
+  const [priorPrice, rememberPrice] = useState<number>();
+  async function submit(proceed = false, trial?: number) {
     if (sending.current) return;
     sending.current = true;
     setError("");
@@ -359,6 +356,13 @@ function ItemEditor({
           if (edit.variantOf && required("name").toLowerCase() === edit.variantOf.name.trim().toLowerCase())
             throw new FieldIssue("name", "Distingue esta variante por tamaño, sabor o presentación.");
           if (edit.variantOf && !fields.recipe) throw new Error("Elige una receta para esta variante.");
+          if (formatStep) {
+            required("name");
+            count("portions");
+            setIssue(undefined);
+            setPricing(true);
+            return;
+          }
           const body = {
             previous: editingProduct?.id,
             removePhoto,
@@ -397,10 +401,14 @@ function ItemEditor({
         case "link":
           if (!fields.recipe?.trim()) throw new Error("Elige una receta.");
           await api("business/products/" + product!.id + "/link", session, { recipe: fields.recipe.trim() });
+          if (edit.quoteAfterLink) {
+            saved({ kind: "quote", id: product!.id });
+            return;
+          }
           break;
         case "quote": {
           const quantity = count("quantity");
-          const price = usd("price", 1);
+          const price = trial ?? usd("price", 1);
           const goal = count("goal", 0, 99);
           if (available) readAmount("available", available);
           const quote = await api<Quote & { id?: string; created_at?: string }>("business/quotes", session, {
@@ -409,9 +417,13 @@ function ItemEditor({
             quantity,
             price,
             goal,
-            save: !!preview,
+            save: !!preview && trial === undefined,
           });
-          if (!preview) {
+          if (!preview || trial !== undefined) {
+            if (trial !== undefined) {
+              rememberPrice(priorPrice === undefined ? preview?.price : undefined);
+              setFields({ ...fields, price: (trial / 100).toFixed(2) });
+            }
             setPreview(quote);
             return;
           }
@@ -453,15 +465,15 @@ function ItemEditor({
     );
   return (
     <Sheet
-      pageKey={preview ? "review" : "edit"}
+      pageKey={preview ? "review" : pricing ? "pricing" : "edit"}
       scrollRef={scroll}
       onResize={issue ? () => requestAnimationFrame(() => revealIssue(issue.key)) : undefined}
       visible
-      fullHeight={kind === "quote"}
+      fullHeight={kind === "quote" || kind === "product"}
       title={
         preview && !history
           ? "Revisar cotización"
-          : edit.forOrder
+          : edit.forOrder && kind === "quote"
             ? "Cotizar pedido"
             : history
               ? "Cotización guardada"
@@ -474,10 +486,24 @@ function ItemEditor({
                     : titles[kind]
       }
       subtitle={
-        kind === "quote" && !preview ? undefined : (history?.product.name ?? product?.name ?? data?.shop.name)
+        formatStep
+          ? "1 de 2 · Presentación"
+          : pricing
+            ? "2 de 2 · Empaque y precio"
+            : kind === "quote" && !preview
+              ? undefined
+              : (history?.product.name ?? product?.name ?? data?.shop.name)
       }
       busy={busy}
-      onClose={exit}
+      onClose={
+        pricing
+          ? () => {
+              setPricing(false);
+              setError("");
+              setIssue(undefined);
+            }
+          : exit
+      }
     >
       {history ? (
         <>
@@ -488,13 +514,13 @@ function ItemEditor({
         </>
       ) : (
         <View ref={form} collapsable={false} pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
-          {edit.variantOf && (
+          {edit.variantOf && !pricing && (
             <Text style={s.text}>
               Copiaste {edit.variantOf.name}. Cambia el nombre y revisa el empaque y el precio antes de
               guardar.
             </Text>
           )}
-          {previous && (
+          {previous && !pricing && (
             <Text style={s.text}>
               Vas a crear la versión {previous.revision + 1}. Las cotizaciones anteriores conservarán su
               precio y receta.
@@ -507,7 +533,7 @@ function ItemEditor({
             </Text>
           )}
           {kind === "shop" && field("name", "Nombre del negocio")}
-          {(kind === "offer" || kind === "product") && (
+          {(kind === "offer" || (kind === "product" && !pricing)) && (
             <View style={[s.row, { alignItems: "flex-start" }]}>
               {photo ? (
                 <Image
@@ -553,7 +579,7 @@ function ItemEditor({
               </View>
             </View>
           )}
-          {kind === "product" && (
+          {kind === "product" && !pricing && (
             <View style={{ borderBottomWidth: 1, borderColor: brand.line, paddingBottom: 4 }}>
               {editingProduct?.pictured && !photo && (
                 <Text style={s.small}>
@@ -696,7 +722,7 @@ function ItemEditor({
               se aplica a la cotización.
             </Text>
           )}
-          {!edit.perServing && (kind === "product" || kind === "link") && (
+          {(formatStep || kind === "link") && (
             <Field
               label={selectedRecipe ? "Receta elegida" : "¿Qué receta usas?"}
               hint={selectedRecipe ? undefined : "Puedes vender la misma receta por unidad o en cajas."}
@@ -713,16 +739,23 @@ function ItemEditor({
               />
             </Field>
           )}
+          {kind === "link" && product && (
+            <Text style={s.text}>
+              {product.name} · {product.portions === 1 ? "1 porción" : product.portions + " porciones"} por{" "}
+              {saleUnit(product).one}. Al confirmar se guardará la receta en el producto.
+            </Text>
+          )}
           {kind === "link" && selectedRecipe && product && (
             <ProductEstimate
               session={session}
               recipe={selectedRecipe}
+              unit={saleUnit(product)}
               portions={String(product.portions)}
               packaging={(product.packaging / 100).toFixed(2)}
               price={(product.price / 100).toFixed(2)}
             />
           )}
-          {kind === "product" && (
+          {formatStep && (
             <>
               {selectedRecipe && !edit.perServing && (
                 <Field label="¿Cómo lo vendes?">
@@ -751,15 +784,47 @@ function ItemEditor({
                   nombre que la distinga.
                 </Text>
               )}
+              {format && (
+                <Text accessibilityLiveRegion="polite" style={s.label}>
+                  {format.batches === 1 ? "Una tanda" : format.batches + " tandas"} rinde
+                  {format.batches === 1 ? "" : "n"} {format.units}{" "}
+                  {format.units === 1 ? productUnit.one : productUnit.many} de{" "}
+                  {Number(fields.portions) === 1 ? "1 porción" : Number(fields.portions) + " porciones"}
+                  {format.spare
+                    ? " y " +
+                      (format.spare === 1 ? "sobra 1 porción" : "sobran " + format.spare + " porciones")
+                    : ""}
+                  .
+                </Text>
+              )}
+              {!selectedRecipe && (
+                <Text style={s.label}>
+                  Podrás guardar el producto. Para cotizar o tomar pedidos tendrás que vincular una receta.
+                </Text>
+              )}
+            </>
+          )}
+          {kind === "product" && !formatStep && (
+            <>
+              {pricing && (
+                <View style={{ gap: 4 }}>
+                  <Text style={s.title}>{fields.name}</Text>
+                  <Text style={s.text}>
+                    {fields.portions === "1" ? "1 porción" : Number(fields.portions) + " porciones"} por{" "}
+                    {productUnit.one}
+                    {selectedRecipe ? " · " + selectedRecipe.name : " · Sin receta"}
+                  </Text>
+                </View>
+              )}
               {field(
                 "packaging",
-                "Empaque por producto (USD)",
+                "Empaque por " + productUnit.one + " (USD)",
                 "money",
-                "Suma caja, bolsa y etiqueta para una unidad de venta.",
+                "Incluye la bolsa, caja o etiqueta. Deja 0 si no usas empaque.",
               )}
               {field(
                 "price",
-                edit.perServing ? "Precio de catálogo (USD)" : "Precio de venta (USD)",
+                edit.perServing ? "Precio de catálogo (USD)" : "Precio por " + productUnit.one + " (USD)",
                 "money",
               )}
               {selectedRecipe && (
@@ -769,6 +834,7 @@ function ItemEditor({
                   portions={fields.portions}
                   packaging={fields.packaging}
                   price={fields.price}
+                  unit={productUnit}
                   suggest={(v) => update("price", v)}
                 />
               )}
@@ -786,7 +852,9 @@ function ItemEditor({
                     )}
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text style={s.label}>{product!.name}</Text>
-                      <Text style={s.text}>Precio de lista · {money(product!.price)}</Text>
+                      <Text style={s.small}>
+                        Lista · {money(product!.price)} por {unit.one}. Puedes cambiarlo solo para esta venta.
+                      </Text>
                     </View>
                   </View>
                   {field(
@@ -801,26 +869,55 @@ function ItemEditor({
                     <Chips
                       items={[
                         { key: "1", label: unit.article + " " + unit.one },
-                        { key: String(fullBatch), label: "Una tanda · " + fullBatch + " " + unit.many },
+                        ...(fullBatch > 2 ? [{ key: "2", label: "2 " + unit.many }] : []),
+                        { key: String(fullBatch), label: fullBatch + " " + unit.many },
                       ]}
                       selected={fields.quantity}
                       onPick={(v) => update("quantity", v)}
                     />
                   )}
-                  {run && (
-                    <Text style={s.label}>
-                      {run.needed} {run.needed === 1 ? "porción" : "porciones"} ·{" "}
-                      {run.batches === 1 ? "1 tanda" : run.batches + " tandas"}
-                      {run.spare ? " · Sobran " + run.spare : " · Sin sobrantes"}
-                    </Text>
-                  )}
-                  {run && run.spare > 0 && (
-                    <Text style={s.small}>
-                      Se cuenta el costo de toda la tanda, aunque solo vendas una parte.
-                    </Text>
-                  )}
                   {field("price", "Precio por " + unit.one + " (USD)", "money")}
-                  <Text style={s.small}>Puedes probar otro precio sin cambiar el catálogo.</Text>
+                  {(totals || run) && (
+                    <View style={{ gap: 6 }}>
+                      {totals && (
+                        <Text style={s.title} accessibilityLiveRegion="polite">
+                          Total al cliente · {money(totals.sale)}
+                        </Text>
+                      )}
+                      {run && (
+                        <Text style={s.label}>
+                          {run.batches === 1 ? "1 tanda" : run.batches + " tandas"} · Preparas{" "}
+                          {run.needed + run.spare} {run.needed + run.spare === 1 ? "porción" : "porciones"}.
+                          Entregas {run.needed}
+                          {run.spare
+                            ? " y " + (run.spare === 1 ? "queda 1" : "quedan " + run.spare)
+                            : " sin sobrantes"}
+                          .
+                        </Text>
+                      )}
+                      {run && run.spare > 0 && (
+                        <Text style={s.small}>
+                          Se cuenta toda la producción
+                          {totals?.packaging
+                            ? " y " +
+                              money(totals.packaging) +
+                              " de empaque para " +
+                              totals.count +
+                              " " +
+                              (totals.count === 1 ? unit.one : unit.many)
+                            : ""}
+                          .
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                  {totals && totals.unit !== product!.price ? (
+                    <GhostButton
+                      label={"Volver al precio de lista · " + money(product!.price)}
+                      onPress={() => update("price", (product!.price / 100).toFixed(2))}
+                    />
+                  ) : null}
+
                   {!!available && !advanced && (
                     <Text style={s.small}>Tiempo disponible · {available} min</Text>
                   )}
@@ -830,7 +927,7 @@ function ItemEditor({
                     </Text>
                   )}
                   <GhostButton
-                    label={advanced ? "Ocultar ajustes" : "Ajustar margen, tiempo o proveedores"}
+                    label={advanced ? "Ocultar ajustes" : "Margen, tiempo y proveedores"}
                     onPress={() => details(!advanced)}
                   />
                   {advanced && (
@@ -874,7 +971,8 @@ function ItemEditor({
               {preview && (
                 <>
                   <Text style={s.label}>
-                    {preview.quantity} × {money(preview.price)} · {preview.minutes} min de producción
+                    {preview.quantity} {preview.quantity === 1 ? unit.one : unit.many} ×{" "}
+                    {money(preview.price)} · {preview.minutes} min de producción
                   </Text>
                   <Result q={preview} compact />
                   {!!available && (
@@ -884,19 +982,29 @@ function ItemEditor({
                         : "La preparación cabe en el tiempo disponible."}
                     </Text>
                   )}
-                  {preview.suggested > preview.price && preview.suggested <= 10000000 && (
+                  {priorPrice !== undefined ? (
                     <GhostButton
-                      label={
-                        "Probar " +
-                        money(preview.suggested) +
-                        " por " +
-                        unit.one +
-                        " para llegar al " +
-                        preview.goal +
-                        " %"
-                      }
-                      onPress={() => update("price", (preview.suggested / 100).toFixed(2))}
+                      label={"Volver a " + money(priorPrice) + " por " + unit.one}
+                      disabled={busy}
+                      onPress={() => void submit(false, priorPrice)}
                     />
+                  ) : (
+                    preview.suggested > preview.price &&
+                    preview.suggested <= 10000000 && (
+                      <GhostButton
+                        label={
+                          "Probar " +
+                          money(preview.suggested) +
+                          " por " +
+                          unit.one +
+                          " para llegar al " +
+                          preview.goal +
+                          " %"
+                        }
+                        disabled={busy}
+                        onPress={() => void submit(false, preview.suggested)}
+                      />
+                    )
                   )}
                 </>
               )}
@@ -910,32 +1018,49 @@ function ItemEditor({
           {!!error && <FormError text={error} />}
           <PrimaryButton
             label={
-              newSupply
-                ? forPurchase || forOpening
-                  ? "Guardar precio y continuar"
-                  : "Guardar y usar en la receta"
-                : canQuote
-                  ? "Guardar y cotizar"
-                  : edit.perServing
-                    ? "Guardar producto y revisar cotización"
-                    : previous
-                      ? "Guardar versión " + (previous.revision + 1)
-                      : kind === "quote"
-                        ? preview
-                          ? edit.forOrder
-                            ? "Guardar y elegir cliente"
-                            : "Guardar cotización"
-                          : "Revisar costo y ganancia"
-                        : kind === "shop"
-                          ? "Crear mi negocio"
-                          : "Guardar"
+              formatStep
+                ? "Continuar al precio"
+                : newSupply
+                  ? forPurchase || forOpening
+                    ? "Guardar precio y continuar"
+                    : "Guardar y usar en la receta"
+                  : canQuote
+                    ? "Guardar y cotizar"
+                    : edit.perServing
+                      ? "Guardar producto y revisar cotización"
+                      : previous
+                        ? "Guardar versión " + (previous.revision + 1)
+                        : kind === "quote"
+                          ? preview
+                            ? edit.forOrder
+                              ? "Guardar y elegir cliente"
+                              : "Guardar cotización"
+                            : "Revisar costo y ganancia"
+                          : kind === "link"
+                            ? edit.quoteAfterLink
+                              ? "Vincular y cotizar"
+                              : "Vincular receta"
+                            : kind === "shop"
+                              ? "Crear mi negocio"
+                              : "Guardar"
             }
             onPress={() => submit(canQuote)}
             disabled={kind === "link" && !fields.recipe}
             busy={busy}
           />
-          {canQuote && (
+          {canQuote && !formatStep && (
             <GhostButton disabled={busy} label="Guardar solo el producto" onPress={() => submit()} />
+          )}
+          {pricing && (
+            <GhostButton
+              label="Cambiar presentación"
+              disabled={busy}
+              onPress={() => {
+                setPricing(false);
+                setError("");
+                setIssue(undefined);
+              }}
+            />
           )}
           {preview && !edit.forOrder && continueOrder && (
             <GhostButton label="Guardar y preparar pedido" disabled={busy} onPress={() => submit(true)} />
@@ -944,7 +1069,11 @@ function ItemEditor({
             <GhostButton
               label="Cambiar cantidad o precio"
               disabled={busy}
-              onPress={() => setPreview(undefined)}
+              onPress={() => {
+                rememberPrice(undefined);
+                setError("");
+                setPreview(undefined);
+              }}
             />
           )}
         </View>

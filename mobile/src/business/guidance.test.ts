@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import {
   orderEntry,
+  quoteEntry,
+  quoteTotals,
+  quoteChoices,
   saleUnit,
   recipeShelf,
   presentationName,
@@ -55,4 +58,25 @@ it("guía al primer pedido sin exigir una cotización previa ni contar productos
   expect(orderEntry({ ...shop, products: [], recipes: [] }).kind).toBe("recipe");
   expect(orderEntry({ ...shop, products: [] }).kind).toBe("product");
   expect(orderEntry({ ...shop, products: [{ ...p, recipe: null }] }).kind).toBe("link");
+});
+
+it("muestra los productos pendientes de receta sin rescatar versiones antiguas", () => {
+  const pending = { ...p, id: "pending", recipe: null, revision: 2 };
+  const ready = { ...p, id: "ready", family: "other" };
+  expect(quoteChoices([pending, p, ready], true)).toEqual([ready, pending]);
+  expect(quoteChoices([pending, p, ready], false)).toEqual([ready]);
+  expect(quoteEntry(pending, true)).toEqual({
+    kind: "link",
+    product: pending,
+    quoteAfterLink: true,
+    forOrder: true,
+  });
+  expect(quoteEntry(ready)).toEqual({ kind: "quote", product: ready, forOrder: false });
+});
+it("cotiza dos cajas de cuatro con una tanda de doce y cobra dos empaques", () => {
+  expect(orderSize("2", 4, 12)).toEqual({ needed: 8, batches: 1, spare: 4 });
+  expect(quoteTotals("2", "3,75", 25)).toEqual({ count: 2, unit: 375, sale: 750, packaging: 50 });
+  expect(quoteTotals("2", "", 25)).toBeNull();
+  expect(quoteTotals("1,5", "4", 25)).toBeNull();
+  expect(quoteTotals("2", "3.456", 25)).toBeNull();
 });

@@ -1,5 +1,5 @@
 import { unusedQuotes } from "./orders";
-import { latest, type Product, type Recipe } from "./model";
+import { numberField, latest, type Product, type Recipe } from "./model";
 
 export type NextStep = { kind: "product" | "quote"; id: string };
 
@@ -14,6 +14,28 @@ export function afterSave(next: NextStep, data: { recipes: Recipe[]; products: P
 
 export function quotable(products: Product[]) {
   return latest(products).filter((p) => !!p.recipe);
+}
+
+export function quoteChoices(products: Product[], hasRecipes: boolean) {
+  return latest(products)
+    .filter((p) => p.recipe || hasRecipes)
+    .sort((a, b) => Number(!!b.recipe) - Number(!!a.recipe));
+}
+
+export function quoteEntry(product: Product, forOrder = false) {
+  return product.recipe
+    ? { kind: "quote" as const, product, forOrder }
+    : { kind: "link" as const, product, forOrder, quoteAfterLink: true };
+}
+
+export function quoteTotals(quantity: string, price: string, packaging: number) {
+  try {
+    const count = numberField(quantity, "Cantidad", false, 1, 10000);
+    const unit = numberField(price, "Precio", true, 1);
+    return { count, unit, sale: unit * count, packaging: packaging * count };
+  } catch {
+    return null;
+  }
 }
 
 export function packSizes(unit: string) {
@@ -102,8 +124,8 @@ export function orderEntry(
   if (data.products.length)
     return {
       kind: "link" as const,
-      label: "Ver productos",
-      help: "Elige un producto y pulsa «Vincular receta» para poder calcular el costo del pedido.",
+      label: "Vincular receta y cotizar",
+      help: "Elige el producto y la receta que usas para prepararlo. Después podrás calcular el pedido.",
     };
   return {
     kind: "product" as const,
