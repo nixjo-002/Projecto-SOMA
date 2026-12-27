@@ -19,6 +19,7 @@ import {
   share,
 } from './production';
 import type {
+  OpeningDto,
   PurchaseDto,
   MinimumDto,
   SupplierDto,
@@ -52,12 +53,27 @@ async function readLots(c: Reader, id: string, usableOnly = false) {
   );
   return rows;
 }
+// An updated price creates a new offer ID for the same package.
+const openedPackage = `(lower(o.name),lower(o.supplier),o.unit,o.size) IN (
+  SELECT lower(previous.name),lower(previous.supplier),previous.unit,previous.size
+  FROM business_stock_events e JOIN business_offers previous
+    ON previous.business_id=e.business_id AND previous.id=(e.detail->>'offer')::uuid
+  WHERE e.business_id=$1 AND e.kind='opening'
+)`;
+
 export async function inventory(db: DatabaseService, id: string) {
   const pool = db.getPool();
   const {
     rows: [shop],
-  } = await pool.query<{ stock_version: number; today: string }>(
-    "SELECT stock_version,to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today FROM businesses WHERE id=$1",
+  } = await pool.query<{
+    stock_version: number;
+    today: string;
+    openings: string[];
+  }>(
+    `SELECT stock_version,
+      ARRAY(SELECT o.id FROM business_offers o WHERE o.business_id=$1 AND ${openedPackage}) AS openings,
+      to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today
+      FROM businesses WHERE id=$1`,
     [id],
   );
   const lots = await readLots(pool, id);
@@ -93,6 +109,7 @@ export async function inventory(db: DatabaseService, id: string) {
   );
   return {
     version: shop.stock_version,
+    openings: shop.openings,
     today: shop.today,
     ...activity,
     supplies,
@@ -301,6 +318,57 @@ export class InventoryService {
       return receiveInvoice(c, id, d, (detail) =>
         this.record(c, id, 'purchase', detail),
       );
+    });
+  }
+  opening(owner: string, d: OpeningDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      await this.verify(c, id, d.version);
+      const {
+        rows: [offer],
+      } = await c.query<{
+        name: string;
+        unit: string;
+        supplier: string;
+        today: string;
+        opened: boolean;
+      }>(
+        `
+        SELECT name,unit,supplier,
+          to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
+          ${openedPackage} AS opened
+        FROM business_offers o WHERE business_id=$1 AND id=$2`,
+        [id, d.offer],
+      );
+      if (!offer) throw new NotFoundException('Ingrediente no disponible.');
+      if (offer.opened)
+        throw new ConflictException(
+          'Ya registraste el inventario inicial de esta presentación.',
+        );
+      if (offer.unit === 'u' && d.amount % 100 !== 0)
+        throw new BadRequestException('Usa unidades enteras.');
+      if (d.expiry !== undefined) {
+        checkDay(d.expiry);
+        if (d.expiry < offer.today)
+          throw new BadRequestException('El ingrediente ya caducó.');
+      }
+      const {
+        rows: [lot],
+      } = await c.query<{ id: string }>(
+        `
+        INSERT INTO business_lots(business_id,offer,amount,remaining,cents,expiry)
+        VALUES($1,$2,$3,$3,$4,$5) RETURNING id`,
+        [id, d.offer, d.amount, d.cents, d.expiry],
+      );
+      return this.record(c, id, 'opening', {
+        offer: d.offer.toLowerCase(),
+        lot: lot.id,
+        name: offer.name,
+        supplier: offer.supplier,
+        unit: offer.unit,
+        amount: d.amount,
+        cents: d.cents,
+        expiry: d.expiry,
+      });
     });
   }
   purchase(owner: string, d: PurchaseDto) {

@@ -8,6 +8,7 @@ import {
 } from '../common/decorators/current-user.decorator';
 import { InventoryService } from './inventory.service';
 import {
+  OpeningDto,
   PurchaseDto,
   MinimumDto,
   SupplierDto,
@@ -49,6 +50,9 @@ export class InventoryController {
   }
   @Post('invoice') invoice(@CurrentUser() u: AuthUser, @Body() d: InvoiceDto) {
     return this.service.invoice(u.sub, d);
+  }
+  @Post('opening') opening(@CurrentUser() u: AuthUser, @Body() d: OpeningDto) {
+    return this.service.opening(u.sub, d);
   }
   @Post('purchase') purchase(
     @CurrentUser() u: AuthUser,

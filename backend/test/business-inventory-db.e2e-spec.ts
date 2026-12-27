@@ -1,3 +1,4 @@
+import { cashBook } from '../src/businesses/cash';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { DatabaseService } from '../src/database.service';
@@ -20,8 +21,14 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])', [owners]);
     await pool.end();
   });
-  it('protege compras y consumos concurrentes y conserva la cotización al reutilizar sobrantes', async () => {
-    for (const id of owners) {
+  async function bakery(
+    a: string,
+    b: string,
+    size: number,
+    cents: number,
+    quantity: number,
+  ) {
+    for (const id of [a, b]) {
       await pool.query(
         "INSERT INTO users(id,first_name,second_name,cedula,email,password) VALUES ($1,'Taller','Demo',$2,$3,'!')",
         [
@@ -38,8 +45,8 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       name: 'Harina',
       supplier: 'Trigal',
       unit: 'g',
-      size: 500,
-      cents: 300,
+      size,
+      cents,
     });
     const recipe = await shop.recipe(a, {
       name: 'Masa',
@@ -49,7 +56,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       waiting: 0,
       steps: '',
       extras: 0,
-      ingredients: [{ offer: offer.id, quantity: 500 }],
+      ingredients: [{ offer: offer.id, quantity }],
     });
     const product = await shop.product(a, {
       name: 'Pan',
@@ -82,6 +89,77 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       });
       return row.id;
     }
+
+    return { id, recipe, offer, reserve };
+  }
+  it('abre una bolsa ya existente sin pago ni deuda y descuenta solo el consumo', async () => {
+    const [a, b] = [randomUUID(), randomUUID()];
+    owners.push(a, b);
+    const { id, recipe, offer, reserve } = await bakery(a, b, 1000, 200, 250);
+    const opening = { version: 0, offer: offer.id, amount: 75000, cents: 150 };
+    await expect(stock.opening(b, opening)).rejects.toThrow('Ingrediente');
+    await expect(
+      stock.opening(a, { ...opening, expiry: '2000-01-01' }),
+    ).rejects.toThrow('caducó');
+    const eggs = await shop.offer(a, {
+      name: 'Huevos',
+      supplier: 'Trigal',
+      unit: 'u',
+      size: 12,
+      cents: 300,
+    });
+    await expect(
+      stock.opening(a, { ...opening, offer: eggs.id, amount: 150 }),
+    ).rejects.toThrow('enteras');
+    const race = await Promise.allSettled([
+      stock.opening(a, opening),
+      stock.opening(a, opening),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    await expect(stock.opening(a, { ...opening, version: 1 })).rejects.toThrow(
+      'Ya registraste',
+    );
+    expect(await inventory(db, id)).toMatchObject({
+      openings: [offer.id],
+      events: [{ kind: 'opening' }],
+      lots: [{ remaining: 75000, value: 150 }],
+    });
+    expect(
+      (
+        await pool.query('SELECT 1 FROM business_cash WHERE business_id=$1', [
+          id,
+        ])
+      ).rowCount,
+    ).toBe(0);
+    expect(await cashBook(pool, id)).toMatchObject({
+      balance: 0,
+      bills: [],
+      days: [],
+    });
+    const updated = await shop.offer(a, {
+      name: 'HARINA',
+      supplier: 'Trigal',
+      size: 1000,
+      unit: 'g',
+      cents: 240,
+    });
+    expect((await inventory(db, id)).openings).toContain(updated.id);
+    await expect(
+      stock.opening(a, { ...opening, version: 1, offer: updated.id }),
+    ).rejects.toThrow('Ya registraste');
+    const quote = await reserve(4, '10:00');
+    await stock.start(a, {
+      quote,
+      version: 1,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 25000 }],
+    });
+    expect((await inventory(db, id)).lots).toMatchObject([
+      { remaining: 50000, value: 100 },
+    ]);
+  });
+  it('protege compras y consumos concurrentes y conserva la cotización al reutilizar sobrantes', async () => {
+    const { id, recipe, offer, reserve } = await bakery(a, b, 500, 300, 500);
     const quote = await reserve(3, '10:00');
     const second = await reserve(1, '11:00');
     const purchase = { version: 0, offer: offer.id, packs: 1, cents: 400 };

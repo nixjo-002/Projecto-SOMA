@@ -19,6 +19,14 @@ import {
 export class StockDto {
   @IsInt() @Min(0) @Max(2147483646) version: number;
 }
+export class OpeningDto extends StockDto {
+  @IsUUID() offer: string;
+  @IsInt() @Min(1) @Max(100000000000000) amount: number;
+  @IsInt() @Min(1) @Max(10000000000) cents: number;
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  expiry?: string;
+}
 export class PurchaseDto extends StockDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsInt()
