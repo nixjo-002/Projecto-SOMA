@@ -100,3 +100,20 @@ El servidor comprueba que la membresía coincida con el titular autenticado. Las
 **Orden de actualización local.** Aplicar la migración antes de iniciar el servidor actualizado. Para revertir, volver primero al servidor anterior y luego deshacer esta migración. La reversión se detiene si encuentra membresías adicionales.
 
 **Verificación local.** Se aplicó, revirtió y reaplicó la migración en PostgreSQL con dos negocios de prueba. Se conservaron sus identificadores, datos y precios. El inventario pasó a 23 tablas, 22 con negocio obligatorio. Pasaron 26 pruebas en ocho suites de negocio y suscripciones, incluidas las altas simultáneas, la reversión de un alta y la separación de costos. Las pruebas se ejecutaron sobre servicios y base de datos. Falta verificar el recorrido HTTP y la APK en un dispositivo.
+
+## Segunda etapa local · Perfiles y agendas de equipo
+
+La migración `1798332300000_business-team.ts` permite pertenecer a otros negocios como empleado. Mantiene un solo negocio propio por titular y exige que la membresía del titular conserve el rol `owner`. La reversión se bloquea si quedan empleados. La eliminación de la cuenta del titular sigue afectando a su negocio.
+
+Las rutas nuevas bajo `businesses/workspaces` devuelven los negocios disponibles para la cuenta autenticada. Cada consulta a un negocio concreto comprueba su membresía y la cobertura del titular de ese negocio. La agenda comercial muestra el cliente y los pedidos abiertos hasta su entrega. Producción muestra horarios y cantidades de pedidos confirmados o en preparación. Ambas omiten teléfonos, notas, costos y cobros.
+
+| Perfil | Consultar pedidos | Consultar producción | Consultar y modificar el equipo |
+|---|---|---|---|
+| Titular | Sí | Sí | Sí |
+| Administrador | Sí | Sí | No |
+| Vendedor | Sí | No | No |
+| Operador | No | Sí | No |
+
+El titular puede cambiar el perfil de un empleado o retirar su acceso con la revisión que recibió al consultar el equipo. Si otra petición ya cambió ese acceso, el servidor devuelve 409 y la interfaz deberá volver a consultar el equipo. El servidor bloquea la membresía durante la lectura. Una operación en curso puede finalizar antes de la revocación. La siguiente petición vuelve a comprobar el permiso.
+
+Las pruebas HTTP usan identidad simulada, guardia de roles y PostgreSQL local. Cubren dos negocios con el mismo nombre y código de pedido, cambios concurrentes, revocación, pausa del servicio y protección del titular. Las rutas de titular en `businesses/me` siguen separadas. Quedan pendientes invitaciones, integración móvil, acciones operativas de empleados y registro histórico de cambios de acceso.
