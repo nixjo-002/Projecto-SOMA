@@ -129,3 +129,57 @@ export function retryTable(text: string) {
           /\b0[.,]\d*[1-9]\d*\s+[^\d]/.test(row.split(/[a-z]{3}/i)[0])),
     );
 }
+
+// Estimate paper brightness in a coarse grid. Interpolate between cells so a
+// shadow across a row does not produce vertical seams through the numbers.
+export function evenLighting(image: Buffer) {
+  const header = image
+    .toString('ascii', 0, 48)
+    .match(/^P5\s+(\d+)\s+(\d+)\s+255\s/);
+  if (!header) return image;
+  const w = Number(header[1]),
+    h = Number(header[2]);
+  const px = image.subarray(header[0].length);
+  if (w * h !== px.length || Math.min(w, h) < 320) return image;
+  const side = 40,
+    cols = Math.ceil(w / side),
+    rows = Math.ceil(h / side);
+  const white = new Uint8Array(cols * rows);
+  for (let y = 0; y < h; y += 3) {
+    const offset = Math.floor(y / side) * cols;
+    for (let x = 0; x < w; x += 3) {
+      const i = offset + Math.floor(x / side);
+      white[i] = Math.max(white[i], px[y * w + x]);
+    }
+  }
+  const sorted = white.slice().sort();
+  const light = sorted[Math.floor(sorted.length * 0.85)];
+  const dark = sorted[Math.floor(sorted.length * 0.15)];
+  if (light < 135 || dark < 50 || light - dark < 48) return image;
+  const out = Buffer.from(image);
+  const line = new Float32Array(cols);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.max(0, y / side - 0.5),
+      top = Math.floor(fy),
+      bottom = Math.min(rows - 1, top + 1);
+    for (let i = 0; i < cols; i++)
+      line[i] =
+        white[top * cols + i] * (1 - (fy - top)) +
+        white[bottom * cols + i] * (fy - top);
+    for (let x = 0; x < w; x++) {
+      const fx = Math.max(0, x / side - 0.5),
+        left = Math.floor(fx);
+      const paper = Math.max(
+        55,
+        line[left] * (1 - (fx - left)) +
+          line[Math.min(left + 1, cols - 1)] * (fx - left),
+      );
+      const i = y * w + x;
+      out[i + header[0].length] = Math.max(
+        0,
+        Math.min(255, Math.round(275 - 390 * (1 - px[i] / paper))),
+      );
+    }
+  }
+  return out;
+}

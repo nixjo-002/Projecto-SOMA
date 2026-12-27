@@ -1,4 +1,5 @@
 import {
+  evenLighting,
   invoiceRows,
   removeRules,
   hasHorizontalRules,
@@ -172,8 +173,14 @@ export async function readInvoice(file: string) {
           // The primary reader can also decode the original on hosts without ImageMagick.
         }
       }
+      const normalized = evenLighting(gray);
       const plain = (
-        await tool('tesseract', [...args, '6'], image, deadline)
+        await tool(
+          'tesseract',
+          [...args, '6'],
+          normalized === gray ? image : normalized,
+          deadline,
+        )
       ).toString();
       let rows = '';
       if (deadline - Date.now() > 1500 && (pdf || gray !== image)) {
@@ -181,7 +188,7 @@ export async function readInvoice(file: string) {
           const sparse = await tool(
             'tesseract',
             [...args, '11', '-c', 'tessedit_create_tsv=1'],
-            removeRules(gray),
+            removeRules(normalized),
             deadline,
           );
           rows = invoiceRows(sparse.toString());

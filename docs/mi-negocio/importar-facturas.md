@@ -63,3 +63,16 @@ Ensayo local del 26 de diciembre de 2026. Se procesó una página de cada docume
 El control de la [clave de acceso del SRI, sección 5](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/0865b7a7-b224-4c7f-9356-36d43d77179f/FICHA%20TE%CC%81CNICA%20COMPROBANTES%20ELECTRO%CC%81NICOS%20ESQUEMA%20OFFLINE%20Versio%CC%81n%202.35.pdf#page=11) compara lecturas cercanas en la misma imagen mediante el dígito verificador. Solo propone una clave observada y pide revisarla. No consulta autorizaciones. Dos números distintos o varias claves válidas mantienen el bloqueo. Una cantidad como 0,435 requiere confirmar la unidad antes de convertirla en 435 gramos.
 
 Para practicar con insumos, abre la [compra ficticia de panadería](ejemplos/panaderia-demo.pdf). Se usaron referencias del [catálogo de Megasuperior](https://megasuperior.com.ec/wp-content/uploads/2022/03/Catalogo-megasuperior.pdf). Los códigos, precios, abreviaciones y vendedor del ejercicio son simulados. En PDF y JPEG se recuperaron las cuatro líneas, sus presentaciones y el total de $210,00. El primer insumo son dos sacos de 50 kg. No se encontró una factura pública verificable del proveedor.
+
+## Cómo revisar una foto con sombra o líneas cortadas
+
+El lector local estima el brillo del papel por zonas y compensa diferencias fuertes de iluminación antes de reconocer el texto. Si una fila solo contiene una unidad de medida como «KILOS», se descarta para evitar confundir el peso con el número de paquetes.
+
+Cuando falta dinero para cuadrar la factura, el paso **Ingredientes** puede mostrar **Completar línea** si dos lecturas coinciden en parte del nombre. Comprueba el texto original, corrige el producto y confirma la cantidad y el importe. La sugerencia se mantiene fuera de la suma hasta que confirmes el ingrediente. Si no hay una lectura fiable del precio, se deja vacío. Si falta el total de la factura, primero debes copiarlo del comprobante en el paso de datos de compra.
+
+En una segunda prueba con los dos JPEG de El Rosado que tenían omisiones se observaron estos resultados.
+
+- En la página 33 del IESS se mantuvieron cuatro líneas y aparecieron dos sugerencias para completar, con importes de $2,29 y $0,98. Las seis suman $4,89 antes del impuesto.
+- En la página 14 de la SEPS se mantuvieron dos líneas de fruta por peso y apareció la sugerencia de manzana Gala, sin importe. El total de la factura también requiere revisión manual.
+
+Se probaron tres variantes JPEG de la compra ficticia de panadería con sombra lateral simulada, contraste reducido y ambos efectos combinados. Antes de corregir la iluminación, las dos variantes con sombra confundían el peso de un bloque con 15 paquetes. Tras el cambio, las tres conservaron las cuatro líneas, cantidades, presentaciones y el total de $210,00. Falta validar con fotos de cámara y papel térmico real.

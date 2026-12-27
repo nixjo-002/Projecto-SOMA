@@ -295,9 +295,9 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
   const sum =
     doc?.lines.reduce((n, l) => n + Math.round(Number(l.total.replace(",", ".")) * 100 || 0), 0) ?? 0;
   const total = Math.round(Number(doc?.total.replace(",", ".") ?? 0) * 100);
-  const open = (index: number) => {
+  const open = (index: number, fragment?: Line) => {
     fail("");
-    editing({ index, line: doc?.lines[index] ?? blankLine() });
+    editing({ index, line: fragment ?? doc?.lines[index] ?? blankLine() });
   };
   function next() {
     if (!doc) return;
@@ -494,6 +494,26 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     />
                   </View>
                 ))}
+                {!applied &&
+                  doc.lines.length < 80 &&
+                  sum < total &&
+                  !canDistribute(doc) &&
+                  doc.fragments
+                    ?.filter((f) => !doc.lines.some((l) => l.raw === f.raw))
+                    .map((f, i) => (
+                      <View key={i} style={{ gap: 4 }}>
+                        <Text style={s.label}>¿Falta {f.description}?</Text>
+                        <Text style={s.small}>
+                          Lectura incompleta. Comprueba el nombre, la cantidad y el precio en la factura.
+                        </Text>
+                        <GhostButton
+                          label="Completar línea"
+                          onPress={() =>
+                            open(doc.lines.length, blankLine(f.description, "", "", f.total, f.raw))
+                          }
+                        />
+                      </View>
+                    ))}
                 {!applied && doc.lines.length < 80 && (
                   <GhostButton label="Añadir línea faltante" onPress={() => open(doc.lines.length)} />
                 )}

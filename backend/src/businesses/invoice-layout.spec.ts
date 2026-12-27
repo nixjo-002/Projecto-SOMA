@@ -1,4 +1,5 @@
 import {
+  evenLighting,
   retryTable,
   damagedTable,
   invoiceRows,
@@ -52,4 +53,21 @@ it('isolates the damaged product grid from issuer, customer and totals', () => {
   expect(retryTable(text)).toBe(true);
   expect(damagedTable(text)).toBe('00 HARINA 2.50 0.00 2.50');
   expect(retryTable('VALOR TOTAL 2.50')).toBe(false);
+});
+
+it('balances a shadow crossing the paper without erasing ink or altering the input', () => {
+  const header = Buffer.from('P5\n400 400\n255\n');
+  const pixels = Buffer.alloc(400 * 400, 240);
+  const image = Buffer.concat([header, pixels]);
+  expect(evenLighting(image)).toBe(image);
+  for (let i = 0; i < pixels.length; i++)
+    pixels[i] = Math.round(95 + (i % 400) * 0.37);
+  pixels[400 * 121 + 123] = 28;
+  const shaded = Buffer.concat([header, pixels]);
+  const result = evenLighting(shaded).subarray(header.length);
+  expect(result[400 * 121 + 123]).toBeLessThan(50);
+  expect(result[400 * 120 + 123]).toBeGreaterThan(240);
+  expect(result[400 * 120 + 333]).toBeGreaterThan(240);
+  expect(shaded[header.length]).toBe(95);
+  expect(evenLighting(header)).toBe(header);
 });

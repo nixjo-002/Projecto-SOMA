@@ -1,3 +1,4 @@
+import type { Fragment } from "./invoiceFragments";
 import { readVat, type VatGroup, type VatShare } from "./invoiceVat";
 import { readFields } from "./invoiceOcr";
 import { DOMParser } from "@xmldom/xmldom";
@@ -38,6 +39,7 @@ export type Invoice = {
   total: string;
   lines: Line[];
   keyReview?: boolean;
+  fragments?: Fragment[];
   text?: string;
   vat?: VatGroup[];
 };

@@ -1,3 +1,4 @@
+import { invoiceFragments, missingName, type Fragment } from "./invoiceFragments";
 // Preserve original rows for review. A second pass reads isolated cells in page order.
 const decimal = /^\d{1,9}[.,]\d{2,6}$/;
 const code = /^[\w.-]{1,25}$/;
@@ -40,6 +41,7 @@ function rows(page: string, tableOnly = false) {
       .replace(/(\d)\s*KKG\b/gi, "$1 KG")
       .replace(/^[-—–!¡/\[\] _]+|[\[\] _,]+$/g, "");
     if (!/[a-záéíóúñ]/i.test(description) || /^(?:sub)?total\b/i.test(description)) continue;
+    if (missingName(description)) continue;
     const packs = fields[index].replace(/[.,]0+$/, "");
     const total = last.replace(",", ".");
     const unit = Number(fields[price].replace(",", "."));
@@ -142,6 +144,7 @@ function validKey(key: string) {
 }
 export function readFields(text: string, layouts: string[], alternates: string[] = []) {
   const pages = text.split("\f");
+  const fragments: Fragment[] = [];
   const selected = pages.map((page, i) => {
     const plain = rows(page),
       table = rows(layouts[i] ?? "");
@@ -183,6 +186,15 @@ export function readFields(text: string, layouts: string[], alternates: string[]
         });
       }
     }
+    if (recovered.length <= 80)
+      fragments.push(
+        ...invoiceFragments(
+          page,
+          layouts[i] ?? "",
+          alternates[i] ?? "",
+          recovered.map((l) => l.description),
+        ),
+      );
     return recovered;
   });
   const lines = selected.flat();
@@ -213,6 +225,7 @@ export function readFields(text: string, layouts: string[], alternates: string[]
   const total = plainTotal && layoutTotal && plainTotal !== layoutTotal ? "" : plainTotal || layoutTotal;
   return {
     lines,
+    fragments,
     accessKey,
     issued: issued || (accessKey ? accessKey.slice(0, 8).replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3") : ""),
     ruc,
