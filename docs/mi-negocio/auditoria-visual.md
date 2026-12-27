@@ -67,3 +67,9 @@ Con productos elegidos, «Editar sobre mi página» abre el [editor visual](audi
 - En Chrome se comprobó el destino de los cuatro accesos sobre las ocho plantillas del borrador local a 320 y 1280 píxeles. Se utilizó la tienda compilada con datos de prueba y se simularon los mensajes del teléfono.
 - En la [ficha móvil](auditoria-web-ficha.png) renderizada con React Native Web se rechazó un precio de tres decimales y se aplicó $1,75 al borrador. La revisión mostró ese precio y conservó los $2,50 del segundo producto.
 - Pendiente en Android físico comprobar el paso entre la vista web, el editor y la biblioteca, la vuelta con el teclado abierto y la selección de fotos desde la galería.
+
+### Alineación del editor
+
+- En el [borrador de la tienda](auditoria-web-visual.png), los lápices comparten un eje a la derecha. Se puede tocar toda la zona de marca, texto o portada. El acceso al catálogo mantiene su propia acción.
+- La [ficha a 320 píxeles](auditoria-web-ficha-320.png) agrupa la foto, el precio y la descripción. Se comprobó al escribir que el precio respeta el ancho disponible y que el foco se identifica con el subrayado verde. El resumen conservó el precio editado de $1,75.
+- Los [textos de portada](auditoria-web-textos.png) siguen el mismo alineado. Los campos de varias líneas muestran el espacio usado. Comprobación en Chrome con React Native Web y datos simulados.

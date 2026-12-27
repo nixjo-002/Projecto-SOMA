@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import type { Session } from "../api";
 import { s } from "../member/ui";
 import { Sheet, PrimaryButton, Field, Chips, FormError } from "../member/finance/kit";
-import { BusinessInput } from "./BusinessInput";
+import { CatalogForm, CatalogField } from "./CatalogForm";
 import { Devices, LogoSettings, ProductFields } from "./CatalogFields";
 import { emptyLine, logoSource, type Profile, type Line } from "./catalog";
 import type { DraftTarget, PreviewInput } from "./draftShop";
@@ -99,9 +99,6 @@ export function VisualEdit({
         </>
       }
     >
-      <Text style={s.small}>
-        Cierra para cancelar. Solo se publicará cuando confirmes en «Revisar página».
-      </Text>
       {target.target === "logo" && (
         <LogoSettings
           profile={profile}
@@ -129,36 +126,35 @@ export function VisualEdit({
         <Devices profile={profile} change={change} busy={false} images={images} upload={choose} />
       )}
       {target.target === "text" && (
-        <>
-          <Field label="Nombre público">
-            <BusinessInput
-              accessibilityLabel="Nombre público"
-              placeholder={input.name}
-              maxLength={90}
-              value={profile.name}
-              onChangeText={(name) => change({ name })}
-            />
-          </Field>
-          <Field label="Frase de portada">
-            <BusinessInput
-              accessibilityLabel="Frase de portada"
-              placeholder="Pedidos por encargo"
-              maxLength={64}
-              value={profile.tagline}
-              onChangeText={(tagline) => change({ tagline })}
-            />
-          </Field>
-          <Field label="Presentación">
-            <BusinessInput
-              accessibilityLabel="Presentación"
-              placeholder="Horneamos cada mañana."
-              multiline
-              maxLength={180}
-              value={intro}
-              onChangeText={setIntro}
-            />
-          </Field>
-        </>
+        <CatalogForm>
+          <CatalogField
+            label="Nombre público"
+            accessibilityLabel="Nombre público"
+            placeholder={input.name}
+            maxLength={90}
+            value={profile.name}
+            onChangeText={(name) => change({ name })}
+          />
+
+          <CatalogField
+            label="Frase de portada"
+            accessibilityLabel="Frase de portada"
+            placeholder="Pedidos por encargo"
+            maxLength={64}
+            value={profile.tagline}
+            onChangeText={(tagline) => change({ tagline })}
+          />
+
+          <CatalogField
+            label="Presentación"
+            accessibilityLabel="Presentación"
+            placeholder="Horneamos cada mañana."
+            multiline
+            maxLength={180}
+            value={intro}
+            onChangeText={setIntro}
+          />
+        </CatalogForm>
       )}
       {item && (
         <>
@@ -189,6 +185,7 @@ export function VisualEdit({
           />
         </>
       )}
+      <Text style={s.small}>Los cambios son privados hasta que los confirmes en «Revisar página».</Text>
     </Sheet>
   );
 }

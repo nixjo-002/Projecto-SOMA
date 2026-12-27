@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { Eyebrow, s } from "../member/ui";
 import { Chips, Field, GhostButton } from "../member/finance/kit";
-import { BusinessInput } from "./BusinessInput";
+import { CatalogForm, CatalogField } from "./CatalogForm";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import Tap from "../components/Tap";
+import { brand, radius, space, typography } from "../brand";
 import { Photo } from "./Photo";
 import type { Session } from "../api";
 import type { Layout, Profile, Line } from "./catalog";
@@ -25,24 +28,24 @@ export function PublicInfo({ profile, change, busy, name }: { busy: boolean; nam
           ["story", "Nuestra historia", 500, "¿Cómo empezó tu negocio?"],
         ] as const
       ).map(([key, label, max, hint]) => (
-        <Field key={key} label={label}>
-          <BusinessInput
-            accessibilityLabel={label}
-            placeholder={hint}
-            value={profile[key]}
-            editable={!busy}
-            multiline={key === "story"}
-            maxLength={key === "whatsapp" ? 32 : max}
-            keyboardType={key === "whatsapp" ? "phone-pad" : "default"}
-            autoCapitalize={key === "instagram" ? "none" : "sentences"}
-            onChangeText={(v) =>
-              change({
-                [key]:
-                  key === "whatsapp" ? v.replace(/\D/g, "") : key === "instagram" ? v.replace(/^@/, "") : v,
-              })
-            }
-          />
-        </Field>
+        <CatalogField
+          key={key}
+          label={label}
+          accessibilityLabel={label}
+          placeholder={hint}
+          value={profile[key]}
+          editable={!busy}
+          multiline={key === "story"}
+          maxLength={key === "whatsapp" ? 32 : max}
+          keyboardType={key === "whatsapp" ? "phone-pad" : "default"}
+          autoCapitalize={key === "instagram" ? "none" : "sentences"}
+          onChangeText={(v) =>
+            change({
+              [key]:
+                key === "whatsapp" ? v.replace(/\D/g, "") : key === "instagram" ? v.replace(/^@/, "") : v,
+            })
+          }
+        />
       ))}
     </>
   );
@@ -119,44 +122,83 @@ export function ProductFields({
     change({ image, hiddenPhoto: false, gallery: gallery.filter((id) => id !== image) });
   return (
     <>
-      <Field label="Precio web · USD">
-        <BusinessInput
+      <CatalogForm>
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel="Elegir foto para la web"
+          disabled={busy}
+          onPress={() => upload("photo", primary)}
+          style={{
+            flexDirection: "row",
+            gap: space.medium,
+            alignItems: "center",
+            paddingBottom: space.page,
+            borderBottomWidth: 1,
+            borderColor: brand.line,
+          }}
+        >
+          {!line.hiddenPhoto && line.image && images[line.image] ? (
+            <Image
+              source={{ uri: "data:image/webp;base64," + images[line.image] }}
+              style={{ width: 60, height: 60, borderRadius: radius.field }}
+            />
+          ) : !line.hiddenPhoto && !line.image && item.pictured ? (
+            <Photo
+              session={session}
+              id={item.id}
+              size={60}
+              fallback={<Ionicons name="image-outline" size={32} color={brand.muted} />}
+            />
+          ) : (
+            <View
+              style={{
+                width: 60,
+                height: 60,
+                borderRadius: radius.field,
+                backgroundColor: brand.goldWash,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <Ionicons name="camera-outline" size={27} color={brand.forestDeep} />
+            </View>
+          )}
+          <View style={{ flex: 1, gap: space.tight }}>
+            <Text style={typography.label}>
+              {!line.hiddenPhoto && (line.image || item.pictured) ? "Cambiar foto" : "Añadir foto"}
+            </Text>
+            <Text style={typography.small}>
+              {line.hiddenPhoto
+                ? "Oculta en la página"
+                : line.image
+                  ? "Solo para la web"
+                  : item.pictured
+                    ? "Foto original"
+                    : "Desde tu biblioteca"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+        </Tap>
+        <CatalogField
+          amount
+          label="Precio web"
+          hint={"Si lo dejas vacío, se usará " + money(item.price) + "."}
           value={line.price}
           editable={!busy}
-          placeholder={money(item.price)}
-          accessibilityLabel="Precio web"
+          placeholder={(item.price / 100).toFixed(2)}
           keyboardType="decimal-pad"
           onChangeText={(price) => change({ price })}
         />
-      </Field>
-      <Text style={s.small}>
-        Déjalo vacío para usar {money(item.price)}. Solo afecta a nuevas solicitudes web.
-      </Text>
-      <Field label="Descripción pública">
-        <BusinessInput
+        <CatalogField
+          label="Descripción pública"
           value={line.description}
           editable={!busy}
           maxLength={280}
           multiline
-          accessibilityLabel="Descripción pública"
           placeholder="Tamaño, materiales o presentación"
           onChangeText={(description) => change({ description })}
         />
-      </Field>
-      <Eyebrow>
-        {line.hiddenPhoto
-          ? "Sin foto en la web"
-          : line.image
-            ? "Foto exclusiva de la web"
-            : item.pictured
-              ? "Foto del producto"
-              : "Sin foto"}
-      </Eyebrow>
-      {!line.hiddenPhoto &&
-        (line.image
-          ? images[line.image] && <Thumb value={images[line.image]} />
-          : item.pictured && <Photo session={session} id={item.id} size={98} />)}
-      <GhostButton label="Elegir foto para la web" disabled={busy} onPress={() => upload("photo", primary)} />
+      </CatalogForm>
       {!line.hiddenPhoto && (item.pictured || line.image) && (
         <GhostButton
           label="Mostrar sin foto"

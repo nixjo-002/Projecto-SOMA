@@ -1,3 +1,4 @@
+import { CatalogField } from "./CatalogForm";
 import { VisualEdit } from "./VisualEdit";
 import type { DraftTarget, PreviewInput } from "./draftShop";
 import { ItemIcon } from "./ItemIcon";
@@ -741,16 +742,15 @@ function Editor({
                             onPick={(key) => change({ titleFont: key as Profile["titleFont"] })}
                           />
                         </Field>
-                        <Field label="Anuncio superior">
-                          <BusinessInput
-                            accessibilityLabel="Anuncio superior"
-                            value={draft.profile.announcement ?? ""}
-                            editable={!busy}
-                            onChangeText={(announcement) => change({ announcement })}
-                            maxLength={120}
-                            placeholder="Envíos gratuitos los viernes"
-                          />
-                        </Field>
+                        <CatalogField
+                          label="Anuncio superior"
+                          accessibilityLabel="Anuncio superior"
+                          value={draft.profile.announcement ?? ""}
+                          editable={!busy}
+                          onChangeText={(announcement) => change({ announcement })}
+                          maxLength={120}
+                          placeholder="Envíos gratuitos los viernes"
+                        />
                         <Field label="Datos y contacto">
                           <Chips
                             items={[
@@ -795,17 +795,16 @@ function Editor({
                           setLogo("");
                         }}
                       />
-                      <Field label="Presentación">
-                        <BusinessInput
-                          accessibilityLabel="Presentación"
-                          placeholder="Pan fresco cada mañana. Pide hoy para mañana."
-                          editable={!busy}
-                          value={intro}
-                          onChangeText={setIntro}
-                          multiline
-                          maxLength={180}
-                        />
-                      </Field>
+                      <CatalogField
+                        label="Presentación"
+                        accessibilityLabel="Presentación"
+                        placeholder="Pan fresco cada mañana. Pide hoy para mañana."
+                        editable={!busy}
+                        value={intro}
+                        onChangeText={setIntro}
+                        multiline
+                        maxLength={180}
+                      />
                     </Card>
                     <Card>
                       <Eyebrow>Información pública</Eyebrow>
@@ -817,41 +816,38 @@ function Editor({
                     </Card>
                     <Card>
                       <Details label="Enlace y tarjeta para compartir" initiallyOpen={invalidSlug}>
-                        <Field label="Dirección de tu tienda">
-                          <BusinessInput
-                            accessibilityLabel="Dirección de tu tienda"
-                            value={slug}
-                            editable={!busy}
-                            maxLength={32}
-                            autoCorrect={false}
-                            autoCapitalize="none"
-                            placeholder={suggestion || "mi-tienda"}
-                            invalid={invalidSlug}
-                            onChangeText={(value) => setSlug(value.toLowerCase())}
+                        <CatalogField
+                          label="Dirección de tu tienda"
+                          accessibilityLabel="Dirección de tu tienda"
+                          value={slug}
+                          editable={!busy}
+                          maxLength={32}
+                          autoCorrect={false}
+                          autoCapitalize="none"
+                          placeholder={suggestion || "mi-tienda"}
+                          invalid={invalidSlug}
+                          onChangeText={(value) => setSlug(value.toLowerCase())}
+                        />
+                        {invalidSlug ? (
+                          <FormError text="Usa de 3 a 32 letras sin tildes, números o guiones entre palabras. Vista y borrador están reservados." />
+                        ) : (
+                          <Text style={s.small}>
+                            {slug ? "/catalogo/" + slug : "Opcional. Puedes conservar el enlace automático."}
+                          </Text>
+                        )}
+                        {suggestion && !slug && (
+                          <GhostButton
+                            label={"Usar " + suggestion}
+                            disabled={busy}
+                            onPress={() => setSlug(suggestion)}
                           />
-                          {invalidSlug ? (
-                            <FormError text="Usa de 3 a 32 letras sin tildes, números o guiones entre palabras. Vista y borrador están reservados." />
-                          ) : (
-                            <Text style={s.small}>
-                              {slug
-                                ? "/catalogo/" + slug
-                                : "Opcional. Puedes conservar el enlace automático."}
-                            </Text>
-                          )}
-                          {suggestion && !slug && (
-                            <GhostButton
-                              label={"Usar " + suggestion}
-                              disabled={busy}
-                              onPress={() => setSlug(suggestion)}
-                            />
-                          )}
-                          {!!slug && slug !== saved?.slug && (
-                            <Text style={s.small}>
-                              Al guardar, esta dirección quedará asociada a tu negocio. Tus enlaces anteriores
-                              seguirán funcionando.
-                            </Text>
-                          )}
-                        </Field>
+                        )}
+                        {!!slug && slug !== saved?.slug && (
+                          <Text style={s.small}>
+                            Al guardar, esta dirección quedará asociada a tu negocio. Tus enlaces anteriores
+                            seguirán funcionando.
+                          </Text>
+                        )}
                         <Field label="Foto de la tarjeta digital">
                           {draft.profile.cardImage && images[draft.profile.cardImage] && (
                             <Thumb ratio={2} value={images[draft.profile.cardImage]} />
@@ -1026,32 +1022,29 @@ function Editor({
                                 }
                               />
                               <Details label="Categoría y variantes">
-                                {" "}
-                                <Field label="Categoría opcional">
-                                  <BusinessInput
-                                    editable={!busy}
-                                    accessibilityLabel={"Categoría de " + p.name}
-                                    maxLength={32}
-                                    value={categories[p.id] ?? ""}
-                                    onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
+                                <CatalogField
+                                  label="Categoría opcional"
+                                  editable={!busy}
+                                  accessibilityLabel={"Categoría de " + p.name}
+                                  maxLength={32}
+                                  value={categories[p.id] ?? ""}
+                                  onChangeText={(label) => setCategories({ ...categories, [p.id]: label })}
+                                />
+                                <CatalogField
+                                  label="Ficha compartida · Opcional"
+                                  accessibilityLabel="Nombre de la ficha compartida"
+                                  placeholder="Ej. Torta de chocolate"
+                                  value={line.variantGroup ?? ""}
+                                  maxLength={60}
+                                  editable={!busy}
+                                  onChangeText={assignGroup}
+                                />
+                                {!title && !!suggestions.length && (
+                                  <Chips
+                                    items={suggestions.map((label) => ({ key: label, label }))}
+                                    onPick={assignGroup}
                                   />
-                                </Field>
-                                <Field label="Ficha compartida · Opcional">
-                                  <BusinessInput
-                                    accessibilityLabel="Nombre de la ficha compartida"
-                                    placeholder="Ej. Torta de chocolate"
-                                    value={line.variantGroup ?? ""}
-                                    maxLength={60}
-                                    editable={!busy}
-                                    onChangeText={assignGroup}
-                                  />
-                                  {!title && !!suggestions.length && (
-                                    <Chips
-                                      items={suggestions.map((label) => ({ key: label, label }))}
-                                      onPick={assignGroup}
-                                    />
-                                  )}
-                                </Field>
+                                )}
                                 <Text style={s.small}>
                                   {matching
                                     ? matching +

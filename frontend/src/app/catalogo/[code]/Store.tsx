@@ -2,7 +2,7 @@
 import { catalogCards, variantLabel } from "@/lib/catalogVariants";
 import TrackingLink from "./TrackingLink";
 import { useCatalogVisit } from "./useCatalogVisit";
-import { ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
+import { Pencil, ChevronLeft, ChevronRight, ArrowDown, ShoppingBag, Plus, ArrowUpRight } from "lucide-react";
 import { catalogColor } from "@/lib/catalogColor";
 import { priceOffer, type Offer } from "@/lib/catalogOffer";
 import Image from "next/image";
@@ -452,10 +452,15 @@ export default function Store({
     </section>
   );
   const editing = preview && draftImages && edit;
+  const pencil = (
+    <i className={styles.editMark} aria-hidden>
+      <Pencil size={16} />
+    </i>
+  );
   const shortcut = (target: "logo" | "cover" | "text", label: string) =>
     editing && (
-      <button type="button" className={styles.shortcut} onClick={() => editing(target)}>
-        {label}
+      <button type="button" className={styles.shortcut} aria-label={label} onClick={() => editing(target)}>
+        {pencil}
       </button>
     );
   const banner =
@@ -564,13 +569,20 @@ export default function Store({
                   seal
                 )}
               </div>
-              <div className={styles.caption}>
-                {editing ? "Editar portada" : variantLabel(feature) + " · " + money(feature.price)}{" "}
-                <ArrowUpRight size={16} aria-hidden />
-              </div>
+              {editing ? (
+                pencil
+              ) : (
+                <div className={styles.caption}>
+                  {variantLabel(feature)} · {money(feature.price)} <ArrowUpRight size={16} aria-hidden />
+                </div>
+              )}
             </button>
           ) : (
-            shortcut("cover", "Añadir portada")
+            editing && (
+              <button type="button" className={styles.emptyCover} onClick={() => editing("cover")}>
+                <Pencil size={16} aria-hidden /> Añadir portada
+              </button>
+            )
           )}
         </header>
         {profile.infoPosition !== "bottom" && information}

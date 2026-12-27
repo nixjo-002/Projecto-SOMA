@@ -783,6 +783,13 @@
 .store dialog {
   overscroll-behavior: contain;
 }
+@media (max-width: 650px) {
+  .store .items article:only-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-self: center;
+  }
+}
 .store .items article:only-child {
   max-width: 520px;
 }
@@ -1588,55 +1595,61 @@
   .productBody:has(.variants) .largePhoto { height: min(32svh, 320px); }
 }
 
-/* Los botones del borrador extienden su área táctil a toda la pieza. */
-.store[data-editing] :is(.mast, .copy) {
+/* Solo en el borrador. El área táctil cubre la pieza, sin desplazar su contenido. */
+.store[data-editing] :is(.mast, .copy, .banner) {
   position: relative;
   isolation: isolate;
 }
-.store[data-editing] .shortcut {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  margin-top: 16px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid #d8e4da;
-  border-radius: 24px;
-  color: #10301b;
-  background: #fff;
-  font: 700 14px/1.25 system-ui, sans-serif;
-  box-shadow: 0 3px 14px #10301b17;
+.store[data-editing] .mast {
+  padding-inline-end: 60px;
+  min-height: 68px;
 }
-.store[data-editing] .mast .shortcut {
-  margin: 0 0 0 auto;
-}
-.store[data-editing] .banner .shortcut {
-  margin: 16px;
-  position: static;
-}
-.store[data-editing] .banner {
-  isolation: isolate;
-}
-.store[data-editing] .banner img {
-  z-index: -1;
-}
-.store[data-editing] .shortcut::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+.store[data-editing] .copy > span {
+  display: block;
+  padding-inline-end: 46px;
+  overflow-wrap: anywhere;
 }
 .store[data-editing] .copy a {
   position: relative;
   z-index: 2;
 }
-.store[data-editing] .hero > .shortcut {
-  position: relative;
-  align-self: center;
-  justify-self: center;
-  margin: 24px;
+.store[data-editing] button.shortcut {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.store[data-editing] button.shortcut:not(:disabled):hover {
-  filter: none;
-  background: #f5ecd3;
+.editMark {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  color: #163c26;
+  box-shadow: 0 0 0 1px #10301b20, 0 2px 6px #10301b12;
+}
+.mast .editMark {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.store[data-editing] button:is(:active, :focus-visible) .editMark {
+  background: #163c26;
+  color: #fff;
+}
+.store[data-editing] .emptyCover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px;
+  align-self: center;
 }
