@@ -90,8 +90,145 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       return row.id;
     }
 
-    return { id, recipe, offer, reserve };
+    return { id, recipe, offer, product, reserve };
   }
+  it('vende porciones listas una sola vez, sin otra tanda ni otro consumo', async () => {
+    const a = randomUUID(),
+      b = randomUUID();
+    owners.push(a, b);
+    const {
+      id,
+      recipe,
+      offer,
+      reserve,
+      product: single,
+    } = await bakery(a, b, 1000, 400, 500);
+    const product = await shop.product(a, {
+      name: 'Caja de dos',
+      recipe: recipe.id,
+      portions: 2,
+      price: 300,
+      packaging: 20,
+    });
+    await stock.opening(a, {
+      version: 0,
+      offer: offer.id,
+      amount: 100000,
+      cents: 400,
+    });
+    const quote = await reserve(1, '11:00');
+    await stock.start(a, {
+      version: 1,
+      quote,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+    });
+    await stock.finish(a, {
+      version: 2,
+      quote,
+      confirm: true,
+      packaging: 0,
+      yields: [
+        { recipe: recipe.id, active: 5, extras: 0, produced: 4, keep: 3 },
+      ],
+    });
+    const sale = {
+      product: product.id,
+      version: 3,
+      quantity: 1,
+      price: 300,
+      source: 'stock' as const,
+      method: 'cash' as const,
+      confirm: false,
+    };
+    await expect(stock.counterSale(b, { ...sale, version: 0 })).rejects.toThrow(
+      'producto',
+    );
+    await expect(
+      stock.counterSale(a, { ...sale, quantity: 2 }),
+    ).rejects.toThrow('Faltan');
+    await expect(
+      stock.counterSale(a, { ...sale, source: 'external', unitCost: 60 }),
+    ).rejects.toThrow('Ya hay');
+    const preview = await stock.counterSale(a, sale);
+    expect(preview).toMatchObject({
+      cost: 120,
+      prepared: 100,
+      packaging: 20,
+      sale: 300,
+      remaining: 1,
+      profit: 180,
+    });
+    const save = { ...sale, confirm: true, expectedCost: 120 };
+    await expect(
+      stock.counterSale(a, { ...save, expectedCost: 110 }),
+    ).rejects.toThrow('costo');
+    expect((await inventory(db, id)).version).toBe(3);
+    expect((await cashBook(pool, id)).balance).toBe(0);
+    const race = await Promise.allSettled([
+      stock.counterSale(a, save),
+      stock.counterSale(a, save),
+    ]);
+    expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const current = await inventory(db, id);
+    expect(current.lots).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ recipe: recipe.id, remaining: 1, value: 50 }),
+        expect.objectContaining({
+          offer: offer.id,
+          remaining: 50000,
+          value: 200,
+        }),
+      ]),
+    );
+    expect((await cashBook(pool, id)).balance).toBe(300);
+    const day = (await cashBook(pool, id)).today;
+    expect(await shop.insights(a, day.slice(0, 7))).toMatchObject({
+      count: 1,
+      sales: 300,
+      cost: 120,
+      profit: 180,
+      collected: 300,
+    });
+    const dashboard = await shop.dashboard(a);
+    expect(dashboard).toMatchObject({
+      quotes: [{ id: quote }],
+      orders: expect.arrayContaining([
+        expect.objectContaining({
+          status: 'delivered',
+          sale: 300,
+          entries: [expect.objectContaining({ cents: 300, method: 'cash' })],
+        }),
+      ]),
+    });
+    await pool.query(
+      "UPDATE business_lots SET expiry='2000-01-01' WHERE business_id=$1 AND recipe=$2",
+      [id, recipe.id],
+    );
+    await expect(
+      stock.counterSale(a, { ...sale, product: single.id, version: 4 }),
+    ).rejects.toThrow('Faltan');
+    const outside = {
+      ...sale,
+      version: 4,
+      source: 'external' as const,
+      unitCost: 130,
+      method: 'transfer' as const,
+    };
+    await stock.counterSale(a, {
+      ...outside,
+      confirm: true,
+      expectedCost: 150,
+    });
+    expect((await cashBook(pool, id)).balance).toBe(600);
+    expect((await inventory(db, id)).lots).toEqual(
+      expect.arrayContaining(
+        current.lots.map((l) =>
+          l.recipe ? { ...l, expiry: '2000-01-01' } : l,
+        ),
+      ),
+    );
+  });
   it('abre una bolsa ya existente sin pago ni deuda y descuenta solo el consumo', async () => {
     const [a, b] = [randomUUID(), randomUUID()];
     owners.push(a, b);

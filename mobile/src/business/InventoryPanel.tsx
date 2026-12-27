@@ -238,11 +238,23 @@ export function Inventory(
             {({ version, created, kind, detail: v }) => (
               <Card key={version}>
                 <Eyebrow>
-                  {v.invoice ? "Factura " + v.invoice + " · " + v.purchased : labels[kind] + " · " + created}
+                  {v.invoice
+                    ? "Factura " + v.invoice + " · " + v.purchased
+                    : (v.counter ? "Costo de venta" : labels[kind]) + " · " + created}
                 </Eyebrow>
                 <Text style={s.label}>
                   {v.name} · {money(v.cents)}
                 </Text>
+                {v.counter && (
+                  <Text style={s.small}>
+                    {v.portions
+                      ? "Salida de inventario · " +
+                        v.portions +
+                        " " +
+                        (v.portions === 1 ? "porción" : "porciones")
+                      : "Preparado fuera de SOMA · Sin salida de inventario"}
+                  </Text>
+                )}
                 {kind === "purchase" && (
                   <Text style={s.small}>
                     Al recibir · Pagaste {money(v.paid ?? v.cents)}

@@ -126,7 +126,7 @@ export class BusinessesService {
       `SELECT q.*, EXISTS (SELECT 1 FROM business_inquiries i
         WHERE i.business_id=$1 AND i.quote=q.id AND NOT i.archived) AS "webRequest"
        FROM (SELECT id,created_at,snapshot FROM business_quotes
-         WHERE business_id=$1 AND ($2::uuid IS NULL OR (created_at,id) <
+         WHERE business_id=$1 AND NOT (snapshot ? 'counter') AND ($2::uuid IS NULL OR (created_at,id) <
            (SELECT created_at,id FROM business_quotes WHERE business_id=$1 AND id=$2))
          ORDER BY created_at DESC,id DESC LIMIT 51) q
        ORDER BY q.created_at DESC,q.id DESC`,

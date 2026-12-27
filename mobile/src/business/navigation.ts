@@ -1,12 +1,12 @@
 import { latest, type Workshop } from "./model";
-import { due, openOrder, type Order } from "./orders";
+import { unusedQuotes, due, openOrder, type Order } from "./orders";
 import { saleRows } from "./sales";
 
 export const groups = [
   {
     name: "Ventas",
     items: [
-      ["order", "Pedidos", "bag-handle-outline"],
+      ["order", "Ventas y pedidos", "bag-handle-outline"],
       ["customer", "Clientes", "people-outline"],
       ["quote", "Cotizaciones", "calculator-outline"],
       ["catalog", "Presencia digital", "storefront-outline"],
@@ -52,11 +52,11 @@ export function balances(orders: Order[]) {
 
 type SetupData = Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">;
 export function firstSale(data: SetupData) {
-  if (data.orders.length) return null;
+  if (data.orders.some((o) => o.status !== "cancelled")) return null;
   const products = latest(data.products);
   const recipes = latest(data.recipes);
   const ready = products.filter((p) => p.recipe);
-  const quotes = data.quotes.filter((q) => !q.webRequest);
+  const quotes = unusedQuotes(data);
   const steps: {
     title: string;
     help: string;

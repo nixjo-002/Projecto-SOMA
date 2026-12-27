@@ -14,6 +14,7 @@ import { SupplyOrdersPanel } from "../../business/SupplyOrdersPanel";
 import { Suppliers } from "../../business/Suppliers";
 import { Purchases } from "../../business/Purchases";
 import { Inventory } from "../../business/InventoryPanel";
+import { CounterSaleSheet } from "../../business/CounterSaleSheet";
 import { Agenda, Customers } from "../../business/Agenda";
 import { OrderSheet, type Task } from "../../business/OrderSheet";
 import { Browse } from "../../business/Browse";
@@ -38,6 +39,7 @@ import { money, portions, latest, recipeName, type Workshop } from "../../busine
 
 function Business({ session }: { session: Session }) {
   const [settingCosts, configureCosts] = useState(false);
+  const [counter, sellNow] = useState(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
@@ -237,7 +239,8 @@ function Business({ session }: { session: Session }) {
             {section === "order" && (
               <Agenda
                 key={page}
-                initialFilter={page === "balances" ? "due" : "open"}
+                initialFilter={page === "balances" ? "due" : page === "order/history" ? "history" : "open"}
+                sell={() => sellNow(true)}
                 data={data}
                 open={setTask}
                 prepare={(kind) => kind === "link" ? startOrder(true) : setEdit({ kind })}
@@ -496,6 +499,19 @@ function Business({ session }: { session: Session }) {
           selectProduct={(product) => {
             startOrder(false);
             setEdit(quoteEntry(product, true));
+          }}
+        />
+      )}
+      {counter && data && (
+        <CounterSaleSheet data={data} session={session} close={() => sellNow(false)}
+          schedule={() => { sellNow(false); startOrder(true); }}
+          saved={(quote) => {
+            sellNow(false);
+            setPage("order/history");
+            void refresh().then((fresh) => {
+              const order = fresh?.orders.find((o) => o.quote === quote);
+              if (order) setTask({ kind: "detail", order });
+            });
           }}
         />
       )}

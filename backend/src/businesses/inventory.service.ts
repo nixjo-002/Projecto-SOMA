@@ -1,3 +1,4 @@
+import { counterSale } from './counter-sale';
 import { receiveInvoice } from './invoice';
 import type { InvoiceDto } from './dto/invoice.dto';
 import {
@@ -19,6 +20,7 @@ import {
   share,
 } from './production';
 import type {
+  CounterSaleDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -318,6 +320,26 @@ export class InventoryService {
       return receiveInvoice(c, id, d, (detail) =>
         this.record(c, id, 'purchase', detail),
       );
+    });
+  }
+  counterSale(owner: string, d: CounterSaleDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      await this.verify(c, id, d.version);
+      const result = await counterSale(c, id, d);
+      if ('quote' in result)
+        await this.record(
+          c,
+          id,
+          'finish',
+          {
+            name: 'Venta de mostrador · ' + result.name,
+            cents: result.cost,
+            counter: true,
+            portions: d.source === 'stock' ? result.required : 0,
+          },
+          result.quote,
+        );
+      return result;
     });
   }
   opening(owner: string, d: OpeningDto) {

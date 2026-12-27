@@ -108,7 +108,9 @@ function LineSheet({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState("");
-  const [customers, setCustomers] = useState(data.customers);
+  const [customers, setCustomers] = useState(() =>
+    data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id),
+  );
   const selected = customers.find((c) => c.id === (order?.customer ?? customer));
   const q = quote?.snapshot;
   const product = q
@@ -349,7 +351,7 @@ function LineSheet({
         scrollRef={formRef}
         visible
         pageKey={mode}
-        title={titles[mode]}
+        title={mode === "detail" && order?.production?.counter ? "Detalle de la venta" : titles[mode]}
         subtitle={mode === "customer" ? data.shop.name : mode === "create" ? undefined : product}
         busy={busy}
         onClose={back}
@@ -603,13 +605,19 @@ function LineSheet({
         {mode === "detail" && order && (
           <>
             <Eyebrow>{labels[order.status]}</Eyebrow>
-            <Text style={s.title}>{selected?.name}</Text>
+            <Text style={s.title}>
+              {order.production?.counter ? order.quantity + " × " + order.product : selected?.name}
+            </Text>
             {!!selected?.phone && <Text style={s.text}>{selected.phone}</Text>}
             <View style={{ gap: 8 }}>
               {[
                 ["Entrega", when(order.delivery)],
-                ["Inicio", when(order.starts)],
-                ["Fin de producción", when(order.finishes)],
+                ...(order.production?.counter
+                  ? []
+                  : [
+                      ["Inicio", when(order.starts)],
+                      ["Fin de producción", when(order.finishes)],
+                    ]),
               ].map(([label, value]) => (
                 <View
                   key={label}
@@ -670,11 +678,25 @@ function LineSheet({
                 <GhostButton label="Registrar devolución" onPress={() => change("refund")} disabled={busy} />
               )}
             </Card>
-            {order.production?.result && (
-              <CostSummary
-                result={{ ...order.production.result, profit: order.sale - order.production.result.total }}
-                cancelled={order.status === "cancelled"}
-              />
+            {order.production?.counter && order.production.result ? (
+              <View style={{ gap: 8 }}>
+                <AmountRow
+                  label={order.production.counter === "stock" ? "Del inventario" : "Preparado fuera de SOMA"}
+                  value={money(order.production.result.reused)}
+                />
+                <AmountRow label="Empaque" value={money(order.production.result.packaging)} />
+                <AmountRow
+                  label={order.sale < order.production.result.total ? "Pérdida" : "Ganancia"}
+                  value={money(Math.abs(order.sale - order.production.result.total))}
+                />
+              </View>
+            ) : (
+              order.production?.result && (
+                <CostSummary
+                  result={{ ...order.production.result, profit: order.sale - order.production.result.total }}
+                  cancelled={order.status === "cancelled"}
+                />
+              )
             )}
             {order.cart && (
               <GhostButton

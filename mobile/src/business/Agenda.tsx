@@ -38,7 +38,7 @@ function Summary({ order: o, data, open }: Props & { order: Order }) {
     <Card>
       <View style={s.row}>
         <View style={{ flex: 1 }}>
-          <Stage order={o} title={labels[o.status]} />
+          <Stage order={o} title={o.production?.counter ? "Venta inmediata" : labels[o.status]} />
         </View>
         <Text style={s.label}>{money(o.sale)}</Text>
       </View>
@@ -56,7 +56,10 @@ function Summary({ order: o, data, open }: Props & { order: Order }) {
       {due(o) > 0 && o.paymentDue && (
         <Text style={s.label}>{paymentLabel(o.paymentDue, data.cash?.today ?? todayEcuador())}</Text>
       )}
-      <GhostButton label="Ver pedido" onPress={() => open({ kind: "detail", order: o })} />
+      <GhostButton
+        label={o.production?.counter ? "Ver venta" : "Ver pedido"}
+        onPress={() => open({ kind: "detail", order: o })}
+      />
     </Card>
   );
 }
@@ -88,12 +91,14 @@ export function Agenda({
   data,
   open,
   choose,
+  sell,
   prepare,
   initialFilter = "open",
 }: {
   prepare: (kind: "recipe" | "link" | "product") => void;
   choose: () => void;
-  initialFilter?: "open" | "due";
+  sell: () => void;
+  initialFilter?: "open" | "due" | "history";
 } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
@@ -113,28 +118,38 @@ export function Agenda({
   const { due: pending, delivered } = balances(data.orders);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
-  if (!data.orders.length) {
-    const entry = orderEntry(data);
+  const entryAction = orderEntry(data);
+  const actions = (
+    <>
+      {data.products.length > 0 && (
+        <>
+          <PrimaryButton label="Vender ahora" onPress={sell} />
+          <Text style={s.small}>Ya está listo y te pagan todo al entregar.</Text>
+        </>
+      )}
+      <GhostButton
+        label={entryAction.kind === "order" ? "Tomar pedido" : entryAction.label}
+        onPress={() => (entryAction.kind === "order" ? choose() : prepare(entryAction.kind))}
+      />
+      <Text style={s.small}>
+        {entryAction.kind === "order"
+          ? "Para preparar después, acordar la entrega o recibir un anticipo."
+          : entryAction.help}
+      </Text>
+    </>
+  );
+  if (!data.orders.length)
     return (
       <>
-        <Text style={s.title}>Tu primer pedido</Text>
-        <Text style={s.text}>{entry.help}</Text>
-        {entry.kind === "order" && (
-          <Text style={s.text}>
-            Después indicarás el cliente y la entrega. Podrás revisar todo antes de confirmar.
-          </Text>
-        )}
-        <PrimaryButton
-          label={entry.label}
-          onPress={() => (entry.kind === "order" ? choose() : prepare(entry.kind))}
-        />
+        <Text style={s.title}>¿Qué necesitas hacer?</Text>
+        {actions}
       </>
     );
-  }
   const started = jobs.filter((o) => o.status === "preparing").length;
   return (
     <>
-      <PrimaryButton label="Nuevo pedido" onPress={choose} />
+      {filter === "open" && actions}
+
       {filter === "work" ? (
         <Text style={s.label}>
           {jobs.length - started} por iniciar · {started} en preparación
@@ -190,6 +205,7 @@ export function Agenda({
   );
 }
 export function Customers({ data, open }: Props) {
+  const customers = data.customers.filter((c) => c.id !== data.shop.id);
   const [expanded, expand] = useState("");
   const [pendingOnly, filter] = useState(false);
   const [limit, more] = useState(5);
@@ -207,12 +223,12 @@ export function Customers({ data, open }: Props) {
   return (
     <>
       <PrimaryButton label="Nuevo cliente" onPress={() => open({ kind: "customer" })} />
-      {!data.customers.length && (
+      {!customers.length && (
         <Text style={s.text}>Registra un cliente para consultar aquí sus pedidos y su saldo.</Text>
       )}
       <Browse
         alwaysSearch
-        items={data.customers}
+        items={customers}
         hint="Buscar por nombre o teléfono"
         label={(c) => c.name + " " + c.phone}
       >

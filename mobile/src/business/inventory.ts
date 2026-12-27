@@ -36,6 +36,8 @@ export type Stock = {
     kind: "opening" | "purchase" | "discard" | "start" | "finish";
     created: string;
     detail: {
+      counter?: boolean;
+      portions?: number;
       name: string;
       cents: number;
       reason?: string;
@@ -62,6 +64,7 @@ export type Outcome = {
   results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
 };
 export type Run = {
+  counter?: "stock" | "external";
   estimated: number;
   packaging: number;
   result?: Outcome;

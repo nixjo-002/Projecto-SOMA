@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   ValidateIf,
   Equals,
@@ -146,4 +147,23 @@ export class MinimumDto {
   @IsUUID() offer: string;
   @IsInt() @Min(0) @Max(100000000000000) minimum: number;
   @IsInt() @Min(0) @Max(100000000000000) previous: number;
+}
+
+export class CounterSaleDto extends StockDto {
+  @IsUUID() product: string;
+  @IsInt() @Min(1) @Max(10000) quantity: number;
+  @IsInt() @Min(1) @Max(10000000) price: number;
+  @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';
+  @IsIn(['stock', 'external']) source: 'stock' | 'external';
+  @ValidateIf((d: CounterSaleDto) => d.source === 'external')
+  @IsInt()
+  @Min(1)
+  @Max(10000000)
+  unitCost?: number;
+  @IsBoolean() confirm: boolean;
+  @ValidateIf((d: CounterSaleDto) => d.confirm)
+  @IsInt()
+  @Min(0)
+  @Max(100000000000)
+  expectedCost?: number;
 }

@@ -31,6 +31,13 @@ it("guía el primer pedido sin saltar el vínculo de la receta", () => {
   ).toBe(3);
   const products = { ...recipes, products: [p] };
   expect(overview(products).setup?.step).toBe(4);
+  expect(
+    overview({
+      ...products,
+      quotes: [{ id: "q" }] as Workshop["quotes"],
+      orders: [{ ...sample, status: "cancelled" }],
+    }).setup?.step,
+  ).toBe(4);
   expect(overview({ ...products, quotes: [{}] as Workshop["quotes"] }).setup?.step).toBe(5);
 });
 it("cuenta una sola entrega por carrito y conserva saldos de entregados y anticipos", () => {
@@ -87,7 +94,7 @@ it("mantiene el saldo de un pedido entregado sin anunciar una entrega pendiente"
 });
 
 it("solo abre secciones disponibles para cualquier negocio desde Inicio", () => {
-  const visible = sections({}).flatMap(group => group.items.map(([key]) => key));
+  const visible = sections({}).flatMap((group) => group.items.map(([key]) => key));
   for (const [key] of shortcuts) {
     expect(visible).toContain(key);
     expect(initialSection(key)).toBe(key);
@@ -111,6 +118,9 @@ it("abre directamente el siguiente formulario y pide elegir si hay varias opcion
   const web = { id: "web", webRequest: true } as Workshop["quotes"][number];
   const manual = { id: "manual" } as Workshop["quotes"][number];
   expect(overview({ ...data, quotes: [web] }).setup?.step).toBe(4);
-  expect(overview({ ...data, quotes: [web, manual] }).setup?.action).toEqual({ kind: "create", quote: manual });
+  expect(overview({ ...data, quotes: [web, manual] }).setup?.action).toEqual({
+    kind: "create",
+    quote: manual,
+  });
   expect(overview({ ...data, orders: [sample] }).setup).toBeNull();
 });
