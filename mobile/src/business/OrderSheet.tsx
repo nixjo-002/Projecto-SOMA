@@ -695,12 +695,24 @@ function LineSheet({
                 </View>
               ))}
             </View>
+            {(order.status === "confirmed" || order.status === "preparing") && (
+              <PrimaryButton
+                label={
+                  order.status === "confirmed"
+                    ? "Preparar pedido"
+                    : order.production
+                      ? "Terminar preparación"
+                      : "Marcar listo"
+                }
+                busy={busy}
+                onPress={() =>
+                  order.status === "confirmed" || order.production ? change("run") : advance(order, "ready")
+                }
+              />
+            )}
             <CakeSummary quote={plan} />
             <QuoteReference q={plan} id={order.quote} session={session} />
             <OrderInstructions notes={order.notes} />
-            {!order.cart && openOrder(order) && (order.status !== "ready" || !due(order)) && (
-              <Text style={s.label}>{due(order) > 0 ? "Por cobrar " + money(due(order)) : "Pagado"}</Text>
-            )}
             {order.cart && (
               <GhostButton
                 label="Ver pedido completo y cobro"
@@ -729,21 +741,6 @@ function LineSheet({
                   busy={busy}
                 />
               ))}
-            {(order.status === "confirmed" || order.status === "preparing") && (
-              <PrimaryButton
-                label={
-                  order.status === "confirmed"
-                    ? "Iniciar preparación"
-                    : order.production
-                      ? "Revisar y terminar preparación"
-                      : "Marcar listo"
-                }
-                busy={busy}
-                onPress={() =>
-                  order.status === "confirmed" || order.production ? change("run") : advance(order, "ready")
-                }
-              />
-            )}
             {plan && (
               <GhostButton
                 label={order.cart ? "Ver cotización antes del descuento" : "Ver tandas, costos y compras"}

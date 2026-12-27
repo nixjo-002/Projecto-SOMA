@@ -1,19 +1,22 @@
 import { OrderInstructions } from "./OrderInstructions";
-import { finishingDetails } from "./cake";
+import { cakeDetails, finishingDetails } from "./cake";
 import { QuoteReference } from "./QuoteReference";
 import { CakeSummary } from "./CakeSummary";
 import { BusinessInput } from "./BusinessInput";
-import React, { useState } from "react";
-import { Text } from "react-native";
+import { Details } from "./Details";
+import { brand } from "../brand";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import { todayEcuador } from "../member/finance/input";
 import { DateField, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
-import { money, numberField, type Workshop, type Quote } from "./model";
+import { money, portions, numberField, type Workshop, type Quote } from "./model";
 import { purchaseForRun } from "./planning";
 import { StockSheet } from "./InventoryPanel";
-import { consumptionBalances, missingSupplies, rawAmount, type Run, type Outcome } from "./inventory";
+import { consumptionBalances, preparationUses, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
 
 export function CostSummary({ result: r, cancelled = false }: { result: Outcome; cancelled?: boolean }) {
@@ -37,7 +40,9 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
         {"\n"}Extras {money(r.extras)} · Empaque {money(r.packaging)}
       </Text>
       {!!r.extraCost && (
-        <Text style={s.small}>Si pagaste el adicional, elige este pedido en Caja → Gasto pagado para evitar descontarlo dos veces.</Text>
+        <Text style={s.small}>
+          Si pagaste el adicional, elige este pedido en Caja → Gasto pagado para evitar descontarlo dos veces.
+        </Text>
       )}
       {(r.reused > 0 || r.retained > 0) && (
         <Text style={s.small}>
@@ -81,6 +86,25 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
   const lots = data.stock.lots.filter(
     (l) => (!l.expiry || l.expiry >= today) && recipes.some((r) => r.id === l.recipe),
   );
+  const customer = data.customers.find((c) => c.id === order.customer)?.name;
+  const [chooseLots, setChooseLots] = useState(() => !finish && lots.length > 0);
+  const [attempt, retry] = useState(0);
+  const preview = !run && !chooseLots;
+  useEffect(() => {
+    if (!preview) return;
+    let current = true;
+    api<Run>("business/preview", session, { quote: order.quote, version: data.stock.version, reuse })
+      .then((next) => {
+        if (current) setRun(next);
+      })
+      .catch((e: Error) => {
+        if (current) setError(e.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [preview, order.quote, data.stock.version, reuse, session, attempt]);
+
   const value = (id: string, n: number) => fields[id] ?? String(n);
   function field(id: string, label: string, n: number) {
     return (
@@ -136,37 +160,22 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
   }
   async function review() {
     if (!run) {
-      setRun(await api<Run>("business/preview", session, { ...base, reuse }));
+      setChooseLots(false);
+      retry((n) => n + 1);
       return;
     }
     if (!finish) {
-      const uses = run.steps.flatMap((step) =>
-        step.supplies.map((i) => ({
-          recipe: step.recipe,
-          offer: i.offer,
-          amount: rawAmount(value(step.recipe + i.offer, i.amount / 100), i.unit, i.name),
-        })),
-      );
-      confirm(
-        "Iniciar preparación",
-        order.product +
-          "\nAl confirmar se descuentan los ingredientes y las porciones reutilizadas. Cancelar después no los devuelve.",
-        "produce",
-        { ...base, reuse, uses },
-        consumptionBalances(run, data.stock, today, fields).map(({ id, before, used, after }) => {
-          const o = data.offers.find((o) => o.id === id)!;
-          return {
-            label: o.name + " · " + o.supplier + " · " + o.size + " " + o.unit,
-            value: before + " − " + used + " = " + after + " " + o.unit,
-          };
-        }),
-      );
+      if (pending || invalid || missing.length) return;
+      await api("business/produce", session, { ...base, reuse, uses: preparationUses(run, fields) });
+      saved();
       return;
     }
     const body = {
       ...base,
-      extraCost: run.extraCost === undefined ? undefined :
-        numberField(value("extraCost", run.extraCost / 100), "Adicional", true, 0, 1e11),
+      extraCost:
+        run.extraCost === undefined
+          ? undefined
+          : numberField(value("extraCost", run.extraCost / 100), "Adicional", true, 0, 1e11),
       packaging: numberField(value("pack", run.packaging / 100), "Empaque", true, 0, 1e10),
       yields: run.steps.map((t) => ({
         recipe: t.recipe,
@@ -192,16 +201,17 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
       finishingDetails(order.notes, plan),
     );
   }
-  function shortages() {
-    if (!run || finish) return [];
+  let balances: ReturnType<typeof consumptionBalances> = [];
+  let invalid = "";
+  if (run && !finish) {
     try {
-      return missingSupplies(run, data.stock, today, fields);
-    } catch {
-      // El formulario valida las cantidades incompletas al pulsar Revisar.
-      return [];
+      balances = consumptionBalances(run, data.stock, today, fields);
+    } catch (e) {
+      invalid = (e as Error).message;
     }
   }
-  const missing = shortages();
+  const missing = balances.filter((item) => item.shortage > 0);
+  const reused = run?.steps.filter((t) => t.required > t.fresh) ?? [];
   if (buy)
     return (
       <StockSheet
@@ -223,29 +233,24 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
         busy={busy}
         pageKey={result ? "result" : run ? "details" : "start"}
         title={result ? "Revisar costo real" : finish ? "Cerrar preparación" : "Preparar pedido"}
-        subtitle={order.quantity + " × " + order.product}
+        subtitle={[customer, order.quantity + " × " + order.product].filter(Boolean).join(" · ")}
         onClose={close}
       >
-        {!result && <CakeSummary quote={plan} />}
-        <OrderInstructions notes={order.notes} />
-        <QuoteReference q={plan} id={order.quote} session={session} />
-        {!run && (
+        {preview && !error && <Text style={s.text}>Comprobando ingredientes…</Text>}
+        {chooseLots && (
           <>
+            <Text style={s.title}>¿Quieres usar lo que ya preparaste?</Text>
             <Text style={s.text}>
-              {lots.length
-                ? "Selecciona solo lotes cuya conservación hayas verificado. Se usará hasta la cantidad necesaria, primero los que vencen antes."
-                : "Primero comprueba si tienes suficiente para la receta. Las existencias se descuentan cuando confirmas el inicio."}
+              Elige solo lo que esté en buen estado. Usaremos primero lo que vence antes.
             </Text>
             {lots.map((l) => {
               const recipe = recipes.find((r) => r.id === l.recipe)!;
               const chosen = reuse.includes(l.id);
               return (
                 <Card key={l.id}>
-                  <Eyebrow>
-                    {l.created} · v{recipe.revision}
-                  </Eyebrow>
+                  <Eyebrow>Preparado el {l.created.split("-").reverse().join("/")}</Eyebrow>
                   <Text style={s.label}>
-                    {recipe.name} · {l.remaining} porciones
+                    {recipe.name} · {portions(l.remaining)}
                   </Text>
                   <Text style={s.small}>
                     {l.expiry
@@ -262,27 +267,89 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
             })}
           </>
         )}
-        {!result && run && (
-          <Text style={s.small}>
-            {finish
-              ? "Indica lo obtenido en cada etapa. Los excedentes sin guardar quedan como descarte en el costo del pedido."
-              : "Revisa cuánto vas a usar. SOMA elegirá primero los lotes que vencen antes y te mostrará cuánto queda antes de confirmar."}
-          </Text>
-        )}
-        {!result &&
-          run?.steps.map((t) => (
-            <Card key={t.recipe}>
-              <Eyebrow>
-                {t.batches === 1 ? "1 tanda" : t.batches + " tandas"} · v{t.revision}
-              </Eyebrow>
-              <Text style={s.title}>{t.name}</Text>
-              <Text style={s.text}>
-                {t.required - t.fresh > 0 ? "Porciones reutilizadas · " + (t.required - t.fresh) + "\n" : ""}
-                Porciones por preparar · {t.fresh}
+        {run && !finish && !pending && (
+          <Card>
+            <View style={s.row}>
+              <Ionicons
+                accessible={false}
+                size={26}
+                color={brand.forest}
+                name={invalid || missing.length ? "alert-circle-outline" : "checkmark-circle"}
+              />
+              <Text accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>
+                {invalid
+                  ? "Revisa las cantidades"
+                  : missing.length
+                    ? missing.length === 1
+                      ? "Falta un ingrediente"
+                      : "Faltan " + missing.length + " ingredientes"
+                    : "Todo listo para empezar"}
               </Text>
-              {finish
-                ? t.batches > 0 && (
-                    <>
+            </View>
+            {reused.map((t) => (
+              <Text key={t.recipe} style={s.label}>
+                {t.name} · {portions(t.required - t.fresh)} del inventario
+              </Text>
+            ))}
+            {!invalid && !missing.length && !!balances.length && (
+              <Details
+                label={
+                  balances.length === 1 ? "Ver ingrediente" : "Ver los " + balances.length + " ingredientes"
+                }
+              >
+                {balances.map(({ id, used, after }) => {
+                  const offer = data.offers.find((o) => o.id === id);
+                  if (!offer) return null;
+                  return (
+                    <View key={id}>
+                      <Text style={s.label}>
+                        {offer.name} · {used} {offer.unit}
+                      </Text>
+                      <Text style={s.small}>
+                        {offer.supplier} · Quedarán {after} {offer.unit}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </Details>
+            )}
+          </Card>
+        )}
+        {run && !result && (
+          <>
+            <OrderInstructions notes={order.notes} />
+            {!!cakeDetails(plan).length && (
+              <Details label="Ver composición de la torta">
+                <CakeSummary quote={plan} />
+              </Details>
+            )}
+            <QuoteReference q={plan} id={order.quote} session={session} />
+          </>
+        )}
+        {!result && finish && run && (
+          <>
+            <Text style={s.text}>
+              Usamos los valores de tu receta. Ajusta solo lo que cambió y guarda las porciones que sobraron.
+            </Text>
+            {run.steps.map((t) => (
+              <Card key={t.recipe}>
+                <Text style={s.label}>{t.name}</Text>
+                {t.required > t.fresh && (
+                  <Text style={s.small}>Ya preparadas · {portions(t.required - t.fresh)}</Text>
+                )}
+                {t.batches > 0 && (
+                  <>
+                    <Text style={s.text}>
+                      {value(t.recipe + "made", t.produced)} porciones · {value(t.recipe + "time", t.active)}{" "}
+                      min
+                    </Text>
+                    {Number(value(t.recipe + "made", t.produced)) > t.fresh && (
+                      <Text style={s.label}>
+                        Excedente · {portions(Number(value(t.recipe + "made", t.produced)) - t.fresh)}.
+                        Guardarás {value(t.recipe + "keep", 0) || "0"}. El resto se descarta.
+                      </Text>
+                    )}
+                    <Details label="Ajustar o guardar sobrantes" initiallyOpen={t.produced > t.fresh}>
                       {field(t.recipe + "made", "Porciones obtenidas", t.produced)}
                       {field(t.recipe + "keep", "De las sobrantes, guardar", 0)}
                       {Number(fields[t.recipe + "keep"]) > 0 && (
@@ -303,18 +370,23 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
                         </Field>
                       )}
                       {field(t.recipe + "time", "Minutos de trabajo", t.active)}
-                      {field(t.recipe + "extras", run.extraCost !== undefined ? "Otros gastos sin el adicional (USD)" : "Servicios y otros gastos (USD)", t.extras / 100)}
-                    </>
-                  )
-                : t.supplies.map((i) => (
-                    <React.Fragment key={i.offer}>
-                      {field(t.recipe + i.offer, i.name + " · " + i.unit, i.amount / 100)}
-                      <Text style={s.small}>{i.supplier}</Text>
-                    </React.Fragment>
-                  ))}
-            </Card>
-          ))}
-        {!result && finish && run?.extraCost !== undefined &&
+                      {field(
+                        t.recipe + "extras",
+                        run.extraCost !== undefined
+                          ? "Otros gastos sin el adicional (USD)"
+                          : "Servicios y otros gastos (USD)",
+                        t.extras / 100,
+                      )}
+                    </Details>
+                  </>
+                )}
+              </Card>
+            ))}
+          </>
+        )}
+        {!result &&
+          finish &&
+          run?.extraCost !== undefined &&
           field("extraCost", "Costo total del adicional · USD", run.extraCost / 100)}
         {!result && finish && run && field("pack", "Empaque total · USD", run.packaging / 100)}
         {result && <CostSummary result={result} />}
@@ -347,18 +419,51 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
               </Card>
             );
           })}
-        <FormError text={error} />
+        {!finish && run && (balances.length > 0 || !!invalid) && (
+          <Details label="Ajustar cantidades">
+            {run.steps
+              .filter((t) => t.supplies.length > 0)
+              .map((t) => (
+                <Card key={t.recipe}>
+                  <Text style={s.label}>
+                    {t.name} · {t.batches === 1 ? "1 tanda" : t.batches + " tandas"}
+                  </Text>
+                  {t.supplies.map((i) => (
+                    <View key={i.offer}>
+                      {field(t.recipe + i.offer, i.name + " · " + i.unit, i.amount / 100)}
+                      <Text style={s.small}>{i.supplier}</Text>
+                    </View>
+                  ))}
+                </Card>
+              ))}
+          </Details>
+        )}
+        {!finish && run && !pending && !missing.length && !invalid && (
+          <Text style={s.small}>
+            {reused.length > 0
+              ? "Al iniciar se descontarán los ingredientes y las porciones que uses."
+              : "Al iniciar se descontarán los ingredientes del inventario."}
+            {" "}Cancelar el pedido después no los devuelve.
+          </Text>
+        )}
+        <FormError text={invalid || error} />
         {pending ? (
           <PrimaryButton busy={busy} label="Actualizar inventario" onPress={() => void request(refresh)} />
         ) : (
-          !missing.length && (
+          !missing.length &&
+          !invalid &&
+          (!preview || !!error) && (
             <PrimaryButton
               busy={busy}
               label={
                 !run
-                  ? "Calcular consumo"
+                  ? chooseLots
+                    ? reuse.length
+                      ? "Usar selección"
+                      : "Preparar desde cero"
+                    : "Reintentar"
                   : !finish
-                    ? "Revisar consumo"
+                    ? "Confirmar e iniciar"
                     : result
                       ? "Confirmar cierre"
                       : "Calcular costo real"
@@ -377,11 +482,12 @@ export function RunSheet({ session, data, order, plan, close, saved, refresh }: 
             }}
           />
         )}
-        {!finish && run && !!lots.length && (
+        {!finish && !chooseLots && !!lots.length && (
           <GhostButton
             disabled={busy}
             label="Cambiar lotes"
             onPress={() => {
+              setChooseLots(true);
               setRun(null);
               setFields({});
               setError("");

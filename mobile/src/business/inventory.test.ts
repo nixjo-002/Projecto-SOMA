@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   consumptionBalances,
+  preparationUses,
   stockGroups,
   purchaseBalance,
   stockValue,
@@ -91,6 +92,12 @@ it("suma el faltante de varias etapas, respeta las correcciones y excluye vencid
     })),
   };
   const today = "2026-12-26";
+  expect(preparationUses(run, { masaa: "10,25" })).toEqual([
+    { recipe: "masa", offer: "a", amount: 1025 },
+    { recipe: "crema", offer: "a", amount: 12000 },
+  ]);
+  expect(() => preparationUses(run, { masaa: "" })).toThrow("Harina");
+  expect(() => consumptionBalances(run, stock, today, { masaa: "" })).toThrow("Harina");
   expect(missingSupplies(run, stock, today, {})).toEqual([{ id: "a", shortage: 140 }]);
   expect(missingSupplies(run, stock, today, { masaa: "10,25" })).toEqual([{ id: "a", shortage: 30.25 }]);
   expect(missingSupplies(run, stock, today, { masaa: "50", cremaa: "50" })).toEqual([]);

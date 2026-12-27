@@ -174,15 +174,21 @@ export function shoppingList(list: Workshop["purchases"][string]) {
 }
 
 // Las cantidades de inventario se guardan en centésimas, incluso para unidades enteras.
+export function preparationUses(run: Run, fields: Record<string, string>) {
+  return run.steps.flatMap((step) =>
+    step.supplies.map((item) => ({
+      recipe: step.recipe,
+      offer: item.offer,
+      amount: rawAmount(fields[step.recipe + item.offer] ?? String(item.amount / 100), item.unit, item.name),
+    })),
+  );
+}
+
 export function consumptionBalances(run: Run, stock: Stock, today: string, fields: Record<string, string>) {
   const needed = new Map<string, number>();
-  for (const step of run.steps) {
-    for (const item of step.supplies) {
-      const edited = fields[step.recipe + item.offer];
-      const amount = edited === undefined ? item.amount : rawAmount(edited, item.unit, item.name);
-      const id = stockId(stock, item.offer);
-      needed.set(id, (needed.get(id) ?? 0) + amount);
-    }
+  for (const item of preparationUses(run, fields)) {
+    const id = stockId(stock, item.offer);
+    needed.set(id, (needed.get(id) ?? 0) + item.amount);
   }
   const available = new Map<string, number>();
   for (const lot of stock.lots) {
