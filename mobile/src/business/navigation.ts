@@ -16,11 +16,11 @@ export const groups = [
     name: "Producción y compras",
     items: [
       ["product", "Productos", "cube-outline"],
+      ["recipe", "Recetas", "book-outline"],
       ["purchases", "Compras", "cart-outline"],
       ["suppliers", "Proveedores", "people-circle-outline"],
       ["stock", "Inventario", "layers-outline"],
       ["offer", "Insumos y precios", "pricetags-outline"],
-      ["recipe", "Recetas", "restaurant-outline"],
     ],
   },
   {
@@ -46,7 +46,9 @@ export function businessTabs(data: NavigationData) {
     ["results", "Panel", "home-outline", "home"],
     ["order", "Ventas", "bag-handle-outline", "bag-handle"],
     data.activity === "preparations" || data.recipes.length
-      ? (["recipe", "Recetas", "book-outline", "book"] as const)
+      ? data.cash
+        ? (["cash", "Caja", "wallet-outline", "wallet"] as const)
+        : (["recipe", "Recetas", "book-outline", "book"] as const)
       : (["product", "Productos", "pricetag-outline", "pricetag"] as const),
     ["stock", "Inventario", "cube-outline", "cube"],
     ["more", "Más", "grid-outline", "grid"],

@@ -179,3 +179,15 @@ it("mantiene cada sección disponible una sola vez entre la barra y Más", () =>
     expect([...tabs, ...extra].sort()).toEqual(["results", "more", ...all].sort());
   }
 });
+
+it("prioriza Caja en repostería y deja Recetas junto a Productos en Más", () => {
+  const cash = {} as NonNullable<Workshop["cash"]>;
+  const pastry = { activity: "preparations" as const, recipes: [], cash };
+  expect(businessTabs(pastry).map(([key]) => key)).toEqual(["results", "order", "cash", "stock", "more"]);
+  const extra = moreSections(pastry).flatMap(({ items }) => items.map(([key]) => key));
+  expect(extra).not.toContain("cash");
+  expect(extra).toContain("recipe");
+  expect(businessTabs({ ...pastry, cash: undefined })[2][0]).toBe("recipe");
+  expect(businessTabs({ recipes: [], cash })[2][0]).toBe("product");
+  expect(businessTabs({ recipes: [{}] as Workshop["recipes"], cash })[2][0]).toBe("cash");
+});
