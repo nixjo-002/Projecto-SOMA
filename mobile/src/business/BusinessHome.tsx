@@ -1,3 +1,6 @@
+import { dailyBrief } from "./dailyBrief";
+import { DailyActions } from "./DailyActions";
+import { orderEntry } from "./guidance";
 import { PurchaseRow } from "./PurchaseRow";
 import { Details } from "./Details";
 import { useMemo, useState, type ReactNode } from "react";
@@ -71,6 +74,7 @@ export function Directory({
 }
 export function BusinessHome({
   costs,
+  sell,
   personalize,
   data,
   go,
@@ -79,6 +83,7 @@ export function BusinessHome({
   edit,
 }: Props & {
   costs: ReactNode;
+  sell: () => void;
   personalize: () => void;
   edit: (action: Edit) => void;
   startOrder: () => void;
@@ -88,13 +93,15 @@ export function BusinessHome({
   const name = data.identity?.name ?? data.shop.name;
   const [route, showRoute] = useState(false);
   const [showExample, toggleExample] = useState(false);
-  const { count, due, delivered, setup } = useMemo(() => overview(data), [data]);
+  const { due, setup } = useMemo(() => overview(data), [data]);
   const { width, fontScale } = useWindowDimensions();
   const lines = useMemo(() => data.orders.filter(openOrder), [data.orders]);
   const now = useScheduleTime(lines);
   const plan = useMemo(() => dayPlan(lines, now), [lines, now]);
   const { today } = plan;
-  const stacked = width / fontScale < 300 || money(due).length > 11;
+  const brief = useMemo(() => dailyBrief(data, plan), [data, plan]);
+  const canOrder = useMemo(() => orderEntry(data).kind === "order", [data]);
+  const stacked = width / fontScale < 345 || brief.collectionLabel.length > 8;
   return (
     <>
       <View style={styles.summary}>
@@ -138,12 +145,12 @@ export function BusinessHome({
               <Tap
                 accessibilityRole="button"
                 accessibilityHint="Ver entregas"
-                onPress={() => go("order")}
+                onPress={() => go("order/today")}
                 style={[styles.metric, stacked ? styles.inlineMetric : { flex: 1 }]}
               >
-                <Text style={s.heroText}>En curso</Text>
+                <Text style={s.heroText}>Entregas hoy</Text>
                 <View style={s.row}>
-                  <Text style={styles.figure}>{count}</Text>
+                  <Text style={styles.figure}>{brief.scheduled}</Text>
                   <Ionicons name="chevron-forward" size={17} color={brand.goldSoft} />
                 </View>
               </Tap>
@@ -151,21 +158,26 @@ export function BusinessHome({
               <Tap
                 accessibilityRole="button"
                 accessibilityHint="Ver saldos pendientes"
-                onPress={() => go("balances")}
+                onPress={() => go("order/collect")}
                 style={[styles.metric, stacked ? styles.inlineMetric : { flex: 1.45 }]}
               >
-                <Text style={s.heroText}>Por cobrar</Text>
+                <Text style={s.heroText}>Cobros hasta hoy</Text>
                 <View style={s.row}>
-                  <Text style={styles.figure}>{money(due)}</Text>
+                  <Text style={styles.figure}>{brief.collectionLabel}</Text>
                   <Ionicons name="chevron-forward" size={17} color={brand.goldSoft} />
                 </View>
               </Tap>
             </View>
           )}
-          {!setup && due > 0 && (
+          {!setup && brief.past > 0 && (
             <Text style={s.heroText}>
-              {money(delivered)} de entregas realizadas · {money(due - delivered)} de pedidos en curso
+              {brief.past === 1
+                ? "1 entrega pendiente de días anteriores"
+                : brief.past + " entregas pendientes de días anteriores"}
             </Text>
+          )}
+          {!setup && due > brief.collect && (
+            <Text style={s.heroText}>{money(due - brief.collect)} por cobrar después de hoy</Text>
           )}
           {setup && (
             <>
@@ -287,16 +299,24 @@ export function BusinessHome({
           />
         )}
       </View>
-      {costs}
-      {setup ? (
-        <View style={{ paddingHorizontal: space.page }}>
-          <Details label="Ver todas las secciones">
-            <Directory data={data} go={go} startOrder={startOrder} />
-          </Details>
-        </View>
-      ) : (
-        <Directory data={data} go={go} startOrder={startOrder} />
+      {(!setup || data.products.length > 0 || brief.alerts.length > 0) && (
+        <DailyActions
+          color={colors.color}
+          go={go}
+          sell={sell}
+          order={startOrder}
+          canSell={!!data.products.length}
+          canOrder={canOrder}
+          work={lines.some((o) => o.status === "confirmed" || o.status === "preparing")}
+          alerts={brief.alerts}
+        />
       )}
+      <View style={{ paddingHorizontal: space.page }}>
+        <Details label="Ver todas las secciones">
+          <Directory data={data} go={go} startOrder={startOrder} />
+        </Details>
+      </View>
+      {costs}
     </>
   );
 }

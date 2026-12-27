@@ -193,7 +193,7 @@ function Business({ session }: { session: Session }) {
         {data && (
           <>
             {!section && (
-              <BusinessHome personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome sell={() => sellNow(true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -233,12 +233,13 @@ function Business({ session }: { session: Session }) {
               <Purchases data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && (
-              <Inventory resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
+              <Inventory key={page} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda
                 key={page}
-                initialFilter={page === "balances" ? "due" : page === "order/history" ? "history" : "open"}
+                todayOnly={page === "order/today" || page === "order/collect"}
+                initialFilter={page === "order/work" ? "work" : page === "balances" || page === "order/collect" ? "due" : page === "order/history" ? "history" : "open"}
                 sell={() => sellNow(true)}
                 data={data}
                 open={setTask}
@@ -551,7 +552,7 @@ function Business({ session }: { session: Session }) {
           }}
           saved={(tab) => {
             setTask(null);
-            setPage(page === "balances" && tab === "order" && (task.kind === "detail" || task.kind === "sale") ? "balances" : tab);
+            setPage((page === "balances" || page === "order/collect") && tab === "order" && (task.kind === "detail" || task.kind === "sale") ? page : tab);
             void load();
           }}
         />

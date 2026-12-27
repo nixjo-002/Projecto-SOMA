@@ -1,3 +1,4 @@
+import { expiryWindow } from "./dailyBrief";
 import { OpeningSheet } from "./OpeningSheet";
 import { PurchaseRow } from "./PurchaseRow";
 import { InvoiceSheet } from "./InvoiceSheet";
@@ -59,7 +60,13 @@ function describe(data: Workshop, l: Lot) {
   };
 }
 export function Inventory(
-  props: Props & { initialOpening?: boolean; resume: () => void; purchases: () => void; orders: () => void },
+  props: Props & {
+    expiryOnly?: boolean;
+    initialOpening?: boolean;
+    resume: () => void;
+    purchases: () => void;
+    orders: () => void;
+  },
 ) {
   const { data } = props;
   const [summary, recordOpening] = useState("");
@@ -68,7 +75,12 @@ export function Inventory(
   const today = data.stock.today ?? todayEcuador();
   const end = horizon(today);
   const totals = useMemo(() => stockValue(lots.filter((l) => !expired(l, today))), [lots, today]);
-  const groups = useMemo(() => stockGroups(lots, today), [lots, today]);
+  const [expiryOnly, filterExpiry] = useState(!!props.expiryOnly);
+  const tomorrow = new Date(Date.parse(today + "T00:00Z") + 86400000).toISOString().slice(0, 10);
+  const groups = useMemo(
+    () => stockGroups(expiryOnly ? expiryWindow(lots, tomorrow) : lots, today),
+    [lots, today, expiryOnly, tomorrow],
+  );
   const rows = useMemo(() => replenishment(data, today), [data, today]);
   const alerts = rows.filter((r) => r.packs || r.low || r.beforeDelivery).length;
   const stale = lots.filter((l) => expired(l, today));
@@ -77,7 +89,18 @@ export function Inventory(
   const [edit, setEdit] = useState<Lot | "buy" | null>(null);
   return (
     <>
-      {mode === "lots" && (
+      {expiryOnly && mode === "lots" && (
+        <Card>
+          <Text style={s.title}>Revisar caducidades</Text>
+          <Text style={s.text}>
+            {groups.length
+              ? "Solo se muestran los lotes vencidos o que vencen hoy o mañana."
+              : "Ya no hay lotes por revisar."}
+          </Text>
+          <GhostButton label="Ver todo el inventario" onPress={() => filterExpiry(false)} />
+        </Card>
+      )}
+      {!expiryOnly && mode === "lots" && (
         <Card>
           {summary && (
             <>
@@ -130,7 +153,7 @@ export function Inventory(
           )}
         </Card>
       )}
-      {(lots.length > 0 || events.length > 0 || rows.length > 0 || mode !== "lots") && (
+      {!expiryOnly && (lots.length > 0 || events.length > 0 || rows.length > 0 || mode !== "lots") && (
         <Segmented
           adaptive
           value={mode}
@@ -146,7 +169,7 @@ export function Inventory(
         <ReplenishmentPanel {...props} today={today} rows={rows} />
       ) : mode === "lots" ? (
         <>
-          {!!lots.length && (
+          {!expiryOnly && !!lots.length && (
             <Text style={s.small}>
               Agrupamos las existencias por ingrediente, proveedor y precio registrado. Cada lote conserva su
               fecha de vencimiento.
@@ -190,7 +213,13 @@ export function Inventory(
                       </Text>
                     </View>
                   </View>
-                  <Amount label={"Disponible · " + stockAmount(g.quantity, item.unit)} value={g.value} />
+                  <Amount
+                    label={
+                      (expiryOnly ? "Disponible en estos lotes · " : "Disponible · ") +
+                      stockAmount(g.quantity, item.unit)
+                    }
+                    value={g.value}
+                  />
                   {!!g.expired && (
                     <Text style={[s.label, { color: brand.danger }]}>
                       Fuera del disponible por caducidad · {lotCount(g.expired)}
@@ -198,7 +227,7 @@ export function Inventory(
                   )}
                   <Details
                     label={"Ver " + lotCount(g.lots.length) + " y registrar bajas"}
-                    initiallyOpen={!!g.expired}
+                    initiallyOpen={expiryOnly || !!g.expired}
                   >
                     {g.lots.map((l) => {
                       const detail = describe(data, l);

@@ -1,3 +1,4 @@
+import { dueThroughToday } from "./dailyBrief";
 import { orderEntry } from "./guidance";
 import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
@@ -94,28 +95,38 @@ export function Agenda({
   sell,
   prepare,
   initialFilter = "open",
+  todayOnly = false,
 }: {
   prepare: (kind: "recipe" | "link" | "product") => void;
   choose: () => void;
   sell: () => void;
-  initialFilter?: "open" | "due" | "history";
+  todayOnly?: boolean;
+  initialFilter?: "open" | "due" | "history" | "work";
 } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
+  const [untilToday, limitDates] = useState(todayOnly);
+  const today = untilToday ? todayEcuador() : (data.cash?.today ?? todayEcuador());
+  const scoped = filter === "due" && untilToday;
+  const deliveriesOnly = filter === "open" && untilToday;
+  const visible = scoped
+    ? data.orders.filter((o) => dueThroughToday(o, today))
+    : deliveriesOnly
+      ? data.orders.filter((o) => o.delivery.startsWith(today))
+      : data.orders;
   const orders =
     filter === "work"
       ? []
       : saleRows(
-          data.orders.filter((o) =>
+          visible.filter((o) =>
             filter === "open" ? openOrder(o) : filter === "due" ? due(o) > 0 : !openOrder(o),
           ),
         );
-  const today = data.cash?.today ?? todayEcuador();
   const groupDay = (o: Order) => (filter === "due" ? collectionDay(o, today) : o.delivery.slice(0, 10));
   if (filter === "due") orders.sort((a, b) => groupDay(a).localeCompare(groupDay(b)));
   if (filter === "open") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
   if (filter === "history") orders.reverse();
-  const { due: pending, delivered } = balances(data.orders);
+  const { due: pending, delivered } = balances(visible);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
   const entryAction = orderEntry(data);
@@ -148,17 +159,37 @@ export function Agenda({
   const started = jobs.filter((o) => o.status === "preparing").length;
   return (
     <>
-      {filter === "open" && actions}
+      {filter === "open" && !deliveriesOnly && actions}
 
-      {filter === "work" ? (
+      {deliveriesOnly ? (
+        <View style={{ gap: 6 }}>
+          <Text style={s.title}>
+            {!orders.length
+              ? "Sin entregas pendientes hoy"
+              : orders.length === 1
+                ? "1 entrega pendiente hoy"
+                : orders.length + " entregas pendientes hoy"}
+          </Text>
+          <GhostButton label="Ver todos los pedidos" onPress={() => limitDates(false)} />
+        </View>
+      ) : filter === "work" ? (
         <Text style={s.label}>
           {jobs.length - started} por iniciar · {started} en preparación
         </Text>
       ) : filter === "due" ? (
         <View style={{ gap: 5 }}>
-          <Text style={s.title}>{money(pending)} por cobrar</Text>
+          <Text style={s.title}>
+            {money(pending)} por cobrar{scoped ? " hasta hoy" : ""}
+          </Text>
           <Amount label="Pedidos entregados" value={delivered} />
           <Amount label="Pedidos en curso" value={pending - delivered} />
+          <GhostButton
+            label={scoped ? "Ver todos los saldos" : "Solo vencidos y de hoy"}
+            onPress={() => {
+              limitDates(!untilToday);
+              more(8);
+            }}
+          />
         </View>
       ) : (
         <Text style={s.label}>
@@ -175,6 +206,7 @@ export function Agenda({
           { label: "Historial", value: "history" },
         ]}
         onChange={(v) => {
+          limitDates(false);
           select(v);
           more(8);
         }}
