@@ -1,3 +1,4 @@
+import { InvoiceSheet } from "./InvoiceSheet";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import type { Session } from "../api";
@@ -145,6 +146,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
     () => new Map(data.stock.supplies?.filter(pending).map((o) => [o.offer, o.number])),
     [data],
   );
+  const [invoice, importInvoice] = useState(false);
   const [direct, openDirect] = useState(initial === "new");
   const [received, record] = useState(false);
   const [buy, setBuy] = useState<{ id: string; packs: number; cents: number; replace?: string }>();
@@ -163,6 +165,7 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
           label={received ? "Registrar otro ingrediente" : "Registrar compra"}
           onPress={() => openDirect(true)}
         />
+        <GhostButton label="Importar factura" onPress={() => importInvoice(true)} />
         <GhostButton label="Ver existencias" onPress={() => go("stock")} />
         {!!active.size && (
           <GhostButton
@@ -257,6 +260,17 @@ export function Purchases({ data, session, refresh, go, initial }: Props) {
         <GhostButton label="Actualizar precios de insumos" onPress={() => go("offer")} />
         <GhostButton label="Proveedores y solicitudes" onPress={() => go("suppliers")} />
       </Details>
+      {invoice && (
+        <InvoiceSheet
+          data={data}
+          session={session}
+          close={() => importInvoice(false)}
+          saved={() => {
+            record(true);
+            refresh();
+          }}
+        />
+      )}
       {direct && (
         <StockSheet
           data={data}

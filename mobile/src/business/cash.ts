@@ -12,6 +12,7 @@ export const kinds = {
 };
 export type Kind = keyof typeof kinds;
 type Entry = {
+  invoice?: string;
   supply?: number | null;
   sequence: number;
   day: string;
@@ -78,7 +79,10 @@ export function cashPeriod(book: Book, period: string) {
 export function monthlyExpenses(book: Book | undefined, month: string) {
   return (
     book?.entries
-      .filter((e) => e.day.startsWith(month) && (e.kind === "expense" || (e.kind === "bill" && !e.supply)))
+      .filter(
+        (e) =>
+          e.day.startsWith(month) && (e.kind === "expense" || (e.kind === "bill" && !e.supply && !e.invoice)),
+      )
       .reduce((s, e) => s + e.cents, 0) ?? 0
   );
 }

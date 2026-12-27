@@ -32,6 +32,8 @@ type Result = {
       packs: number;
       cents: number;
       paid?: number;
+      invoice?: string;
+      purchased?: string;
       supply?: number;
     };
   }[];
@@ -193,7 +195,9 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
               key={version}
               style={{ gap: 3, borderBottomWidth: 1, borderColor: brand.line, paddingBottom: 12 }}
             >
-              <Text style={s.small}>{created}</Text>
+              <Text style={s.small}>
+                {i.invoice ? "Factura " + i.invoice + " · " + i.purchased : created}
+              </Text>
               <Text style={s.label}>
                 {i.name} · {money(i.cents)}
               </Text>
@@ -334,7 +338,8 @@ export function Suppliers({
                     {(b) => (
                       <View key={b.sequence} style={{ gap: 4 }}>
                         <Text style={s.text}>
-                          {b.item} · Cuenta #{b.sequence} · Orden #{b.supply}
+                          {b.invoice ? "Factura " + b.invoice : b.item + " · Orden #" + b.supply} · Cuenta #
+                          {b.sequence}
                         </Text>
                         <Text style={s.small}>
                           {b.due < data.cash!.today

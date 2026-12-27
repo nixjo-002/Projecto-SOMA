@@ -198,7 +198,7 @@ export function Inventory(props: Props & { purchases: () => void; orders: () => 
             {({ version, created, kind, detail: v }) => (
               <Card key={version}>
                 <Eyebrow>
-                  {labels[kind]} · {created}
+                  {v.invoice ? "Factura " + v.invoice + " · " + v.purchased : labels[kind] + " · " + created}
                 </Eyebrow>
                 <Text style={s.label}>
                   {v.name} · {money(v.cents)}

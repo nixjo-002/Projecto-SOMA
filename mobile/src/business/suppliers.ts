@@ -31,7 +31,7 @@ export function orderDraft(alerts: ReturnType<typeof supplyAlerts>, supplier: st
 export function supplierAccounts(bills: Bill[]) {
   const accounts = new Map<string, { remaining: number; bills: Bill[] }>();
   for (const bill of bills) {
-    if (!bill.supply || !bill.supplier || bill.remaining <= 0) continue;
+    if ((!bill.supply && !bill.invoice) || !bill.supplier || bill.remaining <= 0) continue;
     const key = bill.supplier.toLowerCase();
     const account = accounts.get(key) ?? { remaining: 0, bills: [] };
     account.remaining += bill.remaining;

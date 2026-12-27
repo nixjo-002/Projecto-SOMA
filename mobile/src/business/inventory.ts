@@ -23,6 +23,7 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
 }
 
 export type Stock = {
+  invoiceAliases?: import("./invoice").Alias[];
   today?: string;
   usage?: Record<string, number>;
   losses?: number;
@@ -41,6 +42,8 @@ export type Stock = {
       prepared?: boolean;
       unit?: string;
       supplier?: string;
+      invoice?: string;
+      purchased?: string;
       paid?: number;
     };
   }[];

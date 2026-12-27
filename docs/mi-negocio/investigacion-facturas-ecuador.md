@@ -1,6 +1,6 @@
 # Importar compras desde facturas ecuatorianas
 
-Investigación local del 26 de diciembre de 2026. El importador está en fase de diseño. La APK actual registra una presentación por compra.
+Investigación local del 26 de diciembre de 2026. El diseño inicial se conserva como referencia. Consulta el [alcance del importador local](importar-facturas.md).
 
 ## Fuentes y prueba práctica
 
