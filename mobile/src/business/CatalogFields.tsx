@@ -65,9 +65,9 @@ export function Devices({
   images,
   busy,
   upload,
-  initialDevice = "mobile",
-}: Brand & Media & { initialDevice?: "mobile" | "desktop" }) {
-  const [device, setDevice] = useState<"mobile" | "desktop">(initialDevice);
+  device,
+  setDevice,
+}: Brand & Media & { device: "mobile" | "desktop"; setDevice: (v: "mobile" | "desktop") => void }) {
   const mobile = device === "mobile";
   const key = mobile ? "mobileCover" : "cover";
   const id = profile[key];

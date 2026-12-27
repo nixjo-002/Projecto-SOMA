@@ -1,3 +1,6 @@
+import Tap from "../components/Tap";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { brand, radius } from "../brand";
 import { CatalogField } from "./CatalogForm";
 import { VisualEdit } from "./VisualEdit";
 import type { DraftTarget, PreviewInput } from "./draftShop";
@@ -11,7 +14,8 @@ import { CatalogShare } from "./CatalogShare";
 import { CatalogStats } from "./CatalogStats";
 import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
-import { CatalogPreview } from "./CatalogPreview";
+import { LivePreview } from "./LivePreview";
+import { CatalogPreview, type PreviewDevice, type LiveArea } from "./CatalogPreview";
 import { Thumb, PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
 import { StoreColors, StoreFonts, ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
@@ -125,6 +129,7 @@ function Editor({
   const [closed, setClosed] = useState(saved?.closed ?? []);
   const [mode, setMode] = useState<"edit" | "view">("view");
   const [target, editTarget] = useState<DraftTarget>();
+  const [device, setDevice] = useState<PreviewDevice>("mobile");
   const [fullscreen, enlarge] = useState(false);
 
   const [accent, setAccent] = useState(saved?.accent ?? "");
@@ -266,7 +271,19 @@ function Editor({
   const review =
     section === "review" ? reviewStore(slug, saved?.slug, accent, draft, ids, data.products) : undefined;
   const position = section ? steps.indexOf(section) : -1;
+  const previous = position > 0 && !returnToReview ? steps[position - 1] : undefined;
   const next = returnToReview ? "review" : position >= 0 ? steps[position + 1] : undefined;
+  const nextLabels: Partial<Record<Step, string>> = {
+    design: "Siguiente · Diseño",
+    brand: "Siguiente · Marca",
+    review: "Revisar página",
+  };
+  const live: LiveArea | undefined =
+    section === "design" || section === "brand" || section === "sections" || section === "campaign"
+      ? section
+      : section === "products" && expanded
+        ? "product"
+        : undefined;
   const input: PreviewInput = {
     draft,
     name: data.shop.name,
@@ -492,16 +509,32 @@ function Editor({
               title={expanded ? "Editar ficha" : titles[section]}
               subtitle={position >= 0 ? "Paso " + (position + 1) + " de 4 · " + name : name}
               pageKey={section + expanded}
+              pinned={
+                live && !fullscreen ? (
+                  <LivePreview
+                    {...input}
+                    session={session}
+                    images={images}
+                    device={device}
+                    setDevice={setDevice}
+                    live={live}
+                    sampling={sampling}
+                    expand={() => startPreview("view")}
+                  />
+                ) : undefined
+              }
               busy={busy}
               onClose={() => (expanded ? expand("") : show(returnToReview ? "review" : undefined))}
               footer={
                 <View style={{ gap: 6 }}>
                   <FormError text={error} />
-                  <GhostButton
-                    label={sampling ? "Vista previa con ejemplos" : "Vista previa privada"}
-                    disabled={busy}
-                    onPress={() => startPreview("view")}
-                  />
+                  {!live && (
+                    <GhostButton
+                      label={sampling ? "Vista previa con ejemplos" : "Vista previa privada"}
+                      disabled={busy}
+                      onPress={() => startPreview("view")}
+                    />
+                  )}
                   {expanded ? (
                     <PrimaryButton label="Volver a productos" onPress={() => expand("")} />
                   ) : review ? (
@@ -524,26 +557,46 @@ function Editor({
                       />
                     )
                   ) : (
-                    <PrimaryButton
-                      label={
-                        returnToReview
-                          ? "Volver a la revisión"
-                          : next
-                            ? "Siguiente · " + titles[next]
-                            : "Volver a mi página"
-                      }
-                      disabled={busy}
-                      onPress={() => show(next)}
-                    />
+                    <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+                      {previous && (
+                        <Tap
+                          accessibilityRole="button"
+                          accessibilityLabel={"Atrás · " + titles[previous]}
+                          disabled={busy}
+                          onPress={() => show(previous)}
+                          style={{
+                            width: 52,
+                            height: 56,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: radius.action,
+                            backgroundColor: brand.surface,
+                          }}
+                        >
+                          <Ionicons name="arrow-back" size={22} color={brand.forest} />
+                        </Tap>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <PrimaryButton
+                          label={
+                            returnToReview
+                              ? "Volver a la revisión"
+                              : (next && nextLabels[next]) || "Volver a mi página"
+                          }
+                          disabled={busy}
+                          onPress={() => show(next)}
+                        />
+                      </View>
+                    </View>
                   )}
                 </View>
               }
             >
-              {position > 0 && !returnToReview && (
+              {previous && review && (
                 <GhostButton
                   disabled={busy}
-                  label={"Atrás · " + titles[steps[position - 1]]}
-                  onPress={() => show(steps[position - 1])}
+                  label={"Atrás · " + titles[previous]}
+                  onPress={() => show(previous)}
                 />
               )}
               {review && (
@@ -669,6 +722,8 @@ function Editor({
                     </Card>
                     <Card>
                       <Devices
+                        device={device}
+                        setDevice={setDevice}
                         profile={draft.profile}
                         change={change}
                         busy={busy}
@@ -1049,14 +1104,17 @@ function Editor({
               { value: "view", label: "Ver como cliente" },
             ]}
           />
-          <CatalogPreview
-            {...input}
-            expanded
-            session={session}
-            images={images}
-            editing={mode === "edit"}
-            edit={editTarget}
-          />
+          {!target && (
+            <CatalogPreview
+              {...input}
+              device={device}
+              setDevice={setDevice}
+              session={session}
+              images={images}
+              editing={mode === "edit"}
+              edit={editTarget}
+            />
+          )}
           {!section && dirty && (
             <PrimaryButton
               label="Revisar para guardar"
@@ -1074,6 +1132,8 @@ function Editor({
       )}
       {target && (
         <VisualEdit
+          device={device}
+          setDevice={setDevice}
           input={input}
           target={target}
           session={session}

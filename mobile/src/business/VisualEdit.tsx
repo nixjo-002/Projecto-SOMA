@@ -1,3 +1,5 @@
+import { LivePreview } from "./LivePreview";
+import type { PreviewDevice } from "./CatalogPreview";
 import { useState } from "react";
 import { Text } from "react-native";
 import type { Session } from "../api";
@@ -24,6 +26,8 @@ const titles = {
   product: "Ficha del producto",
 };
 export function VisualEdit({
+  device,
+  setDevice,
   target,
   input,
   images,
@@ -33,6 +37,8 @@ export function VisualEdit({
   upload,
   sampling,
 }: {
+  device: PreviewDevice;
+  setDevice: (device: PreviewDevice) => void;
   target: DraftTarget;
   input: PreviewInput;
   images: Record<string, string>;
@@ -45,6 +51,9 @@ export function VisualEdit({
   const [profile, setProfile] = useState(input.draft.profile);
   const [intro, setIntro] = useState(input.intro);
   const [logoChanged, setLogoChanged] = useState(false);
+  const logo = logoChanged
+    ? logoSource(undefined, profile.logoId ? images[profile.logoId] : undefined)
+    : input.logo;
   const [id, select] = useState(target.target === "product" ? target.id : "");
   const [lines, setLines] = useState(input.draft.lines);
   const item = input.products.find((p) => p.id === id);
@@ -88,6 +97,21 @@ export function VisualEdit({
       fullHeight
       title={titles[target.target]}
       subtitle={item?.name ?? input.name}
+      pinned={
+        <LivePreview
+          {...input}
+          draft={{ profile, lines }}
+          intro={intro}
+          logo={logo}
+          focus={id}
+          session={session}
+          images={images}
+          sampling={sampling}
+          device={device}
+          setDevice={setDevice}
+          live={target.target}
+        />
+      }
       onClose={close}
       footer={
         <>
@@ -103,11 +127,7 @@ export function VisualEdit({
         <LogoSettings
           profile={profile}
           name={profile.name.trim() || input.name}
-          uri={
-            logoChanged
-              ? logoSource(undefined, profile.logoId ? images[profile.logoId] : undefined)
-              : input.logo
-          }
+          uri={logo}
           change={change}
           busy={false}
           choose={() =>
@@ -124,7 +144,8 @@ export function VisualEdit({
       )}
       {target.target === "cover" && (
         <Devices
-          initialDevice={target.device}
+          device={device}
+          setDevice={setDevice}
           profile={profile}
           change={change}
           busy={false}

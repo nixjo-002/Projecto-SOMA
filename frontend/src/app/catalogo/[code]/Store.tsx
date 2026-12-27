@@ -422,7 +422,11 @@ export default function Store({
     profile.hours ||
     profile.instagram ||
     profile.whatsapp) && (
-    <section aria-label="Información del negocio" className={styles.identity}>
+    <section
+      aria-label="Información del negocio"
+      data-draft={draftImages ? "info" : undefined}
+      className={styles.identity}
+    >
       {profile.location && <span>{profile.location}</span>}
       {profile.hours && <span>{profile.hours}</span>}
       {profile.whatsapp && (
@@ -465,7 +469,7 @@ export default function Store({
     );
   const banner =
     profile.cover || profile.mobileCover ? (
-      <picture className={editing ? undefined : styles.banner}>
+      <picture data-draft={draftImages ? "cover" : undefined} className={editing ? undefined : styles.banner}>
         {profile.mobileCover && <source media="(max-width: 650px)" srcSet={media(profile.mobileCover)} />}
         <Image fill unoptimized loading="eager" alt="" src={media(profile.cover || profile.mobileCover!)} />
       </picture>
@@ -503,7 +507,7 @@ export default function Store({
         {profile.announcement?.trim() && (
           <div className={styles.announcement}>{profile.announcement.trim()}</div>
         )}
-        <div className={styles.mast}>
+        <div data-draft={draftImages ? "mast" : undefined} className={styles.mast}>
           <div
             className={styles.signature}
             data-wide={wide || undefined}
@@ -533,7 +537,7 @@ export default function Store({
           )}
         </div>
         <header className={styles.hero}>
-          <div className={styles.copy}>
+          <div data-draft={draftImages ? "copy" : undefined} className={styles.copy}>
             <span>
               {profile.tagline ||
                 (shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo")}
@@ -541,7 +545,7 @@ export default function Store({
             <h1>{shop.name}</h1>
             <p>{shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}</p>
             {shortcut("text", "Editar textos")}
-            <a href="#catalogo">
+            <a data-draft={draftImages ? "action" : undefined} href="#catalogo">
               Ver {shop.theme === "brasa" ? "la carta" : shop.theme === "estudio" ? "servicios" : "catálogo"}{" "}
               <ArrowDown size={17} aria-hidden />
             </a>
@@ -557,6 +561,7 @@ export default function Store({
             )
           ) : feature ? (
             <button
+              data-draft={draftImages ? "cover" : undefined}
               className={styles.feature}
               onClick={() => (editing ? editing("cover") : jump(feature.id))}
               aria-label={editing ? "Editar portada" : "Ver " + variantLabel(feature)}

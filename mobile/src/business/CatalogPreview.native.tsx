@@ -14,24 +14,15 @@ const source = { uri: url };
 const samePage = (target: string) => target.split("#")[0] === url;
 
 export function CatalogPreview(props: PreviewProps) {
-  const [open, toggle] = useState(true);
   const [attempt, retry] = useState(0);
-  return (
-    <>
-      {!props.expanded && (
-        <GhostButton
-          label={open ? "Ocultar vista previa" : "Ver mi página en vivo"}
-          onPress={() => toggle(!open)}
-        />
-      )}
-      {open && <Preview key={attempt} input={props} retry={() => retry((n) => n + 1)} />}
-    </>
-  );
+  return <Preview key={attempt} input={props} retry={() => retry((n) => n + 1)} />;
 }
 function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
   const { height } = useWindowDimensions();
   const { session, images } = input;
-  const [device, select] = useState<"mobile" | "desktop">("mobile");
+  const { device, setDevice: select } = input;
+  const logoRevision = useRef(0);
+  const pending = useRef(new Map<string, Promise<{ photo: string }>>());
   const [state, status] = useState<"loading" | "ready" | "failed">("loading");
   const [error, report] = useState("");
   const web = useRef<WebView>(null);
@@ -56,7 +47,10 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         return;
       }
       report("");
-      if (logo && logo !== lastLogo.current) inject({ id: "logo", uri: logo });
+      if (logo !== lastLogo.current) {
+        logoRevision.current++;
+        if (logo) inject({ id: "logo", uri: logo });
+      }
       lastLogo.current = logo;
       const keys = [
         ...sectionImages(shop.profile),
@@ -69,21 +63,39 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         inject({ id, uri: "data:image/webp;base64," + images[id] });
         sent.current.add(id);
       }
-      inject({ shop, editing: input.editing, desktop: device === "desktop", focus });
+      inject({
+        shop,
+        editing: input.editing,
+        desktop: device === "desktop",
+        focus,
+        live: input.live,
+        logoRevision: logoRevision.current,
+      });
       for (const item of shop.items) {
         if (!item.pictured || item.image || sent.current.has(item.id)) continue;
         try {
-          const { photo } = await api<{ photo: string }>("business/products/" + item.id + "/photo", session);
+          // Reuse a fetch in progress when another keystroke replaces this render.
+          let request = pending.current.get(item.id);
+          if (!request) {
+            request = api<{ photo: string }>(
+              "business/products/" + item.id + (input.live ? "/thumbnail" : "/photo"),
+              session,
+            ).finally(() => pending.current.delete(item.id));
+            pending.current.set(item.id, request);
+          }
+          const { photo } = await request;
+          if (!sent.current.has(item.id) && web.current) {
+            inject({ id: item.id, uri: "data:image/jpeg;base64," + photo });
+            sent.current.add(item.id);
+          }
           if (!live) return;
-          inject({ id: item.id, uri: "data:image/jpeg;base64," + photo });
-          sent.current.add(item.id);
         } catch {
           if (!live) return;
           report("Faltan fotos por cargar. Vuelve a abrir la vista previa.");
         }
       }
     }
-    const timer = setTimeout(() => void refresh(), 250);
+    const timer = setTimeout(() => void refresh(), input.live ? 90 : 250);
     return () => {
       live = false;
       clearTimeout(timer);
@@ -98,17 +110,19 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
     );
   return (
     <View style={{ gap: 8 }}>
-      <Segmented
-        value={device}
-        options={[
-          { value: "mobile", label: "Móvil" },
-          { value: "desktop", label: "Computadora" },
-        ]}
-        onChange={select}
-      />
+      {!input.live && (
+        <Segmented
+          value={device}
+          options={[
+            { value: "mobile", label: "Móvil" },
+            { value: "desktop", label: "Computadora" },
+          ]}
+          onChange={select}
+        />
+      )}
       <View
         style={{
-          height: input.expanded ? Math.max(360, height - 380) : device === "mobile" ? 350 : 280,
+          height: input.previewHeight ?? Math.max(360, height - 380),
           overflow: "hidden",
           borderRadius: 16,
           borderColor: brand.line,
@@ -154,15 +168,17 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
           </View>
         )}
       </View>
-      <Text accessibilityLiveRegion="polite" style={[s.small, error ? { color: brand.danger } : null]}>
-        {error
-          ? "Vista sin actualizar. " + error
-          : input.editing
-            ? "Toca el logo, el texto, la portada o una ficha para hacer cambios privados."
-            : input.ids.length
-              ? "Borrador privado · Puedes probar el carrito sin enviar pedidos."
-              : "Elige productos para ver sus fichas aquí."}
-      </Text>
+      {(!input.live || error) && (
+        <Text accessibilityLiveRegion="polite" style={[s.small, error ? { color: brand.danger } : null]}>
+          {error
+            ? "Vista sin actualizar. " + error
+            : input.editing
+              ? "Toca el logo, el texto, la portada o una ficha para hacer cambios privados."
+              : input.ids.length
+                ? "Borrador privado · Puedes probar el carrito sin enviar pedidos."
+                : "Elige productos para ver sus fichas aquí."}
+        </Text>
+      )}
     </View>
   );
 }

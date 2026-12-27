@@ -1,9 +1,14 @@
 import type { Session } from "../api";
 import type { PreviewInput, DraftTarget } from "./draftShop";
+export type PreviewDevice = "mobile" | "desktop";
+export type LiveArea = "design" | "brand" | "product" | "cover" | "logo" | "text" | "campaign" | "sections";
 export type PreviewProps = PreviewInput & {
   editing: boolean;
   edit: (target: DraftTarget) => void;
-  expanded?: boolean;
+  device: PreviewDevice;
+  setDevice: (device: PreviewDevice) => void;
+  live?: LiveArea;
+  previewHeight?: number;
   session: Session;
   images: Record<string, string>;
 };

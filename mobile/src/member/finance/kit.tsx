@@ -13,7 +13,7 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ scrollRef, onResize, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, footer, children }: { footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ pinned, scrollRef, onResize, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
@@ -28,12 +28,13 @@ export function Sheet({ scrollRef, onResize, pageKey, viewport, fullHeight, visi
           <View style={k.head}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text accessibilityRole="header" style={k.title}>{title}</Text>
-              {subtitle ? <Text style={k.subtitle}>{subtitle}</Text> : null}
+              {subtitle ? <Text numberOfLines={pinned ? 1 : undefined} style={k.subtitle}>{subtitle}</Text> : null}
             </View>
             <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={[k.close, busy && { opacity: 0.4 }]}>
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
+          {pinned}
           <ScrollView ref={scrollRef} key={pageKey} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
             onLayout={e => { viewport?.(0, e.nativeEvent.layout.height); onResize?.(); }}
             scrollEventThrottle={80}

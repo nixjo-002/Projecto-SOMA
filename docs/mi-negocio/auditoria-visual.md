@@ -82,3 +82,12 @@ Con productos elegidos, «Editar sobre mi página» abre el [editor visual](audi
 - [Portada](auditoria-web-portada.png). Se asignaron imágenes distintas a móvil y computadora y se comprobó la selección al cambiar de pantalla. [Marca](auditoria-web-logo.png) permite revisar la imagen elegida sobre tres fondos.
 
 Pruebas de interfaz en React Native Web a 320, 360 y 375 píxeles con imágenes de demostración y respuestas simuladas. Falta verificar la galería nativa, los gestos y el salto desde la vista de computadora en Android físico.
+
+### Vista en vivo durante la configuración
+
+- [Plantillas a 320 píxeles](auditoria-en-vivo-320.png). La tienda permanece visible encima del formulario. Atrás y Siguiente comparten el pie de la pantalla.
+- [Estilo](auditoria-en-vivo-estilo.png). Se cambió de Miel a Bosque, se eligió Terracota y se seleccionó la tipografía clásica. La vista mostró los cambios sin guardar la página.
+- [Computadora](auditoria-en-vivo-pc.png). La configuración de portada y de productos corresponde al dispositivo elegido en la vista en vivo.
+- [Nombre y presentación](auditoria-en-vivo-nombre.png). El texto del borrador se actualiza al escribir. El usuario puede plegar la vista y recuperarla después.
+
+Las pruebas usaron React Native Web y el componente web del borrador en un marco local con el intercambio de mensajes simulado. La sesión de dos productos registró una solicitud por miniatura al cambiar el tema, el color y la letra, alternar los dispositivos y editar el nombre. No se publicó la tienda. Queda por comprobar el teclado y el desplazamiento de la WebView en Android físico.

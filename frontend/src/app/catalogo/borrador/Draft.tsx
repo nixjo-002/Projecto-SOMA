@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
-import Store, { type Shop } from "../[code]/Store";
+import { useEffect, useState, useRef } from "react";
+import Store from "../[code]/Store";
 
-type Snapshot = { shop: Shop; desktop: boolean; focus: string; editing?: boolean };
+import { previewFocus, type Snapshot } from "./previewFocus";
 type Message = Snapshot | { id: string; uri: string };
 type BridgeWindow = Window & {
   ReactNativeWebView?: { postMessage: (data: string) => void };
@@ -24,20 +24,38 @@ export default function Draft() {
     };
   }, []);
   const desktop = snapshot?.desktop;
-  const focus = snapshot?.focus;
+  const live = !!snapshot?.live;
+  const previous = useRef<Snapshot | undefined>(undefined);
   useEffect(() => {
     if (desktop === undefined) return;
     const meta = document.querySelector('meta[name="viewport"]');
     meta?.setAttribute(
       "content",
-      desktop ? "width=1280, user-scalable=yes" : "width=device-width, initial-scale=1",
+      desktop
+        ? "width=1280, user-scalable=yes"
+        : live
+          ? "width=480, user-scalable=yes"
+          : "width=device-width, initial-scale=1",
     );
+  }, [desktop, live]);
+  useEffect(() => {
+    if (!snapshot) return;
+    const anchor = previewFocus(snapshot, previous.current);
+    const showStory = snapshot.live && snapshot.shop.profile?.story !== previous.current?.shop.profile?.story;
     const frame = requestAnimationFrame(() => {
-      if (focus) document.getElementById("item-" + focus)?.scrollIntoView({ block: "center" });
+      previous.current = snapshot;
+      if (!anchor) return;
+      const el =
+        anchor.startsWith("item-") || anchor.startsWith("section-") || anchor === "catalogo"
+          ? document.getElementById(anchor)
+          : document.querySelector('[data-draft="' + anchor + '"]');
+      const story = showStory && el?.querySelector("details");
+      if (story) story.open = true;
+      if (el) el.scrollIntoView({ block: anchor === "catalogo" ? "start" : "center", behavior: "instant" });
       else window.scrollTo(0, 0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [desktop, focus]);
+  }, [snapshot]);
   if (!snapshot) return <p style={{ padding: 20 }}>Abre la vista previa desde Mi página en SOMA.</p>;
   const { shop } = snapshot;
   // Keep filters and the sample cart while editing text, reset when their targets change.
