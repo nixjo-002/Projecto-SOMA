@@ -2,7 +2,46 @@
 
 Auditoría local del 27 de diciembre de 2026 sobre la revisión `b602602e`. Se revisaron la APK, la tienda web y las reglas de la API. El alcance fue el flujo de negocio, desde el alta hasta el cobro. Se usaron casos simulados y pruebas de lógica. No se crearon ventas reales ni se modificaron datos.
 
-## Decisión recomendada
+## Estado verificado en `a58166a6` · 27 de diciembre de 2026
+
+**Descartar la propuesta de otro panel financiero.** Caja y Resultados ya cubren las preguntas planteadas para quien trabaja por cuenta propia. La [auditoría de primeros días](auditoria-gestion-principiantes.md) ya los distinguía en los pasos 10 y 11. Los cambios `8be4c608` y `c12d0704` también documentan esa separación.
+
+La reventa inmediata de artículos por unidad ya conecta compra, inventario, costo y cobro. El primer punto del plan histórico está parcialmente resuelto. La venta directa con costo manual (`421fe435`), el consumo de lotes vinculados (`749ef606`) y el acceso desde el comprobante (`a58166a6`) cubren situaciones distintas. Esta comprobación no valida reservas, encargos web ni servicios con cita.
+
+### Qué reutilizar
+
+En **Más**, bajo **Finanzas**, se encuentran Caja y Resultados. [Navegación](../../mobile/src/business/navigation.ts) define las secciones y [Mi Negocio](../../mobile/src/app/socio/negocio.tsx) monta ambos paneles.
+
+| Pregunta del dueño | Dónde se resuelve | Qué representa |
+|---|---|---|
+| ¿Cuánto vendí y cuánto gané? | Resultados → Ventas | Ventas entregadas en el mes. Del margen se descuentan gastos, pérdidas, costos de cancelaciones y ajustes comerciales. Si faltan costos, se indica resultado parcial. |
+| ¿Cuánto dinero tengo? | Caja → Hoy | Saldo registrado, incluidos cobros por transferencia y aportes. No equivale al efectivo físico. |
+| ¿Cuánto quedaría libre? | Caja → Hoy | Resta todas las cuentas pendientes de pago y compras previstas para siete días. Excluye cobros futuros. Se muestra si hay importes que reservar. |
+| ¿Quién me debe y a quién debo? | Caja → Cuentas | Saldos de clientes y obligaciones con proveedores. Los pedidos permiten consultar la venta y registrar el cobro. |
+| ¿Qué pasa esta semana? | Caja → Flujo | Proyección por fechas con entradas previstas. Una deuda posterior al período puede reducir el importe libre sin aparecer en el flujo semanal. |
+| ¿Cómo saco dinero para mí? | Caja → Hoy → Registrar movimiento → Retiro personal | Advierte si compromete pagos y rechaza retiros superiores al saldo. Un retiro reduce caja y conserva la ganancia. |
+| ¿Cómo reviso el mes? | Caja → Mes | Movimientos y cierre. Resultados → Ventas también resume las entradas y salidas para explicar la diferencia con la ganancia. |
+
+### Prueba local de una tienda nueva
+
+| Operación | Resultado verificado |
+|---|---|
+| Aportar $100. Recibir 20 camisetas a $5, pagar $40 y dejar $60 para el 10 de enero de 2030. Volver al inicio antes de crear la ficha. | La guía propone «Crear mi primera receta» con un ejemplo de brownies. |
+| Vincular la referencia a un producto de $8 sin empaque. Vender y cobrar tres unidades. Registrar $4 de transporte. | Ventas de $24, costo de $15, margen bruto de $9 y ganancia de $5. Quedan 17 camisetas valoradas en $85. |
+| Consultar Caja sin compras previstas. | $100 − $40 + $24 − $4 = $80. Al reservar los $60 pendientes quedan $20 libres. |
+| Retirar $25 y luego intentar retirar otros $56. | El primer retiro deja $55, un faltante de $5 y la misma ganancia de $5. El servidor rechaza el segundo por superar el saldo. |
+
+### Hallazgos por prioridad
+
+1. **La guía pierde la intención al salir de Compras.** `firstSale` recibe referencias y desconoce las existencias recibidas. Con una referencia y sin productos ni recetas avanza al paso de elaboración. [Inicio](../../mobile/src/business/BusinessHome.tsx) ofrece «Vender sin receta» como alternativa secundaria. La prueba de aceptación es salir del comprobante, volver al inicio y poder retomar la referencia recibida con las acciones existentes de crear o vincular. Si también puede ser un insumo, dejar elegir su uso. Verificar que no se repita la compra ni se fuerce la reventa.
+2. **«Cobros hasta hoy» puede interpretarse como dinero recibido.** El acceso abre saldos por cobrar. Probar «Por cobrar hasta hoy» con una entrega de $9 y un abono de $3. La persona debe identificar los $6 pendientes y encontrar los $3 recibidos en Caja.
+3. **Hay dos lugares para consultar movimientos mensuales.** Mantener el contexto de ganancia en [Resultados](../../mobile/src/business/InsightsPanel.tsx) y usar [Caja](../../mobile/src/business/CashPanel.tsx) como detalle de referencia. Antes de quitar información, comprobar si se puede pasar al mismo mes sin perder la selección. En el caso ensayado no se observó un cobro duplicado.
+
+La primera incidencia se reprodujo con datos reales de prueba. Las otras dos son hipótesis de usabilidad pendientes de observación en teléfono. Para reabrir una propuesta, identificar primero la tarea que falla, la ruta existente y un caso que permita comprobar la diferencia.
+
+**Alcance de la validación.** PostgreSQL local con datos sintéticos, servicios de [inventario](../../backend/src/businesses/inventory.service.ts), [caja](../../backend/src/businesses/cash.ts) y [resultados](../../backend/src/businesses/insights.ts), y funciones móviles `firstSale`, `forecast`, `monthlyExpenses` y `monthlyResult`. Pasaron 274 pruebas de lógica móvil de negocio y 38 de integración de negocio y suscripciones. La advertencia visual del retiro se revisó en código. El ensayo de movimientos llamó directamente a los servicios. Se retiraron los datos temporales.
+
+## Decisión original en `b602602e` · Referencia histórica
 
 El primer cambio debería permitir que alguien compre una camiseta, la venda y vea cuántas quedan. Hoy puede guardar la camiseta y cobrarla, pero esos dos pasos no conectan la compra con la salida de mercancía. Es el caso más corto para validar inventario, costo y caja sin exigir una receta.
 
@@ -27,7 +66,7 @@ En el alta se podrían marcar varias actividades y modificarlas después. La sel
 6. **Presencia digital.** [choices](../../mobile/src/business/catalog.ts) exige receta para nuevas selecciones. [CatalogService](../../backend/src/businesses/catalog.service.ts) comprueba la misma condición al guardar y vuelve a buscar la receta al revisar solicitudes. [Store](../../frontend/src/app/catalogo/%5Bcode%5D/Store.tsx) cambia el título y la llamada a la acción en Estudio, pero sigue solicitando una entrega. Quitar el filtro de la APK por sí solo produciría una página que el servidor rechaza.
 7. **Cumplimiento y cobro.** [OrdersService](../../backend/src/businesses/orders.service.ts) calcula el inicio antes de la entrega y usa preparación, listo y entregado. Para una cita a las 15:00 de 45 minutos el intervalo esperado es 15:00–15:45, no 14:15–15:00. [SaleSheet](../../mobile/src/business/SaleSheet.tsx) aplica una entrega conjunta y [RequestSupplies](../../mobile/src/business/RequestSupplies.tsx) espera una lista de ingredientes. Una operación mixta necesita separar lo que se prepara, se aparta o se agenda antes de prometer disponibilidad.
 
-## Orden de trabajo y pruebas de aceptación
+## Orden de trabajo y pruebas de aceptación originales en `b602602e`
 
 | Prioridad | Cambio propuesto | Cómo saber que funciona |
 |---|---|---|
