@@ -80,30 +80,25 @@ export function CostSettings({
       wait(false);
     }
   }
-  function review() {
-    try {
-      const clearing = !Object.values(value).some((v) => v.trim());
-      const label = clearing ? "Borrar costos habituales" : "Guardar costos";
-      const result = summary(value);
-      ask({
-        title: label,
-        message:
-          "Las recetas nuevas partirán de estos valores. Tus recetas y cotizaciones anteriores conservarán sus costos.",
-        details: [
-          {
-            label: "Antes",
-            value: defaults && Object.keys(defaults.values).length ? summary(initial) : "Sin configurar",
-          },
-          { label: "Ahora", value: clearing ? "Sin configurar" : result, highlight: true },
-        ],
-        actions: [
-          { label: "Volver", tone: "cancel" },
-          { label, onPress: save },
-        ],
-      });
-    } catch (e) {
-      fail(e instanceof Error ? e.message : "Revisa los importes.");
-    }
+  const clearing = !Object.values(value).some((v) => v.trim());
+  let preview = "";
+  let validation = "";
+  try {
+    preview = summary(value);
+  } catch (e) {
+    validation = e instanceof Error ? e.message : "Revisa los importes.";
+  }
+  function submit() {
+    if (!clearing) return void save();
+    ask({
+      title: "¿Borrar los costos habituales?",
+      message:
+        "Las nuevas recetas empezarán sin estos valores. Tus recetas anteriores conservarán sus costos.",
+      actions: [
+        { label: "Volver", tone: "cancel" },
+        { label: "Borrar costos", tone: "danger", onPress: save },
+      ],
+    });
   }
   return (
     <Sheet
@@ -128,8 +123,14 @@ export function CostSettings({
           fail("");
         }}
       />
-      {!!error && <FormError text={error} />}
-      <PrimaryButton label="Revisar cambios" disabled={!changed} busy={busy} onPress={review} />
+      {changed && !!preview && !clearing && <Text style={s.label}>{preview}</Text>}
+      <FormError text={error || validation} />
+      <PrimaryButton
+        label={changed && clearing ? "Borrar costos" : "Guardar costos"}
+        disabled={!changed || !!validation}
+        busy={busy}
+        onPress={submit}
+      />
       <SomaDialog spec={dialog} onClose={() => ask(null)} />
     </Sheet>
   );

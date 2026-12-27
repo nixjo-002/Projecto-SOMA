@@ -9,7 +9,7 @@ import { brand, space, radius, typography, control } from "../brand";
 
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { Bar, Card, Eyebrow, s, Hero, BigMoney } from "../member/ui";
@@ -23,7 +23,9 @@ import {
   FormError,
   Segmented,
 } from "../member/finance/kit";
-import { money, numberField, type Workshop } from "./model";
+import { cashEntry } from "./cashEntry";
+import { useMovementDraft } from "../updateAccess";
+import { money, type Workshop } from "./model";
 import { paymentLabel } from "./orders";
 
 import {
@@ -73,21 +75,25 @@ export function EntryForm({
   const linked = extras.find((item) => item.key === target);
   const choosing = kind === "expense" && extras.length > 0;
   const name = linked?.label ?? label.trim();
-  function check() {
-    try {
-      if (!label.trim()) throw new Error("Escribe el concepto.");
-      if (bill && !amount.trim()) throw Error("Escribe el abono o selecciona el saldo completo.");
-      const value = month ? 0 : numberField(amount, "Importe", true, 1, 100000000);
-      if (bill && value > bill.remaining) throw new Error("El abono supera la deuda.");
-      if (kind === "withdrawal" && value > book.balance) throw new Error("El retiro supera el saldo.");
-      setError("");
-      setConfirm(value);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  async function save() {
-    if (busy || confirm === undefined) return;
+  useMovementDraft(true);
+  const sending = useRef(false);
+  const input = linked ? (linked.cents / 100).toFixed(2) : amount;
+  const duplicate =
+    kind === "expense" &&
+    !linked &&
+    extras.some((e) => e.cents === Math.round(Number(amount.replace(",", ".")) * 100));
+  const draft = cashEntry(kind, input, book.balance, available, bill?.remaining, duplicate);
+  const actionLabel = {
+    expense: "Registrar gasto",
+    payment: "Registrar abono",
+    withdrawal: "Registrar retiro",
+    deposit: "Registrar aporte",
+    bill: "Guardar cuenta",
+    close: "Cerrar mes",
+  }[kind];
+  async function save(cents: number) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -96,7 +102,7 @@ export function EntryForm({
         kind,
         label: name.slice(0, 100),
         extraQuote: linked?.key,
-        cents: confirm,
+        cents,
         bill: bill?.sequence,
         due: kind === "bill" ? deadline : undefined,
       });
@@ -104,6 +110,7 @@ export function EntryForm({
       await reload();
     } catch (e) {
       setError((e as Error).message);
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -113,15 +120,14 @@ export function EntryForm({
         <>
           <Text style={s.small}>
             {bill
-              ? "Registra solo el dinero que ya entregaste. SOMA no realiza transferencias."
+              ? "Registra solo el dinero que ya entregaste."
               : "Fecha de registro · " +
                 date(book.today) +
                 ". Las compras de inventario y los cobros de pedidos ya se incluyen automáticamente."}
           </Text>
           {kind === "expense" && !choosing && (
             <Text style={s.small}>
-              Este gasto reduce la ganancia. Para pagar un adicional, primero termina la preparación y revisa
-              si el pago ya figura en Caja.
+              Este gasto reduce la ganancia. Los adicionales se registran al terminar la preparación.
             </Text>
           )}
           {choosing && (
@@ -146,7 +152,7 @@ export function EntryForm({
           {linked ? (
             <>
               <Text style={s.title}>{money(linked.cents)}</Text>
-              <PrimaryButton label="Revisar pago del adicional" onPress={() => setConfirm(linked.cents)} />
+              <Text style={s.small}>El pedido ya incluye este costo. Solo se descuenta de Caja.</Text>
             </>
           ) : (
             (!choosing || target === "general") && (
@@ -163,7 +169,11 @@ export function EntryForm({
                       accessibilityLabel="Concepto o proveedor"
                       maxLength={100}
                       value={label}
-                      onChangeText={setLabel}
+                      editable={!busy}
+                      onChangeText={(text) => {
+                        setLabel(text);
+                        setError("");
+                      }}
                     />
                   </Field>
                 )}
@@ -175,10 +185,14 @@ export function EntryForm({
                     keyboardType="decimal-pad"
                     maxLength={12}
                     value={amount}
-                    onChangeText={setAmount}
+                    editable={!busy}
+                    onChangeText={(text) => {
+                      setAmount(text);
+                      setError("");
+                    }}
                   />
                 </Field>
-                {bill && (
+                {bill && draft.outstanding !== 0 && (
                   <GhostButton
                     label="Usar saldo completo"
                     onPress={() => setAmount((bill.remaining / 100).toFixed(2))}
@@ -189,9 +203,42 @@ export function EntryForm({
                     <DateField today={book.today} value={deadline} onChange={setDeadline} />
                   </Field>
                 )}
-                <PrimaryButton label={bill ? "Revisar abono" : "Revisar movimiento"} onPress={check} />
               </>
             )
+          )}
+          {(!choosing || !!target) && (
+            <>
+              {draft.cents !== undefined && (
+                <>
+                  {kind === "bill" ? (
+                    <Text style={s.small}>Cuenta como gasto hoy. Se descuenta de Caja cuando pagues.</Text>
+                  ) : (
+                    <Amount label="Saldo después del registro" value={draft.after} />
+                  )}
+                  {draft.outstanding !== undefined &&
+                    (draft.outstanding ? (
+                      <Amount label="Quedará por pagar" value={draft.outstanding} />
+                    ) : (
+                      <Text style={s.label}>La cuenta quedará pagada.</Text>
+                    ))}
+                </>
+              )}
+              <Text style={s.small}>Registro permanente. SOMA no transfiere dinero.</Text>
+              <FormError text={draft.error || ""} />
+              <PrimaryButton
+                busy={busy}
+                disabled={!name || !draft.cents}
+                label={
+                  (draft.review ? "Revisar movimiento" : actionLabel) +
+                  (draft.cents ? " · " + money(draft.cents) : "")
+                }
+                onPress={() => {
+                  if (!draft.cents || !name) return;
+                  if (draft.review) setConfirm(draft.cents);
+                  else void save(draft.cents);
+                }}
+              />
+            </>
           )}
         </>
       ) : (
@@ -235,6 +282,9 @@ export function EntryForm({
                   gasto general se descontará de la ganancia.
                 </Text>
               )}
+              {kind !== "deposit" && kind !== "bill" && confirm! > book.balance && (
+                <FormError text="La caja quedará con saldo negativo. Comprueba los cobros y aportes." />
+              )}
               {kind === "withdrawal" && confirm! > available && (
                 <FormError text="El retiro compromete dinero previsto para compras o cuentas pendientes." />
               )}
@@ -244,11 +294,18 @@ export function EntryForm({
           <PrimaryButton
             label={month ? "Confirmar cierre" : bill ? "Confirmar abono" : "Confirmar movimiento"}
             busy={busy}
-            onPress={save}
+            onPress={() => void save(confirm ?? 0)}
           />
           <GhostButton
-            label={choosing ? "Volver" : bill ? "Ajustar abono" : "Cancelar"}
-            onPress={bill || choosing ? () => setConfirm(undefined) : close}
+            label={month ? "Cancelar" : "Volver y ajustar"}
+            onPress={
+              month
+                ? close
+                : () => {
+                    setError("");
+                    setConfirm(undefined);
+                  }
+            }
             disabled={busy}
           />
         </>

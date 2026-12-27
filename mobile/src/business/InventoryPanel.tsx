@@ -20,7 +20,7 @@ import { BusinessInput } from "./BusinessInput";
 import { currentIds } from "./offerHistory";
 import { ItemIcon } from "./ItemIcon";
 import { Choice, Browse } from "./Browse";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -465,7 +465,12 @@ export function StockSheet({
   const preview = totals();
   const balance =
     preview && offer ? purchaseBalance(data.stock.lots, today, target?.id ?? offer.id, preview.amount, data.stock.versions) : null;
+  const sending = useRef(false);
+  const reviewPurchase = !!target || !!waiting;
   async function send(body: object) {
+    if (sending.current) return;
+    sending.current = true;
+    setError("");
     setBusy(true);
     try {
       const receipt=await api<PurchaseReceipt>("business/" + (lot ? "discard" : "purchase"), session, {
@@ -478,6 +483,7 @@ export function StockSheet({
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
+      sending.current = false;
     }
   }
   function review() {
@@ -511,6 +517,7 @@ export function StockSheet({
           expiry: expiry || undefined,
           ...(target ? { replace: target.id, equivalent: true } : {}),
         };
+        if (!reviewPurchase) return void send(body);
         const stock = purchaseBalance(data.stock.lots, today, target?.id ?? id, amount, data.stock.versions);
         message =
           offer.name +
@@ -752,11 +759,11 @@ export function StockSheet({
                   today={today}
                   total={preview?.cents}
                 />
-                <Text style={s.small}>Tus recetas conservan su precio de referencia.</Text>
+                <Text style={s.small}>SOMA registra el pago y cualquier deuda. Tus recetas conservan su precio de referencia.</Text>
               </>
             )}
             <FormError text={error} />
-            <PrimaryButton label={lot ? "Revisar baja" : "Revisar compra"} busy={busy} onPress={review} />
+            <PrimaryButton label={lot ? "Revisar baja" : reviewPurchase ? "Revisar compra" : "Registrar compra" + (preview ? " · " + money(preview.cents) : "")} busy={busy} onPress={review} />
           </>
         )}
       </Sheet>

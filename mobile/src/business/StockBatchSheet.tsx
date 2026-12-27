@@ -5,7 +5,6 @@ import { s, Eyebrow } from "../member/ui";
 import { DateField, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { todayEcuador } from "../member/finance/input";
 import { useMovementDraft } from "../updateAccess";
-import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Browse } from "./Browse";
 import { BusinessInput } from "./BusinessInput";
 import { Breakdown } from "./PanelSummary";
@@ -50,7 +49,6 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
   const [expiry, setExpiry] = useState("");
   const [review, setReview] = useState<Review>();
   const [done, finish] = useState(false);
-  const [dialog, show] = useState<SomaDialogSpec | null>(null);
   const [busy, wait] = useState(false);
   const pending = useRef(false);
   const [error, fail] = useState("");
@@ -290,32 +288,20 @@ export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
               )}
               {!!expiry && <Text style={s.small}>Caducidad para todos los lotes · {expiry}</Text>}
               {!!error && <FormError text={error} />}
+              <Text style={s.small}>
+                Se descontarán los ingredientes y se guardarán las porciones
+                {review.output.length > 1 ? " y los sobrantes de las subrecetas" : ""}. Tu caja queda igual.
+              </Text>
               <PrimaryButton
                 busy={busy}
                 label="Guardar en inventario"
-                onPress={() =>
-                  show({
-                    title: "¿Terminaste de preparar?",
-                    tone: "forest",
-                    message: recipe.name + " · " + portions(Number(produced)),
-                    details: [{ label: "Costo total", value: money(review.total), highlight: true }],
-                    note:
-                      "Se descontarán los ingredientes y se guardarán las porciones" +
-                      (review.output.length > 1 ? " y los sobrantes de las subrecetas" : "") +
-                      ". Tu caja queda igual.",
-                    actions: [
-                      { label: "Volver", tone: "cancel" },
-                      { label: "Confirmar tanda", tone: "primary", onPress: () => void submit(review.total) },
-                    ],
-                  })
-                }
+                onPress={() => void submit(review.total)}
               />
             </>
           )}
           <GhostButton label="Corregir cantidades" onPress={back} />
         </>
       )}
-      <SomaDialog spec={dialog} onClose={() => show(null)} />
     </Sheet>
   );
 }

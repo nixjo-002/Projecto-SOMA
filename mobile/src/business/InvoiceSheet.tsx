@@ -354,37 +354,10 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
       const body = invoiceBody(doc, payment, data.stock.version);
       if (body.due && body.due < doc.purchased)
         throw Error("El vencimiento debe ser igual o posterior a la compra.");
-      ask({
-        title: "¿Registrar la compra?",
-        message:
-          doc.supplier +
-          " · " +
-          doc.number +
-          "\n" +
-          (doc.lines.length === 1
-            ? "Entrará un lote al inventario."
-            : doc.lines.length + " lotes entrarán al inventario."),
-        details: [
-          { label: "Total", value: money(total) },
-          { label: "Salida de caja · " + longDay(doc.purchased, today), value: money(body.paid) },
-          {
-            label: body.due ? "Por pagar hasta el " + longDay(body.due, today) : "Por pagar",
-            value: money(total - body.paid),
-          },
-        ],
-        actions: [
-          { label: "Volver", tone: "cancel" },
-          {
-            label: "Registrar compra",
-            tone: "primary",
-            onPress: () =>
-              void run(async () => {
-                const receipt=await api<PurchaseReceipt>("business/invoice", session, body);
-                saved(receipt);
-                close();
-              }),
-          },
-        ],
+      void run(async () => {
+        const receipt = await api<PurchaseReceipt>("business/invoice", session, body);
+        saved(receipt);
+        close();
       });
     } catch (e) {
       fail((e as Error).message);
@@ -634,6 +607,9 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                   purchased={doc.purchased}
                   total={total}
                 />
+                <Text style={s.small}>
+                  El pago se anotará en Caja el {longDay(doc.purchased, today)}. El saldo pendiente quedará a nombre del proveedor.
+                </Text>
               </>
             )}
           </>
@@ -648,8 +624,9 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     ? following >= 0
                       ? "Confirmar y seguir"
                       : "Confirmar ingrediente"
-                    : ["", "Revisar ingredientes", "Continuar al pago", "Revisar compra"][step]
+                    : ["", "Revisar ingredientes", "Continuar al pago", "Registrar compra · " + money(total)][step]
                 }
+                busy={busy}
                 onPress={next}
               />
             )}

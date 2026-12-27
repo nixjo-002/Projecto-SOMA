@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { api, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -144,59 +144,68 @@ export function CounterSaleSheet({
         ],
       });
   }
-  async function submit(expectedCost?: number) {
-    if (!cart.length || pending.current) return;
+  const request = useMemo(
+    () =>
+      basket && !choice && cart.length
+        ? { items: cartItems(cart), method, version: data.stock.version }
+        : undefined,
+    [basket, cart, choice, data.stock.version, method],
+  );
+  const [attempt, retry] = useState(0);
+  const [estimate, setEstimate] = useState<{ request: typeof request; value?: Review; error?: string }>();
+  const preview = estimate?.request === request ? estimate?.value : undefined;
+  const problem = estimate?.request === request ? estimate?.error : undefined;
+  useEffect(() => {
+    if (!request) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api<Review>("business/counter-cart", session, { ...request, confirm: false })
+        .then((value) => {
+          if (active) setEstimate({ request, value });
+        })
+        .catch((e: Error) => {
+          if (active) setEstimate({ request, error: e.message });
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [request, session, attempt]);
+
+  async function submit() {
+    if (!request || !preview || pending.current) return;
     Keyboard.dismiss();
     pending.current = true;
     wait(true);
     fail("");
     try {
-      const body = { items: cartItems(cart), method, version: data.stock.version };
       const response = await api<Review>("business/counter-cart", session, {
-        ...body,
-        confirm: expectedCost !== undefined,
-        expectedCost,
+        ...request,
+        confirm: true,
+        expectedCost: preview.cost,
       });
-      if (expectedCost !== undefined) {
-        if (!response.quote) throw new Error("Revisa el historial antes de repetir esta venta.");
-        saved(response.quote);
-        return;
-      }
-      const loss = response.profit < 0;
-      show({
-        title: loss ? "Vendes por debajo del costo" : "¿Ya entregaste y cobraste?",
-        tone: loss ? "danger" : "forest",
-        message:
-          units +
-          (units === 1 ? " unidad" : " unidades") +
-          " · " +
-          (method === "cash" ? "Efectivo" : "Transferencia"),
-        details: [
-          { label: "Cobro total", value: money(response.sale), highlight: true },
-          { label: "Producto sin empaque", value: money(response.prepared) },
-          ...(response.packaging ? [{ label: "Empaque", value: money(response.packaging) }] : []),
-          { label: loss ? "Pérdida" : "Ganancia", value: money(Math.abs(response.profit)), highlight: true },
-        ],
-        note:
-          (deductions.length
-            ? "Salida de inventario · " + deductions.join(" y ") + ". "
-            : "El inventario queda igual. ") +
-          "Confirma solo si recibiste el pago completo y entregaste todo.",
-        actions: [
-          { label: "Corregir", tone: "cancel" },
-          {
-            label: "Registrar venta",
-            tone: loss ? "danger" : "primary",
-            onPress: () => void submit(response.cost),
-          },
-        ],
-      });
+      if (!response.quote) throw new Error("Revisa el historial antes de repetir esta venta.");
+      saved(response.quote);
     } catch (e) {
       fail(e instanceof Error ? e.message : "Revisa el historial antes de repetir la venta.");
     } finally {
       pending.current = false;
       wait(false);
     }
+  }
+  function sell() {
+    if (!preview || pending.current) return;
+    if (preview.profit >= 0) return void submit();
+    show({
+      title: "Vendes por debajo del costo",
+      tone: "danger",
+      message: "Perderás " + money(-preview.profit) + " en esta venta.",
+      actions: [
+        { label: "Ajustar precio", tone: "cancel" },
+        { label: "Vender con pérdida", tone: "danger", onPress: () => void submit() },
+      ],
+    });
   }
   return (
     <Sheet
@@ -348,12 +357,46 @@ export function CounterSaleSheet({
               { label: "Transferencia", value: "transfer" },
             ]}
           />
-          {!!error && <FormError text={error} />}
-          <PrimaryButton
-            busy={busy}
-            label={"Revisar venta · " + money(amount)}
-            onPress={() => void submit()}
-          />
+          {preview && (
+            <>
+              <Text style={s.label}>
+                Costo {money(preview.cost)} · {preview.profit < 0 ? "Pérdida" : "Ganancia"}{" "}
+                {money(Math.abs(preview.profit))}
+              </Text>
+              {!!preview.packaging && (
+                <Text style={s.small}>Incluye {money(preview.packaging)} de empaque.</Text>
+              )}
+              <Text style={s.small}>
+                {deductions.length
+                  ? "Se descontarán " + deductions.join(" y ") + " del inventario."
+                  : "El inventario queda igual."}{" "}
+                Registra la venta solo si ya cobraste y entregaste todo.
+              </Text>
+            </>
+          )}
+          <FormError text={problem || error} />
+          {problem ? (
+            <GhostButton
+              label="Recalcular"
+              onPress={() => {
+                setEstimate(undefined);
+                retry((n) => n + 1);
+              }}
+            />
+          ) : (
+            <PrimaryButton
+              busy={busy}
+              disabled={!preview}
+              label={
+                !preview
+                  ? "Calculando costo…"
+                  : preview.profit < 0
+                    ? "Revisar pérdida"
+                    : "Registrar venta · " + money(preview.sale)
+              }
+              onPress={sell}
+            />
+          )}
         </>
       ) : (
         <>

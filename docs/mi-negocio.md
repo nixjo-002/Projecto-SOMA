@@ -1,5 +1,7 @@
 # SOMA · Mi negocio
 
+[Auditoría de confirmaciones y pasos repetidos · 27 de diciembre de 2026](mi-negocio/auditoria-confirmaciones.md)
+
 [Auditoría integral de Mi negocio · 26 de diciembre de 2026](mi-negocio/auditoria-integral-2026-12-26.md)
 
 [Auditoría de experiencia en la APK, recorridos y mediciones](mi-negocio/auditoria-android.md)

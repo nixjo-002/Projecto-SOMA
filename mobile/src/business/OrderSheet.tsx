@@ -244,6 +244,7 @@ function LineSheet({
       ],
     });
   }
+  const reviewOrder = !!order || !!request || !!closed || (q?.profit ?? 0) < 0;
   function schedule() {
     setAttempted(true);
     setError("");
@@ -268,6 +269,14 @@ function LineSheet({
       return;
     }
     const common = { delivery: slot.delivery, buffer: Number(buffer) };
+    const creation = {
+      ...common, quote: quote?.id, inquiry: request?.id, customer: adding ? "new" : customer,
+      newCustomer: adding ? contact : undefined, notes: instructions,
+    };
+    if (quote && !reviewOrder) {
+      Keyboard.dismiss();
+      return void send("orders", creation);
+    }
     const message = recipient.name + " · " + product;
     const details = [
       ...(adding ? [{ label: "Nuevo cliente", value: recipient.name }] : []),
@@ -297,7 +306,7 @@ function LineSheet({
         "Confirmar pedido",
         message,
         "orders",
-        { ...common, quote: quote!.id, inquiry: request?.id, customer: adding ? "new" : customer, newCustomer: adding ? contact : undefined, notes: instructions },
+        creation,
         false,
         details,
         (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
@@ -334,6 +343,12 @@ function LineSheet({
     }
   }
   function advance(o: Order, status: Status) {
+    const body = {
+      quote: o.quote, status, previousStatus: o.status, previousDelivery: o.delivery, payments: o.entries.length,
+    };
+    if (status === "ready" || (status === "delivered" && due(o) === 0 && !o.cart)) {
+      return void send("status", body);
+    }
     review(
       status === "delivered" ? deliveryAction(due(o)) : actions[status]!,
       selected?.name +
@@ -350,13 +365,7 @@ function LineSheet({
             ? deliveryBalance(due(o), o.paymentDue)
             : "Nuevo estado · " + labels[status]),
       "status",
-      {
-        quote: o.quote,
-        status,
-        previousStatus: o.status,
-        previousDelivery: o.delivery,
-        payments: o.entries.length,
-      },
+      body,
       status === "cancelled",
       status === "cancelled" ? undefined : finishingDetails(o.notes, plan),
     );
@@ -666,8 +675,14 @@ function LineSheet({
                 text={"Acorta las indicaciones en " + (instructions.length - 500) + " caracteres."}
               />
             )}
+            {!reviewOrder && slot && quote && (
+              <Text style={s.label}>
+                Entrega · {when(slot.delivery)} · {money(quote.snapshot.sale)}
+                {"\n"}El cobro se registra aparte.
+              </Text>
+            )}
             <PrimaryButton
-              label="Revisar pedido"
+              label={reviewOrder ? "Revisar pedido" : "Guardar pedido"}
               busy={busy}
               disabled={!!conflict || past || blocked || instructions.length > 500}
               onPress={schedule}
@@ -797,7 +812,8 @@ function LineSheet({
                     order={order}
                     balance={due(order)}
                     today={data.cash?.today ?? today}
-                    confirm={review}
+                    busy={busy}
+                    save={(body) => void send("payment-due", body)}
                   />
                 </>
               )}

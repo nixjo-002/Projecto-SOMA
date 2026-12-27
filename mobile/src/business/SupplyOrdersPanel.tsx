@@ -1,6 +1,6 @@
 import { stockId, purchaseBalance } from "./inventory";
 import { initialPayment, PurchasePaymentFields } from "./PurchasePaymentFields";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { Bar, Card, Eyebrow, s } from "../member/ui";
@@ -35,7 +35,7 @@ export function SupplyForm({
 
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
-  const [review, confirm] = useState<{ body: object; summary: string; cancel: boolean }>();
+  const [review, confirm] = useState<{ body: object; summary: string }>();
   const [version] = useState(data.stock.version);
   const [number] = useState(order?.number ?? (data.stock.supplies?.[0]?.number ?? 0) + 1);
   const item = data.offers.find((o) => o.id === id);
@@ -58,72 +58,41 @@ export function SupplyForm({
             "Cancelar los " +
             (order ? pending(order) : 0) +
             " paquetes pendientes. Se mantendrán los lotes recibidos y las cuentas por pagar.",
-          cancel: true,
         });
         return;
       }
       const packs = numberField(qty, "Paquetes", false, 1, order ? pending(order) : 100000);
-      const summary = packs + " × " + item.size + " " + item.unit;
-      if (!order) {
-        confirm({
-          body: { ...base, offer: id, packs, expected },
-          summary:
-            summary +
-            " · Entrega prevista el " +
-            date(expected) +
-            ". La orden se guarda sin enviar mensajes ni modificar caja o inventario.",
-          cancel: false,
-        });
-        return;
-      }
+      if (!order) return void send({ ...base, offer: id, packs, expected });
       const cents = numberField(cost, "Costo recibido", true, 1, 100000000);
       const { paid, due } = splitPurchase(cents, payment);
-      const balance = purchaseBalance(data.stock.lots, data.stock.today ?? today, id, item.size * packs, data.stock.versions);
-      confirm({
-        body: {
-          ...base,
-          packs,
-          cents,
-          expiry: expiry || undefined,
-          paid,
-          due,
-          cancel: false,
-        },
-        summary:
-          summary +
-          "\nInventario · " +
-          balance.before +
-          " " +
-          item.unit +
-          " + " +
-          packs * item.size +
-          " " +
-          item.unit +
-          " = " +
-          balance.after +
-          " " +
-          item.unit +
-          "\nCosto " +
-          money(cents) +
-          (expiry ? "\nCaducidad · " + date(expiry) : "") +
-          "\nSalida de caja · " +
-          money(paid) +
-          (due ? "\nDeuda · " + money(cents - paid) + " hasta el " + date(due) : "\nPago completo"),
-        cancel: false,
-      });
+      void send({ ...base, packs, cents, expiry: expiry || undefined, paid, due, cancel: false });
     } catch (e) {
       fail((e as Error).message);
     }
   }
-  async function send() {
-    if (!review || busy) return;
+  const sending = useRef(false);
+  const packs = /^\d+$/.test(qty.trim()) ? Number(qty) : 0;
+  const received =
+    item && order && packs > 0 && packs <= pending(order)
+      ? purchaseBalance(
+          data.stock.lots,
+          data.stock.today ?? today,
+          id,
+          item.size * packs,
+          data.stock.versions,
+        )
+      : null;
+  async function send(body: object) {
+    if (sending.current) return;
+    sending.current = true;
     wait(true);
     try {
-      await api(order ? "business/receive" : "business/supply", session, review.body);
+      await api(order ? "business/receive" : "business/supply", session, body);
       close();
       refresh();
     } catch (e) {
       fail((e as Error).message);
+      sending.current = false;
       wait(false);
     }
   }
@@ -147,9 +116,9 @@ export function SupplyForm({
         <>
           <Text style={s.text}>{review.summary}</Text>
           <PrimaryButton
-            tone={review.cancel ? "danger" : "forest"}
-            label={review.cancel ? "Confirmar cancelación" : order ? "Confirmar recepción" : "Guardar orden"}
-            onPress={send}
+            tone="danger"
+            label="Confirmar cancelación"
+            onPress={() => void send(review.body)}
             busy={busy}
           />
           <GhostButton
@@ -165,8 +134,8 @@ export function SupplyForm({
         <>
           {!order && (
             <Text style={s.small}>
-              Usa una orden si todavía esperas la entrega. Cuando recibas los paquetes, registra aquí la
-              cantidad y el pago. SOMA no envía la orden al proveedor.
+              La orden queda pendiente. No se envía al proveedor. Caja e inventario cambian cuando registres
+              la entrega.
             </Text>
           )}
           {!order &&
@@ -225,12 +194,21 @@ export function SupplyForm({
               <DateField value={expected} today={today} onChange={change} />
             </Field>
           )}
+          {received && item && order && (
+            <Text style={s.label}>
+              Quedarán {received.after} {item.unit} en inventario.{" "}
+              {packs === pending(order)
+                ? "Orden completa."
+                : "Paquetes pendientes · " + (pending(order) - packs)}
+            </Text>
+          )}
           <PrimaryButton
+            busy={busy}
             disabled={!item}
-            label={order ? "Revisar recepción" : "Revisar orden"}
+            label={order ? "Registrar recepción" : "Guardar orden"}
             onPress={() => check()}
           />
-          {order && <GhostButton label="Cancelar lo pendiente" onPress={() => check(true)} />}
+          {order && <GhostButton disabled={busy} label="Cancelar lo pendiente" onPress={() => check(true)} />}
         </>
       )}
       <FormError text={error} />
