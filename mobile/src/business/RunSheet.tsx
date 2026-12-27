@@ -34,6 +34,9 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
         Insumos {money(r.materials)} · Trabajo {money(r.labor)}
         {"\n"}Extras {money(r.extras)} · Empaque {money(r.packaging)}
       </Text>
+      {!!r.extraCost && (
+        <Text style={s.small}>Si pagaste el adicional, elige este pedido en Caja → Gasto pagado para evitar descontarlo dos veces.</Text>
+      )}
       {(r.reused > 0 || r.retained > 0) && (
         <Text style={s.small}>
           Reutilizado +{money(r.reused)} · Guardado −{money(r.retained)}

@@ -2,9 +2,19 @@
 
 Revisión local de `18229f42`, 27 de diciembre de 2026. El negocio de prueba fue Dulce Taller, con seis recetas, ocho productos y cero lotes iniciales. Se usaron copias desechables de PostgreSQL y los servicios de SOMA. Las observaciones de pantallas corresponden a lectura de código. Quedan pendientes el recorrido táctil, la cámara, el teclado, la legibilidad y los tiempos en un teléfono. La entrada de factura se probó con datos estructurados de prueba, sin evaluar reconocimiento óptico.
 
+## Seguimiento · Precios y pagos de adicionales
+
+Prueba local repetida tras los ajustes de las secciones 2 y 3. Al registrar tres bolsas de harina por $9,90, tanto con la oferta original como con una actualizada, la previsión para la torta de doce porciones fue de $13,59 con empaque. Al incluir las rosas de $3, ambas rutas dieron $16,59. El consumo real sumó $16,60 por el redondeo de lotes. Se entregó y cobró la venta de $33 y quedó el saldo del cliente en cero. La deuda al proveedor siguió en $9,90.
+
+En preparaciones, el costo de reposición toma el precio por paquete de la compra más reciente del mismo ingrediente, proveedor, unidad y presentación. Se compara la fecha de compra en Ecuador continental con la referencia manual y se desempata por registro. Una factura anterior no desplaza un precio posterior. Las versiones de receta, las cotizaciones guardadas y el costo de los lotes se conservan. La revisión web utiliza esa misma referencia para calcular el costo interno cuando se crea la cotización de la solicitud. Los precios al público no se actualizan automáticamente.
+
+**Recorrido para pagar un adicional.** Después de terminar la preparación, abrir Caja → Gasto pagado, elegir el pedido y confirmar el importe real completo. El movimiento queda enlazado a ese pedido. En la prueba se descontaron $3 de caja y el resultado mensual permaneció en $16,40. Se comprobó que repetir el envío no duplicara el pago y que otro gasto independiente sí redujera la utilidad del cierre. Usar «Otro gasto del negocio» para desembolsos independientes. Registrar el mismo adorno como gasto general aún puede duplicar el costo. Los registros antiguos no se clasifican automáticamente. El vínculo cubre un pago completo por adicional, sin abonos parciales.
+
+Aplicar la migración `1798332800000_business-extra-payment` antes de actualizar la API. La prueba se hizo en PostgreSQL local. Quedan por validar la selección táctil del pedido en el teléfono y el recorrido público desde el navegador.
+
 ## Seguimiento · Existencias tras actualizar precios
 
-Se repitieron los dos recorridos de la sección 1 tras corregir el inventario. En ambos se pudo elaborar la torta sin recomprar harina, entregar y liquidar los $33. El costo real fue $16,60, la ganancia $16,40 y la deuda de la factura $9,90. Los valores de la tabla original documentan el fallo previo. Siguen pendientes las diferencias entre estimaciones y la duplicación del gasto descritas en las secciones 2 y 3.
+Se repitieron los dos recorridos de la sección 1 tras corregir el inventario. En ambos se pudo elaborar la torta sin recomprar harina, entregar y liquidar los $33. El costo real fue $16,60, la ganancia $16,40 y la deuda de la factura $9,90. Los valores de la tabla original documentan el fallo previo. El seguimiento de precios y pagos recoge la revisión posterior de las secciones 2 y 3.
 
 En negocios con actividad `preparations`, el servidor agrupa las ofertas del mismo negocio que coinciden en nombre, proveedor, unidad y tamaño, sin distinguir mayúsculas. Se utiliza el destino del lote cuando ya hubo sustitución expresa. Los consumos utilizan primero los lotes vigentes que vencen antes y conservan el importe de cada lote. La agrupación no reescribe compras, consumos ni recetas. Las reservas mínimas previas se consolidan usando el mayor umbral hasta que el usuario lo edite.
 

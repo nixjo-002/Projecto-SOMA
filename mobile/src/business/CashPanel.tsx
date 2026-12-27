@@ -1,3 +1,4 @@
+import { Choice } from "./Browse";
 import { Amount, CashBars } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
 import { CashWeek } from "./CashWeek";
@@ -30,6 +31,7 @@ import {
   forecast,
   kinds,
   monthlyExpenses,
+  payableExtras,
   type Kind,
   type Book,
   type Bill,
@@ -52,7 +54,11 @@ export function EntryForm({
   reload,
   close,
   available,
-}: { action: Action; close: () => void; available: number } & Pick<Props, "book" | "session" | "reload">) {
+  extras: options = [],
+}: { extras?: ReturnType<typeof payableExtras>; action: Action; close: () => void; available: number } & Pick<
+  Props,
+  "book" | "session" | "reload"
+>) {
   const { kind, bill, month } = action;
   const [label, setLabel] = useState(bill?.label ?? month ?? "");
   const [amount, setAmount] = useState("");
@@ -61,6 +67,11 @@ export function EntryForm({
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<number | undefined>(month ? 0 : undefined);
   const [sequence] = useState(book.entries.length + 1);
+  const [extras] = useState(options);
+  const [target, selectTarget] = useState("");
+  const linked = extras.find((item) => item.key === target);
+  const choosing = kind === "expense" && extras.length > 0;
+  const name = linked?.label ?? label.trim();
   function check() {
     try {
       if (!label.trim()) throw new Error("Escribe el concepto.");
@@ -82,7 +93,8 @@ export function EntryForm({
       await api("business/cash", session, {
         sequence,
         kind,
-        label: label.trim(),
+        label: name.slice(0, 100),
+        extraQuote: linked?.key,
         cents: confirm,
         bill: bill?.sequence,
         due: kind === "bill" ? deadline : undefined,
@@ -105,49 +117,90 @@ export function EntryForm({
                 date(book.today) +
                 ". Las compras de inventario y los cobros de pedidos ya se incluyen automáticamente."}
           </Text>
-          {bill ? (
-            <Text style={s.label}>
-              {bill.supplier ?? bill.label} · Cuenta #{bill.sequence}
-              {"\n"}
-              {bill.item ? bill.item + " · " : ""}Pendiente {money(bill.remaining)}
+          {kind === "expense" && !choosing && (
+            <Text style={s.small}>
+              Este gasto reduce la ganancia. Para pagar un adicional, primero termina la preparación y revisa
+              si el pago ya figura en Caja.
             </Text>
-          ) : (
-            <Field label="Concepto o proveedor">
-              <BusinessInput
-                accessibilityLabel="Concepto o proveedor"
-                maxLength={100}
-                value={label}
-                onChangeText={setLabel}
+          )}
+          {choosing && (
+            <Field label="¿Qué pagaste?">
+              <Choice
+                hint="Buscar pedido o cliente"
+                items={[
+                  { key: "general", label: "Otro gasto del negocio" },
+                  ...extras.map((item) => ({ key: item.key, label: item.label + " · " + money(item.cents) })),
+                ]}
+                selected={target}
+                onPick={(key) => {
+                  selectTarget(key);
+                  setError("");
+                }}
               />
+              <Text style={s.small}>
+                Elige el pedido si el adicional ya forma parte del costo de producción.
+              </Text>
             </Field>
           )}
-          <Field label={bill ? "Importe del abono (USD)" : "Importe (USD)"}>
-            <BusinessInput
-              accessibilityLabel="Importe"
-              selectTextOnFocus
-              currency
-              keyboardType="decimal-pad"
-              maxLength={12}
-              value={amount}
-              onChangeText={setAmount}
-            />
-          </Field>
-          {bill && (
-            <GhostButton
-              label="Usar saldo completo"
-              onPress={() => setAmount((bill.remaining / 100).toFixed(2))}
-            />
+          {linked ? (
+            <>
+              <Text style={s.title}>{money(linked.cents)}</Text>
+              <PrimaryButton label="Revisar pago del adicional" onPress={() => setConfirm(linked.cents)} />
+            </>
+          ) : (
+            (!choosing || target === "general") && (
+              <>
+                {bill ? (
+                  <Text style={s.label}>
+                    {bill.supplier ?? bill.label} · Cuenta #{bill.sequence}
+                    {"\n"}
+                    {bill.item ? bill.item + " · " : ""}Pendiente {money(bill.remaining)}
+                  </Text>
+                ) : (
+                  <Field label="Concepto o proveedor">
+                    <BusinessInput
+                      accessibilityLabel="Concepto o proveedor"
+                      maxLength={100}
+                      value={label}
+                      onChangeText={setLabel}
+                    />
+                  </Field>
+                )}
+                <Field label={bill ? "Importe del abono (USD)" : "Importe (USD)"}>
+                  <BusinessInput
+                    accessibilityLabel="Importe"
+                    selectTextOnFocus
+                    currency
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    value={amount}
+                    onChangeText={setAmount}
+                  />
+                </Field>
+                {bill && (
+                  <GhostButton
+                    label="Usar saldo completo"
+                    onPress={() => setAmount((bill.remaining / 100).toFixed(2))}
+                  />
+                )}
+                {kind === "bill" && (
+                  <Field label="Vencimiento">
+                    <DateField today={book.today} value={deadline} onChange={setDeadline} />
+                  </Field>
+                )}
+                <PrimaryButton label={bill ? "Revisar abono" : "Revisar movimiento"} onPress={check} />
+              </>
+            )
           )}
-          {kind === "bill" && (
-            <Field label="Vencimiento">
-              <DateField today={book.today} value={deadline} onChange={setDeadline} />
-            </Field>
-          )}
-          <PrimaryButton label={bill ? "Revisar abono" : "Revisar movimiento"} onPress={check} />
         </>
       ) : (
         <>
-          <Text style={s.title}>{bill?.supplier ?? label.trim()}</Text>
+          <Text style={s.title}>{bill?.supplier ?? name}</Text>
+          {linked && (
+            <Text style={s.text}>
+              Este pago sale de Caja. El pedido ya incluye el costo y tu ganancia se mantiene.
+            </Text>
+          )}
           {month ? (
             <Text style={s.text}>
               Se guardará un resumen permanente de caja y resultado para este mes terminado. Solo puedes
@@ -171,10 +224,16 @@ export function EntryForm({
                 {kind === "bill"
                   ? "Vence el " +
                     date(deadline) +
-                    ". Cuenta como gasto ahora y se descontará de caja al pagar."
+                    ". Cuenta como gasto ahora y se descontará de caja al pagar. Evita incluir costos ya registrados en un pedido."
                   : "Saldo de caja después del movimiento · " +
                     money(book.balance + (kind === "deposit" ? confirm! : -confirm!))}
               </Text>
+              {!linked && kind === "expense" && extras.some((e) => e.cents === confirm) && (
+                <Text style={s.fine}>
+                  Hay un adicional por este importe. Si corresponde a ese pedido, vuelve y selecciónalo. Como
+                  gasto general se descontará de la ganancia.
+                </Text>
+              )}
               {kind === "withdrawal" && confirm! > available && (
                 <FormError text="El retiro compromete dinero previsto para compras o cuentas pendientes." />
               )}
@@ -187,8 +246,8 @@ export function EntryForm({
             onPress={save}
           />
           <GhostButton
-            label={bill ? "Ajustar abono" : "Cancelar"}
-            onPress={bill ? () => setConfirm(undefined) : close}
+            label={choosing ? "Volver" : bill ? "Ajustar abono" : "Cancelar"}
+            onPress={bill || choosing ? () => setConfirm(undefined) : close}
             disabled={busy}
           />
         </>
@@ -446,8 +505,8 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
             <Eyebrow>Cuentas y movimientos de caja</Eyebrow>
             {entries.map((e) => (
               <Text key={e.sequence} style={s.text}>
-                #{e.sequence} · {date(e.day)} · {kinds[e.kind]} {e.bill ? "#" + e.bill : ""} · {e.label} ·{" "}
-                {money(e.cents)}
+                #{e.sequence} · {date(e.day)} · {e.extraQuote ? "Adicional del pedido" : kinds[e.kind]}{" "}
+                {e.bill ? "#" + e.bill : ""} · {e.label} · {money(e.cents)}
               </Text>
             ))}
             {!entries.length && <Text style={s.small}>Sin registros.</Text>}
@@ -457,6 +516,7 @@ export function CashPanel({ bills, book, data, session, reload, orders }: Props)
       {action && (
         <EntryForm
           action={action}
+          extras={action.kind === "expense" ? payableExtras(book, data) : undefined}
           book={book}
           session={session}
           reload={reload}

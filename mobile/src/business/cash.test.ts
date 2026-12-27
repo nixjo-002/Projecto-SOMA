@@ -1,5 +1,13 @@
 import { it, expect } from "vitest";
-import { recentCashDays, receivables, cashPeriod, forecast, monthlyExpenses, type Book } from "./cash";
+import {
+  payableExtras,
+  recentCashDays,
+  receivables,
+  cashPeriod,
+  forecast,
+  monthlyExpenses,
+  type Book,
+} from "./cash";
 import type { Order } from "./orders";
 
 const entry = {
@@ -249,4 +257,27 @@ it("mantiene saldo negativo en un día sin actividad y respeta el día bisiesto"
   const input = { ...book, today: "2028-03-01", days: [{ day: "2028-02-29", incoming: 50, outgoing: 100 }] };
   expect(recentCashDays(input)[5].day).toBe("2028-02-29");
   expect(cashPeriod(input, input.today)).toMatchObject({ opening: -50, closing: -50, change: 0 });
+});
+
+it("un pago vinculado sale de caja sin volver a restarlo de la ganancia", () => {
+  const order = {
+    quote: "abc",
+    customer: "x",
+    product: "Torta",
+    delivery: "2026-12-25T12:00",
+    status: "delivered",
+    production: { result: { extraCost: 300 } },
+  } as Order;
+  const data = { orders: [order], quotes: [], customers: [{ id: "x", name: "Ana", phone: "" }] };
+  expect(payableExtras(book, data)).toMatchObject([{ key: "abc", cents: 300 }]);
+  const expense = { ...entry, kind: "expense" as const, cents: 300 };
+  const paid = {
+    ...book,
+    entries: [
+      { ...expense, extraQuote: "abc" },
+      { ...expense, sequence: 2 },
+    ],
+  };
+  expect(payableExtras(paid, data)).toEqual([]);
+  expect(monthlyExpenses(paid, "2026-12")).toBe(300);
 });

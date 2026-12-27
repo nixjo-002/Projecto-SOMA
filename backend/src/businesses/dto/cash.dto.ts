@@ -1,5 +1,6 @@
 import {
   IsIn,
+  IsUUID,
   IsInt,
   IsString,
   Length,
@@ -9,6 +10,9 @@ import {
   Matches,
 } from 'class-validator';
 export class CashDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  extraQuote?: string;
   @IsInt() @Min(1) @Max(2147483647) sequence: number;
   @IsIn(['expense', 'bill', 'payment', 'deposit', 'withdrawal', 'close']) kind:
     'expense' | 'bill' | 'payment' | 'deposit' | 'withdrawal' | 'close';

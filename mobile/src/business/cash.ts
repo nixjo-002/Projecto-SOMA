@@ -13,6 +13,7 @@ export const kinds = {
 };
 export type Kind = keyof typeof kinds;
 type Entry = {
+  extraQuote?: string | null;
   invoice?: string;
   supply?: number | null;
   sequence: number;
@@ -77,12 +78,33 @@ export function cashPeriod(book: Book, period: string) {
   };
 }
 
+export function payableExtras(book: Book, data: Pick<Workshop, "orders" | "quotes" | "customers">) {
+  const paid = new Set(book.entries.map((e) => e.extraQuote));
+  const clients = new Map(data.customers.map((c) => [c.id, c.name]));
+  const names = new Map(data.quotes.map((q) => [q.id, q.snapshot.extra?.name]));
+  return data.orders.flatMap((o) => {
+    const cents = o.production?.result?.extraCost;
+    if (!cents || paid.has(o.quote) || !["ready", "delivered", "cancelled"].includes(o.status)) return [];
+    const date = o.delivery.slice(0, 10).split("-").reverse().join("/");
+    const title = names.get(o.quote) ?? "Adicional";
+    const client = clients.get(o.customer) ?? "Pedido";
+    return [
+      {
+        key: o.quote,
+        label: [title, client, o.product, date, o.delivery.slice(11, 16)].join(" · "),
+        cents,
+      },
+    ];
+  });
+}
+
 export function monthlyExpenses(book: Book | undefined, month: string) {
   return (
     book?.entries
       .filter(
         (e) =>
-          e.day.startsWith(month) && (e.kind === "expense" || (e.kind === "bill" && !e.supply && !e.invoice)),
+          e.day.startsWith(month) &&
+          ((e.kind === "expense" && !e.extraQuote) || (e.kind === "bill" && !e.supply && !e.invoice)),
       )
       .reduce((s, e) => s + e.cents, 0) ?? 0
   );

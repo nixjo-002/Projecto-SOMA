@@ -43,7 +43,7 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  )
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
- coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,b.extra_quote AS "extraQuote",inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
  FROM business_cash b LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
  LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE b.business_id=$1) e),'[]') AS entries
  `,
@@ -65,12 +65,14 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
     const book = await cashBook(client, id);
     const { sequence, kind, cents, bill, due } = dto;
     const label = dto.label.trim();
+    const extraQuote = dto.extraQuote?.toLowerCase();
     const existing = book.entries[sequence - 1];
     if (
       existing &&
       existing.kind === kind &&
       existing.label === label &&
       existing.cents === cents &&
+      (existing.extraQuote ?? undefined) === extraQuote &&
       (existing.bill ?? undefined) === bill &&
       (existing.due ?? undefined) === due
     )
@@ -92,6 +94,26 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
         new Date(due).toISOString().slice(0, 10) !== due)
     )
       throw new BadRequestException('Fecha inválida.');
+    if (extraQuote !== undefined) {
+      if (kind !== 'expense')
+        throw new BadRequestException('Elige un pago de adicional.');
+      if (book.entries.some((e) => e.extraQuote === extraQuote))
+        throw new ConflictException(
+          'Ya registraste el pago de este adicional.',
+        );
+      const result = await client.query(
+        `SELECT 1 FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
+         WHERE o.business_id=$1 AND o.quote=$2 AND q.snapshot ? 'extra'
+         AND o.status IN ('ready','delivered','cancelled')
+         AND (o.production#>>'{result,extraCost}')::bigint=$3 AND $3::bigint>0
+         FOR UPDATE OF o`,
+        [id, extraQuote, cents],
+      );
+      if (!result.rowCount)
+        throw new ConflictException(
+          'Revisa el pedido terminado y el importe real de su adicional.',
+        );
+    }
     if (bill) {
       const debt = book.bills.find((e) => e.sequence === bill);
       if (!debt || debt.remaining < cents || label !== debt.label)
@@ -114,7 +136,7 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
         .filter(
           (e) =>
             e.day.startsWith(label) &&
-            (e.kind === 'expense' ||
+            ((e.kind === 'expense' && !e.extraQuote) ||
               (e.kind === 'bill' && !e.supply && !e.invoice)),
         )
         .reduce((s, e) => s + e.cents, 0);
@@ -137,8 +159,19 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
       };
     }
     await client.query(
-      'INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,bill,snapshot,day) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [id, sequence, kind, label, cents, due, bill, snapshot, book.today],
+      'INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,bill,snapshot,day,extra_quote) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [
+        id,
+        sequence,
+        kind,
+        label,
+        cents,
+        due,
+        bill,
+        snapshot,
+        book.today,
+        extraQuote,
+      ],
     );
     return { sequence };
   });
