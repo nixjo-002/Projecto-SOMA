@@ -61,3 +61,25 @@ export function profileTotals(value: Estimate) {
   const includesWork = !!(value.rate || value.goal || value.hours || value.days);
   return estimateCosts(value, includesWork ? 60 : 0);
 }
+
+// Empty services are omitted, never inferred from another expense.
+export function excludedServices(v: Estimate) {
+  return [!v.monthlyLight && !v.bill && "luz", !v.water && "agua", !v.refill && "gas"]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export function monthlyBatchOptions(days: string) {
+  if (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 31) return [];
+  return [1, 2, 3].map((n) => ({ key: String(Number(days) * n), label: n + " al día" }));
+}
+
+export function serviceBreakdown(value: Estimate) {
+  const amounts = estimateCosts(value, 0);
+  return [
+    { label: "Luz", cents: amounts.electricity, batches: value.monthlyBatches },
+    { label: "Agua", cents: amounts.water, batches: value.waterBatches },
+    { label: "Gas", cents: amounts.gas, batches: value.batches },
+    { label: "Otros gastos", cents: amounts.other, batches: "" },
+  ].filter((row) => row.cents > 0);
+}

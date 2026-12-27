@@ -1,8 +1,11 @@
+import { IngredientAmount } from "./IngredientAmount";
+import { measureIngredient, type Measurement } from "./recipeMeasure";
+import { stockAmount } from "./purchaseReview";
 import { Details } from "./Details";
 import type { ReactNode } from "react";
 import type { NextStep } from "./guidance";
 import { CostGuide } from "./CostGuide";
-import { defaultEstimate, estimateCosts } from "./batchCosts";
+import { serviceBreakdown, excludedServices, defaultEstimate, estimateCosts } from "./batchCosts";
 import { FieldIssue } from "./editorFields";
 import { BusinessInput } from "./BusinessInput";
 import { Photo, pickPhoto } from "./Photo";
@@ -33,7 +36,6 @@ import {
 } from "./model";
 import {
   basics,
-  grossAmount,
   draftFor,
   draftCost,
   ingredients,
@@ -54,7 +56,7 @@ type Props = {
   saved: (next?: NextStep) => void;
   supply: (done: (offer?: Offer) => void) => ReactNode;
 };
-type Editing = { index: number; part: boolean; id: string; quantity: string; waste: string };
+type Editing = Measurement & { index: number; part: boolean; id: string };
 
 export function RecipeEditor({ data, original, session, close, saved, supply }: Props) {
   useMovementDraft(true);
@@ -182,7 +184,10 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
     fail("");
     try {
       if (line) {
-        const entry = readLine(line.part, line.id, line.quantity, line.waste);
+        if (!line.part && !selected) throw Error("Elige un ingrediente.");
+        const entry = selected
+          ? measureIngredient(line.id, selected.unit, line).entry
+          : readLine(true, line.id, line.quantity, "0");
         const lines = [...draft.lines];
         lines[line.index] = entry;
         ingredients(lines);
@@ -259,9 +264,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
     return (
       (o?.name ?? "Insumo") +
       " · " +
-      item.quantity +
-      " " +
-      o?.unit +
+      stockAmount(item.quantity, o?.unit ?? "") +
       " · " +
       o?.supplier +
       (item.waste ? " · Merma " + item.waste + " %" : "")
@@ -302,6 +305,12 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
   const usual = useDefaults ? estimateCosts(estimate, activeMinutes) : null;
   const emptyList = step === 1 && !line && !draft.lines.length;
   const total = step === 4 ? times(draft) : null;
+  const ingredientTotal = useMemo(
+    () => (draft.lines.length ? draftCost(draft.lines, offers, { active: 0, hourly: 0, extras: 0 }) : null),
+    [draft.lines, offers],
+  );
+  const services = total && guided ? serviceBreakdown(estimate) : [];
+  const omitted = guided ? excludedServices(estimate) : "";
   const estimateBatch = total && draftCost(draft.lines, offers, total);
   if (adding)
     return supply((offer) => {
@@ -384,6 +393,11 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               ? "Toca un ingrediente para cambiar la cantidad o quitarlo."
               : "Agrega lo que necesitas para una tanda de " + portions(Number(draft.portions)) + "."}
           </Text>
+          {ingredientTotal && (
+            <Text accessibilityLiveRegion="polite" style={s.label}>
+              Ingredientes · {money(ingredientTotal.cents)} para {portions(Number(draft.portions))}
+            </Text>
+          )}
           {counts < 80 &&
             (emptyList ? (
               <PrimaryButton
@@ -397,7 +411,9 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               />
             ))}
           {!!extra.length && (
-            <Text style={s.small}>Los insumos nuevos ya están guardados aunque salgas de la receta.</Text>
+            <Text style={s.small}>
+              Los ingredientes nuevos ya están guardados aunque salgas de la receta.
+            </Text>
           )}
           {draft.lines.length - counts < 20 && data.recipes.some((r) => r.family !== original?.family) && (
             <GhostButton
@@ -448,11 +464,11 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                           </Text>
                           {!current.has(key) && <Text style={s.small}>Precio anterior</Text>}
                           <Text style={s.small}>
-                            {money(o.cents)} por {o.size} {o.unit}
+                            {money(o.cents)} por {stockAmount(o.size, o.unit)}
                           </Text>
-                          <Text style={{ fontSize: 15, color: brand.forest, fontWeight: "700" }}>
-                            {unitPrice(o)}
-                          </Text>
+                          {o.size !== (o.unit === "u" ? 1 : 1000) && (
+                            <Text style={s.label}>{unitPrice(o)}</Text>
+                          )}
                         </View>
                       </View>
                     );
@@ -461,72 +477,41 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
             items={line.part ? subOptions : options}
             selected={line.id}
             onPick={(id) => {
-              edit({ ...line, id });
+              const incompatible = selected && selected.unit !== offers.get(id)?.unit;
+              edit(
+                incompatible
+                  ? { id, index: line.index, part: false, waste: "0", quantity: "" }
+                  : { ...line, id },
+              );
               fail("");
             }}
           />
-          {!!line.id && (
-            <>
-              <Field
-                label={
-                  line.part
-                    ? "Porciones necesarias"
-                    : "Cantidad que usas por tanda" + (selected ? " (" + selected.unit + ")" : "")
-                }
-                error={warning("quantity")}
-              >
-                <BusinessInput
-                  {...controls("quantity")}
-                  keyboardType="number-pad"
-                  accessibilityLabel="Cantidad necesaria"
-                  value={line.quantity}
-                  onChangeText={(quantity) => {
-                    edit({ ...line, quantity });
-                    fail("");
-                  }}
-                />
-              </Field>
-              {!line.part && (
-                <>
-                  <Details
-                    label={
-                      Number(line.waste) > 0
-                        ? "Merma · " + line.waste + " %"
-                        : "¿Se pierde una parte al prepararlo?"
-                    }
-                    initiallyOpen={Number(line.waste) > 0}
-                  >
-                    <Field
-                      label="Porcentaje que se pierde (%)"
-                      hint="Es la parte que se pierde al preparar el ingrediente. Si usas todo, deja 0."
-                      error={warning("waste")}
-                    >
-                      <BusinessInput
-                        {...controls("waste")}
-                        keyboardType="number-pad"
-                        accessibilityLabel="Merma"
-                        value={line.waste}
-                        onChangeText={(waste) => {
-                          edit({ ...line, waste });
-                          fail("");
-                        }}
-                      />
-                    </Field>
-                  </Details>
-                  {selected &&
-                    /^\d+$/.test(line.quantity) &&
-                    Number(line.quantity) > 0 &&
-                    Number(line.quantity) <= 1e7 &&
-                    /^\d{1,2}$/.test(line.waste) && (
-                      <Text style={s.label}>
-                        Necesitas por tanda ·{" "}
-                        {grossAmount(Number(line.quantity), selected.unit, Number(line.waste))}{" "}
-                        {selected.unit}
-                      </Text>
-                    )}
-                </>
-              )}
-            </>
+          {selected && (
+            <IngredientAmount
+              line={line}
+              offer={selected}
+              controls={controls}
+              report={setIssue}
+              issue={issue}
+              change={(patch) => {
+                edit({ ...line, ...patch });
+                fail("");
+              }}
+            />
+          )}
+          {line.part && !!line.id && (
+            <Field label="Porciones necesarias" error={warning("quantity")}>
+              <BusinessInput
+                {...controls("quantity")}
+                keyboardType="number-pad"
+                accessibilityLabel="Cantidad necesaria"
+                value={line.quantity}
+                onChangeText={(quantity) => {
+                  edit({ ...line, quantity });
+                  fail("");
+                }}
+              />
+            </Field>
           )}
         </>
       )}
@@ -574,6 +559,7 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
               <Text style={s.small}>
                 En el siguiente paso sumamos los ingredientes. El empaque se añade al crear el producto.
               </Text>
+              {!!omitted && <Text style={s.label}>Sin incluir {omitted}.</Text>}
               <GhostButton label="Ajustar solo para esta receta" onPress={() => adjust(true)} />
             </>
           ) : (
@@ -633,8 +619,8 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                 <Eyebrow>Costo de la tanda sin empaque</Eyebrow>
                 <Text style={s.title}>{money(estimateBatch.cents)}</Text>
                 <Text style={s.text}>
-                  Para cubrir la tanda al vender todas las porciones, cobra al menos{" "}
-                  {money(Math.ceil(estimateBatch.cents / Number(draft.portions)))} por porción.
+                  {money(Math.ceil(estimateBatch.cents / Number(draft.portions)))} por porción para cubrir
+                  estos costos si vendes toda la tanda. Aún falta sumar tu ganancia.
                 </Text>
               </>
             )}
@@ -647,18 +633,47 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
                   ]
                 : [["Trabajo", total.active + " min a " + money(total.hourly) + "/h"]]),
               ["Espera", total.waiting + " min"],
-              ["Luz, agua, gas y otros gastos", money(total.extras)],
+              ["Servicios y otros gastos", money(total.extras)],
             ].map(([label, value]) => (
               <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
                 <Text style={s.text}>{label}</Text>
                 <Text style={s.label}>{value}</Text>
               </View>
             ))}
+            {!!services.length && (
+              <Details label="Cómo se repartieron los gastos">
+                {services.map(({ label, cents, batches }) => (
+                  <View key={label} style={[s.row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
+                    <Text style={s.text}>
+                      {label}
+                      {batches ? " · " + batches + (batches === "1" ? " tanda" : " tandas") : ""}
+                    </Text>
+                    <Text style={s.label}>{cents < 0.5 ? "Menos de $0,01" : money(Math.round(cents))}</Text>
+                  </View>
+                ))}
+                {services.some((row) => !Number.isInteger(row.cents)) && (
+                  <Text style={s.small}>
+                    Los importes se muestran redondeados. SOMA suma las fracciones de centavo antes de
+                    redondear el total.
+                  </Text>
+                )}
+              </Details>
+            )}
+            {!!total.active && !total.hourly && (
+              <Text style={s.label}>Tu tiempo de trabajo quedó fuera del costo.</Text>
+            )}
+            {!!omitted && (
+              <Text style={s.label}>
+                Sin incluir {omitted}. Revisa si falta algún gasto antes de fijar el precio.
+              </Text>
+            )}
+            {!guided && !total.extras && <Text style={s.label}>No has sumado gastos de servicios.</Text>}
             {counts < draft.lines.length && (
               <Text style={s.small}>Al cotizar se suman las tandas y los tiempos de las subrecetas.</Text>
             )}
           </Card>
-          <Details label="Ver o corregir ingredientes, tiempos y costos">
+          <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
+          <Details label="Ver ingredientes y tiempos">
             <Browse items={draft.lines} label={describe} hint="Buscar en la tanda">
               {(item) => (
                 <View style={s.row} key={draft.lines.indexOf(item)}>
@@ -669,7 +684,6 @@ export function RecipeEditor({ data, original, session, close, saved, supply }: 
             </Browse>
             <StageList stages={total.stages} />
             {!!draft.steps && <Text style={s.text}>{draft.steps}</Text>}
-            <GhostButton label="Ajustar mis costos" disabled={busy} onPress={() => page(3)} />
             <GhostButton label="Corregir tiempos" disabled={busy} onPress={() => page(2)} />
             <GhostButton label="Corregir ingredientes" disabled={busy} onPress={() => page(1)} />
           </Details>

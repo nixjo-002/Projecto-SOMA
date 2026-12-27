@@ -1,10 +1,16 @@
 import { useRef, useState } from "react";
 import { Text } from "react-native";
 import { Card, Eyebrow, s } from "../member/ui";
-import { Field, GhostButton, Segmented } from "../member/finance/kit";
+import { Chips, Field, GhostButton, Segmented } from "../member/finance/kit";
 import { BusinessInput } from "./BusinessInput";
 import { money } from "./model";
-import { estimateCosts, profileTotals, type Estimate } from "./batchCosts";
+import {
+  emptyEstimate,
+  monthlyBatchOptions,
+  estimateCosts,
+  profileTotals,
+  type Estimate,
+} from "./batchCosts";
 
 export function CostGuide({
   value,
@@ -41,6 +47,7 @@ export function CostGuide({
       </Field>
     );
   }
+  const options = monthlyBatchOptions(value.days);
   const laborDraft = useRef(value);
   const lightDraft = useRef(value);
   let total: ReturnType<typeof estimateCosts> | undefined;
@@ -48,6 +55,17 @@ export function CostGuide({
     total = profile ? profileTotals(value) : estimateCosts(value, active);
   } catch {
     /* El botón de revisión indica el campo pendiente. */
+  }
+  let labor = total;
+  if (!total && active) {
+    try {
+      labor = estimateCosts(
+        { ...emptyEstimate, rate: value.rate, goal: value.goal, days: value.days, hours: value.hours },
+        active,
+      );
+    } catch {
+      /* Still entering hours. */
+    }
   }
   const component = (cents: number) =>
     cents > 0 && cents < 0.5 ? "menos de $0,01" : money(Math.round(cents));
@@ -106,24 +124,31 @@ export function CostGuide({
               {input("hours", "Horas de producción por día", "5")}
             </>
           )}
-          {total && !profile && (
+          {labor && !profile && (
             <Text style={s.label}>
-              {money(total.hourly)} por hora · {money(total.labor)} en esta tanda
+              {money(labor.hourly)} por hora · {money(labor.labor)} por {active} min de trabajo
             </Text>
           )}
         </Card>
       )}
       <Text style={s.small}>
-        Completa solo lo que usas. Si dejas una sección vacía, ese gasto queda fuera del cálculo.
+        Añade los gastos que conoces. SOMA los reparte entre las tandas. Los que dejes en blanco quedarán
+        fuera del costo.
       </Text>
       {!light ? (
         <GhostButton label="Añadir luz" onPress={() => showLight(true)} />
       ) : (
         <Card>
           <Eyebrow>Luz · opcional</Eyebrow>
-          <GhostButton
-            label={byDevice ? "Usar gasto mensual del negocio" : "Calcular con la factura y el equipo"}
-            onPress={() => {
+          <Segmented
+            adaptive
+            value={byDevice ? "device" : "monthly"}
+            options={[
+              { value: "monthly", label: "Por mes" },
+              { value: "device", label: "Por equipo" },
+            ]}
+            onChange={(mode) => {
+              if ((mode === "device") === byDevice) return;
               const prior = lightDraft.current;
               lightDraft.current = value;
               device(!byDevice);
@@ -156,9 +181,21 @@ export function CostGuide({
             <>
               <Text style={s.text}>
                 Reparte el gasto del negocio entre tandas similares. Si la factura es de toda la casa, usa la
-                opción de factura y equipo.
+                opción «Por equipo».
               </Text>
               {input("monthlyLight", "Luz del negocio al mes (USD)", "12", true)}
+              {!!options.length && (
+                <>
+                  <Text style={s.small}>
+                    En tus {value.days} días de trabajo, ¿cuántas tandas haces al día?
+                  </Text>
+                  <Chips
+                    items={options}
+                    selected={value.monthlyBatches}
+                    onPick={(monthlyBatches) => change({ ...value, monthlyBatches })}
+                  />
+                </>
+              )}
               {input("monthlyBatches", "Tandas que produces al mes", "40")}
             </>
           )}
@@ -191,6 +228,12 @@ export function CostGuide({
             Usa solo la parte de la factura que corresponde al negocio, incluida la limpieza.
           </Text>
           {input("water", "Gasto de agua del negocio (USD)", "6", true)}
+          {!!value.monthlyBatches && !value.waterBatches && (
+            <GhostButton
+              label={"Usar las mismas " + value.monthlyBatches + " tandas de la luz"}
+              onPress={() => change({ ...value, waterBatches: value.monthlyBatches })}
+            />
+          )}
           {input("waterBatches", "Tandas durante ese período", "40")}
           {total && !!value.water && <Text style={s.label}>Agua por tanda · {component(total.water)}</Text>}
           <GhostButton
@@ -208,6 +251,12 @@ export function CostGuide({
         <Card>
           <Eyebrow>Gas · opcional</Eyebrow>
           {input("refill", "Costo de la recarga (USD)", "3", true)}
+          {!!value.monthlyBatches && !value.batches && (
+            <GhostButton
+              label={"Me dura un mes · " + value.monthlyBatches + " tandas"}
+              onPress={() => change({ ...value, batches: value.monthlyBatches })}
+            />
+          )}
           {input("batches", "¿Para cuántas tandas similares alcanza?", "20")}
           <Text style={s.small}>
             Si compartes el gas con tu hogar, usa solo la parte de la recarga que dedicas al negocio.
@@ -243,8 +292,8 @@ export function CostGuide({
             por porción
           </Text>
           <Text style={s.small}>
-            Faltan ingredientes y empaque. Guardaremos {money(total.hourly)}/h y {money(total.extras)} de
-            gastos por tanda. Estos ajustes solo se aplican a esta receta.
+            El siguiente paso incluye los ingredientes. El empaque se añade al crear el producto. Estos
+            ajustes solo se aplican a esta receta.
           </Text>
         </Card>
       )}

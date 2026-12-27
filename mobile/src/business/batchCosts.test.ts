@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { defaultEstimate, profileTotals, estimateCosts, emptyEstimate } from "./batchCosts";
+import {
+  serviceBreakdown,
+  excludedServices,
+  monthlyBatchOptions,
+  defaultEstimate,
+  profileTotals,
+  estimateCosts,
+  emptyEstimate,
+} from "./batchCosts";
 const sample = { ...emptyEstimate, goal: "600", hours: "5", days: "20" };
 it("usa solo los minutos activos y reparte luz y gas por tanda", () => {
   expect(
@@ -63,4 +71,32 @@ it("permite guardar solo el agua y avisa si falta el número de tandas", () => {
   expect(profileTotals(v)).toMatchObject({ hourly: 0, extras: 15 });
   expect(() => profileTotals({ ...v, waterBatches: "" })).toThrow();
   expect(() => profileTotals({ ...v, waterBatches: "0" })).toThrow();
+});
+
+it("sugiere tandas según los días de producción y distingue servicios omitidos de costos pequeños", () => {
+  expect(monthlyBatchOptions("20").map((i) => i.key)).toEqual(["20", "40", "60"]);
+  expect(monthlyBatchOptions("32")).toEqual([]);
+  expect(monthlyBatchOptions("")).toEqual([]);
+  const v = { ...sample, monthlyLight: "12", monthlyBatches: "40", water: "0,01", waterBatches: "40" };
+  expect(excludedServices(v)).toBe("gas");
+  expect(excludedServices({ ...v, refill: "3", batches: "20" })).toBe("");
+  expect(estimateCosts(v, 30)).toMatchObject({ hourly: 600, labor: 300, extras: 30 });
+});
+it("desglosa el costo por tanda y conserva las fracciones de centavo hasta la suma", () => {
+  const v = {
+    ...sample,
+    monthlyLight: "12",
+    monthlyBatches: "40",
+    water: "6",
+    waterBatches: "40",
+    refill: "3",
+    batches: "40",
+  };
+  expect(serviceBreakdown(v)).toEqual([
+    { label: "Luz", cents: 30, batches: "40" },
+    { label: "Agua", cents: 15, batches: "40" },
+    { label: "Gas", cents: 7.5, batches: "40" },
+  ]);
+  expect(estimateCosts(v, 30)).toMatchObject({ labor: 300, extras: 53 });
+  expect(serviceBreakdown(emptyEstimate)).toEqual([]);
 });
