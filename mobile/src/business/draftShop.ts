@@ -68,7 +68,10 @@ export function previewScript(url: string, message: unknown) {
   );
 }
 
-export type DraftTarget = { target: "cover" | "logo" | "text" } | { target: "product"; id: string };
+export type DraftTarget =
+  | { target: "cover"; device?: "mobile" | "desktop" }
+  | { target: "logo" | "text" }
+  | { target: "product"; id: string };
 
 // The WebView can request an editor, never supply field values or save changes.
 export function draftTarget(

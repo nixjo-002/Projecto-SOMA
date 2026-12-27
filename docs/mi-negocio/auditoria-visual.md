@@ -73,3 +73,12 @@ Con productos elegidos, «Editar sobre mi página» abre el [editor visual](audi
 - En el [borrador de la tienda](auditoria-web-visual.png), los lápices comparten un eje a la derecha. Se puede tocar toda la zona de marca, texto o portada. El acceso al catálogo mantiene su propia acción.
 - La [ficha a 320 píxeles](auditoria-web-ficha-320.png) agrupa la foto, el precio y la descripción. Se comprobó al escribir que el precio respeta el ancho disponible y que el foco se identifica con el subrayado verde. El resumen conservó el precio editado de $1,75.
 - Los [textos de portada](auditoria-web-textos.png) siguen el mismo alineado. Los campos de varias líneas muestran el espacio usado. Comprobación en Chrome con React Native Web y datos simulados.
+
+### Personalizar la página y elegir imágenes
+
+- [Plantillas](auditoria-web-diseno.png). Se muestran dos opciones completas por página. Se recorrieron las cuatro páginas a 320 píxeles, se eligió Tinta y se comprobó que al volver desde Marca se conservaban la selección y la cuarta página.
+- [Color y tipografía](auditoria-web-estilo.png). Cada opción muestra su color o estilo de letra. La selección se distingue por una marca o el fondo y se puede consultar en la vista previa.
+- [Biblioteca](auditoria-web-biblioteca.png). Se probaron las favoritas, el filtro de logos sin resultados y el regreso a todas las imágenes. La selección para el borrador queda al pie del detalle.
+- [Portada](auditoria-web-portada.png). Se asignaron imágenes distintas a móvil y computadora y se comprobó la selección al cambiar de pantalla. [Marca](auditoria-web-logo.png) permite revisar la imagen elegida sobre tres fondos.
+
+Pruebas de interfaz en React Native Web a 320, 360 y 375 píxeles con imágenes de demostración y respuestas simuladas. Falta verificar la galería nativa, los gestos y el salto desde la vista de computadora en Android físico.

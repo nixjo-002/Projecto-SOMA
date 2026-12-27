@@ -5,8 +5,7 @@ import { ItemIcon } from "./ItemIcon";
 import { StoreGuide, titles, steps, type Step } from "./StoreGuide";
 import { reviewStore } from "./storeReview";
 import { Details } from "./Details";
-import Tap from "../components/Tap";
-import { brand } from "../brand";
+
 import { PublicationStudio } from "./PublicationStudio";
 import { CatalogShare } from "./CatalogShare";
 import { CatalogStats } from "./CatalogStats";
@@ -14,7 +13,7 @@ import { CampaignEditor } from "./CampaignEditor";
 import { SectionEditor } from "./SectionEditor";
 import { CatalogPreview } from "./CatalogPreview";
 import { Thumb, PublicInfo, Devices, ProductFields, LogoSettings } from "./CatalogFields";
-import { ThemePicker } from "./ThemePicker";
+import { StoreColors, StoreFonts, ThemePicker } from "./ThemePicker";
 import { ItemAction } from "./ItemAction";
 import { BusinessInput } from "./BusinessInput";
 import { useEffect, useMemo, useState } from "react";
@@ -127,7 +126,7 @@ function Editor({
   const [mode, setMode] = useState<"edit" | "view">("view");
   const [target, editTarget] = useState<DraftTarget>();
   const [fullscreen, enlarge] = useState(false);
-  const [customColor, customize] = useState(false);
+
   const [accent, setAccent] = useState(saved?.accent ?? "");
   const [categories, setCategories] = useState<Record<string, string>>(saved?.categories ?? {});
   const [logo, setLogo] = useState<string>();
@@ -641,107 +640,12 @@ function Editor({
                         label="Personalizar colores, letras y avisos"
                         initiallyOpen={!!accent && !/^#[a-f0-9]{6}$/i.test(accent)}
                       >
-                        <Field label="Color de los botones y detalles">
-                          <Text style={s.small}>
-                            Toca un color y mira cómo cambia tu tienda. Puedes conservar el de la plantilla.
-                          </Text>
-                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                            {[
-                              ["", "Plantilla"],
-                              ["#1E4D2B", "Verde"],
-                              ["#903D22", "Terracota"],
-                              ["#283C70", "Azul"],
-                              ["#79345F", "Ciruela"],
-                            ].map(([color, label]) => (
-                              <Tap
-                                key={label}
-                                accessibilityRole="radio"
-                                accessibilityState={{ checked: accent === color }}
-                                accessibilityLabel={label}
-                                onPress={() => {
-                                  setAccent(color);
-                                  customize(false);
-                                }}
-                                style={{
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  paddingHorizontal: 12,
-                                  minHeight: 48,
-                                  gap: 8,
-                                  borderRadius: 24,
-                                  borderWidth: 1,
-                                  borderColor: accent === color ? brand.forest : brand.line,
-                                  backgroundColor: accent === color ? brand.paper : brand.surface,
-                                }}
-                              >
-                                {!!color && (
-                                  <View
-                                    style={{
-                                      width: 22,
-                                      height: 22,
-                                      borderRadius: 11,
-                                      backgroundColor: color,
-                                    }}
-                                  />
-                                )}
-                                <Text style={s.label}>
-                                  {accent === color ? "✓ " : ""}
-                                  {label}
-                                </Text>
-                              </Tap>
-                            ))}
-                          </View>
-                          <GhostButton
-                            label={customColor ? "Cerrar color personalizado" : "Tengo el código de mi marca"}
-                            onPress={() => customize(!customColor)}
-                          />
-                          {(customColor || (!!accent && !/^#[a-f0-9]{6}$/i.test(accent))) && (
-                            <>
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                                <View
-                                  style={{
-                                    width: 34,
-                                    height: 34,
-                                    borderRadius: 17,
-                                    borderWidth: 1,
-                                    borderColor: "#BBB",
-                                    backgroundColor: /^#[a-f0-9]{6}$/i.test(accent) ? accent : "transparent",
-                                  }}
-                                />
-                                <View style={{ flex: 1 }}>
-                                  <BusinessInput
-                                    accessibilityLabel="Color personalizado"
-                                    placeholder="#RRGGBB"
-                                    maxLength={7}
-                                    autoCapitalize="characters"
-                                    autoCorrect={false}
-                                    editable={!busy}
-                                    value={accent}
-                                    onChangeText={(text) => {
-                                      const hex = text.replace(/^#/, "").toUpperCase().slice(0, 6);
-                                      setAccent(hex ? "#" + hex : "");
-                                    }}
-                                  />
-                                </View>
-                              </View>
-                              <Text style={s.small}>
-                                Introduce el código de tu marca. Si es muy claro, los botones usan un tono más
-                                oscuro.
-                              </Text>
-                            </>
-                          )}
-                        </Field>
-                        <Field label="Tipografía de títulos">
-                          <Chips
-                            items={[
-                              { key: "auto", label: "Plantilla" },
-                              { key: "serif", label: "Clásica" },
-                              { key: "sans", label: "Moderna" },
-                            ]}
-                            selected={draft.profile.titleFont ?? "auto"}
-                            onPick={(key) => change({ titleFont: key as Profile["titleFont"] })}
-                          />
-                        </Field>
+                        <StoreColors busy={busy} accent={accent} select={setAccent} />
+                        <StoreFonts
+                          selected={draft.profile.titleFont ?? "auto"}
+                          select={(titleFont) => change({ titleFont })}
+                          busy={busy}
+                        />
                         <CatalogField
                           label="Anuncio superior"
                           accessibilityLabel="Anuncio superior"
@@ -752,13 +656,13 @@ function Editor({
                           placeholder="Envíos gratuitos los viernes"
                         />
                         <Field label="Datos y contacto">
-                          <Chips
-                            items={[
-                              { key: "top", label: "Tras la portada" },
-                              { key: "bottom", label: "Al final" },
+                          <Segmented
+                            options={[
+                              { value: "top", label: "Tras la portada" },
+                              { value: "bottom", label: "Al final" },
                             ]}
-                            selected={draft.profile.infoPosition ?? "top"}
-                            onPick={(key) => change({ infoPosition: key as Profile["infoPosition"] })}
+                            value={draft.profile.infoPosition ?? "top"}
+                            onChange={(key) => change({ infoPosition: key as Profile["infoPosition"] })}
                           />
                         </Field>
                       </Details>

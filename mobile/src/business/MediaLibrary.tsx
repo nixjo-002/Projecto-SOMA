@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import { ActivityIndicator, Image, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, type Session } from "../api";
-import { brand } from "../brand";
+import { brand, radius, space, typography } from "../brand";
 import Tap from "../components/Tap";
 import SomaDialog from "../components/SomaDialog";
 import { s } from "../member/ui";
-import { Chips, Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
-import { BusinessInput } from "./BusinessInput";
+import { Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
+import { CatalogForm, CatalogField } from "./CatalogForm";
 import { canImprove, pickImage } from "./pickImage";
 
 const labels = { photo: "Productos", cover: "Portadas", logo: "Logos", promo: "Promociones" };
@@ -21,13 +21,63 @@ type Page = { items: Asset[]; total: number; count: number };
 const filters = (values: Record<string, string>) =>
   Object.entries(values).map(([key, label]) => ({ key, label }));
 const path = "business/catalog-media";
+function Categories({
+  selected,
+  onPick,
+  includeUnused = false,
+}: {
+  selected: string;
+  onPick: (key: string) => void;
+  includeUnused?: boolean;
+}) {
+  return (
+    <View
+      style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: space.small }}
+    >
+      {filters(includeUnused ? { ...labels, unused: "Sin usar" } : labels).map(({ key, label }) => {
+        const checked = key === selected;
+        return (
+          <Tap
+            key={key}
+            accessibilityRole="radio"
+            accessibilityState={{ checked }}
+            onPress={() => onPick(key)}
+            style={{
+              width: key === "unused" ? "100%" : "48%",
+              minHeight: 48,
+              justifyContent: "center",
+              alignItems: "center",
+              paddingVertical: 6,
+              borderRadius: radius.field,
+              backgroundColor: checked ? brand.forest : brand.paper,
+            }}
+          >
+            <Text
+              style={[
+                typography.caption,
+                { fontWeight: "700", textAlign: "center", color: checked ? brand.surface : brand.ink },
+              ]}
+            >
+              {label}
+            </Text>
+          </Tap>
+        );
+      })}
+    </View>
+  );
+}
 function Picture({ asset, large = false }: { asset: Asset; large?: boolean }) {
   return (
     <Image
       accessibilityLabel={asset.title}
       source={{ uri: "data:image/webp;base64," + asset.thumb }}
-      resizeMode="contain"
-      style={{ width: "100%", aspectRatio: large ? 2 : 1.3, borderRadius: 14, backgroundColor: brand.paper }}
+      resizeMode={large || asset.kind === "logo" ? "contain" : "cover"}
+      style={{
+        width: "100%",
+        aspectRatio: large ? 1.25 : 1,
+        borderRadius: large ? radius.card : 0,
+        backgroundColor: brand.surface,
+      }}
     />
   );
 }
@@ -49,6 +99,7 @@ export function MediaLibrary({
   const [page, setPage] = useState<Page>();
   const [query, search] = useState("");
   const [filter, choose] = useState("all");
+  const [showFilters, toggleFilters] = useState(false);
   const [offset, move] = useState(0);
   const [reload, refresh] = useState(0);
   const [active, view] = useState<Asset>();
@@ -101,6 +152,7 @@ export function MediaLibrary({
     back();
     search("");
     choose("all");
+    toggleFilters(false);
     move(0);
     refresh((x) => x + 1);
   }
@@ -150,6 +202,12 @@ export function MediaLibrary({
       else reset();
     });
   }
+  const full = (page?.count ?? 0) >= 128;
+  const empty = page?.count === 0 && !query && filter === "all";
+  const openUpload = () => {
+    add(true);
+    report("");
+  };
   const blocked = active && (active.used || protectedIds.has(active.id));
   const destination =
     target &&
@@ -165,8 +223,17 @@ export function MediaLibrary({
     <Sheet
       visible
       fullHeight
-      title={active ? "Detalle de imagen" : adding ? "Añadir imagen" : "Biblioteca multimedia"}
+      title={active ? "Detalle de imagen" : adding ? "Añadir imagen" : "Mis imágenes"}
       subtitle={destination ? "Elige " + destination : page ? page.count + " de 128 imágenes" : undefined}
+      footer={
+        active && target ? (
+          <PrimaryButton
+            label={"Usar como " + destination}
+            disabled={busy}
+            onPress={() => selected(active.id, active.thumb)}
+          />
+        ) : undefined
+      }
       busy={busy}
       pageKey={active?.id ?? (adding ? "new" : String(offset))}
       onClose={active || adding ? back : close}
@@ -178,22 +245,15 @@ export function MediaLibrary({
             {labels[active.kind]} ·{" "}
             {active.used ? "En el catálogo guardado" : blocked ? "En el borrador" : "Disponible"}
           </Text>
-          {target && (
-            <PrimaryButton
-              label={"Usar como " + destination}
-              disabled={busy}
-              onPress={() => selected(active.id, active.thumb)}
-            />
-          )}
-          <Field label="Nombre">
-            <BusinessInput
-              accessibilityLabel="Nombre de la imagen"
+          <CatalogForm>
+            <CatalogField
+              label="Nombre de la imagen"
               editable={!busy}
               maxLength={64}
               value={title}
               onChangeText={rename}
             />
-          </Field>
+          </CatalogForm>
           {title.trim() !== active.title && (
             <PrimaryButton
               label="Guardar nombre"
@@ -232,11 +292,12 @@ export function MediaLibrary({
         </>
       ) : adding ? (
         <>
-          <Field label="Categoría">
-            <Chips items={filters(labels)} selected={kind} onPick={(key) => category(key as Kind)} />
-          </Field>
-          <Field label="Nombre para buscarla después">
-            <BusinessInput
+          <CatalogForm>
+            <Field label="Categoría">
+              <Categories selected={kind} onPick={(key) => category(key as Kind)} />
+            </Field>
+            <CatalogField
+              label="Nombre para buscarla después"
               editable={!busy}
               accessibilityLabel="Nombre de la imagen"
               value={title}
@@ -244,7 +305,7 @@ export function MediaLibrary({
               maxLength={64}
               placeholder="Ej. Caja de regalo de diciembre"
             />
-          </Field>
+          </CatalogForm>
           <Text style={s.small}>
             {canImprove(kind)
               ? "Elige la original o mejórala en tu teléfono. SOMA ajusta la copia a 675 kB como máximo."
@@ -264,74 +325,219 @@ export function MediaLibrary({
         </>
       ) : (
         <>
-          <PrimaryButton
-            label="Añadir imagen"
-            disabled={busy || (page?.count ?? 0) >= 128}
-            onPress={() => {
-              add(true);
-              report("");
-            }}
-          />
-          {page?.count === 128 && (
-            <Text style={s.small}>Biblioteca llena. Elimina una imagen sin uso para añadir otra.</Text>
-          )}
-          <BusinessInput
-            accessibilityLabel="Buscar imágenes"
-            placeholder="Buscar por nombre"
-            value={query}
-            maxLength={64}
-            onChangeText={(text) => {
-              move(0);
-              search(text);
-            }}
-          />
-          <Chips
-            items={filters({ all: "Todas", favorites: "Favoritas", ...labels, unused: "Sin usar" })}
-            selected={filter}
-            onPick={(key) => {
-              move(0);
-              choose(key);
-            }}
-          />
-          {!page && !error && <ActivityIndicator />}
-          {page && !page.total && (
-            <Text style={s.text}>
-              {page.count
-                ? "Prueba otro nombre o filtro."
-                : "Empieza con tu logo o una foto del negocio. Para mostrarla en la página, elígela desde la portada, la marca o una ficha y guarda los cambios."}
-            </Text>
-          )}
-          <View
-            style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 }}
-          >
-            {page?.items.map((asset) => (
-              <Tap
-                accessibilityRole="button"
-                accessibilityLabel={asset.title}
-                key={asset.id}
-                style={{ width: "48%", gap: 5 }}
-                onPress={() => {
-                  view(asset);
-                  rename(asset.title);
+          {empty ? (
+            <View style={{ alignItems: "center", paddingVertical: space.large, gap: space.page }}>
+              <View
+                style={{
+                  backgroundColor: brand.goldWash,
+                  borderRadius: 40,
+                  width: 80,
+                  height: 80,
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                <Picture asset={asset} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  {asset.favorite && <Ionicons name="star" size={16} color={brand.gold} />}
-                  <Text numberOfLines={2} style={[s.label, { flex: 1 }]}>
-                    {asset.title}
-                  </Text>
+                <Ionicons name="images-outline" size={36} color={brand.forestDeep} />
+              </View>
+              <Text style={[typography.title, { textAlign: "center" }]}>Tu primera imagen</Text>
+              <Text style={[s.text, { textAlign: "center" }]}>
+                {destination
+                  ? "Sube una imagen para usarla como " + destination + "."
+                  : "Guarda aquí tus fotos y tu logo. Podrás usarlos en la portada, en tus productos o en la tarjeta de tu negocio."}
+              </Text>
+              <View style={{ alignSelf: "stretch" }}>
+                <PrimaryButton label="Añadir imagen" disabled={busy} onPress={openUpload} />
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={[s.row, { gap: space.small }]}>
+                <View
+                  style={[
+                    s.row,
+                    {
+                      flex: 1,
+                      minWidth: 0,
+                      backgroundColor: brand.surface,
+                      borderRadius: radius.field,
+                      paddingHorizontal: space.medium,
+                      gap: space.small,
+                    },
+                  ]}
+                >
+                  <Ionicons name="search-outline" size={19} color={brand.muted} />
+                  <TextInput
+                    accessibilityLabel="Buscar imágenes"
+                    placeholder="Buscar fotos"
+                    value={query}
+                    placeholderTextColor={brand.muted}
+                    maxLength={64}
+                    underlineColorAndroid="transparent"
+                    style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 16, color: brand.ink }}
+                    onChangeText={(text) => {
+                      move(0);
+                      search(text);
+                    }}
+                  />
                 </View>
-                <Text style={s.small}>
-                  {asset.used
+                <Tap
+                  accessibilityLabel="Añadir imagen"
+                  accessibilityRole="button"
+                  disabled={busy || full}
+                  onPress={openUpload}
+                  style={{
+                    minHeight: 48,
+                    width: 48,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: full ? brand.muted : brand.forest,
+                    borderRadius: radius.field,
+                  }}
+                >
+                  <Ionicons name="add" size={26} color={brand.surface} />
+                </Tap>
+              </View>
+              {full && (
+                <Text style={s.small}>Biblioteca llena. Elimina una imagen sin uso para añadir otra.</Text>
+              )}
+              <View style={[s.row, { gap: 8, justifyContent: "space-between", flexWrap: "wrap" }]}>
+                {filters({ all: "Todas", favorites: "Favoritas" }).map(({ key, label }) => (
+                  <Tap
+                    key={key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: key === filter }}
+                    onPress={() => {
+                      toggleFilters(false);
+                      move(0);
+                      choose(key);
+                    }}
+                    style={{
+                      minHeight: 48,
+                      justifyContent: "center",
+                      borderBottomWidth: 3,
+                      borderColor: filter === key ? brand.forest : "transparent",
+                    }}
+                  >
+                    <Text style={[s.label, { color: filter === key ? brand.forest : brand.muted }]}>
+                      {label}
+                    </Text>
+                  </Tap>
+                ))}
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showFilters }}
+                  onPress={() => toggleFilters(!showFilters)}
+                  style={[s.row, { gap: 4, minHeight: 48 }]}
+                >
+                  <Ionicons name="options-outline" color={brand.forest} size={18} />
+                  <Text style={[s.label, { color: brand.forest }]}>Filtros</Text>
+                </Tap>
+              </View>
+              {showFilters ? (
+                <CatalogForm>
+                  <Categories
+                    includeUnused
+                    selected={filter}
+                    onPick={(key) => {
+                      move(0);
+                      choose(key);
+                      toggleFilters(false);
+                    }}
+                  />
+                </CatalogForm>
+              ) : (
+                filter !== "all" &&
+                filter !== "favorites" && (
+                  <Tap
+                    accessibilityRole="button"
+                    accessibilityLabel="Quitar filtro"
+                    onPress={() => {
+                      move(0);
+                      choose("all");
+                    }}
+                    style={[
+                      s.row,
+                      {
+                        minHeight: 48,
+                        paddingHorizontal: space.medium,
+                        backgroundColor: brand.surface,
+                        borderRadius: radius.field,
+                      },
+                    ]}
+                  >
+                    <Text style={[s.label, { flex: 1 }]}>
+                      {filter === "unused" ? "Sin usar" : labels[filter as Kind]}
+                    </Text>
+                    <Ionicons name="close" size={18} color={brand.forest} />
+                  </Tap>
+                )
+              )}
+              {!page && !error && <ActivityIndicator />}
+              {page && !page.total && (
+                <>
+                  <Text style={s.text}>No hay imágenes con esta búsqueda o filtro.</Text>
+                  <GhostButton label="Ver todas las imágenes" onPress={reset} />
+                </>
+              )}
+              <View
+                style={{
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  rowGap: space.medium,
+                }}
+              >
+                {page?.items.map((asset) => {
+                  const state = asset.used
                     ? "En catálogo"
                     : protectedIds.has(asset.id)
                       ? "En borrador"
-                      : labels[asset.kind]}
-                </Text>
-              </Tap>
-            ))}
-          </View>
+                      : labels[asset.kind];
+                  return (
+                    <Tap
+                      key={asset.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={[asset.title, state, asset.favorite ? "Favorita" : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      style={{
+                        width: "48%",
+                        borderRadius: radius.card,
+                        overflow: "hidden",
+                        backgroundColor: brand.surface,
+                      }}
+                      onPress={() => {
+                        view(asset);
+                        rename(asset.title);
+                      }}
+                    >
+                      <Picture asset={asset} />
+                      {asset.favorite && (
+                        <View
+                          style={{
+                            position: "absolute",
+                            right: 8,
+                            top: 8,
+                            backgroundColor: brand.surface,
+                            padding: 6,
+                            borderRadius: 18,
+                          }}
+                        >
+                          <Ionicons name="star" size={15} color={brand.gold} />
+                        </View>
+                      )}
+                      <View style={{ padding: space.medium, gap: space.tight }}>
+                        <Text numberOfLines={2} style={[s.label, { minHeight: 38, lineHeight: 19 }]}>
+                          {asset.title}
+                        </Text>
+                        <Text style={s.small}>{state}</Text>
+                      </View>
+                    </Tap>
+                  );
+                })}
+              </View>
+            </>
+          )}
           {page && page.total > 12 && (
             <>
               <Text style={s.small}>

@@ -123,7 +123,14 @@ export function VisualEdit({
         />
       )}
       {target.target === "cover" && (
-        <Devices profile={profile} change={change} busy={false} images={images} upload={choose} />
+        <Devices
+          initialDevice={target.device}
+          profile={profile}
+          change={change}
+          busy={false}
+          images={images}
+          upload={choose}
+        />
       )}
       {target.target === "text" && (
         <CatalogForm>

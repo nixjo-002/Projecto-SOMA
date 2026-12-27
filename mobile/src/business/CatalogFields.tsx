@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { Eyebrow, s } from "../member/ui";
-import { Chips, Field, GhostButton } from "../member/finance/kit";
+import { Field, GhostButton, Segmented } from "../member/finance/kit";
 import { CatalogForm, CatalogField } from "./CatalogForm";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Tap from "../components/Tap";
@@ -59,51 +59,98 @@ export function Thumb({ value, ratio = 1 }: { value: string; ratio?: number }) {
     />
   );
 }
-export function Devices({ profile, change, images, busy, upload }: Brand & Media) {
+export function Devices({
+  profile,
+  change,
+  images,
+  busy,
+  upload,
+  initialDevice = "mobile",
+}: Brand & Media & { initialDevice?: "mobile" | "desktop" }) {
+  const [device, setDevice] = useState<"mobile" | "desktop">(initialDevice);
+  const mobile = device === "mobile";
+  const key = mobile ? "mobileCover" : "cover";
+  const id = profile[key];
+  const visible = id || profile[mobile ? "cover" : "mobileCover"];
+  const title = mobile ? "móvil" : "computadora";
+  const label = (visible ? "Cambiar" : "Elegir") + " portada para " + title;
   return (
     <>
-      <Eyebrow>Portada y catálogo</Eyebrow>
-      <Text style={s.small}>
-        Si eliges una sola portada se usará en ambas pantallas. Sin portada se muestra la primera foto visible
-        del catálogo.
-      </Text>
-      {(["mobile", "desktop"] as const).map((device) => {
-        const mobile = device === "mobile";
-        const key = mobile ? "mobileCover" : "cover";
-        const id = profile[key];
-        const title = mobile ? "Móvil" : "Computadora";
-        return (
-          <View key={device} style={{ gap: 10 }}>
-            <Text style={s.label}>
-              {title} · {mobile ? "4:3" : "16:9"}
-            </Text>
-            {id && images[id] && <Thumb value={images[id]} ratio={mobile ? 4 / 3 : 16 / 9} />}
-            <GhostButton
-              disabled={busy}
-              label={(id ? "Cambiar" : "Elegir") + " portada para " + title.toLowerCase()}
-              onPress={() => upload(key, (image) => change({ [key]: image }))}
-            />
-            {id && (
-              <GhostButton
-                label="Quitar portada"
-                disabled={busy}
-                onPress={() => change({ [key]: undefined })}
-              />
-            )}
-            <Chips
-              items={[
-                { key: "auto", label: "Plantilla" },
-                { key: "grid", label: "Tarjetas" },
-                { key: "list", label: "Lista" },
-              ]}
-              selected={profile[device]}
-              onPick={(value) => {
-                if (!busy) change({ [device]: value as Layout });
-              }}
-            />
+      <Segmented
+        value={device}
+        onChange={setDevice}
+        options={[
+          { value: "mobile", label: "Móvil" },
+          { value: "desktop", label: "Computadora" },
+        ]}
+      />
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        disabled={busy}
+        onPress={() => upload(key, (image) => change({ [key]: image }))}
+        style={{
+          borderRadius: radius.card,
+          overflow: "hidden",
+          backgroundColor: brand.surface,
+          borderWidth: 1,
+          borderColor: brand.line,
+        }}
+      >
+        {visible && images[visible] ? (
+          <Image
+            accessible={false}
+            source={{ uri: "data:image/webp;base64," + images[visible] }}
+            style={{ width: "100%", aspectRatio: mobile ? 4 / 3 : 16 / 9 }}
+          />
+        ) : (
+          <View
+            style={{
+              backgroundColor: brand.goldWash,
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: 100,
+              gap: 8,
+            }}
+          >
+            <Ionicons name="images-outline" color={brand.forestDeep} size={32} />
+            <Text style={typography.small}>{mobile ? "Horizontal · 4:3" : "Panorámica · 16:9"}</Text>
           </View>
-        );
-      })}
+        )}
+        <View style={[s.row, { padding: space.medium, minHeight: 52 }]}>
+          <Text style={[typography.label, { color: brand.forest, flex: 1 }]}>
+            {visible ? "Cambiar portada" : "Elegir portada"}
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={brand.forest} />
+        </View>
+      </Tap>
+      <Text style={s.small}>
+        {!visible
+          ? "Sin portada, se mostrará la primera foto disponible de tus productos."
+          : profile.cover && profile.mobileCover
+            ? "Estás ajustando solo la portada de " + title + "."
+            : "Esta foto se muestra en ambas pantallas. Puedes elegir una distinta para cada una."}
+      </Text>
+      {id && (
+        <GhostButton
+          label={"Quitar portada de " + title}
+          disabled={busy}
+          onPress={() => change({ [key]: undefined })}
+        />
+      )}
+      <Field label={"Productos en " + title}>
+        <Segmented
+          value={profile[device]}
+          options={[
+            { value: "auto", label: "Auto" },
+            { value: "grid", label: "Tarjetas" },
+            { value: "list", label: "Lista" },
+          ]}
+          onChange={(value: Layout) => {
+            if (!busy) change({ [device]: value });
+          }}
+        />
+      </Field>
     </>
   );
 }
@@ -274,62 +321,135 @@ export function LogoSettings({
   const wide = profile.logoStyle === "wide";
   return (
     <>
-      {uri ? (
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel={uri ? "Cambiar logotipo" : "Agregar logotipo"}
+        disabled={busy}
+        onPress={choose}
+        style={{ overflow: "hidden", borderRadius: radius.card, borderWidth: 1, borderColor: brand.line }}
+      >
         <View
           style={{
+            padding: space.page,
             flexDirection: "row",
             alignItems: "center",
-            gap: 12,
+            gap: space.medium,
             justifyContent: wide ? "center" : "flex-start",
+            backgroundColor: brand.paper,
           }}
         >
-          <Image
-            source={{ uri }}
-            accessibilityLabel={"Logotipo de " + name}
-            resizeMode="contain"
-            style={{
-              width: wide ? "90%" : 56,
-              height: wide ? 80 : 56,
-              borderRadius: 10,
-              backgroundColor:
-                profile.logoBackground === "dark"
-                  ? "#16211b"
-                  : profile.logoBackground === "light"
-                    ? "#fff"
-                    : "transparent",
-            }}
-          />
-          {!wide && <Text style={[s.title, { flex: 1 }]}>{name}</Text>}
+          {uri ? (
+            <Image
+              source={{ uri }}
+              accessibilityLabel={"Logotipo de " + name}
+              resizeMode="contain"
+              style={{
+                width: wide ? "96%" : 56,
+                height: wide ? 80 : 56,
+                borderRadius: 10,
+                backgroundColor:
+                  profile.logoBackground === "dark"
+                    ? "#16211b"
+                    : profile.logoBackground === "light"
+                      ? brand.surface
+                      : "transparent",
+              }}
+            />
+          ) : (
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 26,
+                backgroundColor: brand.goldWash,
+              }}
+            >
+              <Ionicons name="image-outline" size={24} color={brand.forestDeep} />
+            </View>
+          )}
+          {(!wide || !uri) && <Text style={[s.title, { flex: 1 }]}>{name}</Text>}
         </View>
-      ) : (
-        <Text style={s.title}>{name}</Text>
-      )}
-      <Text style={s.small}>
-        PNG transparente o JPEG de hasta 675 kB. Conservamos las proporciones del logo.
-      </Text>
-      <GhostButton disabled={busy} label={uri ? "Cambiar logotipo" : "Agregar logotipo"} onPress={choose} />
+        <View style={[s.row, { padding: space.medium, backgroundColor: brand.surface, minHeight: 52 }]}>
+          <Text style={[typography.label, { flex: 1, color: brand.forest }]}>
+            {uri ? "Cambiar logotipo" : "Agregar logotipo"}
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={brand.forest} />
+        </View>
+      </Tap>
+      <Text style={s.small}>PNG o JPEG de hasta 675 kB. El logo mantiene sus proporciones.</Text>
       {!!uri && (
         <>
           <Field label="Encabezado">
-            <Chips
-              items={[
-                { key: "symbol", label: "Logo y nombre" },
-                { key: "wide", label: "Solo logo" },
+            <Segmented
+              options={[
+                { value: "symbol", label: "Con nombre" },
+                { value: "wide", label: "Solo logo" },
               ]}
-              selected={profile.logoStyle ?? "symbol"}
-              onPick={(key) => change({ logoStyle: key as Profile["logoStyle"] })}
+              value={profile.logoStyle ?? "symbol"}
+              onChange={(key) => change({ logoStyle: key as Profile["logoStyle"] })}
             />
           </Field>
           <Field label="Fondo del logo">
-            <Chips
-              items={[
-                { key: "plain", label: "Sin fondo" },
-                { key: "light", label: "Blanco" },
-                { key: "dark", label: "Oscuro" },
-              ]}
-              selected={profile.logoBackground ?? "plain"}
-              onPick={(key) => change({ logoBackground: key as Profile["logoBackground"] })}
-            />
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              {(
+                [
+                  ["plain", "Ninguno", brand.paper],
+                  ["light", "Blanco", brand.surface],
+                  ["dark", "Oscuro", "#16211b"],
+                ] as const
+              ).map(([value, label, backgroundColor]) => {
+                const selected = (profile.logoBackground ?? "plain") === value;
+                return (
+                  <Tap
+                    key={value}
+                    disabled={busy}
+                    onPress={() => change({ logoBackground: value })}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    accessibilityLabel={value === "plain" ? "Sin fondo" : label}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      gap: 6,
+                      paddingVertical: 8,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: radius.field,
+                      borderWidth: 2,
+                      borderColor: selected ? brand.forest : brand.line,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 28,
+                        height: 28,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: brand.line,
+                        backgroundColor,
+                      }}
+                    >
+                      {selected && (
+                        <Ionicons
+                          name="checkmark"
+                          size={17}
+                          color={value === "dark" ? brand.surface : brand.forest}
+                        />
+                      )}
+                    </View>
+                    <Text
+                      style={[typography.small, { fontWeight: "700", textAlign: "center", color: brand.ink }]}
+                    >
+                      {label}
+                    </Text>
+                  </Tap>
+                );
+              })}
+            </View>
           </Field>
           <GhostButton disabled={busy} label="Quitar logotipo" onPress={remove} />
         </>

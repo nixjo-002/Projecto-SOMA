@@ -129,7 +129,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
           onMessage={(event) => {
             if (state === "ready" && input.editing && !error) {
               const target = draftTarget(event.nativeEvent.url, url, event.nativeEvent.data, input.ids);
-              if (target) input.edit(target);
+              if (target) input.edit(target.target === "cover" ? { ...target, device } : target);
             }
             if (
               (samePage(event.nativeEvent.url) || event.nativeEvent.url.replace(/\/$/, "") === apiOrigin) &&
