@@ -1,3 +1,4 @@
+import type { Session } from "../api";
 import { dueThroughToday } from "./dailyBrief";
 import { orderEntry } from "./guidance";
 import { customerAccount } from "./customerAccount";
@@ -21,6 +22,7 @@ import type { Task } from "./OrderSheet";
 
 type Props = { data: Workshop; open: (task: Task) => void };
 export function Agenda({
+  session,
   go,
   data,
   open,
@@ -30,6 +32,7 @@ export function Agenda({
   initialFilter = "open",
   todayOnly = false,
 }: {
+  session: Session;
   go: (page: string) => void;
   prepare: (kind: "recipe" | "link" | "product") => void;
   choose: () => void;
@@ -186,7 +189,7 @@ export function Agenda({
         }}
       />
       {filter === "work" ? (
-        <WorkshopTimeline go={go} data={data} days={days} lines={jobs} open={open} />
+        <WorkshopTimeline session={session} go={go} data={data} days={days} lines={jobs} open={open} />
       ) : (
         !orders.length && <Text style={s.text}>No hay pedidos en esta sección.</Text>
       )}

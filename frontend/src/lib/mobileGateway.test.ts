@@ -894,7 +894,10 @@ describe('Mi negocio en la aplicación', () => {
     const photo = path + '/photo';
     expect((await mobileGateway(request(photo), photo.split('/'))).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2] + '/photo', expect.anything(), token());
-    for (const invalid of ['business/quotes/otro',path+'/extra',photo+'/extra','business/quotes/otro/photo']) {
+    const thumbnail = path + '/thumbnail';
+    expect((await mobileGateway(request(thumbnail), thumbnail.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2] + '/thumbnail', expect.anything(), token());
+    for (const invalid of [thumbnail+'/extra','business/quotes/otro/thumbnail','business/quotes/otro',path+'/extra',photo+'/extra','business/quotes/otro/photo']) {
       expect((await mobileGateway(request(invalid),invalid.split('/'))).status).toBe(404);
     }
   });

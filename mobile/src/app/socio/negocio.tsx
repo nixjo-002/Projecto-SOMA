@@ -248,6 +248,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "order" && (
               <Agenda
+                session={session}
                 go={setPage}
                 key={page}
                 todayOnly={page === "order/today" || page === "order/collect"}

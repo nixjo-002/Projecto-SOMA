@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppState, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { brand, display } from "../brand";
+import { Photo } from "./Photo";
+import type { Session } from "../api";
+import { OrderInstructions } from "./OrderInstructions";
+import { brand, display, control, space, typography } from "../brand";
 import Tap from "../components/Tap";
 import { todayEcuador } from "../member/finance/input";
 import { GhostButton } from "../member/finance/kit";
@@ -126,23 +129,26 @@ export function useScheduleTime(lines: Order[]) {
 }
 
 export function WorkshopTimeline({
+  session,
   data,
   days,
   lines,
   go,
   open,
 }: {
+  session: Session;
   data: Workshop;
   days: ReturnType<typeof productionDays>;
   lines: Order[];
   go: (page: string) => void;
   open: (task: Task) => void;
 }) {
+  const [expanded, expand] = useState<string>();
   const [limit, more] = useState(8);
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 330;
   const clients = useMemo(() => new Map(data.customers.map((c) => [c.id, c.name])), [data.customers]);
-  const products = useMemo(() => new Map(data.quotes.map((q) => [q.id, q.snapshot.product])), [data.quotes]);
+  const quotes = useMemo(() => new Map(data.quotes.map((q) => [q.id, q.snapshot])), [data.quotes]);
   const visibleLines = useMemo(() => lines.slice(0, limit), [lines, limit]);
   const now = useScheduleTime(visibleLines);
   const today = todayEcuador(new Date(now));
@@ -176,53 +182,99 @@ export function WorkshopTimeline({
             <View style={s.divider} />
             {visible.map((o, index) => {
               const status = workStatus(o, now);
-              const product = products.get(o.quote) ?? data.olderPlans?.[o.quote]?.product;
+              const quote = quotes.get(o.quote) ?? data.olderPlans?.[o.quote];
+              const showing = expanded === o.quote;
+              const preparing = o.status === "preparing";
+              const direct = !preparing || !!o.production;
+              const client = clients.get(o.customer) ?? "Cliente";
               const localTime = (time: string) =>
                 (time.slice(0, 10) === day ? "" : longDay(time.slice(0, 10), today) + " · ") + time.slice(11);
               return (
-                <Tap
-                  key={o.quote}
-                  accessibilityRole="button"
-                  accessibilityHint="Ver pedido"
-                  onPress={() => open({ kind: "detail", order: o })}
-                  style={styles.event}
-                >
-                  {!compact && <Text style={styles.time}>{o.starts.slice(11)}</Text>}
-                  <View style={styles.axis}>
+                <View key={o.quote} style={[styles.event, index > 0 && styles.separator]}>
+                  <View style={styles.when}>
+                    <Text style={styles.time}>{o.starts.slice(11)}</Text>
                     <View style={[styles.dot, status.urgent && styles.lateDot]} />
-                    {index < orders.length - 1 && <View style={styles.path} />}
-                  </View>
-                  <View style={styles.content}>
-                    {compact && <Text style={styles.time}>{o.starts.slice(11)}</Text>}
                     <Text
                       accessibilityLiveRegion="polite"
                       style={[styles.status, status.urgent && styles.late]}
                     >
                       {o === next ? "Siguiente" : status.label}
                     </Text>
-                    <View style={s.row}>
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <Text style={s.label}>
+                  </View>
+                  <View style={s.row}>
+                    {quote?.reference ? (
+                      <Tap
+                        accessibilityRole="button"
+                        accessibilityLabel={(showing ? "Ocultar" : "Ampliar") + " referencia de " + client}
+                        accessibilityState={{ expanded: showing }}
+                        onPress={() => expand(showing ? undefined : o.quote)}
+                      >
+                        <Photo
+                          source="quotes"
+                          session={session}
+                          id={o.quote}
+                          size={compact ? 52 : 76}
+                          fallback={<Ionicons name="image-outline" size={48} color={brand.forest} />}
+                        />
+                        <View style={styles.zoom}>
+                          <Ionicons
+                            name={showing ? "contract-outline" : "expand-outline"}
+                            size={16}
+                            color={brand.surface}
+                          />
+                        </View>
+                      </Tap>
+                    ) : (
+                      !compact && <ItemIcon name={o.product} icon={quote?.product.icon} size={54} />
+                    )}
+                    <Tap
+                      accessibilityRole="button"
+                      accessibilityHint="Ver pedido completo"
+                      style={styles.summary}
+                      onPress={() => open({ kind: "detail", order: o })}
+                    >
+                      <View style={{ flex: 1, gap: space.tight }}>
+                        <Text style={typography.title}>
                           {o.quantity} × {o.product}
                         </Text>
-                        <Text style={s.text}>
-                          {clients.get(o.customer) ?? "Cliente"}
+                        <Text style={typography.body}>
+                          {client}
                           {o.cart ? " · Venta conjunta" : ""}
                         </Text>
                       </View>
-                      {!compact && <ItemIcon name={o.product} icon={product?.icon} size={39} />}
-                    </View>
-                    <Text style={s.small}>
-                      Fin {localTime(o.finishes)} · Entrega {localTime(o.delivery)}
-                    </Text>
+                      <Ionicons name="chevron-forward" size={18} color={brand.forest} />
+                    </Tap>
                   </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={brand.forest}
-                    style={{ alignSelf: "center" }}
-                  />
-                </Tap>
+                  {showing && quote?.reference && (
+                    <Photo key={o.quote} session={session} id={o.quote} source="quotes" expanded />
+                  )}
+                  {!!o.notes && <OrderInstructions notes={o.notes} />}
+                  {quote?.extra && (
+                    <Text style={typography.label}>
+                      Adicional · {o.quantity} × {quote.extra.name}
+                    </Text>
+                  )}
+                  <View style={styles.when}>
+                    <Text style={typography.caption}>Fin {localTime(o.finishes)}</Text>
+                    <Text style={typography.label}>Entrega {localTime(o.delivery)}</Text>
+                  </View>
+                  <Tap
+                    accessibilityRole="button"
+                    style={styles.prepare}
+                    accessibilityHint={direct ? "Revisar antes de confirmar" : "Ver pedido completo"}
+                    onPress={() => open({ kind: "detail", order: o, prepare: direct })}
+                  >
+                    <Ionicons
+                      name={preparing ? "checkmark-circle-outline" : "restaurant-outline"}
+                      color={brand.forest}
+                      size={21}
+                    />
+                    <Text style={[styles.status, { flex: 1 }]}>
+                      {!direct ? "Revisar pedido" : preparing ? "Revisar y terminar" : "Preparar pedido"}
+                    </Text>
+                    <Ionicons name="arrow-forward" size={18} color={brand.forest} />
+                  </Tap>
+                </View>
               );
             })}
             {purchases[day] && <Shopping go={go} list={purchases[day]} />}
@@ -240,13 +292,30 @@ const styles = StyleSheet.create({
   day: { gap: 8, paddingBottom: 10 },
   shopping: { ...s.row, minHeight: 48, borderTopWidth: 1, borderColor: brand.line, paddingTop: 6 },
   line: { ...s.row, flexWrap: "wrap", paddingVertical: 6 },
-  event: { flexDirection: "row", gap: 9 },
+  event: { gap: space.small, paddingVertical: space.small },
+  separator: { borderTopWidth: 1, borderColor: brand.line, paddingTop: space.page },
+  when: { ...s.row, flexWrap: "wrap", gap: space.small },
+  summary: { ...s.row, flex: 1, minHeight: control.target },
+  zoom: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    backgroundColor: brand.forest,
+    borderRadius: 12,
+    padding: 4,
+  },
+  prepare: {
+    ...s.row,
+    minHeight: control.target,
+    backgroundColor: brand.inactive,
+    borderRadius: 14,
+    paddingHorizontal: space.medium,
+  },
   time: { fontFamily: display, fontSize: 17, color: brand.ink },
-  axis: { alignItems: "center", paddingTop: 6 },
+
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: brand.forest },
-  lateDot: { backgroundColor: "#B4321F" },
-  path: { flex: 1, width: 2, backgroundColor: brand.line },
-  content: { flex: 1, gap: 5, paddingBottom: 8 },
+  lateDot: { backgroundColor: brand.danger },
+
   status: { color: brand.forest, fontSize: 14, fontWeight: "700", lineHeight: 20 },
-  late: { color: "#A63821" },
+  late: { color: brand.danger },
 });

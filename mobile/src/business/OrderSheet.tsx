@@ -50,7 +50,7 @@ import {
 export type Task = LineTask | import("./sales").SaleTask;
 type LineTask =
   | { kind: "create"; quote: Workshop["quotes"][number]; request?: import("./catalog").Inquiry }
-  | { kind: "detail"; order: Order }
+  | { kind: "detail"; order: Order; prepare?: boolean }
   | { kind: "customer" };
 type Props = {
   session: Session;
@@ -95,7 +95,7 @@ function LineSheet({
   const phoneRef = useRef<TextInput>(null);
   const bufferRef = useRef<TextInput>(null);
   const notesRef = useRef<TextInput>(null);
-  const [mode, setMode] = useState<Mode>(task.kind);
+  const [mode, setMode] = useState<Mode>(task.kind === "detail" && task.prepare ? "run" : task.kind);
   useMovementDraft(mode !== "detail");
   const order = task.kind === "detail" ? task.order : undefined;
   const quote = task.kind === "create" ? task.quote : undefined;
@@ -184,7 +184,7 @@ function LineSheet({
           { label: "Descartar pedido", tone: "danger", onPress: close },
         ],
       });
-    } else if (mode === task.kind) close();
+    } else if (mode === task.kind || (mode === "run" && task.kind === "detail" && task.prepare)) close();
     else change(task.kind);
   }
   async function send(path: string, body: unknown) {
@@ -363,7 +363,7 @@ function LineSheet({
         order={order}
         plan={plan}
         close={back}
-        saved={() => saved("order")}
+        saved={() => saved(task.kind === "detail" && task.prepare ? "order/work" : "order")}
       />
     );
   return (

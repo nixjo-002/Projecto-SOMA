@@ -1,3 +1,4 @@
+import { BusinessesController } from './businesses.controller';
 import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
 import { DatabaseService } from '../database.service';
@@ -65,4 +66,34 @@ it('entrega tarjetas ligeras sin degradar la foto principal', async () => {
     if (env === undefined) delete process.env.SOMA_LOCAL_CATALOG;
     else process.env.SOMA_LOCAL_CATALOG = env;
   }
+});
+
+it('limita la referencia del taller al negocio actual y conserva su proporción', async () => {
+  const service = new BusinessesService(db);
+  const controller = new BusinessesController(service);
+  const photo = await sharp({
+    create: { width: 900, height: 600, channels: 3, background: 'white' },
+  })
+    .jpeg()
+    .toBuffer();
+  query
+    .mockResolvedValueOnce({ rows: [{ id: 'shop' }] })
+    .mockResolvedValueOnce({ rows: [{ photo }] });
+  const user = { sub: 'owner', role: 'user' as const };
+  const small = await controller.quoteThumbnail(user, 'quote');
+  expect(query).toHaveBeenLastCalledWith(
+    expect.stringContaining(
+      'FROM business_quotes WHERE business_id=$1 AND id=$2',
+    ),
+    ['shop', 'quote'],
+  );
+  expect(
+    await sharp(Buffer.from(small.photo, 'base64')).metadata(),
+  ).toMatchObject({ width: 320, height: 213 });
+  query
+    .mockResolvedValueOnce({ rows: [{ id: 'shop' }] })
+    .mockResolvedValueOnce({ rows: [] });
+  await expect(controller.quoteThumbnail(user, 'other')).rejects.toMatchObject({
+    status: 404,
+  });
 });
