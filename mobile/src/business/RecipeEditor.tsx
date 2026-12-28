@@ -295,18 +295,20 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       ],
     });
   }
-  function stop() {
-    if (line)
+  function stop(exitAll = false) {
+    if (line && !exitAll)
       return ask(
         "¿Descartar esta edición?",
         "Los demás ingredientes se conservarán.",
         "Volver a ingredientes",
         () => page(1),
       );
-    if (draft !== initial || photo || removePhoto)
+    if (line || draft !== initial || photo || removePhoto)
       return show({
         title:"¿Dejar la receta para después?",
-        message:"Podrás retomarla en este teléfono al abrir la misma opción de receta.",
+        message: line
+          ? "Solo se guardarán los ingredientes que ya añadiste. Termina de editar este ingrediente para incluirlo."
+          : "Podrás retomarla en este teléfono al abrir la misma opción de receta.",
         actions:[
           {label:"Conservar borrador",onPress:()=>{persist.current();close();}},
           {label:"Descartar cambios",tone:"danger",onPress:()=>{clearDraft();close();}},
@@ -501,7 +503,8 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       pageKey={key}
       title={original ? "Editar receta" : cake ? "Torta por encargo" : "Nueva receta"}
       subtitle={step ? draft.name : data.shop.name}
-      onClose={stop}
+      onClose={() => stop(true)}
+      onBack={line ? () => stop() : step > 0 ? () => page(step - 1) : undefined}
       busy={busy}
     >
       {!!diskError && <Text style={s.small}>{diskError}</Text>}

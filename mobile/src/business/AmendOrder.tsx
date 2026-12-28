@@ -1,3 +1,4 @@
+import SomaDialog from "../components/SomaDialog";
 import { useState } from "react";
 import { Text } from "react-native";
 import { api, type Session } from "../api";
@@ -17,6 +18,7 @@ export function AmendOrder({
   plan,
   data,
   session,
+  back,
   close,
   saved,
 }: {
@@ -24,6 +26,7 @@ export function AmendOrder({
   plan: Quote;
   data: Workshop;
   session: Session;
+  back: () => void;
   close: () => void;
   saved: () => void;
 }) {
@@ -39,6 +42,14 @@ export function AmendOrder({
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
   const [removing, remove] = useState(false);
+  const [discard, ask] = useState<"close" | "back">();
+  const form = JSON.stringify([notes, customer, product, count, price, extra, extraCost, extraPrice]);
+  const [initial] = useState(form);
+  function leave(target: "close" | "back") {
+    if (form !== initial) ask(target);
+    else if (target === "close") close();
+    else back();
+  }
   const cartPayments = order.cart
     ? (data.salePayments ?? []).filter((p) => p.cart === order.cart).length
     : undefined;
@@ -141,13 +152,29 @@ export function AmendOrder({
       pageKey={preview ? "review" : "edit"}
       title={preview ? "Revisar cambios" : "Modificar pedido"}
       subtitle={order.product}
-      onClose={() => {
+      onClose={() => leave("close")}
+      onBack={() => {
         if (preview) {
           show(undefined);
           remove(false);
-        } else close();
+          fail("");
+        } else leave("back");
       }}
     >
+      {discard && (
+        <SomaDialog
+          spec={{
+            title: "¿Descartar los cambios?",
+            message: "El pedido conservará los datos anteriores.",
+            tone: "danger",
+            actions: [
+              { label: "Seguir editando", tone: "cancel" },
+              { label: "Descartar cambios", tone: "danger", onPress: discard === "close" ? close : back },
+            ],
+          }}
+          onClose={() => ask(undefined)}
+        />
+      )}
       {preview ? (
         <>
           <Text style={s.title}>
@@ -221,7 +248,7 @@ export function AmendOrder({
             </>
           ) : (
             <Text style={s.small}>
-              La preparación ya empezó. Puedes actualizar las indicaciones sin alterar los consumos.
+              {order.status === "ready" ? "El pedido ya está listo." : "La preparación ya empezó."} Puedes actualizar las indicaciones sin alterar los consumos.
             </Text>
           )}
           {lines.every((o) => o.status === "confirmed") && (

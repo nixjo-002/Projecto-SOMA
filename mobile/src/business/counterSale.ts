@@ -98,7 +98,15 @@ export function counterTotal(count: string, price: string) {
   }
 }
 
-export type Line = { choice: Choice; quantity: number; price: number; unitCost?: number };
+export type Line = { choice: Choice; quantity: number; price: number; unitCost?: number; fromRecipe?: boolean };
+export function saleCostDraft(estimate: number | undefined, prior?: Line) {
+  const cents = prior?.unitCost ?? estimate;
+  return {
+    fromRecipe: estimate !== undefined && (!prior || (!!prior.fromRecipe && prior.unitCost === estimate)),
+    value: cents === undefined ? "" : (cents / 100).toFixed(2),
+  };
+}
+
 export function capacity(choice: Choice, cart: Line[]) {
   if (!choice.available) return choice.product.stockOffer ? 0 : 10000;
   const used = cart.reduce(

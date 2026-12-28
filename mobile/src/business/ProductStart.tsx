@@ -79,7 +79,7 @@ export function ProductStart({
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={s.label}>{recipe.name}</Text>
                 <Text style={s.small}>
-                  Rinde {portions(recipe.portions)} · {recipe.active} min de trabajo
+                  Rinde {portions(recipe.portions)} · {recipe.active} min de {recipe.components?.length ? "montaje" : "trabajo"}
                 </Text>
                 <Text style={[s.label, { color: brand.forest }]}>Usar esta receta</Text>
               </View>

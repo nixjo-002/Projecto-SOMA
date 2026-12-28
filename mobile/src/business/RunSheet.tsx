@@ -67,6 +67,7 @@ type Props = {
   data: Workshop;
   order: Order;
   plan?: Quote;
+  back?: () => void;
   close: () => void;
   refresh: () => Promise<void>;
   saved: () => void;
@@ -87,6 +88,7 @@ export function RunSheet(props: Props) {
         customer={customer}
         today={today}
         close={close}
+        back={props.back}
         saved={saved}
       />
     );
@@ -99,6 +101,7 @@ function StartSheet({
   order,
   plan,
   close,
+  back,
   saved,
   refresh,
   customer,
@@ -210,6 +213,7 @@ function StartSheet({
       title="Preparar pedido"
       subtitle={[customer, order.quantity + " × " + order.product].filter(Boolean).join(" · ")}
       onClose={close}
+      onBack={back}
     >
       {data.stock.inventoryMode === "flexible" && !pending && (
         <Option title="Usar inventario" value={!withoutStock} busy={busy}

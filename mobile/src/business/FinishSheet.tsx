@@ -24,6 +24,7 @@ type Props = {
   customer?: string;
   version: number;
   today: string;
+  back?: () => void;
   close: () => void;
   saved: () => void;
 };
@@ -38,6 +39,7 @@ export function FinishSheet({
   version,
   today,
   close,
+  back,
   saved,
 }: Props) {
   const [expense, setExpense] = useState<Book["entries"][number] | null>();
@@ -133,6 +135,7 @@ export function FinishSheet({
       title="Terminar preparación"
       subtitle={[customer, order.quantity + " × " + order.product].filter(Boolean).join(" · ")}
       onClose={close}
+      onBack={back}
     >
       <OrderInstructions notes={order.notes} />
       {run.withoutStock && <Text style={s.small}>El pedido cubre la tanda completa. Las porciones extra quedan sin seguimiento y no se cuentan como desperdicio.</Text>}

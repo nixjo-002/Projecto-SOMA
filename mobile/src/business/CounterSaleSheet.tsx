@@ -14,6 +14,7 @@ import { money, portions, type Workshop } from "./model";
 import {
   madeSeparately,
   manualRecipeCost,
+  saleCostDraft,
   counterTotal,
   directBalance,
   counterChoices,
@@ -92,6 +93,7 @@ export function CounterSaleSheet({
   const [count, setCount] = useState("1");
   const [price, setPrice] = useState(initial ? (initial.product.price / 100).toFixed(2) : "");
   const [cost, setCost] = useState("");
+  const [fromRecipe, markRecipe] = useState(false);
   const [method, pay] = useState<"cash" | "transfer">("cash");
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
   const [error, fail] = useState("");
@@ -134,7 +136,10 @@ export function CounterSaleSheet({
     }
     setCount(String(prior?.quantity ?? 1));
     setPrice((price / 100).toFixed(2));
-    setCost(prior?.unitCost ? (prior.unitCost / 100).toFixed(2) : "");
+    const estimate = c.available ? undefined : manualRecipeCost(data, c.product);
+    const draft = saleCostDraft(estimate, prior);
+    markRecipe(draft.fromRecipe);
+    setCost(draft.value);
     pick({ ...c, units: capacity(c, cart) });
     fail("");
   }
@@ -143,7 +148,11 @@ export function CounterSaleSheet({
     fail("");
     if (choice) pick(undefined);
     else if (basket) openBasket(false);
-    else if (!cart.length) close();
+    else exitSale();
+  }
+  function exitSale() {
+    if (pending.current) return;
+    if (!cart.length) close();
     else
       show({
         title: "¿Descartar el carrito?",
@@ -238,13 +247,14 @@ export function CounterSaleSheet({
           />
         )
       }
-      onClose={back}
+      onClose={exitSale}
+      onBack={choice || basket ? back : undefined}
     >
       {choice && product && unit ? (
         <>
           <View style={{ gap: 4 }}>
             {choice.separate && <Text style={s.label}>Preparado aparte · Las porciones registradas se conservan.</Text>}
-            <Eyebrow>{choice.available ? "Del inventario" : "Venta directa"}</Eyebrow>
+            <Eyebrow>{choice.available ? "Del inventario" : inventory ? "Sin descontar existencias" : "Venta directa"}</Eyebrow>
             <Text style={s.title}>{product.name}</Text>
             <Text style={s.text}>
               {product.recipe
@@ -282,41 +292,45 @@ export function CounterSaleSheet({
           </Field>
           {!choice.available && (
             <>
-              {recipeEstimate !== undefined && (
+              {fromRecipe && recipeEstimate !== undefined ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={s.label}>Costo de receta · {money(recipeEstimate)} por {unit.one}</Text>
+                  <Text style={s.small}>Repartimos el costo de la tanda completa entre todas las porciones.</Text>
+                  <GhostButton label="Ajustar costo para esta venta" onPress={() => markRecipe(false)} />
+                </View>
+              ) : (
                 <>
-                  <Text style={s.small}>Estimación por {unit.one} con tu receta y precios actuales, aprovechando toda la tanda. Puedes ajustarla.</Text>
-                  <GhostButton label={"Usar costo de mi receta · " + money(recipeEstimate)} onPress={() => {
-                    setCost((recipeEstimate / 100).toFixed(2));
-                    fail("");
-                  }} />
+                  <Field label={"Costo por " + unit.one + " sin empaque (USD)"}>
+                    <BusinessInput
+                      currency
+                      selectTextOnFocus
+                      accessibilityLabel="Costo sin empaque"
+                      keyboardType="decimal-pad"
+                      value={cost}
+                      onChangeText={(v) => {
+                        setCost(v);
+                        fail("");
+                      }}
+                    />
+                  </Field>
+                  {recipeEstimate !== undefined ? (
+                    <GhostButton label={"Usar receta · " + money(recipeEstimate)} onPress={() => {
+                      setCost((recipeEstimate / 100).toFixed(2));
+                      markRecipe(true);
+                      fail("");
+                    }} />
+                  ) : (
+                    <Text style={s.small}>
+                      {product.recipe ? "Incluye ingredientes y trabajo." : "Indica cuánto pagaste por una unidad."}
+                    </Text>
+                  )}
                 </>
-              )}
-              <Field label={"Costo por " + unit.one + " sin empaque (USD)"}>
-                <BusinessInput
-                  currency
-                  accessibilityLabel="Costo sin empaque"
-                  keyboardType="decimal-pad"
-                  value={cost}
-                  onChangeText={(v) => {
-                    setCost(v);
-                    fail("");
-                  }}
-                />
-              </Field>
-              <Text style={s.small}>
-                {product.recipe
-                  ? "Incluye ingredientes y trabajo."
-                  : "Indica cuánto pagaste por una unidad, sin el empaque."}{" "}
-                {inventory && "Esta venta no descuenta existencias."}
-              </Text>
-              {inventory && product.recipe && !cart.length && (
-                <GhostButton label="Preparar esta receta y descontar ingredientes" onPress={() => prepare(product.recipe!)} />
               )}
             </>
           )}
           {!!product.packaging && (
             <Text style={s.small}>
-              SOMA suma {money(product.packaging)} de empaque al costo de cada {unit.one}.
+              Empaque · {money(product.packaging)} por {unit.one}
             </Text>
           )}
           {balance && (
@@ -344,13 +358,15 @@ export function CounterSaleSheet({
                   price: unitPrice,
                   unitCost,
                 } = counterInput(choice, count, price, cost, method, data.stock.version);
-                change({ choice, quantity, price: unitPrice, unitCost }, true);
+                change({ choice, quantity, price: unitPrice, unitCost, fromRecipe }, true);
               } catch (e) {
                 fail((e as Error).message);
               }
             }}
           />
-          <GhostButton label="Volver sin cambios" onPress={back} />
+          {inventory && product.recipe && !choice.available && !cart.length && (
+            <GhostButton label="Preparar y descontar ingredientes" onPress={() => prepare(product.recipe!)} />
+          )}
         </>
       ) : basket ? (
         <>
@@ -428,7 +444,7 @@ export function CounterSaleSheet({
             <Eyebrow>{outside ? "Venta directa" : "Listo para vender"}</Eyebrow>
             <Text style={s.text}>
               {outside
-                ? "Usa el costo de tu receta o escribe el costo por unidad." + (inventory ? " Esta venta no descuenta existencias." : "")
+                ? "Revisa el costo por unidad. Puedes ajustarlo para esta venta." + (inventory ? " Esta venta no descuenta existencias." : "")
                 : items.length
                   ? "Toca un producto para sumar una unidad. Puedes ajustar el precio en el carrito."
                   : "Aún no hay productos listos para entregar."}
@@ -467,7 +483,7 @@ export function CounterSaleSheet({
           )}
           {manual.length > 0 && options.some((o) => o.available) && (
             <GhostButton
-              label={outside ? "Volver al inventario" : flexible ? "Lo preparé aparte · Sin descontar" : "Ver productos con costo manual"}
+              label={outside ? "Volver al inventario" : flexible ? "Lo preparé aparte · Sin descontar" : "Ver productos sin descontar"}
               onPress={() => {
                 toggle(!outside);
                 fail("");

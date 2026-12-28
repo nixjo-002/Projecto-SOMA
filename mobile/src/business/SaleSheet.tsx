@@ -320,7 +320,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                   : paymentLabel
         }
         subtitle={draft?.request.name ?? customerName ?? data.shop.name}
-        onClose={back}
+        onClose={close}
+        onBack={receipt || image || mode !== "detail" ? back : undefined}
       >
         {receipt ? (
           <Card>

@@ -9,11 +9,13 @@ import { money, portions } from "./model";
 import type { useCosts } from "./RecipeSimulator";
 
 export function PreparationPicker({
+  compound,
   yieldCount,
   selected,
   pick,
   costs,
 }: {
+  compound: boolean;
   yieldCount: number;
   selected: string;
   pick: (key: string) => void;
@@ -31,7 +33,8 @@ export function PreparationPicker({
             portions(yieldCount) +
             " cuesta " +
             money(batch) +
-            ". Si vendes todo, estos importes cubren el costo por producto, sin empaque ni ganancia."}
+            ". Estos costos excluyen empaque y ganancia." +
+            (compound ? " Incluyen los sobrantes. Si los guardas en inventario, su costo se reserva para otra preparación." : "")}
       </Text>
       {costs.current?.error && <GhostButton label="Reintentar cálculo" onPress={costs.retry} />}
       <View accessibilityRole="radiogroup">

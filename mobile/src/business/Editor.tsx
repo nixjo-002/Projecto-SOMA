@@ -89,6 +89,7 @@ type Props = {
   edit: Edit;
   data: Workshop | null;
   session: Session;
+  back?: () => void;
   close: () => void;
   saved: (next?: NextStep) => void;
   createRecipe?: () => void;
@@ -111,7 +112,7 @@ export function Editor(props: Props) {
     props.data &&
     props.createRecipe
   ) {
-    if (start) return <ItemEditor {...props} edit={start} close={() => pick(undefined)} />;
+    if (start) return <ItemEditor {...props} edit={start} back={() => pick(undefined)} />;
     return (
       <ProductStart
         session={props.session}
@@ -128,7 +129,7 @@ export function Editor(props: Props) {
         <ItemEditor
           {...props}
           edit={quoteEntry(chosen, props.edit.forOrder)}
-          close={() => choose(undefined)}
+          back={() => choose(undefined)}
         />
       );
     return (
@@ -172,6 +173,7 @@ function ItemEditor({
   data,
   session,
   close,
+  back,
   saved,
   continueOrder,
   newSupply,
@@ -307,10 +309,12 @@ function ItemEditor({
   const reviewCosts = preview && quoteCosts(preview);
   const [initial] = useState({ fields, offers });
   const [discard, askDiscard] = useState(false);
-  function exit() {
+  const [leave, setLeave] = useState<() => void>(() => close);
+  function exit(destination = close) {
+    setLeave(() => destination);
     if (!history && (initial.fields !== fields || initial.offers !== offers || photo || removePhoto))
       askDiscard(true);
-    else close();
+    else destination();
   }
   function update(key: string, value: string) {
     if (issue?.key === key) setIssue(undefined);
@@ -570,14 +574,17 @@ function ItemEditor({
               : (history?.product.name ?? product?.name ?? data?.shop.name)
       }
       busy={busy}
-      onClose={
-        pricing
-          ? () => {
-              setPricing(false);
-              setError("");
-              setIssue(undefined);
-            }
-          : exit
+      onClose={() => exit()}
+      onBack={
+        pricing ? () => {
+          setPricing(false);
+          setError("");
+          setIssue(undefined);
+        } : preview && !history ? () => {
+          rememberPrice(undefined);
+          setError("");
+          setPreview(undefined);
+        } : back ? () => exit(back) : undefined
       }
     >
       {history ? (
@@ -838,6 +845,7 @@ function ItemEditor({
             <>
               {compare ? (
                 <PreparationPicker
+                  compound={!!selectedRecipe.components?.length && data?.stock.inventoryMode !== "off"}
                   yieldCount={selectedRecipe.portions}
                   selected={enterSize ? "custom" : fields.portions}
                   costs={costs}
@@ -936,7 +944,7 @@ function ItemEditor({
                   {estimate.profit!==null && <Text accessibilityLiveRegion="polite" style={[s.label,{color:estimate.profit<0?brand.danger:brand.forest}]}>
                     {estimate.profit<0?"Perderías "+money(-estimate.profit):estimate.profit===0?"Cubres el costo":"Te quedarían "+money(estimate.profit)} por unidad
                   </Text>}
-                  {estimate.suggested!==null&&<GhostButton label={"Usar "+money(estimate.suggested)+" para un margen del 30 %"} onPress={()=>update("price",(estimate.suggested!/100).toFixed(2))}/>}
+                  {estimate.suggested!==null&&<GhostButton label={"Usar "+money(estimate.suggested)+" · margen 30 %"} onPress={()=>update("price",(estimate.suggested!/100).toFixed(2))}/>}
                   <Text style={s.small}>Estimación con esta compra. Al vender, SOMA usa los costos de los lotes que salen.</Text>
                 </View>
               )}
@@ -1241,7 +1249,7 @@ function ItemEditor({
             message: "Si sales ahora se perderá lo que has escrito.",
             tone: "danger",
             actions: [
-              { label: "Descartar cambios", tone: "danger", onPress: close },
+              { label: "Descartar cambios", tone: "danger", onPress: leave },
               { label: "Seguir editando", tone: "cancel" },
             ],
           }}

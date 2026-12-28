@@ -272,6 +272,8 @@ function LineSheet({
     : undefined;
   const refund = mode === "refund";
   const [reason, setReason] = useState<RefundKind>("correction");
+  const productionFinished = order && !order.production?.counter &&
+    (order.status === "ready" || order.status === "delivered");
   const deliveredRefund = refund && order?.status === "delivered";
   const commercial = deliveredRefund && reason === "commercial";
   const limit = order ? (refund ? paid(order) : due(order)) : 0;
@@ -514,7 +516,7 @@ function LineSheet({
             </Field>
   </>);
   if(reading)return <Sheet visible title="Pedido" onClose={close}><Text style={s.small}>Buscando borrador…</Text></Sheet>;
-  if (amending && order && plan) return <AmendOrder order={order} plan={plan} data={data} session={session} close={()=>amend(false)} saved={()=>saved("order")} />;
+  if (amending && order && plan) return <AmendOrder order={order} plan={plan} data={data} session={session} close={close} back={()=>amend(false)} saved={()=>saved("order")} />;
   if (mode === "run" && order)
     return (
       <RunSheet
@@ -523,7 +525,8 @@ function LineSheet({
         data={data}
         order={order}
         plan={plan}
-        close={back}
+        close={close}
+        back={task.kind === "detail" && task.prepare ? undefined : back}
         saved={() => saved(task.kind === "detail" && task.prepare ? "order/work" : "order")}
       />
     );
@@ -536,7 +539,8 @@ function LineSheet({
         title={mode === "detail" && order?.production?.counter ? "Detalle de la venta" : titles[mode]}
         subtitle={mode === "customer" ? data.shop.name : mode === "create" ? undefined : product}
         busy={busy}
-        onClose={back}
+        onClose={mode === "create" ? back : close}
+        onBack={mode !== task.kind ? back : undefined}
       >
         {!!recovery && <Text style={s.small}>{recovery}</Text>}
         {mode === "customer" && (
@@ -565,7 +569,6 @@ function LineSheet({
                   </View>
                   <Text style={[s.label, { maxWidth: "45%" }]}>{money(quote.snapshot.sale)}</Text>
                 </View>
-                <CakeSummary quote={quote.snapshot} />
                 <QuoteReference q={quote.snapshot} id={quote.id} session={session} />
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
@@ -774,7 +777,7 @@ function LineSheet({
                   />
                 </Field>
                 <Text style={s.small}>
-                  Estas indicaciones no cambian el precio. Los adornos con costo se agregan a la receta.
+                  Estas indicaciones no cambian el precio. Para cobrar un adorno, usa «Añadir un detalle con costo» al cotizar.
                 </Text>
               </>
             )}
@@ -824,7 +827,7 @@ function LineSheet({
               {[
                 ["Entrega", when(order.delivery)],
                 ...(order.pickupHistory?.length ? [["Entrega original", when(order.pickupHistory[0])]] : []),
-                ...(order.production?.counter
+                ...(order.production?.counter || productionFinished
                   ? []
                   : [
                       ["Inicio", when(order.starts)],
@@ -855,7 +858,7 @@ function LineSheet({
                 }
               />
             )}
-            <CakeSummary quote={plan} />
+            {!productionFinished && <CakeSummary quote={plan} />}
             <QuoteReference q={plan} id={order.quote} session={session} />
             <OrderInstructions notes={order.notes} />
             {order.cart && (
@@ -886,12 +889,6 @@ function LineSheet({
                   busy={busy}
                 />
               ))}
-            {plan && (
-              <GhostButton
-                label={order.cart ? "Ver cotización antes del descuento" : "Ver tandas, costos y compras"}
-                onPress={() => change("plan")}
-              />
-            )}
             <Card>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
                 {[
@@ -945,10 +942,23 @@ function LineSheet({
                 <GhostButton label="Corregir cobro o devolver dinero" onPress={() => change("refund")} disabled={busy} />
               )}
             </Card>
+            {productionFinished && (
+              <Details label="Detalles de la preparación">
+                <CakeSummary quote={plan} />
+                <Text style={s.text}>Inicio previsto · {when(order.starts)}</Text>
+                <Text style={s.text}>Fin previsto · {when(order.finishes)}</Text>
+              </Details>
+            )}
+            {plan && (
+              <GhostButton
+                label={order.cart ? "Ver cotización antes del descuento" : "Ver tandas, costos y compras"}
+                onPress={() => change("plan")}
+              />
+            )}
             {order.production?.counter && order.production.result ? (
               <View style={{ gap: 8 }}>
                 <AmountRow
-                  label={order.production.counter === "stock" ? "Del inventario" : "Costo manual"}
+                  label={order.production.counter === "stock" ? "Del inventario" : "Venta directa"}
                   value={money(order.production.result.reused)}
                 />
                 <AmountRow label="Empaque" value={money(order.production.result.packaging)} />

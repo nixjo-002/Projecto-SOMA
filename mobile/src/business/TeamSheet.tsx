@@ -123,7 +123,7 @@ export function TeamSheet({ shop, session, close }: { shop: Item; session: Sessi
   const title =
     review?.title ?? (editor === "new" ? "Invitar a mi equipo" : editor ? "Editar acceso" : "Mi equipo");
   return (
-    <Sheet visible title={title} subtitle={shop.name} onClose={back} busy={busy} pageKey={title}>
+    <Sheet visible title={title} subtitle={shop.name} onClose={close} onBack={review || editor ? back : undefined} busy={busy} pageKey={title}>
       {review ? (
         <>
           <Hero>

@@ -97,7 +97,7 @@ export function OrderStart({
   );
   if (customizing)
     return (
-      <Sheet visible fullHeight title="Torta por encargo" onClose={() => customize(false)}>
+      <Sheet visible fullHeight title="Torta por encargo" onClose={close} onBack={() => customize(false)}>
         <PurchaseRow
           icon="add-circle-outline"
           title="Crear una combinación"

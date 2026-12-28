@@ -13,19 +13,26 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ pinned, scrollRef, onResize, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ pinned, scrollRef, onResize, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onBack, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent>
       {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
       <KeyboardAvoidingView style={k.fill} behavior="padding">
         <Tap style={k.backdrop} onPress={close} disabled={busy} accessible={false} importantForAccessibility="no" />
         <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
           <View style={k.head}>
+            {onBack && (
+              <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={onBack}
+                accessibilityRole="button" accessibilityLabel="Volver al paso anterior"
+                hitSlop={4} style={[k.close, busy && { opacity: 0.4 }]}>
+                <Ionicons name="arrow-back" size={22} color={brand.forest} />
+              </Tap>
+            )}
             <View style={{ flex: 1, gap: 4 }}>
               <Text accessibilityRole="header" style={k.title}>{title}</Text>
               {subtitle ? <Text numberOfLines={pinned ? 1 : undefined} style={k.subtitle}>{subtitle}</Text> : null}

@@ -72,7 +72,7 @@ export function CounterGrid({
             </View>
             <Text style={[s.label, { flexGrow: 1 }]}>{p.name}</Text>
             <Text style={s.small}>
-              {!choice.available ? "Con costo manual" : left ? left + " disponibles" : "Sin más unidades"}
+              {!choice.available ? (p.recipe ? "Con receta" : "Indica el costo") : left ? left + " disponibles" : "Sin más unidades"}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Text style={[s.label, { color, flex: 1, fontSize: 17 }]}>
@@ -147,7 +147,7 @@ export function CartRow({
           );
         })}
         <Text style={[s.small, { flex: 1, textAlign: "right" }]}>
-          {choice.available ? (quantity >= max ? "Máximo disponible" : "Hasta " + max) : "Costo manual"}
+          {choice.available ? (quantity >= max ? "Máximo disponible" : "Hasta " + max) : line.fromRecipe ? "Costo de receta" : "Costo indicado"}
         </Text>
       </View>
     </View>

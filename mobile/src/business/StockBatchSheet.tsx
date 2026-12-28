@@ -100,9 +100,10 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
       visible
       fullHeight
       busy={busy}
-      title={done ? "Tanda guardada" : "Preparar para vender"}
+      title={done ? "Tanda guardada" : review ? "Revisar tanda" : recipe ? "Tu producción" : "Preparar para vender"}
       pageKey={done ? "done" : review ? "review" : (recipe?.id ?? "list")}
-      onClose={back}
+      onClose={done ? back : close}
+      onBack={recipe && !done ? back : undefined}
     >
       {!recipe ? (
         <>
@@ -226,6 +227,23 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
                 <Text style={s.text}>{portions(Number(produced))}</Text>
               </View>
             </View>
+            {output && !review.missing && review.output.length > 1 && (
+              <View style={{ gap: space.tight }}>
+                <Amount label="Tanda completa" value={review.total} />
+                {review.output.filter((o) => o.recipe !== output.recipe).map((o) => (
+                  <View key={o.recipe} style={[s.row, { alignItems: "flex-start" }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.text}>{o.name}</Text>
+                      <Text style={s.small}>{portions(o.amount)} para otra preparación</Text>
+                    </View>
+                    <Text style={s.label}>−{money(o.cents)}</Text>
+                  </View>
+                ))}
+                <View style={s.divider} />
+                <Amount label="Producto terminado" value={output.cents} strong />
+                <Text style={s.small}>El costo del sobrante queda en inventario hasta que lo uses.</Text>
+              </View>
+            )}
             {output && (
               <View
                 style={{
@@ -268,7 +286,7 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
           ) : (
             <>
               <View style={s.divider} />
-              <Amount label="Costo total" value={review.total} strong />
+              <Amount label="Costo de toda la tanda" value={review.total} strong />
               <Breakdown
                 parts={[
                   { label: "Ingredientes", value: review.materials, color: colors.color },
@@ -279,14 +297,6 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
               <Text style={s.small}>
                 Usamos las cantidades y los tiempos de tu receta. El empaque se suma al vender.
               </Text>
-              {review.output.length > 1 && (
-                <>
-                  <Eyebrow>Se guarda cada preparación</Eyebrow>
-                  {review.output.map((o) => (
-                    <Amount key={o.recipe} label={o.name + " · " + portions(o.amount)} value={o.cents} />
-                  ))}
-                </>
-              )}
               {!!expiry && <Text style={s.small}>Caducidad para todos los lotes · {expiry}</Text>}
               {!!error && <FormError text={error} />}
               <Text style={s.small}>

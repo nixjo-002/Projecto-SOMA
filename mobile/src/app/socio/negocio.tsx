@@ -577,9 +577,9 @@ function Business({ session }: { session: Session }) {
           edit={edit}
           session={session}
           data={data}
+          back={edit.forOrder ? () => { setEdit(null); startOrder(true); } : undefined}
           close={() => {
             setEdit(null);
-            if (edit.forOrder) startOrder(true);
             if (edit.kind === "recipe") void load();
           }}
           continueOrder={(quote) => {

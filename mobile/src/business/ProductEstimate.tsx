@@ -74,7 +74,7 @@ export function ProductEstimate({
       )}
       {suggest && estimate && estimate.suggested <= 10000000 && !sale?.meets && (
         <GhostButton
-          label={"Usar " + money(estimate.suggested) + " por " + unit.one + " · margen del 30 %"}
+          label={"Usar " + money(estimate.suggested) + " · margen 30 %"}
           onPress={() => suggest((estimate.suggested / 100).toFixed(2))}
         />
       )}

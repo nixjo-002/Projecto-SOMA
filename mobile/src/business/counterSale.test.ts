@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   directBalance,
   manualRecipeCost,
+  saleCostDraft,
   resaleOptions,
   capacity,
   putLine,
@@ -167,4 +168,19 @@ it("sugiere el costo de la receta por presentación y excluye el empaque una vez
   expect(manualRecipeCost(data, { ...box, recipe: null, packaging: 120 })).toBeUndefined();
   data.priceReview[0] = { id: "p", quantity: 12, cost: 1534, original: 1534 };
   expect(manualRecipeCost(data, { ...box, portions: 1, packaging: 20 })).toBe(108);
+});
+
+it("abre la venta con el costo de la receta y conserva ajustes del carrito sin cambiar el catálogo", () => {
+  const [choice] = counterChoices([{ ...box, portions: 12, packaging: 120, price: 2800 }], [], today);
+  const draft = saleCostDraft(1294);
+  expect(draft).toEqual({ fromRecipe: true, value: "12.94" });
+  expect(directBalance("1", "28", draft.value, 120)).toMatchObject({ totalCost: 1414, profit: 1386 });
+  const line = { choice, quantity: 1, price: 2800, unitCost: 1294, fromRecipe: true };
+  expect(saleCostDraft(1294, line)).toEqual(draft);
+  expect(saleCostDraft(1294, { ...line, unitCost: 1300, fromRecipe: false })).toEqual({
+    value: "13.00",
+    fromRecipe: false,
+  });
+  expect(cartItems([line])[0]).not.toHaveProperty("fromRecipe");
+  expect(saleCostDraft(undefined)).toEqual({ value: "", fromRecipe: false });
 });

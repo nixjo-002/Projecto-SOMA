@@ -357,7 +357,7 @@ export function Inventory(
                           v.portions +
                           " " +
                           (v.portions === 1 ? "porción" : "porciones")
-                        : "Costo manual · Sin salida de inventario"}
+                        : "Venta sin salida de inventario"}
                   </Text>
                 )}
                 {kind==="count" && <Text style={s.small}>Antes · {Number(v.before)/(v.prepared?1:100)} {v.unit} · Ahora · {Number(v.after)/(v.prepared?1:100)} {v.unit}</Text>}
