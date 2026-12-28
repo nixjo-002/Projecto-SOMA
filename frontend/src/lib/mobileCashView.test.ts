@@ -63,3 +63,34 @@ describe('buildCashView', () => {
     expect(view.members.find((m) => m.id === 'd')?.loanLeft).toBe(100);
   });
 });
+
+it('aplica los pagos de diciembre al periodo del cargo sin adelantar la cuota de febrero', () => {
+  const paid_at = '2026-12-29T02:00:00Z';
+  const entry = (id: string, m: string, amount: number, paid: number, type = 'fee') => ({
+    ...charge(id, 'a', type, m, amount, paid),
+    period: '2027-' + m, due_date: '2027-' + m + '-16T04:59:59Z', paid_at: paid ? paid_at : null,
+  });
+  const cash = buildCashView({
+    group: { ...group, cycleYear: 2027 }, config, members, loans: [], now: new Date(paid_at),
+    charges: [
+      entry('1', '01', 20, 20), { ...entry('2', '01', 20, 20), part: 1 },
+      entry('3', '01', .5, .5, 'adminFee'), entry('4', '02', .5, .5, 'adminFee'),
+      entry('5', '02', 20, 0), charge('other', 'a', 'fee', '12', 12, 12),
+    ],
+  });
+  expect(cash.months).toHaveLength(12);
+  expect(cash.months[0]).toEqual({ period: '2027-01', applied: 40.5, pending: 0, complete: 1, partial: 0, assigned: 1 });
+  expect(cash.months[1]).toMatchObject({ applied: .5, pending: 20, complete: 0, partial: 1 });
+  expect(cash.months[11].assigned).toBe(0);
+  const row = cash.members.find(m => m.id === 'a')!;
+  expect(row.periods['2027-01'].lastDay).toBe('2026-12-28');
+  expect(row.periods['2027-02'].adminApplied).toBe(.5);
+  expect(row.next?.dueDay).toBe('2027-02-15');
+});
+
+it('incluye multas cobradas una vez y mantiene el pendiente vivo', () => {
+  const cash = buildCashView({ group, config, members, loans: [], now,
+    charges: [{ ...charge('p', 'a', 'fee', '10', 20, 8), fine_amount: 3 }] });
+  expect(cash.months[9]).toMatchObject({ applied: 8, pending: cash.totals.overdueTotal, partial: 1 });
+  expect(cash.months[9].pending).toBeGreaterThan(15);
+});

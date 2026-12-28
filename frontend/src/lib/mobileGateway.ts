@@ -14,7 +14,7 @@ import { buildMobileAccountStatement, buildMobileCash, buildMobileFlows, buildMo
 import { ecuadorToday } from '@/components/admin/personal/format';
 import type { MemberCloseout } from './memberCloseout';
 import { formatMemberName, type MemberNameParts } from './memberName';
-import { buildCashView, type CashMember } from './mobileCashView';
+import { buildCashView, cashPeriods, type CashMember } from './mobileCashView';
 import { buildReceiptsView, type ReceiptRowInput } from './mobileReceiptsView';
 import { API_BODY_LIMIT, bodyErrorResponse, readJsonLimited } from './requestBody';
 import { backendProfilePath } from './profileProxy';
@@ -943,6 +943,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         paymentLines(raw, loans, group.modules_config || {}, owner, now));
       return json({
         hasFamily,
+        periods: cashPeriods(enrichAll(own(raw) as RawCharge[], group.modules_config || {}, now, loans.filter((loan: { user_id?: string }) => loan.user_id === member.id)), info.cycleYear),
         member: { id: member.id, avatar: member.avatar, name: formatMemberName(member), status: member.status || 'active' },
         view: buildMemberGroupView({
           group: { ...info, memberCount: group.member_count },

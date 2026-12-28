@@ -3,7 +3,10 @@
 import { type MemberGroupView } from "../member/types";
 
 export type CashMemberState = "overdue" | "due" | "clear";
+export type CashPeriod = { adminApplied: number; applied: number; pending: number; overdue: number; lastDay: string | null; dueDay: string | null };
+export type CashMonth = { period: string; applied: number; pending: number; complete: number; partial: number; assigned: number };
 export type CashMemberRow = {
+  periods?: Record<string, CashPeriod>;
   avatar?: string | null;
   id: string;
   name: string;
@@ -24,9 +27,10 @@ export type CashView = {
   asOf: string;
   today: string;
   totals: { overdueTotal: number; overdueFines: number; overdueMembers: number; openTotal: number; clearMembers: number; members: number };
+  months?: CashMonth[];
   members: CashMemberRow[];
 };
-export type CashMemberDetail = { hasFamily?: boolean; member: { id: string; name: string; status: string }; view: MemberGroupView };
+export type CashMemberDetail = { periods?: Record<string, CashPeriod>; hasFamily?: boolean; member: { id: string; name: string; status: string }; view: MemberGroupView };
 
 export const cashRequest = (slug: string) => ({ path: `manage/groups/${encodeURIComponent(slug)}/cash`, key: `cash-${slug}` });
 export const cashMemberRequest = (slug: string, id: string) => ({

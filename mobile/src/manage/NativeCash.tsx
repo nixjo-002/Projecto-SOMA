@@ -1,3 +1,4 @@
+import { cashMonth, cashRows, periodDetail } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
@@ -28,7 +29,7 @@ import { longDay, money, periodName, plural, shortDay } from "../member/format";
 import { BigMoney, Card, Empty, Row, s as ui } from "../member/ui";
 import { type ChargeLine, type MemberLoan } from "../member/types";
 import { Avatar } from "../member/Avatar";
-import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
+import { cashMemberRequest, cashRequest, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
 // Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
 // de la web. Todo el dinero viene calculado del servidor (mobileCashView.ts, las mismas funciones
@@ -62,7 +63,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
   const stacked = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
-  const rows = useMemo(() => (data ? filterCash(data.members, query, filter) : []), [data, query, filter]);
+  const month = data && cashMonth(data, search.period);
+  const period = month?.period;
+  const rows = useMemo(() => data ? cashRows(data, query, filter, period) : [], [data, query, filter, period]);
 
   if (!data)
     return (
@@ -78,6 +81,17 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       </View>
     );
   const t = data.totals;
+  const months = data.months ?? [];
+  const index = month ? months.indexOf(month) : -1;
+  const filters = month ? [
+    ["all", "Todos", t.members],
+    ["pending", "Pendientes", month.assigned - month.complete],
+    ["complete", "Pagados", month.complete],
+  ] as const : [
+    ["all", "Todos", t.members],
+    ["overdue", "Atrasados", t.overdueMembers],
+    ["clear", "Sin deuda", t.clearMembers],
+  ] as const;
   const message = notice ? (
     <Tap accessibilityRole="button" onPress={() => notify("")} style={{ padding: 12, backgroundColor: brand.goldWash }}>
       <Text style={ui.text}>{notice} · Cerrar</Text>
@@ -94,6 +108,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
         session={session}
         slug={slug}
+        period={period}
         row={open}
         refreshKey={refreshKey + reload}
         onReversed={() => {
@@ -166,14 +181,53 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
               )}
                 {verified && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
                 {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
-                <CashSummary totals={t} verified={verified} />
+
                 <Tap accessibilityRole="button" onPress={() => showMovements(true)}
                   style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
                   <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
-                  <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
+                  <Text style={[ui.label, { flex: 1 }]}>Movimientos del ciclo</Text>
                   <Ionicons name="chevron-forward" size={18} color={brand.muted} />
                 </Tap>
               </View>
+              {!!months.length && (
+                <View style={st.chips}>
+                  {(["Por mes", "Todo el ciclo"] as const).map((label, i) => {
+                    const active = !!month === (i === 0);
+                    return (
+                      <Tap key={label} accessibilityRole="tab" accessibilityState={{ selected: active }}
+                        style={[st.chip, active && st.chipOn]}
+                        onPress={() => { if (!active) search.setPeriod(i ? "cycle" : cashMonth(data)!.period); }}>
+                        <Text style={[st.chipText, active && st.chipTextOn]}>{label}</Text>
+                      </Tap>
+                    );
+                  })}
+                </View>
+              )}
+              {month ? (
+                <View style={st.hero}>
+                  <DotTexture />
+                  <View style={ui.row}>
+                    <Tap accessibilityRole="button" accessibilityLabel="Mes anterior" disabled={!index}
+                      style={st.iconButton} onPress={() => search.setPeriod(months[index - 1].period)}>
+                      <Ionicons name="chevron-back" size={24} color={index ? "white" : "#ffffff50"} />
+                    </Tap>
+                    <Text style={[st.statValue, { flex: 1, textAlign: "center", textTransform: "capitalize" }]}>{periodName(month.period)}</Text>
+                    <Tap accessibilityRole="button" accessibilityLabel="Mes siguiente" disabled={!months[index + 1]}
+                      style={st.iconButton} onPress={() => search.setPeriod(months[index + 1].period)}>
+                      <Ionicons name="chevron-forward" size={24} color={months[index + 1] ? "white" : "#ffffff50"} />
+                    </Tap>
+                  </View>
+                  {!searching && <>
+                    <Text style={[st.heroText, { textAlign: "center" }]}>{month.assigned
+                      ? month.complete + " de " + month.assigned + " al día en el mes" + (month.partial ? " · " + month.partial + " con abonos" : "")
+                      : "Sin cargos este mes"}</Text>
+                    <View style={st.heroStats}>
+                      <Stat label="Aplicado al mes" value={money(month.applied)} />
+                      <Stat label="Falta por pagar" value={money(month.pending)} />
+                    </View>
+                  </>}
+                </View>
+              ) : !searching && <CashSummary totals={t} verified={verified} />}
               <View style={[field.frame, st.search, focused && field.active]}>
                 <Ionicons name="search" size={20} color={brand.muted} />
                 <TextInput
@@ -206,11 +260,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                 {plural(rows.length, "resultado", "resultados")}
               </Text>}
               <View style={st.chips} accessibilityRole="tablist">
-                {([
-                  ["all", "Todos", t.members],
-                  ["overdue", "Atrasados", t.overdueMembers],
-                  ["clear", "Sin deuda", t.clearMembers],
-                ] as const).map(([key, label, count]) => {
+                {filters.map(([key, label, count]) => {
                   const active = filter === key;
                   return (
                     <Tap key={key} accessibilityRole="tab" accessibilityLabel={`${label}, ${count}`}
@@ -229,6 +279,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           ListEmptyComponent={
             query.trim() ? (
               <Empty title="Sin coincidencias" text={filter === "all" ? "Prueba con otro apellido o nombre." : "Prueba con Todos o cambia la búsqueda."} />
+            ) : month && t.members ? (
+              <Empty title={filter === "pending" ? "Sin pendientes este mes" : "Aún no hay pagos completos"}
+                text="En Todos puedes ver el estado de cada socio." />
             ) : (
               <Empty
                 title={!t.members ? "Grupo sin socios" : filter === "overdue" ? "Sin atrasos" : "Todos tienen saldo pendiente"}
@@ -236,7 +289,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
               />
             )
           }
-          renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
+          renderItem={({ item }) => <MemberRow period={period} row={item} today={data.today} onPress={() => setOpen(item)} />}
         />
       </AdminPanel>
       {!movements && memberSheet}
@@ -259,23 +312,25 @@ const STATE = {
   clear: { color: "#2E7D4F", wash: "#E6F2EA" },
 } as const;
 
-function MemberRow({ row, today, onPress }: { row: CashMemberRow; today: string; onPress: () => void }) {
-  const tone = STATE[row.state];
-  const detail =
+function MemberRow({ row, today, onPress, period }: { period?: string; row: CashMemberRow; today: string; onPress: () => void }) {
+  const entry = period ? row.periods?.[period] : undefined;
+  const state = period ? (entry?.overdue ? "overdue" : entry?.pending ? "due" : "clear") : row.state;
+  const tone = STATE[state];
+  const detail = period ? periodDetail(entry) :
     row.state === "overdue"
       ? `Atrasado desde el ${shortDay(row.overdueSince ?? today)} · ${plural(row.overdueCount, "valor", "valores")}`
       : row.next
         ? `Próximo pago el ${shortDay(row.next.dueDay)}`
         : "Sin saldo pendiente";
-  const amount = row.state === "overdue" ? row.overdueTotal : row.next?.total ?? 0;
+  const amount = entry ? entry.pending || entry.applied : row.state === "overdue" ? row.overdueTotal : row.next?.total ?? 0;
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={[row.name, detail, row.state !== "clear" && money(amount),
+    <Tap accessibilityRole="button" accessibilityLabel={[row.name, detail, entry ? (entry.pending ? "Falta " : "Pagado ") + money(amount) : !period && state !== "clear" && money(amount),
       row.status === "suspended" && "Suspendido", row.status === "settled" && "Liquidado",
       row.isSoma && "SOMA"].filter(Boolean).join(". ")} onPress={onPress} style={st.row}>
       <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={46} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name}>{row.name}</Text>
-        <Text style={[st.detail, row.state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{detail}</Text>
+        <Text style={[st.detail, state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{detail}</Text>
         {row.status !== "active" || row.isSoma ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {row.status === "suspended" ? <Badge text="Suspendido" /> : row.status === "settled" ? <Badge text="Liquidado" /> : null}
@@ -283,10 +338,15 @@ function MemberRow({ row, today, onPress }: { row: CashMemberRow; today: string;
           </View>
         ) : null}
       </View>
-      {row.state === "clear" ? (
+      {period ? entry ? (
+        <View style={{ maxWidth: "38%", alignItems: "flex-end" }}>
+          {entry.pending ? <Text style={ui.small}>Falta</Text> : <Ionicons name="checkmark-circle" size={19} color={tone.color} />}
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, { maxWidth: "100%", color: state === "due" ? brand.ink : tone.color }]}>{money(amount)}</Text>
+        </View>
+      ) : null : row.state === "clear" ? (
         <Ionicons name="checkmark-circle" size={24} color={tone.color} accessibilityLabel="al día" />
       ) : (
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, row.state === "overdue" && { color: tone.color }]}>{money(amount)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, state === "overdue" && { color: tone.color }]}>{money(amount)}</Text>
       )}
       <Ionicons name="chevron-forward" size={18} color="#A8B0AA" />
     </Tap>
@@ -302,6 +362,7 @@ function Badge({ text }: { text: string }) {
 }
 
 function MemberSheet({
+  period,
   session,
   slug,
   row,
@@ -313,6 +374,7 @@ function MemberSheet({
 }: {
   session: Session;
   slug: string;
+  period?: string;
   row: (Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null;
   onReversed: () => void;
   refreshKey: number;
@@ -337,6 +399,8 @@ function MemberSheet({
   }, [attemptKey, verified, session.user.id]);
   const unresolved = !!attemptKey && pendingKey === attemptKey;
   const summary = view && homeSummary(view);
+  const entry = period && data?.periods?.[period];
+  const paidLines = view?.paid.flatMap(group => group.lines.filter(line => line.period === period)) ?? [];
   const update = () => {
     refresh();
     if (tab === "history") reload(n => n + 1);
@@ -385,17 +449,44 @@ function MemberSheet({
               ) : <>
                 <View style={st.hero}>
                   <DotTexture />
+                  {entry && period ? <>
+                    <Text style={st.heroEyebrow}>{periodName(period).toUpperCase()}</Text>
+                    <Text style={st.heroText}>{periodDetail(entry)}</Text>
+                    <View style={st.heroStats}>
+                      <Stat label="Pagado" value={money(entry.applied)} />
+                      <Stat label="Falta" value={money(entry.pending)} />
+                    </View>
+                  </> : <>
                   <Text style={st.heroEyebrow}>{summary.label.toUpperCase()}</Text>
                   {summary.amount !== null && <BigMoney value={summary.amount} light />}
                   {summary.overdue && <Text style={st.heroText}>
                     Desde el {longDay(view.due.overdueSince ?? view.today, view.today)}
                     {view.due.finePerDay > 0 ? " · La multa sube " + money(view.due.finePerDay) + " por día" : ""}
                   </Text>}
+                  </>}
                   <View style={st.heroStats}>
                     <Stat label="Ahorrado" value={money(view.savings.saved)} />
                     <Stat label="Pendiente del ciclo" value={money(view.due.total)} />
                   </View>
                 </View>
+                {!!paidLines.length && period && (
+                  <Card>
+                    <Text style={ui.label}>Pagos aplicados a {periodName(period)}</Text>
+                    {paidLines.map(line => (
+                      <React.Fragment key={line.id}>
+                        {line.amount > 0 && <Row>
+                          <Text style={[ui.text, { flex: 1 }]}>{line.label}</Text>
+                          <Text style={ui.amount}>{money(line.amount)}</Text>
+                        </Row>}
+                        {line.fine > 0 && <Row>
+                          <Text style={[ui.text, { flex: 1 }]}>Multa · {line.label}</Text>
+                          <Text style={ui.amount}>{money(line.fine)}</Text>
+                        </Row>}
+                      </React.Fragment>
+                    ))}
+                  </Card>
+                )}
+                {period && !!view.due.groups.length && <Text style={ui.label}>Pendientes de todo el ciclo</Text>}
                 {view.due.groups.length === 0 ? (
                   <Empty pose="success" title="Sin saldo pendiente" text="Este socio está al día con sus pagos en el grupo." />
                 ) : (

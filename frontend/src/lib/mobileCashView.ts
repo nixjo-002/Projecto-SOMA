@@ -1,17 +1,52 @@
 // Caja de un grupo para la app nativa de Android (docs/app-nativa.md → «Caja nativa»).
 //
 // El administrador (o el socio que administra el grupo, docs/admin-de-grupo.md) ve aquí a cada
-// socio con lo que debe HOY. Se calcula con las mismas funciones puras del panel del socio
+// socio por mes de obligación y por saldo del ciclo. Se calcula con las mismas funciones puras del panel del socio
 // (memberFinance + memberPanel), así que el número de cada fila es exactamente el que ese socio
 // ve en su propia app: la app solo dibuja, nunca suma dinero.
 import { roundMoney } from '@/utils/money';
-import { enrichAll, type RawCharge } from './memberFinance';
+import { enrichAll, type EnrichedCharge, type RawCharge } from './memberFinance';
 import { buildDueSummary, ecuadorDay } from './memberPanel';
 import { formatMemberName, type MemberNameParts } from './memberName';
 
 export type CashMemberState = 'overdue' | 'due' | 'clear';
 
+export interface CashPeriod {
+    adminApplied: number;
+    applied: number;
+    pending: number;
+    overdue: number;
+    lastDay: string | null;
+    dueDay: string | null;
+}
+
+// El periodo pertenece al cargo. La fecha del abono solo sirve como referencia.
+export function cashPeriods(charges: EnrichedCharge[], year: number) {
+    const periods: Record<string, CashPeriod> = {};
+    for (const c of charges) {
+        if (!c.period?.startsWith(year + '-') || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.period)) continue;
+        const applied = roundMoney(c.paidNum + (Number(c.fine_amount) || 0));
+        const pending = c.liveStatus === 'paid' ? 0 : c.totalPending;
+        if (!applied && !pending) continue;
+        const item = periods[c.period] ??= { adminApplied: 0, applied: 0, pending: 0, overdue: 0, lastDay: null, dueDay: null };
+        if (c.type === 'adminFee') item.adminApplied = roundMoney(item.adminApplied + applied);
+        item.applied = roundMoney(item.applied + applied);
+        item.pending = roundMoney(item.pending + pending);
+        if (c.liveStatus === 'overdue') item.overdue = roundMoney(item.overdue + pending);
+        if (pending) {
+            const day = ecuadorDay(c.shownDue ?? c.due_date);
+            if (!item.dueDay || day < item.dueDay) item.dueDay = day;
+        }
+        if (applied && c.paid_at) {
+            const day = ecuadorDay(c.paid_at);
+            if (!item.lastDay || day > item.lastDay) item.lastDay = day;
+        }
+    }
+    return periods;
+}
+
 export interface CashMemberRow {
+    periods: Record<string, CashPeriod>;
     avatar?: string | null;
     id: string;
     name: string;
@@ -44,6 +79,7 @@ export interface CashView {
         members: number;
     };
     members: CashMemberRow[];
+    months: Array<{ period: string; applied: number; pending: number; complete: number; partial: number; assigned: number }>;
 }
 
 export type CashMember = MemberNameParts & { avatar?: string | null; id: string; status?: string | null; is_soma?: boolean; is_extra_account?: boolean };
@@ -80,6 +116,7 @@ export function buildCashView(input: {
         );
         const state: CashMemberState = due.overdueTotal > 0 ? 'overdue' : due.total > 0 ? 'due' : 'clear';
         return {
+            periods: cashPeriods(charges, input.group.cycleYear),
             id: member.id,
             name: formatMemberName(member),
             ...(member.avatar ? { avatar: member.avatar } : {}),
@@ -106,6 +143,18 @@ export function buildCashView(input: {
 
     const sum = (values: number[]) => roundMoney(values.reduce((s, v) => s + v, 0));
     return {
+        months: Array.from({ length: 12 }, (_, index) => {
+            const period = input.group.cycleYear + '-' + String(index + 1).padStart(2, '0');
+            const entries = rows.map(row => row.periods[period]).filter(Boolean);
+            return {
+                period,
+                applied: sum(entries.map(e => e.applied)),
+                pending: sum(entries.map(e => e.pending)),
+                complete: entries.filter(e => !e.pending).length,
+                partial: entries.filter(e => e.pending && e.applied).length,
+                assigned: entries.length,
+            };
+        }),
         group: input.group,
         asOf: input.now.toISOString(),
         today: ecuadorDay(input.now),
