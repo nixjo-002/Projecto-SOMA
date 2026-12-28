@@ -723,8 +723,15 @@ describeDb('Catálogo local con PostgreSQL', () => {
     await sales.payment(a, {
       ...payment,
       sequence: 3,
-      payment: { ...payment.payment, cents: -1 },
+      payment: { ...payment.payment, cents: -1, correction: false },
     });
+    expect((await agenda(db, business)).salePayments).toContainEqual(
+      expect.objectContaining({
+        cart: payment.cart,
+        sequence: 3,
+        correction: false,
+      }),
+    );
     const stock = new InventoryService(db);
     await stock.purchase(a, {
       offer: ingredient.id,

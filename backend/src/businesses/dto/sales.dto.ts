@@ -27,6 +27,7 @@ export class ReceiptDto extends SaleDto {
   @IsInt() @Min(1) @Max(2147483647) sequence: number;
 }
 export class PaymentDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() correction?: boolean;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() commercial?: boolean;
   @IsInt() @NotEquals(0) @Min(-3000000000000) @Max(3000000000000) cents: number;
   @IsIn(['cash', 'transfer']) method: 'cash' | 'transfer';

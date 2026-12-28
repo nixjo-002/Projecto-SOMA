@@ -9,7 +9,7 @@ import {
   InventoryService,
   inventory,
 } from '../src/businesses/inventory.service';
-import { OrdersService } from '../src/businesses/orders.service';
+import { OrdersService, agenda } from '../src/businesses/orders.service';
 const describeDb = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 describeDb('Inventario y producción con PostgreSQL', () => {
   const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
@@ -163,167 +163,270 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     ]);
   });
 
-  it('usa el precio comprado en simulación y venta, y vincula el pago al costo real una sola vez', async () => {
+  it.each(['nuevo', 'al terminar', 'después', 'parcial'])(
+    'vincula el pago del adicional una sola vez (%s)',
+    async (mode) => {
+      const owner = randomUUID(),
+        other = randomUUID();
+      owners.push(owner, other);
+      const { id, recipe, offer, product } = await bakery(
+        owner,
+        other,
+        1000,
+        165,
+        500,
+        true,
+      );
+      const before = await inventory(db, id);
+      const terms = {
+        product: product.id,
+        offers: [offer.id],
+        quantity: 4,
+        price: 200,
+        goal: 30,
+        save: false,
+      };
+      const original = await shop.quote(owner, { ...terms, save: true });
+      expect(original.cost).toBe(83);
+      const invoice = {
+        version: 0,
+        ruc: '1790000000001',
+        number: '001-002-000000001',
+        supplier: 'Trigal',
+        issued: before.today,
+        purchased: before.today,
+        cents: 990,
+        paid: 990,
+        lines: [
+          {
+            name: 'Harina',
+            unit: 'g' as const,
+            size: 1000,
+            code: '001',
+            description: 'HAR TRIG',
+            packs: 3,
+            cents: 990,
+            remember: true,
+            offer: offer.id,
+          },
+        ],
+      };
+      await stock.invoice(owner, invoice);
+      await stock.invoice(owner, {
+        ...invoice,
+        version: 1,
+        number: '001-002-000000002',
+        issued: '2024-01-02',
+        purchased: '2024-01-02',
+        cents: 300,
+        paid: 300,
+        lines: [{ ...invoice.lines[0], cents: 300 }],
+      });
+      const simulation = { recipe: recipe.id, list: 200, discount: 0 };
+      expect((await shop.quote(owner, { ...terms, simulation })).cost).toBe(
+        165,
+      );
+      expect(
+        (await shop.quote(owner, { ...terms, replacement: true })).cost,
+      ).toBe(165);
+      expect(
+        (await shop.quote(owner, { ...terms, replacement: false })).cost,
+      ).toBe(83);
+      expect((await shop.recipeCost(owner, recipe.id)).cost).toBe(165);
+      await expect(
+        shop.quote(owner, {
+          ...terms,
+          simulation,
+          expectedCost: 83,
+          save: true,
+        }),
+      ).rejects.toThrow('Cambió');
+      expect(await shop.dashboard(owner)).toMatchObject({
+        offers: [{ cents: 330, recordedCents: 165, purchaseDay: before.today }],
+        quotes: [{ snapshot: { cost: 83 } }],
+        priceReview: [{ cost: 165, original: 83 }],
+      });
+      const saved = await shop.quote(owner, {
+        ...terms,
+        extra: { name: 'Rosas', cost: 70, charge: 100 },
+        save: true,
+      });
+      if (!('id' in saved) || typeof saved.id !== 'string')
+        throw Error('Falta cotización');
+      const quote = saved.id;
+      const client = await orders.customer(owner, { name: 'Ana', phone: '' });
+      await orders.order(owner, {
+        quote,
+        customer: client.id,
+        delivery: '2090-02-01T12:00',
+        buffer: 0,
+        notes: '',
+      });
+      const payment = {
+        sequence: 1,
+        kind: 'expense' as const,
+        label: 'Rosas',
+        extraQuote: quote,
+        cents: 300,
+      };
+      await expect(shop.cash(owner, payment)).rejects.toThrow('importe real');
+      const prior = mode === 'parcial' ? 100 : 300;
+      if (mode !== 'nuevo')
+        await shop.cash(owner, {
+          ...payment,
+          cents: prior,
+          extraQuote: undefined,
+        });
+      await stock.start(owner, {
+        quote,
+        version: 2,
+        reuse: [],
+        uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+      });
+      const originalDelivery = '2090-02-01T12:00';
+      const move = {
+        quote,
+        previous: originalDelivery,
+        previousBuffer: 0,
+        buffer: 0,
+        pickupOnly: true,
+        delivery: '2090-02-02T13:00',
+      };
+      const beforeMove = (await agenda(db, id)).orders[0];
+      await expect(
+        orders.move(owner, { ...move, delivery: '2090-01-31T13:00' }),
+      ).rejects.toThrow();
+      await orders.move(owner, move);
+      await stock.finish(owner, {
+        expenseSequence: mode === 'al terminar' ? 1 : undefined,
+        quote,
+        version: 3,
+        packaging: 0,
+        confirm: true,
+        extraCost: 300,
+        yields: [
+          { recipe: recipe.id, active: 5, extras: 0, keep: 0, produced: 4 },
+        ],
+      });
+      await expect(orders.move(owner, move)).rejects.toThrow();
+      await orders.move(owner, {
+        ...move,
+        previous: move.delivery,
+        delivery: '2090-02-03T14:00',
+      });
+      expect((await agenda(db, id)).orders[0]).toMatchObject({
+        starts: beforeMove.starts,
+        finishes: beforeMove.finishes,
+        status: 'ready',
+        pickupHistory: [originalDelivery, move.delivery],
+        delivery: '2090-02-03T14:00',
+      });
+      await orders.status(owner, { quote, status: 'delivered' });
+      await expect(shop.cash(other, payment)).rejects.toThrow('importe real');
+      const balance = (await cashBook(pool, id)).balance;
+      if (mode === 'nuevo') {
+        await expect(
+          shop.cash(owner, { ...payment, cents: 280 }),
+        ).rejects.toThrow('importe real');
+        await Promise.all([
+          shop.cash(owner, payment),
+          shop.cash(owner, payment),
+        ]);
+      } else {
+        const link = { quote, sequence: 1, cents: prior };
+        await expect(shop.linkExpense(other, link)).rejects.toThrow();
+        await Promise.all([
+          shop.linkExpense(owner, link),
+          shop.linkExpense(owner, link),
+        ]);
+        if (mode === 'parcial') {
+          await expect(
+            shop.cash(owner, { ...payment, sequence: 2 }),
+          ).rejects.toThrow();
+          await shop.cash(owner, { ...payment, sequence: 2, cents: 200 });
+        }
+      }
+      const sequence = mode === 'parcial' ? 3 : 2;
+      await expect(shop.cash(owner, { ...payment, sequence })).rejects.toThrow(
+        'Ya registraste',
+      );
+      const ledger = await cashBook(pool, id);
+      expect(ledger.balance).toBe(
+        balance - (mode === 'nuevo' ? 300 : 300 - prior),
+      );
+      expect(ledger.entries.every((e) => e.extraQuote === quote)).toBe(true);
+      await shop.cash(owner, {
+        kind: 'expense',
+        sequence,
+        cents: 50,
+        label: 'Otro gasto',
+      });
+      await shop.offer(owner, {
+        name: 'Harina',
+        supplier: 'Trigal',
+        unit: 'g',
+        size: 1000,
+        cents: 400,
+      });
+      expect((await shop.recipeCost(owner, recipe.id)).cost).toBe(200);
+      expect((await shop.quote(owner, { ...terms, simulation })).cost).toBe(
+        200,
+      );
+      const previous = '2023-02';
+      await pool.query(
+        "UPDATE business_orders SET completed_at='2023-02-10T15:00Z' WHERE business_id=$1",
+        [id],
+      );
+      await pool.query(
+        "UPDATE business_cash SET day='2023-02-10' WHERE business_id=$1",
+        [id],
+      );
+      await shop.cash(owner, {
+        kind: 'close',
+        sequence: sequence + 1,
+        cents: 0,
+        label: previous,
+      });
+      expect((await cashBook(pool, id)).entries.at(-1)?.snapshot).toMatchObject(
+        {
+          expenses: 50,
+          profit: 685,
+        },
+      );
+    },
+  );
+  it('fecha la salida de la compra manual y conserva el vencimiento separado', async () => {
     const owner = randomUUID(),
       other = randomUUID();
     owners.push(owner, other);
-    const { id, recipe, offer, product } = await bakery(
-      owner,
-      other,
-      1000,
-      165,
-      500,
-      true,
-    );
-    const before = await inventory(db, id);
-    const terms = {
-      product: product.id,
-      offers: [offer.id],
-      quantity: 4,
-      price: 200,
-      goal: 30,
-      save: false,
-    };
-    const original = await shop.quote(owner, { ...terms, save: true });
-    expect(original.cost).toBe(83);
-    const invoice = {
+    const { id, offer } = await bakery(owner, other, 1000, 165, 500, true);
+    const purchase = {
+      offer: offer.id,
       version: 0,
-      ruc: '1790000000001',
-      number: '001-002-000000001',
-      supplier: 'Trigal',
-      issued: before.today,
-      purchased: before.today,
-      cents: 990,
-      paid: 990,
-      lines: [
-        {
-          name: 'Harina',
-          unit: 'g' as const,
-          size: 1000,
-          code: '001',
-          description: 'HAR TRIG',
-          packs: 3,
-          cents: 990,
-          remember: true,
-          offer: offer.id,
-        },
-      ],
-    };
-    await stock.invoice(owner, invoice);
-    await stock.invoice(owner, {
-      ...invoice,
-      version: 1,
-      number: '001-002-000000002',
-      issued: '2024-01-02',
-      purchased: '2024-01-02',
-      cents: 300,
-      paid: 300,
-      lines: [{ ...invoice.lines[0], cents: 300 }],
-    });
-    const simulation = { recipe: recipe.id, list: 200, discount: 0 };
-    expect((await shop.quote(owner, { ...terms, simulation })).cost).toBe(165);
-    expect(
-      (await shop.quote(owner, { ...terms, replacement: true })).cost,
-    ).toBe(165);
-    expect(
-      (await shop.quote(owner, { ...terms, replacement: false })).cost,
-    ).toBe(83);
-    expect((await shop.recipeCost(owner, recipe.id)).cost).toBe(165);
-    await expect(
-      shop.quote(owner, { ...terms, simulation, expectedCost: 83, save: true }),
-    ).rejects.toThrow('Cambió');
-    expect(await shop.dashboard(owner)).toMatchObject({
-      offers: [{ cents: 330, recordedCents: 165, purchaseDay: before.today }],
-      quotes: [{ snapshot: { cost: 83 } }],
-      priceReview: [{ cost: 165, original: 83 }],
-    });
-    const saved = await shop.quote(owner, {
-      ...terms,
-      extra: { name: 'Rosas', cost: 70, charge: 100 },
-      save: true,
-    });
-    if (!('id' in saved) || typeof saved.id !== 'string')
-      throw Error('Falta cotización');
-    const quote = saved.id;
-    const client = await orders.customer(owner, { name: 'Ana', phone: '' });
-    await orders.order(owner, {
-      quote,
-      customer: client.id,
-      delivery: '2090-02-01T12:00',
-      buffer: 0,
-      notes: '',
-    });
-    const payment = {
-      sequence: 1,
-      kind: 'expense' as const,
-      label: 'Rosas',
-      extraQuote: quote,
-      cents: 300,
-    };
-    await expect(shop.cash(owner, payment)).rejects.toThrow('importe real');
-    await stock.start(owner, {
-      quote,
-      version: 2,
-      reuse: [],
-      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
-    });
-    await stock.finish(owner, {
-      quote,
-      version: 3,
-      packaging: 0,
-      confirm: true,
-      extraCost: 300,
-      yields: [
-        { recipe: recipe.id, active: 5, extras: 0, keep: 0, produced: 4 },
-      ],
-    });
-    await orders.status(owner, { quote, status: 'delivered' });
-    await expect(shop.cash(other, payment)).rejects.toThrow('importe real');
-    await expect(shop.cash(owner, { ...payment, cents: 280 })).rejects.toThrow(
-      'importe real',
-    );
-    const balance = (await cashBook(pool, id)).balance;
-    await Promise.all([shop.cash(owner, payment), shop.cash(owner, payment)]);
-    await expect(shop.cash(owner, { ...payment, sequence: 2 })).rejects.toThrow(
-      'Ya registraste',
-    );
-    const ledger = await cashBook(pool, id);
-    expect(ledger.balance).toBe(balance - 300);
-    expect(ledger.entries).toMatchObject([{ extraQuote: quote, cents: 300 }]);
-    await shop.cash(owner, {
-      kind: 'expense',
-      sequence: 2,
-      cents: 50,
-      label: 'Otro gasto',
-    });
-    await shop.offer(owner, {
-      name: 'Harina',
-      supplier: 'Trigal',
-      unit: 'g',
-      size: 1000,
+      packs: 1,
       cents: 400,
+      paid: 150,
+      due: '2025-02-03',
+      purchased: '2025-01-31',
+    };
+    for (const purchased of ['2099-12-01', '2025-02-30', '2025-02-04'])
+      await expect(
+        stock.purchase(owner, { ...purchase, purchased }),
+      ).rejects.toThrow();
+    await stock.purchase(owner, purchase);
+    expect(await cashBook(pool, id)).toMatchObject({
+      days: [{ day: purchase.purchased, outgoing: 150 }],
+      bills: [{ remaining: 250, due: purchase.due }],
     });
-    expect((await shop.recipeCost(owner, recipe.id)).cost).toBe(200);
-    expect((await shop.quote(owner, { ...terms, simulation })).cost).toBe(200);
-    const previous = '2023-02';
-    await pool.query(
-      "UPDATE business_orders SET completed_at='2023-02-10T15:00Z' WHERE business_id=$1",
-      [id],
-    );
-    await pool.query(
-      "UPDATE business_cash SET day='2023-02-10' WHERE business_id=$1",
-      [id],
-    );
     await shop.cash(owner, {
       kind: 'close',
-      sequence: 3,
+      sequence: 2,
+      label: '2025-01',
       cents: 0,
-      label: previous,
     });
-    expect((await cashBook(pool, id)).entries.at(-1)?.snapshot).toMatchObject({
-      expenses: 50,
-      profit: 1200 - 465 - 50,
-    });
+    await expect(
+      stock.purchase(owner, { ...purchase, version: 1 }),
+    ).rejects.toThrow('mes abierto');
   });
   it('comparte los lotes de una presentación entre precios sin mezclar productos ni negocios', async () => {
     const owner = randomUUID(),

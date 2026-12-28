@@ -3,6 +3,7 @@ import { businessContext } from './business-context';
 import { planStockBatch } from './stock-batch';
 import type { StoredRecipe } from './costing';
 import { counterCart } from './counter-sale';
+import { linkExpenseLocked } from './cash';
 import { receiveInvoice } from './invoice';
 import type { InvoiceDto } from './dto/invoice.dto';
 import {
@@ -510,6 +511,18 @@ export class InventoryService {
         );
     }
     if (d.expiry !== undefined) checkDay(d.expiry);
+    if (d.purchased !== undefined) {
+      checkDay(d.purchased);
+      const allowed = await c.query(
+        `SELECT 1 WHERE $2::date <= (clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date
+          AND NOT EXISTS (SELECT FROM business_cash WHERE business_id=$1 AND kind='close' AND label >= $3)`,
+        [id, d.purchased, d.purchased.slice(0, 7)],
+      );
+      if (!allowed.rowCount || (d.due && d.due < d.purchased))
+        throw new BadRequestException(
+          'Revisa la compra y su vencimiento. Elige una fecha no futura de un mes abierto.',
+        );
+    }
     const paid = d.paid === undefined ? d.cents : d.paid;
     if (
       !Number.isSafeInteger(paid) ||
@@ -561,6 +574,7 @@ export class InventoryService {
     const result = await this.record(c, id, 'purchase', {
       ...offer,
       ...(supply === undefined ? {} : { supply, paid }),
+      purchased: d.purchased,
       purchasedOffer: d.offer,
       expiry: d.expiry,
       replaces: d.replace,
@@ -713,6 +727,21 @@ export class InventoryService {
         "UPDATE business_orders SET status='ready',production=$3 WHERE business_id=$1 AND quote=$2",
         [id, d.quote, { ...production, result }],
       );
+      if (d.expenseSequence !== undefined) {
+        const {
+          rows: [expense],
+        } = await c.query<{ cents: number }>(
+          `SELECT cents FROM business_cash WHERE business_id=$1 AND sequence=$2 AND kind='expense'`,
+          [id, d.expenseSequence],
+        );
+        if (!expense)
+          throw new ConflictException('Actualiza el gasto de Caja.');
+        await linkExpenseLocked(c, id, {
+          sequence: d.expenseSequence,
+          quote: d.quote,
+          cents: expense.cents,
+        });
+      }
       await this.record(
         c,
         id,

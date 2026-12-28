@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import type { DatabaseService } from '../database.service';
-import type { CashDto } from './dto/cash.dto';
+import type { CashDto, LinkExpenseDto } from './dto/cash.dto';
 import { lockBusiness } from './lock-business';
 import { monthlyInsights } from './insights';
 
@@ -47,8 +47,8 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
  SELECT to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today,
  coalesce((SELECT json_agg(d ORDER BY d.day) FROM daily d),'[]') AS days,
  coalesce((SELECT json_agg(p ORDER BY day DESC,version DESC) FROM purchases p WHERE cents>0),'[]') AS "paidPurchases",
- coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,b.extra_quote AS "extraQuote",inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
- FROM business_cash b LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
+ coalesce((SELECT json_agg(e ORDER BY e.sequence) FROM (SELECT b.sequence,b.kind,b.label,b.day,b.cents,b.due,b.bill,b.snapshot,b.supply,coalesce(b.extra_quote,l.quote) AS "extraQuote",inv.number AS invoice,coalesce(inv.supplier,o.supplier) AS supplier,coalesce(inv.number,o.name) AS item
+ FROM business_cash b LEFT JOIN business_extra_links l USING(business_id,sequence) LEFT JOIN business_invoices inv ON inv.business_id=b.business_id AND inv.bill=b.sequence LEFT JOIN business_supply_orders s ON s.business_id=b.business_id AND s.number=b.supply
  LEFT JOIN business_offers o ON o.business_id=s.business_id AND o.id=s.offer WHERE b.business_id=$1) e),'[]') AS entries
  `,
     [id],
@@ -63,6 +63,56 @@ export async function cashBook(db: Pool | PoolClient, id: string) {
     .filter((e) => e.kind === 'bill' && owed.get(e.sequence))
     .map((e) => ({ ...e, remaining: owed.get(e.sequence)! }));
   return { ...book, balance, bills };
+}
+// Solo se clasifica un gasto elegido. Nunca se cambia el asiento original.
+export function linkExpense(
+  db: DatabaseService,
+  owner: string,
+  dto: LinkExpenseDto,
+) {
+  return lockBusiness(db, owner, (client, id) =>
+    linkExpenseLocked(client, id, dto),
+  );
+}
+export async function linkExpenseLocked(
+  client: PoolClient,
+  id: string,
+  dto: LinkExpenseDto,
+) {
+  const { sequence, cents } = dto;
+  const quote = dto.quote.toLowerCase();
+  const book = await cashBook(client, id);
+  const entry = book.entries.find((e) => e.sequence === sequence);
+  if (!entry || entry.kind !== 'expense' || entry.cents !== cents)
+    throw new ConflictException('Revisa el gasto original.');
+  if (entry.extraQuote === quote) return { sequence };
+  if (
+    entry.extraQuote ||
+    book.entries.some(
+      (e) => e.kind === 'close' && e.label >= entry.day.slice(0, 7),
+    )
+  )
+    throw new ConflictException(
+      'El gasto ya está vinculado o pertenece a un mes cerrado.',
+    );
+  const linked = book.entries
+    .filter((e) => e.extraQuote === quote)
+    .reduce((sum, e) => sum + e.cents, 0);
+  const result = await client.query(
+    `SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2
+       AND status IN ('ready','delivered','cancelled')
+       AND (production#>>'{result,extraCost}')::bigint >= $3 FOR UPDATE`,
+    [id, quote, linked + cents],
+  );
+  if (!result.rowCount)
+    throw new ConflictException(
+      'El gasto supera el adicional pendiente o falta terminar la preparación.',
+    );
+  await client.query(
+    'INSERT INTO business_extra_links(business_id,sequence,quote) VALUES ($1,$2,$3)',
+    [id, sequence, quote],
+  );
+  return { sequence };
 }
 export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
   return lockBusiness(db, owner, async (client, id) => {
@@ -101,19 +151,22 @@ export function recordCash(db: DatabaseService, owner: string, dto: CashDto) {
     if (extraQuote !== undefined) {
       if (kind !== 'expense')
         throw new BadRequestException('Elige un pago de adicional.');
-      if (book.entries.some((e) => e.extraQuote === extraQuote))
+      const applied = book.entries.filter((e) => e.extraQuote === extraQuote);
+      const linked = applied.reduce((sum, e) => sum + e.cents, 0);
+      const {
+        rows: [order],
+      } = await client.query<{ cost: string | null }>(
+        `SELECT o.production#>>'{result,extraCost}' AS cost FROM business_orders o
+         JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
+         WHERE o.business_id=$1 AND o.quote=$2 AND q.snapshot ? 'extra'
+         AND o.status IN ('ready','delivered','cancelled') FOR UPDATE OF o`,
+        [id, extraQuote],
+      );
+      if (linked && linked >= Number(order?.cost))
         throw new ConflictException(
           'Ya registraste el pago de este adicional.',
         );
-      const result = await client.query(
-        `SELECT 1 FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
-         WHERE o.business_id=$1 AND o.quote=$2 AND q.snapshot ? 'extra'
-         AND o.status IN ('ready','delivered','cancelled')
-         AND (o.production#>>'{result,extraCost}')::bigint=$3 AND $3::bigint>0
-         FOR UPDATE OF o`,
-        [id, extraQuote, cents],
-      );
-      if (!result.rowCount)
+      if (!order?.cost || Number(order.cost) !== cents + linked)
         throw new ConflictException(
           'Revisa el pedido terminado y el importe real de su adicional.',
         );

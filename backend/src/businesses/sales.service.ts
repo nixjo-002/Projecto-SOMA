@@ -74,8 +74,10 @@ async function collect(
   const {
     cart,
     sequence,
-    payment: { cents, method, reference, commercial = false },
+    payment: { cents, method, reference, commercial = false, correction },
   } = d;
+  if (correction !== undefined && (cents >= 0 || commercial))
+    throw new ConflictException('Revisa el tipo de ajuste.');
   const args = [
     id,
     cart,
@@ -85,11 +87,12 @@ async function collect(
     reference.trim(),
     proof,
     commercial,
+    correction ?? null,
   ];
   const {
     rows: [previous],
   } = await c.query<{ same: boolean }>(
-    `SELECT cents=$4 AND method=$5 AND reference=$6 AND proof IS NOT DISTINCT FROM $7::bytea AND commercial=$8 AS same FROM business_sale_payments WHERE business_id=$1 AND cart=$2 AND sequence=$3`,
+    `SELECT cents=$4 AND method=$5 AND reference=$6 AND proof IS NOT DISTINCT FROM $7::bytea AND commercial=$8 AND correction IS NOT DISTINCT FROM $9::boolean AS same FROM business_sale_payments WHERE business_id=$1 AND cart=$2 AND sequence=$3`,
     args,
   );
   if (previous?.same) return { repeated: true };
@@ -115,13 +118,13 @@ async function collect(
     lines.map((l) => (cents > 0 ? l.sale - l.paid : l.paid)),
   );
   await c.query(
-    'INSERT INTO business_sale_payments(business_id,cart,sequence,cents,method,reference,proof,commercial) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+    'INSERT INTO business_sale_payments(business_id,cart,sequence,cents,method,reference,proof,commercial,correction) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
     args,
   );
   for (const [i, line] of lines.entries()) {
     if (parts[i])
       await c.query(
-        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial) VALUES($1,$2,$3,$4,$5,$6)',
+        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial,correction) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [
           id,
           line.quote,
@@ -129,6 +132,7 @@ async function collect(
           Math.sign(cents) * parts[i],
           method,
           commercial,
+          correction ?? null,
         ],
       );
   }

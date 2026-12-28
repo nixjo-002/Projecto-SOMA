@@ -37,6 +37,7 @@ export class OrderDto extends ScheduleDto {
   @IsString() @MaxLength(500) notes: string;
 }
 export class MoveOrderDto extends ScheduleDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() pickupOnly?: boolean;
   @Matches(/^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/) previous: string;
   @IsInt() @Min(0) @Max(1440) previousBuffer: number;
 }
@@ -57,6 +58,7 @@ export class StatusDto {
     'preparing' | 'ready' | 'delivered' | 'cancelled';
 }
 export class CollectionDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() correction?: boolean;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() commercial?: boolean;
   @IsUUID() quote: string;
   @IsInt() @Min(1) @Max(2147483647) sequence: number;

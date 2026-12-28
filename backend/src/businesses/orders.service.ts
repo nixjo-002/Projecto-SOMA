@@ -58,18 +58,18 @@ export async function agenda(db: DatabaseService, id: string) {
   );
   const orders = await pool.query<Order & { plan: Production | null }>(
     `
- SELECT to_char(o.payment_due,'YYYY-MM-DD') AS "paymentDue", EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ SELECT o.pickup_history AS "pickupHistory",to_char(o.payment_due,'YYYY-MM-DD') AS "paymentDue", EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
  q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount+coalesce((SELECT sum(cents) FROM business_collections WHERE business_id=o.business_id AND quote=o.quote AND commercial),0))::float8 AS sale,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('sequence',sequence,'cents',cents,'method',method,'commercial',commercial,'created',${localTime('created_at')}) ORDER BY sequence)
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('sequence',sequence,'cents',cents,'method',method,'commercial',commercial,'correction',correction,'created',${localTime('created_at')}) ORDER BY sequence)
  FROM business_collections c WHERE c.business_id=o.business_id AND c.quote=o.quote),'[]'::jsonb) AS entries
  FROM business_orders o JOIN business_quotes q ON q.business_id=o.business_id AND q.id=o.quote
  WHERE o.business_id=$1 ORDER BY o.delivery,o.quote`,
     [id],
   );
   const { rows: salePayments } = await pool.query(
-    `SELECT cart,sequence,cents::float8,method,reference,commercial,proof IS NOT NULL AS pictured,${localTime('created_at')} AS created
+    `SELECT cart,sequence,cents::float8,method,reference,commercial,correction,proof IS NOT NULL AS pictured,${localTime('created_at')} AS created
     FROM business_sale_payments WHERE business_id=$1 ORDER BY cart,sequence`,
     [id],
   );
@@ -290,6 +290,22 @@ export class OrdersService {
   }
   move(owner: string, d: MoveOrderDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
+      if (d.pickupOnly) {
+        const { delivery } = timeSlot({ ...d, buffer: 0 }, 0);
+        const moved = await c.query(
+          `UPDATE business_orders SET delivery=$3, pickup_history=pickup_history || jsonb_build_array(${localTime('delivery')})
+           WHERE business_id=$1 AND quote=$2 AND sale_cart IS NULL AND status IN ('preparing','ready')
+           AND ${localTime('delivery')}=$4 AND delivery<>$3 AND finishes <= $3
+           AND NOT EXISTS (SELECT 1 FROM business_inquiries i JOIN business_catalogs c USING(business_id)
+             WHERE i.business_id=$1 AND i.quote=$2 AND NOT i.archived AND $5=ANY(c.closed))`,
+          [id, d.quote, delivery, d.previous, d.delivery.slice(0, 10)],
+        );
+        if (!moved.rowCount)
+          throw new ConflictException(
+            'Actualiza el pedido y elige una hora disponible después de la preparación.',
+          );
+        return { quote: d.quote };
+      }
       const slot = await this.reserve(c, id, d);
       const result = await c.query(
         `UPDATE business_orders SET delivery=$3,starts=$4,finishes=$5 WHERE business_id=$1 AND quote=$2 AND sale_cart IS NULL AND status='confirmed' AND ${localTime('delivery')}=$6 AND delivery-finishes=$7*interval '1 minute'`,
@@ -368,13 +384,23 @@ export class OrdersService {
   }
   collection(owner: string, d: CollectionDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
+      if (d.correction !== undefined && (d.cents >= 0 || d.commercial))
+        throw new BadRequestException('Revisa el tipo de ajuste.');
       const row = await this.balance(c, id, d.quote);
       // El número de movimiento se fija al abrir el formulario. Un reintento
       // conserva el número incluso si el servidor ya confirmó el primer envío.
       if (d.sequence <= row.count) {
         const same = await c.query(
-          'SELECT 1 FROM business_collections WHERE business_id=$1 AND quote=$2 AND sequence=$3 AND cents=$4 AND method=$5 AND commercial=$6',
-          [id, d.quote, d.sequence, d.cents, d.method, d.commercial ?? false],
+          'SELECT 1 FROM business_collections WHERE business_id=$1 AND quote=$2 AND sequence=$3 AND cents=$4 AND method=$5 AND commercial=$6 AND correction IS NOT DISTINCT FROM $7::boolean',
+          [
+            id,
+            d.quote,
+            d.sequence,
+            d.cents,
+            d.method,
+            d.commercial ?? false,
+            d.correction ?? null,
+          ],
         );
         if (same.rowCount) return { sequence: d.sequence, repeated: true };
       }
@@ -388,8 +414,16 @@ export class OrdersService {
           'El importe supera el saldo o lo recibido.',
         );
       await c.query(
-        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial) VALUES($1,$2,$3,$4,$5,$6)',
-        [id, d.quote, d.sequence, d.cents, d.method, d.commercial ?? false],
+        'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial,correction) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [
+          id,
+          d.quote,
+          d.sequence,
+          d.cents,
+          d.method,
+          d.commercial ?? false,
+          d.correction ?? null,
+        ],
       );
       return { sequence: d.sequence, repeated: false };
     });

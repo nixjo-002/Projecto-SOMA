@@ -5,8 +5,8 @@ import {
   validateDefaults,
   type CostDefaultsDto,
 } from './dto/cost-defaults.dto';
-import { CashDto } from './dto/cash.dto';
-import { cashBook, recordCash } from './cash';
+import { CashDto, LinkExpenseDto } from './dto/cash.dto';
+import { cashBook, recordCash, linkExpense } from './cash';
 import { priceReview, replacementRecipes } from './price-review';
 import { monthlyInsights } from './insights';
 import { inventory } from './inventory.service';
@@ -63,6 +63,9 @@ export class BusinessesService {
   }
   identity(owner: string, d: PanelIdentityDto) {
     return savePanelIdentity(this.db.getPool(), owner, d);
+  }
+  linkExpense(owner: string, dto: LinkExpenseDto) {
+    return linkExpense(this.db, owner, dto);
   }
   cash(owner: string, dto: CashDto) {
     return recordCash(this.db, owner, dto);

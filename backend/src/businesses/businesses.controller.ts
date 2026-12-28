@@ -1,5 +1,5 @@
 import { CostDefaultsDto } from './dto/cost-defaults.dto';
-import { CashDto } from './dto/cash.dto';
+import { CashDto, LinkExpenseDto } from './dto/cash.dto';
 import {
   Body,
   Controller,
@@ -62,6 +62,10 @@ export class BusinessesController {
     @Body() dto: CostDefaultsDto,
   ) {
     return this.service.saveDefaults(u.sub, dto);
+  }
+  @Post('link-expense')
+  linkExpense(@CurrentUser() u: AuthUser, @Body() dto: LinkExpenseDto) {
+    return this.service.linkExpense(u.sub, dto);
   }
   @Post('cash') cash(@CurrentUser() u: AuthUser, @Body() dto: CashDto) {
     return this.service.cash(u.sub, dto);

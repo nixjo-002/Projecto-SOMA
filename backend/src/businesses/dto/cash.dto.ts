@@ -9,6 +9,11 @@ import {
   ValidateIf,
   Matches,
 } from 'class-validator';
+export class LinkExpenseDto {
+  @IsUUID() quote: string;
+  @IsInt() @Min(1) sequence: number;
+  @IsInt() @Min(1) cents: number;
+}
 export class CashDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsUUID()

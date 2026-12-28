@@ -31,6 +31,9 @@ export class OpeningDto extends StockDto {
 }
 export class PurchaseDto extends StockDto {
   @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^20\d\d-\d\d-\d\d$/)
+  purchased?: string;
+  @ValidateIf((_, v) => v !== undefined)
   @IsInt()
   @Min(0)
   @Max(10000000000)
@@ -86,6 +89,11 @@ export class YieldDto {
   @IsInt() @Min(0) @Max(10000000000) extras: number;
 }
 export class FinishDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(1)
+  expenseSequence?: number;
+
   @ValidateIf((_, v) => v !== undefined)
   @IsInt()
   @Min(0)
