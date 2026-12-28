@@ -5,7 +5,7 @@ import { isAdvanceFee } from './advanceFee';
 // del servidor, con las mismas funciones puras que usa el panel web (memberFinance,
 // memberPanel, memberCloseout). Así una APK instalada nunca se queda con una fórmula vieja de
 // multas o de ahorro, y la web y la app no pueden contradecirse.
-import { calculateFineFromDays, getFineConfig } from '@/utils/financialUtils';
+import { fineSteps, type FineStep } from './fineSteps';
 import { roundMoney } from '@/utils/money';
 import { buildLoanViews, computeKpis, CONCEPTS, enrichAll, type EnrichedCharge, type LoanView, type RawCharge } from './memberFinance';
 import {
@@ -29,7 +29,7 @@ export interface MobileChargeLine {
     pendingBase: number;
     fine: number;
     daysOverdue: number;
-    breakdown: ReturnType<typeof fineSteps>;
+    breakdown: FineStep[];
     growth: number;
     partial: boolean;
     status: string;
@@ -71,7 +71,7 @@ export interface MobileLoan {
     interestLeft: number;
     installmentsLeft: number;
     overdueInstallments: number;
-    installments: Array<{ period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; fine: number; daysOverdue: number; growth: number; breakdown: ReturnType<typeof fineSteps>; status: string }>;
+    installments: Array<{ period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; fine: number; daysOverdue: number; growth: number; breakdown: FineStep[]; status: string }>;
 }
 
 function receiptDetail(member: NonNullable<MemberCloseout['member']>, thresholdPercent: number) {
@@ -141,36 +141,6 @@ function chargeLine(c: EnrichedCharge, config: unknown, tomorrow: EnrichedCharge
     };
 }
 
-// Mismas bases y reglas que enrichCharge. El redondeo se hace sobre la multa
-// completa, por eso el segundo tramo recibe la diferencia exacta de centavos.
-function fineSteps(parts: EnrichedCharge[], config: unknown) {
-    const steps: Array<{ label: string; formula: string; amount: number }> = [];
-    for (const c of parts) {
-        if (c.fine <= 0) continue;
-        const rule = getFineConfig(c.type, c.rules_config ?? config);
-        const base = c.fineBase ?? c.pendingBase;
-        const days = c.daysOverdue;
-        const pct = (n: unknown) => '$' + base.toFixed(2) + ' × ' + Number(n || 0) + '%';
-        if (roundMoney(calculateFineFromDays(base, days, rule)) !== c.fine) return [];
-        if (rule.fineType === 'step_cumulative') {
-            const first = roundMoney(calculateFineFromDays(base, 1, rule));
-            steps.push({ label: 'Primer día', formula: pct(rule.fineInitialPercentage), amount: first });
-            if (days > 1) steps.push({
-                label: days === 2 ? 'Segundo día' : 'Días 2 a ' + days,
-                formula: pct(rule.fineDailyPercentageStep) + ' × ' + (days - 1),
-                amount: roundMoney(c.fine - first),
-            });
-        } else if (rule.fineType === 'daily_simple') {
-            steps.push({ label: 'Multa diaria', formula: pct(rule.fineDailyPercentage) + ' × ' + days, amount: c.fine });
-        } else if (rule.fineType === 'percentage_fixed') {
-            steps.push({ label: 'Porcentaje único', formula: pct(rule.finePercentage), amount: c.fine });
-        } else if (rule.fineType === 'fixed') {
-            steps.push({ label: 'Multa fija', formula: 'Un solo cargo por atraso', amount: c.fine });
-        }
-    }
-    return steps;
-}
-
 function loanView(loan: LoanView, charges: EnrichedCharge[], tomorrow: EnrichedCharge[], now: Date, config: unknown): MobileLoan {
     const mine = charges.filter(c => c.loan_id === loan.id);
     const summary = summarizeLoan(loan);
@@ -210,6 +180,16 @@ function closeoutView(closeout: MemberCloseout | null | undefined): MobileCloseo
         interestLines: closeout.interestLines ?? [],
         payouts: (closeout.payouts ?? []).map((p) => ({ amount: p.amount, paidAt: p.paidAt, method: p.method })),
     };
+}
+
+/** Los préstamos tal como los ve la app (con multa por cuota y su cálculo), para la web. */
+export function memberLoans(input: { config: Record<string, unknown>; raw: RawCharge[]; loans: unknown[]; now: Date }): MobileLoan[] {
+    const { config, raw, now } = input;
+    const loans = input.loans as never[];
+    const charges = enrichAll(raw, config, now, loans);
+    const tomorrow = charges.some(c => c.liveStatus === 'overdue')
+        ? enrichAll(raw, config, new Date(now.getTime() + 86400000), loans) : [];
+    return buildLoanViews(loans, charges).map(loan => loanView(loan, charges, tomorrow, now, config));
 }
 
 export function buildMemberGroupView(input: {

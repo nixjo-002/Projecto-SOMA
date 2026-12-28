@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { ecuadorToday, fmt, FREQUENCY_LABEL } from "./format";
 import { api, personalApi } from "./usePersonal";
 import { btnGhost, btnPrimary, Field, inputClass, MemberMascot, Modal, Segmented } from "./ui";
+import { MoneyInput } from "@/components/ui/BrandForm";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { SomaMascot } from "@/components/ui/SomaMascot";
 import type { CashAccount, Dashboard, Goal, MovementKind, PersonalLoan, Plan } from "./types";
 
@@ -41,14 +43,17 @@ function Footer({ saving, error, label, onClose }: { saving: boolean; error: str
   return (
     <>
       {error && (
-        <p role="alert" className="flex items-center gap-3 rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
-          {member && <SomaMascot pose="review" size={42} />}
+        <p role="alert" className="flex items-center gap-3 rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm font-semibold text-[#B42318]">
+          {member ? <SomaMascot pose="review" size={42} /> : <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />}
           <span className="min-w-0 flex-1">{error}</span>
         </p>
       )}
+      {/* Como la app: la acción principal no pierde su nombre mientras guarda (aria-busy). */}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onClose} disabled={saving} className={btnGhost}>Cancelar</button>
-        <button type="submit" disabled={saving} className={btnPrimary}>{saving ? "Guardando…" : label}</button>
+        <button type="submit" disabled={saving} aria-busy={saving || undefined} aria-label={label} className={`${btnPrimary} flex-1 sm:flex-none`}>
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{label}
+        </button>
       </div>
     </>
   );
@@ -83,7 +88,7 @@ export function MovementForm({ userId, data, initialKind = "expense", onClose, o
           <datalist id="personal-descriptions">{data.descriptions.map((d) => <option key={d} value={d} />)}</datalist>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto (USD)"><input required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
+          <Field label="Monto"><MoneyInput required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
           <Field label="Fecha"><input required type="date" max={ecuadorToday()} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} /></Field>
         </div>
         {categories.length > 0 && (
@@ -114,7 +119,7 @@ export function LoanForm({ userId, onClose, onSaved }: FormProps) {
       <Form onSubmit={(e) => { e.preventDefault(); void run(() => api(`${personalApi(userId)}/loans`, "POST", { borrowerName, amount: Number(amount), lentOn, reminderOn: reminderOn || undefined, description: description || undefined }), "Préstamo registrado."); }}>
         <Field label="¿A quién le prestaste?"><input required value={borrowerName} onChange={(e) => setBorrowerName(e.target.value)} className={inputClass} maxLength={120} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto (USD)"><input required type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
+          <Field label="Monto"><MoneyInput required type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
           <Field label="Fecha de entrega"><input required type="date" max={ecuadorToday()} value={lentOn} onChange={(e) => setLentOn(e.target.value)} className={inputClass} /></Field>
         </div>
         <Field label="Concepto (opcional)"><input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} maxLength={255} /></Field>
@@ -146,7 +151,7 @@ export function LoanPaymentForm({ userId, loan, onClose, onSaved }: FormProps & 
         void run(() => api(`${personalApi(userId)}/loans/${loan.id}/payments`, "POST", { amount: payment, paidOn, notes: notes.trim() || undefined, requestId }), "Abono registrado.");
       }}>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto del abono"><input required type="number" min="0.01" step="0.01" max={outstanding} value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
+          <Field label="Monto del abono"><MoneyInput required type="number" min="0.01" step="0.01" max={outstanding} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
           <Field label="Fecha"><input required type="date" max={ecuadorToday()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={inputClass} /></Field>
         </div>
         <Field label="Nota (opcional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} maxLength={500} /></Field>
@@ -234,7 +239,7 @@ export function PlanForm({ userId, data, plan, initialKind = "expense", month, o
           <datalist id="personal-plan-descriptions">{data.descriptions.map((d) => <option key={d} value={d} />)}</datalist>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto (USD)"><input required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
+          <Field label="Monto"><MoneyInput required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
           <Field label={recurring ? (income ? "Primera vez" : "Primer pago") : income ? "¿Cuándo llega?" : "¿Cuándo pagas?"}><input required type="date" value={plannedOn} onChange={(e) => setPlannedOn(e.target.value)} className={inputClass} /></Field>
         </div>
         {!plan && (
@@ -287,7 +292,7 @@ export function CompletePlanForm({ userId, plan, onClose, onSaved }: FormProps &
         void run(() => api(`${personalApi(userId)}/plans/${plan.id}/complete`, "POST", { amount: Math.round(value * 100) / 100, occurredOn, notes: notes.trim() || undefined }), income ? "Ingreso registrado." : "Gasto registrado.");
       }}>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto real (USD)"><input required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} /></Field>
+          <Field label="Monto real"><MoneyInput required inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Fecha real"><input required type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} /></Field>
         </div>
         <Field label="Nota (opcional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} maxLength={500} /></Field>
@@ -326,7 +331,7 @@ export function GoalForm({ userId, goal, onClose, onSaved }: FormProps & { goal?
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="¿Cuánto necesitas?"><input required inputMode="decimal" type="number" min="0.01" step="0.01" value={target} onChange={(e) => setTarget(e.target.value)} className={`${inputClass} text-base sm:text-sm`} placeholder="0,00" /></Field>
+          <Field label="¿Cuánto necesitas?"><MoneyInput required inputMode="decimal" type="number" min="0.01" step="0.01" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0,00" /></Field>
           <Field label="¿Para cuándo? (opcional)"><input type="date" min={ecuadorToday()} value={targetOn} onChange={(e) => setTargetOn(e.target.value)} className={`${inputClass} text-base sm:text-sm`} /></Field>
         </div>
         <Footer saving={saving} error={error} label={goal ? "Guardar" : "Crear meta"} onClose={onClose} />
@@ -352,8 +357,8 @@ export function GoalMoveForm({ userId, goal, kind, free, onClose, onSaved }: For
       busy={saving}
     >
       <Form onSubmit={(e) => { e.preventDefault(); void run(submit, deposit ? "Dinero apartado." : "Dinero liberado."); }}>
-        <Field label="Monto (USD)" hint={deposit && goal.plan.perMonth ? `Para llegar a tiempo, aparta ${fmt(goal.plan.perMonth)} al mes.` : undefined}>
-          <input required autoFocus inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} text-base sm:text-sm`} placeholder="0,00" />
+        <Field label="Monto" hint={deposit && goal.plan.perMonth ? `Para llegar a tiempo, aparta ${fmt(goal.plan.perMonth)} al mes.` : undefined}>
+          <MoneyInput required autoFocus inputMode="decimal" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
         </Field>
         <Field label="Nota (opcional)"><input value={note} onChange={(e) => setNote(e.target.value)} className={`${inputClass} text-base sm:text-sm`} maxLength={255} placeholder={deposit ? "Ej.: De la quincena" : "Ej.: Compré los útiles"} /></Field>
         <Footer saving={saving} error={error} label={deposit ? "Apartar" : "Sacar"} onClose={onClose} />
@@ -382,7 +387,7 @@ export function CashSetupForm({ userId, data, onClose, onSaved }: FormProps & { 
     >
       <Form onSubmit={(e) => { e.preventDefault(); void run(() => api(url, "PUT", { enabled: true, openingAmount: Number(amount || 0) }), enabled ? "Efectivo actualizado." : "Listo: ya puedes anotar tu efectivo."); }}>
         <Field label={enabled ? "Efectivo con el que empezaste (USD)" : "¿Cuánto efectivo tienes hoy? (USD)"}>
-          <input required inputMode="decimal" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" autoFocus />
+          <MoneyInput required inputMode="decimal" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" autoFocus />
         </Field>
         <p className="text-sm text-slate-500">Desde hoy, al registrar un gasto o un ingreso eliges si fue con tu cuenta del banco o en efectivo. El interés del banco no cuenta el efectivo.</p>
         <Footer saving={saving} error={error} label={enabled ? "Guardar" : "Empezar a usar efectivo"} onClose={onClose} />
@@ -412,7 +417,7 @@ export function CashTransferForm({ userId, data, onClose, onSaved }: FormProps &
           {direction === "withdraw" ? <>Sale de tu cuenta del banco ({fmt(bank)}) y entra a tu efectivo.</> : <>Sale de tu efectivo ({fmt(cash)}) y entra a tu cuenta del banco.</>}
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Monto (USD)"><input required inputMode="decimal" type="number" min="0.01" step="0.01" max={direction === "deposit" ? cash : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0,00" /></Field>
+          <Field label="Monto"><MoneyInput required inputMode="decimal" type="number" min="0.01" step="0.01" max={direction === "deposit" ? cash : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" /></Field>
           <Field label="Fecha"><input required type="date" max={ecuadorToday()} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} /></Field>
         </div>
         <Footer saving={saving} error={error} label={direction === "withdraw" ? "Anotar retiro" : "Anotar depósito"} onClose={onClose} />

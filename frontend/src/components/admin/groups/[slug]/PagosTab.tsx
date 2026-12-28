@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import type { AdminLoanRequest } from '@/lib/loanRequests';
 import { buildReviewQueue } from '@/lib/reviewQueue';
 import ReviewQueueCard from './ReviewQueueCard';
+import LoanChangesCard from './LoanChangesCard';
 import { extraAccountOwner, extraAccountShortName, nestUnderOwner } from '@/lib/extraAccountOrder';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 
@@ -608,6 +609,7 @@ export default function PagosTab({
                         onReceipt={(memberId) => setSelectedMemberId(memberId)}
                         onLoan={(requestId) => navigation.replace(`${pathname}?tab=pagos&review=${encodeURIComponent(requestId)}`)}
                     />
+                    <LoanChangesCard groupId={groupId} onChanged={handleRestructureSuccess} />
 
                     <div className="hidden sm:contents"><MobileDisclosure title="Gestión anual"><div className="flex flex-col gap-1.5 w-full">
                         <div className="flex items-center justify-between gap-3">

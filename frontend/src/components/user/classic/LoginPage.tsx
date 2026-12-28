@@ -138,7 +138,7 @@ export default function LoginPage() {
                                         // del admin, que quedaba escrito en el código del navegador.
                                         setFormData({ ...formData, identifier: e.target.value.replace(/[^A-Za-z0-9]/g, '') });
                                     }}
-                                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all text-slate-900 placeholder-slate-400 font-medium"
+                                    className="w-full pl-12 pr-4 py-4 bg-white border border-[#7B887D] rounded-xl focus:shadow-[0_0_0_1px_#1E4D2B] focus:border-[#1E4D2B] outline-none transition-all text-slate-900 placeholder-slate-500 font-medium"
                                     placeholder="Tu número de cédula"
                                 />
                             </div>
@@ -157,7 +157,7 @@ export default function LoginPage() {
                                     required
                                     value={formData.password}
                                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                    className="w-full pl-12 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all text-slate-900 placeholder-slate-400 font-medium"
+                                    className="w-full pl-12 pr-12 py-4 bg-white border border-[#7B887D] rounded-xl focus:shadow-[0_0_0_1px_#1E4D2B] focus:border-[#1E4D2B] outline-none transition-all text-slate-900 placeholder-slate-500 font-medium"
                                     placeholder="••••••••"
                                 />
                                 <button

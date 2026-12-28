@@ -6,8 +6,8 @@ import { CONCEPTS, fmtMoney2, periodLabel } from '@/lib/memberFinance';
 import { adminFeeCoverNote, dueComposition, longDay, monthName, shortDay, yearLegend, type DueLine, type DueSummary, type MonthCell, type MonthState, type PaidGroup } from '@/lib/memberPanel';
 import { BigMoney, Card, ChargeRow, Eyebrow } from './ui';
 import { SomaMascot } from '@/components/ui/SomaMascot';
+import { FineLink } from './FineLink';
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** «diciembre 2026», como lo escribe la app bajo cada cargo. */
 const periodName = (period: string) => `${monthName(Number(period.slice(5, 7)) - 1)} ${period.slice(0, 4)}`;
 
@@ -17,7 +17,7 @@ function dueDetail(line: DueLine, today: string) {
 }
 
 /** Pagos → Por pagar: primero lo atrasado, luego cada fecha próxima; cada multa explicada. */
-export function DueList({ due, today }: { due: DueSummary; today: string }) {
+export function DueList({ due, today, config }: { due: DueSummary; today: string; config?: unknown }) {
     if (due.groups.length === 0) {
         return (
             <Card tone="soft" className="text-center">
@@ -42,7 +42,7 @@ export function DueList({ due, today }: { due: DueSummary; today: string }) {
                                     detail={periodName(line.charge.period)}
                                     extra={<>
                                         {dueDetail(line, today) && <p className="text-[13px] text-[#4B5A50]">{dueDetail(line, today)}</p>}
-                                        {line.fine > 0 && <p className="text-[13px] font-bold text-[#C2412D]">+{fmtMoney2(line.fine)} de multa · {plural(line.daysOverdue, 'día', 'días')}</p>}
+                                        {line.fine > 0 && <FineLink line={line} config={config} today={today} />}
                                         {adminFeeCoverNote(line.charge) && <p className="text-[13px] font-semibold text-[#7A5B12]">{adminFeeCoverNote(line.charge)}</p>}
                                     </>}
                                     amount={fmtMoney2(line.amount)}

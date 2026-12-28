@@ -8,6 +8,10 @@ import { useLoanRequests } from '@/app/(user)/groups/[slug]/useLoanRequests';
 import { useLoanSuggestion } from '@/app/(user)/groups/[slug]/useLoanSuggestion';
 import LoanSuggestionCard from '@/components/user/panel/LoanSuggestionCard';
 import LoanDetail from '@/components/user/panel/LoanDetail';
+import { LoanChange, LoanOverview } from '@/components/user/panel/LoanTools';
+import { useMemberCloseout } from '@/app/(user)/groups/[slug]/useMemberCloseout';
+import { memberLoans } from '@/lib/mobileMemberView';
+import { useMemo } from 'react';
 import LoanRequestsCard from '@/components/user/resumen/LoanRequestsCard';
 import { Card, PageTitle, PanelError, PanelLoading } from '@/components/user/panel/ui';
 import AccountSwitcher from '@/components/user/panel/AccountSwitcher';
@@ -19,7 +23,14 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 // Préstamo del socio, en el orden de la app (mobile/src/app/socio/[slug]/prestamo.tsx): primero
 // pedir uno (o por qué hoy no se puede: lo decide el backend), luego cada préstamo, el activo arriba.
 export default function MemberLoanPagePhone() {
-    const { slug, loading, error, savedAt, updateFailed, group, groupConfig, currentTime, today, loans, loanViews, extraAccount } = useMemberFinance();
+    const { slug, loading, error, savedAt, updateFailed, group, groupConfig, currentTime, today, raw, loans, loanViews, extraAccount } = useMemberFinance();
+    // Los préstamos como los ve la app (multa por cuota y su cálculo), para el saldo, las multas
+    // y liquidar o ampliar el plazo (components/user/panel/LoanTools.tsx).
+    const appLoans = useMemo(() => memberLoans({ config: groupConfig, raw, loans, now: currentTime }), [groupConfig, raw, loans, currentTime]);
+    const closeoutData = useMemberCloseout(slug, extraAccount?.id ?? null);
+    const closed = closeoutData?.status === 'frozen';
+    const accountName = extraAccount?.label ?? 'Mi cuenta';
+    const cycleYear = Number(group?.cycle_year) || Number(today.slice(0, 4));
     const loansEnabled = Boolean(groupConfig?.loans?.enabled);
     // Pedir un préstamo es de la cuenta propia: el de una cuenta adicional lo registra el
     // administrador (docs/cuenta-adicional.md).
@@ -75,9 +86,17 @@ export default function MemberLoanPagePhone() {
                 <Card><p className="text-sm text-[#4B5A50]">Este grupo no ofrece préstamos.</p></Card>
             )}
 
-            {sorted.map((loan) => (
-                <LoanDetail key={loan.id} loan={loan} today={today} createdAt={loans.find((l) => l.id === loan.id)?.created_at} />
-            ))}
+            <LoanOverview loans={appLoans} account={accountName} today={today} year={cycleYear} stale={Boolean(savedAt)} />
+
+            {sorted.map((loan) => {
+                const app = appLoans.find((l) => l.id === loan.id);
+                return (
+                    <div key={loan.id} className="space-y-3 md:space-y-4">
+                        <LoanDetail loan={loan} today={today} createdAt={loans.find((l) => l.id === loan.id)?.created_at} />
+                        {app && <LoanChange loan={app} loans={appLoans} today={today} year={cycleYear} account={accountName} stale={Boolean(savedAt)} closed={closed} />}
+                    </div>
+                );
+            })}
 
             {loansEnabled && sorted.length === 0 && (
                 <Card className="text-center"><SomaMascot pose="rest" size={112} className="mx-auto mb-1" /><p className="text-sm text-[#4B5A50]">{extraAccount ? `${capitalize(accountPhrase(extraAccount))} no tiene préstamos en este grupo.` : 'No tienes préstamos en este grupo.'}</p></Card>

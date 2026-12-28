@@ -82,6 +82,8 @@ export function useMemberFinance() {
         updateFailed: Boolean(resource.savedAt && resource.error),
         group, groupConfig, currentTime, today,
         charges, kpis, savingsStacked, due, paidHistory, year, months, goal, fineGrowth,
+        /** Cargos tal como llegan del servidor (para vistas que recalculan, como Préstamo). */
+        raw,
         loans, loanViews,
         /** Vuelve a leer cargos y préstamos (p. ej. al registrarse un comprobante). */
         refresh: resource.refresh,

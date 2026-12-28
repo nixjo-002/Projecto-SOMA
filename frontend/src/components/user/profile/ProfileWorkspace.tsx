@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton, fieldClass, InlineNotice } from '@/components/ui/BrandForm';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Cake, ChevronRight, IdCard, KeyRound, LogOut, Mail, Pencil, Phone, ShieldCheck, Smile, UserRound, UserX, VenusAndMars } from 'lucide-react';
@@ -195,9 +196,9 @@ function NicknameSheet({ profile, onClose, onSaved }: { profile: MemberProfile; 
             <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
                 <p className="mb-3 text-sm text-[#4B5A50]">Aparece en tus saludos de la página, la app y los WhatsApp de SOMA. En las listas del grupo sigue tu nombre completo.</p>
                 <Field label="Apodo">
-                    <input value={value} maxLength={40} onChange={(event) => setValue(event.target.value)} placeholder={`Tu apodo (si no, ${profile.names.first_name})`} className={inputClass} />
+                    <input value={value} maxLength={40} onChange={(event) => setValue(event.target.value)} placeholder={`Tu apodo (si no, ${profile.names.first_name})`} aria-invalid={!!problem || undefined} className={inputClass} />
                 </Field>
-                <p className={`mt-2 text-sm ${problem ? 'font-bold text-[#C2412D]' : 'text-[#4B5A50]'}`}>{problem ?? `Así te saludamos: Hola, ${shown}`}</p>
+                <InlineNotice error={!!problem}>{problem ?? `Así te saludamos: Hola, ${shown}`}</InlineNotice>
                 <SubmitButton busy={saving} disabled={!changed || !!problem}>Guardar apodo</SubmitButton>
             </form>
         </Sheet>
@@ -233,14 +234,13 @@ function NicknameInline({ profile, onSaved }: { profile: MemberProfile; onSaved:
                     maxLength={40}
                     onChange={(event) => setValue(event.target.value)}
                     placeholder={`Tu apodo (si no, ${profile.names.first_name})`}
-                    className="min-h-12 flex-1 rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B] focus:bg-white"
+                    aria-invalid={!!problem || undefined}
+                    className={`${fieldClass} flex-1`}
                 />
-                <button type="button" disabled={!changed || !!problem || saving} onClick={() => { void save(); }} className="press min-h-12 rounded-2xl bg-[#1E4D2B] px-5 text-sm font-extrabold text-white disabled:opacity-40">
-                    {saving ? 'Guardando…' : 'Guardar'}
-                </button>
+                <ActionButton label="Guardar" busy={saving} disabled={!changed || !!problem} onClick={() => { void save(); }} className="px-6" />
             </div>
             {problem ? (
-                <p className="mt-2 text-sm font-bold text-[#C2412D]">{problem}</p>
+                <InlineNotice error>{problem}</InlineNotice>
             ) : (
                 <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#E7EFE6] px-3 py-1 text-sm text-[#1E4D2B]">Así te saludamos: <strong>Hola, {shown}</strong></p>
             )}
@@ -337,14 +337,15 @@ function AvatarSheet({ profile, initials, onClose, onSaved }: { profile: MemberP
     );
 }
 
-const inputClass = 'min-h-12 w-full rounded-2xl border border-[#E4E1D6] bg-[#F6F5F0] px-4 text-base text-[#13251A] outline-none focus:border-[#1E4D2B] focus:bg-white';
+// Campos y acciones con las reglas de la app (components/ui/BrandForm).
+const inputClass = fieldClass;
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-    return <label className="block text-sm font-bold text-[#4B5A50]"><span className="mb-1 block">{label}</span>{children}</label>;
+    return <label className="block text-[15px] font-bold text-[#13251A]"><span className="mb-1.5 block">{label}</span>{children}</label>;
 }
 
-function SubmitButton({ busy, disabled, children }: { busy: boolean; disabled?: boolean; children: ReactNode }) {
-    return <button type="submit" disabled={busy || disabled} className="press mt-4 min-h-12 w-full rounded-2xl bg-[#1E4D2B] text-sm font-extrabold text-white disabled:opacity-40">{busy ? 'Un momento…' : children}</button>;
+function SubmitButton({ busy, disabled, children }: { busy: boolean; disabled?: boolean; children: string }) {
+    return <ActionButton type="submit" label={children} busy={busy} disabled={disabled} className="mt-4 w-full" />;
 }
 
 function EmailSheet({ profile, onClose, onSaved }: { profile: MemberProfile; onClose: () => void; onSaved: (p: MemberProfile) => void }) {
