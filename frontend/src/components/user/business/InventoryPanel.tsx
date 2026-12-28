@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronRight, PackagePlus, Search } from 'lucide-react';
+import { AlertTriangle, ChefHat, ChevronRight, PackagePlus, Search } from 'lucide-react';
 import { ActionButton, InlineNotice, MoneyInput, fieldClass } from '@/components/ui/BrandForm';
 import { somaConfirm } from '@/components/ui/SomaDialog';
 import { Card, Eyebrow, Segmented, Sheet } from '@/components/user/panel/ui';
@@ -27,7 +27,7 @@ type Buy = { kind: 'buy'; offer?: Offer; packs?: number; cents?: number; replace
 type Task = Buy | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer } | { kind: 'order'; offer: Offer; packs: number } | { kind: 'orders' };
 type Row = ReturnType<typeof replenishment>[number];
 
-const EVENT_LABELS = { purchase: 'Compra', opening: 'Inventario inicial', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido' } as const;
+const EVENT_LABELS = { purchase: 'Compra', opening: 'Inventario inicial', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido', count: 'Recuento físico', return: 'Reintegro por cancelación' } as const;
 const lotCount = (n: number) => (n === 1 ? '1 lote' : `${n} lotes`);
 const ymd = (day: string) => day.split('-').reverse().join('/');
 
@@ -73,7 +73,7 @@ function useInventory(data: Workshop) {
 }
 
 /** Resumen del inventario en el tablero; abre el inventario completo. */
-export function InventoryCard({ data, refresh }: Props) {
+export function InventoryCard({ data, refresh, prepare }: Props & { prepare: () => void }) {
     const [open, setOpen] = useState<null | 'lots' | 'restock'>(null);
     const inv = useInventory(data);
     const { totals } = inv;
@@ -101,6 +101,17 @@ export function InventoryCard({ data, refresh }: Props) {
                 <ActionButton label="Ver inventario" variant="text" onClick={() => setOpen('lots')} icon={<ChevronRight className="h-5 w-5" aria-hidden="true" />} className="flex-row-reverse rounded-2xl bg-[#F6F5F0]" />
                 {inv.alerts > 0 && <ActionButton label={`Reponer · ${inv.alerts}`} variant="text" tone="danger" onClick={() => setOpen('restock')} className="rounded-2xl bg-[#FBE7E3]" />}
             </div>
+            {/* Como la app: cocinar para vender sin tomar un pedido. */}
+            {data.recipes.length > 0 && data.stock.inventoryMode !== 'off' && (
+                <button type="button" onClick={prepare} className="press mt-2 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-[#F6F5F0] px-4 py-2 text-left">
+                    <ChefHat className="h-[22px] w-[22px] shrink-0 text-[#1E4D2B]" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-bold text-[#13251A]">Preparar para vender</span>
+                        <span className="block text-sm text-[#4B5A50]">Convierte ingredientes en porciones sin tomar un pedido.</span>
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#1E4D2B]" aria-hidden="true" />
+                </button>
+            )}
             {open && <InventorySheet data={data} refresh={refresh} initial={open} close={() => setOpen(null)} />}
         </Card>
     );

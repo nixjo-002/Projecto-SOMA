@@ -20,7 +20,20 @@ const sample: Order = {
   sale: 300,
   entries: [],
 };
+it("oculta inventario y mantiene compras y recetas accesibles sin duplicar pestañas", () => {
+  const shop = { activity: "preparations", recipes: [], cash: {}, stock: { inventoryMode: "off" } } as unknown as Workshop;
+  const keys = [...businessTabs(shop).map(([key]) => key), ...moreSections(shop).flatMap(group => group.items.map(([key]) => key))];
+  expect(keys).not.toContain("stock");
+  expect(keys).toContain("purchases");
+  expect(keys).toContain("recipe");
+  expect(new Set(keys).size).toBe(keys.length);
+});
 const empty = { offers: [], recipes: [], products: [], quotes: [], orders: [] };
+it("solo ofrece empezar por venta directa cuando se habilitan los productos sin receta", () => {
+  const shop = { ...empty, activity: "preparations" as const };
+  expect(overview(shop).setup?.mode).toBe("make");
+  expect(overview({ ...shop, stock: { manualProducts: true } }).setup?.mode).toBe("choose");
+});
 it("guía el primer pedido sin saltar el vínculo de la receta", () => {
   expect(overview(empty).setup?.step).toBe(1);
   const inputs = { ...empty, offers: [{}] as Workshop["offers"] };

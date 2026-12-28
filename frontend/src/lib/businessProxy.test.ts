@@ -82,6 +82,8 @@ describe('backendBusinessPath', () => {
     expect(backendBusinessPath('GET', ['cash'])).toBeNull();
     expect(backendBusinessPath('POST', ['link-expense'])).toBe('/businesses/me/link-expense');
     expect(backendBusinessPath('GET', ['link-expense'])).toBeNull();
+    expect(backendBusinessPath('POST', ['counter-cart'])).toBe('/businesses/me/counter-cart');
+    expect(backendBusinessPath('POST', ['stock-batch'])).toBe('/businesses/me/stock-batch');
     expect(backendBusinessPath('GET', ['insights', '2026-12'])).toBe('/businesses/me/insights/2026-12');
     for (const month of ['2026-13', '2026-00', '1999-12', '2026-1', '2026-12/x']) expect(backendBusinessPath('GET', ['insights', ...month.split('/')])).toBeNull();
     expect(backendBusinessPath('POST', ['insights', '2026-12'])).toBeNull();

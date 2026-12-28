@@ -32,6 +32,8 @@ export function stockId(stock: Pick<Stock, "versions">, id: string) {
 export type Stock = {
   inventoryMode?: "off" | "flexible" | "strict";
   manualProducts?: boolean;
+  inventoryStrict?: boolean;
+  pausedAt?: string | null;
   versions?: Versions;
   openings?: string[];
   invoiceAliases?: import("./invoice").Alias[];
@@ -43,9 +45,10 @@ export type Stock = {
   lots: Lot[];
   events: {
     version: number;
-    kind: "opening" | "purchase" | "discard" | "start" | "finish";
+    kind: "count" | "return" | "opening" | "purchase" | "discard" | "start" | "finish";
     created: string;
     detail: {
+      before?:number; after?:number;
       batches?: number;
       counter?: boolean;
       units?: number;
@@ -74,10 +77,11 @@ export type Outcome = {
   extras: number;
   packaging: number;
   retained: number;
-  results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
+  results: { recipe: string; name: string; keep: number; discarded: number; untracked?: number; held: number }[];
 };
 export type Run = {
   withoutStock?: boolean;
+  cancellation?: {cost:number; returned:number; usedPercent:number};
   extraCost?: number;
   counter?: "stock" | "external";
   estimated: number;
@@ -138,6 +142,7 @@ export function stockQueue(stock: Stock) {
   };
 }
 export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "purchases">) {
+  if (stock.inventoryMode === "off") purchases = {};
   const take = stockQueue(stock);
   const balances = new Map<string, number>();
   type Day = Workshop["purchases"][string];

@@ -58,7 +58,8 @@ export function paymentReceipt(
   entry: Payment,
 ) {
   const sale = saleTotals(lines);
-  const original = lines.map((l) => l.sale - l.entries.reduce((s, e) => s + (e.commercial ? e.cents : 0), 0));
+  const atPayment=lines.map(line=>line.changes?.find(r=>(r.through??0)>=entry.sequence));
+  const original = lines.map((l,i) => atPayment[i]?.sale ?? l.sale - l.entries.reduce((s, e) => s + (e.commercial ? e.cents : 0), 0));
   const total =
     original.reduce((s, n) => s + n, 0) +
     entries.reduce((s, e) => s + (e.commercial && e.sequence <= entry.sequence ? e.cents : 0), 0);
@@ -75,9 +76,9 @@ export function paymentReceipt(
       "-" +
       entry.sequence,
     when(entry.created) + " · Ecuador",
-    customer,
+    atPayment.find(r=>r?.customerName)?.customerName ?? customer,
     "",
-    ...lines.map((l, i) => l.quantity + " × " + l.product + " · " + money(original[i])),
+    ...lines.map((l, i) => (atPayment[i]?.quantity??l.quantity) + " × " + (atPayment[i]?.name??l.product) + " · " + money(original[i])),
     "Total de la venta · " + money(total),
     sale.discount ? "Descuento incluido · " + money(sale.discount) : "",
     "",

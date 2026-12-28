@@ -179,3 +179,22 @@ export type ReceiveBody = { version: number; number: number; cancel: true } | { 
 export const receiveSupplyOrder = (b: ReceiveBody) => call<unknown>('receive', b.cancel
     ? { version: b.version, number: b.number, cancel: true }
     : { version: b.version, number: b.number, cancel: false, packs: b.packs, cents: b.cents, paid: b.paid, expiry: b.expiry, due: b.due });
+// Venta de mostrador (counter-cart): sin `confirm` devuelve el costo y la ganancia; con `confirm` y el
+// mismo costo, registra la venta cobrada y entregada y devuelve su cotización.
+export type CounterReview = { sale: number; prepared: number; packaging: number; cost: number; profit: number; quote?: string };
+type CounterItem = { product: string; quantity: number; price: number; source: string; unitCost?: number; separate?: boolean };
+export const counterCart = (b: { items: CounterItem[]; method: 'cash' | 'transfer'; version: number; confirm: boolean; expectedCost?: number }) =>
+    call<CounterReview>('counter-cart', {
+        items: b.items.map((i) => ({ product: i.product, quantity: i.quantity, price: i.price, source: i.source, ...(i.unitCost !== undefined ? { unitCost: i.unitCost } : {}), ...(i.separate ? { separate: true } : {}) })),
+        method: b.method, version: b.version, confirm: b.confirm, ...(b.expectedCost !== undefined ? { expectedCost: b.expectedCost } : {}),
+    });
+// Preparar sin pedido (stock-batch): igual, primero revisa ingredientes y costo, luego guarda la tanda.
+export type BatchReview = { supplies: { name: string; supplier: string; amount: number; unit: string; missing: number }[] } & (
+    | { missing: true }
+    | { missing: false; total: number; materials: number; labor: number; extras: number; output: { name: string; amount: number; cents: number; recipe: string }[] }
+);
+export const stockBatch = (b: { recipe: string; version: number; batches: number; produced: number; expiry?: string; confirm: boolean; expectedCost?: number }) =>
+    call<BatchReview>('stock-batch', {
+        recipe: b.recipe, version: b.version, batches: b.batches, produced: b.produced, ...(b.expiry ? { expiry: b.expiry } : {}),
+        confirm: b.confirm, ...(b.expectedCost !== undefined ? { expectedCost: b.expectedCost } : {}),
+    });

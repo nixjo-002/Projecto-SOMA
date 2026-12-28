@@ -36,7 +36,7 @@ function savedQuote(result: Quote & { id?: string; created_at?: string }): Saved
     return id && created_at ? { id, created_at, snapshot } : null;
 }
 
-function ProductCover({ product, size = 'md' }: { product: Pick<Product, 'id' | 'name' | 'pictured'>; size?: 'md' | 'lg' }) {
+export function ProductCover({ product, size = 'md' }: { product: Pick<Product, 'id' | 'name' | 'pictured'>; size?: 'md' | 'lg' }) {
     const src = useItemPhoto('products', product.id, product.pictured);
     const box = size === 'lg' ? 'h-[74px] w-[74px]' : 'h-14 w-14';
     // eslint-disable-next-line @next/next/no-img-element

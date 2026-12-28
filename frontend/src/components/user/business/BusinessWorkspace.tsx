@@ -10,6 +10,8 @@ import { useCachedResource } from '@/lib/memoryCache';
 import type { Product, Workshop } from '@/lib/business/model';
 import type { Order } from '@/lib/business/orders';
 import { CashCard } from './CashPanel';
+import { CounterSale } from './CounterSale';
+import { StockBatch } from './StockBatch';
 import { CatalogCard } from './CatalogCard';
 import { CustomersCard } from './CustomersPanel';
 import { businessKey, createBusiness, fetchDashboard } from './businessApi';
@@ -86,6 +88,9 @@ export function BusinessWorkspace() {
     const [flow, setFlow] = useState<Flow | null>(null);
     const [sales, setSales] = useState<SalesView>(null);
     // Primeros pasos: el botón abre directamente el formulario que sigue, como en la app.
+    // Venta de mostrador (true o el producto elegido) y preparar sin pedido (true o la receta elegida), como la app.
+    const [counter, setCounter] = useState<boolean | string>(false);
+    const [batch, setBatch] = useState<boolean | string>(false);
     const [setup, setSetup] = useState<Exclude<SetupAction, { kind: 'page' | 'create' }> | null>(null);
 
     if (!resource.data) {
@@ -101,9 +106,9 @@ export function BusinessWorkspace() {
     const schedule = (quote: SavedQuote) => setFlow({ kind: 'schedule', quote });
     const setupAction = (action: SetupAction) => {
         if (action.kind === 'page') setSales(action.key === 'quote' ? 'quotes' : 'products');
-        // Sin producto («Calcular una venta») o vender directo: la web elige el producto como al
-        // crear un pedido, hasta tener la venta de mostrador de la app.
-        else if ((action.kind === 'quote' && !('product' in action)) || action.kind === 'sell') setFlow({ kind: 'start' });
+        // «Vender» abre la venta de mostrador; «Calcular una venta» sin producto elige el producto como al crear un pedido.
+        else if (action.kind === 'sell') setCounter(action.product ?? true);
+        else if (action.kind === 'quote' && !('product' in action)) setFlow({ kind: 'start' });
         else if (action.kind === 'create') schedule(action.quote);
         else setSetup(action);
     };
@@ -128,7 +133,7 @@ export function BusinessWorkspace() {
                     <CustomersCard data={data} refresh={resource.refresh} openOrder={setOrder} />
                 </div>
                 <div id="business-inventory" className="scroll-mt-20 lg:col-start-1 lg:row-start-3">
-                    <InventoryCard data={data} refresh={resource.refresh} />
+                    <InventoryCard data={data} refresh={resource.refresh} prepare={() => setBatch(true)} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-4">
                     <KitchenCard data={data} refresh={resource.refresh} createOrder={schedule} />
@@ -162,6 +167,33 @@ export function BusinessWorkspace() {
             {setup?.kind === 'product' && <ProductForm data={data} refresh={resource.refresh} recipe={setup.recipe} done={() => setSetup(null)} />}
             {setup?.kind === 'quote' && 'product' in setup && <QuoteForm data={data} refresh={resource.refresh} product={setup.product} back={() => setSetup(null)} backLabel="Volver al inicio" saved={() => setSetup(null)} />}
             {setup?.kind === 'link' && <LinkForm data={data} refresh={resource.refresh} product={setup.product} done={() => setSetup(null)} />}
+            {counter && (
+                <CounterSale initialProduct={typeof counter === 'string' ? counter : undefined} data={data} close={() => setCounter(false)}
+                    restock={() => { setCounter(false); showPurchases(); }}
+                    prepare={(recipe) => { setCounter(false); setBatch(recipe ?? true); }}
+                    schedule={() => { setCounter(false); setFlow({ kind: 'start' }); }}
+                    saved={(quote) => {
+                        setCounter(false);
+                        toast.success('Venta registrada');
+                        void resource.refresh().then((fresh) => {
+                            const sold = (fresh as Workshop | undefined)?.orders?.find((o) => o.quote === quote);
+                            if (sold) setOrder(sold);
+                        });
+                    }} />
+            )}
+            {batch && (
+                <StockBatch initialRecipe={typeof batch === 'string' ? batch : undefined} data={data} close={() => setBatch(false)}
+                    buy={() => { setBatch(false); showPurchases(); }}
+                    saved={(sell, productRecipe) => {
+                        setBatch(false);
+                        void resource.refresh().then((fresh) => {
+                            if (!fresh) return;
+                            if (sell) setCounter(true);
+                            else if (productRecipe) setSetup({ kind: 'product', recipe: productRecipe });
+                            else showInventory();
+                        });
+                    }} />
+            )}
             {current && <OrderDetail order={current} data={data} close={() => setOrder(null)} saved={resource.refresh} />}
         </main>
     );
