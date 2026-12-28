@@ -37,3 +37,11 @@ Antes de distribuir Android, comprobar en un entorno aislado con datos de prueba
 3. Interrumpir la respuesta al registrar. Recuperar el intento desde Caja y verificar un solo asiento, su comprobante y el aviso simulado. Repetir con cambio de saldo, vínculo o permisos antes de guardar.
 4. Comprobar los dos caminos de descarte y los resultados de reprocesar cuando sigue pendiente, se aplica o falla. Verificar que recargar la foto no invoque el procesamiento.
 5. Probar el acceso delegado y la bandeja general por separado, con copias sin conexión y al recuperar la red. Revisar el regreso desde las opciones avanzadas y la continuidad del filtro en el recorrido nativo.
+
+## Segunda revisión local · Bandeja y abono por persona
+
+La bandeja separa «Asignar» y «Revisar». Para aparecer en «Asignar» se requieren permiso de registro, socio, grupo, imagen e importe positivo, sin reintento de lectura pendiente. Es un filtro visual. El servidor sigue decidiendo qué acciones admite cada registro. La búsqueda incluye el mensaje y la causa. «Siguiente pendiente» respeta la selección visible.
+
+«Abonar hasta hoy» distribuye el importe indicado solo entre los cargos de la persona elegida, desde el vencimiento más antiguo. Respeta los abonos anteriores y deja cualquier exceso disponible. Para repartir a familiares se deben cubrir primero los cargos exigibles del remitente. Los anticipos requieren selección explícita. «Deshacer último abono» restaura el reparto anterior mientras no haya una nueva edición. Estas acciones modifican el borrador local y el registro sigue requiriendo confirmación.
+
+Se probaron 166 casos móviles, tipos, lint y exportación local de Android y web. Una simulación adicional con datos ficticios verificó el paso por filtros sin resultados, búsqueda por referencia, abono por persona, deshacer, cancelar y volver a asignar. Queda pendiente verificar en Android el uso con teclado, desplazamiento y tamaño de letra grande. No se usó el dispositivo ni se generó un instalador en esta revisión.

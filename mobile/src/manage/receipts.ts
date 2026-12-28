@@ -31,6 +31,20 @@ export const receiptsRequest = { path: "manage/receipts", key: "receipts" };
 /** Los mismos motivos que el descarte en la web (DISMISS_REASON_OPTIONS, lib/receiptOutcome.ts). */
 export const DISMISS_REASONS = ["Comprobante duplicado", "Comprobante ilegible", "No corresponde a este grupo", "Otro motivo"];
 
+// Solo organiza la bandeja. Los permisos de cobro siguen llegando del servidor.
+export type PendingFilter = "all" | "assign" | "review";
+
+export function pendingLists(rows: MobileReceipt[]) {
+  const assign: MobileReceipt[] = [];
+  const review: MobileReceipt[] = [];
+  for (const row of rows) {
+    const identified = row.member && row.group?.slug;
+    const complete = row.amount != null && row.amount > 0 && row.hasImage;
+    (row.canPay && identified && complete && !row.canRetry ? assign : review).push(row);
+  }
+  return { all: rows, assign, review };
+}
+
 function normalized(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
@@ -40,7 +54,7 @@ export function filterReceipts(rows: MobileReceipt[], query: string) {
   if (!terms.length) return rows;
   return rows.filter(row => {
     const fields = normalized([row.member?.name, row.group?.name, row.bank, row.transactionId,
-      row.phoneEnd, row.paidDay, row.outcome.label].join(" "));
+      row.phoneEnd, row.paidDay, row.outcome.label, row.caption, row.cause].join(" "));
     return terms.every(term => {
       if (/^\$?\d+(?:[.,]\d{1,2})?$/.test(term)) {
         const amount = Number(term.replace("$", "").replace(",", "."));

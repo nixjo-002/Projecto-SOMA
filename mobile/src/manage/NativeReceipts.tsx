@@ -15,7 +15,7 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { longDay, money } from "../member/format";
 import { Empty, s as ui } from "../member/ui";
 import { useCopy } from "./useCopy";
-import { DISMISS_REASONS, filterReceipts, nextPending, receiptsRequest, type MobileReceipt, type ReceiptsView } from "./receipts";
+import { DISMISS_REASONS, filterReceipts, nextPending, pendingLists, type PendingFilter, receiptsRequest, type MobileReceipt, type ReceiptsView } from "./receipts";
 
 // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): lo que falta
 // resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago,
@@ -37,6 +37,13 @@ const received = (iso: string) =>
 export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKey }: Props) {
   const [payment, pay] = useState<MobileReceipt | null>(null);
   const [query, search] = useState("");
+  const [filter, setFilter] = useState<PendingFilter>("all");
+  const list = useRef<FlatList<MobileReceipt>>(null);
+  const resetScroll = () => list.current?.scrollToOffset({ offset: 0, animated: false });
+  const updateQuery = (value: string) => {
+    search(value);
+    resetScroll();
+  };
   const [result, report] = useState<{ id: string; previous: string[]; title: string; retry: boolean } | null>(null);
   const [bump, setBump] = useState(0);
   const { data, savedAt, verified, error, refreshing, refresh } = useCopy<ReceiptsView>(session, receiptsRequest, refreshKey + bump, onSessionEnd);
@@ -57,7 +64,10 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         )}
       </View>
     );
-  const rows = filterReceipts(data[tab], query);
+  const pending = pendingLists(filterReceipts(data.open, query));
+  const recent = filterReceipts(data.recent, query);
+  const rows = tab === "open" ? pending[filter] : recent;
+  const filtered = tab === "open" && filter !== "all";
   const next = result && verified && tab === "open" ? nextPending(rows, result.previous, result.id) : null;
   const processed = result?.retry && verified
     ? [...data.open, ...data.recent].find(row => row.id === result.id) : undefined;
@@ -89,14 +99,15 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         <View style={st.search}>
           <Ionicons name="search" size={19} color={brand.muted} />
           <TextInput style={{ flex: 1, minHeight: 48, color: brand.ink, fontSize: 16 }}
-            accessibilityLabel="Buscar por socio, grupo, banco, monto o referencia"
-            placeholder="Socio, grupo, monto o referencia" placeholderTextColor={brand.muted}
-            autoCorrect={false} returnKeyType="search" value={query} onChangeText={search} />
-          {!!query && <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={st.iconButton} onPress={() => search("")}>
+            accessibilityLabel="Buscar por socio, grupo, banco, monto, referencia o mensaje"
+            placeholder="Socio, monto, referencia o mensaje" placeholderTextColor={brand.muted}
+            autoCorrect={false} returnKeyType="search" value={query} onChangeText={updateQuery} />
+          {!!query && <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={st.iconButton} onPress={() => updateQuery("")}>
             <Ionicons name="close-circle" size={20} color={brand.muted} />
           </Tap>}
         </View>
         <FlatList
+          ref={list}
           style={st.screen}
           contentContainerStyle={st.content}
           data={rows}
@@ -109,23 +120,44 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
             <View style={{ gap: 14, marginBottom: 12 }}>
               <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
-              <ReceiptSummary counts={data.counts} verified={verified} />
+              {!query.trim() && !filtered && tab === "open" && <ReceiptSummary counts={data.counts} verified={verified} />}
               <View style={st.segment} accessibilityRole="tablist">
                 {(
                   [
-                    ["open", `Por resolver · ${data.counts.open}`],
-                    ["recent", "Resueltos"],
+                    ["open", `Por resolver · ${pending.all.length}`],
+                    ["recent", `Resueltos · ${recent.length}`],
                   ] as const
                 ).map(([key, label]) => (
-                  <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentOn]}>
+                  <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => { setTab(key); resetScroll(); }} style={[st.segmentItem, tab === key && st.segmentOn]}>
                     <Text style={[st.segmentText, tab === key && { color: brand.ink }]}>{label}</Text>
                   </Tap>
                 ))}
               </View>
+              {tab === "open" && (pending.all.length > 0 || filtered) && (
+                <View style={st.filters}>
+                  {([["all", "Todos"], ["assign", "Asignar"], ["review", "Revisar"]] as const).map(([id, title]) => (
+                    <Tap key={id} accessibilityRole="button" accessibilityState={{ selected: filter === id }}
+                      style={[st.filter, filter === id && st.chosen]}
+                      onPress={() => { setFilter(id); resetScroll(); }}>
+                      <Text style={[st.filterText, filter === id && { color: "white" }]}>
+                        {title}{id === "all" ? "" : " · " + pending[id].length}
+                      </Text>
+                    </Tap>
+                  ))}
+                </View>
+              )}
+              {tab === "recent" && <Text style={st.detail}>Se muestran hasta 25 comprobantes resueltos recientes.</Text>}
             </View>
           }
           ListEmptyComponent={
-            query.trim() ? <Empty title="Sin coincidencias" text="Prueba otro importe, referencia o apellido." /> : tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
+            filtered || query.trim() ? (
+              <View style={{ gap: 12 }}>
+                <Empty title="Sin coincidencias" text="Prueba otro filtro, referencia o apellido." />
+                <Tap accessibilityRole="button" style={st.primary} onPress={() => { setFilter("all"); updateQuery(""); }}>
+                  <Text style={st.primaryText}>Limpiar filtros</Text>
+                </Tap>
+              </View>
+            ) : tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
           }
           renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => { report(null); setOpen(item); }} />}
         />
@@ -197,6 +229,8 @@ function ReceiptRow({ receipt, session, onPress }: { receipt: MobileReceipt; ses
           <Pill receipt={receipt} />
           <Text style={st.when}>{received(receipt.receivedAt)}</Text>
         </View>
+        {receipt.open && receipt.amount === null && <Text style={st.attention}>Monto sin leer</Text>}
+        {receipt.open && !!receipt.caption && <Text numberOfLines={2} style={st.detail}>{receipt.caption}</Text>}
         {!!receipt.transactionId && <Text numberOfLines={1} ellipsizeMode="middle" style={st.detail}>Ref. {receipt.transactionId}</Text>}
         <Text style={st.name}>{receipt.member?.name ?? (receipt.phoneEnd ? `Número que termina en ${receipt.phoneEnd}` : "Remitente sin identificar")}</Text>
         <Text style={st.detail} numberOfLines={1}>
@@ -392,6 +426,11 @@ function ReceiptImage({ receipt, session, contain }: { receipt: MobileReceipt; s
 }
 
 const st = StyleSheet.create({
+  filters: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  filter: { flexGrow: 1, minHeight: 44, paddingHorizontal: 10, justifyContent: "center", alignItems: "center", borderRadius: 14, backgroundColor: "white" },
+  filterText: { color: brand.forest, fontSize: 14, fontWeight: "700" },
+  chosen: { backgroundColor: brand.forest },
+  attention: { color: "#9B3E20", fontSize: 13, fontWeight: "700" },
   search: { flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginTop: 8, backgroundColor: "white", borderRadius: 16, paddingHorizontal: 12, gap: 8 },
   result: { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "#E6F2EA", gap: 6 },
   screen: { flex: 1, backgroundColor: brand.paper },
