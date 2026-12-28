@@ -1,3 +1,6 @@
+import { loadStoreDraft, storeDraft, type StoreDraft } from "./storeDraft";
+import { searchRows } from "./navigation";
+import { palette } from "./panelIdentity";
 import { StoreAssistant } from "./StoreAssistant";
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -22,7 +25,7 @@ import { StoreColors, StoreFonts, ThemePicker } from "./ThemePicker";
 import { RequestInbox } from "./RequestInbox";
 import { orderNotes } from "./requestPlan";
 import { BusinessInput } from "./BusinessInput";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { MediaLibrary, type MediaTarget } from "./MediaLibrary";
 import { todayEcuador } from "../member/finance/input";
 import { ActivityIndicator, View, Linking, Text } from "react-native";
@@ -72,12 +75,14 @@ type Props = {
 };
 export function CatalogPanel(props: Props) {
   const { session, data } = props;
-  const [loaded, setLoaded] = useState<{ source: Workshop; inbox?: Inbox; error?: string }>();
+  const [loaded, setLoaded] = useState<{ source: Workshop; restored?: StoreDraft; warning?: string; inbox?: Inbox; error?: string }>();
   useEffect(() => {
     let active = true;
     api<Inbox>("business/catalog", session)
-      .then((inbox) => {
-        if (active) setLoaded({ source: data, inbox });
+      .then(async (inbox) => {
+        const local = await loadStoreDraft(session.user.id, data.shop.id, inbox.catalog)
+          .catch(() => ({ warning: "No se pudo recuperar el borrador privado. Se muestra la página original." }));
+        if (active) setLoaded({ source: data, inbox, ...local });
       })
       .catch((e) => {
         if (active) setLoaded({ source: data, error: e.message });
@@ -89,21 +94,21 @@ export function CatalogPanel(props: Props) {
   if (!loaded || loaded.source !== data) return <ActivityIndicator />;
   if (!loaded.inbox)
     return <FormError text={loaded.error ?? "Actualiza la pantalla para volver a intentar."} />;
-  return <Editor {...props} initial={loaded.inbox} />;
+  return <Editor {...props} initial={loaded.inbox} restored={loaded.restored} warning={loaded.warning} />;
 }
 function Editor({
   manageProducts,
   session,
   data,
   open,
-  initial,
+  initial, restored, warning,
   onEditing,
   archived,
   calendarSaved,
-}: Props & { initial: Inbox }) {
+}: Props & { initial: Inbox; restored?: StoreDraft; warning?: string }) {
   const [saved, setSaved] = useState(initial.catalog);
   const [sharing, setSharing] = useState<"card" | "studio">();
-  const [slug, setSlug] = useState(saved?.slug ?? "");
+  const [slug, setSlug] = useState(restored?.slug ?? saved?.slug ?? "");
   const invalidSlug = (!!slug || !!saved?.slug) && !validAddress(slug);
   const [section, setSection] = useState<Step>();
   const [returnToReview, setReturnToReview] = useState(false);
@@ -116,9 +121,9 @@ function Editor({
   }
   const [search, filterProducts] = useState("");
   const [expanded, expand] = useState("");
-  const [draft, setDraft] = useState(() => editor(saved));
+  const [draft, setDraft] = useState(() => restored?.draft ?? editor(saved));
   const suggestion = suggestAddress(draft.profile.name.trim() || data.shop.name);
-  const [images, setImages] = useState(saved?.images ?? {});
+  const [images, setImages] = useState<Record<string, string>>(() => ({ ...saved?.images, ...restored?.images }));
   const change = (patch: Partial<Profile>) =>
     setDraft((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
   const [assisting, assist] = useState(false);
@@ -128,18 +133,18 @@ function Editor({
   }
   const today = todayEcuador();
   const [day, pickDay] = useState(today);
-  const [closed, setClosed] = useState(saved?.closed ?? []);
+  const [closed, setClosed] = useState(restored?.closed ?? saved?.closed ?? []);
   const [mode, setMode] = useState<"edit" | "view">("view");
   const [target, editTarget] = useState<DraftTarget>();
   const [device, setDevice] = useState<PreviewDevice>("mobile");
   const [fullscreen, enlarge] = useState(false);
 
-  const [accent, setAccent] = useState(saved?.accent ?? "");
-  const [categories, setCategories] = useState<Record<string, string>>(saved?.categories ?? {});
-  const [logo, setLogo] = useState<string>();
-  const [intro, setIntro] = useState(saved?.intro ?? "");
-  const [theme, setTheme] = useState<Catalog["theme"]>(saved?.theme ?? "miel");
-  const [ids, setIds] = useState(saved?.products ?? []);
+  const [accent, setAccent] = useState(restored?.accent ?? saved?.accent ?? "");
+  const [categories, setCategories] = useState<Record<string, string>>(restored?.categories ?? saved?.categories ?? {});
+  const [logo, setLogo] = useState<string | undefined>(restored?.logo);
+  const [intro, setIntro] = useState(restored?.intro ?? saved?.intro ?? "");
+  const [theme, setTheme] = useState<Catalog["theme"]>(restored?.theme ?? saved?.theme ?? "miel");
+  const [ids, setIds] = useState(restored?.ids ?? saved?.products ?? []);
   const [notice, notify] = useState("");
   const [requests, setRequests] = useState(initial.requests);
   const [tab, setTab] = useState<"design" | "inbox" | "stats">(requests.length ? "inbox" : "design");
@@ -157,11 +162,45 @@ function Editor({
     intro !== (saved?.intro ?? "") ||
     theme !== (saved?.theme ?? "miel") ||
     ids.join() !== (saved?.products ?? []).join();
-  useMovementDraft(dirty || busy);
+  const [localError, setLocalError] = useState("");
+  const [writing, setWriting] = useState(false);
+  const user = session.user.id;
+  const shop = data.shop.id;
+  const pending = useRef<() => void>(() => {});
+  const hasDraft = useRef(!!restored);
   useEffect(() => {
-    onEditing(dirty || busy);
+    if (!dirty && !hasDraft.current) {
+      pending.current = () => {};
+      setWriting(false);
+      return;
+    }
+    let flushed = false;
+    let active = true;
+    setWriting(true);
+    const flush = () => {
+      if (flushed) return;
+      flushed = true;
+      const extra = Object.fromEntries(Object.entries(images).filter(([id]) => !saved?.images?.[id]));
+      const copy = dirty ? { version: saved?.version ?? 0, draft, ids, theme, intro, slug, accent,
+        logo, categories, closed, images: extra } : null;
+      void storeDraft(user, shop, copy).then(() => {
+        if (!active) return;
+        hasDraft.current = dirty;
+        setLocalError("");
+      }).catch(() => {
+        if (active) setLocalError("No se pudo actualizar el borrador en este teléfono. Revisa el espacio disponible antes de salir.");
+      }).finally(() => { if (active) setWriting(false); });
+    };
+    pending.current = flush;
+    const timer = setTimeout(flush, dirty ? 300 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [dirty, saved, user, shop, draft, ids, theme, intro, slug, accent, logo, categories, closed, images]);
+  useEffect(() => () => pending.current(), []);
+  useMovementDraft(writing || busy || !!localError);
+  useEffect(() => {
+    onEditing(busy || !!localError);
     return () => onEditing(false);
-  }, [dirty, busy, onEditing]);
+  }, [localError, busy, onEditing]);
   const link = apiOrigin + "/catalogo/" + (saved?.slug || saved?.code);
   async function send(action: () => Promise<void>) {
     setError("");
@@ -256,9 +295,7 @@ function Editor({
   const sampling = !saved && !ids.length && sample.length > 0;
   const visible = useMemo(
     () =>
-      products.filter((p) =>
-        expanded ? p.id === expanded : p.name.toLowerCase().includes(search.toLowerCase().trim()),
-      ),
+      expanded ? products.filter(p => p.id === expanded) : searchRows(products, search, p => p.name),
     [products, expanded, search],
   );
   const profile = draft.profile;
@@ -278,7 +315,7 @@ function Editor({
   const next = returnToReview ? "review" : position >= 0 ? steps[position + 1] : undefined;
   const nextLabels: Partial<Record<Step, string>> = {
     design: "Siguiente · Diseño",
-    brand: "Siguiente · Marca",
+    products: "Siguiente · Productos",
     review: "Revisar página",
   };
   const live: LiveArea | undefined =
@@ -299,6 +336,20 @@ function Editor({
     focus: section === "products" ? expanded : "",
     logo: logoUri,
   };
+  const lead = input.ids.find(id => !draft.lines[id]?.hiddenPhoto &&
+    (draft.lines[id]?.image || products.some(p => p.id === id && p.pictured)));
+  const photoId = profile.cover || profile.mobileCover || (lead && draft.lines[lead]?.image);
+  const [thumb, setThumb] = useState<{ id: string; uri: string }>();
+  useEffect(() => {
+    if (!lead || photoId || section !== "design" || thumb?.id === lead) return;
+    let active = true;
+    void api<{photo: string}>("business/products/" + lead + "/thumbnail", session)
+      .then(r => { if (active) setThumb({ id: lead, uri: "data:image/jpeg;base64," + r.photo }); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [lead, photoId, section, session, thumb]);
+  const photo = photoId && images[photoId] ? "data:image/webp;base64," + images[photoId]
+    : thumb && thumb.id === lead ? thumb.uri : undefined;
   function startPreview(next: "view" | "edit") {
     setMode(next);
     enlarge(true);
@@ -324,7 +375,7 @@ function Editor({
           today={today}
           enabled={!!saved?.enabled}
           busy={busy}
-          dirty={dirty}
+          dirty={writing || !!localError}
           error={error}
           notice={notice}
           design={() => setTab("design")}
@@ -398,7 +449,12 @@ function Editor({
         />
       ) : (
         <>
+          {!!warning && !dirty && <Text style={s.small}>{warning}</Text>}
+          {!!localError && <FormError text={localError} />}
           <StoreGuide
+            writing={writing}
+            failed={!!localError}
+            mark={logoUri || (data.identity?.logo ? logoSource(undefined, data.identity.logo) : "")}
             name={name}
             theme={theme}
             color={data.identity?.theme}
@@ -407,7 +463,6 @@ function Editor({
             dirty={dirty}
             show={show}
             preview={() => startPreview("edit")}
-            assistant={products.length ? () => assist(true) : undefined}
             library={() => openLibrary({})}
             contact={contact}
             busy={busy}
@@ -483,7 +538,7 @@ function Editor({
               onClose={() => (expanded ? expand("") : show(returnToReview ? "review" : undefined))}
               footer={
                 <View style={{ gap: 6 }}>
-                  <FormError text={error} />
+                  <FormError text={localError || error} />
                   {!live && (
                     <GhostButton
                       label={sampling ? "Vista previa con ejemplos" : "Vista previa privada"}
@@ -539,7 +594,7 @@ function Editor({
                               ? "Volver a la revisión"
                               : (next && nextLabels[next]) || "Volver a mi página"
                           }
-                          disabled={busy}
+                          disabled={busy || (section === "products" && !ids.length)}
                           onPress={() => show(next)}
                         />
                       </View>
@@ -630,7 +685,9 @@ function Editor({
                 {section === "design" && (
                   <>
                     <Card>
+                      {!!ids.length && <GhostButton label="Sugerir portada y textos" onPress={() => assist(true)} />}
                       <ThemePicker
+                        photo={photo}
                         theme={theme}
                         select={setTheme}
                         active={!!saved?.enabled}
@@ -693,6 +750,16 @@ function Editor({
                   <>
                     <Card>
                       <Eyebrow>Identidad del negocio</Eyebrow>
+                      {!!data.identity?.logo && !logoUri && (
+                        <GhostButton label="Usar el logo de Mi negocio" onPress={() => {
+                          change({ logoId: undefined });
+                          setLogo(data.identity!.logo!);
+                        }} />
+                      )}
+                      {!!data.identity && accent !== palette(data.identity.theme).color && (
+                        <GhostButton label={"Usar el color de Mi negocio · " + palette(data.identity.theme).name}
+                          onPress={() => setAccent(palette(data.identity?.theme).color)} />
+                      )}
                       <LogoSettings
                         profile={draft.profile}
                         change={change}
@@ -785,7 +852,7 @@ function Editor({
                           )}
                         </Field>
                       </Details>
-                    </Card>{" "}
+                    </Card>
                   </>
                 )}
                 {section === "days" && (
@@ -822,7 +889,7 @@ function Editor({
                         <Text style={s.label}>{ids.length} de 30 productos elegidos</Text>
                         {!!products.length && (
                           <Text style={s.small}>
-                            Elige productos con receta. En «Editar ficha web» puedes cambiar la foto y el
+                            Elige al menos un producto con receta. En «Editar ficha web» puedes cambiar la foto y el
                             precio solo para tu página.
                           </Text>
                         )}
@@ -969,7 +1036,7 @@ function Editor({
                                       ? "Usa este título en otro producto para que aparezcan juntos en la tienda."
                                       : "Agrupa tamaños o sabores bajo un mismo título. Déjalo vacío para vender este producto por separado."}
                                 </Text>
-                              </Details>{" "}
+                              </Details>
                               {ids.length > 1 && (
                                 <View style={{ flexDirection: "row", gap: 8 }}>
                                   <View style={{ flex: 1 }}>
@@ -1021,10 +1088,10 @@ function Editor({
           )}
           {dirty && (
             <GhostButton
-              label="Descartar cambios"
+              label="Eliminar borrador privado"
               disabled={busy}
               onPress={() =>
-                confirm("Descartar cambios", "Se recuperará el último diseño guardado.", async () => {
+                confirm("Eliminar borrador privado", "Se eliminarán los cambios de este teléfono. La página publicada queda igual.", async () => {
                   setDraft(editor(saved));
                   setImages(saved?.images ?? {});
                   expand("");
@@ -1073,7 +1140,7 @@ function Editor({
           )}
           {!section && dirty && (
             <PrimaryButton
-              label="Revisar para guardar"
+              label="Revisar para publicar"
               onPress={() => {
                 enlarge(false);
                 show("review");
@@ -1108,11 +1175,11 @@ function Editor({
       )}
       {assisting && (
         <StoreAssistant
+          photo={photo}
           input={{ ...input, ids }}
           session={session}
           images={images}
           close={() => assist(false)}
-          choose={(apply, protectedIds) => openLibrary({ target: { kind: "logo", apply }, protectedIds })}
           apply={(next) => {
             if (next.draft.profile.logoId !== draft.profile.logoId) setLogo(undefined);
             setDraft(next.draft);
@@ -1121,7 +1188,6 @@ function Editor({
             setIntro(next.intro);
             setAccent(next.accent);
             assist(false);
-            show("review");
           }}
         />
       )}

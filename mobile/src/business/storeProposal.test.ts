@@ -117,3 +117,12 @@ it("limits cover scores to selected images and the local preview", () => {
   expect(readPhotoScore(url, url, msg.replace("30", "101"), input)).toBeUndefined();
   expect(readPhotoScore("https://foreign.test", url, msg, input)).toBeUndefined();
 });
+
+it("evita presentar dos veces la misma galleta por su formato de venta", () => {
+  const names = ["Galletas con chispas · unidad", "Galletas con chispas · caja de 6", "Brownies · unidad"];
+  const products = names.map((name, i) => ({ ...input.products[0], id: String(i), name }));
+  const { next } = composeStore({ ...input, intro: "", products, ids: ["0","1","2"] },
+    { scores: {}, featured: false, preserveOrder: true });
+  expect(next.intro).toContain("Galletas con chispas y Brownies.");
+  expect(next.ids).toHaveLength(3);
+});

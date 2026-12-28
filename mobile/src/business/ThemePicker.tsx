@@ -10,24 +10,32 @@ import { themes, type Catalog } from "./catalog";
 import { Details } from "./Details";
 import { CatalogField } from "./CatalogForm";
 type Theme = Catalog["theme"];
-export const art: Record<Theme, number> = {
-  miel: require("../../assets/catalog/miel.webp"),
-  bosque: require("../../assets/catalog/bosque.webp"),
-  ebano: require("../../assets/catalog/ebano.webp"),
-  lino: require("../../assets/catalog/lino.webp"),
-  brasa: require("../../assets/catalog/brasa.webp"),
-  estudio: require("../../assets/catalog/estudio.webp"),
-  costa: require("../../assets/catalog/costa.webp"),
-  tinta: require("../../assets/catalog/tinta.webp"),
+const styles: Record<Theme, [string, string]> = {
+  miel: ["#ffedcf", "#93401b"], bosque: ["#e6ecd9", "#24553e"],
+  ebano: ["#251f20", "#f4cb85"], lino: ["#f4e8e5", "#764934"],
+  brasa: ["#ffe1be", "#9a3418"], estudio: ["#eeebff", "#4634ac"],
+  costa: ["#dceff5", "#1c4860"], tinta: ["#ffdded", "#822652"],
 };
+export function ThemeSample({ theme, photo }: { theme: Theme; photo?: string }) {
+  const [backgroundColor, color] = styles[theme];
+  return (
+    <View style={{backgroundColor, height: 86, alignItems: "center", justifyContent: "center", padding: 5}}>
+      {photo ? <Image source={{uri:photo}} resizeMode="contain" style={{width:"100%", height:60}} />
+        : <Ionicons name="storefront-outline" size={42} color={color} />}
+      <View style={{marginTop:4,height:6,width:38,borderRadius:5,backgroundColor:color}} />
+    </View>
+  );
+}
 
 export function ThemePicker({
+  photo,
   theme,
   select,
   active,
   preview,
   busy,
 }: {
+  photo?: string;
   theme: Theme;
   select: (value: Theme) => void;
   active: boolean;
@@ -105,11 +113,7 @@ export function ThemePicker({
                         overflow: "hidden",
                       }}
                     >
-                      <Image
-                        accessible={false}
-                        source={art[t.id]}
-                        style={{ width: "100%", aspectRatio: 138 / 226 }}
-                      />
+                      <ThemeSample theme={t.id} photo={photo} />
                       <View style={[s.row, { paddingHorizontal: 8, minHeight: 40, gap: 4 }]}>
                         <Text
                           style={[typography.label, { flex: 1, color: selected ? brand.surface : brand.ink }]}
@@ -134,7 +138,7 @@ export function ThemePicker({
       </Text>
       <Details label="Explorar ejemplos">
         <Text style={s.small}>
-          El ejemplo usa productos ficticios. Para ver tus cambios, toca Vista previa.
+          La vista en vivo muestra tu selección. Los ejemplos externos usan productos ficticios.
         </Text>
         <GhostButton
           disabled={busy}

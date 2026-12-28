@@ -116,9 +116,9 @@ export function composeStore(input: PreviewInput, settings: Composition) {
     profile.sections = [{ kind: "featured", title: "Nuestra selección", text: "", refs }];
   const style = suggestStyle(input);
   const label = style.label;
-  const names = distinct
-    .map((id) => byId.get(id)?.name.trim())
-    .filter((n): n is string => !!n && n.length <= 45)
+  const names = [...new Set(distinct
+    .map((id) => byId.get(id)?.name.split("·")[0].trim())
+    .filter((n): n is string => !!n && n.length <= 45))]
     .slice(0, 2);
   const invitation =
     style.theme === "estudio"

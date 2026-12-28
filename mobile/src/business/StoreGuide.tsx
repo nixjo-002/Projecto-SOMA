@@ -5,7 +5,7 @@ import { brand, radius, typography } from "../brand";
 import { Card, s, Eyebrow } from "../member/ui";
 import { GhostButton, PrimaryButton } from "../member/finance/kit";
 import { type Catalog, themes } from "./catalog";
-import { art } from "./ThemePicker";
+
 import { palette } from "./panelIdentity";
 import { Details } from "./Details";
 
@@ -19,7 +19,7 @@ export const titles = {
   days: "Fechas sin entrega",
 };
 export type Step = keyof typeof titles;
-export const steps: Step[] = ["products", "design", "brand", "review"];
+export const steps: Step[] = ["brand", "products", "design", "review"];
 
 export function StoreGuide({
   name,
@@ -30,7 +30,9 @@ export function StoreGuide({
   dirty,
   show,
   preview,
-  assistant,
+  writing,
+  failed,
+  mark,
   library,
   contact,
   busy,
@@ -43,7 +45,9 @@ export function StoreGuide({
   dirty: boolean;
   show: (step: Step) => void;
   preview: () => void;
-  assistant?: () => void;
+  writing: boolean;
+  failed: boolean;
+  mark: string;
   library: () => void;
   contact: string;
   busy: boolean;
@@ -51,9 +55,9 @@ export function StoreGuide({
   const colors = palette(color);
   const template = themes.find((t) => t.id === theme)?.name;
   const hints = [
+    contact || "Nombre, logo y datos públicos",
     count ? count + " de 30 elegidos" : "Elige qué quieres vender",
     "Plantilla " + template,
-    contact || "Añade tu logo y datos públicos",
     active ? "Comprueba los cambios" : "Comprueba los datos antes de activar",
   ];
   return (
@@ -67,22 +71,31 @@ export function StoreGuide({
             <Text style={[typography.heading, { color: brand.surface }]}>{name}</Text>
             <Text style={[s.small, { color: brand.surface }]}>
               {dirty
-                ? "Cambios sin guardar. Revisa tu página antes de salir."
+                ? failed
+                  ? "No se guardó el borrador."
+                  : writing
+                    ? "Guardando borrador…"
+                    : "Borrador privado guardado en este teléfono."
                 : active
                   ? "Puedes probar cambios antes de compartirlos."
                   : "Solo tú ves la vista previa."}
             </Text>
           </View>
-          <Image
-            source={art[theme]}
-            accessibilityLabel={"Ejemplo de la plantilla " + template}
-            style={{ width: 80, height: 128, borderRadius: 12 }}
-          />
+          {!!mark && (
+            <Image
+              source={{ uri: mark }}
+              resizeMode="contain"
+              accessibilityLabel="Logo del negocio"
+              style={{ width: 68, height: 68, borderRadius: 12, backgroundColor: brand.surface }}
+            />
+          )}
         </View>
         <Tap
           accessibilityRole="button"
           disabled={busy}
-          onPress={count ? preview : (assistant ?? (() => show("products")))}
+          onPress={
+            active && count && !dirty ? preview : () => show(!dirty ? "brand" : count ? "design" : "products")
+          }
           style={[
             s.row,
             {
@@ -97,14 +110,20 @@ export function StoreGuide({
         >
           <Ionicons name={count ? "create-outline" : "basket-outline"} color={colors.deep} size={21} />
           <Text style={[s.label, { color: colors.deep, flexShrink: 1 }]}>
-            {count ? "Editar sobre mi página" : assistant ? "Crear mi página" : "Empezar con mis productos"}
+            {dirty
+              ? "Continuar mi página"
+              : active
+                ? "Editar sobre mi página"
+                : count
+                  ? "Editar mi página"
+                  : "Crear mi página"}
           </Text>
         </Tap>
       </View>
       <Card>
         <Eyebrow>{active ? "Editar mi página" : "Prepara tu página en 4 pasos"}</Eyebrow>
-        {!!count && assistant && (
-          <GhostButton label="Probar un diseño para mi marca" disabled={busy} onPress={assistant} />
+        {!!count && (!active || dirty) && (
+          <GhostButton label="Editar sobre mi página" onPress={preview} disabled={busy} />
         )}
         {steps.map((step, i) => (
           <Tap
@@ -143,7 +162,7 @@ export function StoreGuide({
           </Tap>
         ))}
         {dirty && (
-          <PrimaryButton label="Revisar para guardar" disabled={busy} onPress={() => show("review")} />
+          <PrimaryButton label="Revisar para publicar" disabled={busy} onPress={() => show("review")} />
         )}
       </Card>
       <Card>
