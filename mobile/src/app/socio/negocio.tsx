@@ -49,6 +49,7 @@ function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
   const [batch, prepareBatch] = useState<boolean | string>(false);
+  const resumeSale = useRef<((shop: Workshop) => void) | undefined>(undefined);
   const [counter, sellNow] = useState<boolean | string>(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
@@ -519,9 +520,20 @@ function Business({ session }: { session: Session }) {
         />
       )}
       {batch && data && (
-        <StockBatchSheet initialRecipe={typeof batch === "string" ? batch : undefined} data={data} session={session} close={() => prepareBatch(false)}
-          buy={() => { prepareBatch(false); setPage("purchases"); }}
+        <StockBatchSheet initialRecipe={typeof batch === "string" ? batch : undefined} data={data} session={session} close={() => { resumeSale.current = undefined; prepareBatch(false); }}
+          buy={() => { resumeSale.current = undefined; sellNow(false); prepareBatch(false); setPage("purchases"); }}
           saved={(sell, productRecipe) => {
+            const resume = resumeSale.current;
+            resumeSale.current = undefined;
+            if (sell && counter && resume) {
+              void refresh().then((fresh) => {
+                if (fresh) resume(fresh);
+                else sellNow(false);
+                prepareBatch(false);
+              });
+              return;
+            }
+            sellNow(false);
             prepareBatch(false);
             setPage("stock");
             void refresh().then((fresh) => {
@@ -533,9 +545,9 @@ function Business({ session }: { session: Session }) {
         />
       )}
       {counter && data && (
-        <CounterSaleSheet initialProduct={typeof counter === "string" ? counter : undefined} data={data} session={session} close={() => sellNow(false)}
+        <CounterSaleSheet paused={!!batch} initialProduct={typeof counter === "string" ? counter : undefined} data={data} session={session} close={() => sellNow(false)}
           restock={() => { sellNow(false); setPage("purchases/new"); }}
-          prepare={(recipe) => { sellNow(false); prepareBatch(recipe ?? true); }}
+          prepare={(recipe, resume) => { resumeSale.current = resume; prepareBatch(recipe ?? true); }}
           schedule={() => { sellNow(false); startOrder(true); }}
           saved={(quote) => {
             sellNow(false);

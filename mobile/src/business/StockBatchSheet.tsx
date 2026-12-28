@@ -68,9 +68,9 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
   function back() {
     if (pending.current) return;
     fail("");
-    if (done) saved(false);
+    if (done) saved(!!initialRecipe && !!canSell);
     else if (review) setReview(undefined);
-    else if (recipe) pick(undefined);
+    else if (recipe && !initialRecipe) pick(undefined);
     else close();
   }
   async function submit(expectedCost?: number) {
@@ -146,7 +146,7 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
           </Text>
           <Text style={s.text}>Ya descontamos los ingredientes. Tu caja sigue igual.</Text>
           {canSell ? (
-            <PrimaryButton label="Vender ahora" onPress={() => saved(true)} />
+            <PrimaryButton label={initialRecipe ? "Volver a la venta" : "Vender ahora"} onPress={() => saved(true)} />
           ) : (
             <>
               <Text style={s.small}>
@@ -159,7 +159,7 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
               />
             </>
           )}
-          <GhostButton label="Ver inventario" onPress={back} />
+          <GhostButton label="Ver inventario" onPress={() => saved(false)} />
         </>
       ) : !review ? (
         <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 16 }}>
@@ -205,7 +205,7 @@ export function StockBatchSheet({ initialRecipe, data, session, close, buy, save
           </Field>
           {!!error && <FormError text={error} />}
           <PrimaryButton label="Revisar ingredientes y costo" busy={busy} onPress={() => void submit()} />
-          <GhostButton label="Cambiar receta" onPress={back} />
+          <GhostButton label={initialRecipe ? "Volver a la venta" : "Cambiar receta"} onPress={back} />
         </View>
       ) : (
         <>

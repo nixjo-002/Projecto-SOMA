@@ -14,7 +14,8 @@ import { money, portions, type Workshop } from "./model";
 import {
   madeSeparately,
   manualRecipeCost,
-  saleCostDraft,
+  saleLineDraft,
+  type LineDraft,
   counterTotal,
   directBalance,
   counterChoices,
@@ -36,16 +37,18 @@ type Review = {
   quote?: string;
 };
 type Props = {
+  paused: boolean;
   initialProduct?: string;
   data: Workshop;
   session: Session;
   close: () => void;
   restock: () => void;
-  prepare: (recipe?: string) => void;
+  prepare: (recipe: string | undefined, resume: (data: Workshop) => void) => void;
   schedule: () => void;
   saved: (quote: string) => void;
 };
 export function CounterSaleSheet({
+  paused,
   initialProduct,
   data,
   session,
@@ -90,6 +93,7 @@ export function CounterSaleSheet({
     used ? portions(used) : "",
     resaleCount ? resaleCount + (resaleCount === 1 ? " unidad comprada" : " unidades compradas") : "",
   ].filter(Boolean);
+  const drafts = useRef(new Map<string, LineDraft>());
   const [count, setCount] = useState("1");
   const [price, setPrice] = useState(initial ? (initial.product.price / 100).toFixed(2) : "");
   const [cost, setCost] = useState("");
@@ -113,6 +117,7 @@ export function CounterSaleSheet({
     try {
       if (pending.current) return;
       const next = putLine(cart, line);
+      drafts.current.delete(line.choice.product.id);
       setCart(next);
       if (!next.length) openBasket(false);
       else if (review) openBasket(true);
@@ -130,24 +135,26 @@ export function CounterSaleSheet({
       return;
     }
     const price = prior?.price ?? c.product.price;
-    if (quick && c.available) {
+    if (quick && c.available && !drafts.current.has(c.product.id)) {
       change({ choice: c, quantity: (prior?.quantity ?? 0) + 1, price });
       return;
     }
-    setCount(String(prior?.quantity ?? 1));
-    setPrice((price / 100).toFixed(2));
     const estimate = c.available ? undefined : manualRecipeCost(data, c.product);
-    const draft = saleCostDraft(estimate, prior);
+    const draft = saleLineDraft(c, drafts.current, estimate, prior);
+    setCount(draft.count);
+    setPrice(draft.price);
     markRecipe(draft.fromRecipe);
-    setCost(draft.value);
+    setCost(draft.cost);
     pick({ ...c, units: capacity(c, cart) });
     fail("");
   }
   function back() {
     if (pending.current) return;
     fail("");
-    if (choice) pick(undefined);
-    else if (basket) openBasket(false);
+    if (choice) {
+      drafts.current.set(choice.product.id, { count, price, cost, fromRecipe });
+      pick(undefined);
+    } else if (basket) openBasket(false);
     else exitSale();
   }
   function exitSale() {
@@ -227,6 +234,23 @@ export function CounterSaleSheet({
       ],
     });
   }
+  // Al volver de una tanda, conserva cantidad y precio pero usa las existencias actualizadas.
+  function resume(data: Workshop) {
+    const items = counterChoices(data.products, data.stock.lots, data.stock.today ?? todayEcuador());
+    const fresh = items.find((o) => o.product.id === choice?.product.id);
+    toggle(false);
+    if (fresh?.units) {
+      pick(fresh);
+      markRecipe(false);
+      setCost("");
+      fail("");
+    } else if (choice) {
+      drafts.current.set(choice.product.id, { count, price, cost, fromRecipe });
+      pick(undefined);
+      fail("Aún no hay suficientes porciones para esa presentación.");
+    }
+  }
+  if (paused) return null;
   return (
     <Sheet
       visible
@@ -365,7 +389,7 @@ export function CounterSaleSheet({
             }}
           />
           {inventory && product.recipe && !choice.available && !cart.length && (
-            <GhostButton label="Preparar y descontar ingredientes" onPress={() => prepare(product.recipe!)} />
+            <GhostButton label="Preparar y descontar ingredientes" onPress={() => prepare(product.recipe!, resume)} />
           )}
         </>
       ) : basket ? (
@@ -452,7 +476,7 @@ export function CounterSaleSheet({
           </View>
           {!!error && <FormError text={error} />}
           {inventory && !cart.length && !!data.recipes.length && !options.some((o) => o.units) && (
-            <GhostButton label="Preparar con mis ingredientes" onPress={() => prepare()} />
+            <GhostButton label="Preparar con mis ingredientes" onPress={() => prepare(undefined, resume)} />
           )}
           <CounterGrid
             key={String(outside)}

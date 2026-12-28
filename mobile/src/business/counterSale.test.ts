@@ -3,6 +3,7 @@ import {
   directBalance,
   manualRecipeCost,
   saleCostDraft,
+  saleLineDraft,
   resaleOptions,
   capacity,
   putLine,
@@ -183,4 +184,20 @@ it("abre la venta con el costo de la receta y conserva ajustes del carrito sin c
   });
   expect(cartItems([line])[0]).not.toHaveProperty("fromRecipe");
   expect(saleCostDraft(undefined)).toEqual({ value: "", fromRecipe: false });
+});
+
+it("conserva seis galletas al volver, sin arrastrar el costo manual a la producción", () => {
+  const product = { ...box, price: 135, portions: 1 };
+  const drafts = new Map([[product.id, { count: "6", price: "1.35", cost: "0.35", fromRecipe: false }]]);
+  const [direct] = counterChoices([product], [], today);
+  const line = saleLineDraft(direct, drafts, 40);
+  expect(counterTotal(line.count, line.price)).toBe(810);
+  expect(line.cost).toBe("0.35");
+  expect(saleLineDraft({ ...direct, product: { ...product, id: "another" } }, drafts, 40))
+    .toMatchObject({ count: "1", cost: "0.40" });
+  const [ready] = counterChoices([product], [{ recipe: "r", remaining: 24 }], today);
+  const next = saleLineDraft(ready, drafts);
+  expect(next).toMatchObject({ count: "6", price: "1.35", cost: "" });
+  expect(counterInput(ready, next.count, next.price, next.cost, "cash", 2))
+    .toMatchObject({ source: "stock", quantity: 6, price: 135 });
 });

@@ -107,6 +107,24 @@ export function saleCostDraft(estimate: number | undefined, prior?: Line) {
   };
 }
 
+export type LineDraft = { count: string; price: string; cost: string; fromRecipe: boolean };
+
+export function saleLineDraft(
+  choice: Choice,
+  drafts: ReadonlyMap<string, LineDraft>,
+  estimate?: number,
+  prior?: Line,
+): LineDraft {
+  const previous = drafts.get(choice.product.id);
+  const cost = saleCostDraft(estimate, prior);
+  return {
+    count: previous?.count ?? String(prior?.quantity ?? 1),
+    price: previous?.price ?? ((prior?.price ?? choice.product.price) / 100).toFixed(2),
+    cost: choice.available ? "" : previous?.cost ?? cost.value,
+    fromRecipe: !choice.available && (previous?.fromRecipe ?? cost.fromRecipe),
+  };
+}
+
 export function capacity(choice: Choice, cart: Line[]) {
   if (!choice.available) return choice.product.stockOffer ? 0 : 10000;
   const used = cart.reduce(
