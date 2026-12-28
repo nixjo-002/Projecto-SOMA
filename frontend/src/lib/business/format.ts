@@ -25,3 +25,5 @@ const ECUADOR_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaq
 export function todayEcuador(now = new Date()) {
   return ECUADOR_DAY.format(now);
 }
+/** "1 lote" / "3 lotes". */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

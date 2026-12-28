@@ -1,6 +1,5 @@
 import type { Kind } from '@/lib/business/cash';
 import type { Catalog, Inbox } from '@/lib/business/catalog';
-import type { Report } from '@/lib/business/insights';
 import type { Outcome, Run } from '@/lib/business/inventory';
 import type { Product, Quote, Workshop } from '@/lib/business/model';
 
@@ -146,9 +145,11 @@ export type SupplierRecord = {
     history: { version: number; created: string; detail: { name: string; size: number; unit: string; packs: number; cents: number; paid?: number; supply?: number } }[];
 };
 // Movimiento de caja (gasto, cuenta, abono, aporte, retiro o cierre); `sequence` es el número del próximo movimiento.
-export const recordCash = (b: { sequence: number; kind: Kind; label: string; cents: number; bill?: number; due?: string }) =>
-    call<unknown>('cash', { sequence: b.sequence, kind: b.kind, label: b.label, cents: b.cents, ...(b.bill ? { bill: b.bill } : {}), ...(b.due ? { due: b.due } : {}) });
-export const fetchInsights = (month: string) => call<Report>(`insights/${month}`);
+// `extraQuote`: el pago de un adicional de ese pedido (no vuelve a contar como gasto general).
+export const recordCash = (b: { sequence: number; kind: Kind; label: string; cents: number; bill?: number; due?: string; extraQuote?: string }) =>
+    call<unknown>('cash', { sequence: b.sequence, kind: b.kind, label: b.label, cents: b.cents, ...(b.bill ? { bill: b.bill } : {}), ...(b.due ? { due: b.due } : {}), ...(b.extraQuote ? { extraQuote: b.extraQuote } : {}) });
+// Vincula un gasto ya anotado con el adicional de un pedido, sin mover dinero otra vez.
+export const linkExpense = (b: { sequence: number; cents: number; quote: string }) => call<unknown>('link-expense', { sequence: b.sequence, cents: b.cents, quote: b.quote });
 // Presencia digital (piloto local): la tienda, su biblioteca de imágenes y sus métricas.
 export const fetchCatalog = () => call<Inbox>('catalog');
 export const saveCatalog = (body: object) => call<Catalog>('catalog', body);

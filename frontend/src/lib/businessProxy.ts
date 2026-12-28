@@ -21,7 +21,7 @@ const READS = new Set(['', 'summary', 'catalog']);
 // SOMA_LOCAL_CATALOG=1 (piloto local). Bandeja: cotizar o archivar una solicitud (`review`) y
 // preparar y confirmar una venta conjunta (`sale-preview`, `sale-book`). Fecha de pago acordada
 // de un pedido o una venta (`payment-due`).
-const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats', 'catalog-offer', 'review', 'sale-preview', 'sale-book', 'payment-due']);
+const WRITES = new Set(['', 'status', 'collections', 'preview', 'produce', 'finish', 'sale-payment', 'sale-status', 'sale-receipt', 'purchase', 'discard', 'minimum', 'offers', 'recipes', 'products', 'quotes', 'customers', 'orders', 'reschedule', 'supply', 'receive', 'supplier', 'contact', 'cash', 'link-expense', 'catalog', 'catalog-media', 'catalog-image', 'catalog-stats', 'catalog-offer', 'review', 'sale-preview', 'sale-book', 'payment-due']);
 // Lecturas de una receta (su foto y el costo de una tanda o de las tandas que cubren N porciones)
 // y de un producto (su foto).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

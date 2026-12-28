@@ -1,21 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { BarChart3, ChevronLeft, ChevronRight, Wallet } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock, Receipt, Wallet } from 'lucide-react';
 import { ActionButton, BrandField, InlineNotice, MoneyInput, fieldClass } from '@/components/ui/BrandForm';
 import { BigMoney, Card, Eyebrow, Segmented, Sheet } from '@/components/user/panel/ui';
-import { cashPeriod, cashSources, forecast, kinds, monthlyExpenses, receivables, type Bill, type Book, type Kind } from '@/lib/business/cash';
-import { percent, shiftMonth, supplyAlerts, type Report } from '@/lib/business/insights';
-import { money, numberField, recipeName, type Workshop } from '@/lib/business/model';
-import { paymentLabel, when } from '@/lib/business/orders';
-import { breakEven, monthlyResult, review, weekly } from '@/lib/business/planning';
-import { todayEcuador } from '@/lib/business/format';
-import { fetchInsights, recordCash } from './businessApi';
+import { forecast, kinds, monthlyExpenses, payableExtras, receivables, unlinkedExpenses, type Bill, type Book, type Kind } from '@/lib/business/cash';
+import { cashEntry } from '@/lib/business/cashEntry';
+import { cashFlow, cashRange, periods, type Period, type Selection } from '@/lib/business/cashRange';
+import { money, type Workshop } from '@/lib/business/model';
+import { searchRows } from '@/lib/business/navigation';
+import { paymentLabel as dueLabel, when, type Order } from '@/lib/business/orders';
+import { palette } from '@/lib/business/panelIdentity';
+import { cashPayments, paymentLabel } from '@/lib/business/paymentHistory';
+import { linkExpense, recordCash } from './businessApi';
 
-// Caja y resultados, como la app (mobile/src/business/CashPanel.tsx, InsightsPanel.tsx y PlanPanel.tsx;
-// lib/business/cash.ts, insights.ts y planning.ts copiados tal cual). La web solo dibuja: cada número
-// sale de esas funciones o del informe del backend.
+// La Caja de la app (mobile/src/business/CashPanel.tsx, CashFlow.tsx, CashPayments.tsx y ExpensePicker.tsx;
+// lib/business/cash.ts, cashRange.ts, cashEntry.ts y paymentHistory.ts copiados tal cual). La web solo dibuja:
+// cada número sale de esas funciones. Como en la app, ya no hay «Resultados»: el mes se lee en Flujo.
 
 type Props = { data: Workshop; refresh: () => Promise<unknown> };
 type Action = { kind: Kind; bill?: Bill; month?: string };
@@ -64,28 +66,74 @@ function CashBars({ incoming, outgoing, peak = Math.max(incoming, outgoing) }: {
 const Small = ({ children }: { children: ReactNode }) => <p className="text-sm text-[#4B5A50]">{children}</p>;
 const Divider = () => <div className="border-t border-[#E4E1D6]" />;
 const Title = ({ children, className = '' }: { children: ReactNode; className?: string }) => <p className={`font-display text-2xl font-extrabold tabular-nums text-[#13251A] ${className}`}>{children}</p>;
+const Section = ({ children, className = '' }: { children: ReactNode; className?: string }) => <section className={`space-y-3 rounded-[22px] border border-[#E4E1D6] bg-white p-4 ${className}`}>{children}</section>;
 
-function MovementSummary({ book, period }: { book: Book; period: string }) {
-    const { opening, incoming, outgoing, movements, closing } = cashPeriod(book, period);
-    const keys = (Object.keys(movements) as (keyof typeof cashSources)[]).sort((a, b) => movements[b]! - movements[a]!);
+/** Lista con buscador y «Ver más», como Browse de la app: la búsqueda aparece cuando hay más de cinco filas. */
+function Browse<T>({ items, hint, label, children }: { items: T[]; hint: string; label: (item: T) => string; children: (item: T) => ReactNode }) {
+    const [term, setTerm] = useState('');
+    const [shown, setShown] = useState(6);
+    const rows = searchRows(items, term, label);
     return (
-        <div className="space-y-2">
-            <Amount label="Saldo inicial" value={opening} />
-            <CashBars incoming={incoming} outgoing={outgoing} />
-            <Amount label="Saldo final" value={closing} strong />
-            {keys.length > 0 && (
-                <>
-                    <Divider />
-                    <Eyebrow>Detalle de movimientos</Eyebrow>
-                    {keys.map((key) => <Amount key={key} label={cashSources[key]} value={movements[key]!} />)}
-                </>
-            )}
+        <div className="space-y-3">
+            {items.length > 5 && <input type="search" aria-label={hint} placeholder={hint} className={fieldClass} value={term} onChange={(e) => { setTerm(e.target.value); setShown(6); }} />}
+            {rows.slice(0, shown).map(children)}
+            {!rows.length && <Small>Sin resultados.</Small>}
+            {rows.length > shown && <ActionButton label={`Ver más · ${shown} de ${rows.length}`} variant="text" onClick={() => setShown((n) => n + 12)} className="w-full rounded-2xl bg-[#F6F5F0]" />}
         </div>
     );
 }
 
-/** Gasto, cuenta por pagar, abono, aporte, retiro o cierre del mes: el mismo formulario de la app (EntryForm). */
-export function EntryForm({ action, book, refresh, close, available }: { action: Action; book: Book; refresh: () => Promise<unknown>; close: () => void; available?: number }) {
+/** Opciones de una sola elección (Choice de la app). */
+function Choice({ items, selected, pick, hint }: { items: { key: string; label: string }[]; selected: string; pick: (key: string) => void; hint: string }) {
+    return (
+        <div role="radiogroup" aria-label={hint}>
+            <Browse items={items} hint={hint} label={(i) => i.label}>
+                {(item) => (
+                    <button key={item.key} type="button" role="radio" aria-checked={selected === item.key} onClick={() => pick(item.key)}
+                        className={`press mb-2 flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left text-[15px] ${selected === item.key ? 'bg-[#1E4D2B] font-bold text-white' : 'bg-[#F6F5F0] text-[#13251A]'}`}>
+                        <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${selected === item.key ? 'border-[#C9A24A] bg-[#C9A24A]' : 'border-[#4B5A50]'}`} aria-hidden="true" />
+                        {item.label}
+                    </button>
+                )}
+            </Browse>
+        </div>
+    );
+}
+
+// Los cuatro movimientos del día con el ejemplo cotidiano de la app (CashPanel.tsx → everyday).
+const EVERYDAY = {
+    expense: { title: 'Pagué un gasto', hint: 'Pagaste el alquiler del local o una reparación.', Icon: Receipt, effect: 'Sale dinero de Caja y baja la ganancia del mes.', question: '¿Qué pagaste?', example: 'Ej. Alquiler de diciembre', amount: '¿Cuánto pagaste?', button: 'Guardar gasto' },
+    bill: { title: 'Tengo un gasto por pagar', hint: 'Repararon el horno y pagarás después.', Icon: CalendarClock, effect: 'El gasto cuenta este mes. El dinero saldrá de Caja cuando anotes el pago en Cuentas.', question: '¿Qué debes y a quién?', example: 'Ej. Reparación del horno · Luis', amount: '¿Cuánto debes?', button: 'Guardar deuda' },
+    deposit: { title: 'Puse dinero mío', hint: 'Por ejemplo, pusiste $20 para dar cambio.', Icon: ArrowDownCircle, effect: 'Aumenta el dinero en Caja. Tu ganancia sigue igual.', question: '¿Para qué pusiste el dinero?', example: 'Ej. Cambio para la feria', amount: '¿Cuánto pusiste?', button: 'Añadir a Caja' },
+    withdrawal: { title: 'Saqué dinero para mí', hint: 'Usaste dinero de Caja para tu casa.', Icon: Wallet, effect: 'Baja el dinero en Caja. Tu ganancia sigue igual.', question: '¿Para qué sacaste el dinero?', example: 'Ej. Compras de la casa', amount: '¿Cuánto sacaste?', button: 'Guardar retiro' },
+} as const;
+const DONE: Record<Kind, string> = { expense: 'Gasto guardado', bill: 'Deuda guardada', deposit: 'Dinero añadido a Caja', withdrawal: 'Retiro guardado', payment: 'Pago registrado', close: 'Mes cerrado' };
+const EVERYDAY_KEYS = Object.keys(EVERYDAY) as (keyof typeof EVERYDAY)[];
+type Expense = Book['entries'][number];
+
+/** «¿Ya anotaste este adicional en Caja?» (ExpensePicker de la app): vincula un gasto anterior para no contarlo dos veces. */
+function ExpensePicker({ book, cents, expense, skipped, select }: { book: Book; cents: number; expense?: Expense; skipped: boolean; select: (entry?: Expense) => void }) {
+    const entries = useMemo(() => unlinkedExpenses(book), [book]);
+    if (!entries.length || (!cents && !expense)) return null;
+    return (
+        <div className="space-y-2">
+            <p className="text-[15px] font-bold text-[#13251A]">¿Ya anotaste este adicional en Caja?</p>
+            <Choice hint="Buscar gasto por nombre o fecha" selected={expense ? String(expense.sequence) : skipped ? 'new' : ''}
+                pick={(key) => select(entries.find((e) => String(e.sequence) === key))}
+                items={[{ key: 'new', label: 'Registrar un pago nuevo' }, ...entries.map((e) => ({ key: String(e.sequence), label: `${e.label} · ${money(e.cents)} · ${date(e.day)} · #${e.sequence}` }))]} />
+            <Small>
+                {expense
+                    ? expense.cents > cents
+                        ? `El gasto supera el adicional por ${money(expense.cents - cents)}. Elige otro gasto o revisa el costo real.`
+                        : `Se vinculará sin descontar dinero otra vez. ${expense.cents < cents ? `Faltarán ${money(cents - expense.cents)} por registrar.` : 'El adicional queda cubierto.'}`
+                    : 'Si ya lo pagaste, elige el gasto para que se cuente una sola vez en la ganancia.'}
+            </Small>
+        </div>
+    );
+}
+
+/** Gasto, cuenta por pagar, abono, aporte, retiro o cierre del mes: el formulario de la app (EntryForm), con su revisión solo cuando hace falta. */
+export function EntryForm({ action, book, refresh, close, available = Number.POSITIVE_INFINITY, extras: options = [] }: { action: Action; book: Book; refresh: () => Promise<unknown>; close: () => void; available?: number; extras?: ReturnType<typeof payableExtras> }) {
     const { kind, bill, month } = action;
     const [label, setLabel] = useState(bill?.label ?? month ?? '');
     const [amount, setAmount] = useState('');
@@ -95,76 +143,128 @@ export function EntryForm({ action, book, refresh, close, available }: { action:
     const [confirm, setConfirm] = useState<number | undefined>(month ? 0 : undefined);
     // El número del movimiento se fija al abrir: si otro aparato registra antes, el backend lo rechaza.
     const [sequence] = useState(book.entries.length + 1);
-    function check() {
-        try {
-            if (!label.trim()) throw new Error('Escribe el concepto.');
-            if (bill && !amount.trim()) throw new Error('Escribe el abono o selecciona el saldo completo.');
-            const value = month ? 0 : numberField(amount, 'Importe', true, 1, 100000000);
-            if (bill && value > bill.remaining) throw new Error('El abono supera la deuda.');
-            if (kind === 'withdrawal' && value > book.balance) throw new Error('El retiro supera el saldo.');
-            fail('');
-            setConfirm(value);
-        } catch (e) {
-            fail((e as Error).message);
-        }
-    }
-    async function save() {
-        if (busy || confirm === undefined) return;
+    // Los adicionales se fijan al abrir para que la lista no cambie mientras se elige.
+    const [extras] = useState(options);
+    const [target, selectTarget] = useState('');
+    const [expense, setExpense] = useState<Expense | null>();
+    const [note, showNote] = useState(false);
+    const linked = extras.find((item) => item.key === target);
+    const choosing = kind === 'expense' && extras.length > 0;
+    const guide = kind === 'close' || kind === 'payment' ? undefined : EVERYDAY[kind];
+    const personal = kind === 'deposit' || kind === 'withdrawal';
+    const name = linked?.label ?? (label.trim() || (personal ? kinds[kind] : ''));
+    const question = guide?.question ?? 'Descripción';
+    const amountQuestion = guide?.amount ?? '¿Cuánto pagaste?';
+    const input = linked ? (linked.cents / 100).toFixed(2) : amount;
+    const duplicate = kind === 'expense' && !linked && extras.some((e) => e.cents === Math.round(Number(amount.replace(',', '.')) * 100));
+    const draft = cashEntry(kind, input, book.balance, available, bill?.remaining, duplicate);
+    async function save(cents: number) {
+        if (busy) return;
         wait(true);
         fail('');
         try {
-            await recordCash({ sequence, kind, label: label.trim(), cents: confirm, bill: bill?.sequence, due: kind === 'bill' ? deadline : undefined });
+            if (linked && expense) await linkExpense({ sequence: expense.sequence, cents: expense.cents, quote: linked.key });
+            else await recordCash({ sequence, kind, label: name.slice(0, 100), cents, extraQuote: linked?.key, bill: bill?.sequence, due: kind === 'bill' ? deadline : undefined });
             await refresh();
-            toast.success(month ? 'Mes cerrado' : bill ? 'Abono registrado' : 'Movimiento registrado', { description: month ? monthTitle(month) : `${bill?.supplier ?? label.trim()} · ${money(confirm)}` });
+            toast.success(month ? 'Mes cerrado' : expense ? 'Gasto vinculado' : bill ? 'Pago registrado' : DONE[kind], { description: month ? monthTitle(month) : `${bill?.supplier ?? name} · ${money(expense?.cents ?? cents)}` });
             close();
         } catch (e) {
             fail((e as Error).message);
             wait(false);
         }
     }
-    const after = book.balance + (kind === 'deposit' ? (confirm ?? 0) : -(confirm ?? 0));
+    const description = (
+        <BrandField label={question} htmlFor="cash-label">
+            <input id="cash-label" className={fieldClass} maxLength={100} placeholder={guide?.example} value={label} disabled={busy} onChange={(e) => { setLabel(e.target.value); fail(''); }} />
+        </BrandField>
+    );
     return (
-        <Sheet title={month ? kinds.close : kinds[kind]} onClose={() => { if (!busy) close(); }}>
+        <Sheet title={guide?.title ?? (month ? kinds.close : bill ? 'Pagué una deuda' : kinds[kind])} onClose={() => { if (!busy) close(); }}>
             <div className="space-y-4">
+                {!month && <Small>Hoy · {date(book.today)}</Small>}
                 {confirm === undefined && !month ? (
                     <>
-                        <Small>{bill ? 'Registra solo el dinero que ya entregaste. SOMA no realiza transferencias.' : `Fecha de registro · ${date(book.today)}. Las compras de inventario y los cobros de pedidos ya se incluyen automáticamente.`}</Small>
-                        {bill ? (
-                            <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{bill.supplier ?? bill.label} · Cuenta #{bill.sequence}</span><br />{bill.item ? `${bill.item} · ` : ''}Pendiente {money(bill.remaining)}</p>
-                        ) : (
-                            <BrandField label="Concepto o proveedor" htmlFor="cash-label">
-                                <input id="cash-label" className={fieldClass} maxLength={100} value={label} onChange={(e) => { setLabel(e.target.value); fail(''); }} />
-                            </BrandField>
+                        {!linked && (!choosing || target === 'general') && <p className="text-[15px] text-[#13251A]">{guide?.effect ?? 'El pago reduce lo que debes y el dinero en Caja. El gasto ya está registrado.'}</p>}
+                        {personal && <Amount label="Ahora en Caja" value={book.balance} />}
+                        {choosing && (
+                            <div className="space-y-2">
+                                <p className="text-[15px] font-bold text-[#13251A]">¿Qué pagaste?</p>
+                                <Choice hint="Buscar pedido o cliente" selected={target} pick={(key) => { selectTarget(key); setExpense(undefined); fail(''); }}
+                                    items={[{ key: 'general', label: 'Un gasto general, como el alquiler' }, ...extras.map((item) => ({ key: item.key, label: `${item.label} · ${money(item.cents)}` }))]} />
+                                <Small>Si pagaste un adorno incluido en una torta, elige su pedido para evitar contar el gasto dos veces.</Small>
+                            </div>
                         )}
-                        <BrandField label={bill ? 'Importe del abono' : 'Importe'} htmlFor="cash-amount">
-                            <MoneyInput id="cash-amount" maxLength={12} value={amount} onChange={(e) => { setAmount(e.target.value); fail(''); }} />
-                        </BrandField>
-                        {bill && <ActionButton label="Usar saldo completo" variant="text" onClick={() => { setAmount((bill.remaining / 100).toFixed(2)); fail(''); }} className="w-full rounded-2xl bg-[#F6F5F0]" />}
-                        {kind === 'bill' && (
-                            <BrandField label="Vencimiento" htmlFor="cash-due">
-                                <input id="cash-due" type="date" className={fieldClass} min={book.today} value={deadline} onChange={(e) => setDeadline(e.target.value || book.today)} />
-                            </BrandField>
+                        {linked ? (
+                            <>
+                                <Title>{money(linked.cents)}</Title>
+                                <ExpensePicker book={book} cents={linked.cents} expense={expense ?? undefined} skipped={expense === null} select={(e) => { setExpense(e ?? null); fail(''); }} />
+                                {expense ? <ActionButton label="Vincular sin volver a pagar" disabled={expense.cents > linked.cents} onClick={() => setConfirm(expense.cents)} className="w-full" />
+                                    : <Small>Registra un pago nuevo solo si aún no figura en Caja.</Small>}
+                            </>
+                        ) : (!choosing || target === 'general') && (
+                            <>
+                                {bill ? (
+                                    <p className="rounded-2xl bg-[#F6F5F0] px-4 py-3 text-[15px] text-[#13251A]"><span className="font-bold">{bill.supplier ?? bill.label} · Cuenta #{bill.sequence}</span><br />{bill.item ? `${bill.item} · ` : ''}Pendiente {money(bill.remaining)}</p>
+                                ) : !personal && description}
+                                <BrandField label={`${amountQuestion} (USD)`} htmlFor="cash-amount">
+                                    <MoneyInput id="cash-amount" maxLength={12} value={amount} disabled={busy} onChange={(e) => { setAmount(e.target.value); fail(''); }} />
+                                </BrandField>
+                                {personal && (note ? description : <ActionButton label="Añadir nota (opcional)" variant="text" onClick={() => showNote(true)} className="w-full rounded-2xl bg-[#F6F5F0]" />)}
+                                {bill && draft.outstanding !== 0 && <ActionButton label={`Pagué todo · ${money(bill.remaining)}`} variant="text" onClick={() => { setAmount((bill.remaining / 100).toFixed(2)); fail(''); }} className="w-full rounded-2xl bg-[#F6F5F0]" />}
+                                {kind === 'bill' && (
+                                    <BrandField label="¿Cuándo vence el pago?" htmlFor="cash-due">
+                                        <input id="cash-due" type="date" className={fieldClass} min={book.today} value={deadline} onChange={(e) => setDeadline(e.target.value || book.today)} />
+                                    </BrandField>
+                                )}
+                            </>
                         )}
-                        {error && <InlineNotice error>{error}</InlineNotice>}
-                        <ActionButton label={bill ? 'Revisar abono' : 'Revisar movimiento'} onClick={check} className="w-full" />
+                        {!expense && (!choosing || !!target) && (
+                            <>
+                                {draft.cents !== undefined && (
+                                    <div className="space-y-1.5 rounded-2xl bg-[#F6F5F0] p-3" aria-live="polite">
+                                        <Amount label={kind === 'bill' ? 'Hoy quedan en Caja' : 'Quedará en Caja'} value={draft.after!} />
+                                        {draft.outstanding !== undefined && (draft.outstanding ? <Amount label="Quedará por pagar" value={draft.outstanding} /> : <p className="text-[15px] font-bold text-[#1E4D2B]">La cuenta quedará pagada.</p>)}
+                                    </div>
+                                )}
+                                <Small>El registro es permanente. SOMA no mueve dinero en tu banco.</Small>
+                                {(draft.error || error) && <InlineNotice error>{draft.error || error}</InlineNotice>}
+                                <ActionButton busy={busy} disabled={!name || !draft.cents} className="w-full"
+                                    label={`${draft.review ? 'Revisar movimiento' : guide?.button ?? 'Guardar pago'}${draft.cents ? ` · ${money(draft.cents)}` : ''}`}
+                                    onClick={() => {
+                                        if (!draft.cents || !name) return;
+                                        if (linked && expense === undefined && unlinkedExpenses(book).some((e) => e.cents === linked.cents)) {
+                                            fail('Hay un gasto por este valor. Elige el gasto anterior o indica que es un pago nuevo.');
+                                            return;
+                                        }
+                                        if (draft.review) setConfirm(draft.cents);
+                                        else void save(draft.cents);
+                                    }} />
+                            </>
+                        )}
+                        {expense && error && <InlineNotice error>{error}</InlineNotice>}
                     </>
                 ) : (
                     <>
-                        <p className="font-display text-lg font-extrabold text-[#13251A]">{month ? monthTitle(month) : bill?.supplier ?? label.trim()}</p>
-                        {month ? (
+                        <p className="font-display text-lg font-extrabold text-[#13251A]">{month ? monthTitle(month) : bill?.supplier ?? name}</p>
+                        {linked && !expense && <p className="text-[15px] text-[#4B5A50]">Este pago sale de Caja. El pedido ya incluye el costo y tu ganancia se mantiene.</p>}
+                        {expense ? (
+                            <p className="text-[15px] text-[#13251A]">Vincular «{expense.label}» del {date(expense.day)} por {money(expense.cents)}. El saldo en Caja sigue igual y este gasto sale de los gastos generales.</p>
+                        ) : month ? (
                             <p className="text-[15px] text-[#4B5A50]">Se guardará un resumen permanente de caja y resultado para este mes terminado. Solo puedes cerrarlo una vez.</p>
                         ) : (
                             <>
                                 <p className="font-display text-3xl font-extrabold tabular-nums text-[#1E4D2B]">{bill ? 'Abono · ' : ''}{money(confirm!)}</p>
                                 {bill && <p className="text-[15px] font-bold text-[#13251A]">Cuenta #{bill.sequence} · {bill.remaining === confirm ? 'Quedará pagada' : `Faltará pagar ${money(bill.remaining - confirm!)}`}</p>}
-                                <p className="text-[15px] text-[#4B5A50]">{kind === 'bill' ? `Vence el ${date(deadline)}. Cuenta como gasto ahora y se descontará de caja al pagar.` : `Saldo de caja después del movimiento · ${money(after)}`}</p>
-                                {kind === 'withdrawal' && available !== undefined && confirm! > available && <InlineNotice error>El retiro compromete dinero previsto para compras o cuentas pendientes.</InlineNotice>}
-                                <Small>Registro permanente. SOMA no transfiere dinero.</Small>
+                                <p className="text-[15px] text-[#4B5A50]">{kind === 'bill' ? `Vence el ${date(deadline)}. Cuenta como gasto ahora y se descontará de caja al pagar. Evita incluir costos ya registrados en un pedido.` : `Saldo de caja después del movimiento · ${money(book.balance + (kind === 'deposit' ? confirm! : -confirm!))}`}</p>
+                                {!linked && kind === 'expense' && extras.some((e) => e.cents === confirm) && <InlineNotice>Hay un adicional por este importe. Si corresponde a ese pedido, vuelve y selecciónalo. Como gasto general se descontará de la ganancia.</InlineNotice>}
+                                {kind !== 'deposit' && kind !== 'bill' && confirm! > book.balance && <InlineNotice error>La caja quedará con saldo negativo. Comprueba los cobros y aportes.</InlineNotice>}
+                                {kind === 'withdrawal' && confirm! > available && <InlineNotice error>El retiro compromete dinero previsto para compras o cuentas pendientes.</InlineNotice>}
+                                <Small>El registro es permanente. SOMA no mueve dinero en tu banco.</Small>
                             </>
                         )}
                         {error && <InlineNotice error>{error}</InlineNotice>}
-                        <ActionButton label={month ? 'Confirmar cierre' : bill ? 'Confirmar abono' : 'Confirmar movimiento'} busy={busy} onClick={save} className="w-full" />
-                        <ActionButton label={bill ? 'Ajustar abono' : month ? 'Cancelar' : 'Volver'} variant="text" tone="muted" disabled={busy} onClick={month ? close : () => { setConfirm(undefined); fail(''); }} className="w-full" />
+                        <ActionButton label={expense ? 'Confirmar vínculo' : month ? 'Confirmar cierre' : bill ? 'Confirmar abono' : 'Confirmar movimiento'} busy={busy} onClick={() => void save(confirm ?? 0)} className="w-full" />
+                        <ActionButton label={month ? 'Cancelar' : 'Volver y ajustar'} variant="text" tone="muted" disabled={busy} onClick={month ? close : () => { setConfirm(undefined); fail(''); }} className="w-full" />
                     </>
                 )}
             </div>
@@ -172,93 +272,268 @@ export function EntryForm({ action, book, refresh, close, available }: { action:
     );
 }
 
-const ACTIONS: Kind[] = ['expense', 'bill', 'deposit', 'withdrawal'];
+const method = (value: string) => (value === 'cash' ? 'Efectivo' : 'Transferencia');
 
-/** La Caja de la app: saldo, lo que queda disponible y las pestañas Hoy, Cuentas, Flujo y Mes. */
-function CashSheet({ data, book, refresh, close, orders, initial }: Props & { book: Book; close: () => void; orders: () => void; initial: 'day' | 'bills' }) {
-    const [tab, select] = useState<'day' | 'bills' | 'plan' | 'month'>(initial);
+/** Cobros (o ajustes y devoluciones) del período, cliente por cliente (CashPayments de la app). */
+function CashPayments({ data, openOrder, start, end, total, gross, showGross }: { data: Workshop; openOrder: (order: Order) => void; start: string; end: string; total: number; gross: number; showGross: boolean }) {
+    const refunds = total < 0;
+    const { rows, cash, transfer } = useMemo(() => cashPayments(data, start, end, refunds), [data, start, end, refunds]);
+    const corrections = rows.reduce((sum, r) => sum + (r.entry.correction ? r.entry.cents : 0), 0);
+    return (
+        <Section>
+            <Amount strong label={refunds ? 'Ajustes y devoluciones' : showGross ? 'Cobros brutos' : 'Cobros a clientes'} value={total} />
+            {cash + transfer !== total ? (
+                <Small>El detalle está incompleto. Actualiza Caja para comprobar los movimientos.</Small>
+            ) : (
+                <>
+                    <Small>Efectivo {money(cash)} · Transferencias {money(transfer)}</Small>
+                    {refunds && (
+                        <>
+                            {!!corrections && <Amount label="Correcciones de registro" value={corrections} />}
+                            <Amount strong label="Cobro neto del período" value={gross + total} />
+                            <Small>El neto descuenta ajustes y devoluciones del período. Una corrección no implica entregar dinero al cliente.</Small>
+                        </>
+                    )}
+                    <Browse items={rows} hint="Buscar cliente, producto o método de pago"
+                        label={({ customer, products, entry }) => [customer, products, paymentLabel(entry), method(entry.method), when(entry.created), money(entry.cents)].join(' ')}>
+                        {({ order, entry, customer, products }) => (
+                            <button key={`${order.quote}:${entry.sequence}`} type="button" onClick={() => openOrder(order)} title="Abrir el detalle de la venta"
+                                className="press flex w-full items-center gap-2 border-t border-[#F0EEE6] pt-3 text-left">
+                                <span className="min-w-0 flex-1 space-y-0.5">
+                                    <Amount label={customer} value={entry.cents} />
+                                    <Small>{products}</Small>
+                                    <Small>{refunds && `${paymentLabel(entry)} · `}{method(entry.method)} · {when(entry.created)}</Small>
+                                </span>
+                                <ChevronRight className="h-4 w-4 shrink-0 text-[#4B5A50]" aria-hidden="true" />
+                            </button>
+                        )}
+                    </Browse>
+                </>
+            )}
+        </Section>
+    );
+}
+
+const BACK = { day: 'Volver a hoy', week: 'Volver a esta semana', month: 'Volver a este mes', year: 'Volver a este año' };
+const PERIODS = (Object.keys(periods) as Period[]).map((value) => ({ value, label: periods[value] }));
+
+/** Flujo por día, semana, mes o año (CashFlow de la app): saldo, entradas y salidas, y de dónde vino cada dólar. */
+function CashFlow({ data, book, selection, select, openOrder }: { data: Workshop; book: Book; selection: Selection; select: (next: Selection) => void; openOrder: (order: Order) => void }) {
+    const colors = palette(data.identity?.theme);
+    const { period, anchor } = selection;
+    const { range, totals, rows, deposits, payments } = useMemo(() => cashFlow(book, selection), [book, selection]);
+    const current = range.end === book.today;
+    const peak = Math.max(1, ...rows.map((row) => Math.max(row.incoming, row.outgoing)));
+    const otherPayments = -totals.outgoing - (totals.movements.refund ?? 0);
+    const byMonth = period === 'year';
+    const arrow = (direction: 'previous' | 'next') => {
+        const target = range[direction];
+        const Icon = direction === 'previous' ? ChevronLeft : ChevronRight;
+        return (
+            <button type="button" aria-label={`${periods[period]} ${direction === 'previous' ? 'anterior' : 'siguiente'}`} disabled={!target} onClick={() => target && select({ period, anchor: target })}
+                className="press flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white disabled:text-white/40" style={{ background: colors.deep }}>
+                <Icon className="h-6 w-6" aria-hidden="true" />
+            </button>
+        );
+    };
+    return (
+        <>
+            <div className="space-y-4 rounded-[22px] p-5 text-white" style={{ background: colors.color }}>
+                <div role="tablist" aria-label="Período" className="flex gap-1 rounded-[16px] p-1" style={{ background: colors.deep }}>
+                    {PERIODS.map((o) => (
+                        <button key={o.value} type="button" role="tab" aria-selected={period === o.value} onClick={() => select({ period: o.value, anchor: current ? book.today : anchor })}
+                            className={`press min-h-11 flex-1 rounded-[12px] text-[15px] font-bold ${period === o.value ? 'bg-[#F6F5F0] text-[#13251A]' : 'text-white/85'}`}>{o.label}</button>
+                    ))}
+                </div>
+                <div className="flex items-center gap-2">
+                    {arrow('previous')}
+                    <div className="flex-1 text-center" aria-live="polite">
+                        <p className="text-[15px] font-bold">{range.label}</p>
+                        {current && period !== 'day' && <p className="text-sm text-white/80">Hasta hoy</p>}
+                    </div>
+                    {arrow('next')}
+                </div>
+                <div>
+                    <Eyebrow className="!text-[#F6F5F0]">{current ? 'Saldo en caja hoy' : 'Saldo al final del período'}</Eyebrow>
+                    <p className={`mt-1 font-display text-4xl font-extrabold ${totals.closing < 0 ? 'text-[#FFB4A8]' : ''}`}>{totals.closing < 0 && <span aria-hidden="true">−</span>}<span className="sr-only">{totals.closing < 0 ? 'menos ' : ''}</span><BigMoney value={Math.abs(totals.closing) / 100} /></p>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                    {([['Entradas', totals.incoming, ArrowDownCircle], ['Salidas', totals.outgoing, ArrowUpCircle]] as const).map(([label, value, Icon]) => (
+                        <div key={label} className="min-w-[8rem] flex-1">
+                            <p className="flex items-center gap-1.5 text-sm text-white/85"><Icon className="h-[18px] w-[18px]" aria-hidden="true" />{label}</p>
+                            <p className="font-display text-2xl font-extrabold tabular-nums">{money(value)}</p>
+                        </div>
+                    ))}
+                </div>
+                <div className="space-y-1.5 rounded-2xl p-3" style={{ background: colors.deep }}>
+                    <Amount light label="Saldo inicial" value={totals.opening} />
+                    <Amount light label="Cambio en caja" value={totals.change} />
+                </div>
+                {!rows.length && <p className="text-sm text-white/85">Sin entradas ni salidas en este período.</p>}
+            </div>
+            {!current && <ActionButton label={BACK[period]} variant="text" onClick={() => select({ period, anchor: book.today })} className="w-full rounded-2xl bg-[#F6F5F0]" />}
+            {(['collection', 'refund'] as const).map((key) => {
+                const total = totals.movements[key];
+                return total ? <CashPayments key={key + period + range.start} data={data} openOrder={openOrder} start={range.start} end={range.end} total={total} gross={totals.movements.collection ?? 0} showGross={!!totals.movements.refund} /> : null;
+            })}
+            {[
+                { label: 'Aportes de capital', items: deposits, total: totals.movements.deposit ?? 0 },
+                { label: 'Pagos y retiros', items: payments, total: otherPayments },
+            ].map(({ label, items, total }) => total ? (
+                <Section key={label + period + range.start}>
+                    <Amount strong label={label} value={total} />
+                    <Browse items={items} hint="Buscar por concepto o proveedor" label={(item) => `${item.label} ${item.detail}`}>
+                        {(item) => (
+                            <div key={item.id} className="space-y-0.5 border-t border-[#F0EEE6] pt-3">
+                                <Amount label={item.label} value={item.cents} />
+                                <Small>{date(item.day)} · {item.detail}</Small>
+                            </div>
+                        )}
+                    </Browse>
+                    {items.reduce((sum, item) => sum + item.cents, 0) !== total && <Small>Faltan movimientos por mostrar. Actualiza Caja para ver el detalle completo.</Small>}
+                </Section>
+            ) : null)}
+            {period !== 'day' && rows.length > 0 && (
+                <Section>
+                    <Eyebrow>{byMonth ? 'Meses con movimientos' : 'Días con movimientos'}</Eyebrow>
+                    <div className="flex gap-3 text-sm text-[#4B5A50]" aria-hidden="true">
+                        <span className="flex-1">Fecha</span><span className="flex-1 text-right">Entradas</span><span className="flex-1 text-right">Salidas</span><span className="w-4" />
+                    </div>
+                    {rows.map((row) => (
+                        <button key={row.anchor} type="button" onClick={() => select({ period: byMonth ? 'month' : 'day', anchor: row.anchor })}
+                            aria-label={`${row.label}, entradas ${money(row.incoming)}, salidas ${money(row.outgoing)}`}
+                            className="press flex min-h-11 w-full items-center gap-3 text-left">
+                            <span className="flex-1 text-[15px] font-bold text-[#13251A]">{row.label}</span>
+                            {[row.incoming, row.outgoing].map((value, i) => (
+                                <span key={i} className="flex-1 space-y-1">
+                                    <span className="block text-right text-[15px] font-bold tabular-nums text-[#13251A]">{money(value)}</span>
+                                    <Bar pct={(100 * value) / peak} color={i ? GOLD : colors.color} height={5} />
+                                </span>
+                            ))}
+                            <ChevronRight className="h-4 w-4 shrink-0 text-[#4B5A50]" aria-hidden="true" />
+                        </button>
+                    ))}
+                </Section>
+            )}
+        </>
+    );
+}
+
+type Tab = 'flow' | 'bills' | 'plan';
+
+/** La Caja de la app: Flujo (por período), Cuentas (lo que debo y me deben) y Previsión. */
+function CashSheet({ data, book, refresh, close, orders, openOrder, buy, initial }: Props & { book: Book; close: () => void; orders: () => void; openOrder: (order: Order) => void; buy: () => void; initial: { tab: Tab; period?: Period } }) {
+    const [tab, select] = useState<Tab>(initial.tab);
     const [action, open] = useState<Action>();
     const current = book.today.slice(0, 7);
-    const [month, setMonth] = useState(current);
+    const [selected, setSelected] = useState<Selection>();
+    const selection = useMemo(() => selected ?? { period: initial.period ?? ('day' as const), anchor: book.today }, [selected, initial.period, book.today]);
+    const viewingCurrent = cashRange(selection, book.today).end === book.today;
+    const month = selection.anchor.slice(0, 7);
     const f = useMemo(() => forecast(book, data), [book, data]);
+    const colors = palette(data.identity?.theme);
+    const immediate = f.bills.filter((b) => b.due <= book.today).reduce((sum, b) => sum + b.remaining, 0);
+    const nextDue = f.bills[0]?.due;
     const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
     const names = new Map(data.customers.map((c) => [c.id, c.name]));
-    const days = book.days.filter((d) => d.day.startsWith(month));
-    const entries = book.entries.filter((e) => e.day.startsWith(month) && e.kind !== 'close').reverse();
+    const extras = useMemo(() => payableExtras(book, data), [book, data]);
+    const reviewBeforeClose = useMemo(() => {
+        if (!extras.length || selection.period !== 'month') return false;
+        const amounts = new Set(extras.map((item) => item.cents));
+        return unlinkedExpenses(book).some((e) => e.day.startsWith(month) && amounts.has(e.cents));
+    }, [book, extras, month, selection.period]);
     const closed = book.entries.find((e) => e.kind === 'close' && e.label === month)?.snapshot;
-    if (action) return <EntryForm action={action} book={book} refresh={refresh} available={f.available} close={() => open(undefined)} />;
+    if (action) return <EntryForm action={action} extras={action.kind === 'expense' ? extras : undefined} book={book} refresh={refresh} available={f.available} close={() => open(undefined)} />;
     return (
         <Sheet title="Caja" onClose={close}>
             <div className="space-y-4">
-                <div className="rounded-[22px] bg-[#1E4D2B] p-5 text-white">
-                    <Eyebrow className="!text-[#C9A24A]">Saldo de caja registrado</Eyebrow>
-                    <p className={`mt-1 font-display text-4xl font-extrabold ${book.balance < 0 ? 'text-[#FFB4A8]' : ''}`}>{book.balance < 0 && <span aria-hidden="true">−</span>}<span className="sr-only">{book.balance < 0 ? 'menos ' : ''}</span><BigMoney value={Math.abs(book.balance) / 100} /></p>
-                    <div className="my-3 h-px bg-white/20" />
-                    <div className="space-y-1.5">
-                        <Amount light label="Total por pagar" value={f.owed} />
-                        <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
-                        <Amount light strong label={f.available < 0 ? 'Falta para cubrir todo' : 'Quedaría disponible'} value={Math.abs(f.available)} />
+                <Segmented label="Vista de la caja" value={tab} onChange={select} options={[{ value: 'flow', label: 'Flujo' }, { value: 'bills', label: 'Cuentas' }, { value: 'plan', label: 'Previsión' }]} />
+                {tab !== 'flow' && (
+                    <div className="space-y-4 rounded-[22px] p-5 text-white" style={{ background: colors.color }}>
+                        <div>
+                            <Eyebrow className="!text-[#F6F5F0]">Saldo actual en caja</Eyebrow>
+                            <p className={`mt-1 font-display text-4xl font-extrabold ${book.balance < 0 ? 'text-[#FFB4A8]' : ''}`}>{book.balance < 0 && <span aria-hidden="true">−</span>}<span className="sr-only">{book.balance < 0 ? 'menos ' : ''}</span><BigMoney value={Math.abs(book.balance) / 100} /></p>
+                        </div>
+                        {(!!f.owed || !!f.plan.total) && (
+                            <>
+                                <div className="space-y-1.5">
+                                    <Amount light label="Cuentas por pagar" value={f.owed} />
+                                    <Amount light label="Compras previstas · 7 días" value={f.plan.total} />
+                                </div>
+                                <div className="space-y-2 rounded-2xl p-3" style={{ background: colors.deep }}>
+                                    <Amount light label={f.available < 0 ? 'Falta por cubrir' : 'Quedaría libre'} value={Math.abs(f.available)} />
+                                    {book.balance > 0 && f.available >= 0 && <Bar pct={(100 * f.available) / book.balance} color={GOLD} height={8} track="rgba(255,255,255,.18)" />}
+                                    <p className="text-sm text-[#F6F5F0]">{f.available < 0 ? 'El saldo actual no alcanza para los pagos previstos.' : 'Tras cubrir ambos importes, sin contar cobros pendientes.'}</p>
+                                </div>
+                            </>
+                        )}
                     </div>
-                </div>
-                <Small>Apartamos en el cálculo todas las deudas y las compras previstas. Los cobros pendientes todavía no suman a caja.</Small>
-                {!!f.delays.length && (
+                )}
+                {tab !== 'bills' && !!nextDue && (tab === 'plan' || (viewingCurrent && immediate > 0)) && (
+                    <button type="button" onClick={() => select('bills')} className="press flex min-h-12 w-full items-center gap-3 rounded-2xl bg-white px-4 text-left ring-1 ring-[#E4E1D6]">
+                        <Clock className="h-[22px] w-[22px] shrink-0" style={{ color: colors.color }} aria-hidden="true" />
+                        <span className={`flex-1 text-[15px] font-bold ${immediate > 0 ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{immediate > 0 ? `Por pagar hasta hoy · ${money(immediate)}` : `Próximo pago · ${date(nextDue)}`}</span>
+                        <ChevronRight className="h-[18px] w-[18px] shrink-0" style={{ color: colors.color }} aria-hidden="true" />
+                    </button>
+                )}
+                {tab !== 'flow' && !!f.delays.length && (
                     <div className="space-y-1.5 rounded-2xl bg-[#FBF5E6] p-4">
                         <p className="text-[15px] font-bold text-[#13251A]">Hay insumos que podrían llegar tarde</p>
                         {f.delays.map((d, i) => <p key={i} className="text-[15px] text-[#13251A]">{d.name} se necesita el {date(d.needed)}. La entrega del proveedor está prevista para el {date(d.expected)}. Reservamos {money(d.cost)} para cubrir el faltante.</p>)}
                         <Small>Un retraso podría afectar la entrega y el cobro. La proyección mantiene también la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.</Small>
                     </div>
                 )}
-                <Segmented label="Vista de la caja" value={tab} onChange={select} options={[{ value: 'day', label: 'Hoy' }, { value: 'bills', label: 'Cuentas' }, { value: 'plan', label: 'Flujo' }, { value: 'month', label: 'Mes' }]} />
-                {tab === 'day' && (
+                {tab === 'flow' && (
                     <>
-                        <section className="space-y-2 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>{date(book.today)}</Eyebrow>
-                            <MovementSummary book={book} period={book.today} />
-                            {book.balance < 0 && <Small>Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.</Small>}
-                        </section>
-                        <section className="space-y-3 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>Registrar movimiento</Eyebrow>
-                            <div className="grid grid-cols-2 gap-2">
-                                {ACTIONS.map((key) => (
-                                    <button key={key} type="button" onClick={() => open({ kind: key })} className="press min-h-12 rounded-2xl bg-[#F6F5F0] px-3 text-left text-[15px] font-bold text-[#13251A]">{kinds[key]}</button>
-                                ))}
-                            </div>
-                            <Small>Los aportes y retiros modifican el saldo sin cambiar el resultado de las ventas.</Small>
-                        </section>
+                        <CashFlow data={data} book={book} selection={selection} select={setSelected} openOrder={openOrder} />
+                        {selection.period === 'day' && selection.anchor === book.today && book.balance < 0 && <Small>Las salidas superan las entradas. Revisa si falta registrar un cobro o el aporte inicial.</Small>}
+                        {viewingCurrent && (
+                            <Section>
+                                <p className="font-display text-lg font-extrabold text-[#13251A]">¿Qué pasó hoy?</p>
+                                {f.bills.length > 0 && <TodayRow Icon={CheckCircle2} title="Pagué una deuda pendiente" hint="Elige la cuenta para anotar el pago completo o una parte." onClick={() => select('bills')} />}
+                                {EVERYDAY_KEYS.map((key) => <TodayRow key={key} Icon={EVERYDAY[key].Icon} title={EVERYDAY[key].title} hint={EVERYDAY[key].hint} onClick={() => open({ kind: key })} />)}
+                                <Divider />
+                                <Small>Los cobros y las compras de ingredientes ya actualizan Caja. Anótalos una sola vez.</Small>
+                                <div className="flex flex-wrap gap-2 [&>*]:flex-1">
+                                    <ActionButton label="Cobrar pedido" variant="text" onClick={orders} className="rounded-2xl bg-[#F6F5F0]" />
+                                    <ActionButton label="Anotar compra" variant="text" onClick={buy} className="rounded-2xl bg-[#F6F5F0]" />
+                                </div>
+                            </Section>
+                        )}
                     </>
                 )}
                 {tab === 'bills' && (
                     <>
-                        <section className="space-y-3 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>Por pagar</Eyebrow>
+                        <Section>
+                            <Eyebrow>Lo que debo</Eyebrow>
                             <Title>{money(f.owed)}</Title>
                             {f.bills.map((b) => (
-                                <div key={b.sequence} className="space-y-1.5 rounded-2xl bg-[#F6F5F0] p-3">
+                                <div key={b.sequence} className="space-y-1.5 border-t border-[#E4E1D6] pt-3">
                                     <p className="text-[15px] font-bold text-[#13251A]">{b.supplier ?? b.label} · {money(b.remaining)}</p>
                                     <p className="text-[15px] text-[#4B5A50]">{b.item ? `${b.item} · ` : ''}Cuenta #{b.sequence}</p>
-                                    <p className={`text-sm ${b.due < book.today ? 'font-bold text-[#B42318]' : 'text-[#4B5A50]'}`}>{b.due < book.today ? 'Vencida' : 'Vence'} · {date(b.due)}</p>
-                                    <ActionButton label="Registrar abono" variant="text" onClick={() => open({ kind: 'payment', bill: b })} className="w-full rounded-2xl bg-white" />
+                                    <p className={`text-sm ${b.due < book.today ? 'font-bold text-[#B42318]' : 'text-[#4B5A50]'}`}>{b.due < book.today ? 'Vencida' : b.due === book.today ? 'Vence hoy' : 'Vence'} · {date(b.due)}</p>
+                                    <ActionButton label="Anotar pago total o parcial" variant="text" onClick={() => open({ kind: 'payment', bill: b })} className="w-full rounded-2xl bg-[#F6F5F0]" />
                                 </div>
                             ))}
-                            <ActionButton label="Nueva cuenta por pagar" onClick={() => open({ kind: 'bill' })} className="w-full" />
-                        </section>
-                        <section className="space-y-2 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>Saldos de clientes</Eyebrow>
+                            <ActionButton label="Anotar otro gasto por pagar" onClick={() => open({ kind: 'bill' })} className="w-full" />
+                        </Section>
+                        <Section>
+                            <Eyebrow>Lo que me deben</Eyebrow>
                             <Amount label="Ya entregado" value={f.outstanding} strong />
                             <Amount label="Pendiente de entrega" value={f.expected} />
                             {receivables(f.customers).map(({ order: o, balance }) => (
                                 <div key={o.quote} className="space-y-1 border-t border-[#E4E1D6] pt-2">
                                     <Amount label={names.get(o.customer) ?? 'Cliente'} value={balance} />
                                     <Small>{o.cart ? 'Venta conjunta' : o.product} · {o.status === 'delivered' ? 'Entregado' : `Entrega prevista el ${date(o.delivery.slice(0, 10))}`}</Small>
-                                    {o.paymentDue && <p className={`text-[15px] font-bold ${o.paymentDue <= book.today ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{paymentLabel(o.paymentDue, book.today)}</p>}
+                                    {o.paymentDue && <p className={`text-[15px] font-bold ${o.paymentDue <= book.today ? 'text-[#B42318]' : 'text-[#13251A]'}`}>{dueLabel(o.paymentDue, book.today)}</p>}
                                 </div>
                             ))}
                             <ActionButton label="Ver pedidos y registrar cobros" variant="text" onClick={orders} className="w-full rounded-2xl bg-[#F6F5F0]" />
-                        </section>
+                        </Section>
                     </>
                 )}
                 {tab === 'plan' && (
-                    <section className="space-y-3 rounded-[22px] border border-[#E4E1D6] p-4">
+                    <Section>
                         <Eyebrow>Saldo previsto al {date(f.plan.end)}</Eyebrow>
                         <Title className={f.balance < 0 ? '!text-[#98351E]' : ''}>{money(f.balance)}</Title>
                         <Small>Los cobros se proyectan para la fecha acordada o, si falta, para la entrega. Lo vencido y las entregas realizadas sin fecha de cobro se estiman para hoy.</Small>
@@ -270,431 +545,93 @@ function CashSheet({ data, book, refresh, close, orders, initial }: Props & { bo
                             </div>
                         ))}
                         {!f.timeline.length && <p className="text-[15px] text-[#4B5A50]">Sin movimientos previstos.</p>}
-                    </section>
+                    </Section>
                 )}
-                {tab === 'month' && (
-                    <>
-                        <section className="space-y-3 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <MonthPicker month={month} last={current} change={setMonth} />
-                            {!closed && <MovementSummary book={book} period={month} />}
-                            <Amount label="Gastos del mes" value={monthlyExpenses(book, month)} />
-                            <Small>Las cuentas por pagar cuentan como gasto al registrarlas. Las compras de inventario se reflejan al usar los insumos.</Small>
-                            {closed ? (
-                                <div className="space-y-2 rounded-2xl bg-[#F6F5F0] p-3">
-                                    <Eyebrow>Cierre guardado</Eyebrow>
-                                    <Amount label="Apertura" value={closed.opening} />
-                                    <CashBars incoming={closed.incoming} outgoing={closed.outgoing} />
-                                    <Amount label="Cierre" value={closed.closing} strong />
-                                    <Divider />
-                                    <Amount label="Ventas con costo" value={closed.measured} />
-                                    {!!closed.commercial && <Amount label="Reembolsos definitivos" value={closed.commercial} />}
-                                    <Amount label="Resultado tras gastos" value={closed.profit} />
-                                    {!!closed.missing && <Small>Entregas sin costo excluidas · {closed.missing}</Small>}
-                                </div>
-                            ) : month < current ? (
+                {tab === 'flow' && selection.period === 'month' && (
+                    <Section key={month}>
+                        <Eyebrow>{closed ? 'Cierre guardado' : 'Gastos y cierre'} · {monthTitle(month)}</Eyebrow>
+                        <Amount label="Gastos del mes" value={monthlyExpenses(book, month)} />
+                        <Small>Las cuentas por pagar cuentan como gasto al registrarlas. Las compras de inventario se reflejan al usar los insumos.</Small>
+                        {closed ? (
+                            <div className="space-y-2 rounded-2xl bg-[#F6F5F0] p-3">
+                                <Amount label="Apertura" value={closed.opening} />
+                                <CashBars incoming={closed.incoming} outgoing={closed.outgoing} />
+                                <Amount label="Cierre" value={closed.closing} strong />
+                                <Divider />
+                                <Amount label="Ventas con costo" value={closed.measured} />
+                                {!!closed.commercial && <Amount label="Reembolsos definitivos" value={closed.commercial} />}
+                                <Amount label="Resultado tras gastos" value={closed.profit} />
+                                {!!closed.missing && <Small>Entregas sin costo excluidas · {closed.missing}</Small>}
+                            </div>
+                        ) : month < current ? (
+                            <>
+                                {reviewBeforeClose && (
+                                    <>
+                                        <p className="text-[15px] font-bold text-[#13251A]">Hay gastos del mismo importe que adicionales pendientes. Si corresponden al mismo pago, vincúlalos antes de cerrar.</p>
+                                        <ActionButton label="Revisar adicionales" variant="text" onClick={() => open({ kind: 'expense' })} className="w-full rounded-2xl bg-[#F6F5F0]" />
+                                    </>
+                                )}
                                 <ActionButton label="Cerrar mes" onClick={() => open({ kind: 'close', month })} className="w-full" />
-                            ) : (
-                                <Small>El cierre estará disponible al terminar el mes.</Small>
-                            )}
-                        </section>
-                        <section className="space-y-1.5 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>Caja por día</Eyebrow>
-                            {days.map((d) => (
-                                <p key={d.day} className="flex flex-wrap justify-between gap-x-3 text-[15px] tabular-nums text-[#13251A]">
-                                    <span>{date(d.day)}</span>
-                                    <span><span className="text-[#1E4D2B]">+{money(d.incoming)}</span> · <span className="text-[#8A6A1F]">−{money(d.outgoing)}</span></span>
-                                </p>
-                            ))}
-                            {!days.length && <Small>Sin movimientos de dinero.</Small>}
-                        </section>
-                        <section className="space-y-1.5 rounded-[22px] border border-[#E4E1D6] p-4">
-                            <Eyebrow>Cuentas y movimientos de caja</Eyebrow>
-                            {entries.map((e) => (
-                                <p key={e.sequence} className="text-[15px] text-[#13251A]">#{e.sequence} · {date(e.day)} · {kinds[e.kind]}{e.bill ? ` #${e.bill}` : ''} · {e.label} · <span className="font-bold tabular-nums">{money(e.cents)}</span></p>
-                            ))}
-                            {!entries.length && <Small>Sin registros.</Small>}
-                        </section>
-                    </>
-                )}
-            </div>
-        </Sheet>
-    );
-}
-
-function MonthPicker({ month, last, change }: { month: string; last: string; change: (month: string) => void }) {
-    const arrow = 'press flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F6F5F0] text-[#13251A] disabled:opacity-40';
-    return (
-        <div className="flex items-center justify-between gap-2">
-            <button type="button" aria-label="Mes anterior" disabled={month <= '2000-01'} onClick={() => change(shiftMonth(month, -1))} className={arrow}><ChevronLeft className="h-6 w-6" aria-hidden="true" /></button>
-            <p className="flex-1 text-center text-[15px] font-bold text-[#13251A]" aria-live="polite">{monthTitle(month)}</p>
-            <button type="button" aria-label="Mes siguiente" disabled={month >= last} onClick={() => change(shiftMonth(month, 1))} className={arrow}><ChevronRight className="h-6 w-6" aria-hidden="true" /></button>
-        </div>
-    );
-}
-
-/** Punto de equilibrio con gastos simulados que no se guardan (PlanPanel.tsx, Balance). */
-function Balance({ r, recorded }: { r: Report; recorded: number }) {
-    const [input, setInput] = useState('');
-    let expenses: number | null;
-    try {
-        expenses = numberField(input || '0', 'Gastos', true, 0, 1e10);
-    } catch {
-        expenses = null;
-    }
-    const result = expenses === null ? null : breakEven(r, expenses + recorded);
-    return (
-        <Card>
-            <div className="space-y-3">
-                <Eyebrow>Punto de equilibrio del mes</Eyebrow>
-                <Small>La meta ya incluye los gastos y las pérdidas registrados este mes.</Small>
-                <BrandField label="Simular gastos adicionales" htmlFor="balance-expenses" hint="No se guarda. Excluye los gastos que ya incluiste en las recetas.">
-                    <MoneyInput id="balance-expenses" maxLength={12} placeholder="0.00" value={input} invalid={expenses === null} onChange={(e) => setInput(e.target.value)} />
-                </BrandField>
-                {!input && !recorded && !r.losses && !r.cancelledCost && !r.commercial ? (
-                    <p className="text-[15px] text-[#4B5A50]">Ingresa tus gastos para estimar cuánto falta vender.</p>
-                ) : expenses === null ? (
-                    <p role="alert" className="text-[15px] text-[#B42318]">Usa un importe de cero o más con hasta dos decimales.</p>
-                ) : !result ? (
-                    <p className="text-[15px] text-[#4B5A50]">Se necesita un margen positivo en entregas con costo para proyectar la meta.</p>
-                ) : (
-                    <>
-                        <Title>{result.remaining ? `${money(result.remaining)} por vender` : 'Gastos cubiertos'}</Title>
-                        {result.target > 0 && <Bar pct={(100 * r.measured) / result.target} color={FOREST} track="#E4E1D6" height={10} />}
-                        <Amount label="Meta de ventas" value={result.target} />
-                        {!!expenses && <Amount label="Resultado simulado" value={result.balance} strong />}
-                        <Small>Proyección según el margen de las entregas con costo.</Small>
-                    </>
-                )}
-            </div>
-        </Card>
-    );
-}
-
-function Sales({ r, recorded, cash }: { r: Report; recorded: number; cash?: ReturnType<typeof cashPeriod> }) {
-    const net = monthlyResult(r, recorded);
-    const partial = r.missing > 0;
-    const empty = !r.count && !net;
-    const comparable = r.measured > 0 && r.profit >= 0 && r.cost >= 0;
-    const peak = Math.max(1, ...r.products.map((p) => Math.abs(p.profit)));
-    return (
-        <>
-            <div className="space-y-2 rounded-[22px] bg-[#1E4D2B] p-5 text-white">
-                <Eyebrow className="!text-[#C9A24A]">{partial ? 'Resultado parcial del mes' : net < 0 ? 'Pérdida del mes' : net > 0 ? 'Ganancia del mes' : 'Resultado del mes'}</Eyebrow>
-                <p className={`font-display text-4xl font-extrabold tabular-nums ${net < 0 ? 'text-[#FFB4A8]' : 'text-white'}`}>{empty ? 'Sin entregas' : partial && r.missing === r.count ? 'Faltan costos' : money(net)}</p>
-                {partial && <p className="text-sm text-[#F6F5F0]">{r.missing === 1 ? 'Se excluye una entrega sin costo real.' : `Se excluyen ${r.missing} entregas sin costo real.`}</p>}
-                <div className="my-2 h-px bg-white/20" />
-                <Amount light label="Ventas con costo conocido" value={r.measured} />
-                <Amount light label="Costo de producción" value={r.cost} />
-                <Amount light label="Gastos registrados" value={recorded} />
-                {!!r.commercial && <Amount light label="Reembolsos definitivos" value={r.commercial} />}
-                {!!(r.losses + r.cancelledCost) && <Amount light label="Bajas y cancelaciones" value={r.losses + r.cancelledCost} />}
-                <p className="text-sm text-[#F6F5F0]">Las ventas cuentan al entregar, aunque el cliente todavía deba parte del pago.</p>
-            </div>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Movimiento de caja del mes</Eyebrow>
-                    <Amount label="Cobros a clientes" value={r.collected} />
-                    {!!r.refunds && <Amount label="Devoluciones" value={-r.refunds} />}
-                    {cash && cash.incoming === r.collected + (cash.movements.deposit ?? 0) && (cash.movements.refund ?? 0) === -r.refunds && (
-                        <>
-                            {!!cash.movements.deposit && <Amount label="Aportes de capital" value={cash.movements.deposit} />}
-                            {cash.outgoing > r.refunds && <Amount label="Pagos y retiros" value={r.refunds - cash.outgoing} />}
-                            <Divider />
-                            <Amount label="Cambio en caja" value={cash.change} strong />
-                        </>
-                    )}
-                    <Small>Los cobros incluyen anticipos y pagos de otros meses. Los aportes aumentan la caja sin generar ganancias.</Small>
-                </div>
-            </Card>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Antes de gastos y bajas</Eyebrow>
-                    <Title className={r.profit < 0 ? '!text-[#98351E]' : '!text-[#1E4D2B]'}>{r.count > r.missing ? money(r.profit) : 'Sin datos'}</Title>
-                    {r.measured > 0 && <p className="flex items-center gap-2 text-[15px] font-bold text-[#13251A]">{comparable && <span className="h-2.5 w-2.5 rounded-full bg-[#1E4D2B]" aria-hidden="true" />}Margen · {percent(r.profit, r.measured)}</p>}
-                    {comparable && (
-                        <div className="flex h-2.5 overflow-hidden rounded-full" aria-hidden="true">
-                            <div style={{ flex: r.cost, background: GOLD }} />
-                            <div style={{ flex: r.profit, background: FOREST }} />
-                        </div>
-                    )}
-                    <Amount label={`Ventas entregadas (${r.count})`} value={r.sales} />
-                    {r.missing > 0 && (
-                        <>
-                            <Small>Se excluyen del resultado {r.missing} entregas sin costo real.</Small>
-                            <Amount label="Ventas con costo" value={r.measured} />
-                        </>
-                    )}
-                    <Amount label="Producción" value={r.cost} color={comparable ? GOLD : undefined} />
-                    <Small>El margen compara la ganancia antes de gastos con las ventas de costo conocido.</Small>
-                    {r.undated > 0 && <Small>Entregas antiguas sin fecha verificable fuera del informe · {r.undated}</Small>}
-                </div>
-            </Card>
-            <Balance r={r} recorded={recorded} />
-            <p className="font-display text-xl font-extrabold text-[#13251A]">Resultado por producto</p>
-            {!r.products.length && <Small>Aquí aparecerán las entregas con una preparación cerrada.</Small>}
-            {r.products.length > 1 && <Small>Las barras comparan el importe de cada ganancia o pérdida. La más larga indica el mayor importe.</Small>}
-            {r.products.map((p) => (
-                <Card key={p.family}>
-                    <div className="space-y-1.5">
-                        <p className="text-[15px] font-bold text-[#13251A]">{p.name} · {p.quantity} uds.</p>
-                        <Amount label={`Margen ${percent(p.profit, p.sale)}`} value={p.profit} strong />
-                        {r.products.length > 1 && <Bar pct={(100 * Math.abs(p.profit)) / peak} color={p.profit < 0 ? '#98351E' : FOREST} track="#E4E1D6" height={8} />}
-                        <Amount label="Ventas" value={p.sale} />
-                        <Amount label="Costo" value={p.cost} />
-                    </div>
-                </Card>
-            ))}
-        </>
-    );
-}
-
-function WorkshopReview({ r, data, inventory }: { r: Report; data: Workshop; inventory: () => void }) {
-    const alerts = supplyAlerts(data);
-    return (
-        <>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Costos del mes</Eyebrow>
-                    <Amount label="Bajas de inventario" value={r.losses} />
-                    <Amount label="Pedidos cancelados" value={r.cancelledCost} />
-                    <Small>Las cancelaciones incluyen el costo cerrado o, si la tanda quedó abierta, solo lo retirado.</Small>
-                </div>
-            </Card>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Excedentes al cerrar tandas</Eyebrow>
-                    {!r.waste.length && <p className="text-[15px] text-[#4B5A50]">Sin excedentes registrados este mes.</p>}
-                    {r.waste.map((w) => (
-                        <div key={w.recipe}>
-                            <p className="text-[15px] font-bold text-[#13251A]">{w.name} · v{data.recipes.find((i) => i.id === w.recipe)?.revision ?? 1}</p>
-                            <p className="text-[15px] text-[#4B5A50]">Porciones descartadas · {w.discarded}<br />Porciones guardadas · {w.keep}</p>
-                        </div>
-                    ))}
-                    <Small>El costo de la tanda ya incluye los descartes.</Small>
-                </div>
-            </Card>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Insumos para pedidos confirmados</Eyebrow>
-                    <Title>{alerts.length ? `Por comprar · ${money(alerts.reduce((n, i) => n + i.cost, 0))}` : 'Sin faltantes previstos'}</Title>
-                    {alerts.map((i) => (
-                        <div key={i.id + i.date} className="space-y-0.5 border-t border-[#E4E1D6] pt-2">
-                            <Amount label={`${i.name} · ${i.supplier}`} value={i.cost} />
-                            <Small>{date(i.date)} · {i.packs} × {i.size} {i.unit}</Small>
-                        </div>
-                    ))}
-                    <Small>Proyección de hoy, independiente del mes elegido. No descuenta preparaciones hasta que decidas reutilizarlas.</Small>
-                    <ActionButton label="Abrir inventario" variant="text" onClick={inventory} className="w-full rounded-2xl bg-[#F6F5F0]" />
-                </div>
-            </Card>
-        </>
-    );
-}
-
-function Prices({ r }: { r: Report }) {
-    return (
-        <>
-            <Card>
-                <div className="space-y-1">
-                    <Eyebrow>Compras del mes</Eyebrow>
-                    <Title>{money(r.purchases)}</Title>
-                    <Small>Último costo registrado en el mes frente a la compra anterior del mismo insumo y proveedor, incluso si fue en otro mes.</Small>
-                </div>
-            </Card>
-            {!r.prices.length && <p className="text-[15px] text-[#4B5A50]">Sin compras registradas en este mes.</p>}
-            {r.prices.map((p) => {
-                const delta = p.current - (p.previous ?? p.current);
-                return (
-                    <Card key={JSON.stringify([p.name, p.supplier, p.unit])}>
-                        <div className="space-y-1">
-                            <Eyebrow>{p.supplier} · {p.day}</Eyebrow>
-                            <p className="text-[15px] font-bold text-[#13251A]">{p.name}</p>
-                            <Title>{money(p.current)} / {p.unit === 'g' ? 'kg' : p.unit === 'ml' ? 'L' : 'unidad'}</Title>
-                            {p.previous == null ? (
-                                <Small>Primera compra registrada</Small>
-                            ) : (
-                                <>
-                                    <p className={`text-[15px] font-bold ${delta > 0 ? 'text-[#B42318]' : delta < 0 ? 'text-[#1E4D2B]' : 'text-[#13251A]'}`}>{delta ? `${delta > 0 ? 'Subió' : 'Bajó'} ${percent(Math.abs(delta), p.previous)}` : 'Sin cambio'}</p>
-                                    <Small>Anterior · {money(p.previous)} · {p.prior}</Small>
-                                </>
-                            )}
-                        </div>
-                    </Card>
-                );
-            })}
-        </>
-    );
-}
-
-const GOALS = ['0', '20', '30', '40', '50'];
-
-/** Plan comercial: producción y compras de la semana, y los precios a revisar (PlanPanel.tsx). */
-function Plan({ data, inventory }: { data: Workshop; inventory: () => void }) {
-    const [goal, setGoal] = useState('30');
-    const [all, setAll] = useState(false);
-    const today = todayEcuador();
-    const plan = weekly(data, today);
-    const { lines, missing } = review(data, Number(goal));
-    const alerts = lines.filter((l) => l.suggested > l.product.price);
-    return (
-        <>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Por iniciar · hasta el {date(plan.end)}</Eyebrow>
-                    <Title>{plan.work.reduce((n, o) => n + o.quantity, 0)} unidades por producir</Title>
-                    {plan.work.map((o) => (
-                        <div key={o.quote}>
-                            <p className="text-[15px] font-bold text-[#13251A]">{o.quantity} × {o.product}</p>
-                            <p className={`text-sm ${o.starts.slice(0, 10) < today ? 'font-bold text-[#B42318]' : 'text-[#4B5A50]'}`}>{o.starts.slice(0, 10) < today ? 'Atrasado · ' : ''}{when(o.starts)}</p>
-                        </div>
-                    ))}
-                    <Small>Próximos siete días y pendientes anteriores. Solo pedidos confirmados sin iniciar.</Small>
-                </div>
-            </Card>
-            <Card>
-                <div className="space-y-2">
-                    <Eyebrow>Compras para el plan</Eyebrow>
-                    <Title>{plan.items.length ? `${money(plan.total)} según cotizaciones` : 'Sin faltantes previstos'}</Title>
-                    {plan.items.map((i) => (
-                        <div key={i.date + i.id} className="space-y-0.5 border-t border-[#E4E1D6] pt-2">
-                            <p className="text-[15px] font-bold text-[#13251A]">{i.name} · {date(i.date)}</p>
-                            <p className="text-[15px] text-[#4B5A50]">{i.supplier} · {i.packs} × {i.size} {i.unit} · {money(i.cost)}</p>
-                            {i.best && <Small>Menor gasto para cubrir {i.shortage} {i.unit} · {i.best.supplier} · {i.best.packs} × {i.best.size} {i.unit} por {money(i.best.total)} · oferta del {i.best.created_at.slice(0, 10)}</Small>}
-                        </div>
-                    ))}
-                    <Small>Se descuentan las existencias del insumo elegido. Compara envases completos por nombre y unidad. Verifica la vigencia y compatibilidad antes de cambiar de oferta. Cada lote queda asociado a su oferta.</Small>
-                    <ActionButton label="Abrir inventario" variant="text" onClick={inventory} className="w-full rounded-2xl bg-[#F6F5F0]" />
-                </div>
-            </Card>
-            <p className="font-display text-xl font-extrabold text-[#13251A]">Precios a revisar</p>
-            <Card>
-                <div className="space-y-3">
-                    <Eyebrow>Margen objetivo</Eyebrow>
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Margen objetivo">
-                        {GOALS.map((g) => (
-                            <button key={g} type="button" aria-pressed={goal === g} onClick={() => setGoal(g)}
-                                className={`press min-h-11 min-w-[3.5rem] flex-1 rounded-2xl px-3 text-[15px] font-bold ${goal === g ? 'bg-[#1E4D2B] text-white' : 'bg-[#F6F5F0] text-[#13251A]'}`}>{g} %</button>
-                        ))}
-                    </div>
-                    <p className="text-[15px] font-bold text-[#13251A]">{alerts.length} de {lines.length} productos bajo el objetivo</p>
-                    <Small>Simula vender las unidades completas de una tanda o producir una unidad si requiere más. Usa la última oferta registrada de cada proveedor y presentación. Los precios guardados se mantienen.</Small>
-                    {missing > 0 && <Small>Sin cálculo · {missing}. Revisa el vínculo y las cantidades de la receta.</Small>}
-                    {lines.length > alerts.length && <ActionButton label={all ? 'Solo bajo el objetivo' : 'Ver todos los productos'} variant="text" onClick={() => setAll(!all)} className="w-full rounded-2xl bg-[#F6F5F0]" />}
-                </div>
-            </Card>
-            {(all ? lines : alerts).map((l) => (
-                <Card key={l.id} tone={l.profit < 0 ? 'warn' : 'plain'}>
-                    <div className="space-y-1">
-                        <Eyebrow>{recipeName(data.recipes, l.product.recipe)} · {l.quantity} {l.quantity === 1 ? 'ud.' : 'uds.'}</Eyebrow>
-                        <p className="font-display text-lg font-extrabold text-[#13251A]">{l.product.name}</p>
-                        <p className="text-[15px] text-[#13251A]">Resultado · {money(l.profit)} ({percent(l.profit, l.sale)})</p>
-                        {l.profit < 0 && <p className="text-[15px] font-bold text-[#13251A]">{l.original <= l.sale ? 'Con la reposición entra en pérdida' : 'A este volumen el precio no cubre el costo'}</p>}
-                        <Small>Costo de receta {money(l.original)} · Reposición {money(l.cost)}</Small>
-                        <p className="text-[15px] font-bold text-[#13251A]">Precio actual {money(l.product.price)} · Mínimo por unidad para este volumen {money(l.suggested)}</p>
-                        {l.profit < 0 && <Volume data={data} id={l.id} quantity={l.quantity} />}
-                    </div>
-                </Card>
-            ))}
-        </>
-    );
-}
-
-function Volume({ data, id, quantity }: { data: Workshop; id: string; quantity: number }) {
-    const example = data.quotes.find((q) => q.snapshot.product.id === id && q.snapshot.quantity > quantity)?.snapshot;
-    return (
-        <Small>
-            Se incluyen tandas completas de cada preparación. Antes de cambiar el precio, cotiza un lote mayor.
-            {example && ` En una cotización guardada de ${example.quantity} uds. a ${money(example.price)} cada una, el resultado estimado fue ${money(example.profit)}.`}
-        </Small>
-    );
-}
-
-type Loaded = { month: string; attempt: number; source: Workshop; report?: Report; error?: string };
-
-/** Resultados del mes: Plan, Ventas, Precios y Taller, con el informe que arma el backend. */
-function InsightsSheet({ data, close, inventory }: { data: Workshop; close: () => void; inventory: () => void }) {
-    const now = (data.cash?.today ?? todayEcuador()).slice(0, 7);
-    const [month, setMonth] = useState(now);
-    const [tab, setTab] = useState<'plan' | 'sales' | 'suppliers' | 'work'>('sales');
-    const [attempt, retry] = useState(0);
-    const [loaded, setLoaded] = useState<Loaded>();
-    useEffect(() => {
-        let active = true;
-        fetchInsights(month)
-            .then((report) => { if (active) setLoaded({ month, attempt, source: data, report }); })
-            .catch((e: Error) => { if (active) setLoaded({ month, attempt, source: data, error: e.message || 'No se pudo cargar el informe.' }); });
-        return () => { active = false; };
-    }, [month, attempt, data]);
-    const result = loaded && loaded.month === month && loaded.attempt === attempt && loaded.source === data ? loaded : undefined;
-    const r = result?.report;
-    return (
-        <Sheet title="Resultados" onClose={close}>
-            <div className="space-y-4">
-                <Segmented label="Vista de resultados" value={tab} onChange={setTab} options={[{ value: 'plan', label: 'Plan' }, { value: 'sales', label: 'Ventas' }, { value: 'suppliers', label: 'Precios' }, { value: 'work', label: 'Taller' }]} />
-                {tab === 'plan' ? (
-                    <Plan data={data} inventory={inventory} />
-                ) : (
-                    <>
-                        <MonthPicker month={month} last={now} change={setMonth} />
-                        {result?.error ? (
-                            <Card>
-                                <InlineNotice error>{result.error}</InlineNotice>
-                                <ActionButton label="Reintentar" variant="text" onClick={() => retry(attempt + 1)} className="mt-3 w-full rounded-2xl bg-[#F6F5F0]" />
-                            </Card>
-                        ) : !r ? (
-                            <div role="status" className="space-y-3"><span className="sr-only">Cargando el informe</span><div aria-hidden="true" className="skeleton h-48 rounded-[22px]" /><div aria-hidden="true" className="skeleton h-32 rounded-[22px]" /></div>
-                        ) : tab === 'sales' ? (
-                            <Sales key={month} r={r} recorded={monthlyExpenses(data.cash, month)} cash={data.cash && cashPeriod(data.cash, month)} />
-                        ) : tab === 'suppliers' ? (
-                            <Prices r={r} />
+                            </>
                         ) : (
-                            <WorkshopReview r={r} data={data} inventory={inventory} />
+                            <Small>El cierre estará disponible al terminar el mes.</Small>
                         )}
-                    </>
+                    </Section>
                 )}
             </div>
         </Sheet>
     );
 }
 
-/** Tarjeta del tablero: saldo de caja, lo que quedaría disponible y la entrada a los resultados del mes. */
-export function CashCard({ data, refresh, orders, inventory }: Props & { orders: () => void; inventory: () => void }) {
-    const [open, setOpen] = useState<null | 'day' | 'bills' | 'results'>(null);
+function TodayRow({ Icon, title, hint, onClick }: { Icon: typeof Wallet; title: string; hint: string; onClick: () => void }) {
+    return (
+        <button type="button" onClick={onClick} className="press flex min-h-14 w-full items-center gap-3 border-t border-[#F0EEE6] pt-3 text-left first-of-type:border-t-0 first-of-type:pt-0">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F6F5F0] text-[#1E4D2B]"><Icon className="h-[22px] w-[22px]" aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-bold text-[#13251A]">{title}</span>
+                <span className="block text-sm text-[#4B5A50]">{hint}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#4B5A50]" aria-hidden="true" />
+        </button>
+    );
+}
+
+/** Tarjeta del tablero: saldo de caja, cuentas por pagar y el flujo del mes. Abre la Caja de la app. */
+export function CashCard({ data, refresh, orders, openOrder, buy }: Props & { orders: () => void; openOrder: (order: Order) => void; buy: () => void }) {
+    const [open, setOpen] = useState<null | { tab: Tab; period?: Period }>(null);
     const book = data.cash;
     const f = useMemo(() => (book ? forecast(book, data) : null), [book, data]);
-    const late = book && f ? f.bills.filter((b) => b.due < book.today).length : 0;
-    const month = (book?.today ?? todayEcuador()).slice(0, 7);
-    const go = (target: () => void) => { setOpen(null); target(); };
+    const month = useMemo(() => (book ? cashFlow(book, { period: 'month', anchor: book.today }) : null), [book]);
+    if (!book || !f || !month) return null;
+    const late = f.bills.filter((b) => b.due < book.today).length;
+    const colors = palette(data.identity?.theme);
+    const go = (target: () => void) => () => { setOpen(null); target(); };
     return (
         <Card>
-            <Eyebrow>Caja y resultados</Eyebrow>
-            {book && f && (
-                <button type="button" onClick={() => setOpen('day')} className="press mt-3 flex min-h-[96px] w-full items-center gap-4 rounded-[20px] bg-[#1E4D2B] p-4 text-left text-white">
-                    <Wallet className="h-7 w-7 shrink-0 text-[#C9A24A]" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-bold">Saldo de caja</span>
-                        <span className="block text-sm text-white/80">{f.available < 0 ? `Falta ${money(-f.available)} para cubrir todo` : `Quedaría disponible ${money(f.available)}`}</span>
-                    </span>
-                    <span className="shrink-0 font-display text-2xl font-extrabold tabular-nums">{money(book.balance)}</span>
-                </button>
-            )}
+            <Eyebrow>Caja</Eyebrow>
+            <button type="button" onClick={() => setOpen({ tab: 'flow' })} className="press mt-3 flex min-h-[96px] w-full items-center gap-4 rounded-[20px] p-4 text-left text-white" style={{ background: colors.color }}>
+                <Wallet className="h-7 w-7 shrink-0 text-[#C9A24A]" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                    <span className="block font-display text-2xl font-extrabold tabular-nums">{money(book.balance)}</span>
+                    <span className="block text-[15px] font-bold">Saldo en caja hoy</span>
+                    <span className="block text-sm text-white/80">{f.available < 0 ? `Falta ${money(-f.available)} para cubrir todo` : `Quedaría libre ${money(f.available)}`}</span>
+                </span>
+            </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
-                {book && f && (
-                    <button type="button" onClick={() => setOpen('bills')} className="press flex min-h-[112px] flex-col items-start rounded-[20px] bg-[#F6F5F0] p-4 text-left">
-                        <span className={`mb-2 h-2 w-8 rounded-full ${late ? 'bg-[#C2412D]' : 'bg-[#C9A24A]'}`} aria-hidden="true" />
-                        <span className="text-[15px] font-bold text-[#13251A]">Por pagar</span>
-                        <span className="font-display text-xl font-extrabold tabular-nums text-[#13251A]">{money(f.owed)}</span>
-                        <span className="text-sm text-[#4B5A50]">{late ? `${late} ${late === 1 ? 'vencida' : 'vencidas'}` : f.bills.length ? `${f.bills.length} ${f.bills.length === 1 ? 'cuenta' : 'cuentas'}` : 'Sin cuentas'}</span>
-                    </button>
-                )}
-                <button type="button" onClick={() => setOpen('results')} className={`press flex min-h-[112px] flex-col items-start rounded-[20px] bg-[#F6F5F0] p-4 text-left ${book ? '' : 'col-span-2'}`}>
-                    <BarChart3 className="mb-1 h-6 w-6 text-[#1E4D2B]" aria-hidden="true" />
-                    <span className="text-[15px] font-bold text-[#13251A]">Resultados</span>
-                    <span className="text-sm text-[#4B5A50]">Ganancia, precios y plan · {monthTitle(month)}</span>
+                <button type="button" onClick={() => setOpen({ tab: 'bills' })} className="press flex min-h-[112px] flex-col items-start rounded-[20px] bg-[#F6F5F0] p-4 text-left">
+                    <span className={`mb-2 h-2 w-8 rounded-full ${late ? 'bg-[#C2412D]' : 'bg-[#C9A24A]'}`} aria-hidden="true" />
+                    <span className="text-[15px] font-bold text-[#13251A]">Lo que debo</span>
+                    <span className="font-display text-xl font-extrabold tabular-nums text-[#13251A]">{money(f.owed)}</span>
+                    <span className={`text-sm ${late ? 'font-bold text-[#B42318]' : 'text-[#4B5A50]'}`}>{late ? `${late} ${late === 1 ? 'vencida' : 'vencidas'}` : f.bills.length ? `${f.bills.length} ${f.bills.length === 1 ? 'cuenta' : 'cuentas'}` : 'Sin cuentas'}</span>
+                </button>
+                <button type="button" onClick={() => setOpen({ tab: 'flow', period: 'month' })} className="press flex min-h-[112px] flex-col items-start rounded-[20px] bg-[#F6F5F0] p-4 text-left">
+                    <span className="text-[15px] font-bold text-[#13251A]">{month.range.label}</span>
+                    <span className="mt-1 flex items-center gap-1 text-sm text-[#1E4D2B]"><ArrowDownCircle className="h-4 w-4" aria-hidden="true" />{money(month.totals.incoming)}</span>
+                    <span className="flex items-center gap-1 text-sm text-[#8A6A1F]"><ArrowUpCircle className="h-4 w-4" aria-hidden="true" />{money(month.totals.outgoing)}</span>
+                    <span className="mt-auto text-sm text-[#4B5A50]">Entradas y salidas</span>
                 </button>
             </div>
-            {open === 'results' && <InsightsSheet data={data} close={() => setOpen(null)} inventory={() => go(inventory)} />}
-            {book && (open === 'day' || open === 'bills') && <CashSheet data={data} book={book} refresh={refresh} initial={open} close={() => setOpen(null)} orders={() => go(orders)} />}
+            {open && <CashSheet data={data} book={book} refresh={refresh} initial={open} close={() => setOpen(null)} orders={go(orders)} buy={go(buy)} openOrder={(order) => { setOpen(null); openOrder(order); }} />}
         </Card>
     );
 }

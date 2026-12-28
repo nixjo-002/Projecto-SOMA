@@ -112,13 +112,14 @@ export function BusinessWorkspace() {
         document.getElementById('business-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     const showInventory = () => document.getElementById('business-inventory')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const showPurchases = () => document.getElementById('business-purchases')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     return (
         <main className="mx-auto max-w-6xl px-4 py-5 pb-12 sm:px-8 sm:py-8">
             {/* Celular: Hoy, Pedidos, Clientes, Inventario, Insumos y recetas, Productos y cotizaciones, Compras y proveedores, Caja y resultados y, en el piloto local, Presencia digital. PC: todo eso a la izquierda y Pedidos a la derecha. */}
             <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
                 <div className="lg:col-start-1 lg:row-start-1">
-                    <TodayPanel data={data} open={setOrder} showOrders={showOrders} setupAction={setupAction} />
+                    <TodayPanel data={data} open={setOrder} showOrders={showOrders} setupAction={setupAction} startOrder={() => setFlow({ kind: 'start' })} go={(target) => (target === 'inventory' ? showInventory() : showPurchases())} />
                 </div>
                 <div className="lg:col-start-2 lg:row-span-8 lg:row-start-1">
                     <OrdersPanel key={ordersView.key} initialFilter={ordersView.filter} data={data} open={setOrder} start={() => setFlow({ kind: 'start' })} />
@@ -135,11 +136,11 @@ export function BusinessWorkspace() {
                 <div className="lg:col-start-1 lg:row-start-5">
                     <SalesCard data={data} refresh={resource.refresh} openOrder={setOrder} createOrder={schedule} open={sales} setOpen={setSales} />
                 </div>
-                <div className="lg:col-start-1 lg:row-start-6">
+                <div id="business-purchases" className="scroll-mt-20 lg:col-start-1 lg:row-start-6">
                     <SuppliersCard data={data} refresh={resource.refresh} />
                 </div>
                 <div className="lg:col-start-1 lg:row-start-7">
-                    <CashCard data={data} refresh={resource.refresh} orders={() => showOrders('due')} inventory={showInventory} />
+                    <CashCard data={data} refresh={resource.refresh} orders={() => showOrders('due')} openOrder={setOrder} buy={showPurchases} />
                 </div>
                 {data.localCatalog && (
                     <div className="lg:col-start-1 lg:row-start-8">
