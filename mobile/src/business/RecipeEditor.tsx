@@ -1,5 +1,7 @@
+import { readText, writeText } from "../offline/files";
+import { requestId } from "../member/finance/input";
 import { CakeScaleReview } from "./CakeScaleReview";
-import { initialScale, scaleCake } from "./cakeScale";
+import { initialScale, scaleCake, type Basis } from "./cakeScale";
 import { cakeRoles, isCake } from "./cake";
 import { PurchaseRow } from "./PurchaseRow";
 import {
@@ -164,6 +166,112 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
   const counts = draft.lines.filter((i) => "offer" in i).length;
   const compound = counts < draft.lines.length;
   const [skipUtilities, skip] = useState(false);
+  const recoveryKey = "recipe-" + data.shop.id + "-" + (original?.id ?? (cakeTemplate ? "copy-"+cakeTemplate.id : cake ? "cake" : "new"));
+  const userId = session.user.id;
+  const request = useRef("");
+  const cleared = useRef(false);
+  const [loaded, ready] = useState(false);
+  const [restored, recovered] = useState(false);
+  const [diskError, warn] = useState("");
+  const committed = useRef(data.recipes);
+  function clearDraft() {
+    cleared.current = true;
+    void writeText(userId, recoveryKey, null).catch(() => warn("No se pudo borrar el borrador local."));
+  }
+  useEffect(() => {
+    let live = true;
+    void readText(userId, recoveryKey, true)
+      .then((raw) => {
+        if (!live || !raw) return;
+        const prior = JSON.parse(raw) as {
+          draft: Draft;
+          photo?: string;
+          request: string;
+          removePhoto: boolean;
+          guided: boolean;
+          estimate: typeof estimate;
+          skipUtilities: boolean;
+          adjusting: boolean;
+          people: number;
+          basis: (Basis | null)[];
+        };
+        if (!prior.request || !Array.isArray(prior.draft?.lines) || !Array.isArray(prior.draft.stages))
+          throw Error();
+        if (committed.current.some((recipe) => recipe.requestId === prior.request)) {
+          void writeText(userId, recoveryKey, null).catch(() => {});
+          warn("La última receta ya está guardada. Puedes verla en Recetas.");
+          return;
+        }
+        request.current = prior.request;
+        setDraft(prior.draft);
+        setPhoto(prior.photo);
+        remove(prior.removePhoto);
+        guide(prior.guided);
+        setEstimate(prior.estimate);
+        skip(prior.skipUtilities);
+        adjust(prior.adjusting);
+        const restoredScale = initialScale(prior.people);
+        const basis = new Map(restoredScale.basis);
+        prior.draft.lines.forEach((item, i) => {
+          const value = prior.basis?.[i];
+          if (value) basis.set(item, value);
+        });
+        setScale({ ...restoredScale, basis });
+        recovered(true);
+      })
+      .catch(() => {
+        if (live) warn("No se pudo recuperar el borrador de este teléfono.");
+      })
+      .finally(() => {
+        if (live) {
+          if (!request.current) request.current = requestId();
+          ready(true);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [userId, recoveryKey]);
+  const persist = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!loaded || (draft === initial && !photo && !removePhoto)) return;
+    let written = false;
+    persist.current = () => {
+      if (cleared.current || written) return;
+      written = true;
+      const state = {
+        request: request.current,
+        draft,
+        photo,
+        removePhoto,
+        guided,
+        estimate,
+        skipUtilities,
+        adjusting,
+        people: scale.people,
+        basis: draft.lines.map((item) => scale.basis.get(item)),
+      };
+      void writeText(userId, recoveryKey, JSON.stringify(state)).catch(() =>
+        warn("No se pudo guardar una copia en este teléfono."),
+      );
+    };
+    const timer = setTimeout(() => persist.current(), 450);
+    return () => clearTimeout(timer);
+  }, [
+    loaded,
+    draft,
+    initial,
+    photo,
+    removePhoto,
+    guided,
+    estimate,
+    skipUtilities,
+    adjusting,
+    scale,
+    userId,
+    recoveryKey,
+  ]);
+  useEffect(() => () => persist.current(), []);
   const assemblyOnly = compound && guided && skipUtilities && !adjusting;
   const applied = assemblyOnly ? withoutUtilities(estimate) : estimate;
   function update(patch: Partial<Draft>) {
@@ -196,12 +304,15 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
         () => page(1),
       );
     if (draft !== initial || photo || removePhoto)
-      return ask(
-        "¿Descartar los cambios?",
-        "Se perderán los cambios de la receta.",
-        "Descartar cambios",
-        close,
-      );
+      return show({
+        title:"¿Dejar la receta para después?",
+        message:"Podrás retomarla en este teléfono al abrir la misma opción de receta.",
+        actions:[
+          {label:"Conservar borrador",onPress:()=>{persist.current();close();}},
+          {label:"Descartar cambios",tone:"danger",onPress:()=>{clearDraft();close();}},
+          {label:"Seguir editando",tone:"cancel"},
+        ],
+      });
     close();
   }
   function start(index: number, part: boolean, role?: CakeRole) {
@@ -270,11 +381,14 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
         return;
       }
       setBusy(true);
+      persist.current();
       const created = await api<{ id: string }>("business/recipes", session, {
+        requestId:request.current,
         ...recipeBody(draft, original?.id),
         photo,
         removePhoto,
       });
+      clearDraft();
       saved(createProduct ? { kind: "product", id: created.id } : undefined);
     } catch (e) {
       if (e instanceof FieldIssue && inputs.current[e.key]) {
@@ -379,6 +493,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       edit({ index: draft.lines.length, part: false, id: offer.id, quantity: "", waste: "0" });
       fail("");
     });
+  if(!loaded)return <Sheet visible title="Receta" onClose={close}><Text style={s.small}>Buscando borrador…</Text></Sheet>;
   return (
     <Sheet
       visible
@@ -389,6 +504,8 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       onClose={stop}
       busy={busy}
     >
+      {!!diskError && <Text style={s.small}>{diskError}</Text>}
+      {restored && step===0 && <Text style={s.label}>Recuperamos tu borrador. Revisa los datos antes de guardarlo.</Text>}
       <Animated.View style={{ opacity, gap: 8 }}>
         <View style={s.row}>
           <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.title, { flex: 1 }]}>

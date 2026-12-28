@@ -1,3 +1,4 @@
+import { CancelPreparation, CancellationDetail } from "./CancelPreparation";
 import { CollectionButton } from "./CollectionButton";
 import type { CollectionNotice } from "./collection";
 import { PurchaseRow } from "./PurchaseRow";
@@ -506,6 +507,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 </>
               )}
             </Card>
+            {total.cancelled && lines.map(o=><CancellationDetail key={o.quote} order={o} />)}
             {!consistent && <FormError text="Los movimientos cambiaron. Cierra y actualiza la agenda." />}
             {!busy && pending && (
               <PurchaseRow
@@ -587,7 +589,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                   {l.quantity} × {l.product}
                 </Text>
                 <Text style={s.small}>Inicio {when(l.starts)}</Text>
-                <GhostButton label="Ver preparación" onPress={() => open({ kind: "detail", order: l })} />
+                <GhostButton label={l.status==="confirmed" && data.activity==="preparations"?"Ver o modificar producto":"Ver preparación"} onPress={() => open({ kind: "detail", order: l })} />
               </Card>
             ))}
             {entries.map((e) => (
@@ -635,16 +637,14 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               !total.cancelled &&
               !total.received &&
               lines.every((l) => l.status !== "delivered") && (
-                <GhostButton
-                  label="Cancelar venta"
-                  disabled={busy}
-                  onPress={() =>
+                <CancelPreparation orders={lines} busy={busy}
+                  cancel={(usedPercent) =>
                     confirm(
                       "Cancelar venta",
-                      "Se cancelarán todos los productos y se liberará la agenda. Los consumos registrados se conservan.",
+                      "Se cancelarán todos los productos y se liberará la agenda." + (usedPercent === undefined ? " Los costos registrados se conservan." : " Uso en preparaciones en curso · " + usedPercent + " %."),
                       "sale-status",
                       {
-                        status: "cancelled",
+                        status: "cancelled", usedPercent,
                         payments: entries.length,
                         previousStatuses: lines.map((l) => l.status),
                       },

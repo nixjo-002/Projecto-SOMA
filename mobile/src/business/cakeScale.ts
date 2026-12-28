@@ -1,6 +1,6 @@
 import { ingredients, type Line } from "./recipeDraft";
 
-type Basis = { quantity: number; people: number; fixed: boolean };
+export type Basis = { quantity: number; people: number; fixed: boolean };
 export type CakeScale = { people: number; basis: ReadonlyMap<Line, Basis> };
 
 export function initialScale(people: number): CakeScale {

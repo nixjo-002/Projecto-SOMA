@@ -1,3 +1,6 @@
+import { AmendOrder } from "./AmendOrder";
+import { Details } from "./Details";
+import { CancelPreparation, CancellationDetail } from "./CancelPreparation";
 import { CollectionButton } from "./CollectionButton";
 import type { CollectionNotice } from "./collection";
 import { quoteCosts } from "./quoteCosts";
@@ -18,9 +21,10 @@ import { Choice } from "./Browse";
 import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
-import { useRef, useState } from "react";
+import { readText, writeText } from "../offline/files";
+import { useEffect, useRef, useState } from "react";
 import { Keyboard, Text, View, type ScrollView, type TextInput } from "react-native";
-import { api, type Session } from "../api";
+import { api, ApiError, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Eyebrow, s } from "../member/ui";
 import {
@@ -81,8 +85,10 @@ const actions: Partial<Record<Status, string>> = {
   cancelled: "Cancelar pedido",
 };
 export function OrderSheet(props: Props & { open: (task: Task) => void }) {
-  if (props.task.kind === "sale") return <SaleSheet {...props} task={props.task} />;
-  return <LineSheet {...props} task={props.task} />;
+  if (props.task.kind === "sale") return <SaleSheet key={props.task.cart} {...props} task={props.task} />;
+  const task = props.task;
+  const key = task.kind === "create" ? task.quote.id : task.kind === "detail" ? task.order.quote : "";
+  return <LineSheet key={task.kind + key} {...props} task={props.task} />;
 }
 function LineSheet({
   session,
@@ -119,9 +125,110 @@ function LineSheet({
   const [day, setDay] = useState(order?.delivery.slice(0, 10) ?? request?.delivery.slice(0, 10) ?? quote?.snapshot.day ?? today);
   const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? "");
   const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
+  const draftKey = quote ? "order-" + data.shop.id + "-" + quote.id : "";
+  const userId = session.user.id;
+  const [reading, read] = useState(!!draftKey);
+  const [recovery, report] = useState("");
+  const erased = useRef(false);
+  const initialDraft = useRef({
+    customer,
+    creating,
+    name,
+    phone,
+    notes,
+    color,
+    inscription,
+    day,
+    hour,
+    buffer,
+  });
+  useEffect(() => {
+    if (!draftKey) return;
+    let live = true;
+    void readText(userId, draftKey, true)
+      .then((raw) => {
+        if (!raw || !live) return;
+        const draft = JSON.parse(raw) as typeof initialDraft.current;
+        if (
+          !Object.keys(initialDraft.current).every(
+            (k) =>
+              typeof draft[k as keyof typeof draft] === typeof initialDraft.current[k as keyof typeof draft],
+          )
+        )
+          throw Error();
+        setCustomer(draft.customer);
+        setCreating(draft.creating);
+        setName(draft.name);
+        setPhone(draft.phone);
+        setNotes(draft.notes);
+        setColor(draft.color);
+        setInscription(draft.inscription);
+        setDay(draft.day);
+        setHour(draft.hour);
+        setBuffer(draft.buffer);
+        report("Recuperamos tu borrador. Comprueba la entrega antes de reservar.");
+      })
+      .catch(() => {
+        if (live) report("No se pudo recuperar el borrador.");
+      })
+      .finally(() => {
+        if (live) read(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [draftKey, userId]);
+  const persist = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!draftKey || reading) return;
+    const payload = JSON.stringify({
+      customer,
+      creating,
+      name,
+      phone,
+      notes,
+      color,
+      inscription,
+      day,
+      hour,
+      buffer,
+    });
+    const raw = payload === JSON.stringify(initialDraft.current) ? null : payload;
+    let written = false;
+    persist.current = () => {
+      if (erased.current || written) return;
+      written = true;
+      void writeText(userId, draftKey, raw).catch(() =>
+        report("No se pudo guardar el borrador en el teléfono."),
+      );
+    };
+    const timer = setTimeout(() => persist.current(), 350);
+    return () => clearTimeout(timer);
+  }, [
+    draftKey,
+    userId,
+    reading,
+    customer,
+    creating,
+    name,
+    phone,
+    notes,
+    color,
+    inscription,
+    day,
+    hour,
+    buffer,
+  ]);
+  useEffect(() => () => persist.current(), []);
+  function clearDraft() {
+    if (!draftKey) return;
+    erased.current = true;
+    void writeText(userId, draftKey, null).catch(() => report("No se pudo limpiar el borrador."));
+  }
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"cash" | "transfer">("cash");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const [amending, amend] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState("");
@@ -186,11 +293,12 @@ function LineSheet({
       Keyboard.dismiss();
       setDialog({
         title: "¿Salir del pedido?",
-        message: "Se conservará la cotización. Perderás el cliente seleccionado, las indicaciones y los cambios de entrega.",
+        message: "Puedes retomarlo desde esta cotización en tu teléfono. La entrega todavía no está reservada.",
         tone: "danger",
         actions: [
           { label: "Seguir editando", tone: "cancel" },
-          { label: "Descartar pedido", tone: "danger", onPress: close },
+          { label:"Conservar borrador",onPress:()=>{persist.current();close();}},
+          { label: "Descartar pedido", tone: "danger", onPress: ()=>{clearDraft();close();} },
         ],
       });
     } else if (mode === task.kind || (mode === "run" && task.kind === "detail" && task.prepare)) close();
@@ -203,6 +311,7 @@ function LineSheet({
     setError("");
     try {
       const result = await api<{ id?: string; repeated?: boolean }>("business/" + path, session, body);
+      if(path==="orders")clearDraft();
       if (notice) {
         saved("order", { ...notice, repeated: result.repeated });
         return;
@@ -217,7 +326,9 @@ function LineSheet({
       }
       saved(path === "customers" ? "customer" : path === "payment-due" ? "balances" : "order");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar.");
+      setError(e instanceof ApiError && e.status===0 && !session.offline
+        ? "Se perdió la conexión. Actualiza los pedidos para comprobar si se guardó antes de repetir."
+        : e instanceof Error ? e.message : "No se pudo guardar.");
     } finally {
       sending.current = false;
       setBusy(false);
@@ -351,8 +462,8 @@ function LineSheet({
       setError((e as Error).message);
     }
   }
-  function advance(o: Order, status: Status) {
-    const body = {
+  function advance(o: Order, status: Status, usedPercent?:number) {
+    const body = { usedPercent,
       quote: o.quote, status, previousStatus: o.status, previousDelivery: o.delivery, payments: o.entries.length,
     };
     if (status === "ready" || (status === "delivered" && due(o) === 0 && !o.cart)) {
@@ -367,7 +478,7 @@ function LineSheet({
         when(o.delivery) +
         "\n" +
         (status === "cancelled"
-          ? o.production
+          ? usedPercent !== undefined ? "Se cancelará la preparación con " + usedPercent + " % de uso indicado." : o.production
             ? "Se libera la franja. Los movimientos anteriores se conservan."
             : "Se libera la franja y se conserva el historial."
           : status === "delivered"
@@ -402,6 +513,8 @@ function LineSheet({
               />
             </Field>
   </>);
+  if(reading)return <Sheet visible title="Pedido" onClose={close}><Text style={s.small}>Buscando borrador…</Text></Sheet>;
+  if (amending && order && plan) return <AmendOrder order={order} plan={plan} data={data} session={session} close={()=>amend(false)} saved={()=>saved("order")} />;
   if (mode === "run" && order)
     return (
       <RunSheet
@@ -425,6 +538,7 @@ function LineSheet({
         busy={busy}
         onClose={back}
       >
+        {!!recovery && <Text style={s.small}>{recovery}</Text>}
         {mode === "customer" && (
           <>
             {contactFields}
@@ -852,6 +966,11 @@ function LineSheet({
                 />
               )
             )}
+            {plan && data.activity==="preparations" && openOrder(order) && <GhostButton label={order.status==="confirmed"?"Modificar pedido":"Editar indicaciones"} disabled={busy} onPress={()=>amend(true)} />}
+            {!!order.changes?.length && <Details label="Historial de cambios">
+              {order.changes.map((change,i)=><Text key={i} style={s.text}>{change.at} · Antes · {change.quantity} × {change.name} · {money(change.sale)} · {data.customers.find(c=>c.id===change.customer)?.name} {change.notes}</Text>)}
+            </Details>}
+            <CancellationDetail order={order} />
             {!order.cart && openOrder(order) && (
               <GhostButton label={order.status === "confirmed" ? "Reprogramar" : "Cambiar entrega"} onPress={() => change("move")} disabled={busy} />
             )}
@@ -862,11 +981,7 @@ function LineSheet({
                   Para cancelar, devuelve primero el importe recibido y registra la devolución.
                 </Text>
               ) : (
-                <GhostButton
-                  label="Cancelar pedido"
-                  disabled={busy}
-                  onPress={() => advance(order, "cancelled")}
-                />
+                <CancelPreparation orders={[order]} busy={busy} cancel={v => advance(order,"cancelled",v)} />
               ))}
           </>
         )}

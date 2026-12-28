@@ -110,8 +110,7 @@ export function CostSettings({
       busy={busy}
     >
       <Text style={s.text}>
-        Guarda lo que conozcas. Puedes completar lo demás después y adaptar cada receta sin cambiar esta
-        configuración.
+        Guarda lo que conozcas. Se aplicará a las recetas nuevas. Las anteriores y los pedidos ya cotizados conservan sus costos.
       </Text>
       <CostGuide
         profile

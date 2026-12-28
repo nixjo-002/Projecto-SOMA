@@ -65,6 +65,7 @@ export function Directory({
   );
 }
 export function BusinessHome({
+  configure,
   costs,
   sell,
   personalize,
@@ -74,6 +75,7 @@ export function BusinessHome({
   startOrder,
   edit,
 }: Props & {
+  configure: () => void;
   costs: ReactNode;
   sell: (product?: string) => void;
   personalize: () => void;
@@ -369,6 +371,10 @@ export function BusinessHome({
           alerts={plan.first ? brief.alerts.filter((a) => a !== brief.shoppingAlert) : brief.alerts}
         />
       )}
+      {setup && data.activity==="preparations" && !data.products.length && <PurchaseRow
+        icon="options-outline" title="Cómo quiero trabajar"
+        hint={data.stock.manualProducts?"Ajustar el inventario o la venta sin receta.":"¿Ya sabes tu precio? Puedes activar la venta sin receta aquí."}
+        onPress={configure} />}
       {costs}
     </>
   );

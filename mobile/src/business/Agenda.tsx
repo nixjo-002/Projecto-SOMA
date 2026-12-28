@@ -4,7 +4,8 @@ import { orderEntry } from "./guidance";
 import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
-import { balances } from "./navigation";
+import { BusinessInput } from "./BusinessInput";
+import { balances, historyRows } from "./navigation";
 import { Browse } from "./Browse";
 import { OrderPreview } from "./OrderPreview";
 import { PanelSummary, QuickAction } from "./PanelSummary";
@@ -42,6 +43,7 @@ export function Agenda({
 } & Props) {
   const [filter, select] = useState<"open" | "work" | "due" | "history">(initialFilter);
   const [limit, more] = useState(8);
+  const [term, search] = useState("");
   const [untilToday, limitDates] = useState(todayOnly);
   const today = untilToday ? todayEcuador() : (data.cash?.today ?? todayEcuador());
   const scoped = filter === "due" && untilToday;
@@ -51,18 +53,14 @@ export function Agenda({
     : deliveriesOnly
       ? data.orders.filter((o) => o.delivery.startsWith(today))
       : data.orders;
-  const orders =
-    filter === "work"
+  const orders = filter === "history"
+    ? historyRows(visible, data.customers, term)
+    : filter === "work"
       ? []
-      : saleRows(
-          visible.filter((o) =>
-            filter === "open" ? openOrder(o) : filter === "due" ? due(o) > 0 : !openOrder(o),
-          ),
-        );
+      : saleRows(visible.filter((o) => filter === "open" ? openOrder(o) : due(o) > 0));
   const groupDay = (o: Order) => (filter === "due" ? collectionDay(o, today) : o.delivery.slice(0, 10));
   if (filter === "due") orders.sort((a, b) => groupDay(a).localeCompare(groupDay(b)));
   if (filter === "open") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
-  if (filter === "history") orders.reverse();
   const { due: pending, delivered } = balances(visible);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
@@ -184,14 +182,29 @@ export function Agenda({
         ]}
         onChange={(v) => {
           limitDates(false);
+          search("");
           select(v);
           more(8);
         }}
       />
+      {filter === "history" && (term || orders.length > 4) ? (
+        <View style={{ gap: space.small }}>
+          <BusinessInput
+            placeholder="Cliente, teléfono, producto o fecha"
+            accessibilityLabel="Buscar en el historial de pedidos"
+            value={term}
+            returnKeyType="search"
+            autoCorrect={false}
+            onChangeText={(text) => { search(text); more(8); }}
+          />
+          {!!term && <GhostButton label={"Limpiar búsqueda · " + orders.length + " resultados"}
+            onPress={() => { search(""); more(8); }} />}
+        </View>
+      ) : null}
       {filter === "work" ? (
         <WorkshopTimeline session={session} go={go} data={data} days={days} lines={jobs} open={open} />
       ) : (
-        !orders.length && <Text style={s.text}>No hay pedidos en esta sección.</Text>
+        !orders.length && <Text style={s.text}>{term ? "Prueba con otro dato o fecha." : "No hay pedidos en esta sección."}</Text>
       )}
       {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>

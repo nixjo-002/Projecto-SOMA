@@ -232,7 +232,7 @@ function Business({ session }: { session: Session }) {
               </Card>
             )}
             {!section && (
-              <BusinessHome sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+              <BusinessHome configure={()=>showOptions(true)} sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
               <CashPanel
@@ -273,7 +273,7 @@ function Business({ session }: { session: Session }) {
               <Purchases updating={loading || !!error} sell={sellNow} edit={setEdit} data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && data.stock.inventoryMode !== "off" && (
-              <Inventory key={page} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
+              <Inventory key={page} review={page==="stock/review"} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda
@@ -449,10 +449,12 @@ function Business({ session }: { session: Session }) {
           }}
         />
       )}
-      {optionsOpen && data && <BusinessOptions session={session} stock={data.stock} close={() => showOptions(false)} saved={() => {
+      {optionsOpen && data && <BusinessOptions session={session} stock={data.stock} close={() => showOptions(false)} saved={(review) => {
         showOptions(false);
         setPage("results");
-        void load();
+        void refresh().then(fresh => {
+          if (review && fresh && fresh.stock.inventoryMode !== "off") setPage("stock/review");
+        });
       }} />}
       {teamOpen && data && <TeamSheet key={data.shop.id} session={session} shop={data.shop} close={() => showTeam(false)} />}
       {menu && data && (

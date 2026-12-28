@@ -200,3 +200,19 @@ export function searchRows<T>(rows: T[], term: string, label: (row: T) => string
     return words.every((w) => value.includes(w));
   });
 }
+
+export function historyRows(orders: Order[], customers: Workshop["customers"], term: string) {
+  const closed = orders.filter((order) => !openOrder(order));
+  const rows = saleRows(closed).reverse();
+  if (!term.trim()) return rows;
+  const people = new Map(customers.map((c) => [c.id, c.name + " " + c.phone]));
+  const key = (o: Order) => o.cart ?? o.quote;
+  const labels = new Map<string, string[]>();
+  for (const o of closed) {
+    const id = key(o);
+    const day = o.delivery.slice(0, 10);
+    if (!labels.has(id)) labels.set(id, [people.get(o.customer) ?? "", day, day.split("-").reverse().join("/")]);
+    labels.get(id)!.push(o.product);
+  }
+  return searchRows(rows, term, (row) => labels.get(key(row))!.join(" "));
+}

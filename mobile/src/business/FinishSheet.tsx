@@ -135,6 +135,7 @@ export function FinishSheet({
       onClose={close}
     >
       <OrderInstructions notes={order.notes} />
+      {run.withoutStock && <Text style={s.small}>El pedido cubre la tanda completa. Las porciones extra quedan sin seguimiento y no se cuentan como desperdicio.</Text>}
       {plan?.extra && (
         <Text style={s.label}>
           Adicional · {plan.quantity} × {plan.extra.name}

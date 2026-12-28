@@ -12,6 +12,7 @@ import { palette } from "./panelIdentity";
 import { orderEntry, saleUnit } from "./guidance";
 import { money, portions, type Workshop } from "./model";
 import {
+  madeSeparately,
   manualRecipeCost,
   counterTotal,
   directBalance,
@@ -99,7 +100,10 @@ export function CounterSaleSheet({
   const product = choice?.product;
   const recipeEstimate = product && manualRecipeCost(data, product);
   const unit = product && saleUnit(product);
-  const items = options.filter((o) => (outside ? !o.available && !o.product.stockOffer : !!o.units));
+  const flexible = data.stock.inventoryMode === "flexible";
+  const manual = options.filter(o => !o.product.stockOffer && (!o.available || (flexible && o.product.recipe)))
+    .map(o => o.available ? madeSeparately(o) : o);
+  const items = outside ? manual : options.filter(o => o.units);
   const partial = options.filter((o) => o.available && !o.units);
   const total = counterTotal(count, price);
   const balance = product && !choice?.available ? directBalance(count, price, cost, product.packaging) : null;
@@ -119,6 +123,10 @@ export function CounterSaleSheet({
   function edit(c: Choice, quick = false) {
     if (pending.current) return;
     const prior = cart.find((l) => l.choice.product.id === c.product.id);
+    if(prior && !!prior.choice.available !== !!c.available){
+      fail("Ya agregaste este producto con otro origen. Quítalo del carrito para cambiarlo.");
+      return;
+    }
     const price = prior?.price ?? c.product.price;
     if (quick && c.available) {
       change({ choice: c, quantity: (prior?.quantity ?? 0) + 1, price });
@@ -235,6 +243,7 @@ export function CounterSaleSheet({
       {choice && product && unit ? (
         <>
           <View style={{ gap: 4 }}>
+            {choice.separate && <Text style={s.label}>Preparado aparte · Las porciones registradas se conservan.</Text>}
             <Eyebrow>{choice.available ? "Del inventario" : "Venta directa"}</Eyebrow>
             <Text style={s.title}>{product.name}</Text>
             <Text style={s.text}>
@@ -456,9 +465,9 @@ export function CounterSaleSheet({
               <GhostButton label="Registrar compra" onPress={restock} />
             </>
           )}
-          {options.some((o) => !o.available && !o.product.stockOffer) && options.some((o) => o.units) && (
+          {manual.length > 0 && options.some((o) => o.available) && (
             <GhostButton
-              label={outside ? "Volver al inventario" : "Ver productos con costo manual"}
+              label={outside ? "Volver al inventario" : flexible ? "Lo preparé aparte · Sin descontar" : "Ver productos con costo manual"}
               onPress={() => {
                 toggle(!outside);
                 fail("");

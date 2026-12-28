@@ -2,7 +2,27 @@
 
 Auditoría local del 27 de diciembre de 2026 sobre `c4b32138`. La pregunta central es si alguien que vende desde casa puede saber qué debe entregar, cuánto cobró, qué debe y cuánto ganó sin llevar una segunda libreta.
 
-## Dictamen
+## Seguimiento de las correcciones locales
+
+El dictamen y las observaciones que siguen a esta sección describen la versión auditada. El recorrido de caja posterior a las correcciones se ejecutó en PostgreSQL local. La vela, la compra de harina y los dos cobros de la torta dejaron $19 en caja, $0 pendientes del cliente y $4 por pagar al proveedor. El pago final dejó $15.
+
+| Caso | Comportamiento actual y criterio de revisión |
+|---|---|
+| A1 | Al cancelar una preparación, elegir nada, parte o todo. Con cero uso se revierte el retiro y el costo de esa preparación queda en cero. El uso parcial aplica el mismo porcentaje a los ingredientes de todas las preparaciones en curso de la venta. Se devuelven unidades enteras y se conservan los vencimientos. Los productos ya terminados conservan su costo. |
+| A2 | Con el inventario apagado se omiten faltantes estimados en caja, compras y proveedores. Las cuentas por pagar siguen vigentes. |
+| A3 | El inicio ofrece acceso a Cómo trabajo. Desactivar el alta sin receta permite seguir editando precios de productos manuales existentes. Las ventas anteriores conservan el precio registrado. |
+| A4 | La deuda de una nueva compra manual toma la fecha de la compra. Se mantienen las fechas históricas. |
+| A5 | Sin seguimiento, el costo de la tanda corresponde al pedido y el exceso queda sin clasificar como desperdicio. También se cubre la pausa entre inicio y cierre. |
+| A6 | En modo flexible se puede vender una torta preparada aparte aunque quede una porción suelta. Esa porción permanece disponible. |
+| A7 | Se conserva la preferencia de modo estricto para nuevas pausas. Al reactivar hay revisión voluntaria por lote. El recuento actualiza existencias sin crear pagos ni ventas durante la pausa. |
+| A8 | Antes de preparar se puede modificar el producto, cantidad, precio y adicionales, con revisión del saldo y la agenda. Cambiar cliente exige que todas las líneas sigan confirmadas. Una línea retirada de una venta sin cobros se conserva cancelada. Una preparación iniciada permite corregir notas. Los anticipos y revisiones quedan registrados. |
+| A9 | Hay borradores locales de receta y del formulario de pedido por cotización, protección de reintentos de receta y búsqueda del historial por cliente, teléfono, producto o fecha. Una coincidencia en el segundo producto recupera toda la venta. |
+
+Pasaron 539 pruebas móviles, 51 unitarias de negocios, 66 de integración con PostgreSQL y 148 de pasarela. También pasaron la comprobación de tipos móvil, el análisis estático del código revisado, las compilaciones de servidor y web y la exportación Android. Las migraciones locales son 1798333100000 y 1798333200000.
+
+Con 1.095 pedidos entregados, cuatro mediciones de preparación del panel en servidor local dieron 177, 169, 164 y 166 ms. La respuesta aún incluye el historial y pesó 1.050.219 bytes. La consulta móvil se probó con datos sintéticos. Falta medir apertura y búsqueda en el teléfono, comprobar la interrupción de Android, la sesión vencida, el corte de red y la concurrencia desde dos equipos reales. También siguen pendientes la prueba de cámara con facturas en campo y el recorrido sin asistencia con una persona nueva.
+
+## Dictamen original
 
 El recorrido normal funciona, incluida la separación entre cobro y entrega. La mayor dificultad aparece al cambiar de forma de trabajo a mitad del día. Pausar el inventario oculta controles, pero quedan cálculos que presuponen que el negocio tiene cero ingredientes. Además, iniciar una preparación se interpreta como haber consumido materiales. Una persona que pulsó por error puede terminar con una pérdida en el cierre.
 

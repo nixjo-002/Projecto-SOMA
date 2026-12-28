@@ -52,7 +52,11 @@ export function counterChoices(products: Product[], lots: SaleLot[], today: stri
     })
     .sort((a, b) => Number(!!b.units) - Number(!!a.units));
 }
-export type Choice = ReturnType<typeof counterChoices>[number];
+export type Choice = ReturnType<typeof counterChoices>[number] & {separate?:boolean};
+export function madeSeparately(choice:Choice): Choice {
+  if(!choice.product.recipe || choice.product.stockOffer) return choice;
+  return {...choice,available:0,units:0,separate:true};
+}
 export function counterInput(
   choice: Choice,
   count: string,
@@ -100,7 +104,7 @@ export function capacity(choice: Choice, cart: Line[]) {
   const used = cart.reduce(
     (sum, line) =>
       sum +
-      (line.choice.product.id !== choice.product.id &&
+      (line.choice.available && line.choice.product.id !== choice.product.id &&
       (choice.product.stockOffer
         ? line.choice.product.stockOffer === choice.product.stockOffer
         : line.choice.product.recipe === choice.product.recipe)
@@ -126,7 +130,7 @@ export function cartItems(cart: Line[]) {
     price,
     ...(choice.available || choice.product.stockOffer
       ? { source: "stock", unitCost: undefined }
-      : { source: "external", unitCost }),
+      : { source: "external", unitCost, ...(choice.separate && {separate:true}) }),
   }));
 }
 

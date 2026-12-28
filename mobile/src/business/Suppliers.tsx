@@ -45,7 +45,7 @@ type Result = {
 type Props = { data: Workshop; session: Session };
 
 function Details({ row, data, session, close }: { row: Supplier; close: () => void } & Props) {
-  const [tab, select] = useState<"order" | "history" | "contact">("order");
+  const [tab, select] = useState<"order" | "history" | "contact">(data.stock.inventoryMode === "off" ? "history" : "order");
   const [result, set] = useState<Result>();
   const [draft, edit] = useState<Profile>();
   const [error, fail] = useState("");
@@ -113,7 +113,7 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
         <Segmented
           value={tab}
           options={[
-            { value: "order", label: "Pedido" },
+            ...(data.stock.inventoryMode === "off" ? [] : [{ value: "order" as const, label: "Pedido" }]),
             { value: "history", label: "Compras" },
             { value: "contact", label: "Contacto" },
           ]}

@@ -20,6 +20,7 @@ export type Component = {
   uses?: { role: CakeRole; quantity: number }[];
 };
 export type Recipe = Version & {
+  requestId?:string;
   pictured?: boolean;
   stages?: Stage[];
   components: Component[];

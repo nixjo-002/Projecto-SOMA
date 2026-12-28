@@ -41,6 +41,8 @@ import { stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawA
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = {
   opening: "Inventario inicial",
+  count: "Recuento físico",
+  return: "Reintegro por cancelación",
   purchase: "Compra",
   discard: "Baja",
   start: "Consumo",
@@ -65,13 +67,14 @@ export function Inventory(
   props: Props & {
     prepare: () => void;
     expiryOnly?: boolean;
-    initialOpening?: boolean;
+    initialOpening?: boolean; review?: boolean;
     resume: () => void;
     purchases: () => void;
     orders: () => void;
   },
 ) {
   const { data } = props;
+  const [counting, count] = useState<Lot>();
   const [summary, recordOpening] = useState("");
   const [opening, showOpening] = useState(!!props.initialOpening);
   const { lots, events } = data.stock;
@@ -134,6 +137,9 @@ export function Inventory(
             </>
           )}
 
+          {(data.stock.pausedAt || props.review) && <Details label={data.stock.pausedAt ? "Revisar cantidades · Pausa del " + data.stock.pausedAt : "Revisar cantidades"} initiallyOpen={props.review}>
+            <Text style={s.small}>Compara lo que tienes hoy con los saldos anteriores. En cada lote puedes registrar la cantidad real sin duplicar compras ni gastos.</Text>
+          </Details>}
           {lots.length > 0 ? (
             <PanelSummary
               theme={theme}
@@ -283,7 +289,7 @@ export function Inventory(
                   )}
                   <Details
                     label={"Ver " + lotCount(g.lots.length) + " y registrar bajas"}
-                    initiallyOpen={expiryOnly || !!g.expired}
+                    initiallyOpen={props.review || expiryOnly || !!g.expired}
                   >
                     {g.lots.map((l) => {
                       const detail = describe(data, l);
@@ -300,6 +306,7 @@ export function Inventory(
                               {l.expiry.split("-").reverse().join("/")}
                             </Text>
                           )}
+                          {data.activity==="preparations" && !expired(l,today) && <ItemAction icon="calculator-outline" label="Recontar" item={detail.name??detail.origin} onPress={()=>count(l)} />}
                           <ItemAction
                             icon="remove-circle-outline"
                             label="Dar de baja"
@@ -353,6 +360,7 @@ export function Inventory(
                         : "Costo manual · Sin salida de inventario"}
                   </Text>
                 )}
+                {kind==="count" && <Text style={s.small}>Antes · {Number(v.before)/(v.prepared?1:100)} {v.unit} · Ahora · {Number(v.after)/(v.prepared?1:100)} {v.unit}</Text>}
                 {kind === "purchase" && (
                   <Text style={s.small}>
                     Al recibir · Pagaste {money(v.paid ?? v.cents)}
@@ -372,6 +380,7 @@ export function Inventory(
           </Browse>
         </>
       )}
+      {counting && <Recount {...props} lot={counting} close={()=>count(undefined)} />}
       {opening && (
         <OpeningSheet
           {...props}
@@ -778,4 +787,31 @@ export function StockSheet({
       <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
     </>
   );
+}
+
+function Recount({data,session,refresh,lot,close}:Props & {lot:Lot;close:()=>void}){
+  const item=describe(data,lot);
+  const [input,change]=useState("");
+  const [error,fail]=useState("");
+  const [busy,wait]=useState(false);
+  async function save(){
+    if(busy)return;
+    wait(true);
+    try{
+      const actual=lot.recipe?numberField(input,"Porciones",false,0):/^0([.,]0{1,2})?$/.test(input.trim())?0:rawAmount(input,item.unit,"Cantidad");
+      if(actual===lot.remaining) return close();
+      await api("business/recount",session,{version:data.stock.version,lot:lot.id,amount:actual});
+      close();
+      refresh();
+    }catch(e){fail(e instanceof Error?e.message:"No se guardó el recuento.");wait(false);}
+  }
+  return <Sheet visible title="Recuento físico" subtitle={item.name+" · "+item.origin} busy={busy} onClose={close}>
+    <Text style={s.text}>En este lote figuran {item.amount} {item.unit}. Escribe el total que tienes, no la diferencia.</Text>
+    <Field label={"Cantidad real en "+item.unit}>
+      <BusinessInput value={input} onChangeText={change} keyboardType={lot.recipe||item.unit==="u"?"number-pad":"decimal-pad"} accessibilityLabel="Cantidad real"/>
+    </Field>
+    <Text style={s.small}>Ajusta únicamente este lote y conserva su costo proporcional. No mueve dinero ni anota pérdidas. Si desperdiciaste producto, usa Dar de baja.</Text>
+    <FormError text={error}/>
+    <PrimaryButton label="Guardar recuento" busy={busy} onPress={save}/>
+  </Sheet>;
 }

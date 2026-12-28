@@ -13,6 +13,8 @@ export const next: Partial<Record<Status, Status>> = {
   ready: "delivered",
 };
 export type Order = {
+  revision?: number;
+  changes?: {through?:number; customerName?:string; at:string; name:string; quantity:number; sale:number; notes:string; customer:string}[] | null;
   pickupHistory?: string[];
   cart?: string | null;
   webRequest?: boolean;
