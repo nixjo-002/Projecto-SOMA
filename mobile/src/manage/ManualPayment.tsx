@@ -26,7 +26,7 @@ import {
 } from "../member/finance/kit";
 import { money, shortDay } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { cents, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
+import { cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
@@ -75,6 +75,11 @@ export function ManualPayment(props: Props) {
   const amount = receipt?.amount != null ? (receipt.amount / 100).toFixed(2) : text;
   const total = cents(amount);
   const [edits, edit] = useState<Record<string, string> | null>(null);
+  const [undo, saveUndo] = useState<{ values: typeof edits; id: string } | null>(null);
+  const change = (next: typeof edits) => {
+    saveUndo(null);
+    edit(next);
+  };
   const [future, expand] = useState<string[]>([]);
   const [zoom, enlarge] = useState(false);
   const [reload, retry] = useState(0);
@@ -120,7 +125,7 @@ export function ManualPayment(props: Props) {
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
-  const [opened, setOpened] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string[]>([member]);
   const plan = paymentDistribution(data, member, total, edits);
   const { values, sections } = plan;
   const ready =
@@ -196,7 +201,9 @@ export function ManualPayment(props: Props) {
     show("");
     imageFailure(false);
     write("");
-    edit(null);
+    change(null);
+    setOpened([member]);
+    expand([]);
     fail("");
   };
   const [savings, setSavingsMode] = useState(false);
@@ -242,7 +249,16 @@ export function ManualPayment(props: Props) {
   };
   const editMode = data && (!selected || receipt) && (lines.length || data.family?.people.length) && !confirm;
   const difference = plan.left < 0 ? "Exceso" : "Faltan";
-  const reviewButton = <PrimaryButton label="Revisar distribución" disabled={!ready}
+  const reviewLabel = !receipt || ready ? "Revisar distribución"
+    : imageFailed ? "Recarga la foto para continuar"
+    : !total ? "Ingresa el monto recibido"
+    : plan.duplicate || (plan.shared && !plan.linked) ? "Vuelve a consultar los saldos"
+    : plan.invalid ? "Corrige los importes marcados"
+    : plan.priority ? "Completa primero al remitente"
+    : plan.left > 0 ? "Por repartir · " + dollars(plan.left)
+    : plan.left < 0 ? "Retira " + dollars(-plan.left) + " del reparto"
+    : "Verificando la foto…";
+  const reviewButton = <PrimaryButton label={reviewLabel} disabled={!ready}
     onPress={() => { Keyboard.dismiss(); review(true); }} />;
   return (
     <Sheet
@@ -416,7 +432,8 @@ export function ManualPayment(props: Props) {
                 receipt && receipt.amount === null ? "Comprueba el valor en la imagen y escríbelo." : undefined
               }
             >
-              <MoneyBox value={text} onChange={write} />
+              <MoneyBox value={text} onChange={v => { saveUndo(null); write(v); }} />
+              {!!text && !total && <Text style={s.warning}>Escribe un monto positivo con hasta dos decimales.</Text>}
             </Field>}
             <View style={s.card}>
               <Text style={s.name}>
@@ -433,25 +450,51 @@ export function ManualPayment(props: Props) {
               <Text style={s.caption}>
                 Primero se cubren los vencimientos más antiguos. Cada abono cubre el cargo y después su multa.
               </Text>
-              {edits && <GhostButton label="Restablecer sugerencia" onPress={() => ask({ title: "¿Restablecer la sugerencia?", message: "Se reemplazará el reparto manual por los cargos exigibles del remitente.", actions: [{ label: "Restablecer", onPress: () => edit(null) }, { label: "Cancelar", tone: "cancel" }] })} />}
-              {sections.length > 1 && <Note>El resto queda sin asignar hasta que elijas los cargos de cada familiar.</Note>}
+              {edits && <GhostButton label="Restablecer sugerencia" onPress={() => ask({ title: "¿Restablecer la sugerencia?", message: "Se reemplazará el reparto manual por los cargos exigibles del remitente.", actions: [{ label: "Restablecer", onPress: () => change(null) }, { label: "Cancelar", tone: "cancel" }] })} />}
+              {plan.duplicate && <FormError text="Hay cargos repetidos. Cierra y vuelve a abrir el comprobante antes de continuar." />}
+              {sections.length > 1 && !plan.linked && <FormError text="No se pudo verificar el vínculo familiar. Actualiza los datos antes de repartir." />}
+              {sections.length > 1 && plan.left > 0 && <Text style={s.caption}>
+                {sections[0].due ? "Completa lo exigible del remitente antes de repartir a la familia."
+                  : "Elige a quién abonar. Los anticipos se asignan uno por uno."}
+              </Text>}
               {sections.map((section, index) => {
                 const expanded = future.includes(section.id);
-                const open = !index || opened.includes(section.id);
+                const open = sections.length === 1 || opened.includes(section.id);
+                const hasFutureError = section.invalid && section.lines.some(line =>
+                  line.day > data.today && lineError(line, values[line.id] ?? ""));
+                const fill = !plan.invalid && (!index || (plan.linked && !sections[0].due))
+                  ? Math.min(plan.left, section.due) : 0;
+                const showFill = fill > 0 && (sections.length > 1 || section.lines.length > 1);
                 return (
                   <View key={section.id} style={{ gap: 10 }}>
                     {sections.length > 1 && (
-                      <Tap accessibilityRole={index ? "button" : "text"} accessibilityState={{ expanded: open }}
-                        disabled={!index} style={[s.line, { minHeight: 46 }]}
+                      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }}
+                        style={[s.line, { minHeight: 46 }]}
                         onPress={() => setOpened(open ? opened.filter(id => id !== section.id) : [...opened, section.id])}>
                         <View style={{ flex: 1 }}>
                           <Text style={s.name}>{section.name}</Text>
-                          <Text style={s.caption}>{index ? "Familiar" : "Remitente"}</Text>
+                          <Text style={s.caption}>{index ? "Familiar" : "Remitente"} · {section.due ? "Faltan " + dollars(section.due) + " hasta hoy" : "Cubierto hasta hoy"}</Text>
+                          {section.advance > 0 && <Text style={s.caption}>Anticipo incluido · {dollars(section.advance)}</Text>}
+                          {section.invalid && <Text style={s.warning}>Revisa los importes de esta persona.</Text>}
                         </View>
                         <Text style={s.name}>{dollars(section.subtotal)}</Text>
-                        {!!index && <Ionicons name={open ? "chevron-up" : "chevron-down"} color={brand.forest} size={18} />}
+                        <Ionicons name={open ? "chevron-up" : "chevron-down"} color={brand.forest} size={18} />
                       </Tap>
                     )}
+                    {showFill && <Tap accessibilityRole="button"
+                      accessibilityLabel={"Abonar " + dollars(fill) + " a " + section.name + " en cargos hasta hoy"}
+                      style={s.fillDue}
+                      onPress={() => {
+                        const next = fillDue(plan, section.id);
+                        if (!next) return;
+                        Keyboard.dismiss();
+                        saveUndo({ values: edits, id: section.id });
+                        edit(next);
+                      }}>
+                      <Text style={s.fillText}>Abonar {dollars(fill)} · hasta hoy</Text>
+                    </Tap>}
+                    {undo?.id === section.id && <GhostButton label="Deshacer último abono"
+                      onPress={() => change(undo.values)} />}
                     {open && !section.lines.some(l => l.day <= data.today || expanded) &&
                       <Text style={s.caption}>Sin cargos exigibles hoy.</Text>}
                     {open && section.lines
@@ -460,7 +503,8 @@ export function ManualPayment(props: Props) {
                         const value = values[l.id] ?? "";
                         const assigned = cents(value);
                         const target = quickAmount(l, value, plan.left);
-                        const add = target > assigned;
+                        const problem = lineError(l, value);
+                        const add = !problem && target > assigned && (!index || (plan.linked && !sections[0].due));
                         return <View key={l.id}>
                         <View style={s.line}>
                           <View style={{ flex: 1, gap: 3 }}>
@@ -478,27 +522,30 @@ export function ManualPayment(props: Props) {
                             keyboardType="decimal-pad"
                             selectTextOnFocus
                             placeholder="0.00"
-                            onChangeText={(v) => edit({ ...values, [l.id]: v })}
+                            onChangeText={(v) => change({ ...values, [l.id]: v })}
                           />
                         </View>
-                        {assigned > l.base + l.fine && <Text style={{ color: "#9B3E20" }}>Máximo {dollars(l.base + l.fine)}</Text>}
+                        {problem && <Text accessibilityRole="alert" style={s.warning}>
+                          {problem === "limit" ? "Máximo " + dollars(l.base + l.fine) : "Usa un valor positivo con hasta dos decimales."}
+                        </Text>}
                         {(add || !!value) && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
                           {add && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · " + l.label + " · añadir " + dollars(target - assigned)}
                             style={s.quick} onPress={() => {
                               Keyboard.dismiss();
-                              edit({ ...values, [l.id]: (target / 100).toFixed(2) });
+                              change({ ...values, [l.id]: (target / 100).toFixed(2) });
                             }}>
                             <Text style={s.name}>Añadir {dollars(target - assigned)}</Text>
                           </Tap>}
                           {!!value && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · quitar abono de " + l.label}
-                            style={s.quick} onPress={() => edit({ ...values, [l.id]: "" })}>
+                            style={s.quick} onPress={() => change({ ...values, [l.id]: "" })}>
                             <Text style={s.caption}>Quitar</Text>
                           </Tap>}
                         </View>}
                         </View>;
                       })}
                     {open && section.lines.some(l => l.day > data.today) &&
-                      <GhostButton label={expanded ? "Ocultar cargos futuros" : "Mostrar cargos futuros"}
+                      <GhostButton label={expanded ? "Ocultar cargos futuros" : hasFutureError ? "Corregir cargos futuros" : section.advance > 0
+                        ? "Ver anticipos · " + dollars(section.advance) : "Mostrar cargos futuros"}
                         onPress={() => expand(expanded ? future.filter(id => id !== section.id) : [...future, section.id])} />}
                   </View>
                 );
@@ -514,6 +561,9 @@ export function ManualPayment(props: Props) {
   );
 }
 const s = StyleSheet.create({
+  warning: { color: "#9B3E20", fontWeight: "600", fontSize: 14 },
+  fillDue: { minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 12, backgroundColor: "#E6F2EA", borderRadius: 14 },
+  fillText: { fontSize: 15, color: brand.forest, fontWeight: "700" },
   imageButton: { width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
   summary: { flexDirection: "row", paddingHorizontal: 18, paddingVertical: 8, backgroundColor: "#E6F2EA", gap: 6 },
   quick: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center", backgroundColor: "#EEF5EF", borderRadius: 12, marginTop: 4 },

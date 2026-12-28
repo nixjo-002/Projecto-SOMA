@@ -196,3 +196,17 @@ describe('comprobante elegido en la app', () => {
       expect(managementTarget(path)).toBe(false);
   });
 });
+
+describe('herramientas de Caja y Capital', () => {
+  it.each(['pagos&view=tools', 'capital'])('verifica el grupo antes de abrir %s', async tab => {
+    const path = '/admin/groups/sol?tab=' + tab;
+    expect(managementTarget(path)).toBe(true);
+    expect(managementTarget(path + '&other=1')).toBe(false);
+    for (const can_manage of [true, false]) {
+      upstream.mockResolvedValueOnce(Response.json({ active: true, sessionId: 'session-1' }))
+        .mockResolvedValueOnce(Response.json([{ slug: 'sol', can_manage }]));
+      const response = await mobileSession(request(path, token('user')));
+      expect(response.status).toBe(can_manage ? 303 : 403);
+    }
+  });
+});

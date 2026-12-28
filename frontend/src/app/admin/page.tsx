@@ -194,6 +194,7 @@ function AdminPageContent() {
     const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
 
     // Confirmation & Toast State
+    const [confirming, setConfirming] = useState(false);
     const [confirmData, setConfirmData] = useState<{
         isOpen: boolean;
         title: string;
@@ -226,12 +227,19 @@ function AdminPageContent() {
         }
     };
 
+    const selectionNames = (ids: string[]) => {
+        const selection = new Set(ids);
+        return users.filter(user => selection.has(user.id)).map(user =>
+            formatMemberName(user) + (user.cedula ? ' · …' + user.cedula.slice(-4) : '')
+        ).join('\n');
+    };
+
     // Actions
     const handleBulkApprove = async (ids: string[]) => {
         setConfirmData({
             isOpen: true,
             title: '¿Aprobar Usuarios?',
-            message: `Vas a aprobar acceso a ${ids.length} usuarios seleccionados.`,
+            message: `Vas a aprobar acceso a ${ids.length} usuarios seleccionados.\n\n${selectionNames(ids)}`,
             type: 'success',
             action: async () => {
                 try {
@@ -259,7 +267,7 @@ function AdminPageContent() {
         setConfirmData({
             isOpen: true,
             title: '¿Suspender Usuarios?',
-            message: `Estás a punto de suspender a ${ids.length} usuarios.`,
+            message: `Estás a punto de suspender a ${ids.length} usuarios.\n\n${selectionNames(ids)}`,
             type: 'error',
             action: async () => {
                 try {
@@ -365,7 +373,7 @@ function AdminPageContent() {
         setConfirmData({
             isOpen: true,
             title: '¿Eliminar Usuarios Permanentemente?',
-            message: `Vas a eliminar ${ids.length} usuarios. Esta acción es IRREVERSIBLE. Si alguno tiene pagos o préstamos registrados no se eliminará ninguno: suspéndelos desde su grupo.`,
+            message: `Vas a eliminar ${ids.length} usuarios. Esta acción es IRREVERSIBLE. Si alguno tiene pagos o préstamos registrados no se eliminará ninguno: suspéndelos desde su grupo.\n\n${selectionNames(ids)}`,
             type: 'error',
             action: async () => {
                 try {
@@ -376,6 +384,7 @@ function AdminPageContent() {
                     });
                     if (res.ok) {
                         showToast('Usuarios eliminados correctamente', 'success');
+                        setSelectedUsers(new Set());
                         fetchUsers();
                     } else {
                         const data = await res.json();
@@ -455,7 +464,7 @@ function AdminPageContent() {
                     {/* Stats Cards */}
                     <div className="grid grid-cols-2 gap-3 mb-4 md:gap-6 md:mb-8">
                         <div
-                            onClick={() => setStatusFilter(statusFilter === 'pending' ? null : 'pending')}
+                            onClick={() => { setSelectedUsers(new Set()); setStatusFilter(statusFilter === 'pending' ? null : 'pending'); }}
                             className={`p-4 md:p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between group hover:shadow-md transition-all cursor-pointer ${statusFilter === 'pending' ? 'bg-amber-50 ring-2 ring-amber-500 shadow-amber-100' : 'bg-white'}`}
                         >
                             <div>
@@ -469,7 +478,7 @@ function AdminPageContent() {
                         </div>
 
                         <div
-                            onClick={() => setStatusFilter(statusFilter === 'active' ? null : 'active')}
+                            onClick={() => { setSelectedUsers(new Set()); setStatusFilter(statusFilter === 'active' ? null : 'active'); }}
                             className={`p-4 md:p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between group hover:shadow-md transition-all cursor-pointer ${statusFilter === 'active' ? 'bg-emerald-50 ring-2 ring-emerald-500 shadow-emerald-100' : 'bg-white'}`}
                         >
                             <div>
@@ -492,6 +501,8 @@ function AdminPageContent() {
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                         <UserTable
                             users={filteredUsers}
+                            selectedIds={selectedUsers}
+                            setSelected={setSelectedUsers}
                             onApprove={handleBulkApprove}
                             onSuspend={handleBulkSuspend}
                             onVerifyWhatsapp={handleVerifyWhatsapp}
@@ -509,8 +520,12 @@ function AdminPageContent() {
             {/* Modals */}
             <ConfirmationModal
                 isOpen={confirmData.isOpen}
-                onClose={() => setConfirmData(prev => ({ ...prev, isOpen: false }))}
-                onConfirm={confirmData.action}
+                loading={confirming}
+                onClose={() => { if (!confirming) setConfirmData(prev => ({ ...prev, isOpen: false })); }}
+                onConfirm={async () => {
+                    setConfirming(true);
+                    try { await confirmData.action(); } finally { setConfirming(false); }
+                }}
                 title={confirmData.title}
                 message={confirmData.message}
                 type={confirmData.type}

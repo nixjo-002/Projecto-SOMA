@@ -41,7 +41,7 @@ export function TimeProvider({ children }: { children: ReactNode }) {
         try {
             const res = await fetch('/api/time');
             const data = await res.json();
-            setConfig(data);
+            if (res.ok) setConfig(previous => previous ?? data);
         } catch (error) {
             console.error('Failed to fetch time config:', error);
         }
@@ -88,18 +88,17 @@ export function TimeProvider({ children }: { children: ReactNode }) {
 
     // 3. Set Time Action
     const setTime = async (date: Date | null) => {
-        try {
-            const body = JSON.stringify({ targetDate: date ? date.toISOString() : null });
-            const res = await fetch('/api/time', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body
-            });
-            const newData = await res.json();
-            setConfig(newData);
-        } catch (error) {
-            console.error('Error setting time:', error);
+        const res = await fetch('/api/time', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ targetDate: date ? date.toISOString() : null })
+        });
+        if (!res.ok) throw new Error('No se pudo actualizar el reloj');
+        const data = await res.json();
+        if (data?.isSimulated !== (date !== null) || !Number.isFinite(data.offset)) {
+            throw new Error('Respuesta de reloj inválida');
         }
+        setConfig(data);
     };
 
     return (

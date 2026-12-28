@@ -144,6 +144,7 @@ export default function PagosTab({
     const searchParams = useSearchParams();
     const pathname = usePathname();
     const navigation = useRouter();
+    const toolsOnly = searchParams.get('view') === 'tools';
     const review = searchParams.get('review');
     const payFor = searchParams.get('pay');
     const intake = payFor ? searchParams.get('intake') : null;
@@ -237,14 +238,14 @@ export default function PagosTab({
     // Comprobantes de WhatsApp detectados y sin resolver, para el badge "Comprobante
     // detectado" por miembro -- mismo endpoint que usaba RevisarPagosModal.
     useEffect(() => {
-        if (!groupId) return;
+        if (!groupId || toolsOnly) return;
         let cancelled = false;
         fetch(`/api/admin/receipt-review/pending-for-group/${groupId}`, { cache: 'no-store' })
             .then(res => (res.ok ? res.json() : []))
             .then(data => { if (!cancelled) setPendingReceipts(Array.isArray(data) ? data : []); })
             .catch(() => { if (!cancelled) setPendingReceipts([]); });
         return () => { cancelled = true; };
-    }, [groupId, voucherRefreshTrigger, queueTick]);
+    }, [groupId, voucherRefreshTrigger, queueTick, toolsOnly]);
 
     // «Por revisar» se pone al día solo: cada minuto, con la pestaña visible, vuelve a pedir
     // comprobantes y solicitudes (y al volver a la pestaña), sin recargar la página.
@@ -473,7 +474,7 @@ export default function PagosTab({
     const selectedMonthString = `${selectedMonthDate.getFullYear()}-${String(selectedMonthDate.getMonth() + 1).padStart(2, '0')}`;
 
     useEffect(() => {
-        if (!groupId) return;
+        if (!groupId || toolsOnly) return;
         const fetchCollections = async () => {
             try {
                 const res = await fetch(`/api/admin/charges/group/${groupId}/collections/${selectedMonthString}`);
@@ -518,12 +519,44 @@ export default function PagosTab({
             }
         };
         fetchCollections();
-    }, [groupId, selectedMonthString, collectionsRefresh]);
+    }, [groupId, selectedMonthString, collectionsRefresh, toolsOnly]);
 
     const totalCollected = monthlySummary.cuotas + monthlySummary.gestion + monthlySummary.agasajo + monthlySummary.capital + monthlySummary.interes + monthlySummary.actividad + monthlySummary.multas;
 
+    const toolbar = (
+        <div className={toolsOnly ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden"} role="toolbar" aria-label="Herramientas de Caja">
+            {([
+                { on: canCreateValues, label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
+                { on: groupConfig?.fees?.enabled, label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
+                { on: groupConfig?.loans?.enabled, label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
+                { on: groupConfig?.adminFee?.enabled, label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
+                { on: groupConfig?.extraActivity?.enabled, label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
+                { on: toolsOnly && capitalBooks, label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital`) },
+                { on: true, label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
+                { on: true, label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },
+            ]).filter(b => b.on).map(b => {
+                const Icon = b.icon;
+                return (
+                    <button key={b.label} type="button" onClick={b.onClick} className={toolsOnly
+                        ? "press flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-sm font-bold text-slate-800 shadow-sm active:bg-emerald-50"
+                        : "press flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm active:bg-emerald-50"}>
+                        <Icon className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                        {b.label}
+                        {'badge' in b && b.badge ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-black text-white">{b.badge}</span> : null}
+                    </button>
+                );
+            })}
+        </div>
+    );
+
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
+            {toolsOnly ? (
+                <section className="space-y-4">
+                    <h2 className="text-xl font-bold text-slate-900">Herramientas de Caja</h2>
+                    {toolbar}
+                </section>
+            ) : <>
             {/* Header Actions */}
             <div className="flex flex-col gap-3 sm:gap-5 sm:mb-2 w-full">
                 <div className="flex flex-col gap-3 sm:gap-4 w-full">
@@ -564,28 +597,7 @@ export default function PagosTab({
                         </div>
                     </div>
 
-                    {/* Celular: todas las herramientas de Caja en una fila deslizable de un toque,
-                        en vez de un desplegable + dos botones grandes encima de la lista. */}
-                    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden" role="toolbar" aria-label="Herramientas de Caja">
-                        {([
-                            { on: canCreateValues, label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
-                            { on: groupConfig?.fees?.enabled, label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
-                            { on: groupConfig?.loans?.enabled, label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
-                            { on: groupConfig?.adminFee?.enabled, label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
-                            { on: groupConfig?.extraActivity?.enabled, label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
-                            { on: true, label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
-                            { on: true, label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },
-                        ]).filter(b => b.on).map(b => {
-                            const Icon = b.icon;
-                            return (
-                                <button key={b.label} type="button" onClick={b.onClick} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm active:bg-emerald-50">
-                                    <Icon className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                                    {b.label}
-                                    {'badge' in b && b.badge ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-black text-white">{b.badge}</span> : null}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    {toolbar}
 
                     {/* Vistas anuales por concepto -- protagonistas: abren el modal con la
                         matriz miembro × mes + las acciones de gestión de cada área. */}
@@ -988,6 +1000,7 @@ export default function PagosTab({
                 </div>
             </div>
 
+            </>}
             {/* Modals */}
             <FineExplanationModal
                 fineExplanation={localFineExplanation}

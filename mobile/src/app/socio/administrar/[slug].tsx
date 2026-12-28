@@ -9,7 +9,7 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
+import { cashToolsPath, groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, display } from "../../../brand";
@@ -105,7 +105,7 @@ export default function GroupAdminScreen() {
   const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
-  const backLabel = parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+  const backLabel = location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
   const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
   return (
     <View style={st.fill}>
@@ -120,7 +120,7 @@ export default function GroupAdminScreen() {
         </View>
       </View>
       {cash.visible ? (
-        <NativeCash session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
+        <NativeCash search={cash.search} onTools={() => open(cashToolsPath(safeSlug))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
       {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       <View style={cash.visible ? st.hidden : st.fill}>
@@ -141,7 +141,7 @@ export default function GroupAdminScreen() {
       </View>
       <View style={[st.bottom, { paddingBottom: 5 + insets.bottom }]}>
         {groupPanels.map((item) => {
-          const selected = location?.tab === item.id;
+          const selected = (location?.tab === "capital" ? "pagos" : location?.tab) === item.id;
           return (
             <Tap key={item.id} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityState={{ selected }} onPress={() => open(groupPath(safeSlug, item.id))} style={st.bottomItem}>
               <View style={[st.navIcon, selected && st.navSelected]}>

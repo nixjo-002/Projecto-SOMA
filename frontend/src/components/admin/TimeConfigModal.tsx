@@ -29,24 +29,34 @@ export default function TimeConfigModal({ isOpen, onClose }: TimeConfigModalProp
             return;
         }
 
-        await setTime(combined);
-        setMessage({ text: 'Tiempo simulado establecido', type: 'success' });
-        setTimeout(() => {
-            setMessage(null);
-            onClose();
-        }, 1500);
+        await saveTime(combined);
     };
 
-    const handleReset = async () => {
-        await setTime(null);
-        setStagedDate('');
-        setStagedTime('');
-        setMessage({ text: 'Tiempo restaurado a la realidad', type: 'success' });
-        setTimeout(() => {
+    const [saving, setSaving] = useState(false);
+    const locked = saving || message?.type === 'success';
+    const saveTime = async (date: Date | null) => {
+        setSaving(true);
+        setMessage(null);
+        try {
+            await setTime(date);
+            setStagedDate('');
+            setStagedTime('');
+            setMessage({ text: date ? 'Tiempo simulado establecido' : 'Tiempo restaurado a la realidad', type: 'success' });
+        } catch {
+            setMessage({ text: 'No se pudo confirmar el cambio. Revisa la conexión e inténtalo de nuevo.', type: 'error' });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    React.useEffect(() => {
+        if (!isOpen || message?.type !== 'success') return;
+        const timer = setTimeout(() => {
             setMessage(null);
             onClose();
         }, 1500);
-    };
+        return () => clearTimeout(timer);
+    }, [isOpen, message, onClose]);
 
     return (
         <AnimatePresence>
@@ -56,7 +66,7 @@ export default function TimeConfigModal({ isOpen, onClose }: TimeConfigModalProp
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={onClose}
+                        onClick={locked ? undefined : () => { setMessage(null); onClose(); }}
                         className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm"
                     />
                     <motion.div
@@ -71,7 +81,7 @@ export default function TimeConfigModal({ isOpen, onClose }: TimeConfigModalProp
                                 <Clock className="w-6 h-6 text-emerald-600" />
                                 Configurar Reloj
                             </h3>
-                            <button onClick={onClose} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center hover:bg-slate-100 transition-colors">
+                            <button onClick={locked ? undefined : () => { setMessage(null); onClose(); }} className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center hover:bg-slate-100 transition-colors">
                                 <X className="w-5 h-5 text-slate-500" />
                             </button>
                         </div>
@@ -119,7 +129,7 @@ export default function TimeConfigModal({ isOpen, onClose }: TimeConfigModalProp
                             <div className="space-y-3">
                                 <button
                                     onClick={handleApply}
-                                    disabled={!stagedDate}
+                                    disabled={locked || !stagedDate}
                                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
                                 >
                                     <Save className="w-4 h-4" />
@@ -128,7 +138,8 @@ export default function TimeConfigModal({ isOpen, onClose }: TimeConfigModalProp
 
                                 {isSimulated && (
                                     <button
-                                        onClick={handleReset}
+                                        disabled={locked}
+                                        onClick={() => saveTime(null)}
                                         className="w-full py-3 bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-xl transition-colors border border-slate-200 flex items-center justify-center gap-2"
                                     >
                                         <RotateCcw className="w-4 h-4" />

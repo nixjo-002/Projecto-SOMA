@@ -11,6 +11,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { apiOrigin, type Session } from "../api";
 import {
+  cashToolsPath,
+  isCashTools,
   paymentPath,
   groupPanels,
   groupPath,
@@ -97,9 +99,11 @@ export default function AdminWorkspace({
   const native = nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, payFrom);
   const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
-  const activeTab = location?.group ? location.tab : location?.panel;
+  const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
   const detail = new URLSearchParams(location?.path.split("?")[1]);
-  const title = detail.has("profile") || detail.has("member")
+  const title = location?.tab === "capital" ? "Volver a herramientas"
+    : isCashTools(location) ? "Volver a Caja"
+    : detail.has("profile") || detail.has("member")
     ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")
     : location?.group
     ? "Gestión del grupo"
@@ -141,6 +145,8 @@ export default function AdminWorkspace({
           key={session.sessionId + ':' + location.group}
           session={session}
           slug={location.group}
+          search={cash.search}
+          onTools={() => navigate(cashToolsPath(location.group!))}
           refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
           onReview={(id) => navigate(groupPath(location.group!, "pagos", id))}
           onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { filterReceipts, nextPending, type MobileReceipt } from "./receipts";
+import { filterReceipts, nextPending, pendingLists, type MobileReceipt } from "./receipts";
 
 const row: MobileReceipt = {
   id: "a", amount: 20.5, open: true, paidDay: null, bank: "Banco Uno",
@@ -25,4 +25,25 @@ it("continúa según el orden anterior solo entre pendientes aún visibles", () 
   expect(nextPending([row, other], previous, "c")).toBe(row);
   expect(nextPending([{ ...other, open: false }, row], previous, "a")).toBeUndefined();
   expect(nextPending([third], ["a"], "a")).toBe(third);
+});
+
+it("separa los envíos con datos completos de los que requieren revisión sin alterar permisos", () => {
+  const rows = [
+    row, third, { ...other, canRetry: true }, { ...other, canPay: false },
+    { ...other, amount: null }, { ...other, hasImage: false }, { ...other, member: null },
+    { ...other, group: null }, { ...other, amount: 0 }, other,
+  ];
+  const lists = pendingLists(rows);
+  expect(lists.all).toEqual(rows);
+  expect(lists.assign).toEqual([row, other]);
+  expect(lists.review).toEqual(rows.slice(1, -1));
+  expect(lists.review[2].canPay).toBe(false);
+});
+
+it("encuentra por mensaje y avanza sin salir del filtro", () => {
+  const rows = [row, { ...third, caption: "CUOTA de Andrés" }, { ...other, caption: "Cuota de Andres" }];
+  const lists = pendingLists(filterReceipts(rows, "andrés cuota"));
+  expect(lists.all.map(r => r.id)).toEqual(["c", "b"]);
+  expect(nextPending(lists.assign, ["b"], "b")).toBeUndefined();
+  expect(nextPending(lists.all, ["c", "b"], "c")?.id).toBe("b");
 });

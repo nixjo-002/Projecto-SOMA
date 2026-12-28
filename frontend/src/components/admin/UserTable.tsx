@@ -30,6 +30,8 @@ interface UserData {
 
 interface UserTableProps {
     users: UserData[];
+    selectedIds: Set<string>;
+    setSelected: (ids: Set<string>) => void;
     onEdit: (user: UserData) => void;
     onDelete: (user: UserData) => void;
     onBulkDelete: (ids: string[]) => void;
@@ -43,9 +45,8 @@ interface UserTableProps {
     mode: 'pending' | 'active'; // New prop
 }
 
-export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsapp, onResetPassword, onEdit, onDelete, onBulkDelete, mode }: UserTableProps) {
+export default function UserTable({ users, selectedIds, setSelected, onApprove, onSuspend, onVerifyWhatsapp, onResetPassword, onEdit, onDelete, onBulkDelete, mode }: UserTableProps) {
     const { currentTime } = useTime(); // Hook into simulated time
-    const [selected, setSelected] = useState<Set<string>>(new Set());
     const [filter, setFilter] = useState('');
     const [sortField, setSortField] = useState<keyof UserData>('last_name');
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -73,6 +74,9 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
             return 0;
         });
 
+    const selectedUsersList = filteredAndSorted.filter(user => selectedIds.has(user.id));
+    const selected = new Set(selectedUsersList.map(user => user.id));
+
     const toggleSelect = (id: string) => {
         const newSelected = new Set(selected);
         if (newSelected.has(id)) newSelected.delete(id);
@@ -81,8 +85,8 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
     };
 
     const toggleSelectAll = () => {
-        if (selected.size === users.length) setSelected(new Set());
-        else setSelected(new Set(users.map(u => u.id)));
+        if (selected.size === filteredAndSorted.length) setSelected(new Set());
+        else setSelected(new Set(filteredAndSorted.map(u => u.id)));
     };
 
     const handleSort = (field: keyof UserData) => {
@@ -115,7 +119,7 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                         placeholder="Buscar por nombre, cédula o email..."
                         className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all outline-none"
                         value={filter}
-                        onChange={e => setFilter(e.target.value)}
+                        onChange={e => { setFilter(e.target.value); setSelected(new Set()); }}
                     />
                 </div>
 
@@ -138,7 +142,6 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
 
                         {/* Calculate counts dynamically */}
                         {(() => {
-                            const selectedUsersList = users.filter(u => selected.has(u.id));
                             const pendingCount = selectedUsersList.filter(u => !u.is_active).length;
                             const activeCount = selectedUsersList.filter(u => u.is_active).length;
 
@@ -149,7 +152,6 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                             onClick={() => {
                                                 const ids = selectedUsersList.filter(u => !u.is_active).map(u => u.id);
                                                 onApprove(ids);
-                                                setSelected(new Set());
                                             }}
                                             className="hover:text-emerald-400 flex items-center gap-2 font-medium transition-colors"
                                         >
@@ -167,7 +169,6 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
                                             onClick={() => {
                                                 const ids = selectedUsersList.filter(u => u.is_active).map(u => u.id);
                                                 onSuspend(ids);
-                                                setSelected(new Set());
                                             }}
                                             className="hover:text-red-400 flex items-center gap-2 font-medium transition-colors"
                                         >
@@ -180,9 +181,8 @@ export default function UserTable({ users, onApprove, onSuspend, onVerifyWhatsap
 
                                     <button
                                         onClick={() => {
-                                            const ids = Array.from(selected);
+                                            const ids = selectedUsersList.map(user => user.id);
                                             onBulkDelete(ids);
-                                            setSelected(new Set());
                                         }}
                                         className="hover:text-rose-400 flex items-center gap-2 font-medium transition-colors"
                                     >

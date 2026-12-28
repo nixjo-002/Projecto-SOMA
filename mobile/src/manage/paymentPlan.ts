@@ -20,6 +20,14 @@ export function suggest(lines: Line[], today: string, total: number) {
   }
   return values;
 }
+export function lineError(line: Line, value: string) {
+  const input = value.trim();
+  const amount = cents(input);
+  if (amount > line.base + line.fine) return "limit";
+  if (!amount && input && !/^0+([.,]0{1,2})?$/.test(input)) return "format";
+  return null;
+}
+
 export function allocation(lines: Line[], total: number, values: Record<string, string>) {
   let left = total,
     balance = 0,
@@ -29,7 +37,7 @@ export function allocation(lines: Line[], total: number, values: Record<string, 
     const input = values[line.id]?.trim() ?? "";
     const part = cents(input);
     const max = line.base + line.fine;
-    if (part > max || (!part && input && !/^0+([.,]0{1,2})?$/.test(input))) invalid = true;
+    if (lineError(line, input)) invalid = true;
     left -= part;
     balance += max - part;
     if (part) items.push({ ...line, cents: part });
@@ -53,19 +61,23 @@ export function paymentDistribution(info: PaymentInfo | undefined, sender: strin
   const people = [{ id: sender, name: info?.name ?? "", lines: own }, ...(info?.family?.people ?? [])];
   const sections = people.map(person => {
     const part = allocation(person.lines, total, values);
-    return { ...person, ...part, subtotal: total - part.left };
+    const due = person.lines.reduce((sum, line) => line.day > today ? sum :
+      sum + Math.max(0, line.base + line.fine - cents(values[line.id] ?? "")), 0);
+    const advance = part.items.reduce((sum, item) => item.day > today ? sum + item.cents : sum, 0);
+    return { ...person, ...part, subtotal: total - part.left, due, advance };
   });
   const shared = sections.slice(1).some(section => section.items.length > 0);
-  const priority = shared && own.some(line => line.day <= today && cents(values[line.id] ?? "") !== line.base + line.fine);
+  const priority = shared && sections[0].due > 0;
   const items = sections.flatMap(section => section.items.map(item => ({
     ...item, owner: shared ? section.id : undefined,
   })));
   const left = total - sections.reduce((sum, section) => sum + section.subtotal, 0);
-  const invalid = sections.some(section => section.invalid) ||
-    new Set(items.map(item => item.id)).size !== items.length ||
-    (shared && (!info?.family?.head || new Set(people.map(person => person.id)).size !== people.length));
+  const allIds = people.flatMap(person => person.lines.map(line => line.id));
+  const linked = !!info?.family?.head && new Set(people.map(person => person.id)).size === people.length;
+  const duplicate = new Set(allIds).size !== allIds.length;
+  const invalid = duplicate || sections.some(section => section.invalid) || (shared && !linked);
   return {
-    sections, shared, priority, values, items, left, invalid,
+    sections, shared, priority, values, items, left, invalid, today, linked, duplicate,
     familyHead: shared ? info?.family?.head : undefined,
     valid: !invalid && !priority && total > 0 && left === 0,
   };
@@ -76,4 +88,25 @@ export function quickAmount(line: Line, current: string, remaining: number) {
   const assigned = cents(current);
   const capacity = line.base + line.fine;
   return Math.max(0, Math.min(capacity, assigned + Math.max(0, remaining)));
+}
+
+// El administrador elige una sola persona. No se redistribuyen abonos previos.
+export function fillDue(plan: ReturnType<typeof paymentDistribution>, personId: string) {
+  const section = plan.sections.find(person => person.id === personId);
+  if (!section || plan.invalid || plan.left <= 0 || !section.due) return null;
+  if (section !== plan.sections[0] && (!plan.linked || plan.sections[0].due)) return null;
+  const values = { ...plan.values };
+  let available = plan.left;
+  const due = section.lines.filter(line => line.day <= plan.today)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  for (const line of due) {
+    if (!available) break;
+    const value = values[line.id] ?? "";
+    const target = quickAmount(line, value, available);
+    const added = target - cents(value);
+    if (added <= 0) continue;
+    values[line.id] = (target / 100).toFixed(2);
+    available -= added;
+  }
+  return available < plan.left ? values : null;
 }

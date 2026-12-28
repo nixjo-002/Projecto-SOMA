@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -58,4 +58,58 @@ it("conserva la edición familiar cuando cambia el recibido y exige cuadrar", ()
   const edits = { a: "21", c: "10" };
   expect(paymentDistribution(info, "h", 3099, edits)).toMatchObject({ values: edits, left: -1, valid: false });
   expect(paymentDistribution(info, "h", 3100, edits)).toMatchObject({ left: 0, valid: true });
+});
+
+const family = {
+  today, name: "Ana", lines, receipts: [],
+  family: { head: "h", people: [
+    { id: "c", name: "Luis", lines: [
+      { ...line, id: "hoy" },
+      { ...line, id: "ayer", day: "2027-01-14", base: 400 },
+      { ...line, id: "futuro", day: "2027-02-15" },
+    ] },
+    { id: "d", name: "Inés", lines: [{ ...line, id: "otra" }] },
+  ] },
+};
+
+it("abona por persona en orden de vencimiento, sin anticipos ni sobrantes a otros familiares", () => {
+  const plan = paymentDistribution(family, "h", 5000, null);
+  expect(plan.sections.map(s => s.due)).toEqual([0, 2600, 2100]);
+  const next = fillDue(plan, "c");
+  expect(next).toEqual({ a: "21.00", ayer: "5.00", hoy: "21.00" });
+  expect(plan.values).toEqual({ a: "21.00" });
+  const after = paymentDistribution(family, "h", 5000, next);
+  expect(after).toMatchObject({ left: 300, valid: false });
+  expect(fillDue(after, "c")).toBeNull();
+  expect(fillDue(after, "d")).toEqual({ ...next, otra: "3.00" });
+});
+
+it("preserva anticipos explícitos y abonos de otras personas al completar un pago parcial", () => {
+  const edits = { a: "21", ayer: "1,01", futuro: "2", otra: "3" };
+  const plan = paymentDistribution(family, "h", 3101, edits);
+  expect(plan.sections[1]).toMatchObject({ due: 2499, advance: 200 });
+  const next = fillDue(plan, "c");
+  expect(next).toEqual({ ...edits, ayer: "5.00", hoy: "0.01" });
+  expect(paymentDistribution(family, "h", 3101, next).valid).toBe(true);
+});
+
+it("no completa familiares con deudas del remitente ni con vínculos inválidos", () => {
+  const plan = paymentDistribution(family, "h", 4200, { a: "20.99" });
+  expect(fillDue(plan, "c")).toBeNull();
+  expect(fillDue(plan, "h")).toEqual({ a: "21.00" });
+  expect(fillDue(plan, "desconocido")).toBeNull();
+  const broken = { ...family, family: { ...family.family, head: "" } };
+  expect(fillDue(paymentDistribution(broken, "h", 4200, null), "c")).toBeNull();
+  const repeated = { ...family, lines: [...lines, { ...line, id: "otra" }] };
+  expect(fillDue(paymentDistribution(repeated, "h", 5200, null), "c")).toBeNull();
+});
+
+it("identifica el campo inválido y conserva el texto hasta corregirlo", () => {
+  expect(lineError(line, "21,01")).toBe("limit");
+  expect(lineError(line, "1,001")).toBe("format");
+  expect(lineError(line, "0,00")).toBeNull();
+  expect(lineError(line, "")).toBeNull();
+  const plan = paymentDistribution(family, "h", 4200, { a: "21", futuro: "-1" });
+  expect(plan.sections[1].invalid).toBe(true);
+  expect(fillDue(plan, "c")).toBeNull();
 });

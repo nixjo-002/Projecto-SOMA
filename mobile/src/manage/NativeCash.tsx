@@ -32,6 +32,8 @@ import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDe
 // del panel del socio). Los pagos individuales son nativos. La gestión avanzada usa la web, que al
 // cerrarse devuelve aquí y la lista se refresca (`refreshKey`).
 type Props = {
+  search: ReturnType<typeof import("./useNativeCash").useNativeCash>["search"];
+  onTools: () => void;
   session: Session;
   slug: string;
   returnTo?: MovementSelection;
@@ -42,16 +44,15 @@ type Props = {
   onPay: (memberId: string, intake?: string) => void;
   onSessionEnd: () => void;
 };
-type Filter = "all" | "overdue" | "clear";
 
-export default function NativeCash({ returnTo, remember, session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
+
+export default function NativeCash({ search, onTools, returnTo, remember, session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
   const { data, savedAt, verified, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState("");
   const [notice, notify] = useState("");
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const { query, setQuery, filter, setFilter } = search;
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
   const rows = useMemo(() => (data ? filterCash(data.members, query, filter) : []), [data, query, filter]);
 
@@ -147,6 +148,14 @@ export default function NativeCash({ returnTo, remember, session, slug, refreshK
             <View style={{ gap: 14, marginBottom: 12 }}>
               <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
+              {verified && (
+                <Tap accessibilityRole="button" onPress={onTools}
+                  style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
+                  <Ionicons name="grid-outline" size={22} color={brand.forest} />
+                  <Text style={[ui.label, { flex: 1 }]}>Herramientas de Caja</Text>
+                  <Ionicons name="chevron-forward" size={20} color={brand.forest} />
+                </Tap>
+              )}
               {verified && !query && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
               {verified && !query && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
               <CashSummary totals={t} verified={verified} />

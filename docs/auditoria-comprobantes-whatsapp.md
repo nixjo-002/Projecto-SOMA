@@ -37,3 +37,58 @@ Antes de distribuir Android, comprobar en un entorno aislado con datos de prueba
 3. Interrumpir la respuesta al registrar. Recuperar el intento desde Caja y verificar un solo asiento, su comprobante y el aviso simulado. Repetir con cambio de saldo, vínculo o permisos antes de guardar.
 4. Comprobar los dos caminos de descarte y los resultados de reprocesar cuando sigue pendiente, se aplica o falla. Verificar que recargar la foto no invoque el procesamiento.
 5. Probar el acceso delegado y la bandeja general por separado, con copias sin conexión y al recuperar la red. Revisar el regreso desde las opciones avanzadas y la continuidad del filtro en el recorrido nativo.
+
+## Segunda revisión local · Bandeja y abono por persona
+
+La bandeja separa «Asignar» y «Revisar». Para aparecer en «Asignar» se requieren permiso de registro, socio, grupo, imagen e importe positivo, sin reintento de lectura pendiente. Es un filtro visual. El servidor sigue decidiendo qué acciones admite cada registro. La búsqueda incluye el mensaje y la causa. «Siguiente pendiente» respeta la selección visible.
+
+«Abonar hasta hoy» distribuye el importe indicado solo entre los cargos de la persona elegida, desde el vencimiento más antiguo. Respeta los abonos anteriores y deja cualquier exceso disponible. Para repartir a familiares se deben cubrir primero los cargos exigibles del remitente. Los anticipos requieren selección explícita. «Deshacer último abono» restaura el reparto anterior mientras no haya una nueva edición. Estas acciones modifican el borrador local y el registro sigue requiriendo confirmación.
+
+Se probaron 166 casos móviles, tipos, lint y exportación local de Android y web. Una simulación adicional con datos ficticios verificó el paso por filtros sin resultados, búsqueda por referencia, abono por persona, deshacer, cancelar y volver a asignar. Queda pendiente verificar en Android el uso con teclado, desplazamiento y tamaño de letra grande. No se usó el dispositivo ni se generó un instalador en esta revisión.
+
+## Tercera revisión local · Recuperación, datos desactualizados y cobertura de la bandeja
+
+Base revisada `bc173244`. Se reprodujeron seis situaciones con datos ficticios. El orden corresponde al riesgo de interpretar mal el estado de un pago. No se confirmó ningún movimiento real. Las correcciones de esta sección son propuestas.
+
+### 1. Caja atribuye la comprobación anterior al envío abierto
+
+- **Reproducción.** Dejar un intento manual de $10 sin comprobante y abrir el envío B02 de $42 del mismo socio y grupo desde los pendientes de Caja. Elegir asignación manual y comprobar el registro. Simular que el servidor confirma el intento anterior.
+- **Resultado.** La única solicitud de escritura simulada durante esa comprobación fue la consulta del intento anterior. `ManualPayment.check` entrega un identificador de comprobante ausente. `ReviewSheet` sustituye esa ausencia por el identificador de B02 y comunica «Pago registrado». `PendingQueue` incluye B02 entre los resueltos locales hasta que se vuelva a consultar. La recarga de Caja puede corregir la lista. No se demostró un cobro de $42, un doble asiento ni un vínculo persistido por error.
+- **Prueba de aceptación.** Distinguir entre recuperar un intento previo y registrar el comprobante actual. Si las referencias no coinciden, informar del importe realmente comprobado, consultar los saldos y mantener B02 disponible si sigue pendiente. Repetir con intento sin foto, foto local, otro envío de WhatsApp y el mismo envío.
+
+### 2. «Al día» puede ocultar un pendiente antiguo
+
+- **Reproducción.** Ordenar 101 envíos por llegada descendente. Resolver los primeros 100 y dejar pendiente el más antiguo. La prueba pasó a `buildReceiptsView` primero los 100 recientes y después los 101.
+- **Resultado.** El contador pasó de cero a uno. `mobileGateway.ts` solicita 100 filas a `listRecent`, que limita el historial antes de separar pendientes y resueltos. `ReceiptSummary` interpreta el cero como «Al día». El buscador tampoco alcanza el envío 101. El límite de 25 resueltos visibles es independiente.
+- **Prueba de aceptación.** Obtener el total abierto sin depender del límite de históricos. Consultar pendientes por páginas con orden estable. Hasta conocer el total, indicar «Sin pendientes entre los envíos consultados». Probar un envío antiguo sin identificar y otro con socio conocido.
+
+### 3. La bandeja muestra una cifra que Caja pide verificar
+
+- **Reproducción.** Entregar a la vista un registro con lectura inicial de $42 y segunda lectura de $24 en la evidencia del diagnóstico.
+- **Resultado.** La bandeja muestra $42. La consulta de Caja en `listPendingForGroup` descarta el importe ante discrepancia y `reviewedReceipt` también retira el monto sugerido en la ficha. La vista general usa directamente `parsed_amount`. La prueba simuló la entrada de la vista, sin ejecutar el reconocimiento de una fotografía.
+- **Prueba de aceptación.** Mostrar «Monto por verificar» en las dos entradas. No sugerir ninguna de las lecturas ni ofrecer la referencia como lista para asignar. Conservar la foto y requerir un importe explícito. Comprobar también dos lecturas iguales.
+
+### 4. Una respuesta perdida permite reprocesar sin comprobar el resultado
+
+- **Reproducción.** Confirmar «Reprocesar» y simular pérdida de la respuesta. Confirmar de nuevo sin actualizar la bandeja.
+- **Resultado.** Se capturaron dos solicitudes simuladas al mismo reprocesamiento. `ReceiptSheet.act` libera el bloqueo tras el error y conserva la verificación previa. El servidor tiene controles de concurrencia y estado. Dos solicitudes no equivalen a dos cobros.
+- **Prueba de aceptación.** Si la respuesta es incierta, volver a consultar el estado antes de habilitar otro intento. Diferenciar en curso, registrado, descartado, pendiente y desconocido. Si el registro no está en la página reciente, no deducir su desenlace.
+
+### 5. Una ficha ya resuelta vuelve a ofrecer «Registrar pago»
+
+- **Reproducción.** Abrir B02 desde la bandeja y simular que la consulta del socio ya no incluye B02. Cerrar el mensaje de indisponibilidad.
+- **Resultado.** El formulario impidió el registro. El detalle anterior volvió a ofrecer el botón por conservar su copia previa. La ausencia en la consulta del socio tampoco prueba por sí sola que se haya pagado.
+- **Prueba de aceptación.** Al volver de una referencia no disponible, revalidar antes de mostrar acciones y explicar el resultado. Repetir con cambio de socio, cambio de grupo, descarte y pérdida de red.
+
+### 6. «Siguiente pendiente» salta el comprobante actual al recuperar otro pago
+
+- **Reproducción.** Abrir B02 desde la bandeja general con B01 también pendiente y repetir el intento de $10 del primer caso.
+- **Resultado.** La bandeja general sí indica que se comprobó otro pago, pero al pulsar «Siguiente pendiente» abre B01. `finish` recibe como referencia de avance la de B02 si el intento anterior carece de identificador de envío.
+- **Prueba de aceptación.** Ofrecer «Continuar con B02» tras validar que sigue pendiente y reservar el avance para cuando B02 esté resuelto. Probar con búsqueda activa y con B02 como único resultado.
+
+### Controles que respondieron bien
+
+- Foto fallida, reparto familiar y recarga de la imagen. El formulario conservó las cifras y solo permitió revisar tras cargar la foto. Sin petición de registro.
+- Respuesta perdida del pago manual. Se observó un envío del pago y una consulta posterior del intento. No se volvió a enviar el reparto. También se simuló un intento cerrado sin registrar.
+- Barrido de 6 500 importes, de $0,01 a $65,00 en pasos de un centavo, con dos personas que debían $21 cada una, incluida una multa de $1 por persona. Se verificó prioridad del remitente, abono explícito al familiar, sobrante y bloqueo de confirmación cuando el reparto no cuadraba.
+- Pasaron 51 pruebas móviles y 107 del frontend seleccionadas para gestión, pagos, comprobantes y comunicación con la API. Las simulaciones adicionales usaron componentes con controles sustituidos y red ficticia en un entorno local temporal. No prueban la presentación física en Android, la persistencia real en PostgreSQL ni el envío de mensajes.
