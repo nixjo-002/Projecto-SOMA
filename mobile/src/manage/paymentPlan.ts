@@ -70,3 +70,10 @@ export function paymentDistribution(info: PaymentInfo | undefined, sender: strin
     valid: !invalid && !priority && total > 0 && left === 0,
   };
 }
+
+// Solo para el cargo elegido por el administrador. Nunca reparte entre personas.
+export function quickAmount(line: Line, current: string, remaining: number) {
+  const assigned = cents(current);
+  const capacity = line.base + line.fine;
+  return Math.max(0, Math.min(capacity, assigned + Math.max(0, remaining)));
+}

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -42,4 +42,20 @@ it("bloquea repartos con vínculos incompletos o cargos duplicados", () => {
   expect(split("", [person]).valid).toBe(false);
   expect(split("h", [{ ...person, id: "h" }]).valid).toBe(false);
   expect(split("h", [person, { ...person, id: "d" }]).valid).toBe(false);
+});
+
+it("añade solo lo disponible al cargo elegido, con multa y sin perder centavos", () => {
+  expect(quickAmount(line, "", 3500)).toBe(2100);
+  expect(quickAmount(line, "10,01", 99)).toBe(1100);
+  expect(quickAmount(line, "20.99", 300)).toBe(2100);
+  expect(quickAmount(line, "10", -100)).toBe(1000);
+});
+
+it("conserva la edición familiar cuando cambia el recibido y exige cuadrar", () => {
+  const info = { today, name: "Ana", receipts: [], lines, family: { head: "h", people: [
+    { id: "c", name: "Luis", lines: [{ ...line, id: "c" }] },
+  ] } };
+  const edits = { a: "21", c: "10" };
+  expect(paymentDistribution(info, "h", 3099, edits)).toMatchObject({ values: edits, left: -1, valid: false });
+  expect(paymentDistribution(info, "h", 3100, edits)).toMatchObject({ left: 0, valid: true });
 });

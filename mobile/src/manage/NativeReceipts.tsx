@@ -3,8 +3,8 @@ import { forgetCash } from "../offline/store";
 import { OfflineBanner } from "../member/parts";
 import { receiptImage } from "./receiptImage";
 import { ManualPayment } from "./ManualPayment";
-import React, { useState } from "react";
-import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Session } from "../api";
@@ -15,7 +15,7 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { longDay, money } from "../member/format";
 import { Empty, s as ui } from "../member/ui";
 import { useCopy } from "./useCopy";
-import { DISMISS_REASONS, receiptsRequest, type MobileReceipt, type ReceiptsView } from "./receipts";
+import { DISMISS_REASONS, filterReceipts, nextPending, receiptsRequest, type MobileReceipt, type ReceiptsView } from "./receipts";
 
 // Comprobantes de WhatsApp nativos (docs/app-nativa.md → «Comprobantes nativos»): lo que falta
 // resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago,
@@ -35,7 +35,9 @@ const received = (iso: string) =>
   new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKey }: Props) {
-  const [payment, pay] = useState<{slug:string;member:string;id:string}|null>(null);
+  const [payment, pay] = useState<MobileReceipt | null>(null);
+  const [query, search] = useState("");
+  const [result, report] = useState<{ id: string; previous: string[]; title: string; retry: boolean } | null>(null);
   const [bump, setBump] = useState(0);
   const { data, savedAt, verified, error, refreshing, refresh } = useCopy<ReceiptsView>(session, receiptsRequest, refreshKey + bump, onSessionEnd);
   const [tab, setTab] = useState<"open" | "recent">("open");
@@ -55,14 +57,51 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         )}
       </View>
     );
-  const rows = tab === "open" ? data.open : data.recent;
+  const rows = filterReceipts(data[tab], query);
+  const next = result && verified && tab === "open" ? nextPending(rows, result.previous, result.id) : null;
+  const processed = result?.retry && verified
+    ? [...data.open, ...data.recent].find(row => row.id === result.id) : undefined;
+  const finish = (id: string, title: string, retry = false) => {
+    setOpen(null);
+    pay(null);
+    report({ id, title, retry, previous: rows.map(row => row.id) });
+    setBump(b => b + 1);
+  };
   return (
     <>
       <AdminPanel>
+        {result && <View style={st.result}>
+          <Text accessibilityLiveRegion="polite" style={st.name}>{processed
+            ? [processed.outcome.label, processed.member?.name, processed.transactionId].filter(Boolean).join(" · ")
+            : result.title}</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {processed?.open && <Tap accessibilityRole="button" style={st.secondary} onPress={() => { setOpen(processed); report(null); }}>
+              <Text style={st.secondaryText}>Revisar de nuevo</Text>
+            </Tap>}
+            {next && !processed?.open && <Tap accessibilityRole="button" style={st.secondary} onPress={() => { setOpen(next); report(null); }}>
+              <Text style={st.secondaryText}>Siguiente pendiente</Text>
+            </Tap>}
+            <Tap accessibilityRole="button" style={st.iconButton} accessibilityLabel="Cerrar resultado" onPress={() => report(null)}>
+              <Ionicons name="close" size={22} color={brand.ink} />
+            </Tap>
+          </View>
+        </View>}
+        <View style={st.search}>
+          <Ionicons name="search" size={19} color={brand.muted} />
+          <TextInput style={{ flex: 1, minHeight: 48, color: brand.ink, fontSize: 16 }}
+            accessibilityLabel="Buscar por socio, grupo, banco, monto o referencia"
+            placeholder="Socio, grupo, monto o referencia" placeholderTextColor={brand.muted}
+            autoCorrect={false} returnKeyType="search" value={query} onChangeText={search} />
+          {!!query && <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" style={st.iconButton} onPress={() => search("")}>
+            <Ionicons name="close-circle" size={20} color={brand.muted} />
+          </Tap>}
+        </View>
         <FlatList
           style={st.screen}
           contentContainerStyle={st.content}
           data={rows}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           keyExtractor={(r) => r.id}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -86,35 +125,37 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
             </View>
           }
           ListEmptyComponent={
-            tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
+            query.trim() ? <Empty title="Sin coincidencias" text="Prueba otro importe, referencia o apellido." /> : tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
           }
-          renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => setOpen(item)} />}
+          renderItem={({ item }) => <ReceiptRow receipt={item} session={session} onPress={() => { report(null); setOpen(item); }} />}
         />
       </AdminPanel>
-      {payment && (
-        <ManualPayment session={session} slug={payment.slug} member={payment.member} initial={payment.id}
-          onSessionEnd={onSessionEnd} onClose={() => pay(null)}
-          onAdvanced={() => { pay(null); onPay(payment.slug, payment.member, payment.id); }}
-          onDone={() => {
-            void forgetCash(session.user.id, payment.slug).catch(() => undefined);
-            pay(null);
-            setBump(b => b + 1);
+      {payment?.group?.slug && payment.member && (
+        <ManualPayment key={payment.id} session={session} slug={payment.group.slug} member={payment.member.id}
+          initial={payment.id} context={payment} onSessionEnd={onSessionEnd}
+          onAdvanced={() => { pay(null); onPay(payment.group!.slug!, payment.member!.id, payment.id); }}
+          onClose={() => { pay(null); setOpen(payment); }}
+          onDone={(id, total) => {
+            void forgetCash(session.user.id, payment.group!.slug!).catch(() => undefined);
+            finish(id ?? payment.id, id === payment.id
+              ? ["Pago registrado", total ? money(total / 100) : "", payment.member?.name, payment.transactionId].filter(Boolean).join(" · ")
+              : "Se comprobó un pago anterior. Revisa el comprobante actual.");
           }} />
       )}
       <ReceiptSheet
+        key={open?.id ?? "closed"}
         session={session}
         verified={verified}
         savedAt={savedAt}
         receipt={open ? [...data.open, ...data.recent].find(item => item.id === open.id) ?? null : null}
         onClose={() => setOpen(null)}
-        onDone={() => {
-          setOpen(null);
-          setBump((b) => b + 1);
+        onDone={(action) => {
+          if (!open) return;
+          if (action === "retry" && open.group?.slug) void forgetCash(session.user.id, open.group.slug).catch(() => undefined);
+          finish(open.id, action === "retry" ? "Reprocesamiento solicitado. Comprueba el estado actualizado." :
+            action === "mistake" ? "Retirado sin aviso" : "Comprobante descartado", action === "retry");
         }}
-        onPay={(slug, memberId) => {
-          setOpen(null);
-          if (open) pay({ slug, member: memberId, id: open.id });
-        }}
+        onPay={(receipt) => { setOpen(null); pay(receipt); }}
       />
     </>
   );
@@ -156,6 +197,7 @@ function ReceiptRow({ receipt, session, onPress }: { receipt: MobileReceipt; ses
           <Pill receipt={receipt} />
           <Text style={st.when}>{received(receipt.receivedAt)}</Text>
         </View>
+        {!!receipt.transactionId && <Text numberOfLines={1} ellipsizeMode="middle" style={st.detail}>Ref. {receipt.transactionId}</Text>}
         <Text style={st.name}>{receipt.member?.name ?? (receipt.phoneEnd ? `Número que termina en ${receipt.phoneEnd}` : "Remitente sin identificar")}</Text>
         <Text style={st.detail} numberOfLines={1}>
           {[receipt.group?.name, receipt.bank].filter(Boolean).join(" · ") || receipt.cause}
@@ -191,31 +233,42 @@ function ReceiptSheet({
   savedAt: number | null;
   receipt: MobileReceipt | null;
   onClose: () => void;
-  onDone: () => void;
-  onPay: (slug: string, memberId: string) => void;
+  onDone: (action: string) => void;
+  onPay: (receipt: MobileReceipt) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const [picture, reloadPicture] = useState(0);
   const [zoom, setZoom] = useState(false);
+  const locked = useRef(false);
   async function act(path: string, body?: unknown) {
-    if (!receipt || !verified) return;
+    if (!receipt || !verified || locked.current) return;
+    locked.current = true;
     setBusy(true);
     setMessage("");
     try {
       await api(`manage/receipts/${receipt.id}/${path}`, session, body ?? {});
-      onDone();
+      onDone(path);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "No se pudo completar.");
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   }
+  const identify = [receipt?.member?.name, receipt?.group?.name,
+    receipt?.amount != null ? money(receipt.amount) : "", receipt?.transactionId].filter(Boolean).join(" · ");
+  const askRetry = () => setDialog({
+    title: "¿Reprocesar comprobante?",
+    message: [identify, "Si los datos coinciden, SOMA puede registrar el pago automáticamente y avisar al socio."].filter(Boolean).join("\n"),
+    actions: [{ label: "Reprocesar comprobante", onPress: () => void act("retry") }, { label: "Cancelar", tone: "cancel" }],
+  });
   const askDismiss = () =>
     setDialog({
       title: "Descartar comprobante",
-      message: "Elige un motivo para avisar al socio o retira una detección errónea sin aviso.",
+      message: "Elige el motivo del descarte o retira una detección errónea sin aviso.",
       icon: "trash-outline",
       tone: "danger",
       actions: [
@@ -225,15 +278,20 @@ function ReceiptSheet({
           icon: "trash-outline", tone: "danger",
           actions: [{ label: "Retirar sin notificar", tone: "danger", onPress: () => void act("mistake") }, { label: "Cancelar", tone: "cancel" }],
         }) },
-        ...DISMISS_REASONS.map((reason) => ({ label: reason, tone: "danger" as const, onPress: () => void act("dismiss", { reason }) })),
+        ...DISMISS_REASONS.map((reason) => ({ label: reason, tone: "danger" as const, onPress: () => setDialog({
+          title: "¿Descartar comprobante?",
+          message: [identify, "SOMA solo avisará por WhatsApp si antes prometió una respuesta.", "Motivo: " + reason].filter(Boolean).join("\n"),
+          tone: "danger",
+          actions: [{ label: "Confirmar descarte", tone: "danger", onPress: () => void act("dismiss", { reason }) }, { label: "Cancelar", tone: "cancel" }],
+        }) })),
         { label: "Cancelar", tone: "cancel" as const },
       ],
     });
   return (
-    <Modal visible={!!receipt} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!receipt} animationType="slide" onRequestClose={() => { if (!busy) onClose(); }} statusBarTranslucent>
       <View style={st.sheet}>
         <View style={[st.sheetTop, { paddingTop: 6 + insets.top }]}>
-          <Tap accessibilityRole="button" accessibilityLabel="Volver a los comprobantes" onPress={onClose} style={st.iconButton} hitSlop={6}>
+          <Tap accessibilityRole="button" accessibilityLabel="Volver a los comprobantes" disabled={busy} onPress={onClose} style={st.iconButton} hitSlop={6}>
             <Ionicons name="arrow-back" size={24} color={brand.forest} />
           </Tap>
           <Text style={st.sheetTitle}>Comprobante</Text>
@@ -243,8 +301,11 @@ function ReceiptSheet({
           <>
             <ScrollView contentContainerStyle={[st.content, { paddingBottom: 24 }]}>
               <Tap accessibilityRole="button" accessibilityLabel="Ver la foto completa" onPress={() => receipt.hasImage && setZoom(true)} style={st.photo}>
-                <ReceiptImage receipt={receipt} session={session} />
+                <ReceiptImage key={picture} receipt={receipt} session={session} />
               </Tap>
+              {receipt.hasImage && <Tap accessibilityRole="button" style={st.secondary} onPress={() => reloadPicture(n => n + 1)}>
+                <Text style={st.secondaryText}>Recargar solo la foto</Text>
+              </Tap>}
               <View style={st.card}>
                 <View style={ui.row}>
                   <Text style={[st.bigAmount, {flex:1}]}>{receipt.amount === null ? "Monto no leído" : money(receipt.amount)}</Text>
@@ -273,7 +334,7 @@ function ReceiptSheet({
                   <Tap
                     accessibilityRole="button"
                     disabled={busy}
-                    onPress={() => onPay(receipt.group!.slug!, receipt.member!.id)}
+                    onPress={() => onPay(receipt)}
                     style={st.primary}
                   >
                     <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
@@ -282,9 +343,9 @@ function ReceiptSheet({
                 ) : null}
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   {receipt.canRetry ? (
-                    <Tap accessibilityRole="button" disabled={busy} onPress={() => void act("retry")} style={st.secondary}>
+                    <Tap accessibilityRole="button" disabled={busy} onPress={askRetry} style={st.secondary}>
                       <Ionicons name="refresh" size={18} color={brand.forest} />
-                      <Text style={st.secondaryText}>Reintentar lectura</Text>
+                      <Text style={st.secondaryText}>Reprocesar</Text>
                     </Tap>
                   ) : null}
                   {receipt.canDismiss ? (
@@ -331,6 +392,8 @@ function ReceiptImage({ receipt, session, contain }: { receipt: MobileReceipt; s
 }
 
 const st = StyleSheet.create({
+  search: { flexDirection: "row", alignItems: "center", marginHorizontal: 16, marginTop: 8, backgroundColor: "white", borderRadius: 16, paddingHorizontal: 12, gap: 8 },
+  result: { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "#E6F2EA", gap: 6 },
   screen: { flex: 1, backgroundColor: brand.paper },
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, backgroundColor: brand.paper },

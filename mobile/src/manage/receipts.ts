@@ -30,3 +30,34 @@ export const receiptsRequest = { path: "manage/receipts", key: "receipts" };
 
 /** Los mismos motivos que el descarte en la web (DISMISS_REASON_OPTIONS, lib/receiptOutcome.ts). */
 export const DISMISS_REASONS = ["Comprobante duplicado", "Comprobante ilegible", "No corresponde a este grupo", "Otro motivo"];
+
+function normalized(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+export function filterReceipts(rows: MobileReceipt[], query: string) {
+  const terms = normalized(query.trim()).split(/\s+/).filter(Boolean);
+  if (!terms.length) return rows;
+  return rows.filter(row => {
+    const fields = normalized([row.member?.name, row.group?.name, row.bank, row.transactionId,
+      row.phoneEnd, row.paidDay, row.outcome.label].join(" "));
+    return terms.every(term => {
+      if (/^\$?\d+(?:[.,]\d{1,2})?$/.test(term)) {
+        const amount = Number(term.replace("$", "").replace(",", "."));
+        if (row.amount === amount) return true;
+      }
+      return fields.includes(term);
+    });
+  });
+}
+
+// El siguiente se elige entre los pendientes que siguen visibles tras actualizar.
+export function nextPending(rows: MobileReceipt[], previous: string[], id: string) {
+  const index = previous.indexOf(id);
+  const available = new Map(rows.filter(r => r.open && r.id !== id).map(r => [r.id, r]));
+  for (const key of previous.slice(index + 1).concat(previous.slice(0, Math.max(index, 0)))) {
+    const match = available.get(key);
+    if (match) return match;
+  }
+  return available.values().next().value;
+}

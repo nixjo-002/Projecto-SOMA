@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { brand, display } from "../brand";
@@ -26,7 +26,8 @@ export default function SomaDialog({ spec, onClose }: { spec: SomaDialogSpec | n
       <View style={st.overlay}>
         <Tap style={StyleSheet.absoluteFill} accessibilityLabel="Cerrar" onPress={onClose} />
         {spec ? (
-          <View style={[st.sheet, { paddingBottom: 20 + insets.bottom }]} accessibilityViewIsModal>
+          <View style={[st.sheet, { maxHeight: "90%" }]} accessibilityViewIsModal>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, paddingBottom: 20 + insets.bottom }}>
             <View style={st.handle} />
             {spec.icon ? (
               <View style={[st.icon, danger && { backgroundColor: "#FBE7E3" }]}>
@@ -56,6 +57,7 @@ export default function SomaDialog({ spec, onClose }: { spec: SomaDialogSpec | n
                 );
               })}
             </View>
+            </ScrollView>
           </View>
         ) : null}
       </View>

@@ -1,3 +1,5 @@
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import type { MobileReceipt } from "./receipts";
 import { adminFeedback } from "./adminFeedback";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import { readText, writeText } from "../offline/files";
@@ -7,7 +9,7 @@ import { receiptImage } from "./receiptImage";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useState, useRef, useEffect } from "react";
-import { View, Text, StyleSheet, Image, Keyboard } from "react-native";
+import { View, Text, StyleSheet, Image, Keyboard, Modal } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -24,7 +26,7 @@ import {
 } from "../member/finance/kit";
 import { money, shortDay } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { cents, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
+import { cents, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
@@ -32,8 +34,9 @@ type Props = {
   member: string;
   initial?: string;
   demo?: PaymentInfo;
+  context?: MobileReceipt;
   onClose: () => void;
-  onDone: (id?: string) => void;
+  onDone: (id?: string, totalCents?: number) => void;
   onSessionEnd?: () => void;
   onAdvanced?: (intake?: string) => void;
   onSavingsDone?: (amount?: number) => void;
@@ -72,7 +75,11 @@ export function ManualPayment(props: Props) {
   const amount = receipt?.amount != null ? (receipt.amount / 100).toFixed(2) : text;
   const total = cents(amount);
   const [edits, edit] = useState<Record<string, string> | null>(null);
-  const [future, expand] = useState(false);
+  const [future, expand] = useState<string[]>([]);
+  const [zoom, enlarge] = useState(false);
+  const [reload, retry] = useState(0);
+  const [imageFailed, imageFailure] = useState(false);
+  const [dialog, ask] = useState<SomaDialogSpec | null>(null);
   const [confirm, review] = useState(false);
   const [busy, wait] = useState(false);
   const [locked, block] = useState(false);
@@ -146,7 +153,7 @@ export function ManualPayment(props: Props) {
         await writeText(session.user.id, key, null);
         adminFeedback("apply");
       }
-      props.onDone(selected);
+      props.onDone(selected, total);
     } catch (e) {
       block(true);
       if (pending) setAttempt(pending);
@@ -170,7 +177,7 @@ export function ManualPayment(props: Props) {
       fail("");
       if (status === "applied") {
         adminFeedback("apply");
-        props.onDone(attempt.intakeId);
+        props.onDone(attempt.intakeId, attempt.total);
       }
       else resolve(status === "closed"
         ? "El intento quedó cerrado sin registrar el pago. Vuelve a abrir la ficha para revisar los saldos."
@@ -187,6 +194,7 @@ export function ManualPayment(props: Props) {
     if (id === selected) return;
     select(id);
     show("");
+    imageFailure(false);
     write("");
     edit(null);
     fail("");
@@ -216,17 +224,62 @@ export function ManualPayment(props: Props) {
     return <SavingsPayment session={session} member={member} lines={eligible} people={data.savings.people}
       today={data.today} path={path} back={() => setSavingsMode(false)} close={() => finish()} done={finish} end={end} />;
   }
-  const hasFuture = sections.some(section => section.lines.some(line => line.day > (data?.today ?? "")));
+  const context = selected && selected === props.context?.id ? props.context : undefined;
+  const source = receipt && session ? receiptImage(session, `manage/groups/${slug}/review/${receipt.id}/image`) : undefined;
+  const leave = (action: () => void, label: string) => {
+    if (!edits && !text && !photo) return action();
+    Keyboard.dismiss();
+    ask({
+      title: "¿Dejar este reparto?",
+      message: "Se perderán los cambios sin registrar. El dinero no se aplicará.",
+      actions: [{ label, tone: "danger", onPress: action }, { label: "Seguir editando", tone: "cancel" }],
+    });
+  };
+  const close = () => {
+    if (locked) onClose();
+    else if (confirm) review(false);
+    else leave(onClose, "Descartar cambios");
+  };
+  const editMode = data && (!selected || receipt) && (lines.length || data.family?.people.length) && !confirm;
+  const difference = plan.left < 0 ? "Exceso" : "Faltan";
+  const reviewButton = <PrimaryButton label="Revisar distribución" disabled={!ready}
+    onPress={() => { Keyboard.dismiss(); review(true); }} />;
   return (
     <Sheet
       visible
       fullHeight
       busy={busy || picking}
-      onClose={onClose}
+      onClose={close}
+      page={confirm ? "review" : "edit"}
+      pinned={editMode && receipt ? (
+        <View style={s.summary}>
+          {([["Recibido", total], ["Asignado", total - plan.left], [difference, Math.abs(plan.left)]] as const).map(([label, value]) =>
+            <View key={label} style={{ flex: 1 }}>
+              <Text style={s.caption}>{label}</Text>
+              <Text style={[s.name, label === difference && plan.left !== 0 && { color: "#9B3E20" }]}>{dollars(value)}</Text>
+            </View>)}
+          {source && <Tap accessibilityRole="button" accessibilityLabel="Consultar foto y mensaje" style={s.imageButton}
+            onPress={() => { Keyboard.dismiss(); enlarge(true); }}>
+            <Ionicons name="image-outline" size={23} color={brand.forest} />
+          </Tap>}
+        </View>
+      ) : null}
+      footer={editMode && receipt ? <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>{reviewButton}</View> : null}
       title={confirm ? plan.shared ? "Confirmar pago familiar" : "Confirmar pago" : "Registrar pago"}
       subtitle={(session ? "" : "Demostración · ") + (data?.name ?? "Consultando saldos…")}
     >
+      <SomaDialog spec={dialog} onClose={() => ask(null)} />
+      {zoom && source && <Modal visible transparent onRequestClose={() => enlarge(false)}>
+        <Tap accessibilityRole="button" accessibilityLabel="Cerrar foto" onPress={() => enlarge(false)}
+          style={{ flex: 1, backgroundColor: "#101A16", padding: 16, justifyContent: "center" }}>
+          <Image source={source} style={{ height: "85%", width: "100%" }} resizeMode="contain" />
+          {!!context?.caption && <Text numberOfLines={2} style={{ textAlign: "center", color: "white" }}>{context.caption}</Text>}
+          <Text style={{ textAlign: "center", color: "white" }}>Toca para volver al reparto</Text>
+        </Tap>
+      </Modal>}
       {!!error && <FormError text={error} />}
+      {context?.group && <Text style={s.name}>{context.group.name}</Text>}
+      {!!context?.caption && <Text selectable style={s.caption}>Mensaje · {context.caption}</Text>}
       {data &&
         (selected && !receipt ? (
           <Note>El comprobante ya no está pendiente. Actualiza la bandeja.</Note>
@@ -324,54 +377,47 @@ export function ManualPayment(props: Props) {
             )}
             {!photo && data.receipts.length > 0 && (
               <View style={s.card}>
-                <Text style={s.name}>Comprobantes pendientes</Text>
-                {data.receipts
-                  .filter((r) => !initial || r.id === initial)
+                {!initial && <Text style={s.name}>Comprobantes pendientes</Text>}
+                {initial && receipt && <Text style={s.name}>{[receipt.bank, receipt.reference].filter(Boolean).join(" · ") || "Comprobante de WhatsApp"}</Text>}
+                {!initial && data.receipts
                   .map((r, i) => (
                     <GhostButton
                       key={r.id}
-                      label={`${selected === r.id ? "✓ " : ""}${r.bank || (initial ? "Comprobante elegido" : "Comprobante " + (i + 1))} · ${r.amount === null ? "Verificar" : dollars(r.amount)}${r.reference ? " · " + r.reference : ""}`}
-                      onPress={() => choose(r.id)}
+                      label={`${selected === r.id ? "✓ " : ""}${r.bank || ("Comprobante " + (i + 1))} · ${r.amount === null ? "Verificar" : dollars(r.amount)}${r.reference ? " · " + r.reference : ""}`}
+                      onPress={() => { if (selected !== r.id) leave(() => choose(r.id), "Cambiar comprobante"); }}
                     />
                   ))}
                 {receipt && (
                   <>
-                    {session && (
-                      <Image
-                        key={receipt.id}
-                        source={receiptImage(session, `manage/groups/${slug}/review/${receipt.id}/image`)}
-                        style={{ height: 220, width: "100%" }}
-                        resizeMode="contain"
-                        onLoad={() => show(receipt.id)}
-                        onError={() => {
-                          show("");
-                          fail("No fue posible verificar la imagen.");
-                        }}
-                      />
-                    )}
-                    {!initial && <GhostButton label="Quitar comprobante" onPress={() => choose()} />}
+                    {source && (imageFailed ? (
+                      <GhostButton label="No se abrió la foto · Recargar foto" onPress={() => {
+                        imageFailure(false);
+                        retry(v => v + 1);
+                      }} />
+                    ) : (
+                      <Tap accessibilityRole="button" accessibilityLabel="Ampliar comprobante"
+                        onPress={() => { Keyboard.dismiss(); enlarge(true); }}>
+                        <Image key={receipt.id + reload} source={source}
+                          style={{ height: 128, width: "100%" }} resizeMode="contain"
+                          onLoad={() => show(receipt.id)}
+                          onError={() => { show(""); imageFailure(true); }}
+                        />
+                        <Text style={[s.caption, { textAlign: "center" }]}>Ampliar foto</Text>
+                      </Tap>
+                    ))}
+                    {!initial && <GhostButton label="Quitar comprobante" onPress={() => leave(() => choose(), "Quitar comprobante")} />}
                   </>
                 )}
               </View>
             )}
-            <Field
+            {receipt?.amount == null && <Field
               label="Dinero recibido"
               hint={
                 receipt && receipt.amount === null ? "Comprueba el valor en la imagen y escríbelo." : undefined
               }
             >
-              {receipt?.amount != null ? (
-                <Text style={s.total}>{dollars(total)}</Text>
-              ) : (
-                <MoneyBox
-                  value={text}
-                  onChange={(v) => {
-                    write(v);
-                    edit(null);
-                  }}
-                />
-              )}
-            </Field>
+              <MoneyBox value={text} onChange={write} />
+            </Field>}
             <View style={s.card}>
               <Text style={s.name}>
                 {!total
@@ -387,9 +433,10 @@ export function ManualPayment(props: Props) {
               <Text style={s.caption}>
                 Primero se cubren los vencimientos más antiguos. Cada abono cubre el cargo y después su multa.
               </Text>
-              {edits && <GhostButton label="Restablecer sugerencia" onPress={() => edit(null)} />}
+              {edits && <GhostButton label="Restablecer sugerencia" onPress={() => ask({ title: "¿Restablecer la sugerencia?", message: "Se reemplazará el reparto manual por los cargos exigibles del remitente.", actions: [{ label: "Restablecer", onPress: () => edit(null) }, { label: "Cancelar", tone: "cancel" }] })} />}
               {sections.length > 1 && <Note>El resto queda sin asignar hasta que elijas los cargos de cada familiar.</Note>}
               {sections.map((section, index) => {
+                const expanded = future.includes(section.id);
                 const open = !index || opened.includes(section.id);
                 return (
                   <View key={section.id} style={{ gap: 10 }}>
@@ -405,12 +452,17 @@ export function ManualPayment(props: Props) {
                         {!!index && <Ionicons name={open ? "chevron-up" : "chevron-down"} color={brand.forest} size={18} />}
                       </Tap>
                     )}
-                    {open && !section.lines.some(l => l.day <= data.today || future) &&
+                    {open && !section.lines.some(l => l.day <= data.today || expanded) &&
                       <Text style={s.caption}>Sin cargos exigibles hoy.</Text>}
                     {open && section.lines
-                      .filter((l) => l.day <= data.today || future)
-                      .map((l) => (
-                        <View style={s.line} key={l.id}>
+                      .filter((l) => l.day <= data.today || expanded)
+                      .map((l) => {
+                        const value = values[l.id] ?? "";
+                        const assigned = cents(value);
+                        const target = quickAmount(l, value, plan.left);
+                        const add = target > assigned;
+                        return <View key={l.id}>
+                        <View style={s.line}>
                           <View style={{ flex: 1, gap: 3 }}>
                             <Text style={s.name}>{l.label}</Text>
                             <Text style={s.caption}>
@@ -429,28 +481,42 @@ export function ManualPayment(props: Props) {
                             onChangeText={(v) => edit({ ...values, [l.id]: v })}
                           />
                         </View>
-                      ))}
+                        {assigned > l.base + l.fine && <Text style={{ color: "#9B3E20" }}>Máximo {dollars(l.base + l.fine)}</Text>}
+                        {(add || !!value) && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
+                          {add && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · " + l.label + " · añadir " + dollars(target - assigned)}
+                            style={s.quick} onPress={() => {
+                              Keyboard.dismiss();
+                              edit({ ...values, [l.id]: (target / 100).toFixed(2) });
+                            }}>
+                            <Text style={s.name}>Añadir {dollars(target - assigned)}</Text>
+                          </Tap>}
+                          {!!value && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · quitar abono de " + l.label}
+                            style={s.quick} onPress={() => edit({ ...values, [l.id]: "" })}>
+                            <Text style={s.caption}>Quitar</Text>
+                          </Tap>}
+                        </View>}
+                        </View>;
+                      })}
+                    {open && section.lines.some(l => l.day > data.today) &&
+                      <GhostButton label={expanded ? "Ocultar cargos futuros" : "Mostrar cargos futuros"}
+                        onPress={() => expand(expanded ? future.filter(id => id !== section.id) : [...future, section.id])} />}
                   </View>
                 );
               })}
               {plan.priority && <FormError text="Cubre primero lo vencido y lo de hoy del remitente." />}
-              {hasFuture && !future && <GhostButton label="Mostrar cargos futuros" onPress={() => expand(true)} />}
+
             </View>
-            <PrimaryButton
-              label="Revisar distribución"
-              disabled={!ready}
-              onPress={() => {
-                Keyboard.dismiss();
-                review(true);
-              }}
-            />
-            {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={() => props.onAdvanced?.(selected)} />}
+            {!receipt && reviewButton}
+            {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={() => leave(() => props.onAdvanced?.(selected), "Abrir otras opciones")} />}
           </>
         ))}
     </Sheet>
   );
 }
 const s = StyleSheet.create({
+  imageButton: { width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  summary: { flexDirection: "row", paddingHorizontal: 18, paddingVertical: 8, backgroundColor: "#E6F2EA", gap: 6 },
+  quick: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center", backgroundColor: "#EEF5EF", borderRadius: 12, marginTop: 4 },
   card: { gap: 10, padding: 15, borderRadius: 18, backgroundColor: "white" },
   total: { fontFamily: display, fontSize: 26, color: brand.forest },
   name: { fontSize: 15, fontWeight: "700", color: brand.ink },
