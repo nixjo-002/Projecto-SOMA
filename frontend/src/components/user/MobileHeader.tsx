@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { useStoredUser } from './profile/MemberAvatar';
-import { memberSections, isSectionActive, PANEL_SECTIONS, activePanelSection } from './memberNav';
+import { memberSections, isSectionActive, PANEL_SECTIONS, activePanelSection, panelTitle } from './memberNav';
 import NavIndicator from '@/components/ui/NavIndicator';
 import { recentGroupKey } from '@/lib/memberHome';
 
@@ -60,7 +60,7 @@ export default function MobileHeader() {
                             Volver
                         </button>
                     ) : (
-                        <p className="px-2 font-display text-[22px] font-extrabold leading-none tracking-tight">{panel?.title ?? 'SOMA'}</p>
+                        <p className="px-2 font-display text-[22px] font-extrabold leading-none tracking-tight">{panelTitle(pathname)}</p>
                     )}
                 </div>
             </header>

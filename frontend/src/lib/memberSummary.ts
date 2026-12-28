@@ -52,3 +52,16 @@ export async function fetchPersonalBalance(): Promise<{ balance: number | null }
     const body = await res.json();
     return { balance: Number(body?.personal_balance ?? 0) };
 }
+
+export const businessSummaryKey = (userId: string) => `business-summary:${userId}`;
+
+/** Nombre de su negocio, o null si aún no lo creó (la tarjeta de Inicio solo aparece con negocio). */
+export async function fetchBusinessSummary(): Promise<{ shop: { id: string; name: string } | null }> {
+    const res = await fetch('/api/user/business/summary', { cache: 'no-store' });
+    if (res.status === 404 || res.status === 403) return { shop: null };
+    if (!res.ok) throw new Error('No pudimos cargar tu negocio.');
+    const text = await res.text();
+    const body = text ? JSON.parse(text) : null;
+    const shop = body?.shop;
+    return { shop: shop?.id ? { id: shop.id, name: shop.name } : null };
+}
