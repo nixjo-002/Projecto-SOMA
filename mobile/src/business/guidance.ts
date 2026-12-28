@@ -163,3 +163,13 @@ export function presentationDrafts() {
     return prices.get(next.recipe + "/" + next.portions) ?? { price: "", packaging: "0.00" };
   };
 }
+
+// En la primera venta se puede abrir la receta directamente si es el único camino disponible.
+export function firstProductStep(
+  activity: import("./model").Workshop["activity"],
+  manualProducts: boolean | undefined,
+  recipeCount: number,
+) {
+  if (activity !== "preparations" || manualProducts) return "choose";
+  return recipeCount ? "product" : "recipe";
+}

@@ -10,6 +10,7 @@ import { PaymentAgreement } from "./PaymentAgreement";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
+import { DeliveryTimes } from "./DeliveryTimes";
 import { useRef, useState } from "react";
 import { Keyboard, Text, Image } from "react-native";
 import { pickImage } from "./pickImage";
@@ -410,17 +411,31 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               )}
               {blocked && <FormError text="Este día está bloqueado para entregas web. Elige otra fecha." />}
               <Details label="Ajustar fecha y horario" initiallyOpen={!slot}>
-                <DateField value={day} onChange={pickDay} today={today} min={today} />
+                <DateField key={day} value={day} onChange={pickDay} today={today} min={today} />
                 <Field label="Hora de entrega">
                   <BusinessInput
                     accessibilityLabel="Hora de entrega"
-                    placeholder="Ej. 1430"
+                    placeholder="Ej. 14:30"
+                    selectTextOnFocus
                     value={hour}
-                    onChangeText={setHour}
+                    onChangeText={(v) => setHour(v.replace(/^(\d{2})(\d{2})$/, "$1:$2"))}
                     maxLength={5}
                     keyboardType="number-pad"
                   />
                 </Field>
+                <DeliveryTimes
+                  day={day}
+                  hour={hour}
+                  minutes={minutes}
+                  buffer={buffer}
+                  orders={data.orders}
+                  closedDays={data.closedDays}
+                  select={(date, time) => {
+                    pickDay(date);
+                    setHour(time);
+                    setError("");
+                  }}
+                />
                 <Field label="Tiempo para entregar (minutos)">
                   <BusinessInput
                     accessibilityLabel="Anticipación"

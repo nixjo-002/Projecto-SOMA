@@ -1,3 +1,4 @@
+import { deliveryChoices } from "./deliveryChoices";
 import { expect, it } from "vitest";
 import {
   laterDelivery,
@@ -77,4 +78,39 @@ it("solo permite reutilizar cotizaciones sin pedido, incluso si hubo cancelació
   ];
   const pending = { ...quotes[2], id: "web", webRequest: true };
   expect(unusedQuotes({ quotes: [...quotes, pending], orders })).toEqual([quotes[2]]);
+});
+
+const agenda = { day: "2027-01-01", orders: [order], minutes: 60, buffer: "0" };
+const morning = Date.parse("2027-01-01T08:00-05:00");
+
+it("permite entregas contiguas y descarta horas sin tiempo para la tanda o el traslado", () => {
+  const busy = { ...order, finishes: "2027-01-01T13:00" };
+  const choices = (buffer: string) => deliveryChoices({ ...agenda, orders: [busy], buffer }, morning);
+  expect(choices("0").map((o) => o.label)).toEqual(["10:00", "14:00", "18:00"]);
+  expect(choices("15").map((o) => o.label)).toEqual(["10:00", "18:00"]);
+  expect(choices("abc")).toEqual([]);
+  expect(choices("1441")).toEqual([]);
+});
+
+it("al final del día salta al próximo día abierto sin reservar nada", () => {
+  const late = Date.parse("2026-12-31T20:26-05:00");
+  const next = deliveryChoices({ ...agenda, day: "2026-12-31", minutes: 140, closedDays: ["2027-01-01"] }, late);
+  expect(next[1].key).toBe("2027-01-02T14:00");
+  expect(previewSlot("2027-01-02", next[1].label, 140, "0")?.starts).toBe("2027-01-02T11:40");
+  expect(deliveryChoices({ ...agenda, day: "2027-02-29" }, late)).toEqual([]);
+});
+
+it("al mover una entrega respeta el fin de producción y omite la hora sin cambios", () => {
+  const moving = { ...order, delivery: "2027-01-01T14:00" };
+  const choices = deliveryChoices({ ...agenda, moving, pickup: true }, morning);
+  expect(choices).toEqual([{ key: "2027-01-01T18:00", label: "18:00" }]);
+  const prior = { ...order, starts: "2027-01-01T09:00" };
+  expect(deliveryChoices({ ...agenda, orders: [prior], moving: prior }, morning)[0].label).toBe("10:00");
+});
+
+it("recupera una cotización antigua y respeta una semana sin entregas", () => {
+  const old = { ...agenda, day: "2026-01-01" };
+  expect(deliveryChoices(old, morning)[0].key).toBe("2027-01-01T10:00");
+  const closedDays = Array.from({ length: 8 }, (_, i) => "2027-01-0" + (i + 1));
+  expect(deliveryChoices({ ...old, closedDays }, morning)).toEqual([]);
 });

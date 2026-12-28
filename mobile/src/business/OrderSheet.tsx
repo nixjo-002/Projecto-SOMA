@@ -1,3 +1,4 @@
+import { DeliveryTimes } from "./DeliveryTimes";
 import { AmendOrder } from "./AmendOrder";
 import { Details } from "./Details";
 import { CancelPreparation, CancellationDetail } from "./CancelPreparation";
@@ -300,7 +301,7 @@ function LineSheet({
         actions: [
           { label: "Seguir editando", tone: "cancel" },
           { label:"Conservar borrador",onPress:()=>{persist.current();close();}},
-          { label: "Descartar pedido", tone: "danger", onPress: ()=>{clearDraft();close();} },
+          { label: "Descartar borrador", tone: "danger", onPress: ()=>{clearDraft();close();} },
         ],
       });
     } else if (mode === task.kind || (mode === "run" && task.kind === "detail" && task.prepare)) close();
@@ -627,7 +628,7 @@ function LineSheet({
                   <>
                     <Choice
                       hint="Buscar cliente o teléfono"
-                      collapsedLabel="Elegir cliente"
+                      collapsedLabel={customers.length > 2 ? "Elegir cliente" : undefined}
                       items={customers.map((c) => ({
                         key: c.id,
                         label: c.name + (c.phone ? " · " + c.phone : ""),
@@ -669,8 +670,9 @@ function LineSheet({
                     returnKeyType="next"
                     submitBehavior="submit"
                     onSubmitEditing={() => bufferRef.current?.focus()}
-                    placeholder="16:30 o 1630"
+                    placeholder="Ej. 16:30"
                     keyboardType="number-pad"
+                    selectTextOnFocus
                     value={hour}
                     onChangeText={(v) => {
                       setHour(v.replace(/^(\d{2})(\d{2})$/, "$1:$2"));
@@ -700,9 +702,23 @@ function LineSheet({
                 </Field>
               </View>}
             </View>
+            <DeliveryTimes
+              day={day}
+              hour={hour}
+              minutes={minutes}
+              buffer={buffer}
+              orders={data.orders}
+              closedDays={data.closedDays}
+              moving={order}
+              pickup={pickup}
+              select={(date, time) => {
+                setDay(date);
+                setHour(time);
+                setError("");
+              }}
+            />
             {pickup && order ? <Text style={s.small}>Solo cambia la entrega. Se conservan los cobros y la preparación, que termina el {when(order.finishes)}.</Text> : <Text style={s.small}>
-              Reserva minutos para empacar o llevar el pedido después de prepararlo. Si lo entregas de
-              inmediato, deja 0.
+              Tiempo extra para empacar o entregar. Déjalo en 0 si no lo necesitas.
             </Text>}
             {attempted && !slot && (
               <Text style={s.fine} accessibilityRole="alert">

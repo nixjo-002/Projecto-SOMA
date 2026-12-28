@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   orderEntry,
+  firstProductStep,
   quoteEntry,
   quoteTotals,
   quoteChoices,
@@ -127,4 +128,12 @@ it("recupera precio y empaque de cada presentación solo dentro del mismo editor
   expect(change(slice, whole)).toEqual({ price: "15", packaging: "1" });
   expect(change(whole, other)).toEqual(empty);
   expect(presentationDrafts()(slice, whole)).toEqual(empty);
+});
+
+it("orienta el primer producto según las recetas y la venta sin receta", () => {
+  expect(firstProductStep("preparations", false, 0)).toBe("recipe");
+  expect(firstProductStep("preparations", false, 1)).toBe("product");
+  expect(firstProductStep("preparations", true, 0)).toBe("choose");
+  expect(firstProductStep("preparations", true, 2)).toBe("choose");
+  expect(firstProductStep(null, undefined, 0)).toBe("choose");
 });

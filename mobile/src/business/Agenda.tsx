@@ -1,3 +1,4 @@
+import { FirstAction, FirstProductAction } from "./FirstAction";
 import type { Session } from "../api";
 import { dueThroughToday } from "./dailyBrief";
 import { orderEntry } from "./guidance";
@@ -14,7 +15,7 @@ import { saleRows } from "./sales";
 import { WorkshopTimeline } from "./WorkshopTimeline";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { Card, s, Eyebrow } from "../member/ui";
+import { Card, Empty, s, Eyebrow } from "../member/ui";
 import { GhostButton, PrimaryButton, Segmented } from "../member/finance/kit";
 import { money, type Workshop } from "./model";
 import { todayEcuador } from "../member/finance/input";
@@ -64,6 +65,7 @@ export function Agenda({
   const { due: pending, delivered } = balances(visible);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
+  const laterBalances = filter === "due" && data.orders.some((o) => due(o) > 0 && !dueThroughToday(o, today));
   const entryAction = orderEntry(data);
   const actions =
     data.orders.length && data.products.length && entryAction.kind === "order" ? (
@@ -95,12 +97,7 @@ export function Agenda({
           data.products.length ? (
             <GhostButton label="Registrar otro producto" onPress={() => prepare("product")} />
           ) : (
-            <>
-              <PrimaryButton label="Registrar mi primer producto" onPress={() => prepare("product")} />
-              <Text style={s.small}>{data.activity === "preparations"
-                ? "Elige una receta y define si vendes por unidad, porción o caja."
-                : "Puedes venderlo directamente o calcular su costo con una receta."}</Text>
-            </>
+            <FirstProductAction data={data} prepare={prepare} />
           )
         ) : (
           <>
@@ -123,8 +120,14 @@ export function Agenda({
   if (!data.orders.length)
     return (
       <>
-        <Text style={s.title}>¿Qué necesitas hacer?</Text>
-        {actions}
+        {entryAction.kind === "order" || data.products.length > 0 ? (
+          <>
+            <Text style={s.title}>¿Qué necesitas hacer?</Text>
+            {actions}
+          </>
+        ) : (
+          <FirstProductAction data={data} prepare={prepare} />
+        )}
       </>
     );
   const started = jobs.filter((o) => o.status === "preparing").length;
@@ -158,13 +161,15 @@ export function Agenda({
               { label: "En curso", value: pending - delivered },
             ]}
           />
-          <GhostButton
-            label={scoped ? "Ver todos los saldos" : "Solo vencidos y de hoy"}
-            onPress={() => {
-              limitDates(!untilToday);
-              more(8);
-            }}
-          />
+          {laterBalances && (
+            <GhostButton
+              label={scoped ? "Ver todos los saldos" : "Solo vencidos y de hoy"}
+              onPress={() => {
+                limitDates(!untilToday);
+                more(8);
+              }}
+            />
+          )}
         </View>
       ) : (
         <Text style={s.label}>
@@ -204,7 +209,20 @@ export function Agenda({
       {filter === "work" ? (
         <WorkshopTimeline session={session} go={go} data={data} days={days} lines={jobs} open={open} />
       ) : (
-        !orders.length && <Text style={s.text}>{term ? "Prueba con otro dato o fecha." : "No hay pedidos en esta sección."}</Text>
+        !orders.length && !deliveriesOnly && (
+          term ? (
+            <Empty title="Sin coincidencias" text="Prueba con una parte del nombre, el teléfono o el día de entrega." />
+          ) : filter === "history" ? (
+            <Empty title="Todavía no hay ventas cerradas" text="Aquí aparecerán las ventas directas y los pedidos entregados o cancelados." />
+          ) : filter === "due" ? (
+            <Empty
+              title={laterBalances ? "Estás al día" : "Todo cobrado"}
+              text={laterBalances ? "Tienes cobros para más adelante. Puedes consultarlos en todos los saldos." : "Aquí aparecerán los pedidos con saldo pendiente."}
+            />
+          ) : (
+            <Empty title="Sin entregas pendientes" text="Cuando tomes un pedido, aquí verás a quién entregarlo y a qué hora." />
+          )
+        )
       )}
       {orders.slice(0, limit).map((o, i) => (
         <View key={o.quote} style={{ gap: 10 }}>
@@ -247,9 +265,17 @@ export function Customers({ data, open }: Props) {
   }, [data.orders, today]);
   return (
     <>
-      <PrimaryButton label="Nuevo cliente" onPress={() => open({ kind: "customer" })} />
-      {!customers.length && (
-        <Text style={s.text}>Registra un cliente para consultar aquí sus pedidos y su saldo.</Text>
+      {customers.length ? (
+        <PrimaryButton label="Nuevo cliente" onPress={() => open({ kind: "customer" })} />
+      ) : (
+        <FirstAction
+          theme={data.identity?.theme}
+          icon="people-outline"
+          title="Tus clientes y sus pedidos"
+          hint="Puedes añadir un cliente aquí o al tomar su primer pedido. Después podrás consultar sus compras y cuánto te debe."
+          label="Añadir mi primer cliente"
+          press={() => open({ kind: "customer" })}
+        />
       )}
       <Browse
         alwaysSearch

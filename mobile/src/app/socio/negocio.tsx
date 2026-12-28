@@ -1,3 +1,4 @@
+import { FirstAction, FirstProductAction } from "../../business/FirstAction";
 import { purchasedUnits } from "../../business/counterSale";
 import { todayEcuador } from "../../member/finance/input";
 import { TeamSheet } from "../../business/TeamSheet";
@@ -294,12 +295,17 @@ function Business({ session }: { session: Session }) {
             {section === "recipe" && (
               <>
                 <CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />
-                <PrimaryButton label="Nueva receta" onPress={() => setEdit({ kind: "recipe" })} />
-                {!recipes.length && (
-                  <Text style={s.text}>
-                    Define el rendimiento de una tanda, los ingredientes y el tiempo de trabajo para calcular
-                    su costo.
-                  </Text>
+                {recipes.length ? (
+                  <PrimaryButton label="Nueva receta" onPress={() => setEdit({ kind: "recipe" })} />
+                ) : (
+                  <FirstAction
+                    theme={data.identity?.theme}
+                    icon="book-outline"
+                    title="¿Qué preparas con frecuencia?"
+                    hint="Empieza con una receta que ya conoces. Indica cuánto rinde, qué usas y cuánto tardas. Puedes añadir los ingredientes mientras avanzas."
+                    label="Crear mi primera receta"
+                    press={() => setEdit({ kind: "recipe" })}
+                  />
                 )}
                 {data.recipes.length > recipes.length && (
                   <GhostButton
@@ -344,13 +350,10 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "product" && (
               <>
-                <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
-                {!products.length && (
-                  <Text style={s.text}>
-                    {data.activity === "preparations" && !data.stock.manualProducts
-                      ? "Elige una receta y dale una presentación. Por ejemplo, una caja de seis brownies."
-                      : "Para una venta directa basta con el nombre y el precio. Si elaboras el producto, puedes usar una receta para calcular su costo."}
-                  </Text>
+                {products.length ? (
+                  <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
+                ) : (
+                  <FirstProductAction data={data} prepare={(kind) => setEdit({ kind })} />
                 )}
                 {data.products.length > products.length && (
                   <GhostButton

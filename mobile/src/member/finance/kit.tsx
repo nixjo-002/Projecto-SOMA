@@ -137,9 +137,9 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
   const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
   return (
     <View style={{ gap: 8 }}>
-      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={value ? `Fecha: ${longDay(value, today)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
         <Ionicons name="calendar-outline" size={20} color={brand.forest} />
-        <Text style={[k.dateText, !value && { color: brand.muted }]}>{value ? longDay(value, today.slice(0, 4) === value.slice(0, 4) ? today : undefined) : "Sin fecha"}</Text>
+        <Text style={[k.dateText, !value && { color: brand.muted }]}>{value ? longDay(value, today) : "Sin fecha"}</Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.muted} />
       </Tap>
       {open ? (
