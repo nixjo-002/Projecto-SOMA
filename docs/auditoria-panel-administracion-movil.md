@@ -2,6 +2,20 @@
 
 28 de diciembre de 2026 · Base local `1aceb39c` · Gestión de grupos
 
+## Seguimiento de la primera ronda local
+
+Los hallazgos de abajo describen la versión auditada. La primera ronda incorpora estos cambios en la copia de desarrollo.
+
+| Cambio | Alcance comprobado | Pendiente de probar en Android |
+|---|---|---|
+| `b1a99b4d` · Usuarios, cierre, reloj y Personal | La selección se limita al filtro y se revisan los nombres antes de confirmar. Se bloquean Cancelar y el fondo durante la transferencia. El reloj informa un fallo al recibir HTTP 500. Personal permite consultar un alta incierta antes de repetirla. | Atrás físico y navegación fuera del diálogo con una transferencia en curso, teclado y listas largas. El bloqueo del diálogo por sí solo no cubre las salidas nativas. |
+| `2f0fe4ad` · Caja y Capital | En Caja con datos verificados, «Herramientas de Caja» abre la cuadrícula de acciones. Capital aparece si el grupo usa libros. Se conserva la búsqueda y el filtro por grupo y sesión. Se probaron las rutas de regreso, el permiso de grupo, la visibilidad de acciones y la apertura de Aportes. | Recorrido de cada herramienta con la WebView local y ambos roles. El acceso requiere la app y el frontend de esta ronda juntos. |
+| `dc79b9c9` · Préstamos | El plazo usa el año del grupo y el mes de creación en Ecuador. Se probaron febrero tras el 31 de enero, el límite de diciembre y la falta de ciclo. | Legibilidad de la proyección y ajuste del control con una mano. |
+
+La ejecución posterior registró 167 pruebas móviles y 678 del frontend aprobadas. Una prueba exploratoria con el hook de Caja verificó el regreso desde Capital con los filtros intactos, una recarga al volver y la limpieza de la búsqueda al cambiar de grupo o sesión. Se exportó el paquete JavaScript de Android en modo local y se compiló el frontend con Next.js. La compilación requirió separar el formato de fecha de la página de revisión en `abc8f5a4`.
+
+Continúan pendientes, entre otros puntos, el regreso a la fila del cierre anual, la posición del directorio de grupos y la recuperación de las colas de solicitudes tras fallos de carga.
+
 ## Decisión recomendada
 
 Corregir primero la selección masiva en Usuarios. Una búsqueda que muestra una sola persona puede preparar la eliminación de varias. Después, asegurar que una transferencia en curso y un cambio fallido del reloj comuniquen su estado real. Para el trabajo diario, recuperar los accesos de Caja y conservar la posición al volver de cada detalle.
