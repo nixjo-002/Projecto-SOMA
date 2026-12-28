@@ -845,7 +845,6 @@ function ItemEditor({
             <>
               {compare ? (
                 <PreparationPicker
-                  compound={!!selectedRecipe.components?.length && data?.stock.inventoryMode !== "off"}
                   yieldCount={selectedRecipe.portions}
                   selected={enterSize ? "custom" : fields.portions}
                   costs={costs}
@@ -920,11 +919,9 @@ function ItemEditor({
               {pricing && (
                 <View style={{ gap: 4 }}>
                   <Text style={s.title}>{fields.name}</Text>
-                  <Text style={s.text}>
-                    {fields.portions === "1" ? "1 porción" : Number(fields.portions) + " porciones"} por{" "}
-                    {productUnit.one}
-                    {selectedRecipe ? " · " + selectedRecipe.name : " · Sin receta"}
-                  </Text>
+                  {selectedRecipe && !fields.name.toLowerCase().includes(selectedRecipe.name.toLowerCase()) && (
+                    <Text style={s.text}>Receta · {selectedRecipe.name}</Text>
+                  )}
                 </View>
               )}
               {field(

@@ -251,7 +251,7 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
       <PurchaseRow
         icon="create-outline"
         title="Anotar una compra"
-        hint="Elige el artículo, la cantidad y cuánto pagaste. "
+        hint="Elige el artículo, la cantidad y el total de la compra."
         onPress={() => openDirect(true)}
       />
       {inventory && !received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
@@ -377,6 +377,7 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
       )}
       {direct && (
         <StockSheet
+          manual
           data={data}
           session={session}
           lot={null}

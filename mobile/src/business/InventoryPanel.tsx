@@ -403,7 +403,9 @@ export function StockSheet({
   refresh,
   plan,
   onReceived,
+  manual = false,
 }: Props & {
+  manual?: boolean;
   lot: Lot | null;
   close: () => void;
   onReceived?: (receipt:PurchaseReceipt) => void;
@@ -668,7 +670,7 @@ export function StockSheet({
           </View>
         ) : (
           <>
-            {!id && (
+            {!manual && !id && (
               <>
                 <PurchaseRow
                   icon="receipt-outline"
