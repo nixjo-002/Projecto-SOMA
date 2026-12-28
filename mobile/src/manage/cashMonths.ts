@@ -11,10 +11,10 @@ export function cashMonth(data: CashView, selection?: string) {
   return data.months.find(m => m.period === selection) ?? data.months.find(m => m.period === base);
 }
 
-export function cashRows(data: CashView, query: string, filter: CashFilter, period?: string) {
-  if (!period) return filterCash(data.members, query, filter === "overdue" || filter === "clear" ? filter : "all");
+export function cashRows(data: CashView, filter: CashFilter, period?: string) {
+  if (!period) return filterCash(data.members, "", filter === "overdue" || filter === "clear" ? filter : "all");
   const rank = (p?: CashPeriod) => !p ? 4 : p.overdue ? 0 : !p.pending ? 3 : p.applied ? 1 : 2;
-  return filterCash(data.members, query, "all").filter(row => {
+  return data.members.filter(row => {
     const p = row.periods?.[period];
     if (filter === "pending") return !!p?.pending;
     if (filter === "complete") return !!p && !p.pending;

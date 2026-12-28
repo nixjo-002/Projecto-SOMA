@@ -29,7 +29,7 @@ import { longDay, money, periodName, plural, shortDay } from "../member/format";
 import { BigMoney, Card, Empty, Row, s as ui } from "../member/ui";
 import { type ChargeLine, type MemberLoan } from "../member/types";
 import { Avatar } from "../member/Avatar";
-import { cashMemberRequest, cashRequest, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
+import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
 // Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
 // de la web. Todo el dinero viene calculado del servidor (mobileCashView.ts, las mismas funciones
@@ -65,7 +65,12 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const stacked = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
   const month = data && cashMonth(data, search.period);
   const period = month?.period;
-  const rows = useMemo(() => data ? cashRows(data, query, filter, period) : [], [data, query, filter, period]);
+  const ordered = useMemo(() => data ? cashRows(data, filter, period) : [], [data, filter, period]);
+  const rows = useMemo(() => query.trim() ? filterCash(ordered, query, "all") : ordered, [ordered, query]);
+  const today = data?.today ?? "";
+  const renderMember = React.useCallback(({ item }: { item: CashMemberRow }) => (
+    <MemberRow period={period} row={item} today={today} onOpen={setOpen} />
+  ), [period, today]);
 
   if (!data)
     return (
@@ -103,9 +108,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
     refreshAfterWrite();
     reloadQueue(v => v + 1);
   };
-  const memberSheet = (
+  const memberSheet = open && (
       <MemberSheet
-        key={session.sessionId + ":" + slug + ":" + (open?.id ?? "closed")}
+        key={session.sessionId + ":" + slug + ":" + open.id}
         session={session}
         slug={slug}
         period={period}
@@ -163,9 +168,11 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          initialNumToRender={14}
+          initialNumToRender={8}
+          windowSize={5}
+          maxToRenderPerBatch={5}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
-          ItemSeparatorComponent={() => <View style={st.separator} />}
+          ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
             <View style={{ gap: 14, marginBottom: 12 }}>
               <OfflineBanner savedAt={savedAt} manual />
@@ -289,7 +296,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
               />
             )
           }
-          renderItem={({ item }) => <MemberRow period={period} row={item} today={data.today} onPress={() => setOpen(item)} />}
+          renderItem={renderMember}
         />
       </AdminPanel>
       {!movements && memberSheet}
@@ -312,7 +319,16 @@ const STATE = {
   clear: { color: "#2E7D4F", wash: "#E6F2EA" },
 } as const;
 
-function MemberRow({ row, today, onPress, period }: { period?: string; row: CashMemberRow; today: string; onPress: () => void }) {
+function MemberSeparator() {
+  return <View style={st.separator} />;
+}
+
+const MemberRow = React.memo(function MemberRow({ row, today, onOpen, period }: {
+  period?: string;
+  row: CashMemberRow;
+  today: string;
+  onOpen: (row: CashMemberRow) => void;
+}) {
   const entry = period ? row.periods?.[period] : undefined;
   const state = period ? (entry?.overdue ? "overdue" : entry?.pending ? "due" : "clear") : row.state;
   const tone = STATE[state];
@@ -326,7 +342,7 @@ function MemberRow({ row, today, onPress, period }: { period?: string; row: Cash
   return (
     <Tap accessibilityRole="button" accessibilityLabel={[row.name, detail, entry ? (entry.pending ? "Falta " : "Pagado ") + money(amount) : !period && state !== "clear" && money(amount),
       row.status === "suspended" && "Suspendido", row.status === "settled" && "Liquidado",
-      row.isSoma && "SOMA"].filter(Boolean).join(". ")} onPress={onPress} style={st.row}>
+      row.isSoma && "SOMA"].filter(Boolean).join(". ")} onPress={() => onOpen(row)} style={st.row}>
       <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={46} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name}>{row.name}</Text>
@@ -351,7 +367,7 @@ function MemberRow({ row, today, onPress, period }: { period?: string; row: Cash
       <Ionicons name="chevron-forward" size={18} color="#A8B0AA" />
     </Tap>
   );
-}
+});
 
 function Badge({ text }: { text: string }) {
   return (

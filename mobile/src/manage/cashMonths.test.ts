@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { cashMonth, cashRows, periodDetail } from "./cashMonths";
-import type { CashView } from "./types";
+import { filterCash, type CashView } from "./types";
 
 const paid = { applied: 40.5, pending: 0, lastDay: "2026-12-28", dueDay: null, overdue: 0, adminApplied: 0.5 };
 const partial = { ...paid, applied: 0.5, pending: 20, dueDay: "2027-02-15" };
@@ -24,11 +24,11 @@ it("mantiene la consulta dentro del ciclo del grupo", () => {
 });
 
 it("separa pagos completos, administración adelantada y socios sin cargos", () => {
-  expect(cashRows(data, "perez", "complete", "2027-01")).toEqual([data.members[0]]);
-  expect(cashRows(data, "", "pending", "2027-01")).toEqual([]);
-  expect(cashRows(data, "", "complete", "2027-02")).toEqual([]);
-  expect(cashRows(data, "", "pending", "2027-02")).toEqual([data.members[0]]);
-  expect(cashRows(data, "", "clear")).toEqual([data.members[1]]);
+  expect(filterCash(cashRows(data, "complete", "2027-01"), "perez", "all")).toEqual([data.members[0]]);
+  expect(cashRows(data, "pending", "2027-01")).toEqual([]);
+  expect(cashRows(data, "complete", "2027-02")).toEqual([]);
+  expect(cashRows(data, "pending", "2027-02")).toEqual([data.members[0]]);
+  expect(cashRows(data, "clear")).toEqual([data.members[1]]);
   expect(periodDetail(paid)).toContain("28 dic 2026");
   expect(periodDetail(partial)).toContain("Administración pagada");
   expect(periodDetail()).toContain("Sin cargos");
