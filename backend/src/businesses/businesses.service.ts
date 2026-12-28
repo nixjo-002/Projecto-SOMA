@@ -623,9 +623,10 @@ export class BusinessesService {
       q.expectedCost !== undefined &&
       q.expectedCost !== totals.cost
     )
-      throw new ConflictException(
-        'Cambió el costo. Vuelve a calcular antes de guardar.',
-      );
+      throw new ConflictException({
+        code: 'QUOTE_COST_CHANGED',
+        message: 'Cambió el costo. Vuelve a calcular antes de guardar.',
+      });
     let client = q.client;
     if (q.customer) {
       const [record] = await this.rows<{ name: string }>(

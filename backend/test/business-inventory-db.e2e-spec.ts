@@ -141,6 +141,64 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     await expect(controller.order(user, input)).rejects.toThrow('ya tiene');
     expect((await saved()).rowCount).toBe(1);
   });
+  it('retoma el mismo pedido tras actualizar el costo sin duplicar cliente ni reserva', async () => {
+    const { owner, id, offer, product } = await probe();
+    const controller = new OrdersController(orders, shop);
+    const user = { sub: owner } as Parameters<OrdersController['order']>[0];
+    const request = {
+      product: product.id,
+      quantity: 1,
+      price: 200,
+      goal: 30,
+      offers: [offer.id],
+      replacement: true,
+      save: false,
+    };
+    const preview = await shop.quote(owner, request);
+    const input = {
+      quote: randomUUID(),
+      customer: 'new',
+      newCustomer: { name: 'Luz', phone: '' },
+      delivery: '2090-01-01T12:00',
+      buffer: 0,
+      notes: 'Sin azúcar',
+      newQuote: { ...request, save: true, expectedCost: preview.cost },
+    };
+    await stock.purchase(owner, {
+      version: 0,
+      offer: offer.id,
+      packs: 1,
+      cents: 600,
+    });
+    await expect(controller.order(user, input)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'QUOTE_COST_CHANGED' },
+    });
+    const updated = await shop.quote(owner, request);
+    expect(updated.cost).not.toBe(preview.cost);
+    expect(updated.sale).toBe(preview.sale);
+    const count = async () =>
+      (
+        await pool.query(
+          `SELECT (SELECT COUNT(*)::int FROM business_orders WHERE business_id=$1) AS orders,
+              (SELECT COUNT(*)::int FROM business_quotes WHERE business_id=$1) AS quotes,
+              (SELECT COUNT(*)::int FROM business_customers WHERE business_id=$1 AND name='Luz') AS customers`,
+          [id],
+        )
+      ).rows[0] as { orders: number; quotes: number; customers: number };
+    expect(await count()).toEqual({ orders: 0, quotes: 0, customers: 0 });
+    input.newQuote.expectedCost = updated.cost;
+    await controller.order(user, input);
+    expect(await count()).toEqual({ orders: 1, quotes: 1, customers: 1 });
+    expect(
+      (
+        await pool.query(
+          'SELECT notes FROM business_orders WHERE business_id=$1 AND quote=$2',
+          [id, input.quote],
+        )
+      ).rows,
+    ).toEqual([{ notes: input.notes }]);
+  });
   it('compra del mes pasado', async () => {
     const { id, owner, offer } = await probe();
     await stock.purchase(owner, {

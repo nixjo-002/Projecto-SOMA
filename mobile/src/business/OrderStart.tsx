@@ -1,4 +1,4 @@
-import { pendingOrders, type OrderQuote } from "./orderDraft";
+import { pendingOrders, type OrderQuote, type PendingOrder } from "./orderDraft";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -93,15 +93,15 @@ export function OrderStart({
 }: Props) {
   const ready = useMemo(() => products.filter((p) => p.recipe), [products]);
   const quotes = useMemo(() => unusedQuotes(data), [data]);
-  const [drafts, setDrafts] = useState<OrderQuote[]>([]);
+  const [drafts, setDrafts] = useState<PendingOrder[]>([]);
   const [readError, setReadError] = useState(false);
   useEffect(() => {
     let live = true;
-    void pendingOrders(userId, data.shop.id, data.orders)
+    void pendingOrders(userId, data.shop.id, data.orders, data.customers)
       .then((items) => { if (live) setDrafts(items); })
       .catch(() => { if (live) setReadError(true); });
     return () => { live = false; };
-  }, [userId, data.shop.id, data.orders]);
+  }, [userId, data.shop.id, data.orders, data.customers]);
   const [customizing, customize] = useState(false);
   const templates = useMemo(() => latest(data.recipes).filter(isCake), [data.recipes]);
   const [mode, select] = useState(
@@ -137,12 +137,12 @@ export function OrderStart({
   return (
     <Sheet visible fullHeight title="Nuevo pedido" onClose={close}>
       {readError && <Text style={s.small}>No se pudieron leer los borradores del teléfono.</Text>}
-      {drafts.map((draft) => (
+      {drafts.map(({ quote: draft, hint }) => (
         <PurchaseRow
           key={draft.id}
           icon="create-outline"
           title={"Retomar · " + draft.snapshot.product.name}
-          hint={draft.snapshot.quantity + " × " + money(draft.snapshot.price)}
+          hint={hint}
           onPress={() => selectQuote(draft)}
         />
       ))}

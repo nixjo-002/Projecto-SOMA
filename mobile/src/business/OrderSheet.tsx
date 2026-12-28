@@ -1,4 +1,4 @@
-import { priceKey, type OrderQuote } from "./orderDraft";
+import { orderDraftPayload, orderPreviewInput, priceKey, replaceDraftCost, type OrderQuote } from "./orderDraft";
 import { DeliveryTimes } from "./DeliveryTimes";
 import { AmendOrder } from "./AmendOrder";
 import { Details } from "./Details";
@@ -110,7 +110,8 @@ function LineSheet({
   const [mode, setMode] = useState<Mode>(task.kind === "detail" && task.prepare ? "run" : task.kind);
   useMovementDraft(mode !== "detail");
   const order = task.kind === "detail" ? task.order : undefined;
-  const quote = task.kind === "create" ? task.quote : undefined;
+  const [recalculated, setRecalculated] = useState<OrderQuote>();
+  const quote = recalculated ?? (task.kind === "create" ? task.quote : undefined);
   const request = task.kind === "create" ? task.request : undefined;
   const customers = data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id);
   const initialName = request?.name ?? quote?.snapshot.client ?? "";
@@ -130,7 +131,7 @@ function LineSheet({
   const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
   const draftKey = quote ? "order-" + data.shop.id + "-" + quote.id : "";
   const localPrice = quote?.input ? priceKey(data.shop.id, quote.id) : undefined;
-  const storedPrice = useRef(false);
+  const storedPrice = useRef<OrderQuote | undefined>(undefined);
   const userId = session.user.id;
   const [reading, read] = useState(!!draftKey);
   const [recovery, report] = useState("");
@@ -186,7 +187,7 @@ function LineSheet({
   const persist = useRef<() => void>(() => {});
   useEffect(() => {
     if (!draftKey || reading) return;
-    const payload = JSON.stringify({
+    const raw = orderDraftPayload(!!localPrice, initialDraft.current, {
       customer,
       creating,
       name,
@@ -198,16 +199,15 @@ function LineSheet({
       hour,
       buffer,
     });
-    const raw = payload === JSON.stringify(initialDraft.current) ? null : payload;
     let written = false;
     persist.current = () => {
       if (erased.current || written) return;
       written = true;
       // La foto y el precio no cambian al escribir los datos de entrega.
-      if (localPrice && storedPrice.current !== !!raw) {
-        storedPrice.current = !!raw;
-        void writeText(userId, localPrice, raw ? JSON.stringify(quote) : null).catch(() => {
-          storedPrice.current = false;
+      if (localPrice && quote && storedPrice.current !== quote) {
+        storedPrice.current = quote;
+        void writeText(userId, localPrice, JSON.stringify(quote)).catch(() => {
+          storedPrice.current = undefined;
           report("No se pudo guardar el precio en el teléfono.");
         });
       }
@@ -304,7 +304,7 @@ function LineSheet({
   function back() {
     if (
       mode === "create" &&
-      (customer !== initialId || name !== initialName || phone !== (request?.phone ?? "") ||
+      (localPrice || customer !== initialId || name !== initialName || phone !== (request?.phone ?? "") ||
         hour !== (request?.delivery.slice(11) ?? "") ||
         day !== (request?.delivery.slice(0, 10) ?? quote?.snapshot.day ?? today) ||
         buffer !== "0" ||
@@ -348,6 +348,16 @@ function LineSheet({
       }
       saved(path === "customers" ? "customer" : path === "payment-due" ? "balances" : "order");
     } catch (e) {
+      if (path === "orders" && quote?.input && e instanceof ApiError && e.status === 409 &&
+          (e.code === "QUOTE_COST_CHANGED" || e.message.startsWith("Cambió el costo"))) {
+        try {
+          const snapshot = await api<OrderQuote["snapshot"]>("business/quotes", session, orderPreviewInput(quote));
+          setRecalculated(replaceDraftCost(quote, snapshot));
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "No se pudo actualizar el costo. Inténtalo de nuevo.");
+        }
+        return;
+      }
       setError(e instanceof ApiError && e.status===0 && !session.offline
         ? "Se perdió la conexión. Actualiza los pedidos para comprobar si se guardó antes de repetir."
         : e instanceof Error ? e.message : "No se pudo guardar.");
@@ -835,6 +845,18 @@ function LineSheet({
               <FormError
                 text={"Acorta las indicaciones en " + (instructions.length - 500) + " caracteres."}
               />
+            )}
+            {quote?.previousCost !== undefined && (
+              <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
+                <Text style={s.label}>
+                  El costo de la tanda cambió de {money(quote.previousCost)} a {money(quote.snapshot.cost)}
+                </Text>
+                <Text style={s.text}>
+                  El total del cliente sigue en {money(quote.snapshot.sale)}.{" "}
+                  {quote.snapshot.profit < 0 ? "Pérdida" : "Ganancia"} de la tanda · {money(Math.abs(quote.snapshot.profit))}.
+                  {" "}Revisa el cambio antes de guardar.
+                </Text>
+              </View>
             )}
             {!reviewOrder && slot && quote && (
               <Text style={s.label}>
