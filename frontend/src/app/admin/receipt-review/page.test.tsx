@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { formatReceiptReceivedAt } from './page';
+import { formatReceiptReceivedAt } from './receiptTime';
 
 describe('formatReceiptReceivedAt', () => {
     it('interpreta los timestamps históricos sin offset como UTC y los muestra en Ecuador', () => {
