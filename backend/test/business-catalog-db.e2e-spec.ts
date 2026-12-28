@@ -136,9 +136,20 @@ describeDb('Catálogo local con PostgreSQL', () => {
         variantGroup: 'Brownies',
       })),
     };
-    const { code, version } = await catalog.save(owner, {
+    const mark = await sharp({
+      create: { width: 160, height: 90, channels: 4, background: 'blue' },
+    })
+      .webp()
+      .toBuffer();
+    const { code, version, logo } = await catalog.save(owner, {
       ...settings,
       version: 0,
+      logo: mark.toString('base64'),
+    });
+    expect(await sharp(Buffer.from(logo!, 'base64')).metadata()).toMatchObject({
+      width: 160,
+      height: 90,
+      format: 'webp',
     });
     const submitted = await catalog.cart(code, {
       version,

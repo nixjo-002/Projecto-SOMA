@@ -298,7 +298,11 @@ export class CatalogService {
         const raw = Buffer.from(logo, 'base64');
         if (
           raw.subarray(0, 3).toString('hex') !== 'ffd8ff' &&
-          raw.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+          raw.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' &&
+          !(
+            raw.toString('ascii', 0, 4) === 'RIFF' &&
+            raw.toString('ascii', 8, 12) === 'WEBP'
+          )
         )
           throw Error();
         logo = (
@@ -309,7 +313,9 @@ export class CatalogService {
             .toBuffer()
         ).toString('base64');
       } catch {
-        throw new BadRequestException('Elige un logotipo JPEG o PNG válido.');
+        throw new BadRequestException(
+          'Elige un logotipo JPEG, PNG o WebP válido.',
+        );
       }
     }
     return lockBusiness(this.db, owner, async (c, id) => {

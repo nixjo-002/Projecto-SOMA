@@ -244,6 +244,7 @@ export function webSettings(
 export function logoSource(upload: string | undefined, stored?: string) {
   if (upload === undefined) return stored ? "data:image/webp;base64," + stored : "";
   if (!upload) return "";
+  if (upload.startsWith("UklGR")) return "data:image/webp;base64," + upload;
   return "data:image/" + (upload.startsWith("iVBORw0KGgo") ? "png" : "jpeg") + ";base64," + upload;
 }
 export function checkAccent(value: string) {
