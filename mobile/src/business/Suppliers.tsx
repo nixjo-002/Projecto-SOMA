@@ -155,7 +155,7 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
                   }
                 }}
               />
-              <Text style={s.small}>Copiar no envía el pedido ni modifica las existencias.</Text>
+              <Text style={s.small}>Copiar no envía el pedido.</Text>
             </>
           ) : (
             <Text style={s.text}>

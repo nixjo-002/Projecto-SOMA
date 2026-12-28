@@ -75,7 +75,7 @@ export function ProductCard({
             <Text style={s.small}>Costo de compra automático · {source?.name}</Text>
           </>
         ) : (
-          <Text style={s.text}>Venta directa · Indica el costo al vender. El inventario queda igual.</Text>
+          <Text style={s.text}>Venta directa · Indica el costo al vender.</Text>
         )}
         {!!p.packaging && <Text style={s.small}>Empaque · {money(p.packaging)} por producto</Text>}
         {p.recipe && !latestRecipes.some((r) => r.id === p.recipe) && (

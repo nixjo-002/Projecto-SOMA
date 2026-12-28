@@ -189,7 +189,8 @@ function ItemEditor({
   const source = data?.recipes.find((r) => r.id === product?.recipe);
   const [advanced, details] = useState(false);
   const initialRecipe = data?.recipes.find((r) => r.id === edit.recipe);
-  const preparation = kind === "product" && data?.activity === "preparations" && !edit.perServing;
+  const manual = edit.direct || (!!editingProduct && !base?.recipe && editingProduct.portions === 1);
+  const preparation = !manual && kind === "product" && data?.activity === "preparations" && !edit.perServing;
   const [switchPresentation] = useState(presentationDrafts);
   const initialSize =
     edit.cake && initialRecipe
@@ -227,7 +228,7 @@ function ItemEditor({
     [kind, selectedRecipe, base, edit.perServing, data?.products, fields.portions],
   );
   const [pricing, setPricing] = useState(false);
-  const direct = data?.activity !== "preparations" && kind === "product" && !base?.recipe && (edit.direct || (!!editingProduct && editingProduct.portions === 1));
+  const direct = kind === "product" && !base?.recipe && manual;
   const stockOptions=useMemo(()=>direct && data?resaleOptions(data.offers,data.stock.lots,data.stock.today??todayEcuador()):[],[data,direct]);
   const estimate=edit.received && fields.stockOffer===edit.received.offer ? resaleEstimate(edit.received,fields.packaging,fields.price):null;
   const formatStep = kind === "product" && !direct && !edit.perServing && !pricing;
@@ -787,7 +788,7 @@ function ItemEditor({
                       : "En una docena hay 12 unidades. "}
                   {forOpening
                     ? "Guarda el precio del paquete completo. A continuación indica cuánto te queda."
-                    : forPurchase
+                    : data?.stock.inventoryMode === "off" ? "Guarda el precio del paquete completo para calcular los costos de tus recetas." : forPurchase
                       ? "El precio se guardará ahora. La cantidad entrará en inventario cuando confirmes la compra."
                       : "Guardar el precio no suma existencias. Cuando recibas el ingrediente, regístralo en Compras."}
                 </Text>
@@ -893,7 +894,7 @@ function ItemEditor({
               )}
             </>
           )}
-          {direct && (
+          {direct && data?.activity !== "preparations" && (
             <Field label="¿De dónde sale el costo?" hint={fields.stockOffer
                 ? "Cada venta descontará una unidad del artículo elegido. SOMA calculará su costo según los lotes disponibles."
                 : stockOptions.length ? "Si eliges una compra, SOMA descontará las unidades vendidas. Con costo manual el inventario queda igual."

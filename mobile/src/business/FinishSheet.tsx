@@ -144,7 +144,7 @@ export function FinishSheet({
         const id = t.recipe;
         const made = Number(fields[id + "made"] ?? t.produced);
         const extra = made - t.fresh;
-        if (!t.batches || !Number.isSafeInteger(extra) || extra <= 0) return null;
+        if (run.withoutStock || !t.batches || !Number.isSafeInteger(extra) || extra <= 0) return null;
         const choice = fields[id + "choice"];
         const keep = choice === "all" ? extra : choice === "some" ? Number(fields[id + "keep"]) : 0;
         return (

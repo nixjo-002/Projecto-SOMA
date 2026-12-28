@@ -1,6 +1,7 @@
 import { purchasedUnits } from "../../business/counterSale";
 import { todayEcuador } from "../../member/finance/input";
 import { TeamSheet } from "../../business/TeamSheet";
+import { BusinessOptions } from "../../business/BusinessOptions";
 import { IdentitySheet } from "../../business/IdentitySheet";
 import { PurchaseRow } from "../../business/PurchaseRow";
 import { palette } from "../../business/panelIdentity";
@@ -144,6 +145,7 @@ function Business({ session }: { session: Session }) {
     }, [load]),
   );
   const [menu, toggleMenu] = useState(false);
+  const [optionsOpen, showOptions] = useState(false);
   const [teamOpen, showTeam] = useState(false);
   const active =
     data &&
@@ -270,7 +272,7 @@ function Business({ session }: { session: Session }) {
             {section === "purchases" && (
               <Purchases updating={loading || !!error} sell={sellNow} edit={setEdit} data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
-            {section === "stock" && (
+            {section === "stock" && data.stock.inventoryMode !== "off" && (
               <Inventory key={page} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
@@ -288,7 +290,7 @@ function Business({ session }: { session: Session }) {
               />
             )}
             {section === "customer" && <Customers data={data} open={setTask} />}
-            {section === "offer" && <OffersPanel opening={() => setPage("stock/opening")} buy={() => setPage("purchases")} offers={data.offers} edit={setEdit} />}
+            {section === "offer" && <OffersPanel opening={data.stock.inventoryMode === "off" ? undefined : () => setPage("stock/opening")} buy={() => setPage("purchases")} offers={data.offers} edit={setEdit} />}
             {section === "recipe" && (
               <>
                 <CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />
@@ -345,7 +347,7 @@ function Business({ session }: { session: Session }) {
                 <PrimaryButton label="Nuevo producto" onPress={() => setEdit({ kind: "product" })} />
                 {!products.length && (
                   <Text style={s.text}>
-                    {data.activity === "preparations"
+                    {data.activity === "preparations" && !data.stock.manualProducts
                       ? "Elige una receta y dale una presentación. Por ejemplo, una caja de seis brownies."
                       : "Para una venta directa basta con el nombre y el precio. Si elaboras el producto, puedes usar una receta para calcular su costo."}
                   </Text>
@@ -447,6 +449,11 @@ function Business({ session }: { session: Session }) {
           }}
         />
       )}
+      {optionsOpen && data && <BusinessOptions session={session} stock={data.stock} close={() => showOptions(false)} saved={() => {
+        showOptions(false);
+        setPage("results");
+        void load();
+      }} />}
       {teamOpen && data && <TeamSheet key={data.shop.id} session={session} shop={data.shop} close={() => showTeam(false)} />}
       {menu && data && (
         <Sheet visible title="Más opciones" subtitle={data.identity?.name ?? data.shop.name} onClose={() => toggleMenu(false)}>
@@ -459,6 +466,10 @@ function Business({ session }: { session: Session }) {
             }}
           />
           <Eyebrow>Configuración</Eyebrow>
+          {data.activity === "preparations" && (
+            <PurchaseRow icon="options-outline" title="Cómo trabajo" hint="Inventario y productos sin receta"
+              onPress={() => { toggleMenu(false); showOptions(true); }} />
+          )}
           <PurchaseRow icon="color-palette-outline" title="Identidad del negocio" hint="Nombre, logotipo y color del panel"
             onPress={() => { toggleMenu(false); personalize(true); }} />
           <PurchaseRow icon="people-outline" title="Mi equipo" hint="Invitar personas y gestionar sus permisos"

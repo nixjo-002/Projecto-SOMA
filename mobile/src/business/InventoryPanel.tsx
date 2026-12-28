@@ -401,6 +401,7 @@ export function StockSheet({
   plan?: { id: string; packs: number; cents: number; replace?: string };
 }) {
   useMovementDraft(true);
+  const inventory = data.stock.inventoryMode !== "off";
   const current = useMemo(
     () => (plan || lot ? new Set<string>() : currentIds(data.offers)),
     [data.offers, plan, lot],
@@ -543,9 +544,9 @@ export function StockSheet({
             : "") +
           (waiting ? "\nEs una compra aparte. La orden #" + waiting.number + " seguirá pendiente." : "");
         details = [
-          { label: "Disponible ahora", value: stockAmount(stock.before, offer.unit) },
+          ...(inventory ? [{ label: "Disponible ahora", value: stockAmount(stock.before, offer.unit) },
           { label: "Entran", value: "+" + stockAmount(amount, offer.unit) },
-          { label: "Quedarán", value: stockAmount(stock.after, offer.unit), highlight: true },
+          { label: "Quedarán", value: stockAmount(stock.after, offer.unit), highlight: true }] : [{label: "Cantidad", value: stockAmount(amount, offer.unit)}]),
           ...(expiry ? [{ label: "Vence", value: expiry.split("-").reverse().join("/") }] : []),
           { label: "Total", value: money(cents) },
           { label: purchased === today ? "Sale de caja hoy" : "Salida del " + purchased.split("-").reverse().join("/"), value: money(split.paid) },
@@ -678,7 +679,7 @@ export function StockSheet({
             )}
             {extra.some((o) => o.id === id) && (
               <Text style={s.small}>
-                Precio guardado. Falta confirmar la compra para que entre al inventario.
+                Precio guardado. Falta registrar la compra.
               </Text>
             )}
           </>
@@ -736,7 +737,7 @@ export function StockSheet({
                     onChangeText={setPrice}
                   />
                 </Field>
-                {balance && preview && offer && (
+                {inventory && balance && preview && offer && (
                   <View style={{ gap: 4 }}>
                     <Text style={s.label} accessibilityLiveRegion="polite">
                       Quedarán {stockAmount(balance.after, offer.unit)} en inventario
@@ -747,7 +748,7 @@ export function StockSheet({
                     </Text>
                   </View>
                 )}
-                <Details
+                {inventory && <Details
                   label={
                     expiry ? "Vence el " + expiry.split("-").reverse().join("/") : "Añadir fecha de caducidad"
                   }
@@ -755,7 +756,7 @@ export function StockSheet({
                   <Field label="Caducidad del lote · opcional">
                     <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
                   </Field>
-                </Details>
+                </Details>}
                 <Field label="Fecha de compra" hint="El pago inicial se registra en Caja ese día.">
                   <DateField today={today} value={purchased} max={today} onChange={setPurchased} />
                 </Field>

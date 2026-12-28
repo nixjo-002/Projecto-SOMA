@@ -301,13 +301,14 @@ export function BusinessHome({
               />
               {setup.step === 1 && (
                 <>
+                  {data.stock.inventoryMode !== "off" && <>
                   <PurchaseRow
                     icon="layers-outline"
                     title="Ya tengo ingredientes"
                     hint="Cuenta lo que te queda sin mover dinero."
                     onPress={() => go("stock/opening")}
                   />
-                  <View style={s.divider} />
+                  <View style={s.divider} /></>}
                   <PurchaseRow
                     icon="cart-outline"
                     title="Hice una compra"
@@ -325,7 +326,7 @@ export function BusinessHome({
                   <Text style={styles.createText}>Prefiero empezar por la receta</Text>
                 </Tap>
               )}
-              {data.activity !== "preparations" && setup.step === 2 && !data.products.length && (
+              {(data.activity !== "preparations" || data.stock.manualProducts) && setup.step === 2 && !data.products.length && (
                 <PurchaseRow
                   icon="pricetag-outline"
                   title="Vender sin receta"

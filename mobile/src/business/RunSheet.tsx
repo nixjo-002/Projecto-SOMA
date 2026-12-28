@@ -1,3 +1,4 @@
+import { Option } from "./BusinessOptions";
 import { OrderInstructions } from "./OrderInstructions";
 import { cakeDetails } from "./cake";
 import { QuoteReference } from "./QuoteReference";
@@ -78,7 +79,7 @@ export function RunSheet(props: Props) {
     return (
       <FinishSheet
         book={data.cash}
-        run={order.production}
+        run={data.stock.inventoryMode === "off" ? { ...order.production, withoutStock: true } : order.production}
         order={order}
         plan={plan}
         session={session}
@@ -103,6 +104,8 @@ function StartSheet({
   customer,
   today,
 }: Props & { customer?: string; today: string }) {
+  const [skip, setSkip] = useState(false);
+  const withoutStock = data.stock.inventoryMode === "off" || (data.stock.inventoryMode === "flexible" && skip);
   const [run, setRun] = useState<Run | null>(null);
   const [reuse, select] = useState<string[]>([]);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -124,7 +127,7 @@ function StartSheet({
   useEffect(() => {
     if (!preview) return;
     let current = true;
-    api<Run>("business/preview", session, { quote: order.quote, version: data.stock.version, reuse })
+    api<Run>("business/preview", session, { quote: order.quote, version: data.stock.version, reuse, withoutStock })
       .then((next) => {
         if (current) setRun(next);
       })
@@ -134,7 +137,7 @@ function StartSheet({
     return () => {
       current = false;
     };
-  }, [preview, order.quote, data.stock.version, reuse, session, attempt]);
+  }, [preview, order.quote, data.stock.version, reuse, session, attempt, withoutStock]);
 
   const value = (id: string, n: number) => fields[id] ?? String(n);
   function field(id: string, label: string, n: number) {
@@ -171,12 +174,12 @@ function StartSheet({
       return;
     }
     if (pending || invalid || missing.length) return;
-    await api("business/produce", session, { ...base, reuse, uses: preparationUses(run, fields) });
+    await api("business/produce", session, { ...base, reuse, withoutStock, uses: withoutStock ? [] : preparationUses(run, fields) });
     saved();
   }
   let balances: ReturnType<typeof consumptionBalances> = [];
   let invalid = "";
-  if (run) {
+  if (run && !withoutStock) {
     try {
       balances = consumptionBalances(run, data.stock, today, fields);
     } catch (e) {
@@ -208,6 +211,18 @@ function StartSheet({
       subtitle={[customer, order.quantity + " × " + order.product].filter(Boolean).join(" · ")}
       onClose={close}
     >
+      {data.stock.inventoryMode === "flexible" && !pending && (
+        <Option title="Usar inventario" value={!withoutStock} busy={busy}
+          hint={withoutStock ? "Solo para este pedido. Las existencias quedan igual." : "Desactívalo si compraste ingredientes sin registrarlos."}
+          change={(use) => {
+            setSkip(!use);
+            select([]);
+            setRun(null);
+            setFields({});
+            setError("");
+            setChooseLots(use && lots.length > 0);
+          }} />
+      )}
       {preview && !error && <Text style={s.text}>Comprobando ingredientes…</Text>}
       {chooseLots && (
         <>
@@ -346,7 +361,8 @@ function StartSheet({
             ))}
         </Details>
       )}
-      {run && !pending && !missing.length && !invalid && (
+      {run && withoutStock && <Text style={s.small}>El costo de los ingredientes se calcula con los precios de la receta y las tandas completas.</Text>}
+      {run && !withoutStock && !pending && !missing.length && !invalid && (
         <Text style={s.small}>
           {reused.length > 0
             ? "Al iniciar se descontarán los ingredientes y las porciones que uses."
@@ -376,7 +392,7 @@ function StartSheet({
           />
         )
       )}
-      {!chooseLots && !!lots.length && (
+      {!withoutStock && !chooseLots && !!lots.length && (
         <GhostButton
           disabled={busy}
           label="Cambiar lotes"

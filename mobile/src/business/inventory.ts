@@ -28,6 +28,8 @@ export function stockId(stock: Pick<Stock, "versions">, id: string) {
   return stock.versions?.[id] ?? id;
 }
 export type Stock = {
+  inventoryMode?: "off" | "flexible" | "strict";
+  manualProducts?: boolean;
   versions?: Versions;
   openings?: string[];
   invoiceAliases?: import("./invoice").Alias[];
@@ -73,6 +75,7 @@ export type Outcome = {
   results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
 };
 export type Run = {
+  withoutStock?: boolean;
   extraCost?: number;
   counter?: "stock" | "external";
   estimated: number;

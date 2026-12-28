@@ -4,7 +4,7 @@ import { pending } from "./supplyOrders";
 
 // Proyección para decidir qué comprar. Nunca convierte una orden en existencias.
 export function shoppingDays(data: Pick<Workshop, "stock" | "offers" | "purchases">, today: string) {
-  const days = netPurchases({ stock: { ...data.stock, today }, purchases: data.purchases });
+  const days = data.stock.inventoryMode === "off" ? {} as ReturnType<typeof netPurchases> : netPurchases({ stock: { ...data.stock, today }, purchases: data.purchases });
   const prices = new Map(data.offers.map((o) => [o.id, o.cents]));
   type Arrival = { number: number; expected: string; left: number };
   const inbound = new Map<string, Arrival[]>();

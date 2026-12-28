@@ -85,7 +85,7 @@ export function OffersPanel({
   buy,
   opening,
 }: {
-  opening: () => void;
+  opening?: () => void;
   buy: () => void;
   offers: Offer[];
   edit: (v: Edit) => void;
@@ -94,11 +94,10 @@ export function OffersPanel({
   return (
     <>
       <Text style={s.text}>
-        Guardar un precio sirve para calcular recetas. Para sumar existencias, elige si ya tenías los
-        ingredientes o acabas de comprarlos.
+        Guardar un precio sirve para calcular recetas.{opening && " Para sumar existencias, elige si ya tenías los ingredientes o acabas de comprarlos."}
       </Text>
       <PrimaryButton label="Registrar precio" onPress={() => edit({ kind: "offer" })} />
-      <GhostButton label="Ya los tenía al empezar" onPress={opening} />
+      {opening && <GhostButton label="Ya los tenía al empezar" onPress={opening} />}
       <GhostButton label="Ya compré los ingredientes" onPress={buy} />
       <Browse
         alwaysSearch

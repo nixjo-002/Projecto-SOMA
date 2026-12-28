@@ -57,7 +57,7 @@ export function SupplyForm({
           summary:
             "Cancelar los " +
             (order ? pending(order) : 0) +
-            " paquetes pendientes. Se mantendrán los lotes recibidos y las cuentas por pagar.",
+            " paquetes pendientes. Se mantendrán las compras recibidas y las cuentas por pagar.",
         });
         return;
       }
@@ -134,7 +134,7 @@ export function SupplyForm({
         <>
           {!order && (
             <Text style={s.small}>
-              La orden queda pendiente. No se envía al proveedor. Caja e inventario cambian cuando registres
+              La orden queda pendiente. No se envía al proveedor. La caja cambia cuando registres
               la entrega.
             </Text>
           )}
@@ -175,9 +175,9 @@ export function SupplyForm({
                   onChangeText={price}
                 />
               </Field>
-              <Field label="Caducidad del lote · opcional">
+              {data.stock.inventoryMode !== "off" && <Field label="Caducidad del lote · opcional">
                 <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
-              </Field>
+              </Field>}
               <PurchasePaymentFields
                 payment={payment}
                 change={setPayment}
@@ -196,7 +196,7 @@ export function SupplyForm({
           )}
           {received && item && order && (
             <Text style={s.label}>
-              Quedarán {received.after} {item.unit} en inventario.{" "}
+              {data.stock.inventoryMode !== "off" && "Quedarán " + received.after + " " + item.unit + " en inventario. "}
               {packs === pending(order)
                 ? "Orden completa."
                 : "Paquetes pendientes · " + (pending(order) - packs)}

@@ -157,6 +157,7 @@ function Supply({
 
 export function Purchases({ data, session, refresh, go, initial, edit, sell, updating }: Props) {
   const today = todayEcuador();
+  const inventory = data.stock.inventoryMode !== "off";
   const days = useMemo(() => shoppingDays(data, today), [data, today]);
   const dates = useMemo(
     () =>
@@ -201,15 +202,15 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
       <Text style={s.title}>{received ? "Compra registrada" : "¿Cómo quieres registrar la compra?"}</Text>
       {received ? (
         <>
-          <Text style={s.text}>Ya sumamos los artículos al inventario y registramos el pago o la deuda.</Text>
-          <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />
+          <Text style={s.text}>Se registró la compra y su forma de pago.</Text>
+          {inventory && <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />}
           {!updating &&
             data.orders.some((o) => o.status === "confirmed") &&
             data.activity === "preparations" && (
               <GhostButton label="Volver a producción" onPress={() => go("order/work")} />
             )}
           {updating ? (
-            <Text style={s.small}>Actualizando inventario…</Text>
+            <Text style={s.small}>Actualizando compras…</Text>
           ) : data.activity === "preparations" ? (
             <GhostButton
               label={data.recipes.length ? "Ver mis recetas" : "Crear mi primera receta"}
@@ -253,13 +254,13 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
         hint="Elige el artículo, la cantidad y cuánto pagaste. "
         onPress={() => openDirect(true)}
       />
-      {!received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
+      {inventory && !received && <GhostButton label="Ver existencias" onPress={() => go("stock")} />}
     </Card>
   );
   return (
     <>
       {!fromAgenda && registration}
-      {date ? (
+      {!inventory ? null : date ? (
         <>
           <View style={{ paddingHorizontal: space.page, gap: space.small }}>
             <Text style={s.title}>Lo que falta para tus pedidos</Text>

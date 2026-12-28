@@ -33,18 +33,18 @@ export function ProductStart({
     <Sheet
       visible
       fullHeight
-      title={preparing ? "¿Qué receta vas a usar?" : "¿Qué vas a vender?"}
-      subtitle={preparing
+      title={preparing && !data.stock.manualProducts ? "¿Qué receta vas a usar?" : "¿Qué vas a vender?"}
+      subtitle={preparing && !data.stock.manualProducts
         ? "Con una receta puedes vender porciones, cajas o la preparación completa."
         : "Puedes vender artículos comprados o productos que elaboras."}
       onClose={close}
     >
-      {!preparing && (
+      {(!preparing || data.stock.manualProducts) && (
         <>
           <PurchaseRow
             icon="pricetag-outline"
             title="Producto para venta directa"
-            hint="Usa las unidades de una compra o indica el costo al vender."
+            hint={preparing ? "Sin receta. Indica el costo por unidad al vender." : "Usa las unidades de una compra o indica el costo al vender."}
             onPress={() => pick({ kind: "product", direct: true })}
           />
           <View style={s.divider} />

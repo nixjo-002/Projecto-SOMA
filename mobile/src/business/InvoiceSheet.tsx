@@ -218,7 +218,7 @@ function Ingredient({
       ) : (
         input("Total de este ingrediente (USD)", l.total, (total) => patch({ total }), "decimal-pad")
       )}
-      <Details label={l.expiry ? "Caduca el " + l.expiry : "Añadir caducidad del lote"}>
+      {data.stock.inventoryMode !== "off" && <Details label={l.expiry ? "Caduca el " + l.expiry : "Añadir caducidad del lote"}>
         <DateField
           today={today}
           min={today}
@@ -226,7 +226,7 @@ function Ingredient({
           value={l.expiry}
           onChange={(expiry) => patch({ expiry })}
         />
-      </Details>
+      </Details>}
       <Field label="¿Sugerir este ingrediente la próxima vez con este proveedor?">
         <Segmented
           value={l.remember ? "yes" : "no"}
@@ -286,7 +286,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
     if (edit && edit.original === edit.line) return go(2);
     ask({
       title: edit ? "¿Descartar cambios de esta línea?" : "¿Salir sin registrar la factura?",
-      message: "Las existencias y la caja seguirán igual.",
+      message: "La compra no se registrará.",
       actions: [
         { label: "Seguir revisando", tone: "cancel" },
         { label: "Descartar", tone: "danger", onPress: () => (edit ? go(2) : close()) },
@@ -503,7 +503,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                     {!doc.lines.length
                       ? "No encontramos líneas completas. Añade cada ingrediente usando el texto leído."
                       : pending
-                        ? "Usa los ingredientes de tus recetas para mantener juntas las existencias."
+                        ? "Usa los ingredientes de tus recetas para evitar duplicados."
                         : "Comprueba los importes antes de continuar."}
                   </Text>
                 )}
@@ -590,7 +590,7 @@ export function InvoiceSheet({ data, session, close, saved }: Props) {
                   {doc.number} · Compra del {longDay(doc.purchased, today)}
                 </Text>
                 <Details
-                  label={"Entradas al inventario · " + doc.lines.length}
+                  label={"Artículos de la compra · " + doc.lines.length}
                   initiallyOpen={doc.lines.length <= 3}
                 >
                   {doc.lines.map((l, i) => (

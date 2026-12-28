@@ -54,6 +54,7 @@ export function CounterSaleSheet({
   saved,
 }: Props) {
   useMovementDraft(true);
+  const inventory = data.stock.inventoryMode !== "off";
   const today = data.stock.today ?? todayEcuador();
   const options = useMemo(
     () => counterChoices(data.products, data.stock.lots, today),
@@ -139,7 +140,7 @@ export function CounterSaleSheet({
       show({
         title: "¿Descartar el carrito?",
         tone: "danger",
-        message: "Se quitarán los productos de esta venta. Tu inventario y tu caja quedan igual.",
+        message: "Se quitarán los productos de esta venta. Tu caja queda igual.",
         actions: [
           { label: "Seguir vendiendo", tone: "cancel" },
           { label: "Descartar", tone: "danger", onPress: close },
@@ -297,9 +298,9 @@ export function CounterSaleSheet({
                 {product.recipe
                   ? "Incluye ingredientes y trabajo."
                   : "Indica cuánto pagaste por una unidad, sin el empaque."}{" "}
-                Esta venta no descuenta existencias.
+                {inventory && "Esta venta no descuenta existencias."}
               </Text>
-              {product.recipe && !cart.length && (
+              {inventory && product.recipe && !cart.length && (
                 <GhostButton label="Preparar esta receta y descontar ingredientes" onPress={() => prepare(product.recipe!)} />
               )}
             </>
@@ -383,7 +384,7 @@ export function CounterSaleSheet({
               <Text style={s.small}>
                 {deductions.length
                   ? "Se descontarán " + deductions.join(" y ") + " del inventario."
-                  : "El inventario queda igual."}{" "}
+                  : inventory ? "El inventario queda igual." : ""}{" "}
                 Registra la venta solo si ya cobraste y entregaste todo.
               </Text>
             </>
@@ -418,14 +419,14 @@ export function CounterSaleSheet({
             <Eyebrow>{outside ? "Venta directa" : "Listo para vender"}</Eyebrow>
             <Text style={s.text}>
               {outside
-                ? "Usa el costo de tu receta o escribe el costo por unidad. Esta venta no descuenta existencias."
+                ? "Usa el costo de tu receta o escribe el costo por unidad." + (inventory ? " Esta venta no descuenta existencias." : "")
                 : items.length
                   ? "Toca un producto para sumar una unidad. Puedes ajustar el precio en el carrito."
                   : "Aún no hay productos listos para entregar."}
             </Text>
           </View>
           {!!error && <FormError text={error} />}
-          {!cart.length && !!data.recipes.length && !options.some((o) => o.units) && (
+          {inventory && !cart.length && !!data.recipes.length && !options.some((o) => o.units) && (
             <GhostButton label="Preparar con mis ingredientes" onPress={() => prepare()} />
           )}
           <CounterGrid

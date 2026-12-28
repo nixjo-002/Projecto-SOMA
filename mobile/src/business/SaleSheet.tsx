@@ -200,7 +200,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
               ? { label: "Pérdida prevista", value: money(predicted - net) }
               : { label: "Resultado previsto", value: money(net - predicted) },
           ],
-          supplyWarning(supplies) + "Se reservará el tiempo de preparación.",
+          (data.stock.inventoryMode === "off" ? "" : supplyWarning(supplies)) + "Se reservará el tiempo de preparación.",
         );
       } else {
         confirm(
@@ -456,7 +456,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 />
               )}
             </Card>
-            {start && <RequestSupplies result={supplies} />}
+            {data.stock.inventoryMode !== "off" && start && <RequestSupplies result={supplies} />}
             <Details label={amount ? "Anticipo · $" + amount : "Registrar anticipo recibido"}>
               {paymentFields}
             </Details>

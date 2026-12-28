@@ -9,7 +9,7 @@ export function finishPreparation(run: Run, fields: Record<string, string>) {
       const id = t.recipe;
       const produced = numberField(value(id + "made", t.produced), t.name, false, t.fresh, 1e12);
       const surplus = produced - t.fresh;
-      const choice = fields[id + "choice"];
+      const choice = run.withoutStock ? "none" : fields[id + "choice"];
       const waiting = surplus > 0 && (!choice || (choice === "some" && !fields[id + "keep"]?.trim()));
       if (waiting) pending = true;
       const keep =

@@ -317,7 +317,7 @@ function LineSheet({
         creation,
         false,
         details,
-        (request ? supplyWarning(supplies) : "") + "Se reservará la franja. Los cobros se registran aparte.",
+        (request ? (data.stock.inventoryMode === "off" ? "" : supplyWarning(supplies)) : "") + "Se reservará la franja. Los cobros se registran aparte.",
       );
   }
   function reviewRefund(o: Order) {
@@ -368,7 +368,7 @@ function LineSheet({
         "\n" +
         (status === "cancelled"
           ? o.production
-            ? "Se libera la franja. Los consumos y las bajas de inventario se conservan."
+            ? "Se libera la franja. Los movimientos anteriores se conservan."
             : "Se libera la franja y se conserva el historial."
           : status === "delivered"
             ? deliveryBalance(due(o), o.paymentDue)
@@ -632,7 +632,7 @@ function LineSheet({
                 )}
               </View>
             )}
-            {start && <RequestSupplies result={supplies} />}
+            {data.stock.inventoryMode !== "off" && start && <RequestSupplies result={supplies} />}
             {request && slot && slot.delivery !== request.delivery && (
               <Text style={s.small}>
                 El cliente pidió {when(request.delivery)}. Acuerda el cambio antes de confirmar.
