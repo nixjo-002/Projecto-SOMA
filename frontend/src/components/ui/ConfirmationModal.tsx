@@ -50,7 +50,7 @@ export default function ConfirmationModal({
                     initial={{ scale: 0.95, opacity: 0, y: 20 }}
                     animate={{ scale: 1, opacity: 1, y: 0 }}
                     exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                    className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 text-center z-10"
+                    className="relative max-h-[90dvh] overflow-y-auto w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 text-center z-10"
                 >
                     <button onClick={onClose} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
                         <X className="w-5 h-5" />
@@ -59,7 +59,7 @@ export default function ConfirmationModal({
                     {icons[effectiveType]}
 
                     <h3 className="text-lg font-bold text-slate-900 mb-2">{title}</h3>
-                    <p className="text-slate-500 text-sm mb-6">{message}</p>
+                    <p className="max-h-[40dvh] overflow-y-auto whitespace-pre-line break-words text-slate-500 text-sm mb-6">{message}</p>
 
                     <div className="flex gap-3">
                         <button

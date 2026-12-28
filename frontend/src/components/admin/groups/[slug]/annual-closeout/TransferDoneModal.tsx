@@ -22,7 +22,8 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
   const [debtReviewed, setDebtReviewed] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'preview' | 'register' | null>(null);
+  const busy = operation !== null;
   const [key] = useState(() => crypto.randomUUID());
   const owes = member.outstandingDebt > 0.009;
   const amount = member.remaining;
@@ -33,7 +34,7 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
   });
 
   const preview = async () => {
-    setBusy(true);
+    setOperation('preview');
     setError('');
     try {
       const result = await responseOrError(fetch(`${baseUrl}/payouts/preview`, {
@@ -43,7 +44,7 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo preparar el mensaje');
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   };
 
@@ -52,7 +53,7 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
       setError('Todavía debe valores: descuéntalos de su fondo o confirma que le entregas igual.');
       return;
     }
-    setBusy(true);
+    setOperation('register');
     setError('');
     try {
       let proofId: string | undefined;
@@ -74,13 +75,13 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo registrar la transferencia');
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   };
 
   return (
     <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="transfer-done-title">
-      <div className="absolute inset-0" onClick={onClose} />
+      <div className="absolute inset-0" onClick={busy ? undefined : onClose} />
       <div className="relative max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <div>
           <h3 id="transfer-done-title" className="font-display text-xl font-extrabold text-slate-950">Ya le transferí</h3>
@@ -95,31 +96,31 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
 
         {owes && (
           <label className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
-            <input type="checkbox" checked={debtReviewed} onChange={(event) => setDebtReviewed(event.target.checked)} className="mt-0.5 h-5 w-5 accent-rose-700" />
+            <input disabled={busy} type="checkbox" checked={debtReviewed} onChange={(event) => setDebtReviewed(event.target.checked)} className="mt-0.5 h-5 w-5 accent-rose-700" />
             <span>Todavía debe <b>{money(member.outstandingDebt)}</b>. Lo normal es descontarlo antes de su fondo; marca aquí si igual le entregas todo.</span>
           </label>
         )}
 
         <label className="block text-sm font-semibold text-slate-700">
           Referencia (opcional)
-          <input value={reference} onChange={(event) => { setReference(event.target.value); setMessage(''); }} placeholder="N.º de la transferencia" className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-base sm:text-sm" />
+          <input disabled={busy} value={reference} onChange={(event) => { setReference(event.target.value); setMessage(''); }} placeholder="N.º de la transferencia" className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-base sm:text-sm" />
         </label>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 text-sm text-slate-600">
           <Paperclip className="h-4 w-4" aria-hidden="true" />
           <span className="flex-1 truncate">{proof ? proof.name : 'Adjuntar comprobante (opcional): va con el mensaje'}</span>
-          <input type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" onChange={(event) => { setProof(event.target.files?.[0] ?? null); setMessage(''); }} />
+          <input disabled={busy} type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" onChange={(event) => { setProof(event.target.files?.[0] ?? null); setMessage(''); }} />
         </label>
 
         {message ? (
           <WhatsAppMessagePreview message={message} className="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-[#F6F5F0] p-3 text-sm leading-relaxed" />
         ) : (
-          <button type="button" disabled={busy} onClick={() => void preview()} className="min-h-11 w-full rounded-xl text-sm font-bold text-[#1E4D2B] ring-1 ring-[#1E4D2B]/30 disabled:opacity-50">Ver el mensaje que le llegará</button>
+          <button type="button" disabled={busy} onClick={() => void preview()} className="min-h-11 w-full rounded-xl text-sm font-bold text-[#1E4D2B] ring-1 ring-[#1E4D2B]/30 disabled:opacity-50">{operation === 'preview' ? 'Preparando mensaje…' : 'Ver el mensaje que le llegará'}</button>
         )}
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
-          <button type="button" disabled={busy || amount <= 0} onClick={() => void confirm()} className="press min-h-11 rounded-xl bg-[#1E4D2B] px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Registrando…' : 'Confirmar y enviar mensaje'}</button>
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
+          <button type="button" disabled={busy || amount <= 0} onClick={() => void confirm()} className="press min-h-11 rounded-xl bg-[#1E4D2B] px-4 text-sm font-bold text-white disabled:opacity-50">{operation === 'register' ? 'Registrando…' : 'Confirmar y enviar mensaje'}</button>
         </div>
       </div>
     </div>
