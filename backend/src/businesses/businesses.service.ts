@@ -1,3 +1,5 @@
+import { amendOrder } from './amend-order';
+import type { AmendOrderDto } from './dto/business.dto';
 import { lockBusiness } from './lock-business';
 import type { BusinessOptionsDto } from './dto/inventory.dto';
 import { currentRecipes, pricingOffers } from './current-prices';
@@ -20,7 +22,7 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { DatabaseService } from '../database.service';
 import type {
@@ -92,7 +94,7 @@ export class BusinessesService {
   }
   private recipes(id: string) {
     return this.rows<StoredRecipe>(
-      'SELECT id,family,revision,name,portions,active,waiting,hourly,extras,steps,stages,photo IS NOT NULL AS pictured,ingredients,components FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
+      'SELECT id,request_id AS "requestId",family,revision,name,portions,active,waiting,hourly,extras,steps,stages,photo IS NOT NULL AS pictured,ingredients,components FROM business_recipes WHERE business_id=$1 ORDER BY created_at DESC',
       [id],
     );
   }
@@ -110,16 +112,30 @@ export class BusinessesService {
     return { family: base.family, revision: base.revision + 1 };
   }
   // La clave única impide que dos editores creen sucesores de una misma versión.
-  private async insertVersion(sql: string, args: unknown[]) {
+  private async insertVersion(
+    sql: string,
+    args: unknown[],
+    retry?: { id: string; request: string; fingerprint: string },
+  ) {
     const [row] = await this.rows<{
       id: string;
       revision: number;
       family: string;
     }>(
       sql +
-        ' ON CONFLICT (business_id,family,revision) DO NOTHING RETURNING id,revision,family',
+        (retry
+          ? ' ON CONFLICT DO NOTHING'
+          : ' ON CONFLICT (business_id,family,revision) DO NOTHING') +
+        ' RETURNING id,revision,family',
       args,
     );
+    if (!row && retry) {
+      const [prior] = await this.rows<Version & { id: string }>(
+        'SELECT id,family,revision FROM business_recipes WHERE business_id=$1 AND request_id=$2 AND request_fingerprint=$3',
+        [retry.id, retry.request, retry.fingerprint],
+      );
+      if (prior) return prior;
+    }
     if (!row)
       throw new ConflictException(
         'Ya hay una versión más reciente. Actualiza antes de editar.',
@@ -165,10 +181,32 @@ export class BusinessesService {
       );
     return { revision: row.revision, values };
   }
+  async amend(owner: string, d: AmendOrderDto) {
+    const next = d.line
+      ? await this.quote(owner, {
+          product: d.line.product,
+          offers: d.line.offers,
+          price: d.line.price,
+          quantity: d.line.quantity,
+          goal: d.line.goal,
+          extra: d.line.extra,
+          replacement: true,
+          save: false,
+        })
+      : undefined;
+    if (next && d.line?.expectedCost !== next.cost)
+      throw new ConflictException(
+        'Cambió el costo. Revisa el pedido otra vez.',
+      );
+    return lockBusiness(this.db, owner, (c, id) => amendOrder(c, id, d, next));
+  }
   options(owner: string, d: BusinessOptionsDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       const result = await c.query<{ version: number }>(
-        `UPDATE businesses SET inventory_mode=$3, manual_products=$4, stock_version=stock_version+1 WHERE id=$1 AND activity='preparations' AND stock_version=$2 RETURNING stock_version AS version`,
+        `UPDATE businesses SET inventory_mode=$3, manual_products=$4,
+        inventory_strict=CASE WHEN $3='off' THEN inventory_strict ELSE $3='strict' END,
+        inventory_paused_at=CASE WHEN $3='off' AND inventory_mode<>'off' THEN clock_timestamp() ELSE inventory_paused_at END,
+        stock_version=stock_version+1 WHERE id=$1 AND activity='preparations' AND stock_version=$2 RETURNING stock_version AS version`,
         [id, d.version, d.inventoryMode, d.manualProducts],
       );
       if (!result.rowCount)
@@ -341,8 +379,17 @@ export class BusinessesService {
   }
   async recipe(owner: string, r: RecipeDto) {
     const { id, version, ingredients } = await this.recipeDraft(owner, r);
+    const retry = r.requestId
+      ? {
+          id,
+          request: r.requestId,
+          fingerprint: createHash('sha256')
+            .update(JSON.stringify(r))
+            .digest('hex'),
+        }
+      : undefined;
     return this.insertVersion(
-      'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision,stages,photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14::bytea,(SELECT photo FROM business_recipes WHERE business_id=$1 AND id=$15)))',
+      'INSERT INTO business_recipes(business_id,name,portions,active,waiting,hourly,extras,steps,ingredients,components,family,revision,stages,request_id,request_fingerprint,photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$16,$17,COALESCE($14::bytea,(SELECT photo FROM business_recipes WHERE business_id=$1 AND id=$15)))',
       [
         id,
         r.name,
@@ -359,7 +406,10 @@ export class BusinessesService {
         JSON.stringify(r.stages ?? []),
         await this.preparePhoto(r),
         r.removePhoto ? null : (r.previous ?? null),
+        retry?.request,
+        retry?.fingerprint,
       ],
+      retry,
     );
   }
   async recipeCost(owner: string, key: string, quantity?: number) {
@@ -401,9 +451,23 @@ export class BusinessesService {
   async product(owner: string, p: ProductDto) {
     const shop = await businessContext(this.db.getPool(), owner);
     if (!shop) throw new NotFoundException('Primero crea tu negocio.');
+    const existingManual =
+      shop.activity === 'preparations' &&
+      !p.recipe &&
+      !shop.manualProducts &&
+      p.previous
+        ? (
+            await this.rows<{ id: string }>(
+              'SELECT id FROM business_products WHERE business_id=$1 AND id=$2 AND recipe IS NULL AND stock_offer IS NULL',
+              [shop.id, p.previous],
+            )
+          ).length > 0
+        : false;
     if (
       shop.activity === 'preparations' &&
-      ((!p.recipe && !shop.manualProducts) || p.stockOffer)
+      ((!p.recipe &&
+        ((!shop.manualProducts && !existingManual) || p.portions !== 1)) ||
+        p.stockOffer)
     )
       throw new BadRequestException(
         'Elige una receta para crear la presentación de tu preparación.',

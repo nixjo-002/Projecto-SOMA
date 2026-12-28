@@ -11,6 +11,7 @@ import {
   CounterSaleDto,
   CounterCartDto,
   StockBatchDto,
+  RecountDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -71,6 +72,9 @@ export class InventoryController {
     @Body() d: CounterSaleDto,
   ) {
     return this.service.counterSale(u.sub, d);
+  }
+  @Post('recount') recount(@CurrentUser() u: AuthUser, @Body() d: RecountDto) {
+    return this.service.recount(u.sub, d);
   }
   @Post('opening') opening(@CurrentUser() u: AuthUser, @Body() d: OpeningDto) {
     return this.service.opening(u.sub, d);

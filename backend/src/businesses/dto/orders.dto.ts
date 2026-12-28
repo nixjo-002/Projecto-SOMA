@@ -43,6 +43,11 @@ export class MoveOrderDto extends ScheduleDto {
 }
 export class StatusDto {
   @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  usedPercent?: number;
+  @ValidateIf((_, v) => v !== undefined)
   @IsIn(['confirmed', 'preparing', 'ready'])
   previousStatus?: string;
   @ValidateIf((_, v) => v !== undefined)

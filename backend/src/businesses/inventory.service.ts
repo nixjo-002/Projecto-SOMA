@@ -28,6 +28,7 @@ import type {
   CounterSaleDto,
   CounterCartDto,
   StockBatchDto,
+  RecountDto,
   OpeningDto,
   PurchaseDto,
   MinimumDto,
@@ -76,12 +77,14 @@ export async function inventory(db: DatabaseService, id: string) {
     rows: [shop],
   } = await pool.query<{
     inventoryMode: 'off' | 'flexible' | 'strict';
+    inventoryStrict: boolean;
+    pausedAt: string | null;
     manualProducts: boolean;
     stock_version: number;
     today: string;
     openings: string[];
   }>(
-    `SELECT stock_version,CASE WHEN activity='preparations' THEN inventory_mode ELSE 'strict' END AS "inventoryMode",manual_products AS "manualProducts",
+    `SELECT stock_version,CASE WHEN activity='preparations' THEN inventory_mode ELSE 'strict' END AS "inventoryMode",manual_products AS "manualProducts",inventory_strict AS "inventoryStrict",to_char(inventory_paused_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS "pausedAt",
       ARRAY(SELECT o.id FROM business_offers o WHERE o.business_id=$1 AND ${openedPackage}) AS openings,
       to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today
       FROM businesses WHERE id=$1`,
@@ -132,6 +135,8 @@ export async function inventory(db: DatabaseService, id: string) {
   return {
     inventoryMode: shop.inventoryMode,
     manualProducts: shop.manualProducts,
+    inventoryStrict: shop.inventoryStrict,
+    pausedAt: shop.pausedAt,
     version: shop.stock_version,
     versions,
     openings: shop.openings,
@@ -420,7 +425,13 @@ export class InventoryService {
   counterCart(owner: string, d: CounterCartDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
       const mode = await this.verify(c, id, d.version);
-      const { saved, ...review } = await counterCart(c, id, d, mode === 'off');
+      const { saved, ...review } = await counterCart(
+        c,
+        id,
+        d,
+        mode === 'off',
+        mode === 'flexible',
+      );
       for (const line of saved)
         await this.record(
           c,
@@ -437,6 +448,51 @@ export class InventoryService {
           line.quote,
         );
       return { ...review, quote: saved[0]?.quote, saved };
+    });
+  }
+  recount(owner: string, d: RecountDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      await this.verify(c, id, d.version, true);
+      const {
+        rows: [lot],
+      } = await c.query<Lot & { unit: string; name: string }>(
+        `SELECT l.id,l.recipe,l.amount::float8,l.remaining::float8,l.cents::float8,coalesce(o.unit,'porciones') AS unit,coalesce(o.name,r.name) AS name
+        FROM business_lots l LEFT JOIN business_offers o ON (o.business_id,o.id)=(l.business_id,l.offer)
+        LEFT JOIN business_recipes r ON (r.business_id,r.id)=(l.business_id,l.recipe)
+        WHERE l.business_id=$1 AND l.id=$2 AND l.remaining>0 AND (l.expiry IS NULL OR l.expiry>=(clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date) FOR UPDATE OF l`,
+        [id, d.lot],
+      );
+      if (
+        !lot ||
+        lot.remaining === d.amount ||
+        (lot.unit === 'u' && d.amount % 100 !== 0)
+      )
+        throw new ConflictException('Revisa la cantidad actual del lote.');
+      const value =
+        lot.cents - share(lot.cents, lot.amount - lot.remaining, lot.amount);
+      const cents = share(value, d.amount, lot.remaining);
+      if (cents > 100000000000)
+        throw new BadRequestException('Revisa la cantidad del recuento.');
+      await c.query(
+        'UPDATE business_lots SET remaining=0 WHERE business_id=$1 AND id=$2',
+        [id, lot.id],
+      );
+      if (d.amount)
+        await c.query(
+          `INSERT INTO business_lots(business_id,offer,recipe,source,batch_version,purchased_offer,expiry,amount,remaining,cents)
+        SELECT business_id,offer,recipe,source,batch_version,purchased_offer,expiry,$3,$3,$4 FROM business_lots WHERE business_id=$1 AND id=$2`,
+          [id, lot.id, d.amount, cents],
+        );
+      return this.record(c, id, 'count', {
+        lot: lot.id,
+        name: lot.name,
+        unit: lot.unit,
+        prepared: !!lot.recipe,
+        before: lot.remaining,
+        after: d.amount,
+        cents,
+        previousValue: value,
+      });
     });
   }
   opening(owner: string, d: OpeningDto) {
@@ -568,14 +624,15 @@ export class InventoryService {
         supply = result.rows[0].number;
       }
       await c.query(
-        `INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,supply)
-         SELECT $1,coalesce(max(sequence),0)+1,'bill',$2,$3,$4,$5 FROM business_cash WHERE business_id=$1`,
+        `INSERT INTO business_cash(business_id,sequence,kind,label,cents,due,supply,day)
+         SELECT $1,coalesce(max(sequence),0)+1,'bill',$2,$3,$4,$5,coalesce($6::date,(clock_timestamp() AT TIME ZONE 'America/Guayaquil')::date) FROM business_cash WHERE business_id=$1`,
         [
           id,
           '#' + supply + ' ' + offer.supplier,
           d.cents - paid,
           d.due,
           supply,
+          d.purchased,
         ],
       );
     }
@@ -725,7 +782,10 @@ export class InventoryService {
         throw new ConflictException(
           'Este pedido no tiene una preparación abierta.',
         );
-      const result = closeRun(production, d);
+      const result = closeRun(
+        mode === 'off' ? { ...production, withoutStock: true } : production,
+        d,
+      );
       if (
         (production.withoutStock || mode === 'off') &&
         result.results.some((line) => line.keep)

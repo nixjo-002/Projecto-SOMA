@@ -151,6 +151,7 @@ export async function counterCart(
   id: string,
   d: CounterCartDto,
   withoutStock = false,
+  flexible = false,
 ) {
   const ids = d.items.map((item) => item.product.toLowerCase());
   const { rows: products } = await c.query<Product>(
@@ -187,12 +188,19 @@ export async function counterCart(
   }
   const lines = d.items.map((item, i) => {
     const product = products.find((p) => p.id === ids[i])!;
+    if (
+      item.separate &&
+      (!flexible || item.source !== 'external' || !product.recipe)
+    )
+      throw new ConflictException('Revisa el origen de la venta.');
     return calculateLine(
       product,
       item,
-      queues.get(
-        queueKey({ recipe: product.recipe, offer: product.stockOffer }),
-      ) ?? [],
+      item.separate
+        ? []
+        : (queues.get(
+            queueKey({ recipe: product.recipe, offer: product.stockOffer }),
+          ) ?? []),
     );
   });
   const sale = lines.reduce((sum, line) => sum + line.review.sale, 0);

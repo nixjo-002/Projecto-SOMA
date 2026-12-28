@@ -21,6 +21,10 @@ import {
 export class StockDto {
   @IsInt() @Min(0) @Max(2147483646) version: number;
 }
+export class RecountDto extends StockDto {
+  @IsUUID() lot: string;
+  @IsInt() @Min(0) @Max(100000000000000) amount: number;
+}
 export class OpeningDto extends StockDto {
   @IsUUID() offer: string;
   @IsInt() @Min(1) @Max(100000000000000) amount: number;
@@ -172,6 +176,7 @@ export class MinimumDto {
 }
 
 export class CounterItemDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() separate?: boolean;
   @IsUUID() product: string;
   @IsInt() @Min(1) @Max(10000) quantity: number;
   @IsInt() @Min(1) @Max(10000000) price: number;

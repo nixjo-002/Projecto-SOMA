@@ -1,3 +1,5 @@
+import { SalesService } from '../src/businesses/sales.service';
+import type { CatalogService } from '../src/businesses/catalog.service';
 import sharp from 'sharp';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service';
 import { cashBook } from '../src/businesses/cash';
@@ -99,6 +101,616 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  const probe = async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    return { owner, ...(await bakery(owner, other, 1000, 300, 500, true)) };
+  };
+  it('compra del mes pasado', async () => {
+    const { id, owner, offer } = await probe();
+    await stock.purchase(owner, {
+      version: 0,
+      offer: offer.id,
+      packs: 2,
+      cents: 600,
+      paid: 200,
+      purchased: '2025-01-31',
+      due: '2025-02-10',
+    });
+    const book = await cashBook(pool, id);
+    expect(book.bills[0].day).toBe('2025-01-31');
+  });
+  it('vendo una vela, apago el alta y corrijo su precio', async () => {
+    const { owner } = await probe();
+    await shop.options(owner, {
+      version: 0,
+      inventoryMode: 'off',
+      manualProducts: true,
+    });
+    const p = { name: 'Vela', portions: 1, packaging: 0, price: 100 };
+    const { id } = await shop.product(owner, p);
+    await stock.counterSale(owner, {
+      product: id,
+      version: 1,
+      quantity: 1,
+      price: 100,
+      method: 'cash',
+      source: 'external',
+      unitCost: 35,
+      expectedCost: 35,
+      confirm: true,
+    });
+    await shop.options(owner, {
+      version: 2,
+      inventoryMode: 'off',
+      manualProducts: false,
+    });
+    await shop.product(owner, { ...p, previous: id, price: 125 });
+  });
+  it('pedido de una porción sin inventario', async () => {
+    const { owner, id, recipe, reserve } = await probe();
+    const quote = await reserve(1, '12:00');
+    await shop.options(owner, {
+      version: 0,
+      inventoryMode: 'off',
+      manualProducts: false,
+    });
+    await stock.start(owner, { version: 1, quote, reuse: [], uses: [] });
+    await stock.finish(owner, {
+      version: 2,
+      quote,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 4, active: 5, extras: 0, keep: 0 },
+      ],
+      packaging: 0,
+    });
+    await orders.status(owner, { quote, status: 'delivered' });
+    const month = (await cashBook(pool, id)).today.slice(0, 7);
+    const report = await shop.insights(owner, month);
+    expect(report.waste).toHaveLength(0);
+  });
+  it('inicio y cancelo antes de usar nada', async () => {
+    const { id, owner, reserve } = await probe();
+    const quote = await reserve(4, '13:00');
+    await stock.start(owner, {
+      version: 0,
+      quote,
+      reuse: [],
+      uses: [],
+      withoutStock: true,
+    });
+    await orders.status(owner, { quote, status: 'cancelled', usedPercent: 0 });
+    const month = (await cashBook(pool, id)).today.slice(0, 7);
+    const report = await shop.insights(owner, month);
+    expect(report.cancelledCost).toBe(0);
+  });
+  it('compra a precio nuevo sin inventario y dos formas de venta', async () => {
+    const { owner, reserve, recipe, product, offer } = await probe();
+    await shop.options(owner, {
+      version: 0,
+      inventoryMode: 'off',
+      manualProducts: false,
+    });
+    await stock.purchase(owner, {
+      version: 1,
+      offer: offer.id,
+      packs: 1,
+      cents: 600,
+    });
+    const quote = await reserve(1, '12:00');
+    await stock.start(owner, { version: 2, quote, reuse: [], uses: [] });
+    const finish = await stock.finish(owner, {
+      version: 3,
+      quote,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 4, active: 5, extras: 0, keep: 0 },
+      ],
+      packaging: 0,
+    });
+    const dashboard = await shop.dashboard(owner);
+    expect(dashboard).toMatchObject({
+      priceReview: [{ id: product.id, original: 150, cost: 300 }],
+    });
+    expect(finish.total).toBe(300);
+  });
+  it('configuración y pedido concurrentes', async () => {
+    const { id, owner, reserve } = await probe();
+    const quote = await reserve(4, '13:00');
+    const actions = await Promise.allSettled([
+      shop.options(owner, {
+        version: 0,
+        inventoryMode: 'strict',
+        manualProducts: false,
+      }),
+      stock.start(owner, {
+        version: 0,
+        quote,
+        reuse: [],
+        uses: [],
+        withoutStock: true,
+      }),
+    ]);
+    expect(actions.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
+    expect((await inventory(db, id)).version).toBe(1);
+  });
+  it('cancelación accidental y cierre', async () => {
+    const { id, owner, reserve } = await probe();
+    const quote = await reserve(4, '13:00');
+    await stock.start(owner, {
+      version: 0,
+      quote,
+      reuse: [],
+      uses: [],
+      withoutStock: true,
+    });
+    await orders.status(owner, { quote, status: 'cancelled', usedPercent: 0 });
+    await pool.query(
+      "UPDATE business_orders SET completed_at='2025-01-21 17:00:00+00' WHERE business_id=$1",
+      [id],
+    );
+    await shop.cash(owner, {
+      kind: 'close',
+      sequence: 1,
+      cents: 0,
+      label: '2025-01',
+    });
+    const book = await cashBook(pool, id);
+    expect(book.entries[0].snapshot).toMatchObject({ profit: 0, closing: 0 });
+  });
+
+  it.each([0, 50, 100])(
+    'concilia costo y existencias al cancelar con uso de %i por ciento',
+    async (usedPercent) => {
+      const { id, owner, offer, recipe, reserve } = await probe();
+      await stock.purchase(owner, {
+        version: 0,
+        offer: offer.id,
+        packs: 1,
+        cents: 300,
+        expiry: '2090-01-01',
+      });
+      const quote = await reserve(4, '10:00');
+      await stock.start(owner, {
+        version: 1,
+        quote,
+        reuse: [],
+        uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+      });
+      const action = { quote, status: 'cancelled' as const, usedPercent };
+      await Promise.all([
+        orders.status(owner, action),
+        orders.status(owner, action),
+      ]);
+      const state = await inventory(db, id);
+      expect(state.lots.reduce((sum, l) => sum + l.remaining, 0)).toBe(
+        100000 - 500 * usedPercent,
+      );
+      expect(state.lots.every((l) => l.expiry === '2090-01-01')).toBe(true);
+      const report = await shop.insights(owner, state.today.slice(0, 7));
+      expect(report.cancelledCost).toBe(1.5 * usedPercent);
+      expect(
+        state.lots.reduce((s, l) => s + l.value, 0) + report.cancelledCost,
+      ).toBe(300);
+    },
+  );
+  it('mantiene la preferencia estricta durante la pausa', async () => {
+    const { id, owner } = await probe();
+    await shop.options(owner, {
+      version: 0,
+      manualProducts: false,
+      inventoryMode: 'strict',
+    });
+    await shop.options(owner, {
+      version: 1,
+      manualProducts: false,
+      inventoryMode: 'off',
+    });
+    const state = await inventory(db, id);
+    expect(state.inventoryStrict).toBe(true);
+    expect(state.pausedAt).toMatch(/^[0-9]{2}\//);
+  });
+  it('modifica cantidad, adicional y notas, mantiene el anticipo y protege una edición simultánea', async () => {
+    const { owner, id, reserve, product, offer } = await probe();
+    const quote = await reserve(4, '14:00');
+    await orders.collection(owner, {
+      quote,
+      sequence: 1,
+      cents: 300,
+      method: 'cash',
+      commercial: false,
+    });
+    const o = (await agenda(db, id)).orders[0];
+    const request = {
+      product: product.id,
+      price: 200,
+      quantity: 5,
+      goal: 30,
+      extra: { name: 'Rosa', cost: 20, charge: 50 },
+      offers: [offer.id],
+      replacement: true,
+      save: false,
+    };
+    const plan = await shop.quote(owner, request);
+    const d = {
+      quote,
+      revision: 0,
+      version: 0,
+      customer: o.customer,
+      notes: 'Felicidades',
+      payments: 1,
+      status: 'confirmed',
+      delivery: o.delivery,
+      line: { ...request, expectedCost: plan.cost },
+    };
+    const both = await Promise.allSettled([
+      shop.amend(owner, d),
+      shop.amend(owner, d),
+    ]);
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const edited = (await agenda(db, id)).orders[0];
+    expect(edited).toMatchObject({
+      sale: 1250,
+      revision: 1,
+      quantity: 5,
+      notes: 'Felicidades',
+      entries: [{ cents: 300 }],
+      changes: [{ sale: 800 }],
+    });
+    expect((await cashBook(pool, id)).balance).toBe(300);
+    await stock.start(owner, {
+      version: 1,
+      quote,
+      reuse: [],
+      uses: [],
+      withoutStock: true,
+    });
+    await expect(
+      shop.amend(owner, { ...d, status: 'preparing', version: 2, revision: 1 }),
+    ).rejects.toThrow('preparación');
+    await shop.amend(owner, {
+      ...d,
+      line: undefined,
+      notes: 'Cambio',
+      status: 'preparing',
+      version: 2,
+      revision: 1,
+    });
+    expect((await agenda(db, id)).orders[0]).toMatchObject({
+      notes: 'Cambio',
+      status: 'preparing',
+    });
+  });
+  it('reintentar una receta tras perder la respuesta no crea una segunda versión', async () => {
+    const { owner, offer } = await probe();
+    const recipe = {
+      requestId: randomUUID(),
+      name: 'Galletas',
+      portions: 4,
+      active: 4,
+      waiting: 3,
+      extras: 0,
+      hourly: 0,
+      steps: '',
+      ingredients: [{ offer: offer.id, quantity: 40 }],
+    };
+    const first = await shop.recipe(owner, recipe);
+    expect(await shop.recipe(owner, recipe)).toEqual(first);
+    await expect(
+      shop.recipe(owner, { ...recipe, name: 'Otra' }),
+    ).rejects.toThrow();
+  });
+  it('recuento físico sin un nuevo pago ni doble ajuste, conserva vencimiento y valor proporcional', async () => {
+    const { id, owner, offer } = await probe();
+    await stock.purchase(owner, {
+      version: 0,
+      offer: offer.id,
+      packs: 1,
+      cents: 300,
+      expiry: '2090-12-01',
+    });
+    const lot = (await inventory(db, id)).lots[0];
+    const d = { lot: lot.id, version: 1, amount: 50000 };
+    await stock.recount(owner, d);
+    await expect(stock.recount(owner, d)).rejects.toThrow();
+    expect(await inventory(db, id)).toMatchObject({
+      lots: [{ remaining: 50000, value: 150, expiry: '2090-12-01' }],
+      losses: 0,
+    });
+    expect((await cashBook(pool, id)).balance).toBe(-300);
+  });
+  it('una venta aparte en modo flexible conserva la porción que quedó en el lote', async () => {
+    const { id, owner, product, reserve, recipe, offer } = await probe();
+    const quote = await reserve(3, '14:00');
+    await stock.purchase(owner, {
+      version: 0,
+      offer: offer.id,
+      packs: 1,
+      cents: 300,
+    });
+    await stock.start(owner, {
+      version: 1,
+      quote,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+    });
+    await stock.finish(owner, {
+      quote,
+      version: 2,
+      packaging: 0,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 4, active: 5, extras: 0, keep: 1 },
+      ],
+    });
+    const whole = await shop.product(owner, {
+      name: 'Torta entera',
+      recipe: recipe.id,
+      portions: 4,
+      packaging: 0,
+      price: 800,
+    });
+    const sale = {
+      product: whole.id,
+      version: 3,
+      method: 'cash' as const,
+      quantity: 1,
+      price: 800,
+      source: 'external' as const,
+      unitCost: 200,
+      confirm: true,
+      expectedCost: 200,
+    };
+    await expect(stock.counterSale(owner, sale)).rejects.toThrow();
+    await stock.counterSale(owner, { ...sale, separate: true });
+    expect(
+      (await inventory(db, id)).lots.find((l) => l.recipe === recipe.id)
+        ?.remaining,
+    ).toBe(1);
+    await shop.options(owner, {
+      version: 4,
+      manualProducts: false,
+      inventoryMode: 'strict',
+    });
+    await expect(
+      stock.counterSale(owner, {
+        ...sale,
+        product: product.id,
+        version: 5,
+        separate: true,
+      }),
+    ).rejects.toThrow();
+  });
+  it('pausar el inventario durante la preparación evita merma ficticia', async () => {
+    const { owner, offer, recipe, reserve } = await probe();
+    await stock.purchase(owner, {
+      version: 0,
+      offer: offer.id,
+      packs: 1,
+      cents: 300,
+    });
+    const quote = await reserve(1, '10:00');
+    await stock.start(owner, {
+      version: 1,
+      quote,
+      reuse: [],
+      uses: [{ recipe: recipe.id, offer: offer.id, amount: 50000 }],
+    });
+    await shop.options(owner, {
+      version: 2,
+      inventoryMode: 'off',
+      manualProducts: false,
+    });
+    const finish = await stock.finish(owner, {
+      version: 3,
+      quote,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 4, active: 5, extras: 0, keep: 0 },
+      ],
+      packaging: 0,
+    });
+    expect(finish.results[0]).toMatchObject({ discarded: 0, untracked: 3 });
+    expect(finish.total).toBe(150);
+  });
+  it('retira una línea sin cobros y mantiene el resto del pedido', async () => {
+    const { owner, id, reserve } = await probe();
+    const a = await reserve(2, '11:55'),
+      b = await reserve(4, '12:00');
+    const cart = randomUUID();
+    await pool.query(
+      'INSERT INTO business_carts(business_id,id) VALUES($1,$2)',
+      [id, cart],
+    );
+    await pool.query(
+      "UPDATE business_orders SET sale_cart=$2,delivery='2090-01-01 12:00:00-05' WHERE business_id=$1",
+      [id, cart],
+    );
+    const line = (await agenda(db, id)).orders.find((o) => o.quote === a)!;
+    await shop.amend(owner, {
+      quote: a,
+      revision: 0,
+      version: 0,
+      payments: 0,
+      cartPayments: 0,
+      customer: line.customer,
+      status: 'confirmed',
+      notes: '',
+      delivery: line.delivery,
+      remove: true,
+    });
+    const after = await agenda(db, id);
+    expect(after.orders.find((o) => o.quote === a)?.status).toBe('cancelled');
+    expect(after.orders.find((o) => o.quote === b)).toMatchObject({
+      cart,
+      status: 'confirmed',
+      sale: 800,
+    });
+    expect((await cashBook(pool, id)).balance).toBe(0);
+  });
+  it('cambia una línea de un carrito sin duplicar el abono ni pisar la reserva anterior', async () => {
+    const { id, owner, reserve, product, offer } = await probe();
+    const first = await reserve(2, '11:55'),
+      second = await reserve(4, '12:00');
+    const cart = randomUUID();
+    await pool.query(
+      'INSERT INTO business_carts(business_id,id) VALUES ($1,$2)',
+      [id, cart],
+    );
+    await pool.query(
+      "UPDATE business_orders SET sale_cart=$2,delivery='2090-01-01 12:00:00-05' WHERE business_id=$1",
+      [id, cart],
+    );
+    const sales = new SalesService(db, {} as CatalogService);
+    await sales.payment(owner, {
+      cart,
+      sequence: 1,
+      payment: { cents: 300, method: 'cash', reference: '' },
+    });
+    const before = await agenda(db, id);
+    const target = before.orders.find((o) => o.quote === second)!;
+    const request = {
+      product: product.id,
+      quantity: 5,
+      price: 200,
+      goal: 30,
+      offers: [offer.id],
+      replacement: true,
+      save: false,
+    };
+    const plan = await shop.quote(owner, request);
+    const d = {
+      quote: second,
+      cartPayments: 1,
+      delivery: target.delivery,
+      customer: target.customer,
+      revision: 0,
+      status: 'confirmed',
+      version: 0,
+      notes: 'Rosas',
+      payments: target.entries.length,
+      line: { ...request, expectedCost: plan.cost },
+    };
+    await shop.amend(owner, d);
+    const after = await agenda(db, id);
+    expect(after.orders.find((o) => o.quote === first)).toMatchObject({
+      starts: '2090-01-01T11:45',
+      finishes: '2090-01-01T11:50',
+    });
+    expect(after.orders.find((o) => o.quote === second)).toMatchObject({
+      starts: '2090-01-01T11:50',
+      sale: 1000,
+      notes: 'Rosas',
+    });
+    expect(after.salePayments).toEqual(before.salePayments);
+    expect(after.orders.find((o) => o.quote === second)).toMatchObject({
+      changes: [{ through: 1, sale: 800, customerName: 'Sol' }],
+    });
+    expect((await cashBook(pool, id)).balance).toBe(300);
+    await sales.payment(owner, {
+      cart,
+      sequence: 2,
+      payment: { cents: 1100, method: 'cash', reference: '' },
+    });
+    expect((await cashBook(pool, id)).balance).toBe(1400);
+  });
+  it('recorrido completo con vela, compra parcial, anticipo, cambio de entrega y pago al proveedor', async () => {
+    const { id, owner, reserve, offer, recipe } = await probe();
+    await shop.options(owner, {
+      version: 0,
+      manualProducts: true,
+      inventoryMode: 'off',
+    });
+    const item = { name: 'Vela', price: 100, portions: 1, packaging: 0 };
+    const vela = await shop.product(owner, item);
+    const sale = {
+      product: vela.id,
+      version: 1,
+      quantity: 1,
+      price: 100,
+      method: 'cash' as const,
+      source: 'external' as const,
+      unitCost: 35,
+      expectedCost: 35,
+      confirm: true,
+    };
+    await stock.counterSale(owner, sale);
+    await expect(stock.counterSale(owner, sale)).rejects.toThrow();
+    await shop.product(owner, { ...item, previous: vela.id, price: 120 });
+    await stock.purchase(owner, {
+      version: 2,
+      offer: offer.id,
+      packs: 2,
+      cents: 600,
+      paid: 200,
+      due: '2090-01-10',
+    });
+    const quote = await reserve(10, '12:00');
+    const payment = {
+      quote,
+      cents: 500,
+      method: 'cash' as const,
+      commercial: false,
+      sequence: 1,
+    };
+    await orders.collection(owner, payment);
+    await orders.collection(owner, payment);
+    await orders.move(owner, {
+      quote,
+      delivery: '2090-01-01T13:00',
+      previous: '2090-01-01T12:00',
+      previousBuffer: 0,
+      buffer: 0,
+    });
+    await stock.start(owner, { version: 3, quote, reuse: [], uses: [] });
+    await stock.finish(owner, {
+      version: 4,
+      quote,
+      packaging: 0,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 12, active: 15, extras: 0, keep: 0 },
+      ],
+    });
+    await orders.status(owner, { quote, status: 'delivered' });
+    await orders.collection(owner, {
+      ...payment,
+      sequence: 2,
+      cents: 1500,
+      method: 'transfer',
+    });
+    const book = await cashBook(pool, id);
+    expect(book).toMatchObject({ balance: 1900, bills: [{ remaining: 400 }] });
+    const bill = book.bills[0];
+    await shop.cash(owner, {
+      sequence: 2,
+      kind: 'payment',
+      bill: bill.sequence,
+      label: bill.label,
+      cents: 400,
+    });
+    expect(await cashBook(pool, id)).toMatchObject({
+      balance: 1500,
+      bills: [],
+    });
+    const accidental = await reserve(2, '15:00');
+    await stock.start(owner, {
+      version: 5,
+      quote: accidental,
+      reuse: [],
+      uses: [],
+    });
+    await orders.status(owner, {
+      quote: accidental,
+      status: 'cancelled',
+      usedPercent: 0,
+    });
+    const report = await shop.insights(owner, book.today.slice(0, 7));
+    expect(report).toMatchObject({ sales: 2100, cancelledCost: 0 });
+    expect((await cashBook(pool, id)).balance).toBe(1500);
+  });
   it('pausa el inventario por negocio, conserva existencias y costea pedidos sin retirarlas', async () => {
     const owner = randomUUID(),
       other = randomUUID();

@@ -252,7 +252,8 @@ export function closeRun(
     return {
       ...actual,
       name: step.name,
-      discarded: produced - step.fresh - keep,
+      discarded: run.withoutStock ? 0 : produced - step.fresh - keep,
+      ...(run.withoutStock && { untracked: produced - step.fresh }),
       held,
     };
   });

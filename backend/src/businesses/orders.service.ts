@@ -1,3 +1,4 @@
+import { cancelProduction } from './cancel-production';
 import { lockBusiness } from './lock-business';
 import { shoppingFor, type Production } from './shopping';
 import {
@@ -58,7 +59,12 @@ export async function agenda(db: DatabaseService, id: string) {
   );
   const orders = await pool.query<Order & { plan: Production | null }>(
     `
- SELECT o.pickup_history AS "pickupHistory",to_char(o.payment_due,'YYYY-MM-DD') AS "paymentDue", EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,o.production,CASE WHEN o.status IN ('confirmed','preparing') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
+ SELECT jsonb_array_length(o.revisions) AS revision,
+ (SELECT jsonb_agg(jsonb_build_object('at',r->'at','through',r->'through','customerName',r->'customerName','name',r#>'{snapshot,product,name}','quantity',r#>'{snapshot,quantity}','sale',(r#>>'{snapshot,sale}')::bigint-coalesce((r->>'discount')::bigint,o.discount),'notes',r->'notes','customer',r->'customer') ORDER BY pos) FROM jsonb_array_elements(o.revisions) WITH ORDINALITY h(r,pos)) AS changes,
+ o.pickup_history AS "pickupHistory",to_char(o.payment_due,'YYYY-MM-DD') AS "paymentDue", EXISTS (SELECT 1 FROM business_inquiries i WHERE i.business_id=o.business_id AND i.quote=o.quote AND NOT i.archived) AS "webRequest",o.sale_cart AS cart,o.discount::float8 AS discount,(q.snapshot->>'cost')::float8 AS estimated,
+ CASE WHEN o.production IS NOT NULL AND o.status IN ('delivered','cancelled','ready')
+      THEN jsonb_set((o.production-'prior') #- '{cancellation,movements}','{steps}','[]')
+      ELSE o.production END AS production,CASE WHEN o.status IN ('confirmed','preparing','ready') THEN q.snapshot END AS plan, o.quote,o.customer,o.status,o.notes,${localTime('delivery')} AS delivery,
  ${localTime('starts')} AS starts,${localTime('finishes')} AS finishes,
  (extract(epoch FROM delivery-finishes)/60)::integer AS buffer,
  q.snapshot->'quantity' AS quantity,q.snapshot->'product'->>'name' AS product,((q.snapshot->>'sale')::bigint-o.discount+coalesce((SELECT sum(cents) FROM business_collections WHERE business_id=o.business_id AND quote=o.quote AND commercial),0))::float8 AS sale,
@@ -375,6 +381,8 @@ export class OrdersService {
             ? 'Registra la devolución antes de cancelar.'
             : 'El estado cambió. Actualiza la agenda.',
         );
+      if (d.status === 'cancelled' && row.status === 'preparing')
+        await cancelProduction(c, id, d.quote, d.usedPercent);
       await c.query(
         `UPDATE business_orders SET status=$3, completed_at=CASE WHEN $3 IN ('delivered','cancelled') THEN clock_timestamp() END WHERE business_id=$1 AND quote=$2`,
         [id, d.quote, d.status],

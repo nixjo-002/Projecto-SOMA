@@ -1,3 +1,4 @@
+import { cancelProduction } from './cancel-production';
 import {
   BadRequestException,
   ConflictException,
@@ -295,6 +296,10 @@ export class SalesService {
         throw new ConflictException(
           'Revisa la entrega y devuelve los cobros antes de cancelar.',
         );
+      if (d.status === 'cancelled')
+        for (const line of rows)
+          if (line.status === 'preparing')
+            await cancelProduction(c, id, line.quote, d.usedPercent);
       await c.query(
         'UPDATE business_orders SET status=$3,completed_at=statement_timestamp() WHERE business_id=$1 AND sale_cart=$2',
         [id, d.cart, d.status],

@@ -59,6 +59,11 @@ export class BookDto extends SaleDto {
 }
 export class SaleStatusDto extends SaleDto {
   @ValidateIf((_, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  usedPercent?: number;
+  @ValidateIf((_, v) => v !== undefined)
   @IsArray()
   @ArrayMaxSize(30)
   @IsIn(['confirmed', 'preparing', 'ready'], { each: true })

@@ -24,6 +24,7 @@ import {
   ProductDto,
   LinkDto,
   QuoteDto,
+  AmendOrderDto,
 } from './dto/business.dto';
 
 @Controller('businesses/me')
@@ -35,6 +36,9 @@ export class BusinessesController {
     @Body() d: PanelIdentityDto,
   ) {
     return this.service.identity(u.sub, d);
+  }
+  @Post('amend') amend(@CurrentUser() u: AuthUser, @Body() d: AmendOrderDto) {
+    return this.service.amend(u.sub, d);
   }
   @Post('options') options(
     @CurrentUser() u: AuthUser,

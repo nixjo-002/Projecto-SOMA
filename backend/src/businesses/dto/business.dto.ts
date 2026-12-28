@@ -95,6 +95,7 @@ export class StageDto {
   @amount(0, 10080) minutes: number;
 }
 export class RecipeDto extends PhotoVersionDto {
+  @ValidateIf((_, v) => v !== undefined) @IsUUID() requestId?: string;
   @ValidateIf((_, v) => v !== undefined)
   @IsArray()
   @ArrayMaxSize(30)
@@ -203,4 +204,22 @@ export class PanelIdentityDto extends BusinessDto {
   @ValidateIf((d: PanelIdentityDto) => d.action === 'catalog')
   @amount(1)
   catalogVersion?: number;
+}
+
+export class AmendOrderDto {
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() remove?: boolean;
+  @ValidateIf((_, v) => v !== undefined) @amount() cartPayments?: number;
+  @IsUUID() quote: string;
+  @amount() revision: number;
+  @amount(0, 2147483646) version: number;
+  @amount() payments: number;
+  @IsIn(['confirmed', 'preparing', 'ready']) status: string;
+  @Matches(/^20\d\d-\d\d-\d\dT[0-2]\d:[0-5]\d$/) delivery: string;
+  @IsString() @MaxLength(500) notes: string;
+  @IsUUID() customer: string;
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => QuoteDto)
+  line?: QuoteDto;
 }

@@ -152,7 +152,7 @@ export async function monthlyInsights(
    (SELECT coalesce(-sum(cents),0) FROM receipts WHERE cents<0)::float8 AS refunds,
    (SELECT coalesce(sum((detail->>'cents')::bigint),0) FROM events WHERE kind='purchase')::float8 AS purchases,
    (SELECT coalesce(sum((detail->>'cents')::bigint),0) FROM events WHERE kind='discard')::float8 AS losses,
-   (SELECT coalesce(sum(coalesce((c.production#>>'{result,total}')::bigint,(e.detail->>'cents')::bigint)),0)
+   (SELECT coalesce(sum(coalesce((c.production#>>'{cancellation,cost}')::bigint,(c.production#>>'{result,total}')::bigint,(e.detail->>'cents')::bigint)),0)
     FROM closed c JOIN business_stock_events e USING(business_id,quote)
     WHERE c.status='cancelled' AND e.kind='start')::float8 AS "cancelledCost",
    (SELECT jsonb_agg(jsonb_build_object('name',name,'supplier',supplier,'unit',unit,
