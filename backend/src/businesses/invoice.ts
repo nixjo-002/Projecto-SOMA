@@ -128,7 +128,7 @@ export async function receiveInvoice(
     const {
       rows: [lot],
     } = await c.query<{ id: string }>(
-      'INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer,expiry) VALUES($1,$2,$3,$3,$4,$5,$6) RETURNING id',
+      "INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer,expiry) SELECT $1,$2,$3,$3,$4,$5,$6 FROM businesses WHERE id=$1 AND (activity IS DISTINCT FROM 'preparations' OR inventory_mode<>'off') RETURNING id",
       [
         id,
         offer,
@@ -155,13 +155,13 @@ export async function receiveInvoice(
         packs: line.packs,
         paid,
         cents: line.cents,
-        lot: lot.id,
+        ...(lot ? { lot: lot.id } : { withoutStock: true }),
         purchasedOffer: source.id,
         invoice: d.number,
         purchased: d.purchased,
       })
     ).version;
-    lines.push({ ...line, offer, source: source.id, lot: lot.id });
+    lines.push({ ...line, offer, source: source.id, lot: lot?.id });
     if (line.remember) {
       const args = [
         id,
@@ -213,7 +213,7 @@ export async function receiveInvoice(
     version,
     bill,
     received: lines
-      .filter((line) => line.unit === 'u')
+      .filter((line) => line.lot && line.unit === 'u')
       .map((line) => ({
         offer: line.offer,
         units: line.size * line.packs,

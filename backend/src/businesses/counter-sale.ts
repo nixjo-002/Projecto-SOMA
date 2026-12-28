@@ -150,6 +150,7 @@ export async function counterCart(
   c: PoolClient,
   id: string,
   d: CounterCartDto,
+  withoutStock = false,
 ) {
   const ids = d.items.map((item) => item.product.toLowerCase());
   const { rows: products } = await c.query<Product>(
@@ -164,18 +165,20 @@ export async function counterCart(
     throw new ConflictException(
       'El producto cambió o está repetido. Actualiza la lista.',
     );
-  const { rows: lots } = await c.query<Lot>(
-    `
+  const { rows: lots } = withoutStock
+    ? { rows: [] }
+    : await c.query<Lot>(
+        `
  SELECT id,recipe,offer,amount::float8,remaining::float8,cents::float8 FROM business_lots
  WHERE business_id=$1 AND (recipe=ANY($2::uuid[]) OR offer=ANY($3::uuid[])) AND remaining>0
  AND (expiry IS NULL OR expiry >= (statement_timestamp() AT TIME ZONE 'America/Guayaquil')::date)
  ORDER BY expiry NULLS LAST,created_at,id FOR UPDATE`,
-    [
-      id,
-      products.map((p) => p.recipe).filter(Boolean),
-      products.map((p) => p.stockOffer).filter(Boolean),
-    ],
-  );
+        [
+          id,
+          products.map((p) => p.recipe).filter(Boolean),
+          products.map((p) => p.stockOffer).filter(Boolean),
+        ],
+      );
   const queues = new Map<string, Lot[]>();
   for (const lot of lots) {
     const queue = queues.get(queueKey(lot)) ?? [];

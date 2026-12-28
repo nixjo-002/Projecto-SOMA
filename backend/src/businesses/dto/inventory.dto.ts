@@ -57,7 +57,15 @@ export class DiscardDto extends StockDto {
   @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER) amount: number;
   @IsString() @MaxLength(160) @Matches(/\S/) reason: string;
 }
+export class BusinessOptionsDto extends StockDto {
+  @IsIn(['off', 'flexible', 'strict']) inventoryMode:
+    'off' | 'flexible' | 'strict';
+  @IsBoolean() manualProducts: boolean;
+}
 export class ProductionDto extends StockDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  withoutStock?: boolean;
   @IsUUID() quote: string;
   @IsArray()
   @ArrayMaxSize(100)

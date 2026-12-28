@@ -75,6 +75,7 @@ export function planRun(
   reuse: string[],
   uses?: UseDto[],
   versions: Versions = {},
+  withoutStock = false,
 ) {
   const chosen = lots.filter((l) => l.recipe && reuse.includes(l.id));
   if (chosen.length !== reuse.length)
@@ -144,10 +145,13 @@ export function planRun(
       const amount = overrides.get(stage.recipe + '/' + item.id) ?? suggested;
       if (item.unit === 'u' && amount % 100)
         throw new BadRequestException('Usa unidades enteras.');
-      const used = draw(
-        packages.get(versions[item.id] ?? item.id) ?? [],
-        amount,
-      );
+      const used = withoutStock
+        ? {
+            draws: [],
+            missing: 0,
+            cents: share(item.cost / item.packs, amount, item.size * 100),
+          }
+        : draw(packages.get(versions[item.id] ?? item.id) ?? [], amount);
       if (uses && used.missing)
         throw new ConflictException(
           'Faltan existencias de ' +
@@ -187,6 +191,7 @@ export function planRun(
     throw new BadRequestException('Falta una versión de receta.');
   return {
     steps,
+    ...(withoutStock && { withoutStock: true }),
     sale: q.sale,
     estimated: q.cost,
     ...(q.extra && { extraCost: q.extra.cost * q.quantity }),

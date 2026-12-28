@@ -75,17 +75,19 @@ export async function inventory(db: DatabaseService, id: string) {
   const {
     rows: [shop],
   } = await pool.query<{
+    inventoryMode: 'off' | 'flexible' | 'strict';
+    manualProducts: boolean;
     stock_version: number;
     today: string;
     openings: string[];
   }>(
-    `SELECT stock_version,
+    `SELECT stock_version,CASE WHEN activity='preparations' THEN inventory_mode ELSE 'strict' END AS "inventoryMode",manual_products AS "manualProducts",
       ARRAY(SELECT o.id FROM business_offers o WHERE o.business_id=$1 AND ${openedPackage}) AS openings,
       to_char(clock_timestamp() AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD') AS today
       FROM businesses WHERE id=$1`,
     [id],
   );
-  const lots = await readLots(pool, id);
+  const lots = shop.inventoryMode === 'off' ? [] : await readLots(pool, id);
   const versions = await supplyVersions(pool, id);
   const {
     rows: [activity],
@@ -95,7 +97,7 @@ export async function inventory(db: DatabaseService, id: string) {
     ($2::date+1)::timestamp AT TIME ZONE 'America/Guayaquil' AS hi),
    runs AS (
     SELECT production->'steps' AS steps FROM business_orders CROSS JOIN period
-    WHERE business_id=$1 AND status='delivered' AND completed_at>=lo AND completed_at<hi
+    WHERE business_id=$1 AND status='delivered' AND completed_at>=lo AND completed_at<hi AND production->>'withoutStock' IS DISTINCT FROM 'true'
     UNION ALL
     SELECT detail->'batchSteps' FROM business_stock_events CROSS JOIN period
     WHERE business_id=$1 AND kind='finish' AND detail ? 'batchSteps' AND created_at>=lo AND created_at<hi
@@ -124,10 +126,12 @@ export async function inventory(db: DatabaseService, id: string) {
     [id],
   );
   const { rows: events } = await pool.query(
-    `SELECT version,kind,quote,detail-'batchSteps' AS detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 ORDER BY version DESC LIMIT 50`,
+    `SELECT version,kind,quote,detail-'batchSteps' AS detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 AND detail->>'withoutStock' IS DISTINCT FROM 'true' ORDER BY version DESC LIMIT 50`,
     [id],
   );
   return {
+    inventoryMode: shop.inventoryMode,
+    manualProducts: shop.manualProducts,
     version: shop.stock_version,
     versions,
     openings: shop.openings,
@@ -145,15 +149,24 @@ export async function inventory(db: DatabaseService, id: string) {
 @Injectable()
 export class InventoryService {
   constructor(private db: DatabaseService) {}
-  private async verify(c: PoolClient, id: string, version: number) {
-    const match = await c.query(
-      'SELECT 1 FROM businesses WHERE id=$1 AND stock_version=$2',
+  private async verify(
+    c: PoolClient,
+    id: string,
+    version: number,
+    required = false,
+  ) {
+    const match = await c.query<{ mode: string }>(
+      `SELECT CASE WHEN activity='preparations' THEN inventory_mode ELSE 'strict' END AS mode FROM businesses WHERE id=$1 AND stock_version=$2`,
       [id, version],
     );
     if (!match.rowCount)
       throw new ConflictException(
         'El inventario cambió. Cierra esta pantalla y revisa los movimientos antes de repetir.',
       );
+    const mode = match.rows[0].mode;
+    if (required && mode === 'off')
+      throw new ConflictException('El inventario está desactivado.');
+    return mode;
   }
   private async record(
     c: PoolClient,
@@ -254,6 +267,15 @@ export class InventoryService {
   }
   minimum(owner: string, d: MinimumDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
+      if (
+        (
+          await c.query(
+            "SELECT 1 FROM businesses WHERE id=$1 AND activity='preparations' AND inventory_mode='off'",
+            [id],
+          )
+        ).rowCount
+      )
+        throw new ConflictException('El inventario está desactivado.');
       const versions = await supplyVersions(c, id);
       const current = versions[d.offer.toLowerCase()] ?? d.offer.toLowerCase();
       const ids = [
@@ -350,7 +372,7 @@ export class InventoryService {
   }
   batch(owner: string, d: StockBatchDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
+      await this.verify(c, id, d.version, true);
       if (d.expiry !== undefined) {
         checkDay(d.expiry);
         const valid = await c.query(
@@ -397,8 +419,8 @@ export class InventoryService {
   }
   counterCart(owner: string, d: CounterCartDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
-      const { saved, ...review } = await counterCart(c, id, d);
+      const mode = await this.verify(c, id, d.version);
+      const { saved, ...review } = await counterCart(c, id, d, mode === 'off');
       for (const line of saved)
         await this.record(
           c,
@@ -419,7 +441,7 @@ export class InventoryService {
   }
   opening(owner: string, d: OpeningDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
+      await this.verify(c, id, d.version, true);
       const {
         rows: [offer],
       } = await c.query<{
@@ -561,7 +583,7 @@ export class InventoryService {
     const {
       rows: [lot],
     } = await c.query<{ id: string }>(
-      'INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer,expiry) VALUES($1,$2,$3,$3,$4,$5,$6) RETURNING id',
+      "INSERT INTO business_lots(business_id,offer,amount,remaining,cents,purchased_offer,expiry) SELECT $1,$2,$3,$3,$4,$5,$6 FROM businesses WHERE id=$1 AND (activity IS DISTINCT FROM 'preparations' OR inventory_mode<>'off') RETURNING id",
       [
         id,
         d.replace ?? d.offer,
@@ -581,12 +603,12 @@ export class InventoryService {
       packs: d.packs,
       amount,
       cents: d.cents,
-      lot: lot.id,
+      ...(lot ? { lot: lot.id } : { withoutStock: true }),
     });
     return {
       ...result,
       received:
-        offer.unit === 'u'
+        lot && offer.unit === 'u'
           ? [
               {
                 offer: (d.replace ?? d.offer).toLowerCase(),
@@ -599,7 +621,7 @@ export class InventoryService {
   }
   discard(owner: string, d: DiscardDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
+      await this.verify(c, id, d.version, true);
       const lot = (await readLots(c, id)).find((l) => l.id === d.lot);
       if (!lot) throw new NotFoundException('Lote no disponible.');
       const {
@@ -644,18 +666,27 @@ export class InventoryService {
   }
   start(owner: string, d: ProductionDto | StartDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
+      const mode = await this.verify(c, id, d.version);
+      const withoutStock = mode === 'off' || !!d.withoutStock;
+      if (
+        withoutStock &&
+        (mode === 'strict' || d.reuse.length || ('uses' in d && d.uses.length))
+      )
+        throw new ConflictException(
+          'Revisa la opción de inventario antes de iniciar.',
+        );
       const order = await this.order(c, id, d.quote);
       if (order.status !== 'confirmed' || order.production)
         throw new ConflictException('El pedido ya no se puede iniciar.');
-      const lots = await readLots(c, id, true);
+      const lots = withoutStock ? [] : await readLots(c, id, true);
       const before = new Map(lots.map((l) => [l.id, l.remaining]));
       const run = planRun(
         order.snapshot,
         lots,
         d.reuse,
-        'uses' in d ? d.uses : undefined,
-        await supplyVersions(c, id),
+        !withoutStock && 'uses' in d ? d.uses : undefined,
+        withoutStock ? {} : await supplyVersions(c, id),
+        withoutStock,
       );
       if (!('uses' in d)) return run;
       for (const l of lots)
@@ -674,6 +705,7 @@ export class InventoryService {
         'start',
         {
           name: run.steps.at(-1)!.name,
+          ...(withoutStock && { withoutStock: true }),
           cents: run.steps.reduce(
             (sum, s) =>
               sum + s.reusedCost + s.supplies.reduce((v, i) => v + i.cents, 0),
@@ -687,13 +719,20 @@ export class InventoryService {
   }
   finish(owner: string, d: FinishDto) {
     return lockBusiness(this.db, owner, async (c, id) => {
-      await this.verify(c, id, d.version);
+      const mode = await this.verify(c, id, d.version);
       const { production, status } = await this.order(c, id, d.quote);
       if (status !== 'preparing' || !production)
         throw new ConflictException(
           'Este pedido no tiene una preparación abierta.',
         );
       const result = closeRun(production, d);
+      if (
+        (production.withoutStock || mode === 'off') &&
+        result.results.some((line) => line.keep)
+      )
+        throw new ConflictException(
+          'No se pueden guardar sobrantes sin inventario.',
+        );
       const dated = result.results.filter((line) => line.expiry !== undefined);
       if (dated.length) {
         const {
@@ -748,6 +787,7 @@ export class InventoryService {
         'finish',
         {
           name: production.steps.at(-1)!.name,
+          ...(production.withoutStock && { withoutStock: true }),
           cents: result.total,
           retained: result.retained,
         },

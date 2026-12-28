@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Post,
 } from '@nestjs/common';
+import { BusinessOptionsDto } from './dto/inventory.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
   CurrentUser,
@@ -34,6 +35,12 @@ export class BusinessesController {
     @Body() d: PanelIdentityDto,
   ) {
     return this.service.identity(u.sub, d);
+  }
+  @Post('options') options(
+    @CurrentUser() u: AuthUser,
+    @Body() d: BusinessOptionsDto,
+  ) {
+    return this.service.options(u.sub, d);
   }
   @Get() dashboard(@CurrentUser() u: AuthUser) {
     return this.service.dashboard(u.sub);

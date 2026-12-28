@@ -99,6 +99,87 @@ describeDb('Inventario y producción con PostgreSQL', () => {
 
     return { id, recipe, offer, product, reserve };
   }
+  it('pausa el inventario por negocio, conserva existencias y costea pedidos sin retirarlas', async () => {
+    const owner = randomUUID(),
+      other = randomUUID();
+    owners.push(owner, other);
+    const { id, offer, reserve, recipe } = await bakery(
+      owner,
+      other,
+      1000,
+      165,
+      500,
+      true,
+    );
+    const quote = await reserve(4, '11:00');
+    const purchase = { offer: offer.id, packs: 1, cents: 165 };
+    await stock.purchase(owner, { ...purchase, version: 0 });
+    const options = {
+      version: 1,
+      inventoryMode: 'off' as const,
+      manualProducts: true,
+    };
+    const product = { name: 'Vela', price: 200, packaging: 0, portions: 1 };
+    await expect(shop.product(owner, product)).rejects.toThrow('receta');
+    const preview = await stock.start(owner, {
+      quote,
+      version: 1,
+      reuse: [],
+      withoutStock: true,
+    });
+    expect(preview).toMatchObject({
+      withoutStock: true,
+      steps: [{ supplies: [{ cents: 83, missing: 0, draws: [] }] }],
+    });
+    await shop.options(owner, options);
+    await expect(shop.options(owner, options)).rejects.toThrow('cambió');
+    await shop.product(owner, product);
+    await expect(shop.product(other, product)).rejects.toThrow('receta');
+    await stock.purchase(owner, {
+      ...purchase,
+      version: 2,
+      paid: 65,
+      due: '2090-01-10',
+    });
+    expect(await cashBook(pool, id)).toMatchObject({
+      days: [{ outgoing: 230 }],
+      bills: [{ remaining: 100 }],
+    });
+    expect((await inventory(db, id)).lots).toEqual([]);
+    await stock.start(owner, { quote, version: 3, reuse: [], uses: [] });
+    await shop.options(owner, {
+      ...options,
+      version: 4,
+      inventoryMode: 'strict',
+    });
+    const resumed = await inventory(db, id);
+    expect(resumed.lots).toMatchObject([{ remaining: 100000 }]);
+    expect(resumed.events).toHaveLength(1);
+    const finish = {
+      quote,
+      version: 5,
+      packaging: 0,
+      confirm: true,
+      yields: [
+        { recipe: recipe.id, produced: 5, active: 5, extras: 0, keep: 1 },
+      ],
+    };
+    await expect(stock.finish(owner, finish)).rejects.toThrow('sobrantes');
+    finish.yields[0].keep = 0;
+    await stock.finish(owner, finish);
+    const next = await reserve(2, '13:00');
+    await expect(
+      stock.start(owner, {
+        quote: next,
+        version: 6,
+        reuse: [],
+        withoutStock: true,
+      }),
+    ).rejects.toThrow('inventario');
+    expect((await inventory(db, id)).lots).toMatchObject([
+      { remaining: 100000 },
+    ]);
+  });
   it('guarda el contacto con el pedido una sola vez, incluso si se reintenta', async () => {
     const owner = randomUUID(),
       other = randomUUID();

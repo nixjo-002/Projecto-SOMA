@@ -1,3 +1,5 @@
+import { lockBusiness } from './lock-business';
+import type { BusinessOptionsDto } from './dto/inventory.dto';
 import { currentRecipes, pricingOffers } from './current-prices';
 import { businessContext, currentBusinessId } from './business-context';
 import { savePanelIdentity, type PanelIdentity } from './panel-identity';
@@ -162,6 +164,19 @@ export class BusinessesService {
         'Los costos cambiaron. Actualiza el negocio antes de volver a guardar.',
       );
     return { revision: row.revision, values };
+  }
+  options(owner: string, d: BusinessOptionsDto) {
+    return lockBusiness(this.db, owner, async (c, id) => {
+      const result = await c.query<{ version: number }>(
+        `UPDATE businesses SET inventory_mode=$3, manual_products=$4, stock_version=stock_version+1 WHERE id=$1 AND activity='preparations' AND stock_version=$2 RETURNING stock_version AS version`,
+        [id, d.version, d.inventoryMode, d.manualProducts],
+      );
+      if (!result.rowCount)
+        throw new ConflictException(
+          'El negocio cambió. Actualiza antes de guardar.',
+        );
+      return result.rows[0];
+    });
   }
   async dashboard(owner: string) {
     const shop = await this.summary(owner);
@@ -386,7 +401,10 @@ export class BusinessesService {
   async product(owner: string, p: ProductDto) {
     const shop = await businessContext(this.db.getPool(), owner);
     if (!shop) throw new NotFoundException('Primero crea tu negocio.');
-    if (shop.activity === 'preparations' && (!p.recipe || p.stockOffer))
+    if (
+      shop.activity === 'preparations' &&
+      ((!p.recipe && !shop.manualProducts) || p.stockOffer)
+    )
       throw new BadRequestException(
         'Elige una receta para crear la presentación de tu preparación.',
       );
