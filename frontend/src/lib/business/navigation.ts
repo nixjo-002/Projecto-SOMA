@@ -1,46 +1,73 @@
 // Copia de mobile/src/business/navigation.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { latest, type Workshop } from "./model";
-import { due, openOrder, type Order } from "./orders";
+import { unusedQuotes, due, openOrder, type Order } from "./orders";
 import { saleRows } from "./sales";
 
 export const groups = [
   {
-    name: "Ventas",
+    name: "Comercial",
     items: [
-      ["order", "Pedidos", "bag-handle-outline"],
+      ["order", "Ventas y pedidos", "bag-handle-outline"],
       ["customer", "Clientes", "people-outline"],
       ["quote", "Cotizaciones", "calculator-outline"],
       ["catalog", "Presencia digital", "storefront-outline"],
     ],
   },
   {
-    name: "Producción",
+    name: "Producción y compras",
     items: [
-      ["offer", "Insumos", "pricetags-outline"],
-      ["recipe", "Recetas", "restaurant-outline"],
       ["product", "Productos", "cube-outline"],
+      ["recipe", "Recetas", "book-outline"],
       ["purchases", "Compras", "cart-outline"],
       ["suppliers", "Proveedores", "people-circle-outline"],
       ["stock", "Inventario", "layers-outline"],
+      ["offer", "Insumos y precios", "pricetags-outline"],
     ],
   },
   {
     name: "Finanzas",
     items: [
       ["cash", "Caja", "wallet-outline"],
-      ["insights", "Resultados", "stats-chart-outline"],
     ],
   },
 ] as const;
-export function sections(data: Pick<Workshop, "cash" | "localCatalog">) {
+type Options = { stock?: Pick<Workshop["stock"], "inventoryMode" | "manualProducts"> };
+export function sections(data: Pick<Workshop, "cash" | "localCatalog"> & Options) {
   return groups.map((g) => ({
     name: g.name,
     items: [...g.items].filter(([key]) =>
-      key === "catalog" ? data.localCatalog : key === "cash" ? !!data.cash : true,
+      key === "stock" ? data.stock?.inventoryMode !== "off" : key === "catalog" ? data.localCatalog : key === "cash" ? !!data.cash : true,
     ),
-  }));
+  })).filter(({ items }) => items.length > 0);
 }
+type NavigationData = Options & Pick<Workshop, "activity" | "recipes" | "cash" | "localCatalog">;
+
+export function businessTabs(data: NavigationData) {
+  return [
+    ["results", "Panel", "home-outline", "home"],
+    ["order", "Ventas", "bag-handle-outline", "bag-handle"],
+    data.activity === "preparations" || data.recipes.length
+      ? data.cash
+        ? (["cash", "Caja", "wallet-outline", "wallet"] as const)
+        : (["recipe", "Recetas", "book-outline", "book"] as const)
+      : (["product", "Productos", "pricetag-outline", "pricetag"] as const),
+    data.stock?.inventoryMode === "off"
+      ? data.cash
+        ? (["recipe", "Recetas", "book-outline", "book"] as const)
+        : (["product", "Productos", "pricetag-outline", "pricetag"] as const)
+      : (["stock", "Inventario", "cube-outline", "cube"] as const),
+    ["more", "Más", "grid-outline", "grid"],
+  ] as const;
+}
+
+export function moreSections(data: NavigationData) {
+  const tabs = new Set<string>(businessTabs(data).map(([key]) => key));
+  return sections(data)
+    .map(({ name, items }) => ({ name, items: items.filter(([key]) => !tabs.has(key)) }))
+    .filter(({ items }) => items.length > 0);
+}
+
 export function balances(orders: Order[]) {
   let pending = 0;
   let delivered = 0;
@@ -52,13 +79,27 @@ export function balances(orders: Order[]) {
   return { due: pending, delivered };
 }
 
-type SetupData = Pick<Workshop, "offers" | "recipes" | "products" | "quotes" | "orders">;
+type SetupData = Pick<Workshop, "activity" | "offers" | "recipes" | "products" | "quotes" | "orders">;
 export function firstSale(data: SetupData) {
-  if (data.orders.length) return null;
+  if (data.orders.some((o) => o.status !== "cancelled")) return null;
   const products = latest(data.products);
   const recipes = latest(data.recipes);
   const ready = products.filter((p) => p.recipe);
-  const quotes = data.quotes.filter((q) => !q.webRequest);
+  const quotes = unusedQuotes(data);
+  if (data.activity !== "preparations" && products.length && !recipes.length && !ready.length && !quotes.length) {
+    return {
+      mode: "direct" as const,
+      title: products.length === 1 ? products[0].name : "Tus productos están listos",
+      help: products.some((p) => p.stockOffer)
+        ? "SOMA calcula el costo de los artículos vinculados a tus compras. Confirma la venta cuando hayas cobrado y entregado."
+        : "Indica cuánto te costó cada unidad y revisa cuánto te queda. Confirma cuando hayas cobrado y entregado.",
+      step: 2,
+      total: 2,
+      label: "Registrar mi primera venta",
+      action: { kind: "sell" as const, product: products.length === 1 ? products[0].id : undefined },
+    };
+  }
+  const unlinked = products.filter((p) => !p.stockOffer);
   const steps: {
     title: string;
     help: string;
@@ -67,16 +108,17 @@ export function firstSale(data: SetupData) {
     done: boolean;
     action:
       | { kind: "offer" | "recipe" }
+      | { kind: "quote" }
       | { kind: "product"; recipe?: string }
       | { kind: "link" | "quote"; product: Workshop["products"][number] }
       | { kind: "create"; quote: Workshop["quotes"][number] }
       | { kind: "page"; key: string };
   }[] = [
     {
-      title: "¿Qué compras para producir?",
-      help: "Un insumo es algo que usas para preparar lo que vendes. Ten a mano el precio y el tamaño del paquete.",
+      title: "¿Cómo quieres empezar?",
+      help: "Para calcular el costo de una receta basta con el precio de un ingrediente. Puedes contar tus existencias después.",
       example: "Una bolsa de harina de 1 kg cuesta $2. Registra 1000 g y $2 por la bolsa completa.",
-      label: "Registrar mi primer insumo",
+      label: "Anotar solo el precio",
       done: !!data.offers.length,
       action: { kind: "offer" },
     },
@@ -92,22 +134,22 @@ export function firstSale(data: SetupData) {
       title: "¿Cómo lo vendes?",
       help: "El producto es lo que recibe el cliente. Elige la receta, cuántas piezas incluye y cuánto cuesta el empaque.",
       example: "De una tanda de 12 brownies salen 3 cajas de 4. Cada caja es un producto con 4 porciones.",
-      label: products.length ? "Vincular una receta" : "Crear mi primer producto",
+      label: unlinked.length ? "Vincular una receta" : "Crear mi primer producto",
       done: !!ready.length,
       action:
-        products.length > 1
+        unlinked.length > 1
           ? { kind: "page", key: "product" }
-          : products.length
-            ? { kind: "link", product: products[0] }
+          : unlinked.length
+            ? { kind: "link", product: unlinked[0] }
             : { kind: "product", recipe: recipes.length === 1 ? recipes[0].id : undefined },
     },
     {
       title: "¿Cuánto cobrarías?",
-      help: "Una cotización muestra cuánto cuesta preparar una venta y cuánto te queda. Puedes guardarla sin comprometerte con un cliente.",
+      help: "Elige qué te pidieron y cuántos quieren. Verás cuánto te cuesta y cuánto ganas antes de guardar.",
       example: "Para vender 3 cajas de 4 brownies, escribe 3 en cantidad y el precio de una sola caja.",
-      label: ready.length === 1 ? "Calcular mi precio" : "Elegir un producto para cotizar",
+      label: ready.length === 1 ? "Calcular mi precio" : "Calcular una venta",
       done: !!quotes.length,
-      action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "page", key: "product" },
+      action: ready.length === 1 ? { kind: "quote", product: ready[0] } : { kind: "quote" },
     },
     {
       title: "¿Ya te confirmaron la compra?",
@@ -120,7 +162,17 @@ export function firstSale(data: SetupData) {
     },
   ];
   const index = steps.findIndex((s) => !s.done);
-  return { ...steps[index], step: index + 1, total: steps.length };
+  const labels = ["Ingrediente", "Receta", "Producto", "Cotización", "Pedido"];
+  return {
+    ...steps[index],
+    mode:
+      data.activity !== "preparations" && !products.length && !recipes.length && !data.offers.length && !quotes.length
+        ? ("choose" as const)
+        : ("make" as const),
+    step: index + 1,
+    total: steps.length,
+    milestones: steps.map(({ done }, i) => ({ done, label: labels[i] })),
+  };
 }
 
 export function overview(data: SetupData) {

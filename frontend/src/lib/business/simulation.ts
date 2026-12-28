@@ -55,3 +55,10 @@ export function marginLabel(margin: number, goal: number) {
   const rounded = margin.toFixed(1);
   return margin < goal && Number(rounded) === goal ? "menos del " + goal + " %" : rounded + " %";
 }
+
+export function presentation(yieldCount: number, portions: string) {
+  const plan = production(portions, yieldCount);
+  if (!plan) return null;
+  const available = yieldCount * plan.batches;
+  return { batches: plan.batches, units: Math.floor(available / plan.count), spare: available % plan.count };
+}

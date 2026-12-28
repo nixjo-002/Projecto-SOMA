@@ -33,7 +33,7 @@ export function orderDraft(alerts: ReturnType<typeof supplyAlerts>, supplier: st
 export function supplierAccounts(bills: Bill[]) {
   const accounts = new Map<string, { remaining: number; bills: Bill[] }>();
   for (const bill of bills) {
-    if (!bill.supply || !bill.supplier || bill.remaining <= 0) continue;
+    if ((!bill.supply && !bill.invoice) || !bill.supplier || bill.remaining <= 0) continue;
     const key = bill.supplier.toLowerCase();
     const account = accounts.get(key) ?? { remaining: 0, bills: [] };
     account.remaining += bill.remaining;
@@ -43,4 +43,15 @@ export function supplierAccounts(bills: Bill[]) {
   for (const account of accounts.values())
     account.bills.sort((a, b) => a.due.localeCompare(b.due) || a.sequence - b.sequence);
   return accounts;
+}
+
+export function paymentOverview(accounts: ReturnType<typeof supplierAccounts>, today: string) {
+  let overdue = 0,
+    upcoming = 0;
+  for (const account of accounts.values())
+    for (const bill of account.bills) {
+      if (bill.due < today) overdue += bill.remaining;
+      else upcoming += bill.remaining;
+    }
+  return { overdue, upcoming, total: overdue + upcoming };
 }

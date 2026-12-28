@@ -1,5 +1,6 @@
 // Copia de mobile/src/business/catalog.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
+import { reviewStore } from "./storeReview";
 import { expect, it } from "vitest";
 import {
   suggestAddress,
@@ -130,4 +131,53 @@ it("usa el grupo de la solicitud y admite pedidos antiguos", () => {
   const products = [{ id: "1", name: "Grande" }];
   expect(inquiryLabel({ product: "1", variantGroup: "Torta" }, products)).toBe("Torta · Grande");
   expect(inquiryLabel({ product: "1" }, products)).toBe("Grande");
+});
+
+it("nunca activa la muestra ni acepta más de 30 productos", () => {
+  const draft = editor(null);
+  for (const ids of [[], Array(31).fill("a")])
+    expect(reviewStore("", null, "", draft, ids, products).step).toBe("products");
+});
+it("revisa en el orden elegido y usa el precio web o el habitual sin cambiar el producto", () => {
+  const draft = editor(null);
+  draft.lines.b = { price: "2,75", description: "", image: "new", hiddenPhoto: false };
+  draft.lines.a = { price: "", description: "", image: "old", hiddenPhoto: true };
+  expect(reviewStore("", null, "", draft, ["b", "a"], products).items).toEqual([
+    { id: "b", name: "Pan", price: 275, photo: true },
+    { id: "a", name: "Pan", price: 100, photo: false },
+  ]);
+  expect(other.price).toBe(100);
+});
+it("dirige a la ficha si el precio no se puede guardar", () => {
+  const draft = editor(null);
+  draft.lines.a = { price: "1.555", description: "", hiddenPhoto: false };
+  expect(reviewStore("", null, "", draft, ["a"], products)).toMatchObject({
+    step: "products",
+    message: expect.stringContaining("Pan"),
+  });
+});
+it("permite el enlace automático y señala los datos públicos y el diseño inválidos", () => {
+  const draft = editor(null);
+  const check = (slug = "", accent = "") => reviewStore("", slug, accent, draft, ["a"], products).step;
+  expect(check()).toBeUndefined();
+  expect(check("mi-pan")).toBe("brand");
+  expect(check("", "#ABC")).toBe("design");
+  draft.profile.whatsapp = "099";
+  expect(check()).toBe("brand");
+});
+it("detecta referencias a productos retirados en secciones y promociones", () => {
+  const draft = editor(null);
+  const check = () => reviewStore("", null, "", draft, ["a"], products).step;
+  draft.profile.sections = [{ kind: "featured", title: "", text: "", refs: ["b"] }];
+  expect(check()).toBe("sections");
+  draft.profile.campaign = {
+    kind: "auto",
+    products: ["b"],
+    code: "",
+    percent: 10,
+    margin: 0,
+    start: "2026-01-01",
+    end: "2026-02-01",
+  };
+  expect(check()).toBe("campaign");
 });

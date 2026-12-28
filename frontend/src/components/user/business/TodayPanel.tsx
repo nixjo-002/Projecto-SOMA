@@ -161,12 +161,12 @@ export function TodayPanel({ data, open, showOrders, setupAction }: { data: Work
                 <div className="space-y-3 p-[18px] sm:px-6">
                     <h2 className="font-display text-xl font-extrabold text-[#13251A]">{setup.title}</h2>
                     <p className="text-[15px] text-[#4B5A50]">{setup.help}</p>
-                    <button type="button" aria-expanded={showExample} onClick={() => toggleExample(!showExample)} className="press flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-4 text-left text-[15px] font-bold text-[#1E4D2B]">
+                    {'example' in setup && <button type="button" aria-expanded={showExample} onClick={() => toggleExample(!showExample)} className="press flex min-h-12 w-full items-center gap-2.5 rounded-2xl bg-[#F6F5F0] px-4 text-left text-[15px] font-bold text-[#1E4D2B]">
                         <Lightbulb className="h-5 w-5 shrink-0" aria-hidden="true" />
                         <span className="flex-1">{showExample ? 'Ocultar ejemplo' : 'Ver ejemplo con brownies'}</span>
                         <ChevronDown className={`h-[18px] w-[18px] transition-transform ${showExample ? 'rotate-180' : ''}`} aria-hidden="true" />
-                    </button>
-                    {showExample && <p className="text-[15px] text-[#13251A]">{setup.example}</p>}
+                    </button>}
+                    {'example' in setup && showExample && <p className="text-[15px] text-[#13251A]">{setup.example}</p>}
                     <ActionButton label={setup.label} onClick={() => setupAction(setup.action)} className="w-full" />
                     {setup.step === 2 && <ActionButton label="Agregar otro insumo" variant="text" onClick={() => setupAction({ kind: 'offer' })} className="w-full" />}
                 </div>

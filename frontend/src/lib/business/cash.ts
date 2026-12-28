@@ -1,5 +1,6 @@
 // Copia de mobile/src/business/cash.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
+import { stockId } from "./inventory";
 import type { Workshop } from "./model";
 import { collectionDay, due, type Order } from "./orders";
 import { supplyOrders } from "./supplyOrders";
@@ -14,6 +15,8 @@ export const kinds = {
 };
 export type Kind = keyof typeof kinds;
 type Entry = {
+  extraQuote?: string | null;
+  invoice?: string;
   supply?: number | null;
   sequence: number;
   day: string;
@@ -46,20 +49,28 @@ export const cashSources = {
 };
 type Movements = Partial<Record<keyof typeof cashSources, number>>;
 export type Book = {
+  paidPurchases?: {
+    version: number;
+    day: string;
+    name: string;
+    supplier: string | null;
+    invoice: string | null;
+    cents: number;
+  }[];
   entries: Entry[];
   bills: Bill[];
   balance: number;
   today: string;
   days: { day: string; incoming: number; outgoing: number; movements?: Movements }[];
 };
-export function cashPeriod(book: Book, period: string) {
+export function cashPeriod(book: Book, period: string, end?: string) {
   let opening = 0,
     incoming = 0,
     outgoing = 0;
   const movements: Movements = {};
   for (const day of book.days) {
     if (day.day < period) opening += day.incoming - day.outgoing;
-    if (!day.day.startsWith(period)) continue;
+    if (end ? day.day < period || day.day > end : !day.day.startsWith(period)) continue;
     incoming += day.incoming;
     outgoing += day.outgoing;
     for (const key of Object.keys(cashSources) as (keyof typeof cashSources)[]) {
@@ -77,37 +88,72 @@ export function cashPeriod(book: Book, period: string) {
   };
 }
 
+export function unlinkedExpenses(book: Book) {
+  const closed = book.entries.reduce((last,e) => e.kind === "close" && e.label > last ? e.label : last, "");
+  return book.entries.filter(e => e.kind === "expense" && !e.extraQuote && e.day.slice(0,7) > closed).reverse();
+}
+
+export function payableExtras(book: Book, data: Pick<Workshop, "orders" | "quotes" | "customers">) {
+  const paid = new Map<string,number>();
+  for (const e of book.entries) if (e.extraQuote) paid.set(e.extraQuote,(paid.get(e.extraQuote) ?? 0)+e.cents);
+  const clients = new Map(data.customers.map((c) => [c.id, c.name]));
+  const names = new Map(data.quotes.map((q) => [q.id, q.snapshot.extra?.name]));
+  return data.orders.flatMap((o) => {
+    const cents = (o.production?.result?.extraCost ?? 0) - (paid.get(o.quote) ?? 0);
+    if (cents <= 0 || !["ready", "delivered", "cancelled"].includes(o.status)) return [];
+    const date = o.delivery.slice(0, 10).split("-").reverse().join("/");
+    const title = names.get(o.quote) ?? "Adicional";
+    const client = clients.get(o.customer) ?? "Pedido";
+    return [
+      {
+        key: o.quote,
+        label: [title, client, o.product, date, o.delivery.slice(11, 16)].join(" · "),
+        cents,
+      },
+    ];
+  });
+}
+
 export function monthlyExpenses(book: Book | undefined, month: string) {
   return (
     book?.entries
-      .filter((e) => e.day.startsWith(month) && (e.kind === "expense" || (e.kind === "bill" && !e.supply)))
+      .filter(
+        (e) =>
+          e.day.startsWith(month) &&
+          ((e.kind === "expense" && !e.extraQuote) || (e.kind === "bill" && !e.supply && !e.invoice)),
+      )
       .reduce((s, e) => s + e.cents, 0) ?? 0
   );
 }
 export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "offers" | "purchases">) {
   const estimate = weekly(data, book.today);
   // Un suministro posterior queda disponible para las siguientes preparaciones.
-  const committed = new Map<string, { left: number; expected: string }>();
+  const committed = new Map<string, { left: number; expected: string }[]>();
   const delays: { name: string; needed: string; expected: string; cost: number }[] = [];
   const purchases: { day: string; cost: number }[] = [];
   for (const order of supplyOrders(data)) {
     if (!order.left) continue;
-    committed.set(order.offer, order);
+    const id = stockId(data.stock, order.offer);
+    const entries = committed.get(id) ?? [];
+    entries.push(order);
+    committed.set(id, entries);
     if (order.expected > estimate.end) continue;
     purchases.push({ day: order.expected, cost: order.left * order.item.cents });
   }
   for (const item of estimate.items) {
-    const supply = committed.get(item.id);
+    const supplies = committed.get(item.id) ?? [];
     const needed = item.date < book.today ? book.today : item.date;
     let packs = item.packs;
     const unitPrice = item.cost / item.packs;
-    if (supply?.left) {
+    for (const supply of supplies) {
+      if (!supply.left || !packs) continue;
       const matched = Math.min(supply.left, packs);
       if (supply.expected <= needed && supply.expected >= book.today) {
         supply.left -= matched;
         packs -= matched;
       } else {
         delays.push({ name: item.name, needed, expected: supply.expected, cost: matched * unitPrice });
+        break;
       }
     }
     if (packs) purchases.push({ day: needed, cost: packs * unitPrice });
@@ -172,4 +218,23 @@ export function receivables(customers: Order[]) {
     }
   }
   return rows;
+}
+
+// Seven local calendar dates. Keep calendar arithmetic independent of the phone's time zone.
+export function recentCashDays(book: Pick<Book, "days" | "today">) {
+  const end = Date.parse(book.today + "T00:00:00Z");
+  const days = Array.from({ length: 7 }, (_, index) => ({
+    day: new Date(end - (6 - index) * 86400000).toISOString().slice(0, 10),
+    incoming: 0,
+    outgoing: 0,
+  }));
+  const byDay = new Map(days.map((row) => [row.day, row]));
+  for (const item of book.days) {
+    const row = byDay.get(item.day);
+    if (row) {
+      row.incoming += item.incoming;
+      row.outgoing += item.outgoing;
+    }
+  }
+  return days;
 }

@@ -12,6 +12,7 @@ export type Moment = {
   urgent: boolean;
   lines: number;
   balance: number;
+  unfinished: number;
 };
 
 // Se trabaja por producto, pero se entrega y cobra una sola vez por venta.
@@ -46,11 +47,13 @@ export function dayPlan(orders: Order[], now: number) {
         urgent: state.urgent,
         lines: 1,
         balance: 0,
+        unfinished: 0,
       });
     }
     const existing = order.cart && carts.get(order.cart);
     if (existing) {
       existing.lines++;
+      if (order.status !== "ready") existing.unfinished++;
       existing.balance += due(order);
       continue;
     }
@@ -62,6 +65,7 @@ export function dayPlan(orders: Order[], now: number) {
       urgent: late,
       lines: 1,
       balance: due(order),
+      unfinished: order.status === "ready" ? 0 : 1,
     };
     if (order.cart) carts.set(order.cart, entry);
     add(entry);
@@ -77,4 +81,9 @@ export function planTask({ kind, order }: Moment) {
   return kind === "delivery" && order.cart
     ? { kind: "sale" as const, cart: order.cart }
     : { kind: "detail" as const, order };
+}
+
+// Si ya venció la entrega, el trabajo pendiente aparece dentro de la entrega.
+export function dayWork(rows: Moment[]) {
+  return rows.reduce((count, row) => count + (row.kind === "work" ? 1 : row.urgent ? row.unfinished : 0), 0);
 }

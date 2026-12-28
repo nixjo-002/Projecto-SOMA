@@ -111,12 +111,19 @@ export type Campaign = {
 };
 export function checkCampaign(c: Campaign, ids: string[]) {
   if (c.percent < 1 || c.percent > 90 || c.margin < 0 || c.margin > 99)
-    throw new Error("En Promociones, usa un descuento entre 1 y 90 % y un margen entre 0 y 99 %.");
+    throw new StoreIssue(
+      "campaign",
+      "En Promociones, usa un descuento entre 1 y 90 % y un margen entre 0 y 99 %.",
+    );
   if (c.kind === "coupon" && !/^[A-Z0-9-]{4,20}$/.test(c.code))
-    throw new Error("Usa un cupón de 4 a 20 letras, números o guiones.");
-  if (!c.start || !c.end || c.start > c.end) throw new Error("Revisa la vigencia en Promociones.");
+    throw new StoreIssue("campaign", "Usa un cupón de 4 a 20 letras, números o guiones.");
+  if (!c.start || !c.end || c.start > c.end)
+    throw new StoreIssue("campaign", "Revisa la vigencia en Promociones.");
   if (c.products.length < (c.kind === "combo" ? 2 : 1) || c.products.some((id) => !ids.includes(id)))
-    throw new Error("En Promociones selecciona fichas actuales. Un combo necesita al menos dos productos.");
+    throw new StoreIssue(
+      "campaign",
+      "En Promociones selecciona fichas actuales. Un combo necesita al menos dos productos.",
+    );
 }
 export type Profile = {
   campaign?: Campaign;
@@ -169,6 +176,15 @@ export function editor(saved: Catalog | null) {
   }
   return { profile, lines };
 }
+export class StoreIssue extends Error {
+  constructor(
+    readonly step: "brand" | "sections" | "campaign",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export function webSettings(
   { profile, lines }: ReturnType<typeof editor>,
   ids: string[],
@@ -188,12 +204,16 @@ export function webSettings(
   }
   if (profile.campaign) checkCampaign(profile.campaign, ids);
   if (profile.whatsapp && !/^[1-9]\d{6,14}$/.test(profile.whatsapp))
-    throw new Error("En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.");
+    throw new StoreIssue(
+      "brand",
+      "En Marca, revisa WhatsApp. Incluye el código de país y entre 7 y 15 dígitos.",
+    );
   if (!/^[a-zA-Z0-9_.]{0,30}$/.test(profile.instagram))
-    throw new Error("En Marca, indica solo el usuario de Instagram.");
+    throw new StoreIssue("brand", "En Marca, indica solo el usuario de Instagram.");
   profile.sections?.forEach((block, i) => {
     if (!completeSection(block, ids))
-      throw new Error(
+      throw new StoreIssue(
+        "sections",
         "Revisa la sección " +
           (i + 1) +
           " en Secciones. " +

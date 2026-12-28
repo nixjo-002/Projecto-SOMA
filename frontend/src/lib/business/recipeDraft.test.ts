@@ -1,7 +1,17 @@
 // Copia de mobile/src/business/recipeDraft.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
-import { basics, grossAmount, draftFor, ingredients, readLine, recipeBody, times } from "./recipeDraft";
+import {
+  draftCost,
+  partSizes,
+  basics,
+  grossAmount,
+  draftFor,
+  ingredients,
+  readLine,
+  recipeBody,
+  times,
+} from "./recipeDraft";
 import type { Recipe } from "./model";
 
 it("valida cada paso antes de guardar", () => {
@@ -110,4 +120,32 @@ it("muestra el retiro real por preparación con merma", () => {
   expect(grossAmount(1, "u", 10, 9)).toBe(10);
   expect(grossAmount(1, "g", 10)).toBe(1.12);
   expect(grossAmount(250, "ml")).toBe(250);
+});
+
+it("calcula una tanda antes de guardar, redondeando al final e incluyendo la merma", () => {
+  const inputs = new Map([
+    ["a", { unit: "g", size: 1000, cents: 200 }],
+    ["b", { unit: "u", size: 12, cents: 240 }],
+  ]);
+  const work = { active: 30, hourly: 450, extras: 35 };
+  expect(
+    draftCost(
+      [
+        { offer: "a", quantity: 250, waste: 0 },
+        { offer: "b", quantity: 2, waste: 10 },
+      ],
+      inputs,
+      work,
+    ),
+  ).toEqual({ cents: 370, labor: 225, materials: 110 });
+  expect(draftCost(Array(5).fill({ offer: "a", quantity: 1, waste: 0 }), inputs, work)?.cents).toBe(261);
+  expect(draftCost([{ recipe: "x", quantity: 2 }], inputs, work)).toBeNull();
+  expect(draftCost([{ offer: "bad", quantity: 2, waste: 0 }], inputs, work)).toBeNull();
+});
+
+it("permite usar media tanda o un cuarto solo cuando son porciones enteras", () => {
+  expect(partSizes(12).map(s => s.key)).toEqual(["12", "6", "3"]);
+  expect(partSizes(10).map(s => s.key)).toEqual(["10", "5"]);
+  expect(partSizes(7).map(s => s.key)).toEqual(["7"]);
+  expect(readLine(true, "crema", partSizes(12)[1].key, "0")).toEqual({recipe: "crema", quantity: 6});
 });

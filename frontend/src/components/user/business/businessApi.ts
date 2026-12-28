@@ -29,7 +29,7 @@ async function call<T>(path: string, body?: object): Promise<T> {
 }
 
 export const fetchDashboard = () => call<Dashboard>('');
-export const createBusiness = (name: string) => call<{ id: string; name: string }>('', { name });
+export const createBusiness = (name: string) => call<{ id: string; name: string }>('', { name, activity: 'preparations' });
 export const changeStatus = (quote: string, status: 'ready' | 'delivered' | 'cancelled') => call<{ status: string }>('status', { quote, status });
 export const recordCollection = (body: { quote: string; sequence: number; cents: number; method: 'cash' | 'transfer' }) =>
     call<{ sequence: number; repeated: boolean }>('collections', { quote: body.quote, sequence: body.sequence, cents: body.cents, method: body.method });

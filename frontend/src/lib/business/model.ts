@@ -4,6 +4,8 @@ import { money as formatMoney } from "./format";
 export type Item = { id: string; name: string };
 export type Offer = Item & {
   minimum?: number;
+  purchaseDay?: string | null;
+  recordedCents?: number | null;
   icon?: string | null;
   supplier: string;
   unit: string;
@@ -13,10 +15,16 @@ export type Offer = Item & {
 };
 export type Version = Item & { family: string; revision: number };
 export type Stage = { kind: "active" | "waiting"; minutes: number; instruction: string };
+export type CakeRole = "base" | "filling" | "finish" | "extra";
+export type Component = {
+  recipe: string;
+  quantity: number;
+  uses?: { role: CakeRole; quantity: number }[];
+};
 export type Recipe = Version & {
   pictured?: boolean;
   stages?: Stage[];
-  components: { recipe: string; quantity: number }[];
+  components: Component[];
   ingredients: (Omit<Offer, "created_at"> & { quantity: number; waste?: number })[];
   active: number;
   waiting: number;
@@ -26,6 +34,7 @@ export type Recipe = Version & {
   portions: number;
 };
 export type Product = Version & {
+  stockOffer?: string | null;
   icon?: string | null;
   recipe: string | null;
   portions: number;
@@ -34,6 +43,13 @@ export type Product = Version & {
   pictured: boolean;
 };
 export type Quote = {
+  client?: string;
+  customer?: string;
+  day?: string;
+  notes?: string;
+  reference?: boolean;
+  extra?: { name: string; cost: number; charge: number };
+  pricing?: { names: string[]; original: number; replacement: boolean };
   roundedUsage?: boolean;
   simulation?: { recipe: string; list: number; discount: number };
   shopping?: {
@@ -64,6 +80,8 @@ export type Quote = {
   suggested: number;
 };
 export type Workshop = {
+  activity?: "preparations" | null;
+  costDefaults?: import("./batchCosts").CostDefaults;
   cash?: import("./cash").Book;
   priceReview?: { id: string; quantity: number; cost: number; original: number }[];
   salePayments?: import("./sales").Payment[];
@@ -75,6 +93,8 @@ export type Workshop = {
   orders: import("./orders").Order[];
   customers: import("./orders").Customer[];
   shop: Item;
+  identity?: import("./panelIdentity").PanelIdentity | null;
+  catalogMark?: { logo: string; version: number } | null;
   offers: Offer[];
   recipes: Recipe[];
   products: Product[];

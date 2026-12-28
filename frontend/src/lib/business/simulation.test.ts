@@ -1,7 +1,7 @@
 // Copia de mobile/src/business/simulation.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
-import { marginLabel, defaultScenario, listPrice, production, simulate } from "./simulation";
+import { presentation, marginLabel, defaultScenario, listPrice, production, simulate } from "./simulation";
 const base = defaultScenario(12);
 
 it("incluye el costo de las porciones sin vender", () => {
@@ -74,4 +74,11 @@ it("reproduce una venta parcial de brownies con descuento y precio sugerido", ()
     sale: 2899,
     meets: true,
   });
+});
+
+it("separa cajas completas, porciones sobrantes y tandas necesarias", () => {
+  expect(presentation(12, "4")).toEqual({ units: 3, spare: 0, batches: 1 });
+  expect(presentation(12, "5")).toEqual({ units: 2, spare: 2, batches: 1 });
+  expect(presentation(12, "13")).toEqual({ units: 1, spare: 11, batches: 2 });
+  expect(presentation(12, "0")).toBeNull();
 });

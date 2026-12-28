@@ -1,10 +1,10 @@
 // Copia de mobile/src/business/recipeDraft.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones y los literales 1n → BigInt(1): la web compila para ES2017).
 import { FieldIssue } from "./editorFields";
-import { numberField, type Recipe, type Stage } from "./model";
+import { numberField, type CakeRole, type Component, type Recipe, type Stage } from "./model";
 
 export type Ingredient = { offer: string; quantity: number; waste: number };
-export type Part = { recipe: string; quantity: number };
+export type Part = { recipe: string; quantity: number; role?: CakeRole };
 export type Line = Ingredient | Part;
 export function draftFor(r?: Recipe) {
   return {
@@ -18,7 +18,9 @@ export function draftFor(r?: Recipe) {
     steps: r?.steps ?? "",
     lines: [
       ...(r?.ingredients.map((i) => ({ offer: i.id, quantity: i.quantity, waste: i.waste ?? 0 })) ?? []),
-      ...(r?.components ?? []),
+      ...(r?.components ?? []).flatMap<Part>((part) =>
+        part.uses?.length ? part.uses.map((use) => ({ recipe: part.recipe, ...use })) : [part],
+      ),
     ] as Line[],
   };
 }
@@ -41,11 +43,23 @@ export function basics(d: Draft) {
 export function ingredients(lines: Line[]) {
   if (!lines.length) throw new Error("Agrega un ingrediente o una subreceta.");
   const ingredients = lines.filter((i): i is Ingredient => "offer" in i);
-  const components = lines.filter((i): i is Part => "recipe" in i);
+  const grouped = new Map<string, Component>();
+  for (const line of lines) {
+    if (!("recipe" in line)) continue;
+    const previous = grouped.get(line.recipe);
+    if (previous && (!line.role || !previous.uses || previous.uses.some((u) => u.role === line.role)))
+      throw new Error("Esa subreceta ya está incluida. Suma las porciones en una sola línea.");
+    const quantity = (previous?.quantity ?? 0) + line.quantity;
+    if (quantity > 10000) throw new Error("Una preparación admite hasta 10 000 porciones en total.");
+    grouped.set(line.recipe, {
+      recipe: line.recipe,
+      quantity,
+      ...(line.role && { uses: [...(previous?.uses ?? []), { role: line.role, quantity: line.quantity }] }),
+    });
+  }
+  const components = [...grouped.values()];
   if (components.length > 20 || ingredients.length > 80)
     throw new Error("Se admiten hasta 80 ingredientes y 20 subrecetas.");
-  if (new Set(components.map((p) => p.recipe)).size !== components.length)
-    throw new Error("Esa subreceta ya está incluida. Suma las porciones en una sola línea.");
   return { ingredients, components };
 }
 export function readLine(part: boolean, id: string, quantity: string, waste: string): Line {
@@ -63,7 +77,7 @@ export function stageTotals(stages: Stage[]) {
   for (const stage of stages) total[stage.kind] += stage.minutes;
   return total;
 }
-export function times(d: Draft) {
+export function preparation(d: Draft) {
   if (d.stages.length > 30) throw new Error("Usa hasta 30 etapas.");
   const stages = d.stages.map((stage, index) => {
     const instruction = stage.instruction.trim();
@@ -86,6 +100,11 @@ export function times(d: Draft) {
   return {
     ...totals,
     ...(stages.length ? { stages } : {}),
+  };
+}
+export function times(d: Draft) {
+  return {
+    ...preparation(d),
     hourly: recipeNumber("hourly", d.hourly, "Valor de tu hora", true, 0),
     extras: recipeNumber("extras", d.extras, "Otros costos", true, 0),
     steps: d.steps,
@@ -101,4 +120,36 @@ export function grossAmount(quantity: number, unit: string, waste = 0, batches =
   const usable = BigInt(100 - waste);
   const need = BigInt(quantity) * BigInt(batches) * BigInt(100) * scale;
   return Number((need + usable - BigInt(1)) / usable) / Number(scale);
+}
+
+// Solo una tanda directa. El servidor agrupa las subrecetas compartidas antes de calcularlas.
+export function draftCost(
+  lines: Line[],
+  supplies: ReadonlyMap<string, Pick<Recipe["ingredients"][number], "unit" | "size" | "cents">>,
+  work: { active: number; hourly: number; extras: number },
+) {
+  let numerator = BigInt(work.active * work.hourly + 60 * work.extras);
+  let denominator = BigInt(60);
+  for (const line of lines) {
+    if ("recipe" in line) return null;
+    const item = supplies.get(line.offer);
+    if (!item || item.size < 1) return null;
+    const hundredths = BigInt(Math.round(grossAmount(line.quantity, item.unit, line.waste) * 100));
+    const pack = BigInt(item.size) * BigInt(100);
+    numerator = numerator * pack + hundredths * BigInt(item.cents) * denominator;
+    denominator *= pack;
+  }
+  const cents = Number((BigInt(2) * numerator + denominator) / (BigInt(2) * denominator));
+  if (!Number.isSafeInteger(cents) || cents > 100000000000) return null;
+  const labor = Math.round((work.active * work.hourly) / 60);
+  return { cents, labor, materials: cents - labor - work.extras };
+}
+
+// Solo se ofrecen fracciones que se pueden guardar en porciones enteras.
+export function partSizes(yieldCount: number) {
+  return [
+    { key: String(yieldCount), label: "Tanda completa" },
+    ...(yieldCount % 2 === 0 ? [{ key: String(yieldCount / 2), label: "La mitad" }] : []),
+    ...(yieldCount % 4 === 0 ? [{ key: String(yieldCount / 4), label: "Un cuarto" }] : []),
+  ];
 }

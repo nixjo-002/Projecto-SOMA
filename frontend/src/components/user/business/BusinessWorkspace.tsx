@@ -101,6 +101,9 @@ export function BusinessWorkspace() {
     const schedule = (quote: SavedQuote) => setFlow({ kind: 'schedule', quote });
     const setupAction = (action: SetupAction) => {
         if (action.kind === 'page') setSales(action.key === 'quote' ? 'quotes' : 'products');
+        // Sin producto («Calcular una venta») o vender directo: la web elige el producto como al
+        // crear un pedido, hasta tener la venta de mostrador de la app.
+        else if ((action.kind === 'quote' && !('product' in action)) || action.kind === 'sell') setFlow({ kind: 'start' });
         else if (action.kind === 'create') schedule(action.quote);
         else setSetup(action);
     };
@@ -156,7 +159,7 @@ export function BusinessWorkspace() {
             {setup?.kind === 'offer' && <OfferSheet refresh={resource.refresh} close={() => setSetup(null)} />}
             {setup?.kind === 'recipe' && <RecipeEditor data={data} refresh={resource.refresh} done={() => setSetup(null)} />}
             {setup?.kind === 'product' && <ProductForm data={data} refresh={resource.refresh} recipe={setup.recipe} done={() => setSetup(null)} />}
-            {setup?.kind === 'quote' && <QuoteForm data={data} refresh={resource.refresh} product={setup.product} back={() => setSetup(null)} backLabel="Volver al inicio" saved={() => setSetup(null)} />}
+            {setup?.kind === 'quote' && 'product' in setup && <QuoteForm data={data} refresh={resource.refresh} product={setup.product} back={() => setSetup(null)} backLabel="Volver al inicio" saved={() => setSetup(null)} />}
             {setup?.kind === 'link' && <LinkForm data={data} refresh={resource.refresh} product={setup.product} done={() => setSetup(null)} />}
             {current && <OrderDetail order={current} data={data} close={() => setOrder(null)} saved={resource.refresh} />}
         </main>

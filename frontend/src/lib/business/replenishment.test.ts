@@ -68,3 +68,35 @@ it("avisa si la entrega cubriría la semana pero llegaría después del pedido",
   );
   expect(rows[0]).toMatchObject({ packs: 0, beforeDelivery: today });
 });
+
+it("comparte los paquetes previstos y la reserva entre versiones sin duplicar la compra", () => {
+  const current = { ...offer, id: "b" };
+  const changed = { ...day.items[0], id: "b" };
+  const input = {
+    offers: [current, offer],
+    stock: { ...stock, versions: { a: "b" }, lots: [lot], usage: { a: 200000, b: 200000 } },
+    purchases: {
+      [today]: { ...day, items: [day.items[0], changed] },
+      "2026-12-30": { ...day, items: [{ ...changed, gross: 200 }] },
+    },
+  };
+  const days = netPurchases(input);
+  expect(days[today].items).toMatchObject([{ id: "b", shortage: 300, packs: 1 }]);
+  expect(days["2026-12-30"].total).toBe(0);
+  expect(replenishment(input, today)).toMatchObject([
+    { available: 500, weekly: 1000, booked: 1000, minimum: 100, packs: 2 },
+  ]);
+});
+
+it("mantiene las dos órdenes históricas abiertas antes de agrupar las versiones", () => {
+  const order = { number: 1, offer: "a", packs: 1, received: 0, cancelled: false, expected: today };
+  const rows = replenishment({
+    stock: {
+      ...stock, versions: { a: "b" }, lots: [],
+      supplies: [order, { ...order, number: 2, offer: "b" }],
+    },
+    offers: [offer, { ...offer, id: "b" }],
+    purchases: { [today]: { ...day, items: [{ ...day.items[0], gross: 900 }] } },
+  }, today);
+  expect(rows).toMatchObject([{ arriving: 2, packs: 0, orderCount: 2 }]);
+});

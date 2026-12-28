@@ -1,7 +1,7 @@
 // Copia de mobile/src/business/dayPlan.test.ts (Mi negocio de la app): la web dibuja lo mismo con la misma lógica.
 // Si la app cambia este archivo, se copia otra vez (solo cambian las importaciones).
 import { expect, it } from "vitest";
-import { dayPlan, planTask } from "./dayPlan";
+import { dayPlan, dayWork, planTask } from "./dayPlan";
 import { shoppingList } from "./inventory";
 import type { Order } from "./orders";
 import { nextWorkChange } from "./workshopSchedule";
@@ -100,4 +100,17 @@ it("copia solo faltantes por proveedor sin costos ni datos de la venta", () => {
       ],
     }),
   ).toBe("Molino\n• Harina · 2 × 500 g\n• Avena · 1 × 500 g\n\nFinca\n• Huevos · 1 × 12 u");
+});
+
+it("cuenta solo las preparaciones pendientes de una entrega conjunta atrasada", () => {
+  const orders: Order[] = [
+    { ...order, cart: "abc", status: "ready" },
+    { ...order, cart: "abc", quote: "b" },
+    { ...order, cart: "abc", quote: "c", status: "preparing" },
+  ];
+  for (const offset of [0, 60000]) {
+    const { todayRows } = dayPlan(orders, time(order.delivery) + offset);
+    expect(dayWork(todayRows)).toBe(2);
+    expect(todayRows.filter((r) => r.kind === "delivery")).toMatchObject([{ unfinished: 2, balance: 2400 }]);
+  }
 });

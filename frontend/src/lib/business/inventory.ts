@@ -24,7 +24,17 @@ export function stockValue(lots: readonly Pick<Lot, "offer" | "value">[]) {
   return { supplies, prepared, count, total: supplies + prepared };
 }
 
+// Solo la API decide qué versiones de precio comparten existencias.
+type Versions = Record<string, string>;
+export function stockId(stock: Pick<Stock, "versions">, id: string) {
+  return stock.versions?.[id] ?? id;
+}
 export type Stock = {
+  inventoryMode?: "off" | "flexible" | "strict";
+  manualProducts?: boolean;
+  versions?: Versions;
+  openings?: string[];
+  invoiceAliases?: import("./invoice").Alias[];
   today?: string;
   usage?: Record<string, number>;
   losses?: number;
@@ -33,9 +43,13 @@ export type Stock = {
   lots: Lot[];
   events: {
     version: number;
-    kind: "purchase" | "discard" | "start" | "finish";
+    kind: "opening" | "purchase" | "discard" | "start" | "finish";
     created: string;
     detail: {
+      batches?: number;
+      counter?: boolean;
+      units?: number;
+      portions?: number;
       name: string;
       cents: number;
       reason?: string;
@@ -43,10 +57,14 @@ export type Stock = {
       prepared?: boolean;
       unit?: string;
       supplier?: string;
+      invoice?: string;
+      purchased?: string;
+      paid?: number;
     };
   }[];
 };
 export type Outcome = {
+  extraCost?: number;
   total: number;
   profit: number;
   variance: number;
@@ -59,6 +77,9 @@ export type Outcome = {
   results: { recipe: string; name: string; keep: number; discarded: number; held: number }[];
 };
 export type Run = {
+  withoutStock?: boolean;
+  extraCost?: number;
+  counter?: "stock" | "external";
   estimated: number;
   packaging: number;
   result?: Outcome;
@@ -92,14 +113,15 @@ export function stockQueue(stock: Stock) {
   const lists = new Map<string, Lot[]>();
   for (const lot of stock.lots) {
     if (!lot.offer) continue;
-    const list = lists.get(lot.offer) ?? [];
+    const id = stockId(stock, lot.offer);
+    const list = lists.get(id) ?? [];
     list.push({ ...lot });
-    lists.set(lot.offer, list);
+    lists.set(id, list);
   }
   for (const list of lists.values())
     list.sort((a, b) => (b.expiry ?? "9999").localeCompare(a.expiry ?? "9999"));
   return (id: string, date: string, needed: number) => {
-    const list = lists.get(id);
+    const list = lists.get(stockId(stock, id));
     const day = stock.today && date < stock.today ? stock.today : date;
     while (list?.length && needed > 0) {
       const lot = list[list.length - 1];
@@ -125,7 +147,14 @@ export function netPurchases({ stock, purchases }: Pick<Workshop, "stock" | "pur
   > = {};
   for (const date of Object.keys(purchases).sort()) {
     const day = purchases[date];
-    const items = day.items.map((item) => {
+    const grouped = new Map<string, Day["items"][number]>();
+    for (const line of day.items) {
+      const id = stockId(stock, line.id);
+      const prior = grouped.get(id);
+      const item = !prior || line.id === id ? line : prior;
+      grouped.set(id, { ...item, id, gross: (prior?.gross ?? 0) + line.gross });
+    }
+    const items = Array.from(grouped.values(), (item) => {
       const deficit = take(item.id, date, Math.round(item.gross * 100)) - (balances.get(item.id) ?? 0);
       const packs = Math.max(0, Math.ceil(deficit / (item.size * 100)));
       balances.set(item.id, packs * item.size * 100 - deficit);
@@ -150,33 +179,87 @@ export function shoppingList(list: Workshop["purchases"][string]) {
 }
 
 // Las cantidades de inventario se guardan en centésimas, incluso para unidades enteras.
-export function missingSupplies(run: Run, stock: Stock, today: string, fields: Record<string, string>) {
+export function preparationUses(run: Run, fields: Record<string, string>) {
+  return run.steps.flatMap((step) =>
+    step.supplies.map((item) => ({
+      recipe: step.recipe,
+      offer: item.offer,
+      amount: rawAmount(fields[step.recipe + item.offer] ?? String(item.amount / 100), item.unit, item.name),
+    })),
+  );
+}
+
+export function consumptionBalances(run: Run, stock: Stock, today: string, fields: Record<string, string>) {
   const needed = new Map<string, number>();
-  for (const step of run.steps) {
-    for (const item of step.supplies) {
-      const edited = fields[step.recipe + item.offer];
-      const amount = edited === undefined ? item.amount : rawAmount(edited, item.unit, item.name);
-      needed.set(item.offer, (needed.get(item.offer) ?? 0) + amount);
-    }
+  for (const item of preparationUses(run, fields)) {
+    const id = stockId(stock, item.offer);
+    needed.set(id, (needed.get(id) ?? 0) + item.amount);
   }
+  const available = new Map<string, number>();
   for (const lot of stock.lots) {
     if (!lot.offer || (lot.expiry && lot.expiry < today)) continue;
-    const amount = needed.get(lot.offer);
-    if (amount === undefined) continue;
-    if (lot.remaining >= amount) needed.delete(lot.offer);
-    else needed.set(lot.offer, amount - lot.remaining);
+    const id = stockId(stock, lot.offer);
+    available.set(id, (available.get(id) ?? 0) + lot.remaining);
   }
-  return Array.from(needed, ([id, shortage]) => ({ id, shortage: shortage / 100 }));
+  return Array.from(needed, ([id, used]) => {
+    const before = available.get(id) ?? 0;
+    return {
+      id,
+      before: before / 100,
+      used: used / 100,
+      after: Math.max(0, before - used) / 100,
+      shortage: Math.max(0, used - before) / 100,
+    };
+  });
+}
+
+export function missingSupplies(run: Run, stock: Stock, today: string, fields: Record<string, string>) {
+  return consumptionBalances(run, stock, today, fields)
+    .filter((r) => r.shortage > 0)
+    .map(({ id, shortage }) => ({ id, shortage }));
 }
 
 export function purchaseTotals(quantity: string, price: string, size: number, unitCents: number) {
   const packs = numberField(quantity, "Paquetes", false, 1, 100000);
   const cents = numberField(
     price.trim() || ((unitCents * packs) / 100).toFixed(2),
-    "Total pagado",
+    "Total de la compra",
     true,
     1,
     1e10,
   );
   return { packs, cents, amount: packs * size };
+}
+
+// Las versiones comparten existencias. Los sustitutos cuentan para la
+// oferta de destino y las preparaciones ya están expresadas en porciones.
+export function stockGroups(lots: Lot[], today: string, versions?: Versions) {
+  const groups = new Map<
+    string,
+    { id: string; lots: Lot[]; quantity: number; value: number; expired: number }
+  >();
+  for (const lot of lots) {
+    const id = lot.offer ? "offer:" + (versions?.[lot.offer] ?? lot.offer) : "recipe:" + (lot.recipe ?? lot.id);
+    const row = groups.get(id) ?? { id, lots: [], quantity: 0, value: 0, expired: 0 };
+    row.lots.push(lot);
+    if (lot.expiry && lot.expiry < today) row.expired++;
+    else {
+      row.quantity += lot.remaining;
+      row.value += lot.value;
+    }
+    groups.set(id, row);
+  }
+  return Array.from(groups.values(), (row) => ({
+    ...row,
+    quantity: row.quantity / (row.lots[0].offer ? 100 : 1),
+  }));
+}
+
+export function purchaseBalance(lots: Lot[], today: string, offer: string, incoming: number, versions?: Versions) {
+  const target = versions?.[offer] ?? offer;
+  const current = lots.reduce(
+    (sum, lot) => (lot.offer && (versions?.[lot.offer] ?? lot.offer) === target && (!lot.expiry || lot.expiry >= today) ? sum + lot.remaining : sum),
+    0,
+  );
+  return { before: current / 100, after: (current + incoming * 100) / 100 };
 }

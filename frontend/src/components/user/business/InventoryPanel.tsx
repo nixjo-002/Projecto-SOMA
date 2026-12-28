@@ -27,7 +27,7 @@ type Buy = { kind: 'buy'; offer?: Offer; packs?: number; cents?: number; replace
 type Task = Buy | { kind: 'discard'; lot: Lot } | { kind: 'minimum'; offer?: Offer } | { kind: 'order'; offer: Offer; packs: number } | { kind: 'orders' };
 type Row = ReturnType<typeof replenishment>[number];
 
-const EVENT_LABELS = { purchase: 'Compra', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido' } as const;
+const EVENT_LABELS = { purchase: 'Compra', opening: 'Inventario inicial', discard: 'Baja', start: 'Consumo', finish: 'Costo del pedido' } as const;
 const lotCount = (n: number) => (n === 1 ? '1 lote' : `${n} lotes`);
 const ymd = (day: string) => day.split('-').reverse().join('/');
 
