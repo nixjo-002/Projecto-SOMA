@@ -128,6 +128,18 @@ export async function inventory(db: DatabaseService, id: string) {
     'SELECT ruc,code,description,unit,size,offer FROM business_invoice_aliases WHERE business_id=$1',
     [id],
   );
+  // Los atajos de compra también funcionan con el inventario pausado.
+  // Solo cantidades y precios. Nunca se reutilizan pagos o vencimientos.
+  const { rows: recentPurchases } = await pool.query(
+    `SELECT detail->>'purchasedOffer' AS offer, detail->'packs' AS packs,
+        detail->'cents' AS cents, detail->'size' AS size, detail->>'unit' AS unit,
+        coalesce(detail->>'purchased',to_char(created_at AT TIME ZONE 'America/Guayaquil','YYYY-MM-DD')) AS day
+      FROM business_stock_events
+      WHERE business_id=$1 AND kind='purchase' AND detail->>'purchasedOffer' IS NOT NULL
+        AND detail->>'replaces' IS NULL
+      ORDER BY version DESC LIMIT 50`,
+    [id],
+  );
   const { rows: events } = await pool.query(
     `SELECT version,kind,quote,detail-'batchSteps' AS detail,to_char(created_at AT TIME ZONE 'America/Guayaquil','DD/MM/YYYY HH24:MI') AS created FROM business_stock_events WHERE business_id=$1 AND detail->>'withoutStock' IS DISTINCT FROM 'true' ORDER BY version DESC LIMIT 50`,
     [id],
@@ -144,6 +156,7 @@ export async function inventory(db: DatabaseService, id: string) {
     ...activity,
     supplies,
     invoiceAliases,
+    recentPurchases,
     lots: lots.map((l) => ({
       ...l,
       value: l.cents - share(l.cents, l.amount - l.remaining, l.amount),

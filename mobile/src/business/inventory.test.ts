@@ -9,6 +9,8 @@ import {
   rawAmount,
   missingSupplies,
   purchaseTotals,
+  lastPurchases,
+  purchaseFields,
   type Run,
 } from "./inventory";
 it("respeta las centésimas y exige unidades enteras", () => {
@@ -130,4 +132,32 @@ it("muestra el saldo por oferta, sin mezclar precios, vencidos ni recetas", () =
   expect(rows[2].quantity).toBe(3);
   expect(purchaseBalance(lots, "2026-12-26", "a", 2000)).toEqual({ before: 625.25, after: 2625.25 });
   expect(purchaseBalance([], "2026-12-26", "a", 1000)).toEqual({ before: 0, after: 1000 });
+});
+
+it("recupera cantidad y total de la misma presentación aunque cambie su precio", () => {
+  const source = { offer: "old", unit: "g", size: 1000, day: "2026-12-24", packs: 3, cents: 1599 };
+  const offers = [{ id: "current", size: 1000, unit: "g", cents: 550 } as import("./model").Offer];
+  const stock = {
+    versions: { old: "current" },
+    recentPurchases: [
+      { ...source, offer: "otro", day: "2026-12-25" },
+      { ...source, size: 500, day: "2026-12-25" },
+      { ...source, unit: "ml", day: "2026-12-25" },
+      { ...source, packs: 0, day: "2026-12-25" },
+      { ...source, day: "2026-12-22" },
+      source,
+    ],
+  };
+  const recent = lastPurchases(stock, offers);
+  expect([...recent.keys()]).toEqual(["current"]);
+  expect(recent.get("current")).toEqual(source);
+  expect(lastPurchases({}, offers).size).toBe(0);
+});
+
+it("al repetir una compra solo rellena cantidad y total", () => {
+  const paid = {
+    offer: "a", unit: "g", size: 500, day: "2026-12-20", packs: 2, cents: 405,
+    payment: "partial", paid: 150, expiry: "2026-12-30", due: "2027-01-01",
+  };
+  expect(purchaseFields(paid)).toEqual({ quantity: "2", price: "4.05" });
 });

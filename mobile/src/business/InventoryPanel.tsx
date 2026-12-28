@@ -36,7 +36,7 @@ import {
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, type Offer, type Workshop } from "./model";
-import { stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
+import { purchaseFields, lastPurchases, stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = {
@@ -424,6 +424,16 @@ export function StockSheet({
     () => [...extra, ...data.offers.filter((o) => current.has(o.id) && !extra.some((e) => e.id === o.id))],
     [data.offers, current, extra],
   );
+  const previous = useMemo(() => lastPurchases(data.stock, offers), [data.stock, offers]);
+  const recent = previous.get(id);
+  const choices = useMemo(() => offers
+    .map((o) => ({
+      key: o.id,
+      label: o.name + " · " + o.supplier + " · " + stockAmount(o.size, o.unit) + " · " + money(o.cents),
+    }))
+    .sort((a, b) => (previous.get(b.key)?.day ?? "").localeCompare(previous.get(a.key)?.day ?? "")),
+    [offers, previous],
+  );
   const offer = extra.find((o) => o.id === id) ?? data.offers.find((o) => o.id === id);
   const waiting = data.stock.supplies?.find((o) => stockId(data.stock, o.offer) === stockId(data.stock, id) && pending(o) > 0);
   function exit() {
@@ -446,6 +456,7 @@ export function StockSheet({
     if (v === id) return;
     pick(v);
     setQuantity("1");
+    setRepeated(false);
     setPayment(initialPayment);
     setExpiry("");
     setPrice("");
@@ -456,6 +467,7 @@ export function StockSheet({
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
   const [payment, setPayment] = useState(initialPayment);
   const [price, setPrice] = useState("");
+  const [repeated, setRepeated] = useState(false);
   const today = data.stock.today ?? todayEcuador();
   const [purchased, setPurchased] = useState(today);
   const [expiry, setExpiry] = useState("");
@@ -619,6 +631,9 @@ export function StockSheet({
   if (receiving)
     return <SupplyForm order={receiving} data={data} session={session} close={exit} refresh={refresh} />;
   const singleUnit = offer?.unit === "u" && offer.size === 1;
+  const packLabel = singleUnit
+    ? recent?.packs === 1 ? "unidad" : "unidades"
+    : recent?.packs === 1 ? "paquete" : "paquetes";
   const label = item ? "Cantidad · " + item.unit : singleUnit ? "Unidades recibidas" : "Número de paquetes";
   return (
     <>
@@ -670,11 +685,7 @@ export function StockSheet({
                   <Choice
                     initiallyOpen={!id}
                     hint="Buscar artículo o proveedor"
-                    items={offers.map((o) => ({
-                      key: o.id,
-                      label:
-                        o.name + " · " + o.supplier + " · " + o.size + " " + o.unit + " · " + money(o.cents),
-                    }))}
+                    items={choices}
                     selected={id}
                     onPick={(v) => {
                       if (v !== id) leavePurchase(() => select(v));
@@ -708,13 +719,35 @@ export function StockSheet({
         )}
         {(lot || offer) && (
           <>
+            {!plan && !lot && recent && !waiting && !repeated && !price && quantity === "1" &&
+              (recent.packs !== 1 || recent.cents !== unitCents) && (
+              <PurchaseRow
+                icon="refresh-outline"
+                title={"Usar cantidad y total del " + recent.day.split("-").reverse().join("/")}
+                hint={recent.packs + " " + packLabel + " · " + money(recent.cents) + " en total"}
+                onPress={() => {
+                  const fields = purchaseFields(recent);
+                  setQuantity(fields.quantity);
+                  setPrice(fields.price);
+                  setRepeated(true);
+                  setError("");
+                }}
+              />
+            )}
+            {repeated && <Text style={s.text}>Copiaste la cantidad y el total. Revisa el precio y el pago de esta compra.</Text>}
             <Field label={label}>
               <BusinessInput
                 accessibilityLabel={label}
                 keyboardType={lot ? "decimal-pad" : "number-pad"}
                 selectTextOnFocus
                 value={quantity}
-                onChangeText={setQuantity}
+                onChangeText={(next) => {
+                  if (repeated && next !== quantity) {
+                    setRepeated(false);
+                    setPrice("");
+                  }
+                  setQuantity(next);
+                }}
               />
             </Field>
             {lot ? (
@@ -743,7 +776,7 @@ export function StockSheet({
                     keyboardType="decimal-pad"
                     value={price}
                     placeholder={suggested}
-                    onChangeText={setPrice}
+                    onChangeText={(next) => { setRepeated(false); setPrice(next); }}
                   />
                 </Field>
                 {inventory && balance && preview && offer && (

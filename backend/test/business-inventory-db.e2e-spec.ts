@@ -120,6 +120,16 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     const book = await cashBook(pool, id);
     expect(book.bills[0].day).toBe('2025-01-31');
+    expect((await inventory(db, id)).recentPurchases).toEqual([
+      {
+        offer: offer.id,
+        packs: 2,
+        cents: 600,
+        day: '2025-01-31',
+        size: 1000,
+        unit: 'g',
+      },
+    ]);
   });
   it('vendo una vela, apago el alta y corrijo su precio', async () => {
     const { owner } = await probe();
@@ -212,6 +222,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     const dashboard = await shop.dashboard(owner);
     expect(dashboard).toMatchObject({
+      stock: { recentPurchases: [{ offer: offer.id, packs: 1, cents: 600 }] },
       priceReview: [{ id: product.id, original: 150, cost: 300 }],
     });
     expect(finish.total).toBe(300);

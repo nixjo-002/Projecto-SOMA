@@ -27,7 +27,37 @@ type Versions = Record<string, string>;
 export function stockId(stock: Pick<Stock, "versions">, id: string) {
   return stock.versions?.[id] ?? id;
 }
+export type PurchaseShortcut = {
+  offer: string;
+  size: number;
+  unit: string;
+  day: string;
+  packs: number;
+  cents: number;
+};
+
+export function purchaseFields({ packs, cents }: PurchaseShortcut) {
+  return { quantity: String(packs), price: (cents / 100).toFixed(2) };
+}
+
+export function lastPurchases(stock: Pick<Stock, "recentPurchases" | "versions">, offers: Workshop["offers"]) {
+  const available = new Map(offers.map((o) => [o.id, o]));
+  const result = new Map<string, PurchaseShortcut>();
+  for (const item of stock.recentPurchases ?? []) {
+    const id = stockId(stock, item.offer);
+    const offer = available.get(id);
+    if (!offer || offer.size !== item.size || offer.unit !== item.unit) continue;
+    if (!Number.isInteger(item.packs) || item.packs < 1 || item.packs > 100000 ||
+        !Number.isInteger(item.cents) || item.cents < 1 || item.cents > 1e10 ||
+        !/^20\d\d-\d\d-\d\d$/.test(item.day)) continue;
+    const previous = result.get(id);
+    if (!previous || previous.day < item.day) result.set(id, item);
+  }
+  return result;
+}
+
 export type Stock = {
+  recentPurchases?: PurchaseShortcut[];
   inventoryMode?: "off" | "flexible" | "strict";
   manualProducts?: boolean;
   inventoryStrict?: boolean;
