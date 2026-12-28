@@ -30,6 +30,18 @@ function calculateLine(product: Product, d: CounterItemDto, lots: Lot[]) {
     throw new ConflictException(
       'Este producto usa inventario. Actualiza las existencias antes de vender.',
     );
+  // Solo el prorrateo de receta puede diferir hasta medio centavo por unidad.
+  if (
+    d.recipeTotal !== undefined &&
+    (d.source !== 'external' ||
+      !product.recipe ||
+      !Number.isSafeInteger(d.recipeTotal) ||
+      d.recipeTotal <= 0 ||
+      !Number.isSafeInteger(d.unitCost) ||
+      Math.abs(d.recipeTotal - d.unitCost! * d.quantity) >
+        Math.floor(d.quantity / 2))
+  )
+    throw new BadRequestException('Revisa el costo de la receta.');
   const available = lots.reduce((n, l) => n + l.remaining, 0);
   const prior: ReturnType<typeof withdraw>[] = [];
   if (d.source === 'stock') {
@@ -54,7 +66,7 @@ function calculateLine(product: Product, d: CounterItemDto, lots: Lot[]) {
   }
   const prepared =
     d.source === 'external'
-      ? d.unitCost! * d.quantity
+      ? (d.recipeTotal ?? d.unitCost! * d.quantity)
       : prior.reduce((n, l) => n + l.cents, 0);
   const packaging = product.packaging * d.quantity;
   const cost = prepared + packaging;

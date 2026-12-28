@@ -524,6 +524,60 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     });
     expect((await cashBook(pool, id)).balance).toBe(-300);
   });
+  it('concilia el costo de receta al cobrar seis unidades y respeta el costo manual', async () => {
+    const { owner, recipe, id } = await probe();
+    const product = await shop.product(owner, {
+      name: 'Galleta',
+      recipe: recipe.id,
+      portions: 1,
+      price: 135,
+      packaging: 15,
+    });
+    const item = {
+      product: product.id,
+      source: 'external' as const,
+      quantity: 6,
+      price: 135,
+      unitCost: 35,
+    };
+    const sale = {
+      version: 0,
+      items: [item],
+      method: 'cash' as const,
+      confirm: false,
+    };
+    expect(await stock.counterCart(owner, sale)).toMatchObject({
+      cost: 300,
+      prepared: 210,
+    });
+    const automatic = { ...sale, items: [{ ...item, recipeTotal: 207 }] };
+    await expect(
+      stock.counterCart(owner, {
+        ...sale,
+        items: [{ ...item, recipeTotal: 206 }],
+      }),
+    ).rejects.toThrow('receta');
+    expect(await stock.counterCart(owner, automatic)).toMatchObject({
+      cost: 297,
+      prepared: 207,
+      packaging: 90,
+      profit: 513,
+    });
+    const confirmed = await stock.counterCart(owner, {
+      ...automatic,
+      confirm: true,
+      expectedCost: 297,
+    });
+    expect(confirmed.saved).toMatchObject([{ cost: 297 }]);
+    expect(
+      (
+        await pool.query(
+          'SELECT snapshot FROM business_quotes WHERE business_id=$1 AND id=$2',
+          [id, confirmed.quote],
+        )
+      ).rows,
+    ).toMatchObject([{ snapshot: { cost: 297, sale: 810, profit: 513 } }]);
+  });
   it('una venta aparte en modo flexible conserva la porción que quedó en el lote', async () => {
     const { id, owner, product, reserve, recipe, offer } = await probe();
     const quote = await reserve(3, '14:00');

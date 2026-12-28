@@ -186,6 +186,11 @@ export class CounterItemDto {
   @Min(1)
   @Max(10000000)
   unitCost?: number;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(100000000000)
+  recipeTotal?: number;
 }
 export class CounterSaleDto extends CounterItemDto {
   @IsInt() @Min(0) @Max(2147483646) version: number;

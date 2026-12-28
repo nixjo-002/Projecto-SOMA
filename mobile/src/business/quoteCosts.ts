@@ -1,6 +1,12 @@
 import type { Quote, Recipe } from "./model";
 import { grossAmount } from "./recipeDraft";
 
+// Se redondea al centavo después de sumar todas las porciones vendidas.
+export function portionCost(production: number, sold: number, produced: number) {
+  const denominator = BigInt(produced);
+  return Number((2n * BigInt(production) * BigInt(sold) + denominator) / (2n * denominator));
+}
+
 // Solo se reparte el costo de producción entre las porciones finales.
 // Empaque y adicionales pertenecen íntegramente a las unidades del pedido.
 export function quoteCosts(q: Quote) {
@@ -10,9 +16,7 @@ export function quoteCosts(q: Quote) {
   const sold = q.quantity * q.product.portions;
   const produced = sold + q.spare;
   const partial = q.spare > 0 && produced === q.batches * q.recipe.portions && production >= 0;
-  const share = partial
-    ? Number((2n * BigInt(production) * BigInt(sold) + BigInt(produced)) / (2n * BigInt(produced)))
-    : production;
+  const share = partial ? portionCost(production, sold, produced) : production;
   const cost = share + packaging + extra;
   const profit = q.sale - cost;
   const divisor = q.quantity * (100 - q.goal);

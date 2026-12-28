@@ -1,14 +1,19 @@
 import { latest, numberField, type Workshop, type Product, type Offer, offerLabel } from "./model";
 import type { Lot } from "./inventory";
+import { portionCost } from "./quoteCosts";
 
-export function manualRecipeCost(data: Pick<Workshop, "recipes" | "priceReview">, p: Product) {
+type RecipePrices = Pick<Workshop, "recipes" | "priceReview">;
+export function manualRecipeCost(data: RecipePrices, p: Product, quantity = 1) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return;
   if (!p.recipe || p.stockOffer) return;
   const recipe = data.recipes.find((r) => r.id === p.recipe);
   const estimate = data.priceReview?.find((r) => r.id === p.id);
   if (!recipe || !estimate || estimate.quantity < 1 || !recipe.portions) return;
   const portions = estimate.quantity * p.portions;
   const produced = Math.ceil(portions / recipe.portions) * recipe.portions;
-  const cost = Math.round(((estimate.cost - estimate.quantity * p.packaging) * p.portions) / produced);
+  const preparation = estimate.cost - estimate.quantity * p.packaging;
+  if (!Number.isSafeInteger(preparation) || preparation <= 0) return;
+  const cost = portionCost(preparation, p.portions * quantity, produced);
   return cost > 0 ? cost : undefined;
 }
 
@@ -149,23 +154,28 @@ export function putLine(cart: Line[], line: Line) {
     throw new Error("Revisa la cantidad disponible para esta presentación.");
   return index < 0 ? [...cart, line] : cart.map((l, i) => (i === index ? line : l));
 }
-export function cartItems(cart: Line[]) {
-  return cart.map(({ choice, quantity, price, unitCost }) => ({
+export function cartItems(cart: Line[], data?: RecipePrices) {
+  return cart.map(({ choice, quantity, price, unitCost, fromRecipe }) => ({
     product: choice.product.id,
     quantity,
     price,
     ...(choice.available || choice.product.stockOffer
       ? { source: "stock", unitCost: undefined }
-      : { source: "external", unitCost, ...(choice.separate && {separate:true}) }),
+      : {
+          source: "external",
+          unitCost,
+          ...(fromRecipe && data && { recipeTotal: manualRecipeCost(data, choice.product, quantity) }),
+          ...(choice.separate && { separate: true }),
+        }),
   }));
 }
 
-export function directBalance(count: string, price: string, cost: string, packaging: number) {
+export function directBalance(count: string, price: string, cost: string, packaging: number, recipeTotal?: number) {
   const sale = counterTotal(count, price);
   if (sale === null) return null;
   try {
     const units = numberField(count, "Cantidad", false, 1, 10000);
-    const totalCost = units * (numberField(cost, "Costo sin empaque", true) + packaging);
+    const totalCost = (recipeTotal ?? units * numberField(cost, "Costo sin empaque", true)) + units * packaging;
     if (!Number.isSafeInteger(totalCost) || totalCost > 100000000000) return null;
     return { sale, totalCost, profit: sale - totalCost };
   } catch {

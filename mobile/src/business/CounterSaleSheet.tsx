@@ -112,7 +112,10 @@ export function CounterSaleSheet({
   const items = outside ? manual : options.filter(o => o.units);
   const partial = options.filter((o) => o.available && !o.units);
   const total = counterTotal(count, price);
-  const balance = product && !choice?.available ? directBalance(count, price, cost, product.packaging) : null;
+  const recipeTotal = product && fromRecipe && !choice?.available
+    ? manualRecipeCost(data, product, Number(count)) : undefined;
+  const balance = product && !choice?.available
+    ? directBalance(count, price, cost, product.packaging, recipeTotal) : null;
   function change(line: Line, review = false) {
     try {
       if (pending.current) return;
@@ -174,9 +177,9 @@ export function CounterSaleSheet({
   const request = useMemo(
     () =>
       basket && !choice && cart.length
-        ? { items: cartItems(cart), method, version: data.stock.version }
+        ? { items: cartItems(cart, data), method, version: data.stock.version }
         : undefined,
-    [basket, cart, choice, data.stock.version, method],
+    [basket, cart, choice, data, method],
   );
   const [attempt, retry] = useState(0);
   const [estimate, setEstimate] = useState<{ request: typeof request; value?: Review; error?: string }>();
@@ -318,7 +321,11 @@ export function CounterSaleSheet({
             <>
               {fromRecipe && recipeEstimate !== undefined ? (
                 <View style={{ gap: 4 }}>
-                  <Text style={s.label}>Costo de receta · {money(recipeEstimate)} por {unit.one}</Text>
+                  <Text style={s.label}>
+                    Costo de receta · {recipeTotal !== undefined && Number(count) > 1
+                      ? money(recipeTotal) + " en total"
+                      : money(recipeEstimate) + " por " + unit.one}
+                  </Text>
                   <Text style={s.small}>Repartimos el costo de la tanda completa entre todas las porciones.</Text>
                   <GhostButton label="Ajustar costo para esta venta" onPress={() => markRecipe(false)} />
                 </View>

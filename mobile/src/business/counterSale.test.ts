@@ -201,3 +201,28 @@ it("conserva seis galletas al volver, sin arrastrar el costo manual a la producc
   expect(counterInput(ready, next.count, next.price, next.cost, "cash", 2))
     .toMatchObject({ source: "stock", quantity: 6, price: 135 });
 });
+
+it("seis unidades y una caja de seis comparten costo de preparación y separan el empaque", () => {
+  const single = { ...box, portions: 1, packaging: 15 };
+  const pack = { ...box, id: "pack", portions: 6, packaging: 65 };
+  const data = {
+    recipes: [{ id: "r", portions: 24 } as Recipe],
+    priceReview: [
+      { id: "p", quantity: 24, cost: 1188, original: 1188 },
+      { id: "pack", quantity: 4, cost: 1088, original: 1088 },
+    ],
+  };
+  const [choice] = counterChoices([single], [], today);
+  const line = { choice, quantity: 6, price: 135, unitCost: 35, fromRecipe: true };
+  expect(manualRecipeCost(data, single)).toBe(35);
+  const total = manualRecipeCost(data, single, 6);
+  expect(total).toBe(207);
+  expect(manualRecipeCost(data, pack)).toBe(207);
+  expect(manualRecipeCost(data, single, 1.5)).toBeUndefined();
+  expect(directBalance("6", "1.35", "0.35", 15, total)).toEqual({ sale: 810, totalCost: 297, profit: 513 });
+  expect(directBalance("1", "8.10", "2.07", 65, total)?.totalCost).toBe(272);
+  expect(cartItems([line], data)[0]).toMatchObject({ recipeTotal: 207 });
+  expect(cartItems([{ ...line, quantity: 7 }], data)[0]).toMatchObject({ recipeTotal: 242 });
+  expect(cartItems([{ ...line, fromRecipe: false }], data)[0]).not.toHaveProperty("recipeTotal");
+  expect(directBalance("6", "1.35", "0.35", 15)?.totalCost).toBe(300);
+});
