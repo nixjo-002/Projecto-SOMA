@@ -720,6 +720,18 @@ describeDb('Catálogo local con PostgreSQL', () => {
         payment: { ...payment.payment, cents: 1 },
       }),
     ).rejects.toThrow();
+    await expect(
+      sales.payment(a, {
+        ...payment,
+        sequence: 3,
+        payment: {
+          ...payment.payment,
+          method: 'transfer',
+          cents: -302,
+          correction: true,
+        },
+      }),
+    ).rejects.toThrow('medio de pago');
     await sales.payment(a, {
       ...payment,
       sequence: 3,

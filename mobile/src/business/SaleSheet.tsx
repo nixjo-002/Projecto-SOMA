@@ -7,6 +7,7 @@ import { RequestSupplies, useRequestSupplies } from "./RequestSupplies";
 import { availableDelivery, supplyWarning } from "./requestPlan";
 import { Details } from "./Details";
 import { PaymentAgreement } from "./PaymentAgreement";
+import { correctionBalance } from "./paymentHistory";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
@@ -56,7 +57,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   const [buffer, setBuffer] = useState("0");
   const [discount, setDiscount] = useState("");
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<"cash" | "transfer">("cash");
+  const [chosenMethod, setMethod] = useState<"cash" | "transfer">("cash");
   const [reference, setReference] = useState("");
   const [proof, setProof] = useState<string>();
   const [receipt, setReceipt] = useState<string>();
@@ -96,7 +97,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
   } catch {
     net = undefined;
   }
-  const limit = draft ? (net ?? 0) : refund ? total.received : total.due;
+  const adjustment = refund && reason === "correction" ? correctionBalance(entries, chosenMethod) : undefined;
+  const method = adjustment?.method ?? chosenMethod;
+  const limit = adjustment?.limit ?? (draft ? (net ?? 0) : refund ? total.received : total.due);
   const paymentLabel = draft ? "Anticipo recibido" : refund ? "Corregir o devolver" : "Cobro";
   const consistent = entries.reduce((n, e) => n + e.cents, 0) === total.received;
   async function run(fn: () => Promise<void>) {
@@ -269,7 +272,9 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
           setError("");
         }} />
       )}
-      <Segmented
+      {adjustment && !adjustment.mixed ? (
+        <Text style={s.text}>Cobro original · {method === "cash" ? "Efectivo" : "Transferencia"}</Text>
+      ) : (<Segmented
         adaptive
         options={[
           { label: "Efectivo", value: "cash" },
@@ -277,7 +282,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         ]}
         value={method}
         onChange={(next) => { if (!busy) setMethod(next); }}
-      />
+      />)}
       <Field label="Referencia opcional">
         <BusinessInput
           value={reference}

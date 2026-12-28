@@ -421,6 +421,18 @@ export class OrdersService {
         throw new ConflictException(
           'El importe supera el saldo o lo recibido.',
         );
+      if (d.correction) {
+        const {
+          rows: [balance],
+        } = await c.query<{ remaining: number }>(
+          'SELECT coalesce(sum(cents),0)::float8 AS remaining FROM business_collections WHERE business_id=$1 AND quote=$2 AND method=$3',
+          [id, d.quote, d.method],
+        );
+        if (balance.remaining < -d.cents)
+          throw new ConflictException(
+            'El ajuste supera lo recibido por ese medio de pago.',
+          );
+      }
       await c.query(
         'INSERT INTO business_collections(business_id,quote,sequence,cents,method,commercial,correction) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [

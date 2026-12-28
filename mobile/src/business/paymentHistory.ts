@@ -61,3 +61,16 @@ export function cashPayments(data: PaymentData, start: string, end: string, refu
   }
   return { rows, cash, transfer };
 }
+
+export function correctionBalance(
+  entries: readonly { method: string; cents: number }[],
+  preferred: "cash" | "transfer",
+) {
+  const net = { cash: 0, transfer: 0 };
+  for (const entry of entries) {
+    if (entry.method === "cash" || entry.method === "transfer") net[entry.method] += entry.cents;
+  }
+  const mixed = net.cash > 0 && net.transfer > 0;
+  const method = mixed ? preferred : net.cash > 0 ? "cash" : "transfer";
+  return { method, mixed, limit: Math.max(0, Math.min(net.cash + net.transfer, net[method])) };
+}

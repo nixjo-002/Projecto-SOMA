@@ -16,6 +16,7 @@ import { PaymentAgreement } from "./PaymentAgreement";
 import { ItemIcon } from "./ItemIcon";
 import { AmountRow } from "./FinancialSummary";
 import { contactDraft, initialContact, similarContacts } from "./orderCustomer";
+import { correctionBalance } from "./paymentHistory";
 import { RefundChoice, type RefundKind } from "./RefundChoice";
 import { BusinessInput } from "./BusinessInput";
 import { Choice } from "./Browse";
@@ -227,7 +228,7 @@ function LineSheet({
     void writeText(userId, draftKey, null).catch(() => report("No se pudo limpiar el borrador."));
   }
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<"cash" | "transfer">("cash");
+  const [chosenMethod, setMethod] = useState<"cash" | "transfer">("cash");
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
   const [amending, amend] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -277,7 +278,9 @@ function LineSheet({
     (order.status === "ready" || order.status === "delivered");
   const deliveredRefund = refund && order?.status === "delivered";
   const commercial = deliveredRefund && reason === "commercial";
-  const limit = order ? (refund ? paid(order) : due(order)) : 0;
+  const adjustment = refund && reason === "correction" ? correctionBalance(order?.entries ?? [], chosenMethod) : undefined;
+  const method = adjustment?.method ?? chosenMethod;
+  const limit = adjustment?.limit ?? (order ? (refund ? paid(order) : due(order)) : 0);
   function change(m: Mode) {
     setReason("correction");
     setMode(m);
@@ -1014,7 +1017,7 @@ function LineSheet({
         {(mode === "pay" || refund) && order && (
           <>
             <Text style={s.label}>
-              {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
+              {selected?.name} · {adjustment ? "Disponible para corregir" : refund ? "Recibido" : "Por cobrar"} {money(limit)}
             </Text>
 
             {refund && <RefundChoice delivered={deliveredRefund} value={reason} select={setReason} />}
@@ -1034,7 +1037,9 @@ function LineSheet({
                 setError("");
               }} />
             )}
-            <Segmented
+            {adjustment && !adjustment.mixed ? (
+        <Text style={s.text}>Cobro original · {method === "cash" ? "Efectivo" : "Transferencia"}</Text>
+      ) : (<Segmented
               adaptive
               value={method}
               onChange={(next) => { if (!busy) setMethod(next); }}
@@ -1042,7 +1047,7 @@ function LineSheet({
                 { value: "cash", label: "Efectivo" },
                 { value: "transfer", label: "Transferencia" },
               ]}
-            />
+            />)}
             {refund ? (
               <PrimaryButton busy={busy} label={commercial ? "Revisar reembolso" : reason === "return" ? "Revisar devolución" : "Revisar ajuste"} onPress={() => reviewRefund(order)} />
             ) : (

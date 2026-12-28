@@ -114,6 +114,18 @@ async function collect(
     throw new ConflictException(
       'La venta cambió. Actualiza antes de registrar el movimiento.',
     );
+  if (correction) {
+    const {
+      rows: [balance],
+    } = await c.query<{ remaining: number }>(
+      'SELECT coalesce(sum(cents),0)::float8 AS remaining FROM business_sale_payments WHERE business_id=$1 AND cart=$2 AND method=$3',
+      [id, cart, method],
+    );
+    if (balance.remaining < -cents)
+      throw new ConflictException(
+        'El ajuste supera lo recibido por ese medio de pago.',
+      );
+  }
   const parts = allocateSale(
     Math.abs(cents),
     lines.map((l) => (cents > 0 ? l.sale - l.paid : l.paid)),

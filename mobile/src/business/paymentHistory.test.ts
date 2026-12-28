@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cashPayments, paymentLabel } from "./paymentHistory";
+import { correctionBalance, cashPayments, paymentLabel } from "./paymentHistory";
 import type { Order } from "./orders";
 
 const day = "2026-12-27";
@@ -58,4 +58,15 @@ it("distingue una corrección de método de un reembolso y de salidas antiguas",
   expect(paymentLabel({ ...refund, commercial: true })).toBe("Reembolso definitivo");
   expect(paymentLabel({ ...refund, correction: false })).toBe("Devolución");
   expect(paymentLabel(refund)).toBe("Salida sin motivo registrado");
+});
+
+it("corrige solo el saldo del medio original sin volver a usar importes ajustados", () => {
+  const entries = [{ method: "transfer", cents: 3000 }];
+  expect(correctionBalance(entries, "cash")).toEqual({ method: "transfer", mixed: false, limit: 3000 });
+  entries.push({ method: "cash", cents: 500 }, { method: "transfer", cents: -2500 });
+  expect(correctionBalance(entries, "transfer")).toEqual({ method: "transfer", mixed: true, limit: 500 });
+  entries.push({ method: "transfer", cents: -500 });
+  expect(correctionBalance(entries, "transfer")).toEqual({ method: "cash", mixed: false, limit: 500 });
+  entries.push({ method: "transfer", cents: -100 });
+  expect(correctionBalance(entries, "cash").limit).toBe(400);
 });

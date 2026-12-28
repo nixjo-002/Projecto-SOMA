@@ -139,6 +139,9 @@ describeDb('Agenda con PostgreSQL', () => {
     const cancel = { quote: first.quote, status: 'cancelled' as const };
     await expect(orders.status(a, cancel)).rejects.toThrow('devolución');
     const adjustment = { ...entry, cents: -600, sequence: 2, correction: true };
+    await expect(
+      orders.collection(a, { ...adjustment, method: 'transfer' }),
+    ).rejects.toThrow('medio de pago');
     await orders.collection(a, adjustment);
     await expect(orders.collection(a, adjustment)).resolves.toMatchObject({
       repeated: true,
