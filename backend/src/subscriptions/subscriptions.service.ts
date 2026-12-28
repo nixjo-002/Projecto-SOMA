@@ -156,7 +156,7 @@ export class SubscriptionsService {
  EXISTS(SELECT 1 FROM soma_renewals approved WHERE approved.payment=e.id AND approved.previous IS NULL AND approved.reviewed>now()-interval '24 hours') AS enrolled,
  coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
- FROM soma_plans p CROSS JOIN soma_payment_instructions s
+ FROM soma_plans p CROSS JOIN (SELECT instructions,revision FROM soma_payment_instructions WHERE singleton LIMIT 1) s
  LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial FROM soma_service_events
  WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
  LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months FROM soma_renewals
