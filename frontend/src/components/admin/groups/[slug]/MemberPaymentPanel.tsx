@@ -711,6 +711,7 @@ export default function MemberPaymentPanel({
                 className="animate-in fade-in slide-in-from-bottom-4 duration-300 flex h-dvh w-full max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl"
                 onClick={e => e.stopPropagation()}
             >
+                <div className={intakeId ? "min-h-0 flex-1 overflow-y-auto sm:flex sm:flex-col" : "contents"}>
                 {/* Header */}
                 <PaymentPanelHeader
                   activeFamilyBreakdown={activeFamilyBreakdown}
@@ -847,6 +848,7 @@ export default function MemberPaymentPanel({
                   totalAllocated={totalAllocated}
                 />
 
+                </div>
                 {/* Footer */}
                 {selectedMemberId && selectedData && Object.keys(allocations).length > 0 && (
                     <PaymentPanelFooter
@@ -864,6 +866,9 @@ export default function MemberPaymentPanel({
                       receiptData={receiptData}
                       selectedMemberId={selectedMemberId}
                       setIsSubmitting={setIsSubmitting}
+                      paymentBudget={paymentBudget}
+                      editing={!!editingFeeId}
+                      memberName={getMemberFullName(members.find(m => m.id === selectedMemberId))}
                       totalAllocated={totalAllocated}
                     />
                 )}

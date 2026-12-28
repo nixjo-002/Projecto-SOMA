@@ -1,5 +1,6 @@
 "use client";
 
+import { somaConfirm } from '@/components/ui/SomaDialog';
 import { useState } from 'react';
 import { DollarSign, Loader2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,6 +26,7 @@ export function PaymentPanelFooter({
   receiptData,
   selectedMemberId,
   setIsSubmitting,
+  paymentBudget, editing, memberName,
   totalAllocated,
 }: {
   allocations: Record<string, PaymentAllocation>;
@@ -41,14 +43,28 @@ export function PaymentPanelFooter({
   receiptData: ExtractedReceiptData | null;
   selectedMemberId: string;
   setIsSubmitting: Dispatch<SetStateAction<boolean>>;
+  paymentBudget: number;
+  editing: boolean;
+  memberName: string;
   totalAllocated: number;
 }) {
   // Un pago a mano avisa al socio por WhatsApp salvo que se apague (un pago viejo o una
   // corrección). Con comprobante de WhatsApp (intakeId) el aviso sale siempre.
   const [notifyMember, setNotifyMember] = useState(true);
   const now = useNow();
+  const received = Math.round(paymentBudget * 100);
+  const remaining = received - Math.round(totalAllocated * 100);
+  const blocked = isSubmitting || totalAllocated <= 0 || (!!intakeId &&
+    (editing || remaining !== 0 || !Number.isSafeInteger(received) || received <= 0 ||
+      Math.abs(received - paymentBudget * 100) > 0.000001));
+
   return (
-    <div className="p-6 border-t border-slate-100 bg-slate-50/50">
+    <div className="shrink-0 p-3 sm:p-6 border-t border-slate-100 bg-slate-50/50">
+        {intakeId && <p role="status" className="mb-2 text-center text-sm font-bold text-slate-800">
+            {editing ? 'Confirma la edición del cargo' : remaining !== 0
+              ? (remaining > 0 ? 'Faltan ' : 'Exceso de ') + '$' + (Math.abs(remaining) / 100).toFixed(2)
+              : blocked && !isSubmitting ? 'Revisa el importe recibido' : 'Todo distribuido'}
+        </p>}
         {!intakeId && (
             <label className="mb-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl bg-white px-4 py-2.5 ring-1 ring-slate-200">
                 <MessageCircle className={`h-5 w-5 shrink-0 ${notifyMember ? 'text-emerald-600' : 'text-slate-300'}`} aria-hidden="true" />
@@ -66,10 +82,18 @@ export function PaymentPanelFooter({
         )}
         <button
             onClick={async () => {
+                if (blocked) return;
                 if (!groupId) {
                     toast.error('Error de configuración: falta ID del grupo');
                     return;
                 }
+                if (intakeId && !await somaConfirm({
+                    title: '¿Registrar este comprobante?',
+                    message: [memberName, receiptData?.bankName, receiptData?.transactionId,
+                        'Se aplicarán $' + totalAllocated.toFixed(2) + ' a los cargos seleccionados y se tramitará el aviso por WhatsApp.'].filter(Boolean).join('\n'),
+                    confirmText: 'Confirmar registro',
+                    cancelText: 'Volver al reparto',
+                })) return;
                 // La hora exacta del clic: con ella se calcula la multa y se fecha el pago.
                 const actionTime = now();
                 setIsSubmitting(true);
@@ -123,6 +147,10 @@ export function PaymentPanelFooter({
                         const fine = Math.max(0, Math.min(liveFine, finalAmount - Math.max(0, pendingBase)));
                         return [{ id: alloc.feeId, amount: finalAmount, fine }];
                     });
+                    if (intakeId && chargeItems.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) !== received) {
+                        toast.error('Los cargos cambiaron. Revisa el reparto antes de registrar.');
+                        return;
+                    }
                     const payload = {
                         charges: chargeItems,
                         voucherUrl: null, // Stop sending the base64 image
@@ -187,7 +215,7 @@ export function PaymentPanelFooter({
                     setIsSubmitting(false);
                 }
             }}
-            disabled={totalAllocated <= 0 || isSubmitting}
+            disabled={blocked}
             className="w-full py-4 bg-emerald-600 text-white font-black uppercase tracking-widest text-base rounded-2xl hover:bg-emerald-700 transition-all active:scale-[0.98] shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
             {isSubmitting ? (
@@ -198,7 +226,7 @@ export function PaymentPanelFooter({
             ) : (
                 <>
                     <DollarSign className="w-5 h-5" />
-                    Pagar ${totalAllocated.toFixed(2)}
+                    {intakeId ? "Revisar" : "Pagar"} ${totalAllocated.toFixed(2)}
                 </>
             )}
         </button>

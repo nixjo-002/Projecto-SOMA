@@ -155,7 +155,7 @@ export function PaymentPanelHeader({
                                         value={manualAmount}
                                         onChange={(event) => {
                                             setManualAmount(event.target.value);
-                                            setAllocations({});
+                                            if (!intakeId) setAllocations({});
                                         }}
                                         min="0.01"
                                         step="0.01"
