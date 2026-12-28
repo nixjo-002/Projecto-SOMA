@@ -331,7 +331,11 @@ export default function Store({
   const [category, setCategory] = useState("");
   const [query, search] = useState("");
   const term = normalized(query);
-  const cards = catalogCards(items, category).filter(
+  const bakery = ["miel", "lino", "ebano"].includes(shop.theme);
+  const editing = preview && draftImages && edit;
+  const inferPresentations = bakery && !editing;
+  const allCards = catalogCards(items, "", inferPresentations);
+  const cards = (category ? catalogCards(items, category, inferPresentations) : allCards).filter(
     (entry) =>
       !term ||
       entry.options.some((p) =>
@@ -567,7 +571,6 @@ export default function Store({
       )}
     </section>
   );
-  const editing = preview && draftImages && edit;
   const pencil = (
     <i className={styles.editMark} aria-hidden>
       <Pencil size={16} />
@@ -591,6 +594,7 @@ export default function Store({
     <main
       className={styles.store}
       data-theme={shop.theme}
+      data-bakery={bakery || undefined}
       data-editing={!!editing || undefined}
       data-font={profile.titleFont}
       data-mobile={profile.mobile}
@@ -636,7 +640,7 @@ export default function Store({
             ) : (
               seal
             )}
-            {!wide && <span>{shop.name}</span>}
+            {!wide && <span>{bakery ? profile.tagline || "Pedidos por encargo" : shop.name}</span>}
           </div>
           {editing
             ? shortcut("logo", shop.logo ? "Editar logo" : "Añadir logo")
@@ -648,19 +652,20 @@ export default function Store({
             </button>
           )}
         </div>
-        <header className={styles.hero}>
+        <header className={styles.hero} data-compact={(bakery && !banner) || undefined}>
           <div data-draft={draftImages ? "copy" : undefined} className={styles.copy}>
-            <span>
+            {!bakery && <span>
               {profile.tagline ||
                 (shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo")}
-            </span>
+            </span>}
+            {bakery && wide && profile.tagline && <span>{profile.tagline}</span>}
             <h1>{shop.name}</h1>
             <p>{shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}</p>
             {shortcut("text", "Editar textos")}
-            <a data-draft={draftImages ? "action" : undefined} href="#catalogo">
+            {(!bakery || banner || information || !!profile.sections?.length) && <a data-draft={draftImages ? "action" : undefined} href="#catalogo">
               Ver {shop.theme === "brasa" ? "la carta" : shop.theme === "estudio" ? "servicios" : "catálogo"}{" "}
               <ArrowDown size={17} aria-hidden />
-            </a>
+            </a>}
           </div>
           {banner ? (
             editing ? (
@@ -671,7 +676,7 @@ export default function Store({
             ) : (
               banner
             )
-          ) : feature ? (
+          ) : feature && !bakery ? (
             <button
               data-draft={draftImages ? "cover" : undefined}
               className={styles.feature}
@@ -715,10 +720,10 @@ export default function Store({
           />
         ))}
         <div className={styles.heading}>
-          <h2 id="catalogo">{titles[shop.theme]}</h2>
-          <span>USD · {cards.length}</span>
+          <h2 id="catalogo">{bakery ? "Menú" : titles[shop.theme]}</h2>
+          <span>{bakery ? "Precios en USD" : "USD · " + cards.length}</span>
         </div>
-        {!editing && items.length > 6 && (
+        {!editing && (bakery ? allCards : items).length > 6 && (
           <label className={styles.search}>
             <Search size={19} aria-hidden />
             <input
@@ -754,14 +759,14 @@ export default function Store({
           </nav>
         )}
         <section data-catalog-items="" className={styles.items}>
-          {cards.map(({ product: p, options, grouped, title, minimum }) => (
-            <article data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
+          {cards.map(({ product: p, options, grouped, title, minimum, labels }) => (
+            <article data-text={(bakery && !p.pictured && !editing) || undefined} data-product={p.id} key={p.id} id={"item-" + p.id} tabIndex={-1}>
               {options
                 .filter((item) => item.id !== p.id)
                 .map((item) => (
                   <span aria-hidden key={item.id} id={"item-" + item.id} className={styles.variantAnchor} />
                 ))}
-              <div className={styles.photo}>
+              {(!bakery || p.pictured || editing) && <div className={styles.photo}>
                 <button
                   type="button"
                   className={styles.openPhoto}
@@ -773,14 +778,18 @@ export default function Store({
                   <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
                 )}
                 {p.pictured ? (
-                  <Image unoptimized fill alt={variantLabel(p)} src={card(p)} />
+                  <Image unoptimized fill alt={variantLabel(p)} src={card(p)}
+                    onLoad={bakery ? ({ currentTarget: image }) => {
+                      image.toggleAttribute("data-thumbnail", image.naturalWidth <= 240);
+                    } : undefined}
+                  />
                 ) : (
                   <>
                     {seal}
                     <b>{p.name.slice(0, 1)}</b>
                   </>
                 )}
-              </div>
+              </div>}
               <div className={styles.detail} data-draft="product-details">
                 <div>
                   {p.category && <small>{p.category}</small>}
@@ -792,11 +801,11 @@ export default function Store({
                       aria-haspopup="dialog"
                       onClick={() => (editing ? editing("product", p.id) : showProduct(p.id))}
                     >
-                      {title} <ArrowUpRight size={16} aria-hidden />
+                      {title}{!bakery && <ArrowUpRight size={16} aria-hidden />}
                     </button>
                   </h3>
                   {grouped ? (
-                    <p className={styles.description}>{options.length} opciones</p>
+                    <p className={styles.description}>{bakery && labels.join(" · ").length <= 36 ? labels.join(" · ") : options.length + " opciones"}</p>
                   ) : (
                     p.description && <p className={styles.description}>{p.description}</p>
                   )}
@@ -901,7 +910,7 @@ export default function Store({
               <h2 id="product-title">{activeCard?.title ?? variantLabel(current)}</h2>
               {activeCard?.grouped && (
                 <div className={styles.variants} role="group" aria-label="Elige una variante">
-                  {activeCard.options.map((option) => (
+                  {activeCard.options.map((option, index) => (
                     <button
                       key={option.id}
                       type="button"
@@ -912,7 +921,7 @@ export default function Store({
                         select(option.id);
                       }}
                     >
-                      <span>{option.name}</span>
+                      <span>{activeCard.labels[index]}</span>
                       <strong>
                         {option.listPrice > option.price && <del>{money(option.listPrice)} </del>}
                         {money(option.price)}

@@ -2,8 +2,8 @@ import { numberField, latest, type Product } from "./model";
 export const themes = [
   { id: "miel", name: "Miel", use: "Tonos cálidos y tarjetas de producto para panadería y repostería." },
   { id: "bosque", name: "Bosque", use: "Portada botánica y lista compacta para productos naturales." },
-  { id: "ebano", name: "Ébano", use: "Fondo oscuro y detalles dorados para joyería y piezas de autor." },
-  { id: "lino", name: "Lino", use: "Fotografías verticales y composición editorial para moda y artesanía." },
+  { id: "ebano", name: "Ébano", use: "Fotos en arco sobre fondo oscuro, con detalles dorados para pedidos especiales." },
+  { id: "lino", name: "Lino", use: "Menú en filas con foto y precio juntos para comparar productos." },
   { id: "brasa", name: "Brasa", use: "Carta de alto contraste para restaurantes y comida por encargo." },
   { id: "estudio", name: "Estudio", use: "Tipografía expresiva y lista de servicios para profesionales." },
   { id: "costa", name: "Costa", use: "Azul marino y fondos claros para bienestar y decoración." },

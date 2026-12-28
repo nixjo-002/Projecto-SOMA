@@ -47,3 +47,16 @@ it("distingue tamaños iguales de productos diferentes", () => {
   expect(["Torta", "Pan", ""].map((variantGroup) => variantLabel({ variantGroup, name: "Grande" })))
     .toEqual(["Torta · Grande", "Pan · Grande", "Grande"]);
 });
+
+it("solo infiere presentaciones inequívocas en la misma categoría cuando se solicita", () => {
+  const unit = { ...small, name: "Brownies · unidad", variantGroup: "" };
+  const box = { ...unit, id: "b", name: "Brownies · caja de 4" };
+  expect(catalogCards([unit, box])).toHaveLength(2);
+  expect(catalogCards([unit, box], "", true)[0]).toMatchObject({
+    title: "Brownies", labels: ["unidad", "caja de 4"], grouped: true,
+  });
+  for (const change of [{ category: "Otra" }, { variantGroup: "Especial" }, { name: "Brownies · sin azúcar" }]) {
+    expect(catalogCards([unit, { ...box, ...change }], "", true)).toHaveLength(2);
+  }
+  expect(catalogCards([unit, box, { ...box, id: "c" }], "", true)).toHaveLength(3);
+});

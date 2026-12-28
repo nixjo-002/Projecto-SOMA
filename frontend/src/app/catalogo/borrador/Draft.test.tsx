@@ -30,7 +30,7 @@ it("separa la edición privada de la simulación del carrito", () => {
   expect(postMessage).toHaveBeenCalledWith("draft-ready");
   postMessage.mockClear();
   send(true);
-  for (const name of ["Añadir logo", "Editar textos", "Editar portada", "Editar ficha"]) {
+  for (const name of ["Añadir logo", "Editar textos", "Añadir portada", "Editar ficha"]) {
     fireEvent.click(screen.getByRole("button", { name }));
   }
   expect(postMessage.mock.calls.map(([message]) => JSON.parse(message))).toEqual([

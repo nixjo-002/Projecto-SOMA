@@ -131,10 +131,24 @@ it("permite abrir el carrito por HTTP local y escoger otra variante sin sumar un
 });
 
 it("abre la ficha desde la foto y conserva el precio en el carrito de prueba", () => {
-  render(<Store code="local" shop={shop} preview />);
+  render(<Store code="local" shop={{ ...shop, items: [{ ...item, pictured: true }] }} preview />);
   click(/Abrir foto de Café/);
   click(/Sumar una unidad/);
   click(/Agregar al carrito.*5.00/);
   expect(screen.getByText(/sin enviar solicitudes/)).toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
+});
+
+it.each(["miel", "lino", "ebano"] as const)("conserva el precio de la caja sin foto en %s", (theme) => {
+  const items = [
+    { ...item, name: "Brownies · unidad" },
+    { ...item, id: "box", name: "Brownies · caja de 4", price: 900 },
+  ];
+  render(<Store code="local" shop={{ ...shop, theme, items }} />);
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Abrir foto/ })).toBeNull();
+  click(/Elegir variante de Brownies/);
+  click(/caja de 4/);
+  click(/Agregar al carrito.*9.00/);
+  expect(screen.getByRole("spinbutton", { name: /Cantidad de Brownies · caja de 4/ })).toHaveValue(1);
 });
