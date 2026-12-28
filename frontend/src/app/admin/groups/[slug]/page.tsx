@@ -265,6 +265,7 @@ export default function GroupDetailPage() {
                         />
                     ) : showCash ? (
                         <PagosTab
+                            key={searchParams.get('view') === 'tools' ? 'tools' : 'cash'}
                             fees={fees}
                             members={sortedMembers as any}
                             rosterMembers={group.members}

@@ -84,3 +84,17 @@ it("ambos roles vuelven a la pestaña de origen sin abrir el directorio global d
   expect(managementBackPath(profile, null)).toBe(groupBackPath(profile));
   expect(groupBackPath(at(groupPath("sol", "config")))).toBeNull();
 });
+
+it("abre herramientas y capital sin perder la Caja del grupo", async () => {
+  const { cashToolsPath, showsNativeCash } = await import("./management");
+  const at = (path: string) => managementLocation(origin + path, origin);
+  const tools = cashToolsPath("sol");
+  expect(tools).toBe("/admin/groups/sol?tab=pagos&view=tools");
+  expect(showsNativeCash(at(tools))).toBe(false);
+  expect(showsNativeCash(at(groupPath("sol", "pagos")))).toBe(true);
+  for (const path of [tools, "/admin/groups/sol?tab=capital"]) {
+    const parent = path === tools ? groupPath("sol", "pagos") : tools;
+    expect(groupBackPath(at(path))).toBe(parent);
+    expect(managementBackPath(at(path), null)).toBe(parent);
+  }
+});

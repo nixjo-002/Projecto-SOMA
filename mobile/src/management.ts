@@ -27,6 +27,14 @@ export function groupPath(slug: string, tab: typeof groupPanels[number]["id"], r
   return `/admin/groups/${encodeURIComponent(slug)}?${query}`;
 }
 
+export function cashToolsPath(slug: string) {
+  return groupPath(slug, "pagos") + "&view=tools";
+}
+
+export function isCashTools(location: { path?: string; tab: string } | null) {
+  return location?.tab === "pagos" && new URLSearchParams(location.path?.split("?")[1]).get("view") === "tools";
+}
+
 export function paymentPath(slug: string, member: string, intake?: string) {
   const query = new URLSearchParams({ tab: "pagos", pay: member });
   if (intake) query.set("intake", intake);
@@ -84,7 +92,8 @@ export function managementLocation(url: string, origin: string) {
 
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
-  if (location.pay || location.review) return groupPath(location.group, "pagos");
+  if (location.tab === "capital") return cashToolsPath(location.group);
+  if (isCashTools(location) || location.pay || location.review) return groupPath(location.group, "pagos");
   const query = new URLSearchParams(location.path.split("?")[1]);
   if (query.has("member")) {
     return groupPath(location.group, location.tab === "reportes" || location.tab === "pagos" ? location.tab : "overview");
@@ -103,5 +112,5 @@ export function managementBackPath(location: ReturnType<typeof managementLocatio
 
 /** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */
 export function showsNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null) {
-  return !!location?.group && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
+  return !!location?.group && !isCashTools(location) && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }
