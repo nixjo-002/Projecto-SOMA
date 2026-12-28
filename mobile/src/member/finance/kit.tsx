@@ -19,7 +19,7 @@ export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fu
     if (!busy) onClose();
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent navigationBarTranslucent>
       {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
       <KeyboardAvoidingView style={k.fill} behavior="padding">
         <Tap style={k.backdrop} onPress={close} disabled={busy} accessible={false} importantForAccessibility="no" />

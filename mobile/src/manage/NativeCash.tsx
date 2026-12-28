@@ -342,7 +342,7 @@ function MemberSheet({
     if (tab === "history") reload(n => n + 1);
   };
   return (
-    <Modal visible={!!row} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!row} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={st.sheet}>
         {row && <StatusBar style="dark" />}
         <View style={[st.sheetTop, { paddingTop: 6 + insets.top }]}>

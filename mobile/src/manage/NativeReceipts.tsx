@@ -321,7 +321,7 @@ function ReceiptSheet({
       ],
     });
   return (
-    <Modal visible={!!receipt} animationType="slide" onRequestClose={() => { if (!busy) onClose(); }} statusBarTranslucent>
+    <Modal visible={!!receipt} animationType="slide" onRequestClose={() => { if (!busy) onClose(); }} statusBarTranslucent navigationBarTranslucent>
       <View style={st.sheet}>
         <View style={[st.sheetTop, { paddingTop: 6 + insets.top }]}>
           <Tap accessibilityRole="button" accessibilityLabel="Volver a los comprobantes" disabled={busy} onPress={onClose} style={st.iconButton} hitSlop={6}>
@@ -384,7 +384,7 @@ function ReceiptSheet({
                 {busy ? <ActivityIndicator color={brand.forest} /> : null}
               </View>
             ) : null}
-            <Modal visible={zoom} transparent animationType="fade" onRequestClose={() => setZoom(false)} statusBarTranslucent>
+            <Modal visible={zoom} transparent animationType="fade" onRequestClose={() => setZoom(false)} statusBarTranslucent navigationBarTranslucent>
               <Tap accessibilityRole="button" accessibilityLabel="Cerrar la foto" onPress={() => setZoom(false)} style={st.zoom}>
                 <ReceiptImage receipt={receipt} session={session} contain />
               </Tap>

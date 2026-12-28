@@ -115,7 +115,7 @@ export function MovementHistory({ initial, remember, message, today, onClose, ch
   const filtered = !!query.trim() || dated || category !== "Todos";
   const refresh = () => { wait(true); reload(v => v + 1); };
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: brand.paper, paddingTop: insets.top + 6 }}>
         <View style={{ paddingHorizontal: 16, gap: 10 }}>
           <Row>

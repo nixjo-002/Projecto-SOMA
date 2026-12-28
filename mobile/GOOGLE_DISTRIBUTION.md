@@ -38,7 +38,14 @@ La descarga de la web conserva su propio instalador. Para Play usar `npm run bui
 
 Se requiere el entorno de firma descrito en [README.md](README.md), Node 22, JDK 21, Android SDK y `unzip`. Añadir el directorio bin del JDK al PATH. Definir `BUNDLETOOL_JAR` con la ruta absoluta de [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) verificado. El SHA-256 de bundletool-all-1.18.3.jar es `a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29`. Mantener las credenciales fuera del repositorio. Quitar `SOMA_VARIANT` y `EXPO_PUBLIC_API_URL` antes de compilar.
 
-El AAB y el manifiesto resultante quedan en `mobile/release/play/`. Revisar los resultados de la ejecución antes de tomar un archivo de esa carpeta. El script no publica en la tienda ni en la web. Incrementar el código de versión respecto a ambos canales en cada entrega nueva.
+El AAB, el manifiesto y el mapa privado `mapping-<versionCode>.txt` quedan en `mobile/release/play/`. Revisar los resultados de la ejecución antes de tomar un archivo de esa carpeta. El script no publica en la tienda ni en la web. Incrementar el código de versión respecto a ambos canales en cada entrega nueva.
+
+### Comprobación de la variante de Play
+
+- El proceso activa R8 y la reducción de recursos. Conservar el mapa de cada versión en almacenamiento privado para interpretar fallos. Play Console calcula su propia métrica de ofuscación al procesar el AAB.
+- La copia temporal permite rotar la aplicación. Revisar el manifiesto final, abrir la app en vertical y horizontal y probar una ventana de tableta. Comprobar que los botones de pago, los comprobantes y los diálogos queden por encima de la barra de navegación con gestos y con tres botones.
+- Revisar las advertencias de borde a borde en el informe del paquete nuevo. Algunas bibliotecas mantienen llamadas para versiones anteriores de Android. Identificar las clases con el mapa de esa misma compilación antes de modificar una dependencia.
+- Usar una pista interna para comprobar el inicio de sesión, la vinculación, el regreso desde la cámara y las actualizaciones de Play. Una instalación local desde un AAB permite comprobar el arranque, pero la validación de la tienda requiere instalar desde Play.
 
 ### Firma y actualización
 

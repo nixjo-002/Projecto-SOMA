@@ -32,7 +32,7 @@ export default function SomaDialog({ spec, onClose }: { spec: SomaDialogSpec | n
   const danger = spec?.tone === "danger";
   if (!spec) return null;
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <View style={st.overlay}>
         <Tap style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no" onPress={onClose} />
         <View style={[st.sheet, { maxHeight: "92%" }]} accessibilityViewIsModal>

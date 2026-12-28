@@ -30,6 +30,10 @@ try {
   // Lista explícita para excluir el instalador y las carpetas nativas de builds anteriores.
   for (const item of ["app.json", "app.config.ts", "package.json", "package-lock.json", "tsconfig.json",
     "assets", "plugins", "src", "play"]) copy(item);
+  // El paquete de Play admite rotación y ventanas de tamaño variable.
+  writeFileSync(join(work, "app.json"), JSON.stringify({
+    expo: { ...config, orientation: "default" },
+  }));
   const moduleDir = "modules/soma-updater";
   const kotlin = moduleDir + "/android/src/main/java/site/bancasoma/updater/";
   for (const file of ["ReceiptFileModule.kt", "SomaRemindersModule.kt", "SomaFeedbackModule.kt", "SomaGreetingView.kt"]) copy(kotlin + file);
@@ -51,7 +55,15 @@ try {
   run("npm", ["ci", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"]);
   run("npm", ["run", "typecheck"]);
   run("npx", ["expo", "prebuild", "--platform", "android", "--no-install"]);
+  const appGradle = join(work, "android/app/build.gradle");
+  const template = readFileSync(appGradle, "utf8");
+  const optimized = template.replace("proguard-android.txt", "proguard-android-optimize.txt");
+  if (!optimized.includes("proguard-android-optimize.txt")) throw Error("Revisar plantilla de optimización");
+  writeFileSync(appGradle, optimized);
   run("./gradlew", [":app:bundleRelease", "--no-daemon", "--max-workers=2",
+    "-Pandroid.enableMinifyInReleaseBuilds=true",
+    "-Pandroid.enableShrinkResourcesInReleaseBuilds=true",
+    "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m",
     "-Pandroid.builder.sdkDownload=false"], join(work, "android"));
   const bundle = join(work, "android/app/build/outputs/bundle/release/app-release.aab");
   const tool = ["-jar", env.BUNDLETOOL_JAR];
@@ -61,6 +73,12 @@ try {
     if (!manifest.includes(value)) throw Error("Falta " + value);
   }
   if (/REQUEST_INSTALL_PACKAGES|soma_update_paths|\.soma\.updater|debuggable="true"/.test(manifest)) throw Error("Manifiesto no apto para Play");
+  if (/android:resizeableActivity="false"|android:screenOrientation="(?:portrait|landscape|sensorPortrait|sensorLandscape|reversePortrait|reverseLandscape)"/.test(manifest)) {
+    throw Error("El manifiesto restringe las pantallas grandes");
+  }
+  const mapping = join(work, "android/app/build/outputs/mapping/release/mapping.txt");
+  const mapped = readFileSync(mapping, "utf8");
+  if (!/^\S+ -> [a-zA-Z]{1,3}\.[a-zA-Z]{1,3}:$/m.test(mapped)) throw Error("Falta la ofuscación de R8");
   const signed = run("jarsigner", ["-J-Duser.language=en", "-verify", bundle], work, true);
   if (!signed.includes("jar verified.") || signed.includes("unsigned entries")) throw Error("Firma inválida");
   const cert = run("keytool", ["-J-Duser.language=en", "-printcert", "-jarfile", bundle], work, true);
@@ -74,6 +92,7 @@ try {
   const output = join(root, "release/play");
   mkdirSync(output, { recursive: true });
   cpSync(bundle, join(output, "SOMA-" + config.version + "-" + config.android.versionCode + ".aab"));
+  cpSync(mapping, join(output, "mapping-" + config.android.versionCode + ".txt"));
   writeFileSync(join(output, "AndroidManifest.xml"), manifest);
   console.log("Bundle verificado en", output);
 } finally {

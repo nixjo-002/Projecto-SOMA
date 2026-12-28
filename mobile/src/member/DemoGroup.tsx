@@ -52,7 +52,7 @@ export function DemoGroup() {
         <Text style={[s.label, { color: brand.forest }]}>Explorar grupo de demostración</Text>
       </Tap>
       {open && (
-        <Modal visible animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent>
+        <Modal visible animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
           <View style={{ flex: 1, backgroundColor: brand.forest, paddingBottom: insets.bottom }}>
             <View
               style={[
