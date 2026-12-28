@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { XCircle, ArrowRight, Save, Loader2, TrendingUp, Calendar, CheckCircle2, Info } from 'lucide-react';
 import { toast } from 'sonner';
+import { ecuadorMonthKey } from '@/lib/loanRequestHistory';
 
 interface Loan {
     id: string;
@@ -17,20 +18,24 @@ interface LoanRestructureModalProps {
     isOpen: boolean;
     onClose: () => void;
     loan: Loan;
+    cycleYear?: number;
     paidCharges: any[]; // History of paid installments
     onSuccess: () => void;
 }
 
-export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuccess }: LoanRestructureModalProps) {
-    const [newTerm, setNewTerm] = useState<number>(loan.term_months);
+export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCharges, onSuccess }: LoanRestructureModalProps) {
+    const [requestedTerm, setNewTerm] = useState<number>(Number(loan.term_months));
     const [loading, setLoading] = useState(false);
-
-    // Initial Setup
-    useEffect(() => {
-        if (isOpen && loan) {
-            setNewTerm(loan.term_months);
-        }
-    }, [isOpen, loan]);
+    const validDate = Number.isFinite(Date.parse(loan.created_at));
+    const [year, month] = validDate ? ecuadorMonthKey(loan.created_at).split('-').map(Number) : [0, 0];
+    const minTerm = paidCharges.length + 1;
+    // El servidor programa la cuota N al mes de creación en Ecuador más N.
+    const firstPending = month + minTerm;
+    const maxTerm = validDate && cycleYear && year + Math.floor((firstPending - 1) / 12) === cycleYear
+        ? (cycleYear - year) * 12 + 12 - month
+        : 0;
+    const hasRoom = maxTerm >= minTerm;
+    const newTerm = hasRoom ? Math.max(minTerm, Math.min(requestedTerm, maxTerm)) : Number(loan.term_months);
 
     // Financial Simulations
     const simulation = useMemo(() => {
@@ -89,15 +94,10 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
     const projection = useMemo(() => {
         if (!simulation || !loan) return [];
         const payments = [];
-        // Use loan creation date as the start point for accurate sequence
-        const baseDate = new Date(loan.created_at);
-
+        if (!hasRoom) return [];
         for (let i = 1; i <= simulation.newRemainingMonths; i++) {
-            const date = new Date(baseDate);
-            // The first payment is ALWAYS 1 month after creation
-            // So if totalPaidCount is 0, the first one is creation + 1
-            // If totalPaidCount is N, the next one is creation + N + 1
-            date.setMonth(date.getMonth() + simulation.totalPaidCount + i);
+            // Partir del día 1 evita que el 31 de enero salte febrero.
+            const date = new Date(year, month - 1 + simulation.totalPaidCount + i, 1);
 
             payments.push({
                 num: simulation.totalPaidCount + i,
@@ -108,15 +108,16 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
             });
         }
         return payments;
-    }, [simulation, loan]);
+    }, [simulation, loan, hasRoom, year, month]);
 
 
     const handleRestructure = async () => {
+        if (!hasRoom || newTerm > maxTerm) return;
         if (newTerm <= (simulation?.totalPaidCount || 0)) {
             toast.error('El nuevo plazo debe ser mayor a los meses ya pagados.');
             return;
         }
-        if (newTerm === loan.term_months) {
+        if (newTerm === Number(loan.term_months)) {
             toast.error('El nuevo plazo debe ser diferente al actual.');
             return;
         }
@@ -173,8 +174,10 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
 
                                 <div className="flex items-center gap-3 mb-6">
                                     <button
-                                        onClick={() => setNewTerm(Math.max((simulation.totalPaidCount + 1), newTerm - 1))}
-                                        className="w-12 h-12 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 text-slate-500 hover:text-slate-800 font-black text-xl transition-all flex items-center justify-center shadow-sm"
+                                        aria-label="Reducir plazo"
+                                        disabled={loading || !hasRoom || newTerm <= minTerm}
+                                        onClick={() => setNewTerm(newTerm - 1)}
+                                        className="disabled:opacity-40 w-12 h-12 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 text-slate-500 hover:text-slate-800 font-black text-xl transition-all flex items-center justify-center shadow-sm"
                                     >
                                         -
                                     </button>
@@ -183,8 +186,10 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
                                         <span className="text-[10px] font-bold text-slate-400 block uppercase pt-1 tracking-wider">Meses</span>
                                     </div>
                                     <button
+                                        aria-label="Aumentar plazo"
+                                        disabled={loading || !hasRoom || newTerm >= maxTerm}
                                         onClick={() => setNewTerm(newTerm + 1)}
-                                        className="w-12 h-12 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 text-slate-500 hover:text-slate-800 font-black text-xl transition-all flex items-center justify-center shadow-sm"
+                                        className="disabled:opacity-40 w-12 h-12 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 text-slate-500 hover:text-slate-800 font-black text-xl transition-all flex items-center justify-center shadow-sm"
                                     >
                                         +
                                     </button>
@@ -192,16 +197,20 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
 
                                 <input
                                     type="range"
-                                    min={simulation.totalPaidCount + 1}
-                                    max={60}
+                                    aria-label="Plazo total en meses"
+                                    disabled={loading || !hasRoom || minTerm === maxTerm}
+                                    min={minTerm}
+                                    max={Math.max(minTerm, maxTerm)}
                                     value={newTerm}
                                     onChange={(e) => setNewTerm(Number(e.target.value))}
                                     className="w-full accent-emerald-600 h-2 bg-slate-100 rounded-full appearance-none cursor-pointer mb-3"
                                 />
-                                <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase bg-slate-50 px-3 py-1.5 rounded-full border border-slate-100 mb-6">
-                                    <span>Min: {simulation.totalPaidCount + 1}m</span>
-                                    <span>Max: 60m</span>
-                                </div>
+                                <p className="mb-6 text-sm font-medium text-slate-600">
+                                    {!cycleYear || !validDate ? 'Falta el ciclo o la fecha del préstamo para calcular el plazo.'
+                                        : !hasRoom ? 'No quedan vencimientos disponibles dentro del ciclo.'
+                                        : minTerm === maxTerm ? `Único plazo disponible de ${maxTerm} meses hasta diciembre de ${cycleYear}.`
+                                        : `De ${minTerm} a ${maxTerm} meses. La última cuota debe vencer a más tardar en diciembre de ${cycleYear}.`}
+                                </p>
 
                                 <div className="mt-auto border-t border-slate-100 pt-4 space-y-3">
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Resumen Final</h4>
@@ -405,7 +414,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, paidCharges, onSuc
                         </button>
                         <button
                             onClick={handleRestructure}
-                            disabled={loading || newTerm === loan.term_months}
+                            disabled={loading || !hasRoom || newTerm === Number(loan.term_months)}
                             className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-3 text-xs font-black text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-black hover:shadow-xl hover:shadow-slate-900/30 disabled:cursor-not-allowed disabled:shadow-none disabled:opacity-50 sm:flex-none sm:px-8"
                         >
                             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}

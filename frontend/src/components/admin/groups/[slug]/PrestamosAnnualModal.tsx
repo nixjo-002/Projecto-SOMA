@@ -175,6 +175,7 @@ export default function PrestamosAnnualModal({
                     isOpen={!!restructuringLoan}
                     onClose={() => setRestructuringLoan(null)}
                     loan={restructuringLoan}
+                    cycleYear={cycleYear}
                     paidCharges={fees.filter((f: any) =>
                         (f.type === 'loan_payment' || f.type === 'loan_capital') &&
                         f.status === 'paid' &&
