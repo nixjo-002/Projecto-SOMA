@@ -99,7 +99,10 @@ export default function Draft() {
           : document.querySelector('[data-draft="' + anchor + '"]');
       const story = showStory && el?.querySelector("details");
       if (story) story.open = true;
-      if (el) el.scrollIntoView({ block: anchor === "catalogo" ? "start" : "center", behavior: "instant" });
+      const target = snapshot.live === "product"
+        ? el?.closest("article")?.querySelector('[data-draft="product-details"]') ?? el
+        : el;
+      if (target) target.scrollIntoView({ block: anchor === "catalogo" ? "start" : "center", behavior: "instant" });
       else window.scrollTo(0, 0);
     });
     return () => cancelAnimationFrame(frame);

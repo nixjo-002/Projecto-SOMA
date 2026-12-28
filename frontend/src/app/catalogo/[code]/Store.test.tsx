@@ -129,3 +129,12 @@ it("permite abrir el carrito por HTTP local y escoger otra variante sin sumar un
   click(/Quitar Café/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+it("abre la ficha desde la foto y conserva el precio en el carrito de prueba", () => {
+  render(<Store code="local" shop={shop} preview />);
+  click(/Abrir foto de Café/);
+  click(/Sumar una unidad/);
+  click(/Agregar al carrito.*5.00/);
+  expect(screen.getByText(/sin enviar solicitudes/)).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalled();
+});

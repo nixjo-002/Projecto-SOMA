@@ -762,6 +762,13 @@ export default function Store({
                   <span aria-hidden key={item.id} id={"item-" + item.id} className={styles.variantAnchor} />
                 ))}
               <div className={styles.photo}>
+                <button
+                  type="button"
+                  className={styles.openPhoto}
+                  aria-label={(editing ? "Editar foto de " : "Abrir foto de ") + title}
+                  aria-haspopup="dialog"
+                  onClick={() => (editing ? editing("product", p.id) : showProduct(p.id))}
+                />
                 {!!p.gallery?.length && (
                   <span className={styles.viewCount}>{p.gallery.length + 1} fotos</span>
                 )}
@@ -774,7 +781,7 @@ export default function Store({
                   </>
                 )}
               </div>
-              <div className={styles.detail}>
+              <div className={styles.detail} data-draft="product-details">
                 <div>
                   {p.category && <small>{p.category}</small>}
                   <h3>

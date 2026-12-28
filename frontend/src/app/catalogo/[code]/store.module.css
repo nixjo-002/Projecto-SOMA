@@ -1428,8 +1428,14 @@
   letter-spacing: inherit;
   white-space: normal;
 }
-.showProduct::after {
-  content: "";
+.store[data-theme] .items article .photo .openPhoto {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
   position: absolute;
   inset: 0;
   z-index: 1;
