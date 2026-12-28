@@ -258,7 +258,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || (parts[1] === 'quotes' && UUID.test(parts[2]) && (parts.length === 3 || (parts.length === 4 && photo))) || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && photo) || recipeDetail)) {
         return json(await upstream(route));
       }
-      if (request.method !== 'POST' || !(/^business(?:\/(?:cost-defaults|invoice-read|invoice|offers|recipes|recipes\/preview|products|quotes|customers|orders|status|collections|payment-due|reschedule|supplier|contact|supply|receive|minimum|options|amend|recount|identity|stock-batch|counter-cart|counter-sale|opening|purchase|discard|preview|produce|finish|catalog|catalog-image|catalog-media|catalog-offer|catalog-stats|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
+      if (request.method !== 'POST' || !(/^business(?:\/(?:cost-defaults|invoice-read|invoice|offers|recipes|recipes\/preview|products|quotes|customers|orders|status|collections|payment-due|reschedule|supplier|contact|supply|receive|minimum|options|amend|recount|identity|stock-batch|counter-cart|counter-sale|opening|purchase|discard|preview|produce|finish|catalog|catalog-image|catalog-media|catalog-offer|catalog-stats|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|link-expense|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
         return json({ message: 'Operación no disponible.' }, 404);
       }
       try {
