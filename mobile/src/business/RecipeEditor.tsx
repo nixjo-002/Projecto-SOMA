@@ -1,3 +1,4 @@
+import { stockId } from "./inventory";
 import { readText, writeText } from "../offline/files";
 import { requestId } from "../member/finance/input";
 import { CakeScaleReview } from "./CakeScaleReview";
@@ -60,7 +61,7 @@ type Props = {
   data: Workshop;
   original?: Recipe;
   cake?: boolean;
-  cakeTemplate?: Recipe;
+  recipeTemplate?: Recipe;
   session: Session;
   close: () => void;
   saved: (next?: NextStep) => void;
@@ -68,15 +69,15 @@ type Props = {
 };
 type Editing = Measurement & { index: number; part: boolean; id: string; role?: CakeRole };
 
-export function RecipeEditor({ data, original, cake = isCake(original), cakeTemplate, session, close, saved, supply }: Props) {
+export function RecipeEditor({ data, original, recipeTemplate, cake = isCake(original ?? recipeTemplate), session, close, saved, supply }: Props) {
   useMovementDraft(true);
   const [initial] = useState(() => {
-    const value = draftFor(original ?? cakeTemplate);
-    if (cakeTemplate) value.name = "";
+    const value = draftFor(original ?? recipeTemplate);
+    if (recipeTemplate) value.name = "";
     else if (cake && !original) value.portions = "";
     return value;
   });
-  const [guided, guide] = useState(!original && !cakeTemplate);
+  const [guided, guide] = useState(!original && !recipeTemplate);
   const [estimate, setEstimate] = useState(() => defaultEstimate(data.costDefaults));
   const [draft, setDraft] = useState(initial);
   const [step, setStep] = useState(0);
@@ -157,6 +158,23 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
     [supplies, current, editingOffer],
   );
   const selected = line && !line.part ? offers.get(line.id) : undefined;
+  const existingIndex = selected && line?.index === draft.lines.length
+    ? draft.lines.findIndex((item) => "offer" in item &&
+        stockId(data.stock, item.offer) === stockId(data.stock, selected.id))
+    : -1;
+  const previousAmounts = useMemo(() => {
+    if (!selected) return [];
+    const values = new Set<number>();
+    for (const recipe of data.recipes) {
+      for (const item of recipe.ingredients) {
+        if (item.unit === selected.unit && stockId(data.stock, item.id) === stockId(data.stock, selected.id)) {
+          values.add(item.quantity);
+          if (values.size === 3) return [...values];
+        }
+      }
+    }
+    return [...values];
+  }, [data.recipes, data.stock, selected]);
   const selectedPart = line?.part ? line.id : undefined;
   const partRecipe = selectedPart ? data.recipes.find((r) => r.id === selectedPart) : undefined;
   const subOptions = useMemo(
@@ -166,7 +184,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
   const counts = draft.lines.filter((i) => "offer" in i).length;
   const compound = counts < draft.lines.length;
   const [skipUtilities, skip] = useState(false);
-  const recoveryKey = "recipe-" + data.shop.id + "-" + (original?.id ?? (cakeTemplate ? "copy-"+cakeTemplate.id : cake ? "cake" : "new"));
+  const recoveryKey = "recipe-" + data.shop.id + "-" + (original?.id ?? (recipeTemplate ? "copy-"+recipeTemplate.id : cake ? "cake" : "new"));
   const userId = session.user.id;
   const request = useRef("");
   const cleared = useRef(false);
@@ -296,6 +314,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
     });
   }
   function stop(exitAll = false) {
+    if (line && !exitAll && !line.id && !line.quantity) return page(1);
     if (line && !exitAll)
       return ask(
         "¿Descartar esta edición?",
@@ -303,10 +322,10 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
         "Volver a ingredientes",
         () => page(1),
       );
-    if (line || draft !== initial || photo || removePhoto)
+    if (line?.id || draft !== initial || photo || removePhoto)
       return show({
         title:"¿Dejar la receta para después?",
-        message: line
+        message: line?.id
           ? "Solo se guardarán los ingredientes que ya añadiste. Termina de editar este ingrediente para incluirlo."
           : "Podrás retomarla en este teléfono al abrir la misma opción de receta.",
         actions:[
@@ -330,7 +349,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       waste: item && "waste" in item ? String(item.waste) : "0",
     });
   }
-  async function next(createProduct = false, keepAmounts = false) {
+  async function next(createProduct = false, keepAmounts = false, continueAdding = false) {
     if (busy) return;
     fail("");
     try {
@@ -343,13 +362,14 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
         lines[line.index] = "recipe" in entry && line.role ? { ...entry, role: line.role } : entry;
         ingredients(lines);
         update({ lines });
-        page(1);
+        if (continueAdding) start(lines.length, false);
+        else page(1);
         return;
       }
       if (step === 0) {
         const { name } = basics(draft);
-        if (cakeTemplate && name.toLowerCase() === cakeTemplate.name.trim().toLowerCase())
-          throw new FieldIssue("name", "Dale un nombre distinto a esta combinación.");
+        if (recipeTemplate && name.toLowerCase() === recipeTemplate.name.trim().toLowerCase())
+          throw new FieldIssue("name", "Escribe otro nombre para distinguir la copia de la receta original.");
         if (cake && scale.people !== people) {
           if (proposal && !keepAmounts) {
             if (proposal.error) throw new Error(proposal.error);
@@ -462,9 +482,9 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
   ) : original?.pictured && !removePhoto ? (
     <Photo source="recipes" session={session} id={original.id} size={74} />
   ) : (
-    <ItemIcon name={draft.name} size={68} />
+    <ItemIcon name={draft.name || recipeTemplate?.name || ""} size={68} />
   );
-  const key = line ? "line" : String(step);
+  const key = line ? "line-" + line.index : String(step);
   const opacity = useStepTransition(key);
   const hasDefaults = !!Object.keys(data.costDefaults?.values ?? {}).length;
   const activeMinutes = step === 3 ? preparation(draft).active : 0;
@@ -501,7 +521,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       visible
       fullHeight
       pageKey={key}
-      title={original ? "Editar receta" : cake ? "Torta por encargo" : "Nueva receta"}
+      title={original ? "Editar receta" : recipeTemplate ? "Copiar receta" : cake ? "Torta por encargo" : "Nueva receta"}
       subtitle={step ? draft.name : data.shop.name}
       onClose={() => stop(true)}
       onBack={line ? () => stop() : step > 0 ? () => page(step - 1) : undefined}
@@ -535,7 +555,9 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       {step === 0 && (
         <>
           <Text style={s.text}>
-            {cake
+            {recipeTemplate
+              ? "Dale otro nombre a tu versión de «" + recipeTemplate.name + "». La receta original y sus productos se conservarán."
+              : cake
               ? "Arma una torta con tus recetas guardadas. Podrás volver a vender esta combinación. El nombre del cliente y la dedicatoria se añaden al pedido."
               : data.activity === "preparations"
               ? "Si una torta alcanza para 12 personas, escribe 12. Después puedes venderla entera o por porciones. Si haces 24 galletas, escribe 24 aunque las vendas en cajas."
@@ -559,7 +581,6 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
               />
             )
           )}
-          {cakeTemplate && <Text style={s.small}>Copia de {cakeTemplate.name}. Revisa las cantidades, tiempos y costos antes de guardar con otro nombre.</Text>}
           {cake && <Chips
             items={["8", "12", "16", "18", "24"].map(key => ({key, label: portions(Number(key))}))}
             selected={draft.portions}
@@ -713,10 +734,19 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
               fail("");
             }}
           />
+          {existingIndex >= 0 && (
+            <>
+              <Text style={s.text}>Ya incluiste este ingrediente. Si lo añades otra vez, ambas cantidades sumarán al costo.</Text>
+              {!line.quantity && !line.before && (
+                <GhostButton label="Editar la cantidad anterior" onPress={() => start(existingIndex, false)} />
+              )}
+            </>
+          )}
           {selected && (
             <IngredientAmount
               line={line}
               offer={selected}
+              previous={previousAmounts}
               controls={controls}
               report={setIssue}
               issue={issue}
@@ -978,10 +1008,13 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
                   ? "Revisar receta"
                   : step === 2
                     ? "Calcular mis costos"
-                    : (["Añadir ingredientes", "Indicar tiempos"][step] ?? "Continuar")
+                    : ([draft.lines.length ? "Revisar ingredientes" : "Añadir ingredientes", "Indicar tiempos"][step] ?? "Continuar")
           }
           onPress={() => next(step === 4 && !original)}
         />
+      )}
+      {line && !line.part && !!line.id && line.index === draft.lines.length && counts < 79 && (
+        <GhostButton label="Aceptar y añadir otro" disabled={busy} onPress={() => next(false, false, true)} />
       )}
       {proposal && (
         <GhostButton label="Conservar las cantidades actuales" disabled={busy} onPress={() => next(false, true)} />
@@ -1003,7 +1036,7 @@ export function RecipeEditor({ data, original, cake = isCake(original), cakeTemp
       {step > 0 && (
         <GhostButton
           disabled={busy}
-          label={line ? "Cancelar edición" : "Anterior"}
+          label={line ? (line.id ? "Cancelar edición" : "Volver a la receta") : "Anterior"}
           onPress={() => (line ? stop() : page(step - 1))}
         />
       )}

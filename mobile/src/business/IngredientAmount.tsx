@@ -1,15 +1,16 @@
 import { Text, type TextInput } from "react-native";
-import { Field, GhostButton, Segmented } from "../member/finance/kit";
+import { Chips, Field, GhostButton, Segmented } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { BusinessInput } from "./BusinessInput";
 import { FieldIssue } from "./editorFields";
 import { money, type Offer } from "./model";
 import { stockAmount } from "./purchaseReview";
 import { draftCost } from "./recipeDraft";
-import { measureIngredient, switchMeasure, type Measurement } from "./recipeMeasure";
+import { amountChoices, measureIngredient, switchMeasure, type Measurement } from "./recipeMeasure";
 
 type Props = {
   offer: Offer;
+  previous: number[];
   line: Measurement;
   change: (v: Partial<Measurement>) => void;
   issue?: FieldIssue;
@@ -17,7 +18,7 @@ type Props = {
   controls: (key: string) => { ref: (node: TextInput | null) => void; invalid: boolean };
 };
 
-export function IngredientAmount({ offer, line, change, issue, report, controls }: Props) {
+export function IngredientAmount({ offer, line, change, issue, report, controls, previous }: Props) {
   const largeUnit = offer.unit === "g" ? "kg" : "L";
   const unit = line.large ? largeUnit : offer.unit === "u" ? "unidades" : offer.unit;
   const measured = line.before !== undefined;
@@ -85,6 +86,13 @@ export function IngredientAmount({ offer, line, change, issue, report, controls 
           onChangeText={(quantity) => change({ quantity })}
         />
       </Field>
+      {!measured && !line.manual && line.waste === "0" && (
+        <Chips
+          items={amountChoices(offer.unit, offer.size, !!line.large, previous)}
+          selected={line.quantity.replace(".", ",")}
+          onPick={(quantity) => change({ quantity })}
+        />
+      )}
       {measured ? (
         <>
           <GhostButton

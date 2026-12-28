@@ -123,6 +123,12 @@ export function RecipeCard({
             onPress={() => edit({ kind: "recipe", original: r })}
           />
         )}
+        <ItemAction
+          item={r.name}
+          icon="copy-outline"
+          label="Copiar"
+          onPress={() => edit({ kind: "recipe", recipeTemplate: r })}
+        />
         <ShelfAction
           primary
           label="Simular precio"

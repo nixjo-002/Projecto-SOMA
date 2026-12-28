@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { measureIngredient, switchMeasure } from "./recipeMeasure";
+import { amountChoices, measureIngredient, switchMeasure } from "./recipeMeasure";
 import { draftCost } from "./recipeDraft";
 const half = { large: true, quantity: "0,5", waste: "0" };
 it("cambia de kilos a gramos sin reinterpretar el peso ni perder las dos medidas", () => {
@@ -41,4 +41,18 @@ it("no añade un huevo por redondear la pérdida de uno entre seis", () => {
   expect(result.gross).toBe(6);
   expect(result.entry.waste).toBe(16);
   expect(result.approximate).toBe(false);
+});
+
+it("sugiere cantidades ya usadas antes de fracciones exactas del envase", () => {
+  expect(amountChoices("g", 500, false, [220, 220, 180])).toEqual([
+    { key: "220", label: "220 g" },
+    { key: "180", label: "180 g" },
+    { key: "125", label: "125 g" },
+  ]);
+  expect(amountChoices("u", 12, false, [4, 0, 2.5]).map((x) => x.key)).toEqual(["4", "1", "2"]);
+  expect(amountChoices("ml", 333, false, [])).toEqual([{ key: "333", label: "333 ml" }]);
+  for (const option of amountChoices("ml", 1000, true, [125])) {
+    const measured = measureIngredient("l", "ml", { ...half, quantity: option.key });
+    expect([125, 250, 500]).toContain(measured.entry.quantity);
+  }
 });

@@ -63,3 +63,16 @@ export function measureIngredient(id: string, unit: string, line: Measurement) {
   const gross = grossAmount(quantity, unit, entry.waste);
   return { entry, gross, approximate: before !== undefined && gross !== before };
 }
+
+// Mostrar cantidades en la unidad elegida, siempre calculadas en gramos, ml o unidades enteras.
+export function amountChoices(unit: string, size: number, large: boolean, previous: number[]) {
+  const defaults = unit === "u" ? [1, 2, 3] : [size / 4, size / 2, size];
+  const values = [...new Set([...previous, ...defaults])]
+    .filter((n) => Number.isInteger(n) && n > 0 && n <= 10_000_000)
+    .slice(0, 3);
+  return values.map((n) => {
+    const key = String(large ? n / 1000 : n).replace(".", ",");
+    const suffix = unit === "u" ? "u" : large ? (unit === "g" ? "kg" : "L") : unit;
+    return { key, label: key + " " + suffix };
+  });
+}

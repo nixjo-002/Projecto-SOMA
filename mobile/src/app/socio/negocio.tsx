@@ -500,9 +500,9 @@ function Business({ session }: { session: Session }) {
           data={data}
           products={products}
           close={() => startOrder(false)}
-          cake={(cakeTemplate) => {
+          cake={(recipeTemplate) => {
             startOrder(false);
-            setEdit({ kind: "recipe", cake: true, cakeTemplate, forOrder: true });
+            setEdit({ kind: "recipe", cake: true, recipeTemplate, forOrder: true });
           }}
           manage={() => {
             startOrder(false);

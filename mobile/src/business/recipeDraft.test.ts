@@ -50,6 +50,11 @@ it("conserva las revisiones y el valor en centavos sin modificar la receta de or
     ],
   };
   const d = draftFor(recipe);
+  const copy = draftFor(recipe);
+  copy.name = "Pan con cacao";
+  copy.lines[0].quantity = 180;
+  expect(recipeBody(copy)).toMatchObject({ previous: undefined, name: "Pan con cacao", hourly: 605, ingredients: [{ offer: "h", quantity: 180 }], components: [{ recipe: "masa-v1", quantity: 1 }] });
+  expect(recipe.ingredients[0].quantity).toBe(270);
   const body = recipeBody({ ...d, extras: "1,25" }, recipe.id);
   expect(body).toEqual({
     name: "Pan",

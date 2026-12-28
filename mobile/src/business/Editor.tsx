@@ -69,7 +69,7 @@ export type Edit = {
   variantOf?: Product;
   direct?: boolean;
   cake?: boolean;
-  cakeTemplate?: Recipe;
+  recipeTemplate?: Recipe;
   received?:ReceiptLine;
   recipe?: string;
   original?: Recipe;
@@ -151,7 +151,7 @@ export function Editor(props: Props) {
         session={props.session}
         original={props.edit.original}
         cake={props.edit.cake}
-        cakeTemplate={props.edit.cakeTemplate}
+        recipeTemplate={props.edit.recipeTemplate}
         close={props.close}
         saved={props.saved}
         supply={(done) => (
