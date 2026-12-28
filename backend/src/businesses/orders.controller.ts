@@ -4,6 +4,7 @@ import {
   CurrentUser,
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
+import { BusinessesService } from './businesses.service';
 import { OrdersService } from './orders.service';
 import {
   OrderDto,
@@ -16,15 +17,21 @@ import {
 @Controller('businesses/me')
 @Roles('user')
 export class OrdersController {
-  constructor(private service: OrdersService) {}
+  constructor(
+    private service: OrdersService,
+    private businesses: BusinessesService,
+  ) {}
   @Post('customers') customer(
     @CurrentUser() u: AuthUser,
     @Body() d: CustomerDto,
   ) {
     return this.service.customer(u.sub, d);
   }
-  @Post('orders') order(@CurrentUser() u: AuthUser, @Body() d: OrderDto) {
-    return this.service.order(u.sub, d);
+  @Post('orders') async order(@CurrentUser() u: AuthUser, @Body() d: OrderDto) {
+    const prepared = d.newQuote
+      ? await this.businesses.prepareQuote(u.sub, { ...d.newQuote, save: true })
+      : undefined;
+    return this.service.order(u.sub, d, prepared);
   }
   @Post('reschedule') move(
     @CurrentUser() u: AuthUser,

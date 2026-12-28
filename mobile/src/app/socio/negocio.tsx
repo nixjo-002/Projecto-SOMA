@@ -497,6 +497,7 @@ function Business({ session }: { session: Session }) {
       )}
       {starting && data && (
         <OrderStart
+          userId={session.user.id}
           history={quoteHistory}
           data={data}
           products={products}
@@ -600,7 +601,7 @@ function Business({ session }: { session: Session }) {
           continueOrder={(quote) => {
             setEdit(null);
             setTask({ kind: "create", quote });
-            void load();
+            if (!quote.input) void load();
           }}
           saved={(next) => {
             setEdit(null);

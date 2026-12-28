@@ -547,7 +547,7 @@ export class BusinessesService {
       throw new ConflictException('Producto no disponible o ya vinculado.');
     return row;
   }
-  async quote(owner: string, q: QuoteDto) {
+  async prepareQuote(owner: string, q: QuoteDto) {
     const id = await this.business(owner);
     const [product] = await this.rows<Product>(
       'SELECT id,family,revision,name,icon,recipe,portions,packaging,price FROM business_products WHERE business_id=$1 AND id=$2',
@@ -659,6 +659,10 @@ export class BusinessesService {
       goal: q.goal,
       ...totals,
     };
+    return { id, snapshot, photo };
+  }
+  async quote(owner: string, q: QuoteDto) {
+    const { id, snapshot, photo } = await this.prepareQuote(owner, q);
     const result = { ...snapshot, shopping: shopping(snapshot) };
     if (!q.save) return result;
     const [saved] = await this.rows<{ id: string; created_at: Date }>(

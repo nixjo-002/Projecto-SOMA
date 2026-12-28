@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { pendingOrders, type OrderQuote } from "./orderDraft";
+import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand } from "../brand";
@@ -14,6 +15,7 @@ import { quoteChoices, saleUnit } from "./guidance";
 import { unusedQuotes } from "./orders";
 
 type Props = {
+  userId: string;
   data: Workshop;
   products: Product[];
   history: React.ReactNode;
@@ -21,7 +23,7 @@ type Props = {
   manage: () => void;
   cake: (template?: Recipe) => void;
   selectProduct: (product: Product) => void;
-  selectQuote: (quote: Workshop["quotes"][number]) => void;
+  selectQuote: (quote: OrderQuote) => void;
 };
 
 function Option({
@@ -80,6 +82,7 @@ export function ProductChoices({ data, selectProduct }: Pick<Props, "data" | "se
 
 export function OrderStart({
   data,
+  userId,
   history,
   products,
   close,
@@ -90,6 +93,15 @@ export function OrderStart({
 }: Props) {
   const ready = useMemo(() => products.filter((p) => p.recipe), [products]);
   const quotes = useMemo(() => unusedQuotes(data), [data]);
+  const [drafts, setDrafts] = useState<OrderQuote[]>([]);
+  const [readError, setReadError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void pendingOrders(userId, data.shop.id, data.orders)
+      .then((items) => { if (live) setDrafts(items); })
+      .catch(() => { if (live) setReadError(true); });
+    return () => { live = false; };
+  }, [userId, data.shop.id, data.orders]);
   const [customizing, customize] = useState(false);
   const templates = useMemo(() => latest(data.recipes).filter(isCake), [data.recipes]);
   const [mode, select] = useState(
@@ -124,6 +136,16 @@ export function OrderStart({
     );
   return (
     <Sheet visible fullHeight title="Nuevo pedido" onClose={close}>
+      {readError && <Text style={s.small}>No se pudieron leer los borradores del teléfono.</Text>}
+      {drafts.map((draft) => (
+        <PurchaseRow
+          key={draft.id}
+          icon="create-outline"
+          title={"Retomar · " + draft.snapshot.product.name}
+          hint={draft.snapshot.quantity + " × " + money(draft.snapshot.price)}
+          onPress={() => selectQuote(draft)}
+        />
+      ))}
       {(quotes.length > 0 || data.moreQuotes || mode === "quotes") && (
         <Segmented
           adaptive

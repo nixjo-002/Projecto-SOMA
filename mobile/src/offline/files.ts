@@ -46,13 +46,17 @@ export async function writeText(userId: string, name: string, value: string | nu
   file.write(value);
 }
 
-/** Las fichas de Caja pueden estar en disco desde otra ejecución. */
-export function cashFiles(userId: string): string[] {
+/** Incluye borradores privados guardados en una sesión anterior. */
+export function localFiles(userId: string, startsWith: string): string[] {
   const prefix = `${folderName(userId)}/`;
   const names = web
     ? [...memory.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length))
     : folder(userId).list().map(entry => entry.name);
-  return names.filter(name => name.startsWith("cash-") && name.endsWith(".json")).map(name => name.slice(0, -5));
+  return names.filter(name => name.startsWith(startsWith) && name.endsWith(".json")).map(name => name.slice(0, -5));
+}
+
+export function cashFiles(userId: string): string[] {
+  return localFiles(userId, "cash-");
 }
 
 /** Al desvincular la cuenta: se borra todo lo que el celular guardó de ella. */

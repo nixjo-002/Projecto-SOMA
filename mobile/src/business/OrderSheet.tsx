@@ -1,3 +1,4 @@
+import { priceKey, type OrderQuote } from "./orderDraft";
 import { DeliveryTimes } from "./DeliveryTimes";
 import { AmendOrder } from "./AmendOrder";
 import { Details } from "./Details";
@@ -58,7 +59,7 @@ import {
 
 export type Task = LineTask | import("./sales").SaleTask;
 type LineTask =
-  | { kind: "create"; quote: Workshop["quotes"][number]; request?: import("./catalog").Inquiry }
+  | { kind: "create"; quote: OrderQuote; request?: import("./catalog").Inquiry }
   | { kind: "detail"; order: Order; prepare?: boolean }
   | { kind: "customer" };
 type Props = {
@@ -128,6 +129,8 @@ function LineSheet({
   const [hour, setHour] = useState(order?.delivery.slice(11) ?? request?.delivery.slice(11) ?? "");
   const [buffer, setBuffer] = useState(String(order?.buffer ?? 0));
   const draftKey = quote ? "order-" + data.shop.id + "-" + quote.id : "";
+  const localPrice = quote?.input ? priceKey(data.shop.id, quote.id) : undefined;
+  const storedPrice = useRef(false);
   const userId = session.user.id;
   const [reading, read] = useState(!!draftKey);
   const [recovery, report] = useState("");
@@ -200,6 +203,14 @@ function LineSheet({
     persist.current = () => {
       if (erased.current || written) return;
       written = true;
+      // La foto y el precio no cambian al escribir los datos de entrega.
+      if (localPrice && storedPrice.current !== !!raw) {
+        storedPrice.current = !!raw;
+        void writeText(userId, localPrice, raw ? JSON.stringify(quote) : null).catch(() => {
+          storedPrice.current = false;
+          report("No se pudo guardar el precio en el teléfono.");
+        });
+      }
       void writeText(userId, draftKey, raw).catch(() =>
         report("No se pudo guardar el borrador en el teléfono."),
       );
@@ -208,6 +219,8 @@ function LineSheet({
     return () => clearTimeout(timer);
   }, [
     draftKey,
+    localPrice,
+    quote,
     userId,
     reading,
     customer,
@@ -225,6 +238,7 @@ function LineSheet({
   function clearDraft() {
     if (!draftKey) return;
     erased.current = true;
+    if (localPrice) void writeText(userId, localPrice, null).catch(() => report("No se pudo limpiar el precio."));
     void writeText(userId, draftKey, null).catch(() => report("No se pudo limpiar el borrador."));
   }
   const [amount, setAmount] = useState("");
@@ -299,7 +313,9 @@ function LineSheet({
       Keyboard.dismiss();
       setDialog({
         title: "¿Salir del pedido?",
-        message: "Puedes retomarlo desde esta cotización en tu teléfono. La entrega todavía no está reservada.",
+        message: localPrice
+          ? "Puedes retomarlo desde Tomar pedido en este teléfono. La entrega aún no está reservada."
+          : "Puedes retomarlo desde esta cotización en tu teléfono. La entrega todavía no está reservada.",
         tone: "danger",
         actions: [
           { label: "Seguir editando", tone: "cancel" },
@@ -392,7 +408,7 @@ function LineSheet({
     }
     const common = { delivery: slot.delivery, buffer: pickup ? 0 : Number(buffer) };
     const creation = {
-      ...common, quote: quote?.id, inquiry: request?.id, customer: adding ? "new" : customer,
+      ...common, quote: quote?.id, newQuote: quote?.input, inquiry: request?.id, customer: adding ? "new" : customer,
       newCustomer: adding ? contact : undefined, notes: instructions,
     };
     if (quote && !reviewOrder) {
@@ -573,7 +589,7 @@ function LineSheet({
                   </View>
                   <Text style={[s.label, { maxWidth: "45%" }]}>{money(quote.snapshot.sale)}</Text>
                 </View>
-                <QuoteReference q={quote.snapshot} id={quote.id} session={session} />
+                <QuoteReference q={quote.snapshot} id={quote.id} session={session} photo={quote.input?.photo} />
                 {quote.snapshot.simulation && (
                   <Text style={s.small}>
                     Cotización guardada · {quote.snapshot.quantity} × {money(quote.snapshot.price)}

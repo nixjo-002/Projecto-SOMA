@@ -14,7 +14,7 @@ import {
   NotEquals,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BusinessDto } from './business.dto';
+import { BusinessDto, QuoteDto } from './business.dto';
 
 export class CustomerDto extends BusinessDto {
   @IsString() @Matches(/^(?:[+]?[0-9]{7,15})?$/) phone: string;
@@ -25,6 +25,11 @@ export class ScheduleDto {
   @IsInt() @Min(0) @Max(1440) buffer: number;
 }
 export class OrderDto extends ScheduleDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => QuoteDto)
+  newQuote?: QuoteDto;
   @ValidateIf((_, v) => v !== undefined) @IsUUID() inquiry?: string;
   @ValidateIf((_, v) => v !== 'new')
   @IsUUID()

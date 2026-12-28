@@ -3,7 +3,8 @@ import { PreparationPicker } from "./PreparationPicker";
 import { useCosts } from "./RecipeSimulator";
 import {resaleEstimate,type ReceiptLine} from "./receivedStock";
 import { resaleOptions } from "./counterSale";
-import { todayEcuador } from "../member/finance/input";
+import type { OrderQuote } from "./orderDraft";
+import { requestId, todayEcuador } from "../member/finance/input";
 import { presentation } from "./simulation";
 import { Details } from "./Details";
 import { ProductStart } from "./ProductStart";
@@ -85,7 +86,7 @@ export type Edit = {
   perServing?: { name: string; list: number; created: (product: Product) => void };
 };
 type Props = {
-  continueOrder?: (quote: Workshop["quotes"][number]) => void;
+  continueOrder?: (quote: OrderQuote) => void;
   edit: Edit;
   data: Workshop | null;
   session: Session;
@@ -475,7 +476,7 @@ function ItemEditor({
           const goal = count("goal", 0, 99);
           if (available) readAmount("available", available);
           const saving = !!preview && trial === undefined && changePricing === undefined;
-          const quote = await api<Quote & { id?: string; created_at?: string }>("business/quotes", session, {
+          const input = {
             product: product!.id,
             offers,
             ...info,
@@ -488,7 +489,17 @@ function ItemEditor({
             price,
             goal,
             save: saving,
-          });
+          };
+          if (saving && preview && edit.forOrder && continueOrder) {
+            continueOrder({
+              id: requestId(),
+              created_at: new Date().toISOString(),
+              snapshot: preview,
+              input: { ...input, expectedCost: preview.cost, save: true },
+            });
+            return;
+          }
+          const quote = await api<Quote & { id?: string; created_at?: string }>("business/quotes", session, input);
           if (!saving) {
             if (changePricing !== undefined)
               setFields({ ...fields, pricing: changePricing ? "current" : "original" });
@@ -499,7 +510,7 @@ function ItemEditor({
             setPreview(quote);
             return;
           }
-          if ((edit.forOrder || proceed) && continueOrder && quote.id && quote.created_at) {
+          if (proceed && continueOrder && quote.id && quote.created_at) {
             const { id, created_at, ...snapshot } = quote;
             continueOrder({ id, created_at, snapshot });
             return;
@@ -1170,11 +1181,6 @@ function ItemEditor({
                 </>
               )}
             </>
-          )}
-          {edit.forOrder && preview && (
-            <Text style={s.small}>
-              Al continuar se guarda la cotización. Confirmas el pedido en el siguiente paso.
-            </Text>
           )}
           {!!error && <FormError text={error} />}
           {!(preview && edit.forOrder) && <PrimaryButton

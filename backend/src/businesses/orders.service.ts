@@ -1,3 +1,4 @@
+import type { BusinessesService } from './businesses.service';
 import { cancelProduction } from './cancel-production';
 import { lockBusiness } from './lock-business';
 import { shoppingFor, type Production } from './shopping';
@@ -243,7 +244,11 @@ export class OrdersService {
     }
     return slot;
   }
-  order(owner: string, d: OrderDto) {
+  order(
+    owner: string,
+    d: OrderDto,
+    prepared?: Awaited<ReturnType<BusinessesService['prepareQuote']>>,
+  ) {
     return lockBusiness(this.db, owner, async (c, id) => {
       const existing = await c.query(
         `SELECT 1 FROM business_orders WHERE business_id=$1 AND quote=$2`,
@@ -275,6 +280,27 @@ export class OrdersService {
         );
         if (!customer.rowCount)
           throw new NotFoundException('Cliente no disponible.');
+      }
+      // Una reserva directa y su precio se guardan en la misma transacción.
+      if (d.newQuote) {
+        if (!prepared || prepared.id !== id || d.inquiry)
+          throw new ConflictException(
+            'Revisa el negocio y el precio del pedido.',
+          );
+        const inserted = await c.query(
+          'INSERT INTO business_quotes(business_id,id,product,snapshot,photo) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+          [
+            id,
+            d.quote,
+            prepared.snapshot.product.id,
+            JSON.stringify(prepared.snapshot),
+            prepared.photo,
+          ],
+        );
+        if (!inserted.rowCount)
+          throw new ConflictException(
+            'Este precio ya se guardó. Actualiza los pedidos.',
+          );
       }
       const slot = await this.reserve(c, id, d);
       if (d.newCustomer)

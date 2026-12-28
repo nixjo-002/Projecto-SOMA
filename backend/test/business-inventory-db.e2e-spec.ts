@@ -11,6 +11,7 @@ import {
   InventoryService,
   inventory,
 } from '../src/businesses/inventory.service';
+import { OrdersController } from '../src/businesses/orders.controller';
 import { OrdersService, agenda } from '../src/businesses/orders.service';
 const describeDb = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 describeDb('Inventario y producción con PostgreSQL', () => {
@@ -107,6 +108,39 @@ describeDb('Inventario y producción con PostgreSQL', () => {
     owners.push(owner, other);
     return { owner, ...(await bakery(owner, other, 1000, 300, 500, true)) };
   };
+  it('guarda el precio una sola vez al reservar y lo revierte si falla la entrega', async () => {
+    const { owner, id, offer, product, reserve } = await probe();
+    const controller = new OrdersController(orders, shop);
+    const user = { sub: owner } as Parameters<OrdersController['order']>[0];
+    await reserve(1, '12:00');
+    const input = {
+      quote: randomUUID(),
+      customer: 'new',
+      newCustomer: { name: 'Luz', phone: '' },
+      delivery: '2090-01-01T12:00',
+      buffer: 0,
+      notes: '',
+      newQuote: {
+        product: product.id,
+        quantity: 1,
+        price: 200,
+        goal: 30,
+        offers: [offer.id],
+        save: true,
+      },
+    };
+    const saved = () =>
+      pool.query(
+        'SELECT id FROM business_quotes WHERE business_id=$1 AND id=$2',
+        [id, input.quote],
+      );
+    await expect(controller.order(user, input)).rejects.toThrow('producción');
+    expect((await saved()).rowCount).toBe(0);
+    input.delivery = '2090-01-01T13:00';
+    await controller.order(user, input);
+    await expect(controller.order(user, input)).rejects.toThrow('ya tiene');
+    expect((await saved()).rowCount).toBe(1);
+  });
   it('compra del mes pasado', async () => {
     const { id, owner, offer } = await probe();
     await stock.purchase(owner, {
