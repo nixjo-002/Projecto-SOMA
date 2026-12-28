@@ -48,6 +48,12 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
           <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
           <Text style={st.backText}>Volver</Text>
         </Tap>
+        {!accounts.length && !selected && (
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexShrink: 1, paddingRight: 8 }}>
+            <Ionicons name="people-outline" size={20} color={brand.goldSoft} />
+            <Text style={[st.backText, { flexShrink: 1 }]}>Mi grupo</Text>
+          </View>
+        )}
         {accounts.length === 1 && accounts[0].label.length <= 12 && (!selected || selected.id === accounts[0].id) ? (
           <View style={{ flexDirection: "row", flexShrink: 1, backgroundColor: brand.forestDeep, borderRadius: 24, padding: 3 }}>
             {[null, accounts[0]].map(item => {
@@ -89,7 +95,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
         })}
       </Sheet>}
       <Tabs
-        backBehavior="history"
+        backBehavior="none"
         screenOptions={({ route }) => {
           const tab = tabs.find((item) => item.name === route.name) ?? tabs[0];
           return {

@@ -1,3 +1,4 @@
+import { reservedAmount } from "./amountLabels";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -49,27 +50,27 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
                 <Text style={[st.light, { flex: 1 }]}>{g.name}</Text><Text style={st.light}>{money(g.capital_available)}</Text>
               </View>
             ))}
-            <Tap accessibilityRole="button" onPress={onSomaFund} style={st.between}>
+            <Tap accessibilityRole="button" onPress={onSomaFund} style={[st.between, st.interactive]}>
               <Text style={st.light}>Fondos de SOMA ›</Text><Text style={st.light}>{money(summary.soma_fund ?? 0)}</Text>
             </Tap>
           </View>
         ) : null}
         {actions}
       </Hero>
-      <Card style={{ gap: 10 }}>
+      <Card style={{ gap: 6 }}>
         <View style={st.between}>
           <Eyebrow>{goals ? "Mi dinero libre" : "Mi dinero"}</Eyebrow>
           <Text style={[st.free, free < 0 && { color: COLOR.expense }]}>{money(free)}</Text>
         </View>
         <View style={st.between}><Text style={ui.text}>Mi parte en banco</Text><Text style={ui.label}>{money(own)}</Text></View>
-        <Tap accessibilityRole="button" accessibilityLabel={cash ? "Efectivo, retirar o depositar" : "Configurar efectivo"} style={st.between} hitSlop={6}
+        <Tap accessibilityRole="button" accessibilityLabel={cash ? `Efectivo ${money(cash.cash)}, retirar o depositar` : "Configurar efectivo"} style={[st.between, st.interactive]}
           onPress={() => open(cash ? { type: "cashTransfer" } : { type: "cashSetup" })}>
           <Text style={st.link}>{cash ? "Efectivo" : "Agregar efectivo"} ›</Text>
           <Text style={ui.label}>+ {money(cash?.cash ?? 0)}</Text>
         </Tap>
-        {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>− {money(goals.totalSaved)}</Text></View> : null}
+        {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>{reservedAmount(goals.totalSaved)}</Text></View> : null}
         <View style={[st.between, st.divider]}>
-          <Text style={ui.small}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
+          <Text style={[ui.small, { flex: 1 }]}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
         </View>
       </Card>
     </>
@@ -81,7 +82,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
 function Recent({ recent, onAll }: { recent: NonNullable<OverviewView["recent"]>; onAll: () => void }) {
   return (
     <Card>
-      <Row style={{ justifyContent: "space-between" }}>
+      <Row style={st.between}>
         <Eyebrow>Últimos movimientos</Eyebrow>
         <Tap accessibilityRole="button" onPress={onAll} hitSlop={8} style={st.linkButton}>
           <Text style={st.link}>Ver todos</Text>
@@ -497,6 +498,7 @@ export function SomaFundTab({ view, today }: { view?: SomaFundView; today: strin
 
 const st = StyleSheet.create({
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  interactive: { minHeight: 48 },
   breakdown: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 16, paddingHorizontal: 10, minHeight: 44 },
   light: { color: "#fff", fontSize: 14, fontWeight: "500", fontVariant: ["tabular-nums"] },
   free: { fontFamily: display, color: brand.forest, fontSize: 24 },

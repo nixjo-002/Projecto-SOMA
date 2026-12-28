@@ -1,5 +1,6 @@
+import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
 import { longDay, money, monthLong, plural } from "./format";
@@ -10,7 +11,7 @@ import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overvi
 import { MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { GhostButton, Segmented } from "./finance/kit";
+import { GhostButton, Segmented, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -20,7 +21,7 @@ import Tap from "../components/Tap";
 // por cobrar violeta, metas dorado.
 export const COLOR = { income: "#2E7D4F", expense: "#C2412D", payable: "#B7791F", receivable: "#7C5CBF" };
 
-export type FinanceTab = "summary" | "movements" | "plans" | "goals" | "loans" | "interest" | "somaFund";
+export type FinanceTab = "summary" | "movements" | "plans" | "goals" | "agenda" | "loans" | "interest" | "somaFund";
 
 const dateOnly = (value: string) => value.slice(0, 10);
 const monthTitle = (month: string) => `${monthLong(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`;
@@ -44,7 +45,7 @@ type Props = {
 
 export default function MemberFinance({ data, today, tab, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
 
-  const current = tab === "goals" ? "plans" : tab;
+  const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
   return (
@@ -77,7 +78,7 @@ export default function MemberFinance({ data, today, tab, onTab, account, onAcco
         />
       ) : null}
       {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
-      {current === "plans" ? <Planner key={tab} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
+      {current === "plans" ? <Planner key={tab} agenda={tab==="agenda"} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -187,7 +188,8 @@ function MoveChips({ moves, onMoves, groups, flows }: { moves: MoveFilter; onMov
 }
 
 /** El total de los gastos (o ingresos) del mes, cuántos son y sus categorías para quedarse con una. */
-function FlowCard({ breakdown, category, onCategory }: { breakdown: FlowBreakdown; category: string | null; onCategory: (key: string | null) => void }) {
+function FlowCard({ combined, breakdown, category, onCategory }: { combined: boolean; breakdown: FlowBreakdown; category: string | null; onCategory: (key: string | null) => void }) {
+  const [choosing, setChoosing] = useState(false);
   const income = breakdown.kind === "income";
   const color = income ? COLOR.income : COLOR.expense;
   const selected = category ? breakdown.categories.find((c) => c.key === category) : undefined;
@@ -200,7 +202,8 @@ function FlowCard({ breakdown, category, onCategory }: { breakdown: FlowBreakdow
           <Ionicons name={income ? "arrow-down" : "arrow-up"} size={20} color={color} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={ui.small} numberOfLines={1}>{selected ? selected.name : income ? "Total de ingresos" : "Total de gastos"}</Text>
+          <Text style={ui.small}>{income ? "Ingresos" : "Gastos"}{combined ? " · Banco y efectivo" : " del mes"}</Text>
+          {selected && <Text style={ui.label}>{selected.name}</Text>}
           <Text style={[st.flowTotal, { color }]} numberOfLines={1} adjustsFontSizeToFit>{money(amount)}</Text>
           <Text style={ui.small}>
             {plural(count, income ? "ingreso" : "gasto", income ? "ingresos" : "gastos")}
@@ -213,27 +216,41 @@ function FlowCard({ breakdown, category, onCategory }: { breakdown: FlowBreakdow
           {income ? `Además entraron ${money(breakdown.others)} de interés del banco y abonos de préstamos.` : `Además salieron ${money(breakdown.others)} en préstamos a otros.`}
         </Text>
       ) : null}
-      {breakdown.categories.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {[{ key: null, name: "Todas", color: brand.ink, amount: null as number | null }, ...breakdown.categories].map((c) => {
-            const on = c.key === category;
-            return (
-              <Tap
-                key={c.key ?? "all"}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={c.amount === null ? "Todas las categorías" : `${c.name}: ${money(c.amount)}`}
-                onPress={() => onCategory(on ? null : c.key)}
-                style={[st.chip, on && st.chipOn]}
-              >
-                {c.amount !== null ? <View style={[st.chipDot, { backgroundColor: c.color }]} /> : null}
-                <Text style={[st.chipText, on && { color: "#FFFFFF" }]}>{c.name}</Text>
-                {c.amount !== null ? <Text style={[st.chipAmount, on && { color: "rgba(255,255,255,0.8)" }]}>{money(c.amount)}</Text> : null}
-              </Tap>
-            );
-          })}
-        </ScrollView>
-      ) : null}
+      {(breakdown.categories.length > 1 || selected) && (
+        <>
+          <View style={ui.divider} />
+          <Tap accessibilityRole="button" accessibilityState={{ expanded: choosing }}
+            accessibilityLabel={selected ? `Cambiar categoría, ${selected.name}` : "Filtrar por categoría"}
+            onPress={() => setChoosing(true)} style={[ui.row, { minHeight: 48 }]}>
+            <Ionicons name="options-outline" size={20} color={brand.forest} />
+            <Text style={[ui.label, { flex: 1, color: brand.forest }]}>
+              {selected ? "Cambiar categoría" : "Filtrar por categoría"}
+            </Text>
+            <Ionicons name="chevron-down" size={18} color={brand.forest} />
+          </Tap>
+          {choosing && (
+            <Sheet visible title={income ? "Ingresos por categoría" : "Gastos por categoría"}
+              subtitle={combined ? "Banco y efectivo" : undefined} onClose={() => setChoosing(false)}>
+              <View accessibilityRole="radiogroup">
+                {[{ key: null, name: "Todas las categorías", color: brand.forest, amount: breakdown.total }, ...breakdown.categories].map(c => {
+                  const checked = c.key === (selected?.key ?? null);
+                  return (
+                    <Tap key={c.key ?? "all"} accessibilityRole="radio" accessibilityState={{ checked }}
+                      accessibilityLabel={`${c.name}, ${money(c.amount)}`}
+                      onPress={() => { setChoosing(false); onCategory(c.key); }}
+                      style={[ui.row, st.category]}>
+                      <Ionicons name={checked ? "radio-button-on" : "radio-button-off"} size={22}
+                        color={checked ? brand.forest : brand.muted} />
+                      <Text style={[ui.label, { flex: 1 }]}>{c.name}</Text>
+                      <Text style={[ui.amount, { maxWidth: "48%" }]} adjustsFontSizeToFit numberOfLines={1}>{money(c.amount)}</Text>
+                    </Tap>
+                  );
+                })}
+              </View>
+            </Sheet>
+          )}
+        </>
+      )}
     </Card>
   );
 }
@@ -244,7 +261,7 @@ type MovesProps = { data: MyFinance; today: string; onMonth: (delta: number) => 
 function rowSubtitle(row: StatementRow, account?: "bank" | "cash") {
   if (row.transfer) return row.account === "cash" ? (row.kind === "income" ? "Entró al efectivo" : "Salió del efectivo") : row.kind === "income" ? "Entró al banco" : "Salió del banco";
   const base = row.category ?? (row.kind === "income" ? "Ingreso" : "Gasto");
-  return row.account === "cash" && account !== "cash" ? `${base} · Efectivo` : base;
+  return account || !row.account ? base : `${base} · ${row.account === "cash" ? "Efectivo" : "Banco"}`;
 }
 
 function StatementLine({ row, account }: { row: StatementRow; account?: "bank" | "cash" }) {
@@ -284,10 +301,10 @@ function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
       ]).map((option) => {
         const on = account === option.id;
         return (
-          <Tap key={option.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { onAccount(option.id); props.onMoves(ALL_MOVES); }} style={[st.accountCard, on && st.accountCardOn]}>
+          <Tap key={option.id} accessibilityRole="tab" accessibilityLabel={`${option.label}, ${money(option.value)}`} accessibilityState={{ selected: on }} onPress={() => { onAccount(option.id); props.onMoves(ALL_MOVES); }} style={[st.accountCard, on && st.accountCardOn]}>
             <Row style={{ gap: 6 }}>
               <Ionicons name={option.icon} size={15} color={on ? brand.gold : brand.muted} />
-              <Text style={[ui.small, { fontWeight: "700" }, on && { color: brand.gold }]} numberOfLines={1}>{option.label}</Text>
+              <Text style={[ui.small, { fontWeight: "700" }, on && { color: brand.goldSoft }, { flex: 1 }]}>{option.label}</Text>
             </Row>
             <Text style={[st.accountValue, on && { color: "#FFFFFF" }]} numberOfLines={1} adjustsFontSizeToFit>{money(option.value)}</Text>
           </Tap>
@@ -295,7 +312,16 @@ function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
       })}
     </View>
   ) : null;
-  const body = cash && account === "cash" ? <CashMovements {...props} cash={cash} /> : data.account_view ? <AccountMovements {...props} view={data.account_view} /> : <BankMovements {...props} />;
+  // Al anular el último movimiento de una categoría, el total y las filas vuelven juntos a «Todas».
+  const { filter, category } = props.moves;
+  const breakdown = filter === "income" || filter === "expense" ? data.flows_view?.[filter] : null;
+  const moves = category && !breakdown?.categories.some(c => c.key === category)
+    ? { filter, category: null } : props.moves;
+  const body = cash && account === "cash"
+    ? <CashMovements {...props} moves={moves} cash={cash} />
+    : data.account_view
+      ? <AccountMovements {...props} moves={moves} view={data.account_view} />
+      : <BankMovements {...props} moves={moves} />;
   return (
     <>
       {picker}
@@ -314,9 +340,9 @@ function CashMovements({ data, today, onMonth, moves, onMoves, cash }: MovesProp
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals income={cash.income} expense={cash.expense} start={cash.monthStart} end={cash.monthEnd} current={current} />
+      <MonthlyTotals scope="Efectivo" income={cash.income} expense={cash.expense} start={cash.monthStart} end={cash.monthEnd} current={current} />
       <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
-      {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
+      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
@@ -348,9 +374,9 @@ function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
+      <MonthlyTotals scope={data.cash_view ? "Banco y efectivo" : undefined} income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
       <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
-      {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
+      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {view?.interest && moves.filter === "all" ? <InterestLine interest={view.interest} /> : null}
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
@@ -421,13 +447,13 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
   return (
     <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals income={view.income} expense={view.expense} start={view.monthStart} end={view.monthEnd} current={current}>
+      <MonthlyTotals scope="Banco con grupos" income={view.income} expense={view.expense} start={view.monthStart} end={view.monthEnd} current={current}>
         <Text style={ui.small}>Incluye grupos y SOMA. Los registros de grupo se corrigen en su origen.</Text>
         {view.somaFines > 0 ? <Text style={ui.small}>Multas a SOMA · {money(view.somaFines)} sin cambio de saldo</Text> : null}
       </MonthlyTotals>
       {view.interest && filter === "all" ? <InterestLine interest={view.interest} /> : null}
       <MoveChips moves={moves} onMoves={onMoves} groups flows={!!flows} />
-      {breakdown ? <FlowCard breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
+      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
@@ -457,8 +483,8 @@ const concepts: Record<string, string> = {
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
-function Planner({ data, open, today, goals }: Pick<Props, "data" | "today" | "open"> & { goals: boolean }) {
-  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : data.outlook ? "month" : "agenda");
+function Planner({ data, open, today, goals, agenda }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; agenda:boolean }) {
+  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : agenda ? "agenda" : data.outlook ? "month" : "agenda");
   const [index, setIndex] = useState(0);
   const [expanded, expand] = useState("");
   const m = data.outlook?.months[index];
@@ -482,18 +508,18 @@ function Planner({ data, open, today, goals }: Pick<Props, "data" | "today" | "o
             </Row>
             <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
               <Text style={ui.heroText}>Libre personal al cierre</Text>
-              <Text accessibilityLiveRegion="polite" style={{ fontFamily: display, color: m.free < 0 ? "#FFC1B7" : "#FFFFFF", fontSize: 34 }}>{money(m.free)}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={{ fontFamily: display, color: m.free < 0 ? "#FFC1B7" : "#FFFFFF", fontSize: 34 }}>{money(m.free)}</Text>
               {[
                 ["Mi parte en banco", money(m.ownBank)],
                 ["Efectivo", money(data.cash_view?.cash ?? 0)],
-                ["Reservado para metas", "−" + money(m.reserved)],
+                ["Reservado para metas", reservedAmount(m.reserved)],
               ].map(([label, value]) => (
                 <Row key={label} style={{ justifyContent: "space-between" }}>
-                  <Text style={ui.heroText}>{label}</Text><Text style={ui.heroText}>{value}</Text>
+                  <Text style={[ui.heroText, { flex: 1 }]}>{label}</Text><Text style={ui.heroText}>{value}</Text>
                 </Row>
               ))}
               <Row style={{ justifyContent: "space-between", paddingTop: 10, borderTopWidth: 1, borderColor: "#ffffff40" }}>
-                <Text style={ui.heroText}>Banco con grupos y SOMA</Text>
+                <Text style={[ui.heroText, { flex: 1 }]}>Banco con grupos y SOMA</Text>
                 <Text style={{ color: brand.gold, fontWeight: "800" }}>{money(m.bank)}</Text>
               </Row>
             </View>
@@ -699,16 +725,17 @@ function LoanCard({ loan, today, open }: { loan: PersonalLoan; today: string; op
 }
 
 // ------------------------------------------------------------------ piezas
-function MonthlyTotals({ income, expense, start, end, current, children }: {
-  income: number; expense: number; start?: number | null; end?: number | null;
+function MonthlyTotals({ scope, income, expense, start, end, current, children }: {
+  scope?: string; income: number; expense: number; start?: number | null; end?: number | null;
   current: boolean; children?: React.ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const detail = start != null && end != null;
   return (
     <Card style={{ gap: 10, paddingVertical: 12 }}>
+      {scope && <Text style={ui.eyebrow}>{scope}</Text>}
       <Tap accessibilityRole={detail ? "button" : undefined} accessibilityState={detail ? { expanded } : undefined}
-        accessibilityLabel={detail ? `Entró ${money(income)}, salió ${money(expense)}. Ver saldos del mes` : undefined}
+        accessibilityLabel={detail ? `Entró ${money(income)}, salió ${money(expense)}. ${expanded ? "Ocultar" : "Ver"} saldos del mes` : undefined}
         disabled={!detail} onPress={() => setExpanded(!expanded)} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         {([["Entró", income, COLOR.income], ["Salió", expense, COLOR.expense]] as const).map(([label, value, color]) => (
           <View key={label} style={{ flex: 1 }}>
@@ -720,7 +747,7 @@ function MonthlyTotals({ income, expense, start, end, current, children }: {
       </Tap>
       {expanded && detail ? (
         <>
-          <Row style={{ justifyContent: "space-between" }}>
+          <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
             <Text style={ui.small}>Inicio {money(start)}</Text><Text style={ui.small}>{current ? "Hoy" : "Cierre"} {money(end)}</Text>
           </Row>
           {children}
@@ -732,13 +759,13 @@ function MonthlyTotals({ income, expense, start, end, current, children }: {
 
 function Line({ color, title, subtitle, value, valueColor }: { color: string; title: string; subtitle: string; value: string; valueColor?: string }) {
   return (
-    <View style={st.line}>
+    <View accessible style={st.line}>
       <View style={[st.tag, { backgroundColor: color }]} />
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flexGrow: 1, flexBasis: 128, gap: 2 }}>
         <Text style={ui.label}>{title}</Text>
         <Text style={ui.small}>{subtitle}</Text>
       </View>
-      <Text style={[ui.amount, valueColor ? { color: valueColor } : null]}>{value}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.amount, st.lineAmount, valueColor ? { color: valueColor } : null]}>{value}</Text>
     </View>
   );
 }
@@ -766,11 +793,7 @@ const st = StyleSheet.create({
   accountValue: { fontFamily: display, fontSize: 19, color: brand.ink },
   flowIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   flowTotal: { fontFamily: display, fontSize: 28 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: "#F1EFE7" },
-  chipOn: { backgroundColor: brand.ink },
-  chipDot: { width: 9, height: 9, borderRadius: 5 },
-  chipText: { fontSize: 14, fontWeight: "700", color: brand.ink },
-  chipAmount: { fontSize: 13, color: brand.muted },
+  category: { minHeight: 60, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: brand.line },
   pending: { backgroundColor: "#FBF1DD", borderWidth: 1, borderColor: "#EAD7A6" },
   pendingIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#F3E2B8", alignItems: "center", justifyContent: "center" },
   pendingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#EAD7A6" },
@@ -785,11 +808,12 @@ const st = StyleSheet.create({
   tabTextOn: { color: "#FFFFFF" },
   monthNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   monthArrow: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
-  monthTitle: { fontFamily: display, fontSize: 20, color: brand.ink, textTransform: "capitalize" },
+  monthTitle: { flexShrink: 1, textAlign: "center", fontFamily: display, fontSize: 20, color: brand.ink, textTransform: "capitalize" },
   metricValue: { fontFamily: display, fontSize: 22 },
-  line: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 4, paddingVertical: 6 },
+  lineAmount: { marginLeft: "auto", maxWidth: "100%", fontVariant: ["tabular-nums"] },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3, minHeight: 36 },
-  action: { flex: 1, minHeight: 52, borderRadius: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: brand.forest, paddingHorizontal: 10 },
+  action: { flex: 1, paddingVertical: 10, minHeight: 52, borderRadius: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: brand.forest, paddingHorizontal: 10 },
   actionText: { fontFamily: display, fontSize: 16, color: brand.forest, textAlign: "center", flexShrink: 1 },
   // Los botones de una tarjeta se reparten el ancho: ninguno queda solo en una segunda fila.
   small: { flexGrow: 1, flexBasis: 0, minWidth: 72, minHeight: 44, borderRadius: 14, paddingHorizontal: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#F1EFE7" },

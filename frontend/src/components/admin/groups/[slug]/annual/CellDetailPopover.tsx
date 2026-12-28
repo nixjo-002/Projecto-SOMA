@@ -1,3 +1,4 @@
+import type { LoanRecord, GroupConfig, ChargeVoucher } from '@/app/admin/groups/[slug]/types';
 import React, { useState, useMemo } from 'react';
 import { ADVANCE_FEE_LABEL, isAdvanceFee } from '@/lib/advanceFee';
 import { createPortal } from 'react-dom';
@@ -18,13 +19,13 @@ interface CellDetailPopoverProps {
     fees: Fee[];
     chargeTypes: string[];
     conceptLabel: string;
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
-    loans?: any[];
+    loans?: LoanRecord[];
 }
 
 const loanIdOf = (fee: Fee): string | undefined =>
-    (fee as any).loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
+    fee.loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
 
 const typeLabel = (fee: Fee): string => {
     switch (fee.type) {
@@ -50,10 +51,10 @@ export default function CellDetailPopover({
 }: CellDetailPopoverProps) {
     const [lightbox, setLightbox] = useState<string | null>(null);
 
-    const loansMap = useMemo(() => new Map(loans.map((l: any) => [l.id, l])), [loans]);
+    const loansMap = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
     const userActiveLoanMap = useMemo(() => {
-        const m = new Map();
-        loans.forEach((l: any) => { if (l.status === 'active' || l.status === 'approved') m.set(l.user_id, l); });
+        const m = new Map<string, LoanRecord>();
+        loans.forEach((l) => { if (l.status === 'active' || l.status === 'approved') m.set(l.user_id, l); });
         return m;
     }, [loans]);
 
@@ -100,13 +101,13 @@ export default function CellDetailPopover({
 
     // Vouchers únicos (por url o id) a lo largo de los cargos de la celda.
     const vouchers = useMemo(() => {
-        const seen = new Map<string, any>();
+        const seen = new Map<string, ChargeVoucher>();
         items.forEach(({ fee }) => {
-            (fee.vouchers || []).forEach((v: any) => {
+            (fee.vouchers || []).forEach((v: ChargeVoucher) => {
                 const key = v.id || v.voucher_url || v.transaction_id || JSON.stringify(v);
                 if (!seen.has(key)) seen.set(key, v);
             });
-            if (fee.voucher_url && !Array.from(seen.values()).some((v: any) => v.voucher_url === fee.voucher_url)) {
+            if (fee.voucher_url && !Array.from(seen.values()).some((v: ChargeVoucher) => v.voucher_url === fee.voucher_url)) {
                 const key = 'url:' + fee.voucher_url;
                 if (!seen.has(key)) seen.set(key, { voucher_url: fee.voucher_url });
             }
@@ -121,7 +122,7 @@ export default function CellDetailPopover({
     const totalFine = items.reduce((s, i) => s + i.finePaid + i.fineLive, 0);
 
     const statusPill = (st: string) => {
-        const map: Record<string, { cls: string; label: string; icon: any }> = {
+        const map: Record<string, { cls: string; label: string; icon: import('lucide-react').LucideIcon }> = {
             paid: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-100', label: 'Pagado', icon: CheckCircle2 },
             partial: { cls: 'bg-amber-50 text-amber-700 border-amber-100', label: 'Parcial', icon: Clock },
             pending: { cls: 'bg-slate-50 text-slate-500 border-slate-200', label: 'Pendiente', icon: Clock },
@@ -136,7 +137,7 @@ export default function CellDetailPopover({
         );
     };
 
-    const imgUrl = (v: any) => v.voucher_url || v.url || v.image_url;
+    const imgUrl = (v: ChargeVoucher) => v.voucher_url || v.url || v.image_url;
 
     // Portal a document.body: evita que el modal padre (con backdrop-blur/scroll) capture
     // el posicionamiento `fixed` y lo empuje "hacia arriba" cuando el socio está abajo.

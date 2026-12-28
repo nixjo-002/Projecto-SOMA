@@ -1,3 +1,4 @@
+import type { GroupDetails, GroupConfig, LoanRecord } from '@/app/admin/groups/[slug]/types';
 import { useEffect, useMemo, useState } from 'react';
 import { useCachedResource } from '@/lib/memoryCache';
 import { useParams, useRouter } from 'next/navigation';
@@ -13,9 +14,9 @@ import { fetchMemberSummary, memberSummaryKey } from '@/lib/memberSummary';
 // todo lo derivado ya calculado: ahorro, lo que debe, lo pagado, su año y sus préstamos.
 interface MemberSummary {
     fees?: RawCharge[];
-    loans?: any[];
-    group?: any;
-    groupConfig?: any;
+    loans?: (import('@/lib/memberFinance').MemberLoan & Pick<LoanRecord, 'interest_rate' | 'amount'>)[];
+    group?: GroupDetails;
+    groupConfig?: GroupConfig;
 }
 
 function readUser(): { id: string | null; firstName: string } {

@@ -1,0 +1,10 @@
+food,MORNING,40,900,false
+food,PEARL,31,900,false
+food,CLAY,31,900,false
+perfume,MORNING,59,1293,false
+perfume,PEARL,66,1293,false
+perfume,CLAY,64,1293,false
+ceramic,MORNING,37,900,false
+ceramic,PEARL,31,900,false
+ceramic,CLAY,39,900,false
+INSTRUMENTATION_CODE: -1

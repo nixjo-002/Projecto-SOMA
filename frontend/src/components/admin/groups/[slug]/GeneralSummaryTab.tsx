@@ -1,5 +1,7 @@
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import React, { useState, useEffect } from 'react';
 import { Wallet, TrendingUp, Landmark, DollarSign, Gift, Briefcase, Percent, AlertTriangle, Banknote, ArrowLeft, ArrowRight, Calendar, Target, CheckCircle2, Plus, type LucideIcon } from 'lucide-react';
+import { mobileDollars } from '@/lib/mobileDollars';
 import LiquidityDetailModal from './LiquidityDetailModal';
 import CashStatement from './cash-statement/CashStatement';
 import InterestAdjustmentsModal from './InterestAdjustmentsModal';
@@ -52,6 +54,7 @@ interface MonthlyMetrics {
 }
 
 export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: GeneralSummaryTabProps) {
+    const embedded = useMobileAdminShell();
     const year = cycleYear ?? new Date().getFullYear();
     const [selectedDate, setSelectedDate] = useState(() => new Date(year, year === new Date().getFullYear() ? new Date().getMonth() : year < new Date().getFullYear() ? 11 : 0, 1));
     const [metrics, setMetrics] = useState<MonthlyMetrics | null>(null);
@@ -159,7 +162,7 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
         };
     }, [groupId, selectedYear, selectedMonthIndex, metricsRefreshKey]);
 
-    const fmt = (n: number) => '$' + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt = embedded ? mobileDollars : (n: number) => '$' + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const getProjected = (typeOptions: readonly string[]) => {
         if (!metrics) return 0;
@@ -318,6 +321,9 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500 max-w-7xl mx-auto pb-8">
+            {embedded ? (
+                <h2 className="font-display text-[22px] font-extrabold text-[#13251A]">Resumen financiero</h2>
+            ) : (
             <div>
                 <h2 className="text-3xl font-black text-slate-800 tracking-tighter flex items-center gap-3">
                     <TrendingUp className="w-8 h-8 text-emerald-600" />
@@ -325,9 +331,25 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                 </h2>
                 <p className="text-slate-500 font-medium mt-1">Métricas avanzadas, liquidez global y rendimiento proyectado mensual.</p>
             </div>
+            )}
 
             {/* SECTION 1: Global Status */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {embedded ? (
+                    <button type="button" onClick={() => setShowLiquidityModal(true)}
+                        className="rounded-[26px] bg-[#1E4D2B] p-5 text-left text-white">
+                        <span className="block text-xs font-bold uppercase tracking-widest text-[#E9D9AE]">Capital disponible</span>
+                        <span className="mt-1 block font-display text-3xl font-extrabold tabular-nums">
+                            {isLoading || carryoverPrevMonth === null ? '…' : fmt(availableCapital)}
+                        </span>
+                        <span className="mt-2 block text-sm leading-5 text-white/90">
+                            Saldo anterior {carryoverPrevMonth === null ? '…' : fmt(carryoverPrevMonth)} más ingresos de {MONTH_NAMES[selectedDate.getMonth()].toLowerCase()}, menos administración, préstamos, movimientos y devoluciones.
+                        </span>
+                        <span className="mt-3 flex items-center justify-between border-t border-white/25 pt-3 font-bold">
+                            Ver detalle y ajustes <ArrowRight size={18} aria-hidden />
+                        </span>
+                    </button>
+                ) : (
                 <div
                     onClick={() => setShowLiquidityModal(true)}
                     className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-5 relative overflow-hidden shadow-xl shadow-slate-900/10 text-left transition-all hover:scale-[1.01] active:scale-95 group/card cursor-pointer select-none"
@@ -354,6 +376,7 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                         </div>
                     </div>
                 </div>
+                )}
                 {loansVisible && <>
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
                     <p className="text-rose-600 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">

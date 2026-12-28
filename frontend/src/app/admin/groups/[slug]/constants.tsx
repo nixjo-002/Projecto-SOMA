@@ -5,7 +5,7 @@ import {
     ShieldCheck, Gift, PartyPopper
 } from 'lucide-react';
 
-export const ICON_MAP: any = {
+export const ICON_MAP: Record<string, typeof Wallet> = {
     PiggyBank, Wallet, Vault, Banknote, Home, Car, Building2, Landmark,
     Briefcase, TrendingUp, PieChart, Target, Diamond, Crown, Award, ShieldCheck
 };

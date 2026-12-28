@@ -1,11 +1,12 @@
+import type { RegistrationFields } from './useRegistrationLogic';
 import { useState } from 'react';
 import { CreditCard, Lock, Eye, EyeOff, AlertCircle, Check } from 'lucide-react';
 import { passwordChecks } from '@/lib/accountActivation';
 
 interface AuthSectionProps {
-    formData: any;
-    errors: any;
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    formData: RegistrationFields['formData'];
+    errors: RegistrationFields['errors'];
+    onChange: (e: { target: Pick<HTMLInputElement, 'name' | 'value'> }) => void;
     onBlur: (e: React.FocusEvent<HTMLInputElement>) => void;
 }
 
@@ -26,7 +27,7 @@ export default function AuthSection({ formData, errors, onChange, onBlur }: Auth
                         onChange={(e) => {
                             // Only clean numbers wrapper
                             const val = e.target.value.replace(/\D/g, '');
-                            if (val.length <= 10) onChange({ target: { name: 'cedula', value: val } } as any);
+                            if (val.length <= 10) onChange({ target: { name: 'cedula', value: val } });
                         }}
                         onBlur={onBlur}
                         className={`w-full pl-12 pr-4 py-4 bg-slate-50 border rounded-xl focus:ring-2 outline-none transition-all text-slate-900 placeholder-slate-400 font-medium tracking-widest ${errors.cedula ? 'border-red-500 focus:ring-red-200' : 'border-slate-200 focus:ring-emerald-500/20 focus:border-emerald-500'}`}

@@ -1,11 +1,12 @@
+import type { GroupConfig } from '@/app/admin/groups/[slug]/types';
 import React from 'react';
 import { X } from 'lucide-react';
-import { motion, AnimatePresence } from '@/components/ui/motion';
+import { motion } from '@/components/ui/motion';
 
 interface FineExplanationModalProps {
     fineExplanation: { show: boolean; chargeType: string; amount: number; fullAmount?: number; dueDate: string; daysOverdue: number; fineType: string; fineAmount: number; memberName: string; } | null;
     onClose: () => void;
-    groupConfig: any;
+    groupConfig: GroupConfig;
 }
 
 export default function FineExplanationModal({
@@ -92,13 +93,13 @@ export default function FineExplanationModal({
                             {fineExplanation.fineType === 'fixed' && (
                                 <div className="flex justify-between text-xs">
                                     <span className="text-rose-600 font-medium">Multa fija:</span>
-                                    <span className="font-bold text-rose-700">${parseFloat(fineConfig.fineAmount || 0).toFixed(2)}</span>
+                                    <span className="font-bold text-rose-700">${parseFloat(String(fineConfig.fineAmount || 0)).toFixed(2)}</span>
                                 </div>
                             )}
 
                             {/* Percentage fixed */}
                             {fineExplanation.fineType === 'percentage_fixed' && (() => {
-                                const pct = parseFloat(fineConfig.finePercentage || 0);
+                                const pct = parseFloat(String(fineConfig.finePercentage || 0));
                                 const result = Number(fineExplanation.amount) * (pct / 100);
                                 return (
                                     <div className="flex justify-between text-xs">
@@ -110,7 +111,7 @@ export default function FineExplanationModal({
 
                             {/* Daily simple */}
                             {fineExplanation.fineType === 'daily_simple' && (() => {
-                                const dailyPct = parseFloat(fineConfig.fineDailyPercentage || 0);
+                                const dailyPct = parseFloat(String(fineConfig.fineDailyPercentage || 0));
                                 const dailyAmount = Number(fineExplanation.amount) * (dailyPct / 100);
                                 const total = dailyAmount * fineExplanation.daysOverdue;
                                 return (
@@ -129,8 +130,8 @@ export default function FineExplanationModal({
 
                             {/* Step cumulative */}
                             {fineExplanation.fineType === 'step_cumulative' && (() => {
-                                const initialPct = parseFloat(fineConfig.fineInitialPercentage || 0);
-                                const dailyPct = parseFloat(fineConfig.fineDailyPercentageStep || 0);
+                                const initialPct = parseFloat(String(fineConfig.fineInitialPercentage || 0));
+                                const dailyPct = parseFloat(String(fineConfig.fineDailyPercentageStep || 0));
                                 const initialAmount = Number(fineExplanation.amount) * (initialPct / 100);
                                 const daysAfterFirst = Math.max(0, fineExplanation.daysOverdue - 1);
                                 const dailyAmount = Number(fineExplanation.amount) * (dailyPct / 100);

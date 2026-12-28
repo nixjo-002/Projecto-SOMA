@@ -1,3 +1,5 @@
+import { mobileDollars } from '@/lib/mobileDollars';
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -11,7 +13,7 @@ import MemberFineDetailModal, { FineSelection } from './MemberFineDetailModal';
 import { chargeName, legacyFineOrigin, periodName } from '@/lib/fineHistory';
 import { useStatementDownload } from '@/components/user/panel/StatementDownload';
 
-const money = (value: number | string | null | undefined) => new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' }).format(Number(value) || 0);
+const webDollars = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
 const date = (value: string | null | undefined) => {
     if (!value) return 'Sin fecha registrada';
     const day = value.slice(0, 10);
@@ -54,6 +56,10 @@ function StatCard({ icon: Icon, label, value, detail, tone }: { icon: LucideIcon
 }
 
 export default function MemberReportPanel({ groupId, member, cycleYear, groupConfig, onBack }: { groupId: string; member: Member; cycleYear?: number; groupConfig?: Record<string, unknown> | null; onBack?: () => void }) {
+    const embedded = useMobileAdminShell();
+    const money = (value: number | string | null | undefined) => embedded
+        ? mobileDollars(Number(value) || 0)
+        : webDollars.format(Number(value) || 0);
     const [report, setReport] = useState<MemberReportData>(emptyReport);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -154,10 +160,14 @@ export default function MemberReportPanel({ groupId, member, cycleYear, groupCon
     };
 
     return <div className="space-y-7 pb-10">
-        <header className="relative overflow-hidden rounded-[28px] bg-[#0b6755] text-white shadow-xl shadow-emerald-900/10">
+        <header className={embedded
+            ? 'relative overflow-hidden rounded-[24px] bg-[#1E4D2B] text-white'
+            : 'relative overflow-hidden rounded-[28px] bg-[#0b6755] text-white shadow-xl shadow-emerald-900/10'}>
+            {!embedded && <>
             <div className="pointer-events-none absolute -right-16 -top-28 h-80 w-80 rounded-full border-[48px] border-white/5" aria-hidden="true" />
             <div className="pointer-events-none absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-[#0e9274]/40 blur-3xl" aria-hidden="true" />
-            <div className="relative p-6 sm:p-8 lg:p-10">
+            </>}
+            <div className={embedded ? 'relative p-5' : 'relative p-6 sm:p-8 lg:p-10'}>
                 {onBack && <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition-colors hover:bg-white/20"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Volver a Miembros</button>}
                 <div className="flex flex-wrap items-start gap-5 sm:gap-6">
                     <GroupAvatar member={member} size={64} />

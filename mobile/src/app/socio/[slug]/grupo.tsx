@@ -1,9 +1,10 @@
+import { FieldInput } from "../../../components/FieldInput";
 import { Avatar } from "../../../member/Avatar";
 import { LoanRequests } from "../../../member/LoanRequests";
 import { GroupResults } from "../../../member/GroupResults";
 import { Segmented } from "../../../member/finance/kit";
 import React from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Tap from "../../../components/Tap";
 import { money } from "../../../member/format";
@@ -154,12 +155,11 @@ export default function MemberGroupInfo() {
             </Tap>
             {section === "members" && (
               <>
-                <TextInput
+                <FieldInput
                   accessibilityLabel="Buscar integrante"
                   placeholder="Buscar por nombre o apellido"
                   value={search}
                   onChangeText={setSearch}
-                  style={[ui.text, { backgroundColor: brand.paper, padding: 14, borderRadius: 14 }]}
                 />
                 {!data.roster.some((m) => normalize(m.name).includes(normalize(search.trim()))) && (
                   <Text style={ui.text}>Sin coincidencias</Text>

@@ -1,5 +1,6 @@
+import { FieldInput } from "../components/FieldInput";
 import { useEffect, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { api, type Session } from "../api";
 import { brand } from "../brand";
 import { money, periodName } from "../member/format";
@@ -145,18 +146,12 @@ export function LoanChanges({
                 Confirma solo si ya recibiste el dinero. Se registrará el pago
                 en caja y se descontará el interés futuro.
               </Text>
-              <TextInput
+              <FieldInput
                 placeholder="Monto recibido"
                 accessibilityLabel="Monto recibido"
                 keyboardType="decimal-pad"
                 value={received}
                 onChangeText={type}
-                style={{
-                  padding: 16,
-                  borderWidth: 1,
-                  borderColor: brand.forest,
-                  borderRadius: 16,
-                }}
               />
             </>
           ) : (

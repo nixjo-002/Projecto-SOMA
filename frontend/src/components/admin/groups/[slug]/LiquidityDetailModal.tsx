@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { X, Plus, Trash2, ArrowUpCircle, ArrowDownCircle, Info, Calculator, LayoutList, Users } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { toast } from 'sonner';
@@ -114,9 +114,10 @@ export default function LiquidityDetailModal({
     const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped');
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
+    const loadMovements = useEffectEvent(() => { void fetchMovements(); });
     useEffect(() => {
         if (isOpen && groupId) {
-            fetchMovements();
+            loadMovements();
         }
     }, [isOpen, groupId]);
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useEffectEvent } from 'react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { X, Users, Check, Search, Loader2 } from 'lucide-react';
 import { formatMemberName } from '@/lib/memberName';
@@ -7,6 +7,7 @@ import { formatPersonName } from '@/lib/memberName';
 import { somaAlert } from '@/components/ui/SomaDialog';
 
 interface User {
+    is_active?: boolean;
     id: string;
     first_name: string;
     last_name: string;
@@ -32,11 +33,12 @@ export default function AddMembersModal({ isOpen, onClose, onSuccess, groupSlug,
     const [guarantors, setGuarantors] = useState<Array<{ id: string; name: string }>>([]);
     const [guarantorId, setGuarantorId] = useState('');
 
+    const loadUsers = useEffectEvent(() => { void fetchUsers(); });
     useEffect(() => {
         if (isOpen) {
             setSelectedUsers(new Set());
             setGuarantorId('');
-            fetchUsers();
+            loadUsers();
             fetch(`/api/admin/groups/${groupSlug}/responsibilities`)
                 .then(res => res.ok ? res.json() as Promise<ResponsibilitiesResponse> : null)
                 .then(data => setGuarantors((data?.members ?? []).filter(m => m.canGuarantee.eligible)
@@ -44,7 +46,7 @@ export default function AddMembersModal({ isOpen, onClose, onSuccess, groupSlug,
                     .sort((a, b) => a.name.localeCompare(b.name))))
                 .catch(() => setGuarantors([]));
         }
-    }, [isOpen]);
+    }, [isOpen, groupSlug]);
 
     const fetchUsers = async () => {
         setLoading(true);
@@ -53,7 +55,7 @@ export default function AddMembersModal({ isOpen, onClose, onSuccess, groupSlug,
             if (res.ok) {
                 const data = await res.json();
                 // Filter out users already in the group
-                const filtered = data.filter((u: any) => u.is_active && !existingMemberIds.has(u.id));
+                const filtered = data.filter((u: User) => u.is_active && !existingMemberIds.has(u.id));
                 setAvailableUsers(filtered);
             }
         } catch (e) {

@@ -1,3 +1,4 @@
+import type { LoanRecord, Member, Fee } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useMemo } from 'react';
 import { Banknote, XCircle, CheckCircle2, Clock, TrendingUp, RefreshCw, Trash2, Calendar, History as HistoryIcon } from 'lucide-react';
@@ -8,11 +9,11 @@ import { loanHasPayments } from './LoanSummaryView';
 interface LoanHistoryModalProps {
     isOpen: boolean;
     onClose: () => void;
-    loans: any[];
-    fees: any[];
-    members: any[];
+    loans: LoanRecord[];
+    fees: Fee[];
+    members: Member[];
     getAvatarColor: (first: string, last: string) => string;
-    onRestructure: (loan: any) => void;
+    onRestructure: (loan: LoanRecord) => void;
     onDelete: (loan: { id: string; memberName: string; amount: number }) => void;
 }
 
@@ -47,7 +48,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
     const activeGroup = sortedLoans.filter(l => l.status === 'active' || l.status === 'approved');
     const finishedGroup = sortedLoans.filter(l => l.status !== 'active' && l.status !== 'approved');
 
-    const renderLoanCard = (loan: any, isActive: boolean) => {
+    const renderLoanCard = (loan: LoanRecord, isActive: boolean) => {
         const member = members.find(m => m.id === loan.user_id);
 
         const amount = Number(loan.amount);
@@ -211,7 +212,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
 }
 
 function StatusBadge({ status }: { status: string }) {
-    const configs: Record<string, { label: string, color: string, icon: any }> = {
+    const configs: Record<string, { label: string, color: string, icon: import('lucide-react').LucideIcon }> = {
         pending: { label: 'Pendiente', color: 'bg-amber-50 text-amber-700 border-amber-100', icon: Clock },
         approved: { label: 'Aprobado', color: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: CheckCircle2 },
         active: { label: 'Activo', color: 'bg-emerald-50 text-emerald-700 border-emerald-100', icon: TrendingUp },

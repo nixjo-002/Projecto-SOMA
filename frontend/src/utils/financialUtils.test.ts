@@ -41,16 +41,16 @@ describe('getFineConfig', () => {
 describe('checkOverdue', () => {
   const due = '2026-07-15T04:59:59.000Z'; // fin del 15 en Ecuador
   it('no vencido si el estado es paid', () => {
-    expect(checkOverdue({ type: 'fee', status: 'paid', due_date: due } as any, new Date('2026-08-01T12:00:00Z'))).toBe(false);
+    expect(checkOverdue({ type: 'fee', status: 'paid', due_date: due }, new Date('2026-08-01T12:00:00Z'))).toBe(false);
   });
   it('adminFee, fine y loan_capital nunca vencen (no generan multa)', () => {
     const later = new Date('2026-09-01T12:00:00Z');
-    expect(checkOverdue({ type: 'adminFee', status: 'pending', due_date: due } as any, later)).toBe(false);
-    expect(checkOverdue({ type: 'fine', status: 'pending', due_date: due } as any, later)).toBe(false);
-    expect(checkOverdue({ type: 'loan_capital', status: 'pending', due_date: due } as any, later)).toBe(false);
+    expect(checkOverdue({ type: 'adminFee', status: 'pending', due_date: due }, later)).toBe(false);
+    expect(checkOverdue({ type: 'fine', status: 'pending', due_date: due }, later)).toBe(false);
+    expect(checkOverdue({ type: 'loan_capital', status: 'pending', due_date: due }, later)).toBe(false);
   });
   it('un fee pendiente sí vence pasada la fecha', () => {
-    expect(checkOverdue({ type: 'fee', status: 'pending', due_date: due } as any, new Date('2026-07-20T12:00:00Z'))).toBe(true);
+    expect(checkOverdue({ type: 'fee', status: 'pending', due_date: due }, new Date('2026-07-20T12:00:00Z'))).toBe(true);
   });
 });
 

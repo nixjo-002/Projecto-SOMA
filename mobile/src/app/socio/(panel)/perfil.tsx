@@ -1,3 +1,5 @@
+import { Renewals } from "../../../member/Renewals";
+
 import { MascotOptions } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -141,7 +143,7 @@ export default function MemberProfileScreen() {
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
       <View style={[st.top, { paddingTop: insets.top + 8 }]}>
-        <Text style={st.heading}>Mi perfil</Text>
+        <Text accessibilityRole="header" style={st.heading}>Mi perfil</Text>
       </View>
       {!profile ? (
         <Loading error={offline ? "Tu perfil se ve con internet." : error} onRetry={offline ? undefined : () => void load()} />
@@ -158,28 +160,27 @@ export default function MemberProfileScreen() {
               {profile.since ? <Text style={[ui.heroText, { fontSize: 14 }]}>{profile.since}</Text> : null}
             </View>
           </Hero>
-          <Card><Eyebrow>Experiencia de SOMA en este teléfono</Eyebrow><MascotOptions /></Card>
+          {session && !offline && <Renewals key={session.user.id} session={session} />}
 
-          <Card>
-            <Eyebrow>¿Cómo quieres que te llamemos?</Eyebrow>
-            <Tap accessibilityRole="button" onPress={() => setDialog({ kind: "nickname" })} style={st.rowPress}>
-              <View style={st.rowIcon}><Ionicons name="happy-outline" size={22} color={brand.forest} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={ui.label}>{profile.nickname || "Sin apodo"}</Text>
-                <Text style={ui.small}>Así te saludamos: Hola, {profile.greeting}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-            </Tap>
-          </Card>
 
           <Card>
             <Eyebrow>Tus datos</Eyebrow>
-            {profile.rows.map((row, index) => (
+            <Tap accessibilityRole="button" accessibilityHint="Editar apodo" onPress={() => setDialog({ kind: "nickname" })} style={st.rowPress}>
+              <View style={st.rowIcon}><Ionicons name="happy-outline" size={22} color={brand.forest} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.rowLabel}>Apodo</Text>
+                <Text style={ui.label}>{profile.nickname || "Sin apodo"}</Text>
+                <Text style={st.action}>Cambiar apodo</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={brand.forest} />
+            </Tap>
+            {profile.rows.map((row) => (
               <View key={row.key}>
-                {index ? <View style={ui.divider} /> : null}
+                <View style={ui.divider} />
                 <Tap
                   accessibilityRole="button"
-                  accessibilityLabel={`${row.label}: ${row.value}. ${row.pending ? "En revisión" : row.action}`}
+                  accessibilityState={{ disabled: !!row.pending }}
+                  accessibilityLabel={[row.label, row.value, row.badge, row.hint, row.pending ? "En revisión" : row.action].filter(Boolean).join(". ")}
                   disabled={!!row.pending}
                   onPress={() => {
                     if (row.kind === "email") setDialog({ kind: "email" });
@@ -202,8 +203,8 @@ export default function MemberProfileScreen() {
                 </Tap>
                 {row.pending ? (
                   <View style={st.pending}>
-                    <Text style={st.pendingText}>{row.pending.text} La respuesta aparecerá aquí, en tu perfil.</Text>
-                    <Tap accessibilityRole="button" onPress={() => cancelRequest(row)} hitSlop={8} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+                    <Text style={st.pendingText}>{row.pending.text}</Text>
+                    <Tap accessibilityRole="button" accessibilityLabel={`Cancelar solicitud de cambio de ${row.label}`} onPress={() => cancelRequest(row)} hitSlop={8} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
                       <Text style={st.cancel}>Cancelar solicitud</Text>
                     </Tap>
                   </View>
@@ -215,8 +216,8 @@ export default function MemberProfileScreen() {
           {profile.history.length ? (
             <Card>
               <Eyebrow>Tus solicitudes recientes</Eyebrow>
-              {profile.history.map((item) => (
-                <View key={item.id} style={st.history}>
+              {profile.history.map((item, index) => (
+                <View key={item.id} style={[st.history, index > 0 && st.historyDivider]}>
                   <Text style={[st.status, item.status === "approved" ? st.statusOk : item.status === "rejected" ? st.statusNo : null]}>{item.statusText}</Text>
                   <Text style={ui.text}>{item.text}</Text>
                   {item.note ? <Text style={ui.small}>«{item.note}»</Text> : null}
@@ -225,14 +226,15 @@ export default function MemberProfileScreen() {
             </Card>
           ) : null}
 
+          <Card><Eyebrow>Preferencias del teléfono</Eyebrow><MascotOptions /></Card>
+
           <Card>
             <Eyebrow>Seguridad</Eyebrow>
             <Tap accessibilityRole="button" onPress={() => setDialog({ kind: "password" })} style={st.rowPress}>
               <View style={st.rowIcon}><Ionicons name="key-outline" size={21} color={brand.forest} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={ui.label}>Contraseña</Text>
-                <Text style={ui.small}>Con ella entras en la web y cuando el celular la pide.</Text>
-                <Text style={st.action}>Cambiar</Text>
+                <Text style={ui.label}>Cambiar contraseña</Text>
+                <Text style={ui.small}>Para la app y la web de SOMA</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={brand.forest} />
             </Tap>
@@ -292,13 +294,13 @@ function AvatarSheet({ profile, send, onClose }: { profile: ProfileView; send: S
   const options = [{ id: null as string | null, label: "Mis iniciales" }, ...profile.avatars];
   return (
     <Sheet visible title="Elige tu avatar" busy={busy} onClose={onClose}>
-      <View style={st.grid}>
+      <View style={st.grid} accessibilityRole="radiogroup" accessibilityLabel="Avatar">
         {options.map((option) => {
           const on = choice === option.id;
           return (
             <Tap key={option.id ?? "iniciales"} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={option.label} onPress={() => setChoice(option.id)} style={[st.option, on && st.optionOn]}>
               <Avatar avatar={option.id} initials={profile.initials} size={64} />
-              <Text style={[st.optionText, on && { color: brand.forest }]} numberOfLines={1}>{option.label}</Text>
+              <Text style={[st.optionText, on && { color: brand.forest }]}>{option.label}</Text>
             </Tap>
           );
         })}
@@ -469,21 +471,22 @@ const st = StyleSheet.create({
   hello: { fontFamily: display, fontSize: 30, color: "#FFFFFF", textAlign: "center" },
   rowPress: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 6 },
   rowIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: brand.paper, alignItems: "center", justifyContent: "center" },
-  rowLabel: { fontSize: 12, fontWeight: "800", letterSpacing: 1, color: brand.muted, textTransform: "uppercase" },
+  rowLabel: { fontSize: 13, fontWeight: "500", color: brand.muted },
   badge: { fontSize: 13, color: brand.forest, fontWeight: "800" },
-  action: { color: brand.forest, fontWeight: "800", fontSize: 15, marginTop: 2 },
-  pending: { backgroundColor: brand.goldWash, borderRadius: 16, padding: 12, marginBottom: 6, marginLeft: 54, gap: 2 },
-  pendingText: { color: "#5B4410", fontSize: 14, lineHeight: 19 },
-  cancel: { color: "#C2412D", fontWeight: "800", fontSize: 14 },
-  history: { backgroundColor: brand.paper, borderRadius: 16, padding: 12, gap: 2 },
-  status: { alignSelf: "flex-start", fontSize: 12, fontWeight: "800", color: brand.muted, backgroundColor: "#EFEDE6", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
-  statusOk: { color: brand.forest, backgroundColor: "#E7EFE6" },
-  statusNo: { color: "#C2412D", backgroundColor: "#FDF3F1" },
+  action: { color: brand.forest, fontWeight: "600", fontSize: 14, marginTop: 3 },
+  pending: { marginTop: 6, borderLeftWidth: 2, borderLeftColor: brand.gold, paddingLeft: 12, marginLeft: 20 },
+  pendingText: { color: "#5B4410", fontSize: 14, lineHeight: 20 },
+  cancel: { color: "#A53522", fontWeight: "700", fontSize: 14 },
+  history: { gap: 4 },
+  historyDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: brand.line, paddingTop: 12 },
+  status: { fontSize: 14, fontWeight: "700", color: brand.muted },
+  statusOk: { color: brand.forest },
+  statusNo: { color: "#A53522" },
   logout: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48 },
   logoutText: { color: "#C2412D", fontWeight: "800", fontSize: 16 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between" },
   option: { width: "31%", alignItems: "center", gap: 4, borderRadius: 18, paddingVertical: 10, borderWidth: 2, borderColor: "transparent" },
   optionOn: { borderColor: brand.forest, backgroundColor: "#E7EFE6" },
-  optionText: { fontSize: 12, fontWeight: "700", color: brand.muted },
+  optionText: { textAlign: "center", fontSize: 13, fontWeight: "700", color: brand.muted },
   code: { textAlign: "center", fontFamily: display, fontSize: 26, letterSpacing: 8 },
 });

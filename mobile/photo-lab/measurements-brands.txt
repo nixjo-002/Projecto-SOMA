@@ -1,0 +1,17 @@
+profiles=ok
+food,MORNING,239,900,false
+food,PEARL,59,900,false
+food,CLAY,67,900,false
+food,WOOD,59,900,false
+food,MARBLE,38,900,false
+perfume,MORNING,84,1293,false
+perfume,PEARL,53,1293,false
+perfume,CLAY,52,1293,false
+perfume,WOOD,39,1293,false
+perfume,MARBLE,37,1293,false
+ceramic,MORNING,32,900,false
+ceramic,PEARL,28,900,false
+ceramic,CLAY,27,900,false
+ceramic,WOOD,31,900,false
+ceramic,MARBLE,34,900,false
+INSTRUMENTATION_CODE: -1

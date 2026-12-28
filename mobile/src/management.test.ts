@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -97,4 +97,25 @@ it("abre herramientas y capital sin perder la Caja del grupo", async () => {
     expect(groupBackPath(at(path))).toBe(parent);
     expect(managementBackPath(at(path), null)).toBe(parent);
   }
+});
+
+it("abre la revisión desde Caja sin alterar las rutas de pago o informes", () => {
+  const id = "e4d652b1-b87d-44e3-8db5-cdfab13db50e";
+  expect(managementHandoff(groupPath("sol", "pagos", id))).toBe(groupPath("sol", "pagos"));
+  for (const path of [paymentPath("sol", id, id), groupPath("sol", "reportes"), "/admin", "/admin/groups/sol?tab=pagos&review=bad"])
+    expect(managementHandoff(path)).toBe(path);
+});
+
+it("preserves the active tab but lets members and payments return to their list", () => {
+  const panel = groupPath("sol", "overview");
+  const at = (path: string) => managementLocation(origin + path, origin);
+  expect(samePanel(at(panel), panel)).toBe(true);
+  expect(samePanel(at(panel + "&profile=ana"), panel)).toBe(false);
+  expect(samePanel(at(paymentPath("sol", "ana")), groupPath("sol", "pagos"))).toBe(false);
+  expect(samePanel(at(panel), groupPath("luna", "overview"))).toBe(false);
+});
+
+it("opens the native services panel only on its exact route", () => {
+  expect(managementLocation(origin + "/admin/subscriptions", origin)?.panel).toBe("services");
+  expect(validManagementPath("/admin/subscriptions/proof")).toBe(false);
 });

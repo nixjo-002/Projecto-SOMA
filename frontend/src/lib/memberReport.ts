@@ -1,5 +1,5 @@
 export interface ReportCharge {
-    rules_config?: Record<string, any>;
+  rules_config?: import('@/utils/financialUtils').FineRules;
   id: string;
   type: string;
   amount: string | number;

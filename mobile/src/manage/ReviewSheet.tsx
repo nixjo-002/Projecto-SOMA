@@ -1,10 +1,13 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import Tap from "../components/Tap";
+import { AmountRow } from "./PaymentBreakdown";
 import { SomaMascot } from "../components/SomaMascot";
 import { adminFeedback } from "./adminFeedback";
-import { receiptImage } from "./receiptImage";
+import { ReceiptPreview } from "./ReceiptPreview";
 import { LoanAdjustment } from "./LoanAdjustment";
 import { ManualPayment } from "./ManualPayment";
 import { useEffect, useRef, useState } from "react";
-import { Image, Text, View, StyleSheet } from "react-native";
+import { Text, View, StyleSheet } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import { brand, display } from "../brand";
 import { Sheet, PrimaryButton, GhostButton, TextBox, Field, FormError, Note } from "../member/finance/kit";
@@ -42,6 +45,24 @@ const sample: Preview = {
   reason: "Compra de materiales",
   rows: ["01", "02", "03"].map((m) => ({ period: "2027-" + m, total: 115 })),
 };
+function ReviewOption({ icon, label, hint, onPress }: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  hint?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Tap accessibilityRole="button" onPress={onPress} style={s.option}>
+      <Ionicons name={icon} size={21} color={brand.forest} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={s.strong}>{label}</Text>
+        {hint && <Text style={s.caption}>{hint}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+    </Tap>
+  );
+}
+
 export function ReviewSheet({
   items,
   session,
@@ -69,8 +90,7 @@ export function ReviewSheet({
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [image, loaded] = useState<"loading" | "ok" | "failed">("loading");
-  const [zoom, expand] = useState(false);
+  const [imageReady, loaded] = useState(false);
   const [end] = useState(() => onSessionEnd);
   useEffect(() => {
     if (!session || receipt) return;
@@ -90,6 +110,7 @@ export function ReviewSheet({
   }, [session, base, receipt, end]);
   const negative = action === "reject" || action === "dismiss";
   const start = (a: Action | null) => {
+    loaded(false);
     choose(a);
     write("");
     fail("");
@@ -225,10 +246,10 @@ export function ReviewSheet({
         </Text>
         {!receipt && preview && (
           <>
-            <Text style={s.text}>Disponible en caja · {money(preview.available)}</Text>
-            <Text style={s.text}>Interés mensual · {preview.rate}%</Text>
-            <Text style={s.text}>Intereses · {money(preview.interest)}</Text>
-            <Text style={s.strong}>Total a devolver · {money(preview.total)}</Text>
+            <AmountRow label="Disponible en caja" value={money(preview.available)} />
+            <AmountRow label="Interés mensual" value={`${preview.rate}%`} />
+            <AmountRow label="Intereses" value={money(preview.interest)} />
+            <AmountRow label="Total a devolver" value={money(preview.total)} total />
           </>
         )}
       </View>
@@ -260,10 +281,10 @@ export function ReviewSheet({
             </Field>
           )}
           <PrimaryButton
-            label={action === "mistake" ? "Retirar sin notificar" : session ? "Confirmar y continuar" : "Confirmar simulación"}
+            label={!session ? "Confirmar simulación" : action === "mistake" ? "Retirar sin notificar" : labels[action]}
             busy={busy}
             disabled={busy || (negative && reason.trim().length < 3)}
-            tone={negative ? "danger" : "forest"}
+            tone={negative || action === "mistake" ? "danger" : "forest"}
             onPress={submit}
           />
           <GhostButton label="Volver a revisar" disabled={busy} onPress={() => start(null)} />
@@ -273,24 +294,7 @@ export function ReviewSheet({
           {receipt ? (
             <>
               {session ? (
-                <>
-                  <Image
-                    key={item.id}
-                    source={receiptImage(session, base + "image")}
-                    resizeMode="contain"
-                    style={{ width: "100%", height: zoom ? 660 : 260 }}
-                    onLoad={() => loaded("ok")}
-                    onError={() => loaded("failed")}
-                  />
-                  {image === "ok" ? (
-                    <GhostButton
-                      label={zoom ? "Reducir imagen" : "Ampliar imagen"}
-                      onPress={() => expand(!zoom)}
-                    />
-                  ) : (
-                    <Note>{image === "failed" ? "Imagen no disponible" : "Abriendo imagen…"}</Note>
-                  )}
-                </>
+                <ReceiptPreview key={item.id} session={session} path={base + "image"} onReady={loaded} />
               ) : (
                 <View style={s.card}>
                   <Text style={s.strong}>Transferencia de ejemplo</Text>
@@ -303,8 +307,7 @@ export function ReviewSheet({
                 <GhostButton
                   label="Siguiente comprobante"
                   onPress={() => {
-                    loaded("loading");
-                    expand(false);
+                    loaded(false);
                     fail("");
                     select((index + 1) % items.length);
                   }}
@@ -313,14 +316,19 @@ export function ReviewSheet({
               {item.amount !== null && (
                 <PrimaryButton
                   label="Revisar registro del pago"
-                  disabled={!!session && image !== "ok"}
+                  disabled={!!session && !imageReady}
                   onPress={() => start("apply")}
                 />
               )}
               {item.amount === null && <Note>Verifica el importe antes de asignar el pago manualmente.</Note>}
-              <GhostButton label="Asignar pago manualmente" onPress={() => assign(true)} />
-              <GhostButton label="No es un comprobante · Sin aviso" onPress={() => start("mistake")} />
-              <GhostButton label={labels.dismiss} onPress={() => start("dismiss")} />
+              <View>
+                <ReviewOption icon="create-outline" label="Asignar pago manualmente" onPress={() => { loaded(false); assign(true); }} />
+                <Text style={s.section}>Retirar de pendientes</Text>
+                <ReviewOption icon="document-outline" label={labels.mistake}
+                  hint="Se retira sin avisar al socio." onPress={() => start("mistake")} />
+                <ReviewOption icon="chatbubble-ellipses-outline" label={labels.dismiss}
+                  hint="Si el socio espera respuesta, recibirá el motivo." onPress={() => start("dismiss")} />
+              </View>
             </>
           ) : (
             <>
@@ -330,10 +338,7 @@ export function ReviewSheet({
                   <View style={s.card}>
                     <Text style={s.strong}>Plan de pago</Text>
                     {preview.rows.map((r) => (
-                      <View key={r.period} style={s.row}>
-                        <Text style={s.text}>{periodName(r.period)}</Text>
-                        <Text style={s.strong}>{money(r.total)}</Text>
-                      </View>
+                      <AmountRow key={r.period} label={periodName(r.period)} value={money(r.total)} />
                     ))}
                   </View>
                   {!preview.eligible && (
@@ -365,6 +370,9 @@ export function ReviewSheet({
   );
 }
 const s = StyleSheet.create({
+  option: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 10 },
+  caption: { color: brand.muted, fontSize: 14, lineHeight: 19 },
+  section: { color: brand.muted, fontWeight: "700", fontSize: 13, borderTopWidth: 1, borderColor: brand.line, paddingTop: 16, marginTop: 8, marginBottom: 4 },
   card: { gap: 7, padding: 16, borderRadius: 18, backgroundColor: "white" },
   value: { fontFamily: display, fontSize: 25, color: brand.forest },
   strong: { fontWeight: "700", fontSize: 16, color: brand.ink },

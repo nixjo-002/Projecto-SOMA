@@ -1,3 +1,4 @@
+import type { LoanRecord, GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { roundMoney } from '@/utils/money';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
@@ -46,12 +47,12 @@ const ecuadorDue = (value: string | Date) => {
 
 interface AnnualMatrixProps {
     cycleYear?: number;
-    members: any[];              // roster (group.members)
+    members: Member[];              // roster (group.members)
     fees: Fee[];                 // todos los cargos de todos los periodos
     chargeTypes: string[];       // tipos que incluye esta matriz
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
-    loans?: any[];               // para calcular la base de multa de préstamos (interés)
+    loans?: LoanRecord[];               // para calcular la base de multa de préstamos (interés)
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember?: (memberId: string) => void;
     // Etiqueta del concepto (para el encabezado del detalle de celda).
@@ -74,7 +75,7 @@ const STATUS_STYLES: Record<CellStatus, { cell: string; dot: string; label: stri
 };
 
 const loanIdOf = (fee: Fee): string | undefined =>
-    (fee as any).loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
+    fee.loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
 
 export default function AnnualMatrix({
     members,
@@ -105,30 +106,30 @@ export default function AnnualMatrix({
     const typeSet = useMemo(() => new Set(chargeTypes), [chargeTypes]);
     const spanSet = useMemo(() => new Set(spanTypes), [spanTypes]);
 
-    const loansMap = useMemo(() => new Map(loans.map((l: any) => [l.id, l])), [loans]);
+    const loansMap = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
     const userActiveLoanMap = useMemo(() => {
-        const m = new Map();
-        loans.forEach((l: any) => {
+        const m = new Map<string, LoanRecord>();
+        loans.forEach((l) => {
             if (l.status === 'active' || l.status === 'approved') m.set(l.user_id, l);
         });
         return m;
     }, [loans]);
-
-    const fineBaseFor = (fee: Fee): number => {
-        const amount = Number(fee.amount);
-        if (fee.type === 'loan_payment' || fee.type === 'loan_interest') {
-            const loanId = loanIdOf(fee);
-            const loan = loanId ? loansMap.get(loanId) : userActiveLoanMap.get(fee.user_id);
-            if (loan && Number(loan.amount) > 0) return computeLoanSplit(loan).interestPerMonth;
-        }
-        return amount;
-    };
 
     const emptyCells = (): CellData[] =>
         Array.from({ length: 12 }, () => ({ status: 'none' as CellStatus, paid: 0, total: 0, pending: 0, finePaid: 0, fineLive: 0, count: 0, loanIds: [] }));
 
     // Pivote: memberId -> [12 celdas]
     const { matrix, spans } = useMemo(() => {
+        const fineBaseFor = (fee: Fee): number => {
+            const amount = Number(fee.amount);
+            if (fee.type === 'loan_payment' || fee.type === 'loan_interest') {
+                const loanId = loanIdOf(fee);
+                const loan = loanId ? loansMap.get(loanId) : userActiveLoanMap.get(fee.user_id);
+                if (loan && Number(loan.amount) > 0) return computeLoanSplit(loan).interestPerMonth;
+            }
+            return amount;
+        };
+
         const byMember = new Map<string, CellData[]>();
         const spansByMember = new Map<string, SpanData>();
         const ensure = (id: string) => {
@@ -223,7 +224,7 @@ export default function AnnualMatrix({
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
         return members
-            .map((m: any) => {
+            .map((m) => {
                 const id = m.user_id || m.id;
                 const cells = matrix.get(id) || emptyCells();
                 const span = spans.get(id);

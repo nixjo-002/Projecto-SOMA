@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CalendarDays, MinusCircle, PlusCircle, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import SomaSelect from '@/components/ui/SomaSelect';
@@ -43,7 +43,8 @@ export default function InterestAdjustmentsModal({ isOpen, onClose, groupId, yea
         } finally { setLoading(false); }
     };
 
-    useEffect(() => { if (isOpen) { setEffectiveDate(`${year}-01-01`); load(); } }, [isOpen, groupId, year]);
+    const loadAdjustments = useEffectEvent(() => { void load(); });
+    useEffect(() => { if (isOpen) { setEffectiveDate(`${year}-01-01`); loadAdjustments(); } }, [isOpen, groupId, year]);
     useEffect(() => { if (!isOpen) setConfirmDelete(null); }, [isOpen]);
     useEffect(() => { if (confirmDelete) cancelDeleteRef.current?.focus(); }, [confirmDelete]);
 

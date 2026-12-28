@@ -1,7 +1,7 @@
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Member } from '@/app/admin/groups/[slug]/types';
-import { X, Search, UserCheck, Users, UserPlus, ArrowRight, Trash2 } from 'lucide-react';
+import { X, UserCheck, Users, UserPlus, Trash2 } from 'lucide-react';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { formatMemberName } from '@/lib/memberName';
 
@@ -10,7 +10,7 @@ interface FamilyManagerModalProps {
     onClose: () => void;
     currentMember: Member | null;
     allMembers: Member[];
-    onUpdateRelationship: (childId: string, parentId: string | null) => Promise<any>;
+    onUpdateRelationship: (childId: string, parentId: string | null) => Promise<{ success: boolean }>;
 }
 
 export default function FamilyManagerModal({

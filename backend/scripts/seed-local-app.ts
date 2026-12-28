@@ -45,7 +45,15 @@ async function main() {
     const hash = process.env.DEMO_PASSWORD_HASH;
     if (!hash) throw new Error('Falta DEMO_PASSWORD_HASH');
     const db = new DatabaseService();
-    await db.onModuleInit();
+    try {
+        await db.onModuleInit();
+        await seed(db, hash);
+    } finally {
+        await db.getPool().end();
+    }
+}
+
+async function seed(db: DatabaseService, hash: string) {
     const existing = rowsOf<{ n: string }>(await db.query('SELECT count(*)::text AS n FROM savings_groups'));
     if (existing[0].n !== '0') throw new Error('La base ya tiene grupos: este script es solo para una base vacía');
 
@@ -135,7 +143,6 @@ async function main() {
     }
 
     console.log(`Listo: 2 grupos, ${PEOPLE.length} socios (cédulas 1700000001..6), finanzas personales de Ana.`);
-    await db.onModuleDestroy?.();
 }
 
 main().catch((error) => {

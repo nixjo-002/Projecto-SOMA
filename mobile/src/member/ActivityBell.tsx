@@ -1,6 +1,6 @@
 import { feedback, SomaMascot } from "../components/SomaMascot";
 import { useRef, useEffect, useMemo, useState } from "react";
-import { Linking, Switch, Text, View } from "react-native";
+import { Linking, StyleSheet, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { brand } from "../brand";
@@ -65,8 +65,7 @@ function ReminderSettings({
         />
       </Row>
       <Text style={s.small}>
-        Para el próximo vencimiento de cada grupo, la víspera o el mismo día. Se actualizan al entrar a SOMA y
-        no muestran saldos.
+        Recibe un aviso sin saldos el día anterior o el día del vencimiento. Abre SOMA para actualizar las fechas.
       </Text>
       {offline && <Text style={s.small}>Conéctate para actualizar los vencimientos.</Text>}
       {error && <Text style={s.fine}>No se pudo guardar la preferencia.</Text>}
@@ -92,18 +91,11 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel={[unread ? "Sin leer" : "Leído", item.title, item.group.name, item.detail].join(
+      accessibilityLabel={[unread ? "Sin leer" : "Leído", item.title, item.group.account?.label, item.group.name, item.detail].filter(Boolean).join(
         ", ",
       )}
       onPress={onPress}
-      style={{
-        flexDirection: "row",
-        gap: 12,
-        alignItems: "center",
-        padding: 15,
-        borderRadius: 20,
-        backgroundColor: "white",
-      }}
+      style={styles.item}
     >
       <View
         style={{
@@ -118,13 +110,13 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
         {item.target === "grupo" && item.group.card?.closeout
           ? <SomaMascot pose="success" size={40} fallback={<Ionicons name={icon} color={brand.forest} size={22} />} />
           : <Ionicons name={icon} color={brand.forest} size={22} />}
+        {unread && <View style={styles.dot} />}
       </View>
-      <View style={{ gap: 4, flex: 1 }}>
+      <View style={{ gap: 3, flex: 1 }}>
         <Text style={[s.label, { fontWeight: unread ? "800" : "500" }]}>{item.title}</Text>
-        <Text style={s.text}>{item.group.account ? item.group.account.label + " · " : ""}{item.group.name}</Text>
-        <Text style={s.small}>{item.detail}</Text>
+        <Text style={s.small}>{item.group.account ? item.group.account.label + " · " : ""}{item.group.name}</Text>
+        <Text style={[s.small, item.priority && styles.due]}>{item.detail}</Text>
       </View>
-      {unread && <View style={{ height: 9, width: 9, borderRadius: 5, backgroundColor: brand.forest }} />}
       <Ionicons name="chevron-forward" size={16} color={brand.muted} />
     </Tap>
   );
@@ -297,12 +289,12 @@ export function ActivityBell({
                 </Card>
               )}
               {rows.slice(0, limit).map((item, i) => (
-                <View key={filter + item.key} style={{ gap: 10 }} onLayout={({nativeEvent:{layout}}) => {
+                <View key={filter + item.key} onLayout={({nativeEvent:{layout}}) => {
                   centers.current.set(item.key, layout.y + layout.height / 2);
                   viewport(range.current[0], range.current[1]);
                 }}>
                   {(i === 0 || rows[i - 1].priority !== item.priority) && (
-                    <Eyebrow>{item.priority ? "Pagos por atender" : "Novedades"}</Eyebrow>
+                    <View style={styles.section}><Eyebrow>{item.priority ? "Pagos por atender" : "Novedades"}</Eyebrow></View>
                   )}
                   <Item item={item} unread={!read.has(item.key)} onPress={() => visit(item)} />
                 </View>
@@ -316,3 +308,16 @@ export function ActivityBell({
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  item: {
+    flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 14,
+    borderBottomColor: brand.line, borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  section: { marginBottom: 14 },
+  dot: {
+    position: "absolute", right: 0, top: 0, width: 13, height: 13, borderRadius: 7,
+    borderWidth: 2, borderColor: brand.paper, backgroundColor: brand.forest,
+  },
+  due: { fontSize: 15, lineHeight: 21, fontWeight: "700", color: brand.forest },
+});

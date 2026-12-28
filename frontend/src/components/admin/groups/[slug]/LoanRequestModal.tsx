@@ -1,3 +1,4 @@
+import type { LoanRequestInput, Member, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { buildLoanSchedule, maxLoanTermForCycle } from '@/lib/loanSchedule';
 import FundingPreview from '@/components/capital/FundingPreview';
@@ -11,11 +12,11 @@ import { useNow } from '@/context/TimeContext';
 interface LoanRequestModalProps {
     isOpen: boolean;
     onClose: () => void;
-    members: any[];
-    groupConfig: any;
+    members: Member[];
+    groupConfig: GroupConfig;
     currentTime: Date;
     liquidity: { totalPaid: number; totalApproved: number; availableLiquidity: number };
-    onSubmit: (data: any) => Promise<boolean | void>;
+    onSubmit: (data: LoanRequestInput) => Promise<boolean | void>;
     cycleYear?: number;
     /** Grupos 2027+: con el grupo se muestra de qué bolsas sale el préstamo (FundingPreview). */
     groupId?: string;
@@ -29,11 +30,11 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
     const [requestData, setRequestData] = useState({ userId: '', amount: '', termMonths: '1' });
     const [memberSearch, setMemberSearch] = useState('');
     const [showLiquidityConfirm, setShowLiquidityConfirm] = useState(false);
-    const [pendingLoanData, setPendingLoanData] = useState<any>(null);
+    const [pendingLoanData, setPendingLoanData] = useState<LoanRequestInput | null>(null);
 
 
 
-    const getMemberShortName = (member: any) => {
+    const getMemberShortName = (member: Member | undefined) => {
         if (!member) return '??';
         return formatMemberName(member);
     };
@@ -70,7 +71,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
             ...requestData,
             amount: amountNum,
             termMonths: parseInt(requestData.termMonths),
-            interestRate: parseFloat(groupConfig.loans?.interestRate || '0'),
+            interestRate: parseFloat(String(groupConfig.loans?.interestRate || '0')),
             simulatedDate: now().toISOString(),
         };
         if (amountNum > liquidity.availableLiquidity) {

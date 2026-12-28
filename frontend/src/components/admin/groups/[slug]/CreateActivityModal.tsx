@@ -1,3 +1,4 @@
+import type { Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState, useMemo } from 'react';
 import FundingPreview from '@/components/capital/FundingPreview';
@@ -18,7 +19,7 @@ export default function CreateActivityModal({
     editingActivity,
     groupId,
 }: {
-    members: any[];
+    members: Member[];
     currentTime: Date;
     capitalDisponible: number;
     getAvatarColor: (first: string, last: string) => string;

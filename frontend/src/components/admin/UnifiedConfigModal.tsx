@@ -1,37 +1,41 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Save, Settings2, BellRing, ShieldCheck, ChevronRight, Calculator } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { X, Save, Calculator } from 'lucide-react';
 import { MODULES } from '@/app/admin/groups/[slug]/constants';
 import SomaSelect from '@/components/ui/SomaSelect';
 import { calculateFineFromDays } from '@/utils/financialUtils';
 import { ReadOnlyNote, useConfigReadOnly } from '@/components/admin/ReadOnly';
 
+import type { GroupConfig } from '@/app/admin/groups/[slug]/types';
+
+interface ConfigField {
+    key: string;
+    label: string;
+    type: 'select' | 'switch' | 'number' | 'text' | 'section' | 'date';
+    options?: { label: string; value: string }[];
+    description?: string;
+    placeholder?: string;
+    showIfKey?: string;
+    showIfValue?: string | boolean;
+}
+
 interface UnifiedConfigModalProps {
-    isOpen: boolean;
     initialModule?: string;
     onClose: () => void;
-    groupConfig: any;
-    onSave: (updatedConfig: any) => void;
+    groupConfig: GroupConfig;
+    onSave: (updatedConfig: GroupConfig) => void;
     saving: boolean;
 }
 
-const TAB_ICONS: Record<string, any> = {
-    fees: BellRing,
-    agasajo: Settings2,
-    adminFee: Settings2
-};
-
-export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSave, saving, initialModule = 'fees' }: UnifiedConfigModalProps) {
+export default function UnifiedConfigModal({ onClose, groupConfig, onSave, saving, initialModule = 'fees' }: UnifiedConfigModalProps) {
     // El administrador de un grupo ve las reglas de cada módulo, sin cambiarlas.
     const readOnly = useConfigReadOnly();
-    // Todos los módulos del grupo se configuran desde este único modal (antes
-    // Préstamos y Actividad Extra usaban el ModuleConfigModal por separado).
     const FINANCIAL_MODULE_KEYS = ['fees', 'agasajo', 'loans', 'adminFee', 'extraActivity'];
     const financialModules = Object.entries(MODULES).filter(([key]) => FINANCIAL_MODULE_KEYS.includes(key));
-    const [localConfig, setLocalConfig] = useState(groupConfig || {});
+    const [localConfig, setLocalConfig] = useState<GroupConfig>(groupConfig || {});
     const [showPreview, setShowPreview] = useState(false);
-    const [activeTab, setActiveTab] = useState<string>(FINANCIAL_MODULE_KEYS[0]);
+    const [activeTab, setActiveTab] = useState<string>(initialModule);
 
     // Simulation State
     const [simDays, setSimDays] = useState(5);
@@ -39,7 +43,7 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
     // --- Simulation Logic ---
     const simulation = useMemo(() => {
         const activeModuleConfig = localConfig[activeTab] || {};
-        const isEnabled = activeModuleConfig.enabled;
+        const isEnabled = activeModuleConfig.enabled ?? false;
         // La proyección en vivo se basa en un monto fijo de cuota (`amount`). adminFee no
         // cobra multa; préstamos (multa sobre el interés de cada préstamo) y actividad
         // extra (monto por actividad) no tienen un `amount` fijo en su config, así que su
@@ -48,28 +52,28 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
         if (!isEnabled || MODULES_WITHOUT_FIXED_BASE.includes(activeTab)) return null;
 
         // Base amount for simulation
-        const baseForFine = parseFloat(activeModuleConfig.amount) || 0;
+        const baseForFine = parseFloat(String(activeModuleConfig.amount)) || 0;
         const type = activeModuleConfig.fineType || 'none';
-        const fine = calculateFineFromDays(baseForFine, simDays, activeModuleConfig);
+        const fine = calculateFineFromDays(baseForFine, simDays, { ...activeModuleConfig, fineType: type });
         let explanation = '';
-        let details: { label: string; value: string }[] = [];
+        const details: { label: string; value: string }[] = [];
 
         if (type === 'fixed') {
             explanation = `Multa fija de $${fine.toFixed(2)}`;
             details.push({ label: 'Costo Fijo', value: `$${fine.toFixed(2)}` });
         } else if (type === 'percentage_fixed') {
-            const pct = parseFloat(activeModuleConfig.finePercentage) || 0;
+            const pct = parseFloat(String(activeModuleConfig.finePercentage)) || 0;
             explanation = `${pct}% del monto ($${baseForFine})`;
             details.push({ label: `Porcentaje (${pct}%)`, value: `$${fine.toFixed(2)}` });
         } else if (type === 'daily_simple') {
-            const dailyPct = parseFloat(activeModuleConfig.fineDailyPercentage) || 0;
+            const dailyPct = parseFloat(String(activeModuleConfig.fineDailyPercentage)) || 0;
             const dailyAmount = baseForFine * (dailyPct / 100);
             explanation = `${dailyPct}% diario ($${dailyAmount.toFixed(2)}/día) por ${simDays} días`;
             details.push({ label: 'Costo Diario', value: `$${dailyAmount.toFixed(2)} / día` });
             details.push({ label: 'Días de Retraso', value: `${simDays} días` });
         } else if (type === 'step_cumulative') {
-            const initPct = parseFloat(activeModuleConfig.fineInitialPercentage) || 0;
-            const dailyStep = parseFloat(activeModuleConfig.fineDailyPercentageStep) || 0;
+            const initPct = parseFloat(String(activeModuleConfig.fineInitialPercentage)) || 0;
+            const dailyStep = parseFloat(String(activeModuleConfig.fineDailyPercentageStep)) || 0;
 
             const initialFine = baseForFine * (initPct / 100);
             const dailyStepAmount = baseForFine * (dailyStep / 100);
@@ -97,17 +101,8 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
 
     }, [localConfig, simDays, activeTab]);
 
-    useEffect(() => {
-        if (isOpen) {
-            setLocalConfig(groupConfig || {});
-            setActiveTab(initialModule);
-        }
-    }, [groupConfig, isOpen, initialModule]);
-
-    if (!isOpen) return null;
-
     const handleModuleToggle = (moduleKey: string, enabled: boolean) => {
-        setLocalConfig((prev: any) => ({
+        setLocalConfig((prev) => ({
             ...prev,
             [moduleKey]: {
                 ...(['fees', 'adminFee'].includes(moduleKey) ? { frequency: 'monthly', paymentDayOfMonth: '15' } : {}),
@@ -120,8 +115,8 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
         }));
     };
 
-    const handleFieldChange = (moduleKey: string, fieldKey: string, value: any) => {
-        setLocalConfig((prev: any) => ({
+    const handleFieldChange = (moduleKey: string, fieldKey: string, value: string | boolean) => {
+        setLocalConfig((prev) => ({
             ...prev,
             [moduleKey]: {
                 ...(prev[moduleKey] || {}),
@@ -136,7 +131,7 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
 
     const activeModule = MODULES[activeTab as keyof typeof MODULES];
     const activeModuleConfig = localConfig[activeTab] || {};
-    const isEnabled = activeModuleConfig.enabled;
+    const isEnabled = activeModuleConfig.enabled ?? false;
 
     return (
         <div className="soma-config-dialog fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-md font-sans antialiased">
@@ -187,8 +182,8 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
                         {/* Header */}
                         <div className="px-4 py-4 sm:px-8 sm:py-6 border-b border-slate-100 flex items-center justify-between bg-white relative z-10 shrink-0">
                             <div>
-                                <h3 className="text-2xl font-bold text-slate-800 tracking-tight">Configuración del Grupo</h3>
-                                <p className="text-slate-500 text-sm mt-1 font-medium">Gestiona todos los parámetros de tu grupo.</p>
+                                <h3 className="text-2xl font-bold text-slate-800 tracking-tight">Configuración del grupo</h3>
+                                <p className="text-slate-500 text-sm mt-1 font-medium">{readOnly ? 'Consulta las reglas de cada módulo.' : 'Elige un módulo para editar sus reglas.'}</p>
                             </div>
                             <button aria-label="Cerrar configuración" onClick={onClose} className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors">
                                     <X className="w-6 h-6" />
@@ -200,22 +195,26 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
                             <div className="md:hidden"><SomaSelect label="Módulo" value={activeTab} onChange={setActiveTab} options={financialModules.map(([key, module]) => ({ value: key, label: module.title }))} /></div>
                             {readOnly && <ReadOnlyNote />}
                             <fieldset disabled={readOnly} className="contents">
-                            {/* Enable Toggle Card */}
-                            <div className={`flex items-center justify-between p-5 rounded-2xl border transition-all duration-300 ${isEnabled ? 'bg-emerald-50/50 border-emerald-100/60' : 'bg-slate-50 border-slate-200'}`}>
-                                <div>
-                                    <span className={`font-bold text-lg block tracking-tight ${isEnabled ? 'text-emerald-900' : 'text-slate-600'}`}>Estado del Módulo</span>
-                                    <span className="text-sm text-slate-500 font-medium">{isEnabled ? 'El módulo está activo y funcionando' : 'El módulo está deshabilitado'}</span>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" className="sr-only peer" checked={isEnabled} onChange={(e) => handleModuleToggle(activeTab, e.target.checked)} />
-                                    <div className="w-14 h-8 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-500 shadow-sm"></div>
-                                </label>
+                            <div className="flex items-center justify-between gap-4 border-b border-[#E4E1D6] pb-4">
+                                <span className="font-bold text-[#13251A]">{activeModule.title}</span>
+                                {readOnly ? (
+                                    <span className={isEnabled ? 'font-semibold text-[#1E4D2B]' : 'font-semibold text-[#4B5A50]'}>
+                                        {isEnabled ? 'Activado' : 'Desactivado'}
+                                    </span>
+                                ) : (
+                                    <label className="relative inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-3">
+                                        <span className="text-sm font-semibold">{isEnabled ? 'Activado' : 'Desactivado'}</span>
+                                        <input type="checkbox" aria-label={`Activar ${activeModule.title}`} className="sr-only peer"
+                                            checked={isEnabled} onChange={e => handleModuleToggle(activeTab, e.target.checked)} />
+                                        <span className="h-8 w-14 rounded-full bg-slate-400 p-1 after:block after:h-6 after:w-6 after:rounded-full after:bg-white peer-checked:bg-[#1E4D2B] peer-checked:after:translate-x-full peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2" />
+                                    </label>
+                                )}
                             </div>
 
                             {/* Dynamic Fields */}
                             {isEnabled ? (
                                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 animate-in slide-in-from-bottom-4 duration-500">
-                                    {activeModule.schema.fields.map((field: any) => {
+                                    {activeModule.schema.fields.map((field: ConfigField) => {
                                         if (field.showIfKey && activeModuleConfig[field.showIfKey] !== field.showIfValue) return null;
 
                                         // Section Header Logic
@@ -268,7 +267,7 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
                                                         <div className="relative">
                                                             <input
                                                                 type={field.type}
-                                                                value={activeModuleConfig[field.key] ?? ''}
+                                                                value={String(activeModuleConfig[field.key] ?? '')}
                                                                 onChange={(e) => handleFieldChange(activeTab, field.key, e.target.value)}
                                                                 placeholder={field.placeholder}
                                                                 className="w-full px-4 py-3 bg-slate-50 border-transparent rounded-xl focus:bg-white focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none text-slate-800 font-medium transition-all duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none h-[50px] shadow-sm hover:bg-slate-100 focus:shadow-md"
@@ -289,15 +288,9 @@ export default function UnifiedConfigModal({ isOpen, onClose, groupConfig, onSav
                                     })}
                                 </div>
                             ) : (
-                                <div className="flex-1 flex flex-col items-center justify-center py-20 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-200 animate-in fade-in duration-700 h-full mt-4">
-                                    <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center shadow-xl shadow-slate-200/50 mb-4">
-                                        <activeModule.icon className="w-10 h-10 text-slate-300" />
-                                    </div>
-                                    <h5 className="text-lg font-bold text-slate-400 tracking-tight">Módulo Desactivado</h5>
-                                    <p className="text-slate-400 font-medium mt-1 max-w-xs text-center text-sm px-4">
-                                        Activa este módulo usando el interruptor superior para configurar sus parámetros.
-                                    </p>
-                                </div>
+                                !readOnly && <p className="py-4 text-sm text-[#4B5A50]">
+                                    Activa el módulo para configurar sus reglas.
+                                </p>
                             )}
                             {isEnabled && <div className="h-4" />}
                             </fieldset>

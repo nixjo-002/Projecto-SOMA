@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +11,9 @@ import {
   type ViewStyle,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { brand, display } from "../../brand";
+import { ActionButton } from "../ActionButton";
+import { InlineNotice } from "../InlineNotice";
+import { brand, display, radius, space, typography } from "../../brand";
 import DotTexture from "../DotTexture";
 import Tap from "../Tap";
 
@@ -69,50 +70,19 @@ export function PrimaryButton({ label, onPress, disabled, busy, icon = "arrow-fo
   busy?: boolean;
   icon?: IconName | null;
 }) {
-  const off = disabled || busy;
-  return (
-    <Tap
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!off, busy: !!busy }}
-      disabled={off}
-      onPress={onPress}
-      style={({ pressed }) => [k.button, (off || pressed) && { opacity: 0.6 }]}
-    >
-      {busy ? <ActivityIndicator color={brand.paper} /> : <Text style={k.buttonText}>{label}</Text>}
-      {!busy && icon ? <Ionicons name={icon} size={20} color={brand.gold} /> : null}
-    </Tap>
-  );
+  return <ActionButton label={label} onPress={onPress} disabled={disabled} busy={busy} icon={icon} trailing />;
 }
 
 export function LinkButton({ label, onPress, icon, tone = "forest" }: { label: string; onPress: () => void; icon?: IconName; tone?: "forest" | "muted" | "danger" }) {
-  const color = tone === "danger" ? "#B4321F" : tone === "muted" ? brand.muted : brand.forest;
-  return (
-    <Tap accessibilityRole="button" onPress={onPress} style={({ pressed }) => [k.link, pressed && { opacity: 0.6 }]}>
-      {icon ? <Ionicons name={icon} size={18} color={color} /> : null}
-      <Text style={[k.linkText, { color }]}>{label}</Text>
-    </Tap>
-  );
+  return <ActionButton variant="text" label={label} onPress={onPress} icon={icon} tone={tone} />;
 }
 
 export function ErrorText({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <View style={k.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Ionicons name="alert-circle" size={18} color="#B4321F" />
-      <Text style={k.errorText}>{text}</Text>
-    </View>
-  );
+  return text ? <InlineNotice error>{text}</InlineNotice> : null;
 }
 
 export function Notice({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <View style={k.notice} accessibilityLiveRegion="polite">
-      <Ionicons name="information-circle" size={18} color={brand.forest} />
-      <Text style={k.noticeText}>{text}</Text>
-    </View>
-  );
+  return text ? <InlineNotice announce>{text}</InlineNotice> : null;
 }
 
 /** Una opción grande con ícono (elegir huella o PIN, elegir cuenta). */
@@ -182,35 +152,28 @@ export const k = StyleSheet.create({
   heroText: { color: brand.goldSoft, fontSize: 16, lineHeight: 23, marginTop: 6, textAlign: "center" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 26,
+    borderRadius: radius.hero,
     marginTop: -38,
-    padding: 22,
+    padding: space.sheet,
     gap: 10,
     maxWidth: 480,
     width: "92%",
     alignSelf: "center",
-    shadowColor: "#13251A",
-    shadowOpacity: 0.14,
+    shadowColor: brand.ink,
+    shadowOpacity: 0.06,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
+    elevation: 1,
   },
   title: { fontFamily: display, color: brand.ink, fontSize: 26 },
-  muted: { color: brand.muted, fontSize: 15, lineHeight: 22 },
-  button: {
-    marginTop: 8, minHeight: 54, borderRadius: 18, backgroundColor: brand.forest,
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16,
-  },
-  buttonText: { fontFamily: display, color: brand.paper, fontSize: 18 },
-  link: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 8 },
-  linkText: { fontSize: 15, fontWeight: "700" },
-  error: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: "#FBEAE6", borderRadius: 14, padding: 12 },
-  errorText: { flex: 1, color: "#8E2A1A", fontSize: 14, lineHeight: 20 },
-  notice: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: brand.goldWash, borderRadius: 14, padding: 12 },
-  noticeText: { flex: 1, color: brand.ink, fontSize: 14, lineHeight: 20 },
+  muted: typography.body,
   option: {
     flexDirection: "row", alignItems: "center", gap: 14, minHeight: 72, borderRadius: 18,
     borderWidth: 1, borderColor: brand.line, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: "#fff",
+  },
+  accountRow: {
+    borderWidth: 0, borderRadius: 0, borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 0, gap: 12,
   },
   optionIcon: { width: 46, height: 46, borderRadius: 16, backgroundColor: brand.goldWash, alignItems: "center", justifyContent: "center" },
   optionTitle: { color: brand.ink, fontSize: 16, fontWeight: "800" },

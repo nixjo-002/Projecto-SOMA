@@ -14,16 +14,7 @@ export default function PremiumTimeInput({ value, onChange, label }: PremiumTime
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    // Initial parsing
-    const [hours, setHours] = useState(value ? parseInt(value.split(':')[0]) : 12);
-    const [minutes, setMinutes] = useState(value ? parseInt(value.split(':')[1]) : 0);
-
-    useEffect(() => {
-        if (value) {
-            setHours(parseInt(value.split(':')[0]));
-            setMinutes(parseInt(value.split(':')[1]));
-        }
-    }, [value]);
+    const [hours, minutes] = (value || '12:00').split(':').map(Number);
 
     // Close on click outside
     useEffect(() => {
@@ -40,8 +31,6 @@ export default function PremiumTimeInput({ value, onChange, label }: PremiumTime
     const minutesList = Array.from({ length: 12 }, (_, i) => i * 5); // 0, 5, 10, ... 55
 
     const handleTimeChange = (h: number, m: number) => {
-        setHours(h);
-        setMinutes(m);
         const formattedH = h.toString().padStart(2, '0');
         const formattedM = m.toString().padStart(2, '0');
         onChange(`${formattedH}:${formattedM}`);

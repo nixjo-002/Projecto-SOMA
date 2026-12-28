@@ -1,3 +1,4 @@
+import { mobileServices } from './mobileServices';
 import type { CashStatementData } from './cashStatement';
 import { cashPaymentDetail, reversalHistory, historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,7 @@ import type { MemberCloseout } from './memberCloseout';
 import { formatMemberName, type MemberNameParts } from './memberName';
 import { buildCashView, type CashMember } from './mobileCashView';
 import { buildReceiptsView, type ReceiptRowInput } from './mobileReceiptsView';
-import { bodyErrorResponse, readJsonLimited } from './requestBody';
+import { API_BODY_LIMIT, bodyErrorResponse, readJsonLimited } from './requestBody';
 import { backendProfilePath } from './profileProxy';
 import { withMobileProfileView } from './profile';
 
@@ -189,6 +190,87 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts[0] === 'manage' && parts[1] === 'services') {
+      if (claims.role !== 'admin') return json({ message: 'Solo para la administración de SOMA.' }, 403);
+      if (request.method === 'GET') {
+        if (path === 'manage/services') return json(mobileServices(await upstream('/subscriptions')));
+        if (parts.length === 4 && parts[2] === 'proof' && UUID.test(parts[3])) {
+          return json(await upstream('/subscriptions/proof/' + parts[3]));
+        }
+      }
+      if (request.method === 'POST' && ['manage/services', 'manage/services/review', 'manage/services/plan', 'manage/services/instructions'].includes(path)) {
+        try {
+          const body = await readJsonLimited(request, API_BODY_LIMIT);
+          return json(await upstream('/subscriptions' + path.slice('manage/services'.length),
+            { method: 'POST', body: JSON.stringify(body) }));
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+      }
+      return json({ message: 'Operación no disponible.' }, 404);
+    }
+    if (path === 'renewals') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      if (request.method === 'GET') return json(await upstream('/subscriptions/me'));
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 404);
+      try {
+        const body = await readJsonLimited(request, API_BODY_LIMIT);
+        return json(await upstream('/subscriptions/me', { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
+    if (parts[0] === 'workspaces') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const shop = parts.length === 3 && UUID.test(parts[1]);
+      const route = '/businesses/' + path;
+      if (request.method === 'GET' && (path === 'workspaces/inbox' ||
+          (shop && ['orders', 'production', 'team', 'invitations'].includes(parts[2])))) {
+        return json(await upstream(route));
+      }
+      if (request.method !== 'POST' || !(path === 'workspaces/reply' ||
+          (shop && ['team', 'invitations', 'cancel'].includes(parts[2])))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      try {
+        const body = await readJsonLimited(request, 2048);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
+    if (parts[0] === 'business') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
+      const photo = parts[3] === 'photo' || parts[3] === 'thumbnail';
+      const recipeDetail = parts[1] === 'recipes' && UUID.test(parts[2]) && (
+        (parts.length === 4 && (photo || parts[3] === 'cost')) ||
+        (parts.length === 5 && parts[3] === 'cost' && /^(?:[1-9]\d{0,3}|10000)$/.test(parts[4]))
+      );
+      const route = '/businesses/me' + path.slice('business'.length);
+      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || (parts[1] === 'quotes' && UUID.test(parts[2]) && (parts.length === 3 || (parts.length === 4 && photo))) || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && photo) || recipeDetail)) {
+        return json(await upstream(route));
+      }
+      if (request.method !== 'POST' || !(/^business(?:\/(?:cost-defaults|invoice-read|invoice|offers|recipes|recipes\/preview|products|quotes|customers|orders|status|collections|payment-due|reschedule|supplier|contact|supply|receive|minimum|options|amend|recount|identity|stock-batch|counter-cart|counter-sale|opening|purchase|discard|preview|produce|finish|catalog|catalog-image|catalog-media|catalog-offer|catalog-stats|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|link-expense|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      try {
+        const body = await readJsonLimited(request, path === "business/invoice-read" ? 8 * API_BODY_LIMIT : API_BODY_LIMIT);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts.length === 3 && ['member', 'manage'].includes(parts[0]) && parts[1] === 'loan-changes' && UUID.test(parts[2])) {
       const target = `/loan-changes/${parts[0]}/${parts[2]}`;
       if (request.method === 'GET') return json(await upstream(target));

@@ -1,18 +1,19 @@
 "use client";
 
+import type { LoanRecord } from '@/app/admin/groups/[slug]/types';
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Member, Fee } from '@/app/admin/groups/[slug]/types';
 import { buildLoanInterestRows, fmt } from './suspensionModel';
 
 export function LoanInterestModal({
-    people, fees, loans, currentTime, isFamilyMode, onClose, onOmit, busy, onConsolidateCapital, consolidatingLoanId,
+    people, fees, loans, isFamilyMode, onClose, onOmit, busy, onConsolidateCapital, consolidatingLoanId,
 }: {
-    people: Member[]; fees: Fee[]; loans: any[]; currentTime: Date; isFamilyMode: boolean;
+    people: Member[]; fees: Fee[]; loans: LoanRecord[]; isFamilyMode: boolean;
     onClose: () => void; onOmit: (selections: { loanId: string; chargeIds: string[] }[]) => Promise<void>; busy: boolean;
     onConsolidateCapital: (loanId: string) => Promise<void>; consolidatingLoanId: string | null;
 }) {
-    const rows = useMemo(() => buildLoanInterestRows(people, fees, loans, currentTime), [people, fees, loans, currentTime]);
+    const rows = useMemo(() => buildLoanInterestRows(people, fees, loans), [people, fees, loans]);
     const [selected, setSelected] = useState<Set<string>>(new Set());
 
     // Un botón de consolidar por préstamo (no por cuota): junta todo el capital

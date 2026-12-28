@@ -1,5 +1,5 @@
 export type ManagementPanel =
-  "users" | "groups" | "personal" | "receipts" | "clock";
+  "users" | "groups" | "personal" | "receipts" | "clock" | "services";
 export const managementPanels = [
   { id: "users", label: "Usuarios", icon: "people-outline", path: "/admin" },
   {
@@ -14,6 +14,7 @@ export const managementPanels = [
     icon: "book-outline",
     path: "/admin/personal",
   },
+  { id: "services", label: "Servicios", icon: "briefcase-outline", path: "/admin/subscriptions" },
 ] as const;
 export const groupPanels = [
   { id: "overview", label: "Miembros", icon: "people-outline" },
@@ -44,7 +45,7 @@ export function paymentPath(slug: string, member: string, intake?: string) {
 export function validManagementPath(path: string) {
   return (
     /^\/admin(?:\?mobileAction=clock)?$/.test(path) ||
-    /^\/admin\/(groups|personal|receipt-review)$/.test(path) ||
+    /^\/admin\/(groups|personal|receipt-review|subscriptions)$/.test(path) ||
     path === "/admin/groups?view=manage" ||
     /^\/admin\/(groups|personal)\/[a-zA-Z0-9-]{1,120}(?:\?[^#]*)?$/.test(path)
   );
@@ -83,7 +84,7 @@ export function managementLocation(url: string, origin: string) {
           ? "personal"
           : value.pathname === "/admin/receipt-review"
             ? "receipts"
-            : "users",
+            : value.pathname === "/admin/subscriptions" ? "services" : "users",
     };
   } catch {
     return null;
@@ -113,4 +114,14 @@ export function managementBackPath(location: ReturnType<typeof managementLocatio
 /** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */
 export function showsNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null) {
   return !!location?.group && !isCashTools(location) && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
+}
+
+// Solo el detalle de una solicitud válida necesita pasar primero por Caja.
+export function managementHandoff(target: string) {
+  return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=pagos)&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
+}
+
+/** Conserva el formulario al tocar de nuevo su pestaña. Los detalles sí vuelven a la raíz. */
+export function samePanel(current: ReturnType<typeof managementLocation>, target: string) {
+  return current?.path === target;
 }

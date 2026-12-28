@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { logout } from '@/lib/logout';
@@ -16,7 +16,6 @@ import { fetchPersonalBalance, personalBalanceKey } from '@/lib/memberSummary';
 export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: (v: boolean) => void }) {
     const pathname = usePathname();
     const user = useStoredUser();
-    const [isMobile, setIsMobile] = useState(false);
     // Solo quien tiene la gestión personal habilitada ve el acceso. Comparte la petición (y la
     // copia guardada) con la tarjeta de «Mis grupos»: una sola llamada liviana.
     const personal = useCachedResource(user?.id ? personalBalanceKey(user.id) : null, fetchPersonalBalance, { persist: true });
@@ -29,12 +28,7 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
 
     useEffect(() => {
         const checkMobile = () => {
-            if (window.innerWidth < 768) {
-                setIsMobile(true);
-                setCollapsed(true);
-            } else {
-                setIsMobile(false);
-            }
+            if (window.innerWidth < 768) setCollapsed(true);
         };
         checkMobile();
         window.addEventListener('resize', checkMobile);
@@ -44,7 +38,7 @@ export default function UserSidebar({ collapsed, setCollapsed }: { collapsed: bo
     const handleLogout = logout;
 
     // Dynamic Navigation Items
-    let navItems = [];
+    const navItems = [];
 
     if (isGroupContext && groupSlug) {
         // Inicio · Pagos · Préstamo · Grupo: la misma lista que la barra inferior del celular.

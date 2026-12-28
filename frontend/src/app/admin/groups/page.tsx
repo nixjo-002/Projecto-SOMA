@@ -1,9 +1,10 @@
 "use client";
+import type { Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 
 import React, { useState, useEffect } from 'react';
-import { PiggyBank, Plus, Users as UsersIcon, Search, Calendar, ChevronRight, Wallet, Vault, Banknote, Home, Car, Building2, Landmark, Briefcase, TrendingUp, PieChart, Target, Diamond, Crown, Award, ShieldCheck, Trash2 } from 'lucide-react';
-import { motion, AnimatePresence } from '@/components/ui/motion';
+import { PiggyBank, Plus, Users as UsersIcon, Calendar, ChevronRight, Wallet, Vault, Banknote, Home, Car, Building2, Landmark, Briefcase, TrendingUp, PieChart, Target, Diamond, Crown, Award, ShieldCheck, Trash2 } from 'lucide-react';
+import { motion } from '@/components/ui/motion';
 import CreateGroupModal from '@/components/admin/CreateGroupModal';
 import GroupCodeChip from '@/components/admin/GroupCodeChip';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
@@ -12,7 +13,7 @@ import { formatMemberName } from '@/lib/memberName';
 import { apiErrorMessage } from '@/lib/apiPayloads';
 import { toast } from 'sonner';
 
-const ICON_MAP: any = {
+const ICON_MAP: Record<string, typeof PiggyBank> = {
     PiggyBank, Wallet, Vault, Banknote, Home, Car, Building2, Landmark, Briefcase, TrendingUp, PieChart, Target, Diamond, Crown, Award, ShieldCheck
 };
 
@@ -24,7 +25,7 @@ interface GroupData {
     description?: string;
     created_at: string;
     member_count: number;
-    members: any[];
+    members: Member[];
     link_code?: string | null;
 }
 

@@ -1,3 +1,4 @@
+import type { LoanRecord, Member, ChargeVoucher } from '@/app/admin/groups/[slug]/types';
 import { roundMoney } from '@/utils/money';
 import React, { useMemo } from 'react';
 import { AlertTriangle, ArrowRight, BadgeDollarSign, CalendarDays, CheckCircle2, CircleDollarSign, Landmark, RefreshCw, Trash2, TrendingUp, Users } from 'lucide-react';
@@ -5,19 +6,21 @@ import { Fee } from '@/app/admin/groups/[slug]/types';
 import { computeLoanSplit } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
 
+type LoanMember = Pick<Member, 'id' | 'first_name' | 'last_name'> & Partial<Pick<Member, 'user_id' | 'middle_name' | 'second_last_name' | 'status'>>;
+
 interface LoanSummaryViewProps {
-    loans: any[];
+    loans: LoanRecord[];
     fees: Fee[];
-    members: any[];
+    members: LoanMember[];
     currentTime: Date;
     onSelectMember: (memberId: string) => void;
-    onRestructure: (loan: any) => void;
+    onRestructure: (loan: LoanRecord) => void;
     onDelete?: (loan: { id: string; memberName: string; amount: number }) => void;
 }
 
 const money = (value: number) => `$${value.toFixed(2)}`;
 const round2 = (value: number) => roundMoney(value);
-const loanIdOf = (fee: Fee): string | undefined => (fee as any).loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
+const loanIdOf = (fee: Fee): string | undefined => fee.loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
 const loanChargeTypes = new Set(['loan_capital', 'loan_interest', 'loan_payment']);
 const capitalChargeTypes = new Set(['loan_capital', 'loan_payment']);
 
@@ -57,9 +60,12 @@ function pendingOf(fee: Fee) {
 
 function amountPaidInPeriod(fees: Fee[], period: string) {
     const seen = new Set<string>();
-    return fees.reduce((sum, fee) => sum + (fee.vouchers || []).reduce((voucherSum: number, voucher: any) => {
+    return fees.reduce((sum, fee) => sum + (fee.vouchers || []).reduce((voucherSum: number, voucher: ChargeVoucher) => {
         const allocationId = voucher.allocation_id || `${fee.id}:${voucher.id || voucher.date}:${voucher.amount}`;
-        if (seen.has(allocationId) || periodOf(new Date(voucher.date)) !== period) return voucherSum;
+        // Un comprobante sin fecha sigue impidiendo la eliminación, pero no se asigna a un mes.
+        if (seen.has(allocationId) || !voucher.date) return voucherSum;
+        const paidAt = new Date(voucher.date);
+        if (Number.isNaN(paidAt.getTime()) || periodOf(paidAt) !== period) return voucherSum;
         seen.add(allocationId);
         return voucherSum + Math.max(0, Number(voucher.amount || 0) - Number(voucher.fine_amount || 0));
     }, 0), 0);
@@ -70,90 +76,8 @@ export default function LoanSummaryView({ loans, fees, members, currentTime, onS
     const currentPeriod = periodOf(currentTime);
     const currentDay = dateKey(currentTime);
 
-    const data = useMemo(() => {
-        const activeLoans = loans.filter(loan => ['active', 'approved'].includes(loan.status));
-        const paidThisMonth = amountPaidInPeriod(fees.filter(fee => loanChargeTypes.has(fee.type)), currentPeriod);
-
-        const rows = activeLoans.map(loan => {
-            const loanFees = fees.filter(fee => loanIdOf(fee) === loan.id && loanChargeTypes.has(fee.type));
-            const split = computeLoanSplit(loan);
-            const member = members.find(item => item.id === loan.user_id || item.user_id === loan.user_id);
-            const isSuspended = member?.status === 'suspended';
-            const memberName = member ? formatMemberName(member) || 'Miembro no disponible' : 'Miembro no disponible';
-
-            let capitalPending = 0;
-            let paidCapital = 0;
-            let currentExpected = 0;
-            let currentCovered = 0;
-
-            loanFees.forEach(fee => {
-                const amount = Number(fee.amount || 0);
-                const paid = netPaid(fee);
-                const legacy = fee.type === 'loan_payment';
-                const capitalBase = fee.type === 'loan_capital' ? amount : legacy ? Math.min(amount, split.capitalPerMonth) : 0;
-                // La aplicación de capital de cuotas históricas coincide con la regla que
-                // usa backend al consolidar o condonar intereses de préstamos antiguos.
-                const capitalPaid = fee.type === 'loan_capital' ? Math.min(capitalBase, paid) : legacy ? Math.min(capitalBase, paid) : 0;
-                capitalPending += Math.max(0, capitalBase - capitalPaid);
-                paidCapital += capitalPaid;
-
-                if (fee.period === currentPeriod) {
-                    currentExpected += amount;
-                    currentCovered += Math.min(amount, paid);
-                }
-            });
-
-            const installments = loanFees.filter(fee => capitalChargeTypes.has(fee.type));
-            const installmentsPaid = installments.filter(fee => fee.status === 'paid').length;
-            const pastDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) < currentDay)
-                .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
-            const nextDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) >= currentDay)
-                .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
-            const originalCapital = Number(loan.original_amount ?? loan.amount ?? 0);
-
-            return {
-                loan, loanFees, member, memberName, isSuspended, capitalPending: round2(capitalPending),
-                paidCapital: round2(paidCapital), originalCapital, currentExpected: round2(currentExpected), currentCovered: round2(currentCovered),
-                installmentsPaid, installmentsTotal: installments.length, pastDue, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
-            };
-        });
-
-        // Un socio suspendido puede tener varios préstamos. La regularización se calcula
-        // una sola vez sobre TODO su capital pendiente, para no duplicar el mínimo mensual.
-        const suspendedRowsByMember = new Map<string, typeof rows>();
-        rows.filter(row => row.isSuspended).forEach(row => {
-            const key = row.member?.id || row.loan.user_id;
-            suspendedRowsByMember.set(key, [...(suspendedRowsByMember.get(key) || []), row]);
-        });
-        const regularizationByLoanId = new Map<string, { minimum: number; paid: number; total: number; owner: boolean }>();
-        suspendedRowsByMember.forEach(memberRows => {
-            const total = round2(memberRows.reduce((sum, row) => sum + row.capitalPending, 0));
-            const monthsIncludingCurrent = Math.max(1, 13 - ecuadorParts(currentTime).month);
-            const minimum = round2(total / monthsIncludingCurrent);
-            const paid = round2(amountPaidInPeriod(memberRows.flatMap(row => row.loanFees.filter(fee => fee.type === 'loan_capital')), currentPeriod));
-            memberRows.forEach((row, index) => regularizationByLoanId.set(row.loan.id, { minimum, paid, total, owner: index === 0 }));
-        });
-
-        const finalRows = rows.map(row => {
-            const regularization = regularizationByLoanId.get(row.loan.id);
-            const isRegularizationOwner = !!regularization?.owner;
-            const scheduled = isRegularizationOwner
-                ? { expected: regularization.minimum, covered: Math.min(regularization.paid, regularization.minimum) }
-                : row.isSuspended ? { expected: 0, covered: 0 }
-                : { expected: row.currentExpected, covered: row.currentCovered };
-            const dueAmount = Math.max(0, scheduled.expected - scheduled.covered);
-            const progress = row.originalCapital > 0 ? Math.min(100, Math.max(0, (row.paidCapital / row.originalCapital) * 100)) : 0;
-            const needsFollowUp = row.isSuspended || !!row.pastDue;
-            return { ...row, regularization, isRegularizationOwner, scheduled, dueAmount, progress, needsFollowUp };
-        }).sort((a, b) => Number(b.needsFollowUp) - Number(a.needsFollowUp) || b.capitalPending - a.capitalPending);
-
-        const capitalActive = finalRows.reduce((sum, row) => sum + row.capitalPending, 0);
-        const plannedThisMonth = finalRows.reduce((sum, row) => sum + row.scheduled.expected, 0);
-        const pendingThisMonth = finalRows.reduce((sum, row) => sum + row.dueAmount, 0);
-        const overdueCount = finalRows.filter(row => !!row.pastDue && !row.isSuspended).length;
-        const suspendedCount = new Set(finalRows.filter(row => row.isSuspended).map(row => row.member?.id || row.loan.user_id)).size;
-        return { rows: finalRows, capitalActive, plannedThisMonth, pendingThisMonth, paidThisMonth, overdueCount, suspendedCount };
-    }, [loans, fees, members, currentPeriod, currentDay, currentTime]);
+    const data = useMemo(() => summarizeLoans(loans, fees, members, currentPeriod, currentDay, currentTime),
+        [loans, fees, members, currentPeriod, currentDay, currentTime]);
 
     const attentionCount = data.overdueCount + data.suspendedCount;
     const metricCards = [
@@ -176,18 +100,18 @@ export default function LoanSummaryView({ loans, fees, members, currentTime, onS
     </div>;
 }
 
-function MetricCard({ label, value, hint, icon: Icon, tone }: { label: string; value: string; hint: string; icon: any; tone: 'emerald' | 'sky' | 'amber' | 'rose' }) {
+function MetricCard({ label, value, hint, icon: Icon, tone }: { label: string; value: string; hint: string; icon: import('lucide-react').LucideIcon; tone: 'emerald' | 'sky' | 'amber' | 'rose' }) {
     const tones = { emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100', sky: 'bg-sky-50 text-sky-600 border-sky-100', amber: 'bg-amber-50 text-amber-600 border-amber-100', rose: 'bg-rose-50 text-rose-600 border-rose-100' }[tone];
     return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p><p className="mt-2 text-xl font-black tabular-nums text-slate-800">{value}</p><p className="mt-1 text-[11px] font-bold text-slate-400">{hint}</p></div><div className={`rounded-xl border p-2.5 ${tones}`}><Icon className="h-4 w-4" /></div></div></div>;
 }
 
-function LoanRow({ row, currentPeriod, onSelectMember, onRestructure, onDelete }: { row: any; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: any) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
+function LoanRow({ row, currentPeriod, onSelectMember, onRestructure, onDelete }: { row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
     const state = row.isSuspended ? 'regularization' : row.pastDue ? 'overdue' : row.dueAmount > 0.009 ? 'pending' : 'current';
     const stateStyles = { regularization: 'bg-violet-50 text-violet-700', overdue: 'bg-rose-50 text-rose-600', pending: 'bg-amber-50 text-amber-700', current: 'bg-emerald-50 text-emerald-700' }[state];
     const stateLabels = { regularization: 'Regularización', overdue: 'Cobro atrasado', pending: 'Pendiente', current: 'Al día' }[state];
     const coverageLabel = row.isRegularizationOwner ? 'Regularización' : 'Cuota del mes';
     const hasScheduledAmount = row.scheduled.expected > 0.009;
-    const dueText = row.isSuspended && row.isRegularizationOwner
+    const dueText = row.isSuspended && row.isRegularizationOwner && row.regularization
         ? `Mínimo ${currentPeriod}: ${money(row.regularization.minimum)}`
         : row.pastDue ? `Desde: ${displayDate(row.pastDue.due_date)}`
         : row.nextDue ? `${row.dueAmount > 0.009 ? 'Vence' : 'Próxima'}: ${displayDate(row.nextDue.due_date)}`
@@ -205,3 +129,90 @@ function LoanRow({ row, currentPeriod, onSelectMember, onRestructure, onDelete }
         </div>
     </div>;
 }
+
+function summarizeLoans(loans: LoanRecord[], fees: Fee[], members: LoanMember[], currentPeriod: string, currentDay: string, currentTime: Date) {
+    const activeLoans = loans.filter(loan => ['active', 'approved'].includes(loan.status));
+    const paidThisMonth = amountPaidInPeriod(fees.filter(fee => loanChargeTypes.has(fee.type)), currentPeriod);
+
+    const rows = activeLoans.map(loan => {
+        const loanFees = fees.filter(fee => loanIdOf(fee) === loan.id && loanChargeTypes.has(fee.type));
+        const split = computeLoanSplit(loan);
+        const member = members.find(item => item.id === loan.user_id || item.user_id === loan.user_id);
+        const isSuspended = member?.status === 'suspended';
+        const memberName = member ? formatMemberName(member) || 'Miembro no disponible' : 'Miembro no disponible';
+
+        let capitalPending = 0;
+        let paidCapital = 0;
+        let currentExpected = 0;
+        let currentCovered = 0;
+
+        loanFees.forEach(fee => {
+            const amount = Number(fee.amount || 0);
+            const paid = netPaid(fee);
+            const legacy = fee.type === 'loan_payment';
+            const capitalBase = fee.type === 'loan_capital' ? amount : legacy ? Math.min(amount, split.capitalPerMonth) : 0;
+            // La aplicación de capital de cuotas históricas coincide con la regla que
+            // usa backend al consolidar o condonar intereses de préstamos antiguos.
+            const capitalPaid = fee.type === 'loan_capital' ? Math.min(capitalBase, paid) : legacy ? Math.min(capitalBase, paid) : 0;
+            capitalPending += Math.max(0, capitalBase - capitalPaid);
+            paidCapital += capitalPaid;
+
+            if (fee.period === currentPeriod) {
+                currentExpected += amount;
+                currentCovered += Math.min(amount, paid);
+            }
+        });
+
+        const installments = loanFees.filter(fee => capitalChargeTypes.has(fee.type));
+        const installmentsPaid = installments.filter(fee => fee.status === 'paid').length;
+        const pastDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) < currentDay)
+            .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
+        const nextDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) >= currentDay)
+            .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
+        const originalCapital = Number(loan.original_amount ?? loan.amount ?? 0);
+
+        return {
+            loan, loanFees, member, memberName, isSuspended, capitalPending: round2(capitalPending),
+            paidCapital: round2(paidCapital), originalCapital, currentExpected: round2(currentExpected), currentCovered: round2(currentCovered),
+            installmentsPaid, installmentsTotal: installments.length, pastDue, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
+        };
+    });
+
+    // Un socio suspendido puede tener varios préstamos. La regularización se calcula
+    // una sola vez sobre TODO su capital pendiente, para no duplicar el mínimo mensual.
+    const suspendedRowsByMember = new Map<string, typeof rows>();
+    rows.filter(row => row.isSuspended).forEach(row => {
+        const key = row.member?.id || row.loan.user_id;
+        suspendedRowsByMember.set(key, [...(suspendedRowsByMember.get(key) || []), row]);
+    });
+    const regularizationByLoanId = new Map<string, { minimum: number; paid: number; total: number; owner: boolean }>();
+    suspendedRowsByMember.forEach(memberRows => {
+        const total = round2(memberRows.reduce((sum, row) => sum + row.capitalPending, 0));
+        const monthsIncludingCurrent = Math.max(1, 13 - ecuadorParts(currentTime).month);
+        const minimum = round2(total / monthsIncludingCurrent);
+        const paid = round2(amountPaidInPeriod(memberRows.flatMap(row => row.loanFees.filter(fee => fee.type === 'loan_capital')), currentPeriod));
+        memberRows.forEach((row, index) => regularizationByLoanId.set(row.loan.id, { minimum, paid, total, owner: index === 0 }));
+    });
+
+    const finalRows = rows.map(row => {
+        const regularization = regularizationByLoanId.get(row.loan.id);
+        const isRegularizationOwner = !!regularization?.owner;
+        const scheduled = isRegularizationOwner
+            ? { expected: regularization.minimum, covered: Math.min(regularization.paid, regularization.minimum) }
+            : row.isSuspended ? { expected: 0, covered: 0 }
+            : { expected: row.currentExpected, covered: row.currentCovered };
+        const dueAmount = Math.max(0, scheduled.expected - scheduled.covered);
+        const progress = row.originalCapital > 0 ? Math.min(100, Math.max(0, (row.paidCapital / row.originalCapital) * 100)) : 0;
+        const needsFollowUp = row.isSuspended || !!row.pastDue;
+        return { ...row, regularization, isRegularizationOwner, scheduled, dueAmount, progress, needsFollowUp };
+    }).sort((a, b) => Number(b.needsFollowUp) - Number(a.needsFollowUp) || b.capitalPending - a.capitalPending);
+
+    const capitalActive = finalRows.reduce((sum, row) => sum + row.capitalPending, 0);
+    const plannedThisMonth = finalRows.reduce((sum, row) => sum + row.scheduled.expected, 0);
+    const pendingThisMonth = finalRows.reduce((sum, row) => sum + row.dueAmount, 0);
+    const overdueCount = finalRows.filter(row => !!row.pastDue && !row.isSuspended).length;
+    const suspendedCount = new Set(finalRows.filter(row => row.isSuspended).map(row => row.member?.id || row.loan.user_id)).size;
+    return { rows: finalRows, capitalActive, plannedThisMonth, pendingThisMonth, paidThisMonth, overdueCount, suspendedCount };
+}
+
+type LoanSummaryRow = ReturnType<typeof summarizeLoans>['rows'][number];

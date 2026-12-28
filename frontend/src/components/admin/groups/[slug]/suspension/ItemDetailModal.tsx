@@ -1,5 +1,6 @@
 "use client";
 
+import type { GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Member, Fee } from '@/app/admin/groups/[slug]/types';
@@ -11,7 +12,7 @@ export function ItemDetailModal({
     type: 'fee' | 'agasajo' | 'adminFee';
     people: Member[];
     fees: Fee[];
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     isFamilyMode: boolean;
     onClose: () => void;
@@ -56,7 +57,7 @@ export function ItemDetailModal({
                         <h4 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2">Pendientes — elige cuáles omitir</h4>
                         {pending.some(row => row.fine > 0) && (
                             <p className="text-[11px] font-semibold text-amber-600 mb-2">
-                                Las que tienen multa acumulada se marcan aparte -- al omitirlas, esa multa NO desaparece: queda como un cargo de "Multa" pendiente por separado.
+                                Las que tienen multa acumulada se marcan aparte -- al omitirlas, esa multa NO desaparece: queda como un cargo de «Multa» pendiente por separado.
                             </p>
                         )}
                         {pending.length === 0 ? (

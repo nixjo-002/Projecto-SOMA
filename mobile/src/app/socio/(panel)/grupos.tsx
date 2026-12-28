@@ -1,3 +1,4 @@
+import { Managed } from "../../../member/Managed";
 import { useMemo } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { brand } from "../../../brand";
@@ -5,10 +6,10 @@ import { DemoGroup } from "../../../member/DemoGroup";
 import { usePanel } from "../../../member/MemberPanel";
 import { groupSections } from "../../../member/panelGroups";
 import { GroupCard, PanelFrame, PanelScreen, PanelStatus } from "../../../member/PanelScreen";
-import { Eyebrow, s } from "../../../member/ui";
+import { Empty, Eyebrow, s } from "../../../member/ui";
 
 export default function Groups() {
-  const { groups, summaries, refreshing, refresh, error, savedAt } = usePanel();
+  const { accounts, groups, summaries, refreshing, refresh, error, savedAt } = usePanel();
   const { open, closed, rows } = useMemo(() => {
     const { open, closed } = groupSections(groups ?? [], summaries);
     return { open, closed, rows: open.concat(closed) };
@@ -20,6 +21,10 @@ export default function Groups() {
   if (rows.length <= 10) {
     return (
       <PanelScreen title="Mis grupos">
+        <Managed {...accounts} />
+        {groups?.length === 0 && !accounts.managed.length && !error && (
+          <Empty pose="notebook" title="Aún no tienes grupos" text="Cuando formes parte de un grupo, aquí verás tus aportes y el resumen del ciclo." />
+        )}
         {openTitle}
         {open.map(group => <GroupCard key={group.id} group={group} />)}
         {closedTitle}
@@ -40,7 +45,7 @@ export default function Groups() {
         maxToRenderPerBatch={5}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
-        ListHeaderComponent={error || savedAt ? <PanelStatus /> : null}
+        ListHeaderComponent={<>{error || savedAt ? <PanelStatus /> : null}<Managed {...accounts} /></>}
         renderItem={({ item, index }) => (
           <View style={{ gap: 14 }}>
             {index === 0 && openTitle}

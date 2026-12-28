@@ -1,3 +1,4 @@
+import { ActionButton } from "../components/ActionButton";
 import { AdminPanel, AdminLoading, ReceiptSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import { OfflineBanner } from "../member/parts";
@@ -55,9 +56,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
         {error ? (
           <>
             <Text style={[ui.text, { textAlign: "center" }]}>{error}</Text>
-            <Tap accessibilityRole="button" onPress={refresh} style={st.primary}>
-              <Text style={st.primaryText}>Reintentar</Text>
-            </Tap>
+            <ActionButton label="Reintentar" onPress={refresh} />
           </>
         ) : (
           <AdminLoading receipts />
@@ -115,9 +114,8 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
           keyboardDismissMode="on-drag"
           keyExtractor={(r) => r.id}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[brand.forest]} />}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           ListHeaderComponent={
-            <View style={{ gap: 14, marginBottom: 12 }}>
+            <View style={{ gap: 14 }}>
               <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
               {!query.trim() && !filtered && tab === "open" && <ReceiptSummary counts={data.counts} verified={verified} />}
@@ -222,22 +220,25 @@ function Pill({ receipt }: { receipt: MobileReceipt }) {
 
 function ReceiptRow({ receipt, session, onPress }: { receipt: MobileReceipt; session: Session; onPress: () => void }) {
   return (
-    <Tap accessibilityRole="button" onPress={onPress} style={st.row}>
+    <Tap accessibilityRole="button" accessibilityHint="Abrir detalle del comprobante" onPress={onPress} style={st.row}>
       <Thumb receipt={receipt} session={session} size={58} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <View style={st.copy}>
+        <View style={st.pair}>
+          <Text style={st.name}>{receipt.member?.name ?? (receipt.phoneEnd ? `Número que termina en ${receipt.phoneEnd}` : "Remitente sin identificar")}</Text>
+          {receipt.amount === null
+            ? <Text style={st.detail}>Monto no leído</Text>
+            : <Text style={st.amount}>{money(receipt.amount)}</Text>}
+        </View>
+        <Text style={st.detail} numberOfLines={2}>
+          {[receipt.group?.name, receipt.bank].filter(Boolean).join(" · ") || receipt.cause}
+        </Text>
+        <View style={st.pair}>
           <Pill receipt={receipt} />
           <Text style={st.when}>{received(receipt.receivedAt)}</Text>
         </View>
-        {receipt.open && receipt.amount === null && <Text style={st.attention}>Monto sin leer</Text>}
         {receipt.open && !!receipt.caption && <Text numberOfLines={2} style={st.detail}>{receipt.caption}</Text>}
         {!!receipt.transactionId && <Text numberOfLines={1} ellipsizeMode="middle" style={st.detail}>Ref. {receipt.transactionId}</Text>}
-        <Text style={st.name}>{receipt.member?.name ?? (receipt.phoneEnd ? `Número que termina en ${receipt.phoneEnd}` : "Remitente sin identificar")}</Text>
-        <Text style={st.detail} numberOfLines={1}>
-          {[receipt.group?.name, receipt.bank].filter(Boolean).join(" · ") || receipt.cause}
-        </Text>
       </View>
-      <Text style={st.amount}>{receipt.amount === null ? "—" : money(receipt.amount)}</Text>
     </Tap>
   );
 }
@@ -334,7 +335,7 @@ function ReceiptSheet({
         {receipt ? (
           <>
             <ScrollView contentContainerStyle={[st.content, { paddingBottom: 24 }]}>
-              <Tap accessibilityRole="button" accessibilityLabel="Ver la foto completa" onPress={() => receipt.hasImage && setZoom(true)} style={st.photo}>
+              <Tap accessibilityRole="button" accessibilityLabel={receipt.hasImage ? "Ver la foto completa" : "Sin foto"} disabled={!receipt.hasImage} onPress={() => setZoom(true)} style={st.photo}>
                 <ReceiptImage key={picture} receipt={receipt} session={session} />
               </Tap>
               {receipt.hasImage && <Tap accessibilityRole="button" style={st.secondary} onPress={() => reloadPicture(n => n + 1)}>
@@ -365,17 +366,10 @@ function ReceiptSheet({
             {verified && (receipt.canPay || receipt.canRetry || receipt.canDismiss) ? (
               <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
                 {receipt.canPay && receipt.group?.slug && receipt.member ? (
-                  <Tap
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => onPay(receipt)}
-                    style={st.primary}
-                  >
-                    <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-                    <Text style={st.primaryText}>Registrar pago</Text>
-                  </Tap>
+                  <ActionButton label="Registrar pago" icon="cash-outline" disabled={busy}
+                    onPress={() => onPay(receipt)} />
                 ) : null}
-                <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                   {receipt.canRetry ? (
                     <Tap accessibilityRole="button" disabled={busy} onPress={askRetry} style={st.secondary}>
                       <Ionicons name="refresh" size={18} color={brand.forest} />
@@ -440,14 +434,16 @@ const st = StyleSheet.create({
   segment: { flexDirection: "row", backgroundColor: "#ECE9DF", borderRadius: 16, padding: 4 },
   segmentItem: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   segmentOn: { backgroundColor: "#FFFFFF" },
-  segmentText: { fontSize: 15, fontWeight: "800", color: brand.muted },
+  segmentText: { textAlign: "center", fontSize: 15, fontWeight: "800", color: brand.muted },
   row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#FFFFFF", borderRadius: 20, padding: 12, minHeight: 82 },
+  copy: { flex: 1, gap: 5 },
+  pair: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: 8, rowGap: 3, flexWrap: "wrap" },
   thumb: { borderRadius: 14, backgroundColor: "#EFEDE5", alignItems: "center", justifyContent: "center" },
   pill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   pillText: { fontSize: 12, fontWeight: "800" },
   when: { fontSize: 12, color: brand.muted },
   name: { fontSize: 16, fontWeight: "700", color: brand.ink },
-  detail: { fontSize: 13, color: brand.muted },
+  detail: { fontSize: 13, lineHeight: 18, color: brand.muted },
   amount: { fontFamily: display, fontSize: 18, color: brand.ink },
   sheet: { flex: 1, backgroundColor: brand.paper },
   sheetTop: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#FFFFFF", paddingHorizontal: 8, paddingBottom: 6, borderBottomWidth: 1, borderColor: brand.line },
@@ -457,13 +453,11 @@ const st = StyleSheet.create({
   noPhoto: { height: 160, alignItems: "center", justifyContent: "center", gap: 8 },
   card: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 18, gap: 8 },
   bigAmount: { fontFamily: display, fontSize: 34, color: brand.ink },
-  fact: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 2 },
+  fact: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 3, columnGap: 12, paddingVertical: 2 },
   factLabel: { fontSize: 14, color: brand.muted },
-  factValue: { fontSize: 15, color: brand.ink, fontWeight: "600", flexShrink: 1, textAlign: "right" },
+  factValue: { fontSize: 15, color: brand.ink, fontWeight: "600", lineHeight: 21, flexShrink: 1 },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: brand.line },
-  primary: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: brand.forest, borderRadius: 16, minHeight: 54, paddingHorizontal: 22 },
-  primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 17 },
-  secondary: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, minHeight: 48, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF" },
-  secondaryText: { color: brand.forest, fontWeight: "800", fontSize: 15 },
+  secondary: { flexGrow: 1, paddingHorizontal: 10, paddingVertical: 8, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, minHeight: 48, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF" },
+  secondaryText: { flexShrink: 1, textAlign: "center", color: brand.forest, fontWeight: "800", fontSize: 15 },
   zoom: { flex: 1, backgroundColor: "#000000", padding: 8 },
 });

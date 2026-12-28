@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import Link from 'next/link';
 import { RegistrationForm } from '@/components/lobby/RegistrationForm';
 import { Shield, ChevronLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -12,10 +12,10 @@ export default function RegistroPage() {
             {/* LEFT SIDE: Form */}
             <div className="w-full lg:w-1/2 flex items-center justify-center p-8 lg:p-16 bg-white overflow-y-auto">
                 <div className="w-full max-w-lg">
-                    <a href="/" className="inline-flex items-center text-slate-400 hover:text-emerald-600 mb-8 transition-colors text-sm font-medium">
+                    <Link href="/" className="inline-flex items-center text-slate-400 hover:text-emerald-600 mb-8 transition-colors text-sm font-medium">
                         <ChevronLeft className="w-4 h-4 mr-1" />
                         Volver al Inicio
-                    </a>
+                    </Link>
 
                     <div className="mb-8">
                         <div className="flex items-center gap-3 mb-6">

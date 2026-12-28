@@ -1,5 +1,7 @@
 'use client';
 
+import { mobileDollars } from '@/lib/mobileDollars';
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,7 +13,7 @@ import { CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashE
 // cerrar el mes es el mismo "Capital disponible" de la tarjeta de arriba (mismo cálculo).
 
 const money = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
-const fmt = (n: number) => (n < 0 ? `−${money.format(-n)}` : money.format(n));
+const webDollars = (n: number) => (n < 0 ? `−${money.format(-n)}` : money.format(n));
 const PREVIEW_ROWS = 12;
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('es-EC', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
@@ -102,6 +104,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
     onNavigate: (dir: 'prev' | 'next') => void;
     onChanged: () => void;
 }) {
+    const fmt = useMobileAdminShell() ? mobileDollars : webDollars;
     const [data, setData] = useState<CashStatementData | null>(null);
     const [error, setError] = useState('');
     const [filter, setFilter] = useState<CashFilter>('all');
@@ -242,7 +245,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                                                     {entry.detail && <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.detail}</p>}
                                                 </div>
                                                 <div className="shrink-0 text-right">
-                                                    <p className={`text-sm font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>{inflow ? '+' : '−'}{money.format(Math.abs(entry.amount))}</p>
+                                                    <p className={`text-sm font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>{inflow ? '+' : '−'}{fmt(Math.abs(entry.amount))}</p>
                                                     <p className="mt-0.5 text-xs tabular-nums text-slate-500">Saldo {fmt(entry.balanceAfter)}</p>
                                                 </div>
                                             </div>
@@ -255,7 +258,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                                                         {fine.detail && <p className="text-xs text-slate-500">{fine.detail}</p>}
                                                     </div>
                                                     <div className="shrink-0 text-right">
-                                                        <p className="text-xs font-semibold tabular-nums text-rose-700">−{money.format(Math.abs(fine.amount))}</p>
+                                                        <p className="text-xs font-semibold tabular-nums text-rose-700">−{fmt(Math.abs(fine.amount))}</p>
                                                         <p className="text-xs tabular-nums text-slate-500">Saldo {fmt(fine.balanceAfter)}</p>
                                                     </div>
                                                 </div>

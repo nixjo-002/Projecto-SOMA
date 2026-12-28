@@ -1,5 +1,6 @@
 "use client";
 
+import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Member, Fee } from '@/app/admin/groups/[slug]/types';
@@ -9,7 +10,7 @@ import type { PayableRow } from './suspensionModel';
 export function PaySavingsModal({
     people, fees, loans, groupConfig, currentTime, availableFavor, isFamilyMode, onClose, onPay, busy,
 }: {
-    people: Member[]; fees: Fee[]; loans: any[]; groupConfig: any; currentTime: Date; availableFavor: number;
+    people: Member[]; fees: Fee[]; loans: LoanRecord[]; groupConfig: GroupConfig; currentTime: Date; availableFavor: number;
     isFamilyMode: boolean; onClose: () => void; onPay: (chargeIds: string[]) => Promise<void>; busy: boolean;
 }) {
     const rows = useMemo(() => buildPayableCharges(people, fees, loans, groupConfig, currentTime), [people, fees, loans, groupConfig, currentTime]);

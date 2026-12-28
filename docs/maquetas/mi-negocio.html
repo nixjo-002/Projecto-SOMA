@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOMA · Mi negocio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e4e1d6;color:#13251a;font:16px/1.4 system-ui;--green:#1e4d2b;--wash:#f5ecd3}
+main{max-width:430px;margin:auto;background:#f6f5f0;min-height:100vh;padding-bottom:30px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{background:#10301b;color:white;padding:17px;font-weight:800}header small{color:#e9d9ae}
+nav{background:white;padding:9px 6px;position:sticky;top:0;z-index:1}
+button,select,input{font:inherit;color:var(--green);border:0;border-radius:14px;background:white;padding:10px;min-height:44px;max-width:100%}
+button{font-size:14px;font-weight:750;cursor:pointer}nav button{flex:1;padding:4px;font-size:clamp(12px,3.5vw,15px)}
+[aria-current=true],.tip{background:var(--wash)}section,footer{padding:16px}article,.tip{border-radius:21px;padding:16px;margin:12px 0}article{background:white;border:1px solid #e4e1d6}
+h1,h2,p{margin:5px 0 10px}h1,strong{font-size:29px;letter-spacing:-1px}h2{font-size:19px}
+.hero,.go{background:var(--green);color:white}.hero small{color:#e9d9ae}small,footer,label{font-size:14px;color:#4b5a50}
+.go,.alt{width:100%;margin-top:8px;padding:13px}.alt{background:#f5ecd3}
+label{display:block;margin:8px 0}input,select{border:1px solid #bdc8ba;width:100%;font-size:16px}
+.row{margin:7px 0}.row label{flex:1}b{white-space:nowrap}img,svg{display:block;width:100%;border-radius:15px;max-height:240px;object-fit:cover}
+[hidden]{display:none}footer{text-align:center;padding:0 15px}
+</style>
+<main>
+<header>SOMA　 /　 Mi negocio <small>Casa Miel</small></header>
+<nav></nav>
+<section>
+<small>RECETA　 /　 01</small><h1>Brownies de cacao</h1>
+<article class="hero" aria-live="polite" id="result"></article>
+<article>
+<h2>Una tanda de 12 porciones</h2>
+<label>Chocolate · precio por presentación
+<select id="supplier"><option value="8">Sierra · $8,00 por 1 kg</option><option value="4.5">Valle · $4,50 por 500 g</option></select></label>
+<div class="row">Chocolate · 300 g<b id="choc"></b></div>
+<div class="row">Otros ingredientes<b>$3,60</b></div>
+<div class="row">Energía y desgaste<b>$1,00</b></div>
+<div class="row">Empaque por unidad<b>$0,20</b></div>
+<div class="row"><label>Minutos activos<input id="mins" type="number" min="1" max="600" value="30"></label><label>USD por hora<input id="rate" type="number" min="0" step=".01" value="6"></label></div>
+<small>+ 25 min de horno y 15 de enfriado</small>
+</article>
+<article>
+<h2>¿A cuánto vendo?</h2>
+<div class="row"><label>USD por unidad<input id="price" type="number" min=".01" step=".01" value="1.50"></label><label>Margen meta (%)<input type="number" min="0" max="99" id="goal" value="30"></label></div>
+<button class="alt" id="apply"></button>
+</article>
+<button class="go" onclick="show(1)">Cotizar un pedido →</button>
+</section>
+<section hidden>
+<small>PEDIDO DE PRUEBA　 /　 RETIRO</small><h1>Brownies de cacao</h1>
+<article>
+<div class="row"><label>Unidades<input id="qty" type="number" min="1" max="500" value="13"></label><label>Minutos disponibles<input id="available" type="number" min="1" value="120"></label></div>
+<div id="quote" aria-live="polite"></div>
+<small>Tandas completas en serie. Solo se empaca lo vendido. Sin ingreso por sobrantes.</small>
+</article>
+<div id="warning" class="tip"></div>
+<button class="alt" id="adjust">Probar 12 unidades</button>
+<button class="go" id="save">Guardar cotización de prueba</button>
+<article id="saved" hidden></article>
+</section>
+<section hidden>
+<small>PRODUCTO　 /　 VISTA PRIVADA</small><h1>Mi vitrina</h1>
+<label>Plantilla<select id="theme"><option>Pastelería por encargo</option><option>Menú del día</option></select></label>
+<label>Probar foto desde el dispositivo<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<article id="shop">
+<svg viewBox="0 0 340 188" role="img" aria-label="Ilustración de dos brownies">
+<rect width="340" height="188" fill="#ebd3aa"/><ellipse cx="170" cy="105" rx="142" ry="72" fill="#fff9ec"/>
+<g id="cake"><path fill="#562e22" d="M55 86l94 22 56-33v35l-56 36-94-24z"/><path fill="#381e1b" d="M149 108l56-33v35l-56 36z"/><path fill="#90472b" d="M55 86l55-35 95 24-56 33z"/><path fill="#d9a76a" d="M107 65l10 2-6 6zm43 21 10-5 5 6zm-61-3 9-3 1 8zm55-13 6-3 6 5z"/></g><use href="#cake" x="72" y="-24"/>
+</svg><img hidden alt="Foto de prueba">
+<p id="storeTitle"></p><h2>Brownie de cacao</h2><div class="row">Por unidad<b id="publicPrice"></b></div><small>Retiro en tienda · Consulta disponibilidad</small>
+</article>
+<p>El precio sigue la simulación. Publicar requeriría aprobar una versión de la ficha.</p>
+</section>
+<footer>Prototipo local · Datos ficticios<br>Todo se descarta al recargar. Sin envíos.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const money = cents => '$' + (cents / 100).toFixed(2).replace('.', ',')
+const line = (label,value) => '<div class="row">'+label+'<b>'+value+'</b></div>'
+const tabs = ['Receta','Pedido','Vitrina']
+document.querySelector('nav').innerHTML = tabs.map((t,i)=>'<button onclick="show('+i+')">'+t+'</button>').join('')
+function show(i){
+  document.querySelectorAll('section').forEach((el,j)=>el.hidden=i!==j)
+  document.querySelectorAll('nav button').forEach((el,j)=>el.setAttribute('aria-current',String(i===j)))
+  window.scrollTo(0,0)
+}
+const val = id => $(id).valueAsNumber
+const valid = id => Number.isFinite(val(id)) && $(id).validity.valid
+function calculate(){
+  const ok = ['mins','rate','price','goal'].every(valid)
+  $('apply').disabled = $('save').disabled = true
+  $('quote').textContent = $('warning').textContent = ''
+  $('publicPrice').textContent = $('choc').textContent = '—'
+  if(!ok){
+    $('result').textContent = $('warning').textContent = 'Revisa los valores de la receta.'
+    return
+  }
+  const chocolate = $('supplier').selectedIndex ? 270 : 240
+  const labor = Math.round(val('rate')*100)*val('mins')/60
+  const batch = chocolate + 460 + labor
+  const unit = batch/12 + 20
+  const price = Math.round(val('price')*100)
+  const target = Math.ceil(unit*100/(100-val('goal'))-1e-9)
+  const margin = cost => ((1-cost/price)*100).toFixed(1)+' %'
+  $('choc').textContent = money(chocolate)
+  $('publicPrice').textContent = money(price)
+  $('result').innerHTML = '<small>COSTO POR UNIDAD · VENDIENDO LAS 12</small><br><strong>'+money(unit)+'</strong>'+line('Trabajo por tanda',money(labor))+line('Total con 12 empaques',money(batch+240))+line('Margen estimado',margin(unit))+line('Tiempo total',(val('mins')+40)+' min')
+  $('apply').textContent = 'Usar precio sugerido de '+money(target)
+  $('apply').disabled = false
+  $('apply').onclick = ()=>{$('price').value=(target/100).toFixed(2);calculate()}
+  if(!['qty','available'].every(valid)){
+    $('warning').textContent='Revisa cantidad y tiempo disponible.'
+    return
+  }
+  const n=val('qty'), batches=Math.ceil(n/12), time=batches*(val('mins')+40)
+  const cost=Math.round(batch*batches)+20*n, total=price*n
+  $('quote').innerHTML=line('Tandas completas',batches)+line('Porciones sobrantes',12*batches-n)+line('Tiempo',time+' min')+line('Venta',money(total))+line('Costo',money(cost))+line('Resultado estimado',money(total-cost))+line('Margen',margin(cost/n))
+  $('warning').textContent=(time>val('available')?'Faltan '+(time-val('available'))+' min. ':'Cabe en el tiempo disponible. ')+(total<cost?'Hay pérdida. ':price*n*(100-val('goal'))<cost*100?'Por debajo de la meta. ':'Alcanza la meta. ')+'Precio por unidad para la meta con este pedido: '+money(Math.ceil(cost*100/(n*(100-val('goal')))))+'.'
+  $('save').disabled=false
+  $('save').onclick=()=>{
+    $('saved').hidden=false
+    $('saved').innerHTML='<h2>Última cotización guardada</h2>'+line(n+' × '+money(price),money(total))+line('Costo al cotizar',money(cost))+'<small>Borrador sin reserva ni cobro</small>'
+  }
+}
+$('adjust').onclick=()=>{$('qty').value=12;calculate()}
+function theme(){
+  const menu=$('theme').selectedIndex
+  $('shop').className=menu?'hero':''
+  $('storeTitle').textContent=menu?'CASA MIEL  /  HOY':'Casa Miel · Hecho por encargo'
+  document.querySelectorAll('svg,img').forEach(el=>el.style.maxHeight=menu?'105px':'240px')
+}
+$('theme').onchange=theme
+$('photo').onchange=()=>{
+  const file=$('photo').files[0],img=document.querySelector('img')
+  if(img.src)URL.revokeObjectURL(img.src)
+  img.hidden=!file
+  document.querySelector('svg').style.display=file?'none':'block'
+  if(file)img.src=URL.createObjectURL(file)
+}
+document.addEventListener('input',calculate)
+show(0)
+theme()
+calculate()
+</script>
+</html>

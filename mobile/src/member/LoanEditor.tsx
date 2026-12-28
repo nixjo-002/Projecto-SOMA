@@ -74,7 +74,7 @@ export function LoanEditor({
       {draft.proposal && <Text style={s.small}>Propuesta válida hasta {new Date(draft.proposal.expiresAt).toLocaleString("es-EC")}</Text>}
       <View style={{ gap: 6 }}>
         <Field label="¿Cuánto necesitas?">
-          <MoneyBox value={draft.amount} onChange={(amount) => update({ amount })} />
+          <MoneyBox invalid={status === "above" || status === "invalid"} value={draft.amount} onChange={(amount) => update({ amount })} />
         </Field>
         <Text
           accessibilityLiveRegion="polite"
@@ -84,14 +84,16 @@ export function LoanEditor({
         </Text>
       </View>
       <LoanTerms rules={rules} term={draft.term} choose={choose} />
-      <TextBox
-        value={draft.reason}
-        onChangeText={(reason) => update({ reason })}
-        maxLength={500}
-        returnKeyType="done"
-        accessibilityLabel="Motivo del préstamo, opcional"
-        placeholder="Motivo (opcional)"
-      />
+      <Field label="Motivo (opcional)">
+        <TextBox
+          value={draft.reason}
+          onChangeText={(reason) => update({ reason })}
+          maxLength={500}
+          returnKeyType="done"
+          accessibilityLabel="Motivo del préstamo, opcional"
+          placeholder="Ej. Compra de herramientas"
+        />
+      </Field>
       <PrimaryButton
         label={label}
         busy={busy}

@@ -851,3 +851,167 @@ it.each(['member/panel', 'member/responsibilities'])('entrega en %s las multas i
     { id: 'loan_interest', fine: 39, breakdown: [{ amount: 10 }, { amount: 29 }] },
   ] });
 });
+
+describe('Mi negocio en la aplicación', () => {
+  it.each(['recipes/preview', 'amend', 'recount', 'options', 'identity', 'stock-batch', 'counter-cart', 'counter-sale', 'opening', 'invoice-read', 'invoice', 'cost-defaults', 'supplier', 'contact', 'catalog-image', 'catalog-media', 'catalog-offer', 'catalog-stats', 'supply', 'receive', 'minimum'])('limita %s a POST del negocio autenticado', async key => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/' + key;
+    expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    const post = new Request(request(path), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + key, expect.objectContaining({ method: 'POST' }), token());
+  });
+  it('solo acepta el negocio de la sesión y una lista cerrada de rutas', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const denied = await mobileGateway(request('business', token('admin','admin')), ['business']);
+    expect(denied.status).toBe(403);
+    for (const path of ['business/insights/2026-13', 'business/insights/2026-10/other', 'business/other', 'business/products/another/photo', 'business/offers']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+    expect(fetchMock.mock.calls.every(([path]) => path === '/auth/session')).toBe(true);
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ shop: null }));
+    expect(await (await mobileGateway(request('business'), ['business'])).json()).toEqual({ shop: null });
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me', expect.anything(), token());
+  });
+  it('solo permite leer la fotografía y el costo de una versión de receta', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const base = 'business/recipes/11111111-1111-4111-8111-111111111111/';
+    for (const path of [base + 'cost', base + 'photo', base + 'thumbnail', base.replace('recipes', 'products') + 'thumbnail', base + 'cost/13', base + 'cost/10000']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(200);
+      expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + path.slice(9), expect.anything(), token());
+      const post = new Request(request(path), { method: 'POST', body: '{}' });
+      expect((await mobileGateway(post, path.split('/'))).status).toBe(404);
+    }
+    for (const path of [base + 'cost/0', base + 'cost/10001', base + 'cost/1.5', base + 'cost/3/extra', base + 'other', base + 'photo/extra', 'business/recipes/invalid/cost']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+  });
+  it('permite solo el cursor de cotización válido para consultar el historial', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ quotes: [], moreQuotes: false }));
+    const path = 'business/quotes/11111111-1111-4111-8111-111111111111';
+    expect((await mobileGateway(request(path),path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2], expect.anything(), token());
+    const photo = path + '/photo';
+    expect((await mobileGateway(request(photo), photo.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2] + '/photo', expect.anything(), token());
+    const thumbnail = path + '/thumbnail';
+    expect((await mobileGateway(request(thumbnail), thumbnail.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes/' + path.split('/')[2] + '/thumbnail', expect.anything(), token());
+    for (const invalid of [thumbnail+'/extra','business/quotes/otro/thumbnail','business/quotes/otro',path+'/extra',photo+'/extra','business/quotes/otro/photo']) {
+      expect((await mobileGateway(request(invalid),invalid.split('/'))).status).toBe(404);
+    }
+  });
+  it('consulta el mes del negocio autenticado', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/insights/2026-12';
+    expect((await mobileGateway(request(path),path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/insights/2026-12', expect.anything(), token());
+  });
+  it('reenvía las cotizaciones al servidor con el token de la app', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json({ cost: 1240 }));
+    const body = JSON.stringify({ quantity: 12, save: false });
+    const post = new Request(request('business/quotes'), { method: 'POST', body });
+    expect((await mobileGateway(post, ['business', 'quotes'])).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('/businesses/me/quotes', expect.objectContaining({ method: 'POST', body }), token());
+  });
+});
+
+describe('Agenda del negocio en Android', () => {
+  it.each(['link-expense', 'customers', 'orders', 'collections', 'payment-due', 'status', 'reschedule', 'purchase', 'discard', 'preview', 'produce', 'finish', 'catalog', 'review', 'sale-preview', 'sale-book', 'sale-payment', 'sale-receipt', 'sale-status', 'cash'])('restringe %s al negocio de la sesión', async (part) => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    const path = 'business/' + part;
+    const post = new Request(request(path), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+    expect(fetchMock).toHaveBeenLastCalledWith('/businesses/me/' + part, expect.objectContaining({ method: 'POST' }), token());
+    const invalid = new Request(request(path + '/otro'), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(invalid, [...path.split('/'), 'otro'])).status).toBe(404);
+  });
+});
+
+it.each(['POST', 'GET'])('limita %s de renovaciones a la sesión del socio', async method => {
+  fetchMock.mockImplementation(async () => Response.json({ active: true }));
+  const req = new Request(request('renewals'), { method, body: method === 'POST' ? '{}' : undefined });
+  expect((await mobileGateway(req, ['renewals'])).status).toBe(200);
+  expect(fetchMock).toHaveBeenLastCalledWith('/subscriptions/me', expect.anything(), token());
+});
+
+describe('native service administration', () => {
+  const admin = token('admin','admin');
+  const path = 'manage/services';
+  it.each(['', '/plan', '/instructions', '/review', '/proof/123'])('blocks members before accessing subscriptions %s', async suffix => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active:true }));
+    expect((await mobileGateway(request(path+suffix),(path+suffix).split('/'))).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('restricts proof paths and forwards only supported actions',async()=>{
+    fetchMock.mockImplementation(async()=>Response.json({active:true}));
+    const invalid = path+'/proof/invalid';
+    expect((await mobileGateway(request(invalid,admin),invalid.split('/'))).status).toBe(404);
+    for(const suffix of ['', '/review', '/plan', '/instructions']){
+      const route=path+suffix;
+      const req=new Request(request(route,admin),{method:'POST',body:'{}',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'}});
+      expect((await mobileGateway(req,route.split('/'))).status).toBe(200);
+      expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/subscriptions'+suffix);
+    }
+  });
+  it('combines current receipts once and preserves the grace deadline',async()=>{
+    fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+      today:'2026-12-10',plans:[],groups:[],pending:[],users:[{first_name:'Ana',last_name:'Vera'}],
+      events:[{id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2026-12-10',accessUntil:'2026-12-12',recordedOn:'2026-12-01',cents:250,units:1}],
+      payouts:[{day:'2026-12-01',cents:75},{day:'2026-11-01',cents:50}]
+    }));
+    const data=await (await mobileGateway(request(path,admin),path.split('/'))).json();
+    expect(data.users[0].name).toBe('Vera - Ana');
+    expect(data.summary).toMatchObject({total:325,grace:1,active:0,expired:0});
+    expect(data.payouts).toHaveLength(1);
+  });
+});
+
+it('projects one paid renewal at current terms and keeps gifts out of receipts', async () => {
+  const event = { id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2027-01-05',recordedOn:'2026-12-05',cents:200,units:1 };
+  fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+    today:'2026-12-26',plans:[{code:'personal',cents:300}],groups:[],users:[],payouts:[],
+    pending:[{target:'b',plan:'personal',cents:250}],
+    events:[event,{...event,id:'2',target:'b'},{...event,id:'3',target:'c',action:'courtesy',cents:0},
+      {...event,id:'4',target:'d',action:'pause'},{...event,id:'5',target:'e',ends:'2027-02-01'}]
+  }));
+  const data=await (await mobileGateway(request('manage/services',token('admin','admin')),['manage','services'])).json();
+  expect(data.summary).toMatchObject({forecast:550,total:600});
+});
+
+it('keeps the collection month, settlement period and open advances separate', async () => {
+  const payment = {id:'1',target:'a',plan:'personal',service:'personal',action:'payment',ends:'2027-03-01',recordedOn:'2026-12-29',cents:200,units:1,discount:50};
+  const transfer = {id:'p',day:'2026-12-30',period:'2026-11',groupId:'g',paid:50,coveredSavings:50,coveredFund:50,savings:0,fund:50,cents:150,reconciliation:'matched',first_name:'Ana',last_name:'Vera',privateNote:'private'};
+  fetchMock.mockResolvedValueOnce(Response.json({active:true})).mockResolvedValueOnce(Response.json({
+    today:'2027-01-01',plans:[],groups:[],users:[],pending:[],
+    events:[payment,{...payment,id:'2',action:'courtesy',cents:0},{...payment,id:'3',action:'pause'}],
+    payouts:[transfer,{...transfer,id:'q',reconciliation:'voided'}]
+  }));
+  const data=await (await mobileGateway(request('manage/services',token('admin','admin')),['manage','services'])).json();
+  expect(data.collections).toMatchObject([
+    {month:'2027-01',total:0,matched:0,flagged:0},
+    {month:'2026-12',total:500,amounts:{personal:200},payments:['1'],groups:300,matched:150,flagged:150}
+  ]);
+  expect(data.collections[1].transfers[0]).toMatchObject({name:'Vera - Ana',outstanding:50,coveredSavings:50,period:'2026-11'});
+  expect(data.collections[1].transfers[0]).not.toHaveProperty('privateNote');
+});
+
+describe('Equipos de Mi negocio', () => {
+  const base = 'workspaces/11111111-1111-4111-8111-111111111111/';
+  it('limita las rutas del equipo por método, identificador y operación', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    for (const path of ['workspaces/inbox', base + 'team', base + 'invitations', base + 'orders', base + 'production']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(200);
+    }
+    for (const path of ['workspaces/reply', base + 'team', base + 'invitations', base + 'cancel']) {
+      const post = new Request(request(path), { method: 'POST', body: '{}' });
+      expect((await mobileGateway(post, path.split('/'))).status).toBe(200);
+      expect(fetchMock).toHaveBeenLastCalledWith('/businesses/' + path, expect.objectContaining({ method: 'POST' }), token());
+    }
+    for (const path of ['workspaces/reply', 'workspaces/me/team', base + 'cancel', base + 'cash', base + 'team/more']) {
+      expect((await mobileGateway(request(path), path.split('/'))).status).toBe(404);
+    }
+    const post = new Request(request(base + 'orders'), { method: 'POST', body: '{}' });
+    expect((await mobileGateway(post, (base + 'orders').split('/'))).status).toBe(404);
+  });
+});

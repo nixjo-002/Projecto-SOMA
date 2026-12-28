@@ -1,3 +1,6 @@
+import { ActionButton } from "../components/ActionButton";
+import { StatusBar } from "expo-status-bar";
+import { field } from "../components/FieldInput";
 import { LoanFine } from "../member/LoanFine";
 import { LoanChanges } from "./LoanChanges";
 import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
@@ -13,7 +16,7 @@ import { homeSummary } from "../member/homeSummary";
 import { ManualPayment } from "./ManualPayment";
 import { PendingQueue } from "./PendingQueue";
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, Modal, useWindowDimensions, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Session } from "../api";
@@ -53,7 +56,12 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const [payment, pay] = useState("");
   const [notice, notify] = useState("");
   const { query, setQuery, filter, setFilter } = search;
+  const [focused, setFocused] = useState(false);
+  const list = React.useRef<FlatList<CashMemberRow>>(null);
+  const [searching, setSearching] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
+  const stacked = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
   const rows = useMemo(() => (data ? filterCash(data.members, query, filter) : []), [data, query, filter]);
 
   if (!data)
@@ -62,9 +70,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         {error ? (
           <>
             <Text style={[ui.text, { textAlign: "center" }]}>{error}</Text>
-            <Tap accessibilityRole="button" onPress={refresh} style={st.primary}>
-              <Text style={st.primaryText}>Reintentar</Text>
-            </Tap>
+            <ActionButton label="Reintentar" onPress={refresh} />
           </>
         ) : (
           <AdminLoading />
@@ -136,7 +142,8 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       <AdminPanel>
         <FlatList
           style={st.screen}
-          contentContainerStyle={st.content}
+          ref={list}
+          contentContainerStyle={st.list}
           data={rows}
           keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
@@ -148,6 +155,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
             <View style={{ gap: 14, marginBottom: 12 }}>
               <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
+              <View style={{ display: searching ? "none" : "flex", gap: 14 }}>
               {verified && (
                 <Tap accessibilityRole="button" onPress={onTools}
                   style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
@@ -156,53 +164,76 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                   <Ionicons name="chevron-forward" size={20} color={brand.forest} />
                 </Tap>
               )}
-              {verified && !query && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
-              {verified && !query && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
-              <CashSummary totals={t} verified={verified} />
-              <Tap accessibilityRole="button" onPress={() => showMovements(true)}
-                style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
-                <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
-                <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
-                <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-              </Tap>
-              <View style={st.search}>
+                {verified && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
+                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+                <CashSummary totals={t} verified={verified} />
+                <Tap accessibilityRole="button" onPress={() => showMovements(true)}
+                  style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
+                  <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
+                  <Text style={[ui.label, { flex: 1 }]}>Movimientos de caja</Text>
+                  <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+                </Tap>
+              </View>
+              <View style={[field.frame, st.search, focused && field.active]}>
                 <Ionicons name="search" size={20} color={brand.muted} />
                 <TextInput
+                  onFocus={() => {
+                    setFocused(true);
+                    setSearching(true);
+                    list.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                  onBlur={() => setFocused(false)}
                   value={query}
                   onChangeText={setQuery}
                   placeholder="Buscar socio"
-                  placeholderTextColor="#8A958D"
+                  placeholderTextColor={brand.muted}
                   style={st.searchInput}
                   returnKeyType="search"
                   autoCorrect={false}
                   accessibilityLabel="Buscar socio"
                 />
-                {query ? (
-                  <Tap accessibilityRole="button" accessibilityLabel="Borrar búsqueda" onPress={() => setQuery("")} hitSlop={10}>
+                {searching ? (
+                  <Tap accessibilityRole="button" accessibilityLabel="Cerrar búsqueda" onPress={() => {
+                    Keyboard.dismiss();
+                    setQuery("");
+                    setSearching(false);
+                  }} style={st.closeSearch}>
                     <Ionicons name="close-circle" size={20} color={brand.muted} />
                   </Tap>
                 ) : null}
               </View>
+              {searching && <Text style={ui.small} accessibilityLiveRegion="polite">
+                {plural(rows.length, "resultado", "resultados")}
+              </Text>}
               <View style={st.chips} accessibilityRole="tablist">
-                {(
-                  [
-                    ["all", `Todos · ${t.members}`],
-                    ["overdue", `Atrasados · ${t.overdueMembers}`],
-                    ["clear", `Sin deuda · ${t.clearMembers}`],
-                  ] as const
-                ).map(([key, label]) => (
-                  <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} onPress={() => setFilter(key)} style={[st.chip, filter === key && st.chipOn]}>
-                    <Text style={[st.chipText, filter === key && st.chipTextOn]}>{label}</Text>
-                  </Tap>
-                ))}
+                {([
+                  ["all", "Todos", t.members],
+                  ["overdue", "Atrasados", t.overdueMembers],
+                  ["clear", "Sin deuda", t.clearMembers],
+                ] as const).map(([key, label, count]) => {
+                  const active = filter === key;
+                  return (
+                    <Tap key={key} accessibilityRole="tab" accessibilityLabel={`${label}, ${count}`}
+                      accessibilityState={{ selected: active }} onPress={() => setFilter(key)}
+                      style={[st.chip, stacked && st.stacked, active && st.chipOn]}>
+                      <Text style={[st.chipText, active && st.chipTextOn]}>
+                        {stacked ? label : `${label} · ${count}`}
+                      </Text>
+                      {stacked && <Text style={[st.count, active && st.chipTextOn]}>{count}</Text>}
+                    </Tap>
+                  );
+                })}
               </View>
             </View>
           }
           ListEmptyComponent={
-            query ? (
-              <Empty title="Nadie con ese nombre" text="Prueba con otro apellido o nombre." />
+            query.trim() ? (
+              <Empty title="Sin coincidencias" text={filter === "all" ? "Prueba con otro apellido o nombre." : "Prueba con Todos o cambia la búsqueda."} />
             ) : (
-              <Empty title={filter === "overdue" ? "Nadie atrasado" : "Sin socios aquí"} text={filter === "overdue" ? "No hay cuotas vencidas." : undefined} />
+              <Empty
+                title={!t.members ? "Grupo sin socios" : filter === "overdue" ? "Sin atrasos" : "Todos tienen saldo pendiente"}
+                text={!t.members ? "Los socios aparecerán aquí cuando se incorporen al grupo." : filter === "overdue" ? "No hay cuotas vencidas." : "En Todos puedes consultar cada importe y su vencimiento."}
+              />
             )
           }
           renderItem={({ item }) => <MemberRow row={item} today={data.today} onPress={() => setOpen(item)} />}
@@ -238,13 +269,15 @@ function MemberRow({ row, today, onPress }: { row: CashMemberRow; today: string;
         : "Sin saldo pendiente";
   const amount = row.state === "overdue" ? row.overdueTotal : row.next?.total ?? 0;
   return (
-    <Tap accessibilityRole="button" accessibilityLabel={`${row.name}. ${detail}`} onPress={onPress} style={st.row}>
+    <Tap accessibilityRole="button" accessibilityLabel={[row.name, detail, row.state !== "clear" && money(amount),
+      row.status === "suspended" && "Suspendido", row.status === "settled" && "Liquidado",
+      row.isSoma && "SOMA"].filter(Boolean).join(". ")} onPress={onPress} style={st.row}>
       <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={46} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name}>{row.name}</Text>
         <Text style={[st.detail, row.state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{detail}</Text>
         {row.status !== "active" || row.isSoma ? (
-          <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {row.status === "suspended" ? <Badge text="Suspendido" /> : row.status === "settled" ? <Badge text="Liquidado" /> : null}
             {row.isSoma ? <Badge text="SOMA" /> : null}
           </View>
@@ -253,7 +286,7 @@ function MemberRow({ row, today, onPress }: { row: CashMemberRow; today: string;
       {row.state === "clear" ? (
         <Ionicons name="checkmark-circle" size={24} color={tone.color} accessibilityLabel="al día" />
       ) : (
-        <Text style={[st.amount, row.state === "overdue" && { color: tone.color }]}>{money(amount)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, row.state === "overdue" && { color: tone.color }]}>{money(amount)}</Text>
       )}
       <Ionicons name="chevron-forward" size={18} color="#A8B0AA" />
     </Tap>
@@ -311,6 +344,7 @@ function MemberSheet({
   return (
     <Modal visible={!!row} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={st.sheet}>
+        {row && <StatusBar style="dark" />}
         <View style={[st.sheetTop, { paddingTop: 6 + insets.top }]}>
           <Tap accessibilityRole="button" accessibilityLabel="Volver a la caja" onPress={onClose} style={st.iconButton} hitSlop={6}>
             <Ionicons name="arrow-back" size={24} color={brand.forest} />
@@ -347,7 +381,7 @@ function MemberSheet({
               ) : tab === "loans" ? (
                 view.loans.length ? view.loans.map(loan => (
                   <LoanAccount key={loan.id} loan={loan} today={view.today} />
-                )) : <Empty title="Sin préstamos en este grupo" />
+                )) : <Empty pose="coffee" title="Sin préstamos registrados" text="Cuando este socio tenga un préstamo en el grupo, aquí verás sus cuotas y vencimientos." />
               ) : <>
                 <View style={st.hero}>
                   <DotTexture />
@@ -363,7 +397,7 @@ function MemberSheet({
                   </View>
                 </View>
                 {view.due.groups.length === 0 ? (
-                  <Empty title="No debe nada" text="Está al día con todo lo de este grupo." />
+                  <Empty pose="success" title="Sin saldo pendiente" text="Este socio está al día con sus pagos en el grupo." />
                 ) : (
                   view.due.groups.map((group) => (
                     <Card key={group.key}>
@@ -385,10 +419,8 @@ function MemberSheet({
         )}
         {row && view && verified && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
-            <Tap accessibilityRole="button" onPress={() => onPay(row.id)} style={[st.primary, { alignSelf: "stretch" }]}>
-              <Ionicons name="cash-outline" size={20} color="#FFFFFF" />
-              <Text style={st.primaryText}>{unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"}</Text>
-            </Tap>
+            <ActionButton icon="cash-outline" onPress={() => onPay(row.id)}
+              label={unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
           </View>
         ) : null}
       </View>
@@ -452,6 +484,8 @@ function Line({ line }: { line: ChargeLine }) {
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.paper },
+  list: { padding: 16, paddingBottom: 28 },
+  closeSearch: { minHeight: 48, minWidth: 44, alignItems: "center", justifyContent: "center" },
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, backgroundColor: brand.paper },
   error: { color: "#B42318", fontSize: 14, fontWeight: "600" },
@@ -461,20 +495,22 @@ const st = StyleSheet.create({
   heroStats: { flexDirection: "row", gap: 12, marginTop: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.16)" },
   statLabel: { color: "rgba(255,255,255,0.7)", fontSize: 12, fontWeight: "700" },
   statValue: { color: "#FFFFFF", fontFamily: display, fontSize: 18 },
-  search: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFFFFF", borderRadius: 16, paddingHorizontal: 14, minHeight: 50, borderWidth: 1, borderColor: brand.line },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   searchInput: { flex: 1, fontSize: 16, color: brand.ink, paddingVertical: 10 },
-  chips: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  chip: { borderRadius: 999, paddingHorizontal: 14, minHeight: 40, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
+  chips: { flexDirection: "row", gap: 6 },
+  stacked: { borderRadius: 16, gap: 2, flex: 1 },
+  count: { fontFamily: display, color: brand.forest, fontSize: 17 },
+  chip: { flexGrow: 1, flexShrink: 1, alignItems: "center", borderRadius: 999, paddingHorizontal: 4, paddingVertical: 6, minHeight: 48, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
   chipOn: { backgroundColor: brand.forest, borderColor: brand.forest },
-  chipText: { fontSize: 14, fontWeight: "700", color: brand.muted },
+  chipText: { textAlign: "center", fontSize: 14, fontWeight: "700", color: brand.muted },
   chipTextOn: { color: "#FFFFFF" },
-  separator: { height: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#FFFFFF", borderRadius: 20, padding: 14, minHeight: 72 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: brand.line, marginLeft: 58 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, minHeight: 78 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: display, fontSize: 16 },
   name: { fontSize: 16, fontWeight: "700", color: brand.ink },
-  detail: { fontSize: 13, color: brand.muted },
-  amount: { fontFamily: display, fontSize: 18, color: brand.ink },
+  detail: { fontSize: 13, lineHeight: 18, color: brand.muted },
+  amount: { maxWidth: "38%", fontFamily: display, fontSize: 18, color: brand.ink },
   badge: { backgroundColor: "#EFEDE5", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { fontSize: 12, fontWeight: "700", color: brand.muted },
   sheet: { flex: 1, backgroundColor: brand.paper },
@@ -484,6 +520,4 @@ const st = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3 },
   footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: brand.line },
-  primary: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: brand.forest, borderRadius: 16, minHeight: 54, paddingHorizontal: 22 },
-  primaryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 17 },
 });

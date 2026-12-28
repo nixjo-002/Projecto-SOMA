@@ -22,7 +22,7 @@ const CONCEPTS = [
     { type: 'adminFee', label: 'Gestión' },
 ];
 
-export default function DeleteFeesModal({ isOpen, onClose, onDelete, groupName, availableMonths }: DeleteFeesModalProps) {
+export default function DeleteFeesModal({ isOpen, onClose, onDelete, availableMonths }: DeleteFeesModalProps) {
     const [selectedMonths, setSelectedMonths] = useState<Set<string>>(new Set());
     const [types, setTypes] = useState<Set<string>>(new Set(CONCEPTS.map((c) => c.type)));
     const [loading, setLoading] = useState(false);

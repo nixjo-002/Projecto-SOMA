@@ -40,3 +40,13 @@ describe('borrar un préstamo desde el resumen de préstamos', () => {
         expect(loanHasPayments(LOAN_ID, [installment('loan_capital', '50', { loan_id: 'otro', notes: 'Capital 1/1 - Préstamo otro' })])).toBe(false);
     });
 });
+
+it('mantiene bloqueado el borrado y solo suma al mes los comprobantes con fecha válida', () => {
+    renderView([installment('loan_capital', '0', { vouchers: [
+        { id: 'sin-fecha', amount: 20 },
+        { id: 'invalido', date: 'error', amount: 40 },
+        { id: 'noviembre', date: '2026-11-16T15:00:00Z', amount: 13, fine_amount: 1 },
+    ] })]);
+    expect(screen.queryByRole('button', { name: 'Eliminar préstamo' })).toBeNull();
+    expect(screen.getByText('$12.00')).toBeTruthy();
+});

@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { FileText, ChevronDown, ChevronRight, Calendar, DollarSign, User, ExternalLink, Trash2, Search } from 'lucide-react';
+import React, { useState, useEffect, useEffectEvent } from 'react';
+import { FileText, ChevronDown, ChevronRight, Calendar, User, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -68,9 +68,10 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
     // backend (getVouchersByGroup) devuelve todo el historial del grupo ordenado por
     // fecha descendente cuando se omite `period`. La narrativa mensual vive ahora en
     // el panel de Eventos.
+    const loadHistory = useEffectEvent(() => { void fetchVouchers(); });
     useEffect(() => {
         if (!groupId) return;
-        fetchVouchers();
+        loadHistory();
     }, [groupId, refreshTrigger]);
 
     // Misma paleta categórica validada que ya usa el panel de usuario (lib/memberFinance
@@ -112,7 +113,7 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
         try {
             const [year, month, day] = dateStr.split('T')[0].split('-').map(Number);
             return format(new Date(year, month - 1, day), "d MMM yyyy", { locale: es });
-        } catch (e) {
+        } catch {
             return format(new Date(dateStr), "d MMM yyyy", { locale: es });
         }
     };

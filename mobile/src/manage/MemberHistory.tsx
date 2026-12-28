@@ -150,8 +150,14 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed }
       {!!history.reversals?.length && (
         <Reversals rows={history.reversals} today={today} initial={!history.payments.length} />
       )}
-      <Eyebrow>Abonos del socio · {history.payments.length}</Eyebrow>
-      {!history.payments.length && <Empty title={history.reversals?.length ? "Sin abonos vigentes" : "Sin abonos registrados"} />}
+      {history.payments.length ? (
+        <Eyebrow>Abonos del socio · {history.payments.length}</Eyebrow>
+      ) : history.reversals?.length ? (
+        <Empty title="Sin abonos vigentes" text="Puedes consultar los pagos anulados en esta misma ficha." />
+      ) : (
+        <Empty pose="notebook" title="Sin abonos registrados"
+          text="Aquí verás la fecha, el monto y el detalle de cada pago que se registre para este socio." />
+      )}
       {history.payments.slice(0, limit).map(payment => {
         const open = selected === payment.id;
         const shared = payment.shared;

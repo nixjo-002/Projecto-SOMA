@@ -13,6 +13,7 @@ const ICONS = [
 ];
 
 interface User {
+    is_active?: boolean;
     id: string;
     first_name: string;
     last_name: string;
@@ -27,7 +28,6 @@ interface CreateGroupModalProps {
 
 export default function CreateGroupModal({ isOpen, onClose, onSuccess }: CreateGroupModalProps) {
     const router = useRouter();
-    const [step, setStep] = useState(1);
     const [name, setName] = useState('');
     const [cycleYear, setCycleYear] = useState(() => new Date().getFullYear());
     const [selectedIcon, setSelectedIcon] = useState('PiggyBank');
@@ -39,7 +39,6 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }: CreateG
 
     useEffect(() => {
         if (isOpen) {
-            setStep(1);
             setName('');
             setCycleYear(new Date().getFullYear());
             setSelectedUsers(new Set());
@@ -57,7 +56,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }: CreateG
                 // Filter only actve on client if API doesn't support filter, 
                 // but assuming endpoint returns list.
                 // Assuming data is UserData[], we map to simplified User
-                setAvailableUsers(data.filter((u: any) => u.is_active));
+                setAvailableUsers(data.filter((u: User) => u.is_active));
             }
         } catch (e) {
             console.error(e);

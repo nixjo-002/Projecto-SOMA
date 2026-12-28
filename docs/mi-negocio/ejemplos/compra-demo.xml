@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ejemplo sintético para probar SOMA. Sin validez tributaria. -->
+<factura>
+  <infoTributaria>
+    <ambiente>2</ambiente>
+    <razonSocial>Molino Demo</razonSocial>
+    <ruc>1790000000001</ruc>
+    <codDoc>01</codDoc>
+    <estab>001</estab><ptoEmi>002</ptoEmi><secuencial>000000341</secuencial>
+  </infoTributaria>
+  <infoFactura>
+    <fechaEmision>22/12/2026</fechaEmision>
+    <importeTotal>6.25</importeTotal>
+  </infoFactura>
+  <detalles>
+    <detalle>
+      <codigoPrincipal>001</codigoPrincipal>
+      <descripcion>HAR TRIGO 1 KG</descripcion>
+      <cantidad>2</cantidad><precioUnitario>2.50</precioUnitario>
+      <precioTotalSinImpuesto>5.00</precioTotalSinImpuesto>
+    </detalle>
+    <detalle>
+      <codigoPrincipal>002</codigoPrincipal>
+      <descripcion>AZUCAR 500 G</descripcion>
+      <cantidad>1</cantidad><precioUnitario>1.25</precioUnitario>
+      <precioTotalSinImpuesto>1.25</precioTotalSinImpuesto>
+    </detalle>
+  </detalles>
+</factura>

@@ -1,9 +1,11 @@
-import { SomaMascot } from "../../components/SomaMascot";
+import { ActionButton } from "../../components/ActionButton";
+import { field } from "../../components/FieldInput";
+import { InlineNotice } from "../../components/InlineNotice";
 import React, { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
+import { useWindowDimensions, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { brand, display } from "../../brand";
+import { brand, display, radius, space, typography } from "../../brand";
 import { longDay, monthLong } from "../format";
 import { monthGrid, shiftMonth } from "./input";
 import Tap from "../../components/Tap";
@@ -11,58 +13,64 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
-export function Sheet({ pinned, footer, page, viewport, fullHeight, visible, title, subtitle, busy, onClose, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; page?: string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onBack, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!busy) onClose();
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent>
       {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
       <KeyboardAvoidingView style={k.fill} behavior="padding">
-        <Tap style={k.backdrop} onPress={close} accessibilityLabel="Cerrar" accessibilityRole="button" />
+        <Tap style={k.backdrop} onPress={close} disabled={busy} accessible={false} importantForAccessibility="no" />
         <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
           <View style={k.handle} />
           <View style={k.head}>
+            {onBack && (
+              <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={onBack}
+                accessibilityRole="button" accessibilityLabel="Volver al paso anterior"
+                hitSlop={4} style={[k.close, busy && { opacity: 0.4 }]}>
+                <Ionicons name="arrow-back" size={22} color={brand.forest} />
+              </Tap>
+            )}
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={k.title}>{title}</Text>
-              {subtitle ? <Text style={k.subtitle}>{subtitle}</Text> : null}
+              <Text accessibilityRole="header" style={k.title}>{title}</Text>
+              {subtitle ? <Text numberOfLines={pinned ? 1 : undefined} style={k.subtitle}>{subtitle}</Text> : null}
             </View>
-            <Tap onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={k.close}>
+            <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={[k.close, busy && { opacity: 0.4 }]}>
               <Ionicons name="close" size={22} color={brand.muted} />
             </Tap>
           </View>
           {pinned}
-          <ScrollView key={page} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
-            onLayout={viewport && (e => viewport(0, e.nativeEvent.layout.height))}
+          <ScrollView ref={scrollRef} key={pageKey ?? page} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
+            onLayout={e => { viewport?.(0, e.nativeEvent.layout.height); onResize?.(); }}
             scrollEventThrottle={80}
             onScroll={viewport && (({nativeEvent:e}) => viewport(e.contentOffset.y, e.layoutMeasurement.height))}>
             {children}
           </ScrollView>
-          {footer}
+          {footer ? <View style={{ paddingHorizontal: space.sheet, paddingTop: space.small }}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={k.label}>{label}</Text>
       {children}
-      {hint ? <Text style={k.hint}>{hint}</Text> : null}
+      {error ? <InlineNotice error>{error}</InlineNotice> : hint ? <Text style={k.hint}>{hint}</Text> : null}
     </View>
   );
 }
 
-export function TextBox(props: TextInputProps) {
-  return <TextInput placeholderTextColor="#8A958D" {...props} style={[k.input, props.multiline && { minHeight: 80, textAlignVertical: "top", paddingTop: 12 }, props.style]} />;
-}
+export { FieldInput as TextBox } from "../../components/FieldInput";
 
-export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+export function MoneyBox({ value, onChange, autoFocus, invalid }: { invalid?: boolean; value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={k.money}>
+    <View style={[field.frame, k.money, focused && field.active, invalid && field.invalid]}>
       <Text style={k.moneySign}>$</Text>
       <TextInput
         value={value}
@@ -72,7 +80,10 @@ export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChan
         autoCorrect={false}
         spellCheck={false}
         placeholder="0.00"
-        placeholderTextColor="#8A958D"
+        placeholderTextColor={brand.muted}
+        selectionColor={brand.forest}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         autoFocus={autoFocus}
         accessibilityLabel="Monto en dólares"
         style={k.moneyInput}
@@ -81,13 +92,16 @@ export function MoneyBox({ value, onChange, autoFocus }: { value: string; onChan
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange, adaptive }: { adaptive?: boolean; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = adaptive && (width - 52) / fontScale < options.length * Math.max(84, Math.max(...options.map(o => o.label.length)) * 8.5 + 10);
+  const pair = options.length === 4 && (width - 52) / fontScale >= 180;
   return (
-    <View style={k.segment} accessibilityRole="tablist">
+    <View style={[k.segment, (!adaptive || compact) && { flexWrap: "wrap" }]} accessibilityRole="tablist">
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, on && k.segmentOn]}>
+          <Tap key={option.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(option.value)} style={[k.segmentItem, adaptive && { flexBasis: 0, minHeight: 48 }, compact && { flexBasis: pair ? "46%" : "100%", paddingVertical: 6 }, on && k.segmentOn]}>
             <Text style={[k.segmentText, on && k.segmentTextOn]}>{option.label}</Text>
           </Tap>
         );
@@ -123,9 +137,9 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
   const allowed = (day: string) => (!min || day >= min) && (!max || day <= max);
   return (
     <View style={{ gap: 8 }}>
-      <Tap accessibilityRole="button" accessibilityLabel={value ? `Fecha: ${longDay(value)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[k.input, k.dateButton]}>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={value ? `Fecha: ${longDay(value, today)}. Cambiar` : "Elegir fecha"} onPress={() => setOpen(!open)} style={[field.frame, k.dateButton, open && field.active]}>
         <Ionicons name="calendar-outline" size={20} color={brand.forest} />
-        <Text style={[k.dateText, !value && { color: "#8A958D" }]}>{value ? longDay(value, today.slice(0, 4) === value.slice(0, 4) ? today : undefined) : "Sin fecha"}</Text>
+        <Text style={[k.dateText, !value && { color: brand.muted }]}>{value ? longDay(value, today) : "Sin fecha"}</Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={brand.muted} />
       </Tap>
       {open ? (
@@ -164,7 +178,7 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
                     style={k.calCell}
                   >
                     <View style={[k.calDay, day === today && k.calToday, on && k.calOn]}>
-                      <Text style={[k.calDayText, !ok && { color: "#C5C9C2" }, on && { color: "#FFFFFF" }]}>{Number(day.slice(8))}</Text>
+                      <Text maxFontSizeMultiplier={1.3} style={[k.calDayText, !ok && { color: "#C5C9C2" }, on && { color: "#FFFFFF" }]}>{Number(day.slice(8))}</Text>
                     </View>
                   </Tap>
                 );
@@ -190,82 +204,59 @@ export function DateField({ value, onChange, today, min, max, optional, cycleSta
 }
 
 export function PrimaryButton({ label, onPress, busy, disabled, tone = "forest" }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean; tone?: "forest" | "danger" }) {
-  const off = busy || disabled;
-  return (
-    <Tap accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} style={[k.primary, tone === "danger" && { backgroundColor: "#B42318" }, off && { opacity: 0.55 }]}>
-      {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={k.primaryText}>{label}</Text>}
-    </Tap>
-  );
+  return <ActionButton label={label} onPress={onPress} busy={busy} disabled={disabled} tone={tone} />;
 }
 
 export function GhostButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Tap accessibilityRole="button" disabled={disabled} onPress={onPress} style={k.ghost}>
-      <Text style={k.ghostText}>{label}</Text>
-    </Tap>
-  );
+  return <ActionButton variant="text" label={label} onPress={onPress} disabled={disabled} />;
 }
 
 export function FormError({ text }: { text: string }) {
-  if (!text) return null;
-  return (
-    <View style={k.error} accessibilityRole="alert">
-      <SomaMascot pose="review" size={42} fallback={<Ionicons name="alert-circle" size={18} color="#B42318" />} />
-      <Text style={k.errorText}>{text}</Text>
-    </View>
-  );
+  return text ? <InlineNotice error>{text}</InlineNotice> : null;
 }
 
 export function Note({ children }: { children: React.ReactNode }) {
-  return <Text style={k.note}>{children}</Text>;
+  return <InlineNotice>{children}</InlineNotice>;
 }
 
 export const k = StyleSheet.create({
   fill: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(16,48,27,0.45)" },
-  sheet: { backgroundColor: brand.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: "92%" },
+  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: brand.scrim },
+  sheet: { backgroundColor: brand.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, maxHeight: "92%" },
   handle: { alignSelf: "center", width: 44, height: 5, borderRadius: 3, backgroundColor: brand.line, marginTop: 10 },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
-  title: { fontFamily: display, fontSize: 23, color: brand.ink },
-  subtitle: { fontSize: 15, color: brand.muted, lineHeight: 21 },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: space.sheet, paddingTop: 12, paddingBottom: 6 },
+  title: typography.heading,
+  subtitle: typography.body,
   close: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
-  body: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 16 },
-  label: { fontSize: 15, fontWeight: "700", color: brand.ink },
-  hint: { fontSize: 13, color: brand.muted, lineHeight: 18 },
-  input: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF", paddingHorizontal: 14, fontSize: 17, color: brand.ink },
-  money: { flexDirection: "row", alignItems: "center", minHeight: 60, borderRadius: 16, borderWidth: 1, borderColor: brand.line, backgroundColor: "#FFFFFF", paddingHorizontal: 14, gap: 6 },
+  body: { paddingHorizontal: space.sheet, paddingTop: 10, paddingBottom: space.small, gap: space.page },
+  label: typography.label,
+  hint: typography.small,
+  money: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingHorizontal: 12, gap: 6 },
   moneySign: { fontFamily: display, fontSize: 26, color: brand.muted },
   moneyInput: { flex: 1, fontFamily: display, fontSize: 28, color: brand.ink, paddingVertical: 8 },
   segment: { flexDirection: "row", backgroundColor: "#EBE8DE", borderRadius: 16, padding: 4, gap: 4 },
-  segmentItem: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  segmentItem: { flexGrow: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   segmentOn: { backgroundColor: "#FFFFFF", shadowColor: brand.forestDeep, shadowOpacity: 0.08, shadowRadius: 6, elevation: 1 },
   segmentText: { fontSize: 16, fontWeight: "700", color: brand.muted, textAlign: "center" },
   segmentTextOn: { color: brand.forest },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 38, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
+  chip: { maxWidth: "100%", minWidth: 48, alignItems: "center", paddingVertical: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 14, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
   chipOn: { backgroundColor: brand.forest, borderColor: brand.forest },
-  chipText: { fontSize: 14, fontWeight: "600", color: brand.forest },
+  chipText: { textAlign: "center", fontSize: 14, fontWeight: "600", color: brand.forest },
   chipTextOn: { color: "#FFFFFF" },
-  dateButton: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dateButton: { paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10 },
   dateText: { flex: 1, fontSize: 17, color: brand.ink },
   calendar: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 12, borderWidth: 1, borderColor: brand.line },
   calHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   calArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  calTitle: { fontFamily: display, fontSize: 18, color: brand.ink, textTransform: "capitalize" },
+  calTitle: { flexShrink: 1, textAlign: "center", fontFamily: display, fontSize: 18, color: brand.ink, textTransform: "capitalize" },
   calRow: { flexDirection: "row" },
   calWeek: { flex: 1, textAlign: "center", fontSize: 13, fontWeight: "700", color: brand.muted, paddingVertical: 4 },
   calCell: { flex: 1, alignItems: "center", paddingVertical: 2 },
-  calDay: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  calDay: { width: "100%", maxWidth: 40, minHeight: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   calToday: { borderWidth: 1.5, borderColor: brand.gold },
   calOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   calDayText: { fontSize: 16, color: brand.ink, fontWeight: "600" },
   calLink: { minHeight: 40, justifyContent: "center", paddingHorizontal: 10 },
   linkText: { fontSize: 15, fontWeight: "700", color: brand.forest },
-  primary: { minHeight: 56, borderRadius: 18, backgroundColor: brand.forest, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  primaryText: { fontFamily: display, fontSize: 18, color: "#FFFFFF", textAlign: "center" },
-  ghost: { minHeight: 48, alignItems: "center", justifyContent: "center" },
-  ghostText: { fontSize: 16, fontWeight: "700", color: brand.forest },
-  error: { flexDirection: "row", gap: 8, backgroundColor: "#FDECEA", borderRadius: 14, padding: 12, alignItems: "flex-start" },
-  errorText: { flex: 1, fontSize: 15, color: "#B42318", lineHeight: 20 },
-  note: { fontSize: 14, color: brand.muted, lineHeight: 20, backgroundColor: "#EFEDE5", borderRadius: 14, padding: 12 },
 });

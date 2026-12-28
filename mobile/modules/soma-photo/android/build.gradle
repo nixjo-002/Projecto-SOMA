@@ -1,0 +1,35 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'site.bancasoma'
+version = '1.0.0'
+
+// Only the local variant includes the pilot and its model weights.
+def studioEnabled = System.getenv("SOMA_VARIANT") == "local"
+def lab = file('../../../photo-lab')
+def runtime = file("$buildDir/studio")
+android {
+  namespace 'site.bancasoma.photo'
+  buildFeatures { buildConfig true }
+  defaultConfig { versionName "1.0.0"; versionCode 1; buildConfigField 'boolean', 'STUDIO', studioEnabled.toString() }
+  if (studioEnabled) {
+    sourceSets.main {
+      manifest.srcFile 'src/local/AndroidManifest.xml'
+      java.srcDir "$runtime/src"
+      assets.srcDir "$runtime/assets"
+      jniLibs.srcDir "$runtime/jni"
+    }
+  }
+}
+if (studioEnabled) {
+  def prepare = tasks.register('preparePhotoStudio', Exec) {
+    inputs.files(fileTree(lab) { include '*.java', '*.sh', 'scenes/*.webp' })
+    inputs.file file('../../../../frontend/public/catalog-demo/croissant.webp')
+    outputs.dir runtime
+    workingDir lab
+    commandLine 'bash', 'build.sh', 'module', runtime.absolutePath
+  }
+  preBuild.dependsOn prepare
+  dependencies { implementation files("$runtime/classes.jar").builtBy(prepare) }
+}

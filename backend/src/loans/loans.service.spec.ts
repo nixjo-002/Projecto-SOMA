@@ -119,7 +119,7 @@ describe('LoansService.createLoan', () => {
         await svc.createLoan({ groupId: 'g1', userId: 'u1', amount: 100, interestRate: 5, termMonths: 1, simulatedDate: '2026-10-01T02:00:00.000Z' });
 
         const capital = client.chargeInserts.find((params) => params[2] === 'loan_capital');
-        expect(capital[5]).toBe('2026-10');
+        expect(capital?.[5]).toBe('2026-10');
     });
     it('respeta el día configurado y limita febrero al último día', async () => {
         const client = makeClient({ enabled: true, interestRate: 5, paymentDayOfMonth: 31 }, undefined, [], 2027);

@@ -1,16 +1,14 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Shield, RefreshCw, LogOut, CheckCircle, Clock, Calendar, RotateCcw, X, Save } from 'lucide-react';
+import { RefreshCw, CheckCircle, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
-import { useRouter } from 'next/navigation';
 import UserTable from '@/components/admin/UserTable';
 import FamiliesPanel from '@/components/admin/families/FamiliesPanel';
 import ProfileRequestsPanel from '@/components/admin/ProfileRequestsPanel';
 import DeletionRequestsPanel from '@/components/admin/DeletionRequestsPanel';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import Toast, { ToastType } from '@/components/ui/Toast';
-import { useTime } from '@/context/TimeContext';
 import AdminSidebar from '@/components/admin/Sidebar';
 import { formatMemberName } from '@/lib/memberName';
 import { apiErrorMessage, userUpdatePayload } from '@/lib/apiPayloads';
@@ -31,156 +29,11 @@ interface UserData {
     created_at: string;
 }
 
-// ==============================
-// Settings View Component
-// ==============================
-interface SettingsViewProps {
-    currentTime: Date;
-    isSimulated: boolean;
-    setTime: (date: Date | null) => Promise<void>;
-    showToast: (message: string, type: ToastType) => void;
-}
-
-function SettingsView({ currentTime, isSimulated, setTime, showToast }: SettingsViewProps) {
-    // Staged values (not applied until user clicks "Apply")
-    const [stagedDate, setStagedDate] = useState<string>('');
-    const [stagedTime, setStagedTime] = useState<string>('');
-
-    const handleApply = async () => {
-        if (!stagedDate) {
-            showToast('Selecciona una fecha primero', 'error');
-            return;
-        }
-        const timeStr = stagedTime || '12:00';
-        const combined = new Date(`${stagedDate}T${timeStr}:00`);
-
-        if (isNaN(combined.getTime())) {
-            showToast('Fecha/hora inválida', 'error');
-            return;
-        }
-
-        await setTime(combined);
-        showToast('Tiempo simulado establecido', 'success');
-    };
-
-    const handleReset = async () => {
-        await setTime(null);
-        setStagedDate('');
-        setStagedTime('');
-        showToast('Tiempo restaurado a la realidad', 'success');
-    };
-
-    return (
-        <div className="max-w-2xl mx-auto">
-            <h2 className="text-3xl font-bold text-slate-800 mb-6">Configuración del Sistema</h2>
-
-            {/* Time Machine Card */}
-            <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Clock className="w-5 h-5 text-emerald-600" />
-                            Máquina del Tiempo
-                        </h3>
-                        <p className="text-slate-500 text-sm mt-1">
-                            Simula diferentes fechas para pruebas del sistema.
-                        </p>
-                    </div>
-                    {isSimulated && (
-                        <span className="text-xs font-bold bg-amber-100 text-amber-700 px-3 py-1.5 rounded-full border border-amber-200 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                            Simulado
-                        </span>
-                    )}
-                </div>
-
-                {/* Current Time Display */}
-                <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl p-6 mb-6 border border-slate-200">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hora Actual del Sistema</p>
-                    <div className="text-4xl font-mono font-bold text-slate-900 tracking-tight">
-                        {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                    </div>
-                    <div className="text-base text-slate-600 mt-2">
-                        {currentTime.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                    </div>
-                </div>
-
-                {/* Manual Date/Time Entry */}
-                <div>
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Establecer Fecha y Hora</p>
-                    <div className="grid grid-cols-2 gap-4 mb-4">
-                        <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1.5">Fecha</label>
-                            <input
-                                type="date"
-                                value={stagedDate}
-                                onChange={(e) => setStagedDate(e.target.value)}
-                                className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1.5">Hora</label>
-                            <input
-                                type="time"
-                                value={stagedTime}
-                                onChange={(e) => setStagedTime(e.target.value)}
-                                className="w-full bg-white border border-slate-300 rounded-lg px-4 py-3 text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
-                            />
-                        </div>
-                    </div>
-                    <button
-                        onClick={handleApply}
-                        disabled={!stagedDate}
-                        className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
-                    >
-                        <Save className="w-4 h-4" />
-                        Aplicar Cambios
-                    </button>
-                    <p className="text-xs text-slate-400 mt-2 text-center">
-                        Los cambios afectan a todo el sistema: cálculos de edad, timestamps, etc.
-                    </p>
-                </div>
-
-                {/* Reset Button */}
-                {isSimulated && (
-                    <div className="mt-6 pt-6 border-t border-slate-100">
-                        <button
-                            onClick={handleReset}
-                            className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors border border-slate-200 flex items-center justify-center gap-2"
-                        >
-                            <RotateCcw className="w-4 h-4" />
-                            Restaurar Tiempo Real
-                        </button>
-                    </div>
-                )}
-
-                {/* Warning */}
-                {isSimulated && (
-                    <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3">
-                        <span className="text-amber-500 text-lg">⚠️</span>
-                        <p className="text-sm text-amber-800 font-medium">
-                            El sistema está funcionando con tiempo simulado. Las edades, fechas de registro y otros cálculos temporales no reflejan la realidad.
-                        </p>
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-}
-
-
-// ... (imports remain) ...
-
-// Removed SettingsView (Moved to TimeConfigModal)
-
 export default function AdminPage() {
     return <AdminPageContent />;
 }
 
 function AdminPageContent() {
-    const router = useRouter();
-    // Removed setTime from useTime as it is now handled in Sidebar/Modal
-    const { isSimulated } = useTime();
     const [users, setUsers] = useState<UserData[]>([]);
     const [loading, setLoading] = useState(true);
     const [collapsed, setCollapsed] = useState(false);
@@ -191,7 +44,6 @@ function AdminPageContent() {
     const [saving, setSaving] = useState(false);
 
     // Action State
-    const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
 
     // Confirmation & Toast State
     const [confirming, setConfirming] = useState(false);
@@ -251,11 +103,10 @@ function AdminPageContent() {
                     if (res.ok) {
                         showToast('Usuarios aprobados correctamente', 'success');
                         fetchUsers();
-                        setSelectedUsers(new Set());
                     } else {
                         showToast('Error al aprobar usuarios', 'error');
                     }
-                } catch (e) {
+                } catch {
                     showToast('Error de conexión', 'error');
                 }
                 setConfirmData(prev => ({ ...prev, isOpen: false }));
@@ -279,11 +130,10 @@ function AdminPageContent() {
                     if (res.ok) {
                         showToast('Usuarios suspendidos', 'success');
                         fetchUsers();
-                        setSelectedUsers(new Set());
                     } else {
                         showToast('Error al suspender', 'error');
                     }
-                } catch (e) {
+                } catch {
                     showToast('Error de conexión', 'error');
                 }
                 setConfirmData(prev => ({ ...prev, isOpen: false }));
@@ -310,7 +160,7 @@ function AdminPageContent() {
                         const data = await res.json();
                         showToast(data.message || 'Error al eliminar usuario', 'error');
                     }
-                } catch (e) {
+                } catch {
                     showToast('Error de conexión', 'error');
                 }
                 setConfirmData(prev => ({ ...prev, isOpen: false }));
@@ -390,7 +240,7 @@ function AdminPageContent() {
                         const data = await res.json();
                         showToast(data.message || 'Error al eliminar usuarios', 'error');
                     }
-                } catch (e) {
+                } catch {
                     showToast('Error de conexión', 'error');
                 }
                 setConfirmData(prev => ({ ...prev, isOpen: false }));
@@ -415,7 +265,7 @@ function AdminPageContent() {
             } else {
                 showToast(apiErrorMessage(await res.json().catch(() => null), 'Error al actualizar usuario'), 'error');
             }
-        } catch (e) {
+        } catch {
             showToast('Error de red', 'error');
         } finally {
             setSaving(false);

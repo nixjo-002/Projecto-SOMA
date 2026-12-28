@@ -34,7 +34,7 @@ export default function ConfigTab({
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 text-[#13251A]">
             <section className="flex flex-col gap-3">
                 <SectionLabel title="Módulos del grupo" text="Qué cobra el grupo y con qué reglas." />
-                <div className={cardGridClass}>
+                <div data-module-list className={cardGridClass}>
                     {Object.entries(MODULES).map(([key, mod]) => (
                         <ModuleCard
                             key={key}

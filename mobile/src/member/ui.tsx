@@ -1,7 +1,7 @@
 import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { brand, display } from "../brand";
+import { brand, display, radius, space, typography } from "../brand";
 import DotTexture from "../components/DotTexture";
 import { moneyParts } from "./format";
 
@@ -9,9 +9,9 @@ import { moneyParts } from "./format";
 // blancos redondeados, héroes verde bosque con puntos dorados, cifras en Bricolage).
 
 /** Conserva la cabecera y el desplazable nativo al cambiar la sección del grupo. */
-export function useGroupPage() {
+export function useGroupPage(initialPage = "results") {
   const scrollRef = React.useRef<ScrollView>(null);
-  const [page, select] = React.useState("results");
+  const [page, select] = React.useState(initialPage);
   const setPage = React.useCallback((next: string) => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     select(next);
@@ -84,40 +84,35 @@ export function Divider() {
 
 export function Empty({ title, text, pose }: { pose?: React.ComponentProps<typeof SomaMascot>["pose"]; title: string; text?: string }) {
   return (
-    <Card style={{ alignItems: "center", paddingVertical: 28, backgroundColor: "#E9F1EA" }}>
+    <View style={{ alignItems: "center", padding: 24, gap: 8 }}>
       {pose && <SomaMascot pose={pose} size={112} />}
       <Text style={s.emptyTitle}>{title}</Text>
       {text ? <Text style={s.emptyText}>{text}</Text> : null}
-    </Card>
+    </View>
   );
 }
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.paper },
-  content: { padding: 16, gap: 14, paddingBottom: 28 },
-  hero: { backgroundColor: brand.forest, borderRadius: 26, padding: 20, overflow: "hidden", gap: 6 },
+  content: { padding: space.page, gap: 14, paddingBottom: 28 },
+  hero: { backgroundColor: brand.forest, borderRadius: radius.hero, padding: space.sheet, overflow: "hidden", gap: 6 },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 26,
-    padding: 18,
+    borderRadius: radius.card,
+    padding: space.page,
     gap: 10,
-    shadowColor: brand.forestDeep,
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
   },
   eyebrow: { fontSize: 12, fontWeight: "800", letterSpacing: 1.6, color: brand.muted, textTransform: "uppercase" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   divider: { height: 1, backgroundColor: brand.line },
-  title: { fontFamily: display, fontSize: 22, color: brand.ink },
+  title: typography.title,
   heroTitle: { fontFamily: display, fontSize: 26, color: "#FFFFFF" },
   heroText: { fontSize: 15, color: "rgba(255,255,255,0.85)", lineHeight: 21 },
   label: { fontSize: 16, color: brand.ink, fontWeight: "600" },
-  text: { fontSize: 15, color: brand.muted, lineHeight: 21 },
-  small: { fontSize: 13, color: brand.muted },
+  text: typography.body,
+  small: typography.small,
   amount: { fontFamily: display, fontSize: 18, color: brand.ink, flexShrink: 0, marginLeft: 8 },
-  fine: { fontSize: 13, color: "#C2412D", fontWeight: "700" },
+  fine: { fontSize: 13, color: brand.danger, fontWeight: "700" },
   emptyTitle: { alignSelf: "stretch", fontWeight: "800", fontSize: 19, color: brand.forest, textAlign: "center" },
-  emptyText: { fontSize: 14, color: brand.muted, textAlign: "center", marginTop: 4 },
+  emptyText: { fontSize: 15, lineHeight: 21, color: brand.muted, textAlign: "center", marginTop: 4 },
 });

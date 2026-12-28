@@ -1,3 +1,5 @@
+import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
+import type { LoanRecord, GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import React, { useState } from 'react';
 import { Landmark, Plus, History as HistoryIcon, LayoutList, TableProperties, Inbox, Sprout } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
@@ -17,19 +19,19 @@ interface PrestamosAnnualModalProps {
     groupId?: string;
     isOpen: boolean;
     onClose: () => void;
-    members: any[];
+    members: Member[];
     fees: Fee[];
-    loans: any[];
+    loans: LoanRecord[];
     liquidity: { totalPaid: number; totalApproved: number; availableLiquidity: number };
-    groupConfig: any;
+    groupConfig: GroupConfig;
     currentTime: Date;
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember: (memberId: string) => void;
     // Handlers del hook
-    handleLoanRequest: (data: any) => Promise<boolean | void>;
+    handleLoanRequest: (data: LoanRequestInput) => Promise<boolean | void>;
     handleRestructureSuccess: () => void;
-    loanToDelete: any;
-    setLoanToDelete: (loan: any) => void;
+    loanToDelete: LoanDeletion | null;
+    setLoanToDelete: (loan: LoanDeletion | null) => void;
     handleDeleteLoan: () => Promise<void>;
     // Solicitudes de los socios (docs/solicitudes-de-prestamo.md)
     loanRequests: AdminLoanRequest[];
@@ -50,7 +52,7 @@ export default function PrestamosAnnualModal({
 }: PrestamosAnnualModalProps) {
     const [showRequest, setShowRequest] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
-    const [restructuringLoan, setRestructuringLoan] = useState<any>(null);
+    const [restructuringLoan, setRestructuringLoan] = useState<LoanRecord | null>(null);
     const [view, setView] = useState<'summary' | 'calendar' | 'requests' | 'goal'>('summary');
     const pendingRequests = loanRequests.filter((r) => r.status === 'pending').length;
 
@@ -176,7 +178,7 @@ export default function PrestamosAnnualModal({
                     onClose={() => setRestructuringLoan(null)}
                     loan={restructuringLoan}
                     cycleYear={cycleYear}
-                    paidCharges={fees.filter((f: any) =>
+                    paidCharges={fees.filter((f) =>
                         (f.type === 'loan_payment' || f.type === 'loan_capital') &&
                         f.status === 'paid' &&
                         (f.loan_id === restructuringLoan.id || f.notes?.includes(restructuringLoan.id))

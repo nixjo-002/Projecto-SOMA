@@ -26,7 +26,7 @@ export type ChargeType =
 export type LiveStatus = 'paid' | 'partial' | 'overdue' | 'pending';
 
 export interface RawCharge {
-    rules_config?: Record<string, any>;
+    rules_config?: import('@/utils/financialUtils').FineRules;
     id: string;
     type: ChargeType | string;
     amount: string | number;
@@ -118,12 +118,11 @@ const round2 = (n: number) => roundMoney(n);
 
 // Tipos que representan "ahorro" del miembro (dinero que le pertenece / recuperable).
 const SAVINGS_TYPES = new Set(['fee', 'agasajo']);
-const LOAN_TYPES = new Set(['loan_capital', 'loan_interest', 'loan_payment']);
 
 // ── Enriquecimiento ─────────────────────────────────────────────────────────
 interface FineLoan { id: string; amount: number | string; interest_rate: number | string }
 
-export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge {
+export function enrichCharge(c: RawCharge, groupConfig: Record<string, unknown>, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge {
     const amountNum = Number(c.amount) || 0;
     const paidNum = Math.max(0, round2((Number(c.paid_amount) || 0) - (Number(c.fine_amount) || 0)));
     const pendingBase = Math.max(0, round2(amountNum - paidNum));
@@ -137,7 +136,7 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
     if (isOpen && pendingBase > 0) {
         const due = new Date(c.due_date);
         daysOverdue = calculateDaysOverdue(due, currentTime);
-        if (checkOverdue(c as any, currentTime)) {
+        if (checkOverdue(c, currentTime)) {
             const loan = loans.find(l => l.id === c.loan_id || (!c.loan_id && c.notes?.includes(l.id)));
             fineBase = c.type === 'loan_payment' && loan
                 ? Number(loan.amount) * Number(loan.interest_rate) / 100
@@ -168,7 +167,7 @@ export function enrichCharge(c: RawCharge, groupConfig: any, currentTime: Date, 
     };
 }
 
-export function enrichAll(raw: RawCharge[], groupConfig: any, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge[] {
+export function enrichAll(raw: RawCharge[], groupConfig: Record<string, unknown>, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge[] {
     const enriched = raw.map((c) => enrichCharge(c, groupConfig, currentTime, loans));
     return enriched.map((c) => {
         if (!isAdvanceFee(c)) return c;
@@ -436,7 +435,18 @@ export interface LoanView {
     progress: number; // 0-100 capital
 }
 
-export function buildLoanViews(loans: any[], charges: EnrichedCharge[]): LoanView[] {
+export interface MemberLoan {
+    created_at?: string;
+    id: string;
+    amount?: string | number;
+    original_amount?: string | number;
+    interest_rate?: string | number;
+    term_months?: string | number;
+    status: string;
+    notes?: string;
+}
+
+export function buildLoanViews(loans: MemberLoan[], charges: EnrichedCharge[]): LoanView[] {
     return loans.map((loan) => {
         const mine = charges.filter((c) => c.loan_id === loan.id);
         const byPeriod = new Map<string, AmortInstallment>();

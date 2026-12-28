@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { managementAccess, panelGroups, type Summaries } from "./panelGroups";
+import { managementAccess, panelGroups, receiptGroups, type Summaries } from "./panelGroups";
 import type { MemberGroupView } from "./types";
 
 const groups = Array.from({ length: 10 }, (_, i) => ({
@@ -65,4 +65,13 @@ it("Inicio y campana ordenan atrasos por fecha e identificador incluso con copia
     expect(panel.previous?.id).toBe("1");
     expect(activityFor(list).map(item => item.group.id)).toEqual(["2", "3", "1", "0"]);
   }
+});
+
+it("excluye ciclos cerrados, desconocidos y cuentas a cargo al compartir comprobantes", () => {
+  const selected = receiptGroups([
+    groups[0], groups[1], groups[2],
+    { ...groups[3], account: { id: "a", label: "A" } },
+    { ...groups[4], card: summary().data },
+  ], { 0: summary(), 1: summary(0, undefined, true), 3: summary() });
+  expect(selected.map(group => group.id)).toEqual(["0", "4"]);
 });

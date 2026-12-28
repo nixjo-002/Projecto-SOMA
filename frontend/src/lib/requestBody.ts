@@ -28,6 +28,7 @@ export function bodyLimitFor(pathname: string): number {
     // Comprobante del socio desde la web (imagen en base64, hasta 5 MB en el backend).
     if (/^\/api\/user\/groups\/[a-f0-9-]{36}\/receipts\/?$/i.test(pathname)) return 8 * 1024 * 1024;
     if (/^\/api\/mobile\/manage\/groups\/[a-z0-9-]{1,120}\/payment\/[a-f0-9-]{36}\/?$/i.test(pathname)) return 8 * 1024 * 1024;
+    if (pathname === '/api/mobile/business/invoice-read') return 8 * API_BODY_LIMIT;
     if (pathname.startsWith('/api/admin/')) return ADMIN_API_BODY_LIMIT;
     return API_BODY_LIMIT;
 }

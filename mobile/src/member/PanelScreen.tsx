@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Group } from "../api";
 import { brand, display } from "../brand";
@@ -33,7 +33,6 @@ export function PanelStatus() {
       <OfflineBanner savedAt={savedAt} />
       <ErrorBanner text={error} />
       {!groups && !error && <DataLoading label="Consultando tus grupos…" />}
-      {groups?.length === 0 && <Text style={s.text}>Todavía no estás en ningún grupo.</Text>}
     </>
   );
 }
@@ -79,6 +78,8 @@ export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "grou
 }
 
 export function GroupCard({ group }: { group: Group }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 350;
   const { offline, summaries, setRecent } = usePanel();
   const access = managementAccess(group, offline);
   const summary = summaries[group.id];
@@ -116,17 +117,17 @@ export function GroupCard({ group }: { group: Group }) {
           <Text style={{ fontFamily: display, fontSize: 21, lineHeight: 25, color: ink }}>{group.name}</Text>
         </View>
         {data ? (
-          <View style={{ flexDirection: "row", gap: 14, padding: 17 }}>
-            <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flexDirection: stacked ? "column" : "row", gap: 14, padding: 17 }}>
+            <View style={{ flex: stacked ? undefined : 1, gap: 4 }}>
               <Text style={s.small}>{close ? "Recibido" : "Mi ahorro"}</Text>
-              <Text style={{ fontFamily: display, fontSize: 22, color: brand.forest }}>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: display, fontSize: 22, color: brand.forest }}>
                 {money(close ? close.paid : data.savings.saved)}
               </Text>
             </View>
-            <View style={{ width: 1, backgroundColor: brand.line }} />
-            <View style={{ flex: 1, gap: 4 }}>
+            <View style={{ ...(stacked ? { height: 1 } : { width: 1 }), backgroundColor: brand.line }} />
+            <View style={{ flex: stacked ? undefined : 1, gap: 4 }}>
               <Text style={s.small}>{close && !pending ? "Estado del cierre" : pending == null ? "Pagos" : label}</Text>
-              <Text style={{ fontFamily: display, fontSize: pending ? 22 : 17, color: !close && payment?.overdue ? "#B42318" : brand.forestDeep }}>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontFamily: display, fontSize: pending ? 22 : 17, color: !close && payment?.overdue ? "#B42318" : brand.forestDeep }}>
                 {close && !pending ? "Entregado" : pending == null ? "Al día" : money(pending)}
               </Text>
             </View>

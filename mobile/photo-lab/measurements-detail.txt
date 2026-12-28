@@ -1,0 +1,22 @@
+profiles=ok
+detail large 1781x2560 ms=259
+large,MARBLE,128,2560,false
+detail food 900x550 ms=27
+food,MORNING,34,900,false
+food,PEARL,31,900,false
+food,CLAY,27,900,false
+food,WOOD,29,900,false
+food,MARBLE,25,900,false
+detail perfume 900x1293 ms=37
+perfume,MORNING,66,1293,false
+perfume,PEARL,53,1293,false
+perfume,CLAY,92,1293,false
+perfume,WOOD,41,1293,false
+perfume,MARBLE,37,1293,false
+detail ceramic 900x600 ms=17
+ceramic,MORNING,29,900,false
+ceramic,PEARL,29,900,false
+ceramic,CLAY,28,900,false
+ceramic,WOOD,31,900,false
+ceramic,MARBLE,25,900,false
+INSTRUMENTATION_CODE: -1
