@@ -1,3 +1,4 @@
+import { receiptImage } from "./receiptImage";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import type { MobileReceipt } from "./receipts";
 import { adminFeedback } from "./adminFeedback";

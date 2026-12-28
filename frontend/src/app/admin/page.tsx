@@ -35,6 +35,7 @@ export default function AdminPage() {
 
 function AdminPageContent() {
     const [users, setUsers] = useState<UserData[]>([]);
+    const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
     const [loading, setLoading] = useState(true);
     const [collapsed, setCollapsed] = useState(false);
 

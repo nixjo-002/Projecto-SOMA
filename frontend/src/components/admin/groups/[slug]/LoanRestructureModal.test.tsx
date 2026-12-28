@@ -6,7 +6,7 @@ import { LoanRestructureModal } from './LoanRestructureModal';
 function open(created_at: string, cycleYear?: number) {
   render(<LoanRestructureModal isOpen onClose={vi.fn()} onSuccess={vi.fn()}
     paidCharges={[]} cycleYear={cycleYear} loan={{
-      id: 'loan', amount: 100, original_amount: 100, term_months: 2,
+      status: 'approved', id: 'loan', amount: 100, original_amount: 100, term_months: 2,
       interest_rate: 2, user_id: 'member', created_at,
     }} />);
 }

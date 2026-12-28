@@ -19,7 +19,7 @@ function tools(mode: 'main' | 'group', capitalBooks: boolean) {
   return <AdminAccessProvider mode={mode}>
     <PagosTab fees={[]} members={[]} rosterMembers={[]} slug="sol" cycleYear={2026}
       currentTime={date} selectedMonthDate={date} navigateMonth={vi.fn()}
-      getAvatarColor={() => ''} setFineExplanation={vi.fn()} onChargesCreated={vi.fn()}
+      getAvatarColor={() => ''} onChargesCreated={vi.fn()}
       handleDeleteMonthlyCharges={vi.fn()} setShowUnifiedConfig={vi.fn()}
       groupConfig={{ fees: { enabled: true } }} capitalBooks={capitalBooks} />
   </AdminAccessProvider>;

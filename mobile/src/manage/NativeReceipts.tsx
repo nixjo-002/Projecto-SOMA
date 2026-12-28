@@ -151,9 +151,7 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
             filtered || query.trim() ? (
               <View style={{ gap: 12 }}>
                 <Empty title="Sin coincidencias" text="Prueba otro filtro, referencia o apellido." />
-                <Tap accessibilityRole="button" style={st.primary} onPress={() => { setFilter("all"); updateQuery(""); }}>
-                  <Text style={st.primaryText}>Limpiar filtros</Text>
-                </Tap>
+                <ActionButton label="Limpiar filtros" onPress={() => { setFilter("all"); updateQuery(""); }} />
               </View>
             ) : tab === "open" ? null : <Empty title="Aún no hay comprobantes resueltos" />
           }
