@@ -476,16 +476,19 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
       )}
       {tab !== "flow" && !!f.delays.length && (
         <View style={{ gap: 6 }}>
-          <Text style={s.label}>Hay insumos que podrían llegar tarde</Text>
+          <Text style={s.label}>Entregas por revisar</Text>
           {f.delays.map((delay, i) => (
             <Text key={i} style={s.text}>
-              {delay.name} se necesita el {date(delay.needed)}. La entrega del proveedor está prevista para el{" "}
-              {date(delay.expected)}. Reservamos {money(delay.cost)} para cubrir el faltante.
+              {delay.name} · {delay.expected < book.today
+                ? "Sigue pendiente la entrega del " + date(delay.expected)
+                : "La entrega del " + date(delay.expected) + " llega tarde"}.
+              {delay.cost > 0
+                ? " Para el " + date(delay.needed) + " reservamos " + money(delay.cost) + " para cubrir el faltante."
+                : " Otra entrega cubre lo necesario para el " + date(delay.needed) + "."}
             </Text>
           ))}
           <Text style={s.small}>
-            Un retraso podría afectar la entrega y el cobro. La proyección mantiene también la compra
-            original. Revisa la fecha con tu proveedor antes de comprar de nuevo.
+            La proyección incluye la compra original. Revisa la fecha con tu proveedor antes de comprar de nuevo.
           </Text>
         </View>
       )}

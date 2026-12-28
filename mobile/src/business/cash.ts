@@ -143,18 +143,25 @@ export function forecast(book: Book, data: Pick<Workshop, "stock" | "orders" | "
     const needed = item.date < book.today ? book.today : item.date;
     let packs = item.packs;
     const unitPrice = item.cost / item.packs;
+    // Una entrega atrasada no impide usar otra que sí llega a tiempo.
+    let delayed = 0;
+    let expected: string | undefined;
     for (const supply of supplies) {
-      if (!supply.left || !packs) continue;
-      const matched = Math.min(supply.left, packs);
-      if (supply.expected <= needed && supply.expected >= book.today) {
-        supply.left -= matched;
-        packs -= matched;
-      } else {
-        delays.push({ name: item.name, needed, expected: supply.expected, cost: matched * unitPrice });
-        break;
+      if (!packs) break;
+      if (!supply.left) continue;
+      if (supply.expected < book.today || supply.expected > needed) {
+        delayed += supply.left;
+        expected ??= supply.expected;
+        continue;
       }
+      const matched = Math.min(supply.left, packs);
+      supply.left -= matched;
+      packs -= matched;
     }
     if (packs) purchases.push({ day: needed, cost: packs * unitPrice });
+    if (expected && (packs || expected < book.today)) {
+      delays.push({ name: item.name, needed, expected, cost: Math.min(packs, delayed) * unitPrice });
+    }
   }
   const plan = { ...estimate, total: purchases.reduce((sum, p) => sum + p.cost, 0) };
   const customers = data.orders

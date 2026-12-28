@@ -286,3 +286,30 @@ it("un pago vinculado sale de caja sin volver a restarlo de la ganancia", () => 
   expect(unlinkedExpenses({...partial, entries: [...partial.entries, {...expense, label:"2026-12", kind:"close"}]})).toEqual([]);
   expect(monthlyExpenses(paid, "2026-12")).toBe(300);
 });
+
+it.each([
+  ["2026-12-26", "2026-12-28"],
+  ["2026-12-27", "2026-12-28"],
+  ["2026-12-27", "2026-12-26"],
+])("usa la entrega a tiempo aunque exista otra atrasada (%s y %s)", (first, second) => {
+  const item = { id: "a", name: "Harina", supplier: "Sol", size: 1000, unit: "g", gross: 500, packs: 1, cost: 600 };
+  const supplies = [first, second].map((expected, i) => ({
+    number: i + 1, offer: item.id, expected, packs: 1, received: 0, cancelled: false,
+  }));
+  const cash = { ...book, today: "2026-12-27", balance: 3000, bills: [] };
+  const data = {
+    orders: [],
+    stock: { version: 3, lots: [], events: [], supplies },
+    offers: [{ ...item, cents: 600, created_at: "2026-12-20" }],
+    purchases: { "2026-12-29": { items: [item], total: 600, count: 1 } },
+  };
+  const overdue = supplies.some((s) => s.expected < cash.today);
+  expect(forecast(cash, data)).toMatchObject({
+    plan: { total: 1200 }, balance: 1800,
+    delays: overdue ? [{ expected: "2026-12-26", cost: 0 }] : [],
+  });
+  const larger = { ...item, gross: 2500, packs: 3, cost: 1800 };
+  const shortage = forecast(cash, { ...data, purchases: { "2026-12-29": { items: [larger], total: 1800, count: 1 } } });
+  expect(shortage.plan.total).toBe(overdue ? 2400 : 1800);
+  expect(shortage.delays).toHaveLength(overdue ? 1 : 0);
+});
