@@ -19,7 +19,7 @@ import { StockSheet } from "./InventoryPanel";
 import { consumptionBalances, preparationUses, type Run, type Outcome } from "./inventory";
 import type { Order } from "./orders";
 
-export function CostSummary({ result: r, cancelled = false }: { result: Outcome; cancelled?: boolean }) {
+export function CostSummary({ result: r, cancelled = false, extraPaid }: { result: Outcome; cancelled?: boolean; extraPaid?: number }) {
   return (
     <Card>
       <Eyebrow>Costo real · {money(r.total)}</Eyebrow>
@@ -39,9 +39,11 @@ export function CostSummary({ result: r, cancelled = false }: { result: Outcome;
         Insumos {money(r.materials)} · Trabajo {money(r.labor)}
         {"\n"}Extras {money(r.extras)} · Empaque {money(r.packaging)}
       </Text>
-      {!!r.extraCost && (
+      {!!r.extraCost && extraPaid !== undefined && (
         <Text style={s.small}>
-          Si pagaste el adicional, elige este pedido en Caja → Gasto pagado para evitar descontarlo dos veces.
+          {extraPaid >= r.extraCost
+            ? "Adicional registrado en Caja."
+            : "Falta registrar " + money(r.extraCost - extraPaid) + " del adicional. En Caja → Pagué un gasto, elige este pedido. Puedes vincular un pago anterior."}
         </Text>
       )}
       {(r.reused > 0 || r.retained > 0) && (
@@ -75,6 +77,7 @@ export function RunSheet(props: Props) {
   if (order.production)
     return (
       <FinishSheet
+        book={data.cash}
         run={order.production}
         order={order}
         plan={plan}

@@ -1,3 +1,4 @@
+import { PortionOutcomes } from "./PortionOutcomes";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -84,6 +85,7 @@ export function Result({ q }: { q: Quote }) {
           </View>
         </View>
         <View style={s.divider} />
+        {partial ? <PortionOutcomes q={q} /> : (
         <View style={styles.row}>
           <Text style={typography.title}>
             {profit < 0 ? "Pérdida" : profit === 0 ? "Sin ganancia" : "Ganancia"}
@@ -96,13 +98,9 @@ export function Result({ q }: { q: Quote }) {
             {money(Math.abs(profit))}
           </Text>
         </View>
-        {partial && (
-          <Text style={styles.condition}>
-            Si aprovechas {q.spare === 1 ? "la porción restante" : "las " + q.spare + " porciones restantes"}.
-          </Text>
         )}
         <Text style={typography.caption}>
-          Margen {margin}
+          {partial ? "Margen si aprovechas el resto" : "Margen"} {margin}
           {q.goal ? " · Meta " + q.goal + " %" : ""}
           {q.quantity > 1 ? " · Costo medio " + money(cost / q.quantity) + " por unidad" : ""}
         </Text>
@@ -116,15 +114,7 @@ export function Result({ q }: { q: Quote }) {
           <AmountRow label="Preparación de lo vendido" value={money(costs.share)} />
           {!!packaging && <AmountRow label="Empaque" value={money(packaging)} />}
           {q.extra && <AmountRow label={q.extra.name} value={money(extra)} />}
-          <Text style={typography.body}>
-            Preparar todo y entregar este pedido cuesta {money(q.cost)}. Si el resto se pierde,{" "}
-            {q.profit < 0
-              ? "pierdes " + money(-q.profit)
-              : q.profit === 0
-                ? "cubres el costo"
-                : "ganas " + money(q.profit)}
-            .
-          </Text>
+
         </View>
       )}
 
@@ -228,7 +218,7 @@ const styles = StyleSheet.create({
   part: { ...s.row, minHeight: control.target, paddingVertical: space.small },
   grow: { flex: 1 },
   amount: { ...typography.label, fontVariant: ["tabular-nums"] },
-  condition: { ...typography.label, color: brand.forest },
+
   detail: {
     paddingLeft: space.page,
     gap: space.small,

@@ -1,5 +1,16 @@
-import { latest, numberField, type Product, type Offer, offerLabel } from "./model";
+import { latest, numberField, type Workshop, type Product, type Offer, offerLabel } from "./model";
 import type { Lot } from "./inventory";
+
+export function manualRecipeCost(data: Pick<Workshop, "recipes" | "priceReview">, p: Product) {
+  if (!p.recipe || p.stockOffer) return;
+  const recipe = data.recipes.find((r) => r.id === p.recipe);
+  const estimate = data.priceReview?.find((r) => r.id === p.id);
+  if (!recipe || !estimate || estimate.quantity < 1 || !recipe.portions) return;
+  const portions = estimate.quantity * p.portions;
+  const produced = Math.ceil(portions / recipe.portions) * recipe.portions;
+  const cost = Math.round(((estimate.cost - estimate.quantity * p.packaging) * p.portions) / produced);
+  return cost > 0 ? cost : undefined;
+}
 
 type SaleLot = Pick<Lot, "remaining" | "expiry"> & Partial<Pick<Lot, "offer" | "recipe">>;
 

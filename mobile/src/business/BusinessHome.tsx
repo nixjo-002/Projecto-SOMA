@@ -159,7 +159,7 @@ export function BusinessHome({
                 onPress={() => go("order/collect")}
                 style={[styles.metric, stacked ? styles.inlineMetric : { flex: 1.45 }]}
               >
-                <Text style={s.heroText}>Cobros hasta hoy</Text>
+                <Text style={s.heroText}>Por cobrar hasta hoy</Text>
                 <View style={s.row}>
                   <Text style={styles.figure}>{brief.collectionLabel}</Text>
                   <Ionicons name="chevron-forward" size={17} color={brand.goldSoft} />

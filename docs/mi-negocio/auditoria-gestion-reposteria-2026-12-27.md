@@ -2,6 +2,25 @@
 
 27 de diciembre de 2026 · Revisión local de `f788e808` · Android y PostgreSQL
 
+## Seguimiento de las correcciones locales
+
+El dictamen y las cifras de las secciones posteriores corresponden a la versión auditada antes de los cambios. La revisión posterior cubrió los ocho hallazgos en el entorno local. La migración `1798332900000_business-operations` añade los vínculos de gastos, el historial de recogida y el motivo de las nuevas salidas por cobro. Los cierres y los movimientos anteriores conservan sus importes.
+
+| Caso | Comportamiento después del cambio | Verificación |
+| --- | --- | --- |
+| G1 | Al terminar la preparación o desde Caja se puede seleccionar un gasto anterior de un período abierto. Si cubre una parte, solo queda pendiente la diferencia. Se comprueban negocio, estado e importe bajo bloqueo. Una coincidencia de valor nunca vincula movimientos automáticamente. | PostgreSQL. En los cuatro recorridos de la prueba de rosas el resultado es $6,85. Incluye pago nuevo, vínculo al terminar, vínculo posterior y pago parcial. No se admite aplicar un gasto mayor que el adicional pendiente. |
+| G2 | La cotización compara pérdida de sobrantes y aprovechamiento. Indica si ya hay porciones suficientes para una venta inmediata. | Redmi. Se ven juntos −$10,39 y +$1,47 para una porción de $2,75. |
+| G3 | En venta directa se puede usar una estimación editable de receta sin empaque o abrir la preparación elegida. La estimación reparte el costo entre todo el rendimiento. | Redmi y pruebas móviles. La porción sugiere $1,08 y suma $0,20 de empaque. La entera sugiere $12,94 antes del empaque. |
+| G4 | El panel y Saldos indican «Por cobrar hasta hoy». | Redmi con $0 pendientes. |
+| G5 | La compra manual admite fecha de compra y vencimiento independientes. El pago inicial usa el día de la compra. | Redmi y PostgreSQL. Se rechazan fechas imposibles, futuras, meses cerrados y vencimiento anterior a la compra. |
+| G6 | Nuevo pedido permite cargar páginas anteriores de cotizaciones aun con la primera agotada. El buscador filtra las páginas cargadas. | Pruebas de navegación y paginación con 51 registros. |
+| G7 | Un pedido individual en preparación o listo admite cambiar la recogida manteniendo los tiempos de producción. Se conserva el historial. | Redmi y PostgreSQL. Se probó un segundo cambio y se rechazó una edición desactualizada. |
+| G8 | La devolución, la corrección y el reembolso definitivo se identifican en los movimientos nuevos. Caja muestra bruto y neto cuando hay salidas de cobros. | Prueba de corrección de $20 de efectivo a transferencia y pruebas de movimientos individuales y agrupados. Los registros antiguos sin motivo quedan sin clasificar. |
+
+Pasaron 531 pruebas móviles, 51 del servidor y 31 de integración en seis suites, además de los controles de tipos, lint móvil, lint de archivos modificados del servidor, compilación del servidor y exportación Android. Para repetir la ejecución de integración de esta revisión, añadir `|-catalog` al grupo de selección del comando al final. Los recorridos financieros completos se ejecutaron con datos temporales. Queda pendiente observar la prueba sin ayuda con una persona nueva.
+
+## Dictamen inicial
+
 **Dictamen.** El flujo habitual de un pedido se puede completar. Antes de confiar el cierre mensual a una persona que empieza, corregiría la imputación de adicionales comprados por adelantado. Antes de ampliar la interfaz, probaría dos decisiones con usuarios nuevos. ¿Cuánto gano si vendo una sola porción? ¿Qué debo registrar si la torta ya está hecha?
 
 ## Alcance y límites

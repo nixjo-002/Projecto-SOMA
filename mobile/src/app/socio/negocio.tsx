@@ -46,7 +46,7 @@ import { latest, money, recipeName, type Workshop } from "../../business/model";
 function Business({ session }: { session: Session }) {
   const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
-  const [batch, prepareBatch] = useState(false);
+  const [batch, prepareBatch] = useState<boolean | string>(false);
   const [counter, sellNow] = useState<boolean | string>(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
@@ -110,6 +110,12 @@ function Business({ session }: { session: Session }) {
       setReadingHistory(false);
     }
   }
+  const quoteHistory = data?.moreQuotes && (
+                    <>
+                      {!!historyError && <FormError text={historyError} />}
+                      <GhostButton label={readingHistory ? "Cargando…" : "Cargar cotizaciones anteriores"} disabled={readingHistory} onPress={earlierQuotes} />
+                    </>
+                  );
   const loadId = useRef(0);
   const refresh = useCallback(async () => {
     if (editing.current) return;
@@ -388,12 +394,7 @@ function Business({ session }: { session: Session }) {
                 </Text>
                 <Browse
                   items={data.quotes}
-                  footer={data.moreQuotes && (
-                    <>
-                      {!!historyError && <FormError text={historyError} />}
-                      <GhostButton label={readingHistory ? "Cargando…" : "Cargar cotizaciones anteriores"} disabled={readingHistory} onPress={earlierQuotes} />
-                    </>
-                  )}
+                  footer={quoteHistory}
                   hint="Buscar producto o cliente"
                   label={(quote) => [quote.snapshot.product.name, quote.snapshot.client].join(" ")}
                 >
@@ -479,6 +480,7 @@ function Business({ session }: { session: Session }) {
       )}
       {starting && data && (
         <OrderStart
+          history={quoteHistory}
           data={data}
           products={products}
           close={() => startOrder(false)}
@@ -501,7 +503,7 @@ function Business({ session }: { session: Session }) {
         />
       )}
       {batch && data && (
-        <StockBatchSheet data={data} session={session} close={() => prepareBatch(false)}
+        <StockBatchSheet initialRecipe={typeof batch === "string" ? batch : undefined} data={data} session={session} close={() => prepareBatch(false)}
           buy={() => { prepareBatch(false); setPage("purchases"); }}
           saved={(sell, productRecipe) => {
             prepareBatch(false);
@@ -517,7 +519,7 @@ function Business({ session }: { session: Session }) {
       {counter && data && (
         <CounterSaleSheet initialProduct={typeof counter === "string" ? counter : undefined} data={data} session={session} close={() => sellNow(false)}
           restock={() => { sellNow(false); setPage("purchases/new"); }}
-          prepare={() => { sellNow(false); prepareBatch(true); }}
+          prepare={(recipe) => { sellNow(false); prepareBatch(recipe ?? true); }}
           schedule={() => { sellNow(false); startOrder(true); }}
           saved={(quote) => {
             sellNow(false);

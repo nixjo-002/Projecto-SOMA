@@ -3,6 +3,13 @@ import type { Order } from "./orders";
 
 export type PaymentData = Pick<Workshop, "orders" | "customers" | "salePayments">;
 
+export function paymentLabel(entry: Order["entries"][number]) {
+  if (entry.cents > 0) return "Cobro";
+  if (entry.commercial) return "Reembolso definitivo";
+  if (entry.correction == null) return "Salida sin motivo registrado";
+  return entry.correction ? "Corrección" : "Devolución";
+}
+
 export function cashPayments(data: PaymentData, start: string, end: string, refunds: boolean) {
   const names = new Map(data.customers.map((c) => [c.id, c.name]));
   const carts = new Map<string, Order[]>();

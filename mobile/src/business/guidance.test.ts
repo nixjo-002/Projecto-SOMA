@@ -19,6 +19,18 @@ import type { Product, Recipe } from "./model";
 
 const p = { id: "p", family: "p", recipe: "r", revision: 1 } as Product;
 const data = { recipes: [{ id: "r" } as Recipe], products: [p] };
+it("permite buscar cotizaciones anteriores aunque las 50 recientes estén usadas", () => {
+  const quotes = Array.from({ length: 50 }, (_, i) => ({
+    id: String(i),
+    created_at: "",
+    snapshot: {} as import("./model").Quote,
+  }));
+  const orders = quotes.map(({ id }) => ({ quote: id }) as import("./orders").Order);
+  const recent = { products: [], recipes: [], quotes, orders };
+  expect(orderEntry({ ...recent, moreQuotes: true }).kind).toBe("order");
+  expect(orderEntry({ ...recent, moreQuotes: false }).kind).toBe("recipe");
+  expect(orderEntry({ ...recent, quotes: [...quotes, { ...quotes[0], id: "anterior" }] }).kind).toBe("order");
+});
 it("continúa con el registro exacto recién creado", () => {
   expect(afterSave({ kind: "product", id: "r" }, data)).toEqual({ kind: "product", recipe: "r" });
   expect(afterSave({ kind: "quote", id: "p" }, data)).toEqual({ kind: "quote", product: p });
@@ -86,7 +98,10 @@ it("cotiza dos cajas de cuatro con una tanda de doce y cobra dos empaques", () =
 it("compara torta entera, porción y cajas sin multiplicar el costo redondeado", () => {
   const options = preparationFormats(12, 1001);
   expect(options.map(({ key, minimum }) => [key, minimum])).toEqual([
-    ["1", 84], ["4", 334], ["6", 501], ["12", 1001],
+    ["1", 84],
+    ["4", 334],
+    ["6", 501],
+    ["12", 1001],
   ]);
   expect(options.at(-1)?.title).toBe("Preparación completa");
   expect(preparationFormats(1, 0)).toMatchObject([{ key: "1", minimum: 0 }]);

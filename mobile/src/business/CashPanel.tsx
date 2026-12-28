@@ -1,3 +1,4 @@
+import { ExpensePicker } from "./ExpensePicker";
 import { PurchaseRow } from "./PurchaseRow";
 import { Choice } from "./Browse";
 import { Amount, CashBars } from "./MoneyRows";
@@ -33,6 +34,7 @@ import {
   forecast,
   kinds,
   monthlyExpenses,
+  unlinkedExpenses,
   payableExtras,
   type Kind,
   type Book,
@@ -118,6 +120,7 @@ export function EntryForm({
   const [sequence] = useState(book.entries.length + 1);
   const [extras] = useState(options);
   const [target, selectTarget] = useState("");
+  const [expense, setExpense] = useState<Book["entries"][number] | null>();
   const linked = extras.find((item) => item.key === target);
   const choosing = kind === "expense" && extras.length > 0;
   const guide = kind === "close" || kind === "payment" ? undefined : everyday[kind];
@@ -140,7 +143,13 @@ export function EntryForm({
     setBusy(true);
     setError("");
     try {
-      await api("business/cash", session, {
+      if (linked && expense) {
+        await api("business/link-expense", session, {
+          sequence: expense.sequence,
+          cents: expense.cents,
+          quote: linked.key,
+        });
+      } else await api("business/cash", session, {
         sequence,
         kind,
         label: name.slice(0, 100),
@@ -200,6 +209,7 @@ export function EntryForm({
                 selected={target}
                 onPick={(key) => {
                   selectTarget(key);
+                  setExpense(undefined);
                   setError("");
                 }}
               />
@@ -212,7 +222,9 @@ export function EntryForm({
           {linked ? (
             <>
               <Text style={s.title}>{money(linked.cents)}</Text>
-              <Text style={s.small}>Este costo ya está en el pedido. Solo baja el dinero en Caja.</Text>
+              <ExpensePicker book={book} cents={linked.cents} expense={expense ?? undefined} skipped={expense===null} select={(e) => {setExpense(e ?? null);setError("");}} cash />
+              {expense ? <PrimaryButton busy={busy} label="Vincular sin volver a pagar" disabled={expense.cents > linked.cents} onPress={() => setConfirm(expense.cents)} /> :
+                <Text style={s.small}>Registra un pago nuevo solo si aún no figura en Caja.</Text>}
             </>
           ) : (
             (!choosing || target === "general") && (
@@ -259,7 +271,7 @@ export function EntryForm({
               </>
             )
           )}
-          {(!choosing || !!target) && (
+          {!expense && (!choosing || !!target) && (
             <>
               {draft.cents !== undefined && (
                 <>
@@ -287,6 +299,10 @@ export function EntryForm({
                 }
                 onPress={() => {
                   if (!draft.cents || !name) return;
+                  if (linked && expense === undefined && unlinkedExpenses(book).some(e => e.cents === linked.cents)) {
+                    setError("Hay un gasto por este valor. Elige el gasto anterior o indica que es un pago nuevo.");
+                    return;
+                  }
                   if (draft.review) setConfirm(draft.cents);
                   else void save(draft.cents);
                 }}
@@ -297,12 +313,14 @@ export function EntryForm({
       ) : (
         <>
           <Text style={s.title}>{bill?.supplier ?? name}</Text>
-          {linked && (
+          {linked && !expense && (
             <Text style={s.text}>
               Este pago sale de Caja. El pedido ya incluye el costo y tu ganancia se mantiene.
             </Text>
           )}
-          {month ? (
+          {expense ? (
+            <Text style={s.text}>Vincular «{expense.label}» del {date(expense.day)} por {money(expense.cents)}. El saldo en Caja sigue igual y este gasto sale de los gastos generales.</Text>
+          ) : month ? (
             <Text style={s.text}>
               Se guardará un resumen permanente de caja y resultado para este mes terminado. Solo puedes
               cerrarlo una vez.
@@ -345,7 +363,7 @@ export function EntryForm({
             </>
           )}
           <PrimaryButton
-            label={month ? "Confirmar cierre" : bill ? "Confirmar abono" : "Confirmar movimiento"}
+            label={expense ? "Confirmar vínculo" : month ? "Confirmar cierre" : bill ? "Confirmar abono" : "Confirmar movimiento"}
             busy={busy}
             onPress={() => void save(confirm ?? 0)}
           />
@@ -386,6 +404,12 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
   const nextDue = f.bills[0]?.due;
   const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
   const names = new Map(data.customers.map((c) => [c.id, c.name]));
+  const extras = useMemo(() => payableExtras(book, data), [book, data]);
+  const reviewBeforeClose = useMemo(() => {
+    if (!extras.length || selection.period !== "month") return false;
+    const amounts = new Set(extras.map((item) => item.cents));
+    return unlinkedExpenses(book).some((e) => e.day.startsWith(month) && amounts.has(e.cents));
+  }, [book, extras, month, selection.period]);
   const closed = book.entries.find((e) => e.kind === "close" && e.label === month)?.snapshot;
   return (
     <>
@@ -608,7 +632,15 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
                 )}
               </>
             ) : month < current ? (
-              <PrimaryButton label="Cerrar mes" onPress={() => open({ kind: "close", month })} />
+              <>
+                {reviewBeforeClose && (
+                  <>
+                    <Text style={s.label}>Hay gastos del mismo importe que adicionales pendientes. Si corresponden al mismo pago, vincúlalos antes de cerrar.</Text>
+                    <GhostButton label="Revisar adicionales" onPress={() => open({ kind: "expense" })} />
+                  </>
+                )}
+                <PrimaryButton label="Cerrar mes" onPress={() => open({ kind: "close", month })} />
+              </>
             ) : (
               <Text style={s.small}>El cierre estará disponible al terminar el mes.</Text>
             )}
@@ -618,7 +650,7 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
       {action && (
         <EntryForm
           action={action}
-          extras={action.kind === "expense" ? payableExtras(book, data) : undefined}
+          extras={action.kind === "expense" ? extras : undefined}
           book={book}
           session={session}
           reload={reload}

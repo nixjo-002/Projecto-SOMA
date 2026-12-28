@@ -86,13 +86,19 @@ export function cashPeriod(book: Book, period: string, end?: string) {
   };
 }
 
+export function unlinkedExpenses(book: Book) {
+  const closed = book.entries.reduce((last,e) => e.kind === "close" && e.label > last ? e.label : last, "");
+  return book.entries.filter(e => e.kind === "expense" && !e.extraQuote && e.day.slice(0,7) > closed).reverse();
+}
+
 export function payableExtras(book: Book, data: Pick<Workshop, "orders" | "quotes" | "customers">) {
-  const paid = new Set(book.entries.map((e) => e.extraQuote));
+  const paid = new Map<string,number>();
+  for (const e of book.entries) if (e.extraQuote) paid.set(e.extraQuote,(paid.get(e.extraQuote) ?? 0)+e.cents);
   const clients = new Map(data.customers.map((c) => [c.id, c.name]));
   const names = new Map(data.quotes.map((q) => [q.id, q.snapshot.extra?.name]));
   return data.orders.flatMap((o) => {
-    const cents = o.production?.result?.extraCost;
-    if (!cents || paid.has(o.quote) || !["ready", "delivered", "cancelled"].includes(o.status)) return [];
+    const cents = (o.production?.result?.extraCost ?? 0) - (paid.get(o.quote) ?? 0);
+    if (cents <= 0 || !["ready", "delivered", "cancelled"].includes(o.status)) return [];
     const date = o.delivery.slice(0, 10).split("-").reverse().join("/");
     const title = names.get(o.quote) ?? "Adicional";
     const client = clients.get(o.customer) ?? "Pedido";

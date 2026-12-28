@@ -156,6 +156,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
       if (!cents && (!draft || proof || reference.trim())) throw Error("Indica el importe del movimiento.");
       const payment = {
         commercial,
+        correction: refund && !commercial ? reason === "correction" : undefined,
         cents: refund ? -cents : cents,
         method,
         reference: reference.trim(),
@@ -203,7 +204,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         );
       } else {
         confirm(
-          commercial ? "Reembolso definitivo" : "Confirmar ajuste",
+          commercial ? "Reembolso definitivo" : reason === "return" ? "Confirmar devolución" : "Confirmar ajuste",
           customerName ?? "Venta",
           "sale-payment",
           { sequence: entries.length + 1, payment },
@@ -246,8 +247,8 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
         {paymentLabel}
         {draft ? " · Opcional" : ""}
       </Eyebrow>
-      {refund && !deliveredRefund && <Text style={s.small}>Indica cuánto restar del cobro. Ese importe volverá a quedar pendiente.</Text>}
-      {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
+
+      {refund && <RefundChoice delivered={deliveredRefund} value={reason} select={setReason} />}
       <Field label={"Importe en USD · Máximo " + money(limit)}>
         <BusinessInput
           currency
@@ -471,7 +472,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
           <>
             {paymentFields}
             {refund ? (
-              <PrimaryButton label={commercial ? "Revisar reembolso" : "Revisar ajuste"} onPress={review} busy={busy} />
+              <PrimaryButton label={commercial ? "Revisar reembolso" : reason === "return" ? "Revisar devolución" : "Revisar ajuste"} onPress={review} busy={busy} />
             ) : (
               consistent && !total.cancelled ? (
                 <CollectionButton amount={amount} balance={limit} busy={busy} register={register} />
@@ -596,7 +597,7 @@ export function SaleSheet({ task, data, session, open, close, saved }: Props) {
                 </Eyebrow>
                 <Text selectable style={s.label}>
                   {e.method === "transfer" ? "Transferencia" : "Efectivo"} · {money(e.cents)}
-                  {e.commercial ? " · Reembolso definitivo" : ""}
+                  {e.commercial ? " · Reembolso definitivo" : e.correction ? " · Corrección" : e.correction === false ? " · Devolución" : ""}
                 </Text>
                 {!!e.reference && (
                   <Text selectable style={s.text}>

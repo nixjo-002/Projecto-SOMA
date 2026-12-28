@@ -1118,6 +1118,11 @@ function ItemEditor({
               {preview && (
                 <>
                   <Result q={preview} />
+                  {preview.spare > 0 && data && data.stock.lots.reduce((sum,lot) =>
+                    lot.recipe === preview.recipe.id && (!lot.expiry || lot.expiry >= (data.stock.today ?? todayEcuador()))
+                      ? sum + lot.remaining : sum, 0) >= preview.quantity * preview.product.portions && (
+                    <Text style={s.label}>Ya tienes porciones preparadas. Si las entregas ahora, usa Ventas → Vender ahora para descontarlas sin preparar otra tanda.</Text>
+                  )}
                   {!!photo && <Text style={s.small}>Foto de referencia adjunta</Text>}
                   {preview.pricing && (
                     <GhostButton

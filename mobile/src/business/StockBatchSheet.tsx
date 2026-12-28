@@ -32,6 +32,7 @@ type Review = {
     }
 );
 type Props = {
+  initialRecipe?: string;
   data: Workshop;
   session: Session;
   close: () => void;
@@ -39,11 +40,11 @@ type Props = {
   saved: (sell: boolean, productRecipe?: string) => void;
 };
 
-export function StockBatchSheet({ data, session, close, buy, saved }: Props) {
+export function StockBatchSheet({ initialRecipe, data, session, close, buy, saved }: Props) {
   useMovementDraft(true);
   const colors = palette(data.identity?.theme);
   const today = data.stock.today ?? todayEcuador();
-  const [recipe, pick] = useState<Recipe>();
+  const [recipe, pick] = useState<Recipe | undefined>(() => data.recipes.find((r) => r.id === initialRecipe));
   const [count, setCount] = useState("1");
   const [actual, setActual] = useState<string>();
   const [expiry, setExpiry] = useState("");

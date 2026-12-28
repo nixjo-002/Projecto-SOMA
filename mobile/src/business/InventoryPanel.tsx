@@ -331,7 +331,7 @@ export function Inventory(
                           ? "Costo de venta"
                           : labels[kind]) +
                       " · " +
-                      created}
+                      (v.purchased ? v.purchased.split("-").reverse().join("/") : created)}
                 </Eyebrow>
                 <Text style={s.label}>
                   {v.name} · {money(v.cents)}
@@ -421,7 +421,7 @@ export function StockSheet({
     if (extra.length) refresh();
   }
   function leavePurchase(action: () => void) {
-    if (lot || (!expiry && !price && quantity === String(plan?.packs ?? 1) && payment.mode === "full"))
+    if (lot || (purchased === today && !expiry && !price && quantity === String(plan?.packs ?? 1) && payment.mode === "full"))
       return action();
     setDialog({
       title: "¿Descartar los datos de la compra?",
@@ -447,6 +447,7 @@ export function StockSheet({
   const [payment, setPayment] = useState(initialPayment);
   const [price, setPrice] = useState("");
   const today = data.stock.today ?? todayEcuador();
+  const [purchased, setPurchased] = useState(today);
   const [expiry, setExpiry] = useState("");
   const [reason, setReason] = useState(lot && expired(lot, today) ? "Caducidad" : "");
   const [busy, setBusy] = useState(false);
@@ -509,9 +510,11 @@ export function StockSheet({
       } else if (offer) {
         const { packs, cents, amount } = purchaseTotals(quantity, price, offer.size, unitCents);
         const split = splitPurchase(cents, payment);
+        if (split.due && split.due < purchased) throw Error("El vencimiento no puede ser anterior a la compra.");
         body = {
           ...(split.remaining ? { paid: split.paid, due: split.due } : {}),
           offer: id,
+          purchased,
           packs,
           cents,
           expiry: expiry || undefined,
@@ -545,7 +548,7 @@ export function StockSheet({
           { label: "Quedarán", value: stockAmount(stock.after, offer.unit), highlight: true },
           ...(expiry ? [{ label: "Vence", value: expiry.split("-").reverse().join("/") }] : []),
           { label: "Total", value: money(cents) },
-          { label: "Sale de caja hoy", value: money(split.paid) },
+          { label: purchased === today ? "Sale de caja hoy" : "Salida del " + purchased.split("-").reverse().join("/"), value: money(split.paid) },
           {
             label: split.remaining
               ? "Por pagar hasta " + payment.due.split("-").reverse().join("/")
@@ -753,7 +756,11 @@ export function StockSheet({
                     <DateField today={today} optional min={today} value={expiry} onChange={setExpiry} />
                   </Field>
                 </Details>
+                <Field label="Fecha de compra" hint="El pago inicial se registra en Caja ese día.">
+                  <DateField today={today} value={purchased} max={today} onChange={setPurchased} />
+                </Field>
                 <PurchasePaymentFields
+                  purchased={purchased}
                   payment={payment}
                   change={setPayment}
                   today={today}

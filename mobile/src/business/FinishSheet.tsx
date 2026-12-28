@@ -11,7 +11,12 @@ import type { Outcome, Run } from "./inventory";
 import { money, portions, type Quote } from "./model";
 import type { Order } from "./orders";
 
+import { unlinkedExpenses } from "./cash";
+import { ExpensePicker } from "./ExpensePicker";
+import type { Book } from "./cash";
+
 type Props = {
+  book?: Book;
   run: Run;
   order: Order;
   plan?: Quote;
@@ -23,7 +28,23 @@ type Props = {
   saved: () => void;
 };
 
-export function FinishSheet({ run, order, plan, session, customer, version, today, close, saved }: Props) {
+export function FinishSheet({
+  book,
+  run,
+  order,
+  plan,
+  session,
+  customer,
+  version,
+  today,
+  close,
+  saved,
+}: Props) {
+  const [expense, setExpense] = useState<Book["entries"][number] | null>();
+  const earlierExpenses = useMemo(
+    () => (book && run.extraCost !== undefined ? unlinkedExpenses(book) : []),
+    [book, run.extraCost],
+  );
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -68,10 +89,22 @@ export function FinishSheet({ run, order, plan, session, customer, version, toda
   }
   async function finish() {
     if (!body || !result || busy) return;
+    if (
+      expense === undefined &&
+      result.extraCost &&
+      earlierExpenses.some((e) => e.cents === result.extraCost)
+    ) {
+      setError(
+        "Hay un gasto por ese importe. Elige el gasto anterior o indica que no corresponde a este pedido.",
+      );
+      return;
+    }
+    if (expense && expense.cents > (result.extraCost ?? 0))
+      return setError("Revisa el gasto elegido. Supera el costo del adicional.");
     setBusy(true);
     setError("");
     try {
-      await api("business/finish", session, { ...body, confirm: true });
+      await api("business/finish", session, { ...body, confirm: true, expenseSequence: expense?.sequence });
       saved();
     } catch (e) {
       setError((e as Error).message);
@@ -199,6 +232,18 @@ export function FinishSheet({ run, order, plan, session, customer, version, toda
             {result.profit < 0 ? "Pérdida" : "Ganancia"} {money(Math.abs(result.profit))}
           </Text>
         </View>
+      )}
+      {book && run.extraCost !== undefined && (
+        <ExpensePicker
+          book={book}
+          cents={result?.extraCost ?? run.extraCost}
+          expense={expense ?? undefined}
+          skipped={expense === null}
+          select={(e) => {
+            setExpense(e ?? null);
+            setError("");
+          }}
+        />
       )}
       {body && !result && !error && <Text style={s.small}>Calculando el costo…</Text>}
       <FormError text={error || draft.error || ""} />

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   directBalance,
+  manualRecipeCost,
   resaleOptions,
   capacity,
   putLine,
@@ -9,7 +10,7 @@ import {
   counterChoices,
   counterInput,
 } from "./counterSale";
-import type { Product } from "./model";
+import type { Product, Recipe } from "./model";
 const box = { id: "p", family: "p", revision: 2, recipe: "r", portions: 2 } as Product;
 const today = "2026-12-26";
 it("combina lotes vigentes solo de la misma receta y descarta presentaciones anteriores", () => {
@@ -155,4 +156,15 @@ it("solo propone referencias en unidades e identifica cada compra por separado",
     ["b", 20],
     ["a", 2],
   ]);
+});
+
+it("sugiere el costo de la receta por presentación y excluye el empaque una vez", () => {
+  const data = {
+    recipes: [{ id: "r", portions: 12 } as Recipe],
+    priceReview: [{ id: "p", quantity: 1, cost: 1414, original: 1414 }],
+  };
+  expect(manualRecipeCost(data, { ...box, portions: 12, packaging: 120 })).toBe(1294);
+  expect(manualRecipeCost(data, { ...box, recipe: null, packaging: 120 })).toBeUndefined();
+  data.priceReview[0] = { id: "p", quantity: 12, cost: 1534, original: 1534 };
+  expect(manualRecipeCost(data, { ...box, portions: 1, packaging: 20 })).toBe(108);
 });

@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
 import {
+  unlinkedExpenses,
   payableExtras,
   recentCashDays,
   receivables,
@@ -279,5 +280,9 @@ it("un pago vinculado sale de caja sin volver a restarlo de la ganancia", () => 
     ],
   };
   expect(payableExtras(paid, data)).toEqual([]);
+  const partial = { ...book, entries: [{ ...expense, cents: 100, extraQuote: "abc" }, { ...expense, sequence: 2 }] };
+  expect(payableExtras(partial, data)).toMatchObject([{ key: "abc", cents: 200 }]);
+  expect(unlinkedExpenses(partial).map((e) => e.sequence)).toEqual([2]);
+  expect(unlinkedExpenses({...partial, entries: [...partial.entries, {...expense, label:"2026-12", kind:"close"}]})).toEqual([]);
   expect(monthlyExpenses(paid, "2026-12")).toBe(300);
 });

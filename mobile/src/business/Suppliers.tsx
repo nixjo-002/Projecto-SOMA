@@ -200,7 +200,7 @@ function Details({ row, data, session, close }: { row: Supplier; close: () => vo
               style={{ gap: 3, borderBottomWidth: 1, borderColor: brand.line, paddingBottom: 12 }}
             >
               <Text style={s.small}>
-                {i.invoice ? "Factura " + i.invoice + " · " + i.purchased : created}
+                {i.invoice ? "Factura " + i.invoice + " · " + i.purchased : i.purchased ? i.purchased.split("-").reverse().join("/") : created}
               </Text>
               <Text style={s.label}>
                 {i.name} · {money(i.cents)}

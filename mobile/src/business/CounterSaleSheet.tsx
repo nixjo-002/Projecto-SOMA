@@ -12,6 +12,7 @@ import { palette } from "./panelIdentity";
 import { orderEntry, saleUnit } from "./guidance";
 import { money, portions, type Workshop } from "./model";
 import {
+  manualRecipeCost,
   counterTotal,
   directBalance,
   counterChoices,
@@ -38,7 +39,7 @@ type Props = {
   session: Session;
   close: () => void;
   restock: () => void;
-  prepare: () => void;
+  prepare: (recipe?: string) => void;
   schedule: () => void;
   saved: (quote: string) => void;
 };
@@ -95,6 +96,7 @@ export function CounterSaleSheet({
   const [busy, wait] = useState(false);
   const pending = useRef(false);
   const product = choice?.product;
+  const recipeEstimate = product && manualRecipeCost(data, product);
   const unit = product && saleUnit(product);
   const items = options.filter((o) => (outside ? !o.available && !o.product.stockOffer : !!o.units));
   const partial = options.filter((o) => o.available && !o.units);
@@ -270,6 +272,15 @@ export function CounterSaleSheet({
           </Field>
           {!choice.available && (
             <>
+              {recipeEstimate !== undefined && (
+                <>
+                  <Text style={s.small}>Estimación por {unit.one} con tu receta y precios actuales, aprovechando toda la tanda. Puedes ajustarla.</Text>
+                  <GhostButton label={"Usar costo de mi receta · " + money(recipeEstimate)} onPress={() => {
+                    setCost((recipeEstimate / 100).toFixed(2));
+                    fail("");
+                  }} />
+                </>
+              )}
               <Field label={"Costo por " + unit.one + " sin empaque (USD)"}>
                 <BusinessInput
                   currency
@@ -288,6 +299,9 @@ export function CounterSaleSheet({
                   : "Indica cuánto pagaste por una unidad, sin el empaque."}{" "}
                 Esta venta no descuenta existencias.
               </Text>
+              {product.recipe && !cart.length && (
+                <GhostButton label="Preparar esta receta y descontar ingredientes" onPress={() => prepare(product.recipe!)} />
+              )}
             </>
           )}
           {!!product.packaging && (
@@ -404,7 +418,7 @@ export function CounterSaleSheet({
             <Eyebrow>{outside ? "Venta directa" : "Listo para vender"}</Eyebrow>
             <Text style={s.text}>
               {outside
-                ? "Elige un artículo e indica su costo por unidad. Esta venta no descuenta existencias."
+                ? "Usa el costo de tu receta o escribe el costo por unidad. Esta venta no descuenta existencias."
                 : items.length
                   ? "Toca un producto para sumar una unidad. Puedes ajustar el precio en el carrito."
                   : "Aún no hay productos listos para entregar."}
@@ -412,7 +426,7 @@ export function CounterSaleSheet({
           </View>
           {!!error && <FormError text={error} />}
           {!cart.length && !!data.recipes.length && !options.some((o) => o.units) && (
-            <GhostButton label="Preparar con mis ingredientes" onPress={prepare} />
+            <GhostButton label="Preparar con mis ingredientes" onPress={() => prepare()} />
           )}
           <CounterGrid
             key={String(outside)}

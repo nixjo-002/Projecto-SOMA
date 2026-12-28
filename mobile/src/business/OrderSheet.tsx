@@ -139,8 +139,9 @@ function LineSheet({
   const minutes = order
     ? (Date.parse(order.finishes + ":00Z") - Date.parse(order.starts + ":00Z")) / 60000
     : (q?.minutes ?? 0);
-  const slot = previewSlot(day, hour, minutes, buffer);
-  const conflict = slot ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
+  const pickup = mode === "move" && !!order && order.status !== "confirmed";
+  const slot = pickup ? previewSlot(day, hour, 0, "0") : previewSlot(day, hour, minutes, buffer);
+  const conflict = slot && !pickup ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
   const closed = data.closedDays?.includes(day);
   const blocked = !!closed && !!(request || order?.webRequest);
   const editingSlot = mode === "create" || mode === "move";
@@ -158,7 +159,7 @@ function LineSheet({
   const start = request && q && slot && !past && !blocked && !conflict ? slot.starts : undefined;
   const supplies = useRequestSupplies(data, start, q);
   const [attempted, setAttempted] = useState(false);
-  const invalidBuffer = !/^\d+$/.test(buffer) || Number(buffer) > 1440;
+  const invalidBuffer = !pickup && (!/^\d+$/.test(buffer) || Number(buffer) > 1440);
   const plan = order
     ? (data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote])
     : undefined;
@@ -259,6 +260,10 @@ function LineSheet({
       return;
     }
     if (blocked) return setError("Elige otra fecha para este pedido web.");
+    if (pickup && order && (slot.delivery < order.finishes || slot.delivery === order.delivery)) {
+      setError("Elige otra hora de entrega a partir del fin de preparación.");
+      return;
+    }
     if (startsInPast(slot) || conflict) {
       setError("Revisa el horario de producción antes de continuar.");
       Keyboard.dismiss();
@@ -268,7 +273,7 @@ function LineSheet({
       setError("Acorta las indicaciones en " + (instructions.length - 500) + " caracteres.");
       return;
     }
-    const common = { delivery: slot.delivery, buffer: Number(buffer) };
+    const common = { delivery: slot.delivery, buffer: pickup ? 0 : Number(buffer) };
     const creation = {
       ...common, quote: quote?.id, inquiry: request?.id, customer: adding ? "new" : customer,
       newCustomer: adding ? contact : undefined, notes: instructions,
@@ -281,8 +286,10 @@ function LineSheet({
     const details = [
       ...(adding ? [{ label: "Nuevo cliente", value: recipient.name }] : []),
       ...(recipient.phone ? [{label:"Teléfono", value:recipient.phone}] : []),
-      { label: "Inicio de producción", value: when(slot.starts) },
-      { label: "Fin de producción", value: when(slot.finishes) },
+      ...(pickup && order ? [{label: "Entrega anterior",value: when(order.delivery)}] : [
+        { label: "Inicio de producción", value: when(slot.starts) },
+        { label: "Fin de producción", value: when(slot.finishes) },
+      ]),
       { label: "Entrega", value: when(slot.delivery) },
       ...(!order ? finishingDetails(instructions, q) : []),
       { label: "Total", value: money(q?.sale ?? order!.sale), highlight: true },
@@ -294,8 +301,9 @@ function LineSheet({
         "reschedule",
         {
           ...common,
+          pickupOnly: pickup,
           previous: order.delivery,
-          previousBuffer: order.buffer,
+          previousBuffer: pickup ? 0 : order.buffer,
           quote: order.quote,
         },
         false,
@@ -317,7 +325,7 @@ function LineSheet({
       const cents = numberField(amount, "Importe", true, 1, 100000000000);
       if (cents > limit) throw new Error("El máximo es " + money(limit) + ".");
       review(
-        commercial ? "Confirmar reembolso definitivo" : "Confirmar ajuste",
+        commercial ? "Confirmar reembolso definitivo" : reason === "return" ? "Confirmar devolución" : "Confirmar ajuste",
         [selected?.name, product].filter(Boolean).join(" · "),
         "collections",
         {
@@ -325,18 +333,19 @@ function LineSheet({
           sequence: o.entries.length + 1,
           cents: -cents,
           commercial,
+          correction: commercial ? undefined : reason === "correction",
           method,
         },
         true,
         [
-          { label: commercial ? "A devolver" : "A descontar del cobro", value: money(cents), highlight: true },
+          { label: commercial || reason === "return" ? "A devolver" : "A descontar del cobro", value: money(cents), highlight: true },
           { label: "Medio de pago", value: method === "cash" ? "Efectivo" : "Transferencia" },
           {
             label: "Saldo posterior",
             value: money(commercial ? due(o) : due(o) + cents),
           },
         ],
-        commercial ? "Este reembolso reduce el total de la venta." : "El ajuste quedará en el historial y el importe volverá a estar pendiente.",
+        commercial ? "Este reembolso reduce el total de la venta." : reason === "return" ? "Devuelves este dinero al cliente. El importe volverá a estar pendiente." : "El ajuste quedará en el historial y el importe volverá a estar pendiente.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -554,7 +563,7 @@ function LineSheet({
                   />
                 </Field>
               </View>
-              <View style={{ flexBasis: 126, flexGrow: 1 }}>
+              {!pickup && <View style={{ flexBasis: 126, flexGrow: 1 }}>
                 <Field label="Tiempo extra (min)">
                   <BusinessInput
                     ref={bufferRef}
@@ -572,12 +581,12 @@ function LineSheet({
                     keyboardType="number-pad"
                   />
                 </Field>
-              </View>
+              </View>}
             </View>
-            <Text style={s.small}>
+            {pickup && order ? <Text style={s.small}>Solo cambia la entrega. Se conservan los cobros y la preparación, que termina el {when(order.finishes)}.</Text> : <Text style={s.small}>
               Reserva minutos para empacar o llevar el pedido después de prepararlo. Si lo entregas de
               inmediato, deja 0.
-            </Text>
+            </Text>}
             {attempted && !slot && (
               <Text style={s.fine} accessibilityRole="alert">
                 {invalidBuffer
@@ -588,11 +597,11 @@ function LineSheet({
             {slot && (
               <View style={{ gap: 8 }}>
                 <View style={s.divider} />
-                <AmountRow label="Inicio de producción" value={when(slot.starts)} />
-                <AmountRow label="Fin de producción" value={when(slot.finishes)} />
+                {!pickup && <AmountRow label="Inicio de producción" value={when(slot.starts)} />}
+                {!pickup && <AmountRow label="Fin de producción" value={when(slot.finishes)} />}
                 {past ? (
                   <Text style={s.fine} accessibilityRole="alert">
-                    La producción tendría que empezar en el pasado. Elige una entrega posterior.
+                    {pickup ? "Elige una hora futura para la entrega." : "La producción tendría que empezar en el pasado. Elige una entrega posterior."}
                   </Text>
                 ) : (
                   conflict && (
@@ -682,7 +691,7 @@ function LineSheet({
               </Text>
             )}
             <PrimaryButton
-              label={reviewOrder ? "Revisar pedido" : "Guardar pedido"}
+              label={pickup ? "Revisar nueva entrega" : reviewOrder ? "Revisar pedido" : "Guardar pedido"}
               busy={busy}
               disabled={!!conflict || past || blocked || instructions.length > 500}
               onPress={schedule}
@@ -700,6 +709,7 @@ function LineSheet({
             <View style={{ gap: 8 }}>
               {[
                 ["Entrega", when(order.delivery)],
+                ...(order.pickupHistory?.length ? [["Entrega original", when(order.pickupHistory[0])]] : []),
                 ...(order.production?.counter
                   ? []
                   : [
@@ -793,7 +803,7 @@ function LineSheet({
               {order.entries.map((e) => (
                 <Text key={e.sequence} style={s.small}>
                   {when(e.created)} · {e.method === "cash" ? "Efectivo" : "Transferencia"} · {money(e.cents)}
-                  {e.commercial ? " · Reembolso definitivo" : ""}
+                  {e.commercial ? " · Reembolso definitivo" : e.correction ? " · Corrección" : e.correction === false ? " · Devolución" : ""}
                 </Text>
               ))}
               {!order.cart && due(order) > 0 && (
@@ -836,13 +846,14 @@ function LineSheet({
             ) : (
               order.production?.result && (
                 <CostSummary
+                  extraPaid={data.cash?.entries.reduce((sum,e) => e.extraQuote === order.quote ? sum + e.cents : sum,0)}
                   result={{ ...order.production.result, profit: order.sale - order.production.result.total }}
                   cancelled={order.status === "cancelled"}
                 />
               )
             )}
-            {!order.cart && order.status === "confirmed" && (
-              <GhostButton label="Reprogramar" onPress={() => change("move")} disabled={busy} />
+            {!order.cart && openOrder(order) && (
+              <GhostButton label={order.status === "confirmed" ? "Reprogramar" : "Cambiar entrega"} onPress={() => change("move")} disabled={busy} />
             )}
             {!order.cart &&
               openOrder(order) &&
@@ -864,8 +875,8 @@ function LineSheet({
             <Text style={s.label}>
               {selected?.name} · {refund ? "Recibido" : "Por cobrar"} {money(limit)}
             </Text>
-            {refund && !deliveredRefund && <Text style={s.small}>Indica cuánto restar del cobro. Ese importe volverá a quedar pendiente.</Text>}
-            {deliveredRefund && <RefundChoice value={reason} select={setReason} />}
+
+            {refund && <RefundChoice delivered={deliveredRefund} value={reason} select={setReason} />}
             <Field label={refund ? "Importe (USD)" : "Importe recibido (USD)"}>
               <BusinessInput
                 selectTextOnFocus
@@ -892,7 +903,7 @@ function LineSheet({
               ]}
             />
             {refund ? (
-              <PrimaryButton busy={busy} label={commercial ? "Revisar reembolso" : "Revisar ajuste"} onPress={() => reviewRefund(order)} />
+              <PrimaryButton busy={busy} label={commercial ? "Revisar reembolso" : reason === "return" ? "Revisar devolución" : "Revisar ajuste"} onPress={() => reviewRefund(order)} />
             ) : (
               <CollectionButton amount={amount} balance={limit} busy={busy} register={(cents) => {
                 const sequence = order.entries.length + 1;

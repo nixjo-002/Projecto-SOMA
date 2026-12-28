@@ -138,6 +138,8 @@ export function CashFlow({
             start={range.start}
             end={range.end}
             total={total}
+            gross={totals.movements.collection ?? 0}
+            showGross={!!totals.movements.refund}
           />
         ) : null;
       })}

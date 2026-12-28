@@ -8,6 +8,7 @@ export type SaleTask = {
   draft?: { lines: Workshop["quotes"]; request: Inquiry };
 };
 export type Payment = {
+  correction?: boolean | null;
   commercial?: boolean;
   cart: string;
   sequence: number;
@@ -66,7 +67,7 @@ export function paymentReceipt(
       ? "Reembolso definitivo"
       : entry.cents > 0
         ? "Recibo de pago"
-        : "Recibo de devolución") +
+        : entry.correction ? "Corrección de cobro" : entry.correction === false ? "Recibo de devolución" : "Movimiento de cobro") +
       " · " +
       entry.cart.slice(0, 8).toUpperCase() +
       "-" +

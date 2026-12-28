@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cashPayments } from "./paymentHistory";
+import { cashPayments, paymentLabel } from "./paymentHistory";
 import type { Order } from "./orders";
 
 const day = "2026-12-27";
@@ -40,4 +40,22 @@ it("presenta un solo recibo por venta y conserva los importes si faltan recibos"
   expect(result.rows[0]).toMatchObject({ customer: "Ana", products: "1 × Torta · 1 × Pan" });
   expect(result.cash).toBe(2000);
   expect(cashPayments({ orders, customers }, day, day, false).cash).toBe(2000);
+});
+
+it("distingue una corrección de método de un reembolso y de salidas antiguas", () => {
+  const refund = { ...payment, sequence: 2, cents: -2000 };
+  const entries: Order["entries"] = [
+    { ...payment, cents: 2000 },
+    { ...refund, correction: true },
+    { ...payment, sequence: 3, cents: 2000, method: "transfer" },
+  ];
+  const data = { customers, orders: [{ ...order, entries }] };
+  const gross = cashPayments(data, day, day, false);
+  const out = cashPayments(data, day, day, true);
+  expect(gross.cash + out.cash).toBe(0);
+  expect(gross.transfer + out.transfer).toBe(2000);
+  expect(paymentLabel(out.rows[0].entry)).toBe("Corrección");
+  expect(paymentLabel({ ...refund, commercial: true })).toBe("Reembolso definitivo");
+  expect(paymentLabel({ ...refund, correction: false })).toBe("Devolución");
+  expect(paymentLabel(refund)).toBe("Salida sin motivo registrado");
 });

@@ -99,16 +99,16 @@ export function saleUnit(product: Pick<Product, "name" | "portions">) {
 }
 
 export function orderEntry(
-  data: Pick<import("./model").Workshop, "products" | "orders" | "quotes" | "recipes">,
+  data: Pick<import("./model").Workshop, "products" | "orders" | "quotes" | "recipes" | "moreQuotes">,
 ) {
   const products = quotable(data.products);
   const quotes = unusedQuotes(data);
-  if (products.length || quotes.length) {
+  if (products.length || quotes.length || data.moreQuotes) {
     return {
       kind: "order" as const,
       label: "Nuevo pedido",
       help:
-        products.length && quotes.length
+        products.length && (quotes.length || data.moreQuotes)
           ? "Elige un producto o usa una cotización guardada."
           : products.length
             ? "Elige un producto y escribe cuántos te pidieron."

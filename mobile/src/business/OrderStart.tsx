@@ -16,6 +16,7 @@ import { unusedQuotes } from "./orders";
 type Props = {
   data: Workshop;
   products: Product[];
+  history: React.ReactNode;
   close: () => void;
   manage: () => void;
   cake: (template?: Recipe) => void;
@@ -77,12 +78,23 @@ export function ProductChoices({ data, selectProduct }: Pick<Props, "data" | "se
   );
 }
 
-export function OrderStart({ data, products, close, manage, cake, selectProduct, selectQuote }: Props) {
+export function OrderStart({
+  data,
+  history,
+  products,
+  close,
+  manage,
+  cake,
+  selectProduct,
+  selectQuote,
+}: Props) {
   const ready = useMemo(() => products.filter((p) => p.recipe), [products]);
   const quotes = useMemo(() => unusedQuotes(data), [data]);
   const [customizing, customize] = useState(false);
   const templates = useMemo(() => latest(data.recipes).filter(isCake), [data.recipes]);
-  const [mode, select] = useState(ready.length || !quotes.length ? "products" : "quotes");
+  const [mode, select] = useState(
+    ready.length || (!quotes.length && !data.moreQuotes) ? "products" : "quotes",
+  );
   if (customizing)
     return (
       <Sheet visible fullHeight title="Torta por encargo" onClose={() => customize(false)}>
@@ -112,7 +124,7 @@ export function OrderStart({ data, products, close, manage, cake, selectProduct,
     );
   return (
     <Sheet visible fullHeight title="Nuevo pedido" onClose={close}>
-      {quotes.length > 0 && (
+      {(quotes.length > 0 || data.moreQuotes || mode === "quotes") && (
         <Segmented
           adaptive
           value={mode}
@@ -123,7 +135,7 @@ export function OrderStart({ data, products, close, manage, cake, selectProduct,
           ]}
         />
       )}
-      {mode === "products" || !quotes.length ? (
+      {mode === "products" ? (
         <>
           <Text style={s.text}>
             {ready.length
@@ -147,17 +159,26 @@ export function OrderStart({ data, products, close, manage, cake, selectProduct,
         <>
           <Text style={s.text}>
             {quotes.length
-              ? "Cotizaciones recientes sin pedido. Se conservan los precios guardados."
-              : "No hay cotizaciones disponibles entre las últimas 50. Puedes empezar desde Productos."}
+              ? "Cotizaciones sin pedido. Se conservan los precios guardados."
+              : data.moreQuotes
+                ? "Puedes buscar en cotizaciones anteriores."
+                : "Ya usaste las cotizaciones guardadas."}
           </Text>
           <View style={{ gap: 6 }}>
-            <Browse items={quotes} hint="Buscar cotización" label={(q) => [q.snapshot.product.name, q.snapshot.client].join(" ")}>
+            <Browse
+              items={quotes}
+              footer={history}
+              alwaysSearch
+              hint="Buscar cliente o producto"
+              label={(q) => [q.snapshot.product.name, q.snapshot.client].join(" ")}
+            >
               {(q) => (
                 <Option
                   key={q.id}
                   product={q.snapshot.product}
                   detail={
-                    (q.snapshot.client ? q.snapshot.client + " · " : "") + new Date(q.created_at).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" }) +
+                    (q.snapshot.client ? q.snapshot.client + " · " : "") +
+                    new Date(q.created_at).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" }) +
                     " · " +
                     q.snapshot.minutes +
                     " min"

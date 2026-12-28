@@ -1,3 +1,4 @@
+import { PortionOutcomes } from "./PortionOutcomes";
 import { quoteCosts } from "./quoteCosts";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -51,6 +52,7 @@ export function QuotePreview({
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.color} />
       </Tap>
+      {partial ? <PortionOutcomes q={q} /> : (
       <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
         <Text style={[s.label, { color: loss ? brand.danger : colors.color }]}>
           {loss ? "Pérdida prevista" : profit ? "Ganancia prevista" : "Sin ganancia"}
@@ -59,10 +61,11 @@ export function QuotePreview({
           {money(Math.abs(profit))}
         </Text>
       </View>
+      )}
       <View style={{ gap: space.small }}>
         {[
           { label: "Venta", value: q.sale, percent: salePercent, color: colors.color },
-          { label: "Costo", value: cost, percent: costPercent, color: brand.gold },
+          { label: partial ? "Costo proporcional" : "Costo", value: cost, percent: costPercent, color: brand.gold },
         ].map((line) => (
           <View key={line.label} style={{ gap: space.tight }}>
             <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
@@ -73,12 +76,6 @@ export function QuotePreview({
           </View>
         ))}
       </View>
-      {partial && (
-        <Text style={s.small}>
-          Si aprovechas {q.spare === 1 ? "la porción restante" : "las " + q.spare + " porciones restantes"}.
-          {" "}Preparar todo y entregar este pedido cuesta {money(q.cost)}.
-        </Text>
-      )}
       {loss && (
         <Text style={s.small}>Con estos costos, necesitas cobrar al menos {money(minimum)} por unidad.</Text>
       )}
