@@ -17,6 +17,7 @@ export interface CashEntry {
     balanceAfter: number;
     title: string;
     detail?: string | null;
+    breakdown?: { member?: string; period?: string; label: string; amount: number; partial?: boolean }[];
     refId?: string | null;
     /** Entrada a la que va pegada (la multa al Fondo SOMA, a su pago). */
     parentId?: string | null;

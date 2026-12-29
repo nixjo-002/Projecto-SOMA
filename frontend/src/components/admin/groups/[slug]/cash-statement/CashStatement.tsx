@@ -4,7 +4,7 @@ import { CashStep } from '@/components/ui/CashStep';
 import { mobileDollars } from '@/lib/mobileDollars';
 import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
+import { ChevronDown, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { BalanceChart } from '@/components/admin/personal/BalanceChart';
 import { matchesCashFilter, filteredNet, CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry, type CashFilter, type CashStatementData } from '@/lib/cashStatement';
@@ -236,22 +236,9 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                             <p className="bg-[#F6F5F0] px-5 py-2 text-xs font-semibold capitalize text-[#13251A]/70 sm:px-6">{dayLabel(d.day)}</p>
                             <ul className="divide-y divide-slate-100">
                                 {d.rows.map((entry) => {
-                                    const style = KIND_STYLE[entry.kind];
-                                    const Icon = style.icon;
-                                    const inflow = entry.amount >= 0;
                                     return (
                                         <li key={entry.id} className="px-5 py-3.5 sm:px-6">
-                                            <div className="flex min-w-0 items-center gap-3">
-                                                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${style.box}`}><Icon className="h-4 w-4" /></span>
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="break-words text-sm font-semibold text-slate-900">{entry.title}</p>
-                                                    {entry.detail && <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.detail}</p>}
-                                                </div>
-                                                <div className="shrink-0 text-right">
-                                                    <p className={`text-sm font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>{inflow ? '+' : '−'}{fmt(Math.abs(entry.amount))}</p>
-                                                    <p className="mt-0.5 text-xs tabular-nums text-slate-500">Saldo {fmt(entry.balanceAfter)}</p>
-                                                </div>
-                                            </div>
+                                            <StatementRow entry={entry} fmt={fmt} />
                                             {/* La multa de este pago, pegada debajo: sale de la caja al Fondo SOMA. */}
                                             {entry.attached.map((fine) => (
                                                 <details key={fine.id} className="ml-[18px] mt-2">
@@ -298,4 +285,54 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
             {dialog && <MovementDialog type={dialog} groupId={groupId} month={month} onClose={() => setDialog(null)} onSaved={onChanged} />}
         </section>
     );
+}
+
+export function StatementRow({ entry, fmt }: { entry: CashEntry; fmt: (n: number) => string }) {
+  const [open, setOpen] = useState(false);
+  const lines = entry.kind === 'payment' ? entry.breakdown : undefined;
+  const { icon: Icon, box } = KIND_STYLE[entry.kind];
+  const inflow = entry.amount >= 0;
+  const content = (
+    <>
+      <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${box}`}><Icon className="size-4" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-sm font-semibold text-slate-900">{entry.title}</span>
+        {entry.detail && !(lines?.length && open) && <span className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.detail}</span>}
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        <span className={`flex items-center justify-end gap-1 text-sm font-semibold ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>
+          {inflow ? '+' : '−'}{fmt(Math.abs(entry.amount))}
+          {!!lines?.length && <ChevronDown aria-hidden className={`size-4 ${open ? 'rotate-180' : ''}`} />}
+        </span>
+        <span className="mt-0.5 block text-xs text-slate-500">Saldo {fmt(entry.balanceAfter)}</span>
+      </span>
+    </>
+  );
+  if (!lines?.length) return <div className="flex min-w-0 items-center gap-3">{content}</div>;
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex min-h-11 w-full items-center gap-3 rounded-lg text-left focus-visible:outline-emerald-700">
+        {content}
+      </button>
+      {open && <ul className="mt-2 border-l-2 border-emerald-100 pl-3 text-sm text-slate-700 sm:ml-4">
+        {lines.map(({ member, period, label, amount, partial }, index) => {
+          const previous = lines[index - 1];
+          const month = period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
+            ? MONTHS[Number(period.slice(5)) - 1] + ' ' + period.slice(0, 4) : period;
+          return (
+            <li key={index}>
+              {member && member !== previous?.member && <p className="break-words pt-2 font-semibold">{member}</p>}
+              {month && (period !== previous?.period || member !== previous?.member) &&
+                <p className="pb-1 pt-2 text-xs font-semibold text-slate-500">{month}</p>}
+              <div className={`flex justify-between gap-3 py-1 ${label === 'Multa' ? 'text-amber-800' : ''}`}>
+                <span className="min-w-0 break-words">{label}{partial && <span className="text-xs"> · Abono</span>}</span>
+                <strong className="shrink-0 font-medium tabular-nums">{fmt(amount)}</strong>
+              </div>
+            </li>
+          );
+        })}
+      </ul>}
+    </>
+  );
 }

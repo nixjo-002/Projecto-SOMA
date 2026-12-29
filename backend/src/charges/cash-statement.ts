@@ -1,3 +1,4 @@
+import type { PaymentLine } from './payment-breakdown';
 // Estado de cuenta de la caja de un grupo, como la app del banco: cada entrada y salida de dinero
 // con el saldo que dejó. Puro: recibe las entradas ya leídas y las ordena y acumula en centavos.
 //
@@ -42,6 +43,7 @@ export interface CashEntryInput {
   amount: number | string;
   title: string;
   detail?: string | null;
+  breakdown?: PaymentLine[];
   /** Id del movimiento no oficial, para poder abrirlo o devolverlo. */
   refId?: string | null;
   /** Id de la entrada a la que pertenece (la multa de un pago va pegada a ese pago). */

@@ -16,18 +16,7 @@ import { fromCents, toCents } from '../common/money';
 import { money } from '../messaging/message-catalog';
 import { periodLabel } from './admin-fee-payout';
 
-/** Nombre corto de cada concepto, para decir qué pagó el socio. */
-const CONCEPT: Record<string, string> = {
-  fee: 'Cuota',
-  agasajo: 'Agasajo',
-  adminFee: 'Gestión',
-  loan_capital: 'Capital',
-  loan_interest: 'Interés',
-  loan_payment: 'Préstamo',
-  fine: 'Multa',
-  extra_activity: 'Actividad',
-  extra_savings: 'Ahorro extra',
-};
+import { paymentBreakdown, type PaymentAllocation } from './payment-breakdown';
 
 // Los nombres llegan con mayúsculas inconsistentes: se muestran "Rosa Chicaiza".
 const displayName = (name: string) =>
@@ -44,8 +33,7 @@ interface PaymentRow {
   month: string;
   day: string;
   at: string;
-  members: string | null;
-  types: string[] | null;
+  allocations: PaymentAllocation[] | null;
   notes: string | null;
 }
 interface SimpleRow {
@@ -191,9 +179,13 @@ export class CashStatementService {
                     GROUP BY v.id)
                 SELECT pv.id, pv.amount, to_char(pv.date, 'YYYY-MM') AS month, to_char(pv.date, 'YYYY-MM-DD') AS day,
                     to_char(pv.date, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, pv.notes,
-                    (SELECT string_agg(DISTINCT ${fullNameSql('u')}, ', ') FROM voucher_allocations va
-                        JOIN charges c ON c.id = va.charge_id JOIN users u ON u.id = c.user_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS members,
-                    (SELECT array_agg(DISTINCT c.type) FROM voucher_allocations va JOIN charges c ON c.id = va.charge_id WHERE va.voucher_id = pv.id AND c.group_id = $1) AS types
+                    (SELECT json_agg(json_build_object(
+                        'member', ${fullNameSql('u')}, 'period', LEFT(c.period, 7), 'type', c.type,
+                        'amount', va.amount, 'fine', COALESCE(va.fine_amount, 0), 'charge', c.amount
+                      ) ORDER BY c.user_id, c.period, c.type, va.id)
+                      FROM voucher_allocations va JOIN charges c ON c.id = va.charge_id
+                      LEFT JOIN users u ON u.id = c.user_id
+                      WHERE va.voucher_id = pv.id AND c.group_id = $1) AS allocations
                 FROM per_voucher pv`,
           [groupId, from, to],
         ),
@@ -235,9 +227,14 @@ export class CashStatementService {
 
     const entries: CashEntryInput[] = [];
     for (const p of rowsOf<PaymentRow>(payments)) {
-      const concepts = [
-        ...new Set((p.types ?? []).map((t) => CONCEPT[t] ?? t)),
+      const allocations = p.allocations ?? [];
+      const members = [
+        ...new Set(allocations.map((a) => a.member).filter(Boolean)),
       ].join(', ');
+      const breakdown = paymentBreakdown(allocations, p.amount);
+      const concepts = [...new Set(breakdown.map((line) => line.label))].join(
+        ', ',
+      );
       entries.push({
         id: `v:${p.id}`,
         kind: 'payment',
@@ -245,10 +242,9 @@ export class CashStatementService {
         day: p.day,
         at: p.at,
         amount: p.amount,
-        title: p.members
-          ? `Pago de ${displayName(p.members)}`
-          : 'Pago sin asignar',
+        title: members ? `Pago de ${displayName(members)}` : 'Pago sin asignar',
         detail: concepts || p.notes || null,
+        breakdown,
       });
     }
     for (const l of rowsOf<SimpleRow>(loans)) {
