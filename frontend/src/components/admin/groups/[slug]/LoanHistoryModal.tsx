@@ -1,9 +1,10 @@
+import { mobileDollars as money } from '@/lib/mobileDollars';
 import { monthsLabel } from '@/lib/loanRequests';
 import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord, Member, Fee } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useMemo } from 'react';
-import { Banknote, XCircle, CheckCircle2, Clock, TrendingUp, RefreshCw, Trash2, Calendar, History as HistoryIcon } from 'lucide-react';
+import { ChevronDown, Banknote, XCircle, CheckCircle2, Clock, TrendingUp, RefreshCw, Trash2, Calendar, History as HistoryIcon } from 'lucide-react';
 import { computeLoanSplit } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
 import { fromCents, toCents } from '@/utils/money';
@@ -67,10 +68,11 @@ export default function LoanHistoryModal({ fines, isOpen, onClose, loans, fees, 
     if (!isOpen) return null;
 
     const activeGroup = sortedLoans.filter(l => l.status === 'active' || l.status === 'approved');
-    const finishedGroup = sortedLoans.filter(l => l.status !== 'active' && l.status !== 'approved');
+    const pendingGroup = sortedLoans.filter(l => l.status === 'pending');
+    const finishedGroup = sortedLoans.filter(l => !['active', 'approved', 'pending'].includes(l.status));
 
     const renderLoanCard = (loan: LoanRecord, isActive: boolean) => {
-        const member = members.find(m => m.id === loan.user_id);
+        const member = members.find(m => (m.user_id || m.id) === loan.user_id);
 
         const amount = Number(loan.amount);
         const rate = Number(loan.interest_rate);
@@ -80,86 +82,46 @@ export default function LoanHistoryModal({ fines, isOpen, onClose, loans, fees, 
         const hasPayments = loanHasPayments(loan.id, fees);
 
         return (
-            <div
-                key={loan.id}
-                className={`group rounded-2xl border transition-all hover:shadow-md ${isActive
-                    ? 'bg-white border-emerald-200 border-l-4 border-l-emerald-500 shadow-sm'
-                    : 'bg-slate-50/80 border-slate-200 hover:bg-white'}`}
-            >
-                <div className="p-3 sm:p-5">
-                    <div className="flex items-start gap-3 sm:gap-4">
-                        <GroupAvatar member={member} size={44} />
-                        <div className="flex-1 min-w-0">
-                            <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                    <h4 className={`break-words text-sm font-bold ${isActive ? 'text-slate-900' : 'text-slate-500'}`}>
-                                        {member ? formatMemberName(member) : 'Desconocido'}
-                                    </h4>
-                                    <div className="flex items-center gap-2 mt-0.5">
-                                        <Calendar className="w-3 h-3 text-slate-400" />
-                                        <span className="text-[11px] font-bold text-slate-400">
-                                            {new Date(loan.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })}
-                                        </span>
-                                    </div>
-                                </div>
-                                <StatusBadge status={loan.status} />
-                            </div>
-
-                            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-                                <div className="bg-slate-50 rounded-lg px-3 py-2">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Monto</p>
-                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>${amount.toFixed(2)}</p>
-                                </div>
-                                <div className="bg-slate-50 rounded-lg px-3 py-2">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Tasa</p>
-                                    <p className="text-sm font-black text-indigo-600">{rate}%</p>
-                                </div>
-                                <div className="bg-slate-50 rounded-lg px-3 py-2">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Plazo</p>
-                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>{monthsLabel(term)}</p>
-                                </div>
-                                <div className="bg-slate-50 rounded-lg px-3 py-2">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{fines?.has(loan.id) ? 'Total sin multas' : 'Total'}</p>
-                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>${total.toFixed(2)}</p>
-                                </div>
-                            </div>
-
-                            <FineDisclosure items={fines?.get(loan.id)} />
-                            <div className="mt-3 flex flex-wrap items-center gap-3">
-                                <div className="flex-1">
-                                    <div className="flex items-center justify-between mb-1">
-                                        <span className="text-[10px] font-bold text-slate-400">Progreso: {paidCount}/{term} cuotas</span>
-                                        <span className="text-[10px] font-black text-slate-500">{progress.toFixed(0)}%</span>
-                                    </div>
-                                    <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                        <div className={`h-full rounded-full transition-all ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} style={{ width: `${progress}%` }} />
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                    {isActive && (
-                                        <button
-                                            onClick={() => onRestructure(loan)}
-                                            className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-400 transition-all hover:bg-blue-50 hover:text-blue-600"
-                                            title="Reestructurar"
-                                            aria-label="Reestructurar préstamo"
-                                        >
-                                            <RefreshCw className="w-4 h-4" />
-                                        </button>
-                                    )}
-                                    {!hasPayments && <button
-                                        onClick={() => onDelete({ id: loan.id, memberName: member ? formatMemberName(member) : 'Desconocido', amount })}
-                                        className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-all hover:bg-rose-50 hover:text-rose-600"
-                                        title="Eliminar"
-                                        aria-label="Eliminar préstamo"
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>}
-                                </div>
-                            </div>
-                        </div>
+            <article key={loan.id} className="py-3 text-[#19472D] tabular-nums">
+                <details className="group/record">
+                    <summary className="flex cursor-pointer list-none items-center gap-2">
+                        <GroupAvatar member={member} size={38} />
+                        <span className="min-w-0 flex-1">
+                            <strong className="block break-words text-sm">{member ? formatMemberName(member) : 'Desconocido'}</strong>
+                            <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-[#526357]">
+                                <Calendar size={13} />
+                                {new Date(loan.created_at.length === 10 ? loan.created_at + 'T12:00:00Z' : loan.created_at).toLocaleDateString('es-EC', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Guayaquil' })}
+                            </span>
+                        </span>
+                        <span className="flex flex-col items-end gap-1">
+                            <strong>{money(amount)}</strong>
+                            <StatusBadge status={loan.status} />
+                        </span>
+                        <ChevronDown size={16} className="shrink-0 group-open/record:rotate-180" />
+                    </summary>
+                    <dl className="mt-4 flex flex-wrap justify-between gap-3 text-sm">
+                        <div><dt className="text-[#526357]">Tasa mensual</dt><dd className="font-bold">{rate}%</dd></div>
+                        <div><dt className="text-[#526357]">Plazo</dt><dd className="font-bold">{monthsLabel(term)}</dd></div>
+                        <div><dt className="text-[#526357]">{fines?.has(loan.id) ? 'Total sin multas' : 'Total'}</dt><dd className="font-bold">{money(total)}</dd></div>
+                    </dl>
+                    {(isActive || !hasPayments) && <div className="mt-2 flex flex-wrap justify-end gap-3 text-sm font-semibold">
+                        {isActive && <button onClick={() => onRestructure(loan)} className="flex min-h-11 items-center gap-2" aria-label="Reestructurar préstamo">
+                            <RefreshCw size={16} /> Reestructurar
+                        </button>}
+                        {!hasPayments && <button onClick={() => onDelete({ id: loan.id, memberName: member ? formatMemberName(member) : 'Desconocido', amount })}
+                            className="flex min-h-11 items-center gap-2 text-rose-800" aria-label="Eliminar préstamo">
+                            <Trash2 size={16} /> Eliminar
+                        </button>}
+                    </div>}
+                </details>
+                {isActive && term > 0 && <div className="mt-2 flex items-center gap-3 text-xs text-[#526357]">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5EAE3]">
+                        <div className="h-full rounded-full bg-[#287D48]" style={{ width: progress + '%' }} />
                     </div>
-                </div>
-            </div>
+                    {term === 1 ? (paidCount ? 'Cuota pagada' : 'Cuota pendiente') : paidCount + ' de ' + term + ' cuotas pagadas'}
+                </div>}
+                <FineDisclosure items={fines?.get(loan.id)} />
+            </article>
         );
     };
 
@@ -169,20 +131,20 @@ export default function LoanHistoryModal({ fines, isOpen, onClose, loans, fees, 
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-4 sm:px-6 sm:py-5">
                     <div className="min-w-0">
-                        <h2 className="text-xl font-black text-slate-900 flex items-center gap-3">
+                        <h2 className="text-lg font-bold text-[#19472D] flex items-center gap-3">
                             <div className="p-2 bg-slate-100 rounded-xl">
                                 <HistoryIcon className="w-5 h-5 text-slate-600" />
                             </div>
                             Historial de Préstamos
                         </h2>
-                        <p className="text-xs font-bold text-slate-400 mt-1 ml-12">{sortedLoans.length} préstamo{sortedLoans.length !== 1 ? 's' : ''} registrado{sortedLoans.length !== 1 ? 's' : ''}</p>
+                        <p className="text-sm text-[#526357] mt-1 ml-12">{sortedLoans.length} préstamo{sortedLoans.length !== 1 ? 's' : ''} registrado{sortedLoans.length !== 1 ? 's' : ''}</p>
                     </div>
                     <button data-cash-exit onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-slate-100">
                         <XCircle className="w-6 h-6 text-slate-400" />
                     </button>
                 </div>
 
-                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto bg-slate-50/50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
                     {sortedLoans.length === 0 ? (
                         <div className="text-center py-16">
                             <Banknote className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -190,37 +152,18 @@ export default function LoanHistoryModal({ fines, isOpen, onClose, loans, fees, 
                         </div>
                     ) : (
                         <>
-                            {activeGroup.length > 0 && (
-                                <div>
-                                    <div className="flex items-center gap-2 mb-3">
-                                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                                        <span className="text-[11px] font-black text-emerald-700 uppercase tracking-widest">Préstamos Activos</span>
-                                        <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full">{activeGroup.length}</span>
-                                    </div>
-                                    <div className="space-y-3">{activeGroup.map(loan => renderLoanCard(loan, true))}</div>
-                                </div>
-                            )}
-
-                            {activeGroup.length > 0 && finishedGroup.length > 0 && (
-                                <div className="flex items-center gap-3">
-                                    <div className="flex-1 h-px bg-slate-200" />
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Finalizados</span>
-                                    <div className="flex-1 h-px bg-slate-200" />
-                                </div>
-                            )}
-
-                            {finishedGroup.length > 0 && (
-                                <div>
-                                    {activeGroup.length === 0 && (
-                                        <div className="flex items-center gap-2 mb-3">
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-slate-400" />
-                                            <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Préstamos Finalizados</span>
-                                            <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{finishedGroup.length}</span>
-                                        </div>
-                                    )}
-                                    <div className="space-y-2">{finishedGroup.map(loan => renderLoanCard(loan, false))}</div>
-                                </div>
-                            )}
+                            {activeGroup.length > 0 && <section>
+                                <h3 className="font-bold text-[#19472D]">En curso · {activeGroup.length}</h3>
+                                <div className="divide-y divide-slate-200">{activeGroup.map(loan => renderLoanCard(loan, true))}</div>
+                            </section>}
+                            {pendingGroup.length > 0 && <section>
+                                <h3 className="font-bold text-[#19472D]">Pendientes · {pendingGroup.length}</h3>
+                                <div className="divide-y divide-slate-200">{pendingGroup.map(loan => renderLoanCard(loan, false))}</div>
+                            </section>}
+                            {finishedGroup.length > 0 && <section>
+                                <h3 className="font-bold text-[#19472D]">Finalizados · {finishedGroup.length}</h3>
+                                <div className="divide-y divide-slate-200">{finishedGroup.map(loan => renderLoanCard(loan, false))}</div>
+                            </section>}
                         </>
                     )}
                 </div>
@@ -233,14 +176,14 @@ function StatusBadge({ status }: { status: string }) {
     const configs: Record<string, { label: string, color: string, icon: import('lucide-react').LucideIcon }> = {
         pending: { label: 'Pendiente', color: 'bg-amber-50 text-amber-700 border-amber-100', icon: Clock },
         approved: { label: 'Aprobado', color: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: CheckCircle2 },
-        active: { label: 'Activo', color: 'bg-emerald-50 text-emerald-700 border-emerald-100', icon: TrendingUp },
-        paid: { label: 'Pagado', color: 'bg-emerald-50 text-emerald-700 border-emerald-100', icon: CheckCircle2 },
+        active: { label: 'Activo', color: 'text-emerald-800', icon: TrendingUp },
+        paid: { label: 'Pagado', color: 'text-emerald-800', icon: CheckCircle2 },
         rejected: { label: 'Rechazado', color: 'bg-rose-50 text-rose-700 border-rose-100', icon: XCircle },
     };
     const config = configs[status] || configs.pending;
     const Icon = config.icon;
     return (
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${config.color}`}>
+        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${config.color}`}>
             <Icon className="w-3.5 h-3.5" />
             {config.label}
         </span>

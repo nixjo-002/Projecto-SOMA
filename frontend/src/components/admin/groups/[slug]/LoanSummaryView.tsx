@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { GroupResults } from '@/lib/groupResults';
 import { mobileDollars as money } from '@/lib/mobileDollars';
 import ReportMonth from './ReportMonth';
-import { AlertTriangle, BadgeDollarSign, Trash2, Users } from 'lucide-react';
+import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
+import { AlertTriangle, BadgeDollarSign, Trash2 } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
 import { computeLoanSplit } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
@@ -105,17 +106,17 @@ export default function LoanSummaryView({ fines, groupId, available, month, onMo
             </dl>
         </section>
         {onMonth && month !== undefined && <ReportMonth year={Number(currentPeriod.slice(0,4))} month={month} choose={onMonth}/>}
-        <section className="overflow-hidden rounded-3xl bg-white ring-1 ring-[#DFE7DE]">
-            <dl className="flex flex-wrap justify-between gap-2 border-b border-[#EBEFEA] p-4 text-sm tabular-nums">
+        <section className="overflow-hidden rounded-2xl bg-white">
+            <dl className="flex flex-wrap justify-between gap-2 border-b border-[#EBEFEA] px-4 py-3 text-sm tabular-nums">
                 <div><dt>{fines?.size ? 'Cobrado sin multas' : 'Cobrado en el mes'}</dt><dd className="text-xl font-bold">{money(data.paidThisMonth)}</dd></div>
-                <div><dt>Cuotas por cobrar</dt><dd className="text-xl font-bold text-[#8B5019]">{money(data.pendingThisMonth)}</dd></div>
+                <div><dt>Cuotas por cobrar</dt><dd className="text-right text-xl font-bold text-[#8B5019]">{money(data.pendingThisMonth)}</dd></div>
             </dl>
             <div className="flex flex-wrap items-center justify-between gap-1 px-4 pt-4">
                 <h3 className="font-bold">Préstamos activos · {data.rows.length}</h3>
                 {attentionCount > 0 && <span className="text-sm font-semibold text-amber-900">{attentionCount} por revisar</span>}
             </div>
             {data.rows.length === 0 ? <div className="py-16 text-center"><BadgeDollarSign className="mx-auto h-10 w-10 text-slate-200" /><p className="mt-3 font-bold text-slate-600">No hay préstamos activos.</p></div>
-                : <div className="divide-y divide-slate-100">{data.rows.map(row => <LoanRow fines={fines?.get(row.loan.id)} key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
+                : <div className="divide-y divide-[#DFE7DE]">{data.rows.map(row => <LoanRow fines={fines?.get(row.loan.id)} key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
         </section>
     </div>;
 }
@@ -161,22 +162,25 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
         : row.nextDue ? `${row.dueAmount > 0.009 ? 'Vence' : 'Próxima'}: ${displayDate(row.nextDue.due_date)}`
         : 'Sin cuotas pendientes';
 
-    return <div className={`p-4 transition-colors hover:bg-slate-50/70 ${state === 'overdue' ? 'border-l-4 border-l-rose-500' : state === 'regularization' ? 'border-l-4 border-l-violet-500' : ''}`}>
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+    return <div className={`px-4 py-4 hover:bg-slate-50/70 ${state === 'overdue' ? 'border-l-4 border-l-rose-500' : state === 'regularization' ? 'border-l-4 border-l-violet-500' : ''}`}>
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-3">
-                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#EFF4EE]"><Users size={18}/></div>
+                    <GroupAvatar member={row.member} size={40} />
                     <div className="min-w-0">
-                        <p className="break-words font-bold">{row.memberName}</p>
-                        <p className="text-sm text-[#526357]">{money(row.originalCapital)} al {Number(row.loan.interest_rate || 0)} % mensual</p>
+                        <p className="break-words font-bold leading-tight">{row.memberName}</p>
+                        <p className="mt-1 text-xs text-[#526357]">{money(row.originalCapital)} al {Number(row.loan.interest_rate || 0)} % mensual</p>
                     </div>
                 </div>
                 <dl className="mt-3 flex flex-wrap justify-between gap-2 text-sm tabular-nums">
                     <div><dt className="text-[#526357]">Capital pendiente</dt><dd className="font-bold">{money(row.capitalPending)}</dd></div>
-                    <div><dt className="text-[#526357]">{coverageLabel}</dt>
+                    <div className="text-right"><dt className="text-[#526357]">{coverageLabel}</dt>
                         <dd className="font-bold">{hasScheduledAmount ? money(row.scheduled.covered) + ' de ' + money(row.scheduled.expected) : 'Sin cuota'}</dd>
                     </div>
                 </dl>
+                {hasScheduledAmount && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E5EAE3]">
+                    <div className="h-full rounded-full bg-[#287D48]" style={{ width: Math.min(100, 100 * row.scheduled.covered / row.scheduled.expected) + '%' }} />
+                </div>}
                 <FineDisclosure items={fines} />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold ${stateStyles}`}>{state === 'overdue' && <AlertTriangle size={14}/>}{stateLabels}</span>
@@ -184,8 +188,8 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
                 </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
-                {row.member && <button onClick={() => onSelectMember(row.member!.id)} className="min-h-11 flex-auto rounded-xl bg-[#EAF2EB] px-3">Cobrar</button>}
-                <button title="Reestructurar préstamo" onClick={() => onRestructure(row.loan)} className="min-h-11 flex-auto rounded-xl px-2">Reestructurar</button>
+                {row.member && <button onClick={() => onSelectMember(row.member!.id)} className="min-h-11 flex-auto rounded-xl bg-[#19472D] px-3 text-white">Cobrar</button>}
+                <button title="Reestructurar préstamo" onClick={() => onRestructure(row.loan)} className="min-h-11 flex-auto rounded-xl px-2 text-[#526357]">Reestructurar</button>
                 {onDelete && !row.hasPayments && <button onClick={() => onDelete({ id: row.loan.id, memberName: row.memberName, amount: row.originalCapital })}
                     className="grid size-11 place-items-center rounded-xl text-rose-700" title="Eliminar préstamo (sin pagos)" aria-label="Eliminar préstamo"><Trash2 size={18}/></button>}
             </div>

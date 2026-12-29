@@ -1,3 +1,5 @@
+import ReportMonth from '../ReportMonth';
+import { mobileDollars as money } from '@/lib/mobileDollars';
 import { cashField } from '../cashFields';
 import type { LoanRecord, GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -179,7 +181,8 @@ export default function AnnualMatrix({
             const paidBase = isPaid ? amount : Math.max(0, Number(fee.paid_amount || 0) - finePaid);
             const pendingBase = isPaid ? 0 : Math.max(0, amount - paidBase);
 
-            const fineLive = enrichCharge(fee, groupConfig, currentTime, loans).fine;
+            const { fine: fineLive, liveStatus } = enrichCharge(fee, groupConfig, currentTime, loans);
+            if (fee.type.startsWith('loan_') && liveStatus === 'overdue') cell.status = 'overdue';
 
             cell.count += 1;
             cell.total += amount;
@@ -196,7 +199,7 @@ export default function AnnualMatrix({
             cells.forEach((cell) => {
                 if (cell.count === 0) { cell.status = 'none'; return; }
                 if (cell.pending <= 0.009 && cell.fineLive <= 0.009) { cell.status = 'paid'; return; }
-                if (cell.fineLive > 0) { cell.status = 'overdue'; return; }
+                if (cell.status === 'overdue' || cell.fineLive > 0) { cell.status = 'overdue'; return; }
                 if (cell.paid > 0.009) { cell.status = 'partial'; return; }
                 cell.status = 'pending';
             });
@@ -269,6 +272,8 @@ export default function AnnualMatrix({
         ? rows.filter(row => row.cells[mobileMonth].count > 0)
         : rows;
     const emptyMonth = onlyWithMonthlyCharges ? monthlyRows.length === 0 : rows.every(r => r.cells[mobileMonth].status === 'none' && !r.span);
+    const monthPaid = monthTotals[mobileMonth].paid + monthTotals[mobileMonth].fine;
+    const monthRemaining = monthlyRows.reduce((sum, row) => sum + row.cells[mobileMonth].pending + row.cells[mobileMonth].fineLive, 0);
     const hasSpans = rows.some((r) => r.span);
 
     return (
@@ -280,7 +285,7 @@ export default function AnnualMatrix({
                 </div>
 
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-lg font-bold text-white bg-[#1E4D2B] px-4 py-3 rounded-2xl">
+                    <div className={`${loanColoring ? 'hidden md:flex' : 'flex'} flex-wrap items-center justify-between gap-2 text-lg font-bold text-white bg-[#1E4D2B] px-4 py-3 rounded-2xl`}>
                         <span className="text-sm font-medium text-white/90">{search.trim() ? 'Subtotal' : 'Recaudado'} {year}</span>
                         <span className="text-xl tabular-nums font-bold">${grandPaid.toFixed(2)}</span>
                         {grandFines > 0.009 && <span className="text-xs font-bold text-[#F5ECD3]">+ ${grandFines.toFixed(2)} multas</span>}
@@ -301,7 +306,8 @@ export default function AnnualMatrix({
 
             {/* En móvil se consulta un mes a la vez; la matriz anual queda para escritorio. */}
             <div className="space-y-3 md:hidden">
-                {/* Meses como chips: un toque para cambiar, sin abrir un selector. */}
+                {loanColoring ? <ReportMonth year={year} month={mobileMonth}
+                    choose={index => { setMobileMonth(index); onMonthChange?.(index); }} /> :
                 <div ref={monthStripRef} className="relative -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="tablist" aria-label="Mes a consultar">
                     {MONTHS.map((month, index) => (
                         <button
@@ -315,8 +321,22 @@ export default function AnnualMatrix({
                             {month}
                         </button>
                     ))}
-                </div>
-                <p className="text-sm text-slate-600">{search.trim() ? 'Subtotal' : 'Aplicado a'} {MONTHS[mobileMonth]} {year}: <strong className="text-emerald-700">${fmt(monthTotals[mobileMonth].paid)}</strong></p>
+                </div>}
+                {loanColoring ? !emptyMonth && (
+                    <div className="rounded-2xl bg-[#19472D] px-4 py-3 text-white tabular-nums">
+                        <div className="flex flex-wrap justify-between gap-1 text-sm font-semibold text-[#F4D99B]">
+                            <span>{search.trim() ? 'Subtotal de la búsqueda' : 'Cuotas del mes'}</span>
+                            <span>{monthlyRows.length} {monthlyRows.length === 1 ? 'socio' : 'socios'}</span>
+                        </div>
+                        <dl className="mt-2 flex flex-wrap justify-between gap-2 text-sm">
+                            <div><dt>Cobrado</dt><dd className="text-xl font-bold">{money(monthPaid)}</dd></div>
+                            <div className="text-right"><dt>Por cobrar</dt><dd className="text-xl font-bold">{money(monthRemaining)}</dd></div>
+                        </dl>
+                        {monthPaid + monthRemaining > 0 && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20">
+                            <div className="h-full rounded-full bg-[#F4D99B]" style={{ width: 100 * monthPaid / (monthPaid + monthRemaining) + '%' }} />
+                        </div>}
+                    </div>
+                ) : <p className="text-sm text-slate-600">{search.trim() ? 'Subtotal' : 'Aplicado a'} {MONTHS[mobileMonth]} {year}: <strong className="text-emerald-700">${fmt(monthTotals[mobileMonth].paid)}</strong></p>}
                 {rows.length === 0 && <p className="rounded-xl border border-slate-200 p-5 text-center text-sm text-slate-500">{search.trim() ? 'No hay coincidencias' : 'Sin socios'}</p>}
                 {rows.length > 0 && emptyMonth && <div className="rounded-2xl bg-[#F6F5F0] p-5 text-center text-sm text-[#4B5A50]">
                     {search.trim() ? 'Los socios de la búsqueda no tienen cargos este mes.' : 'No hay cargos para este mes.'}
@@ -328,6 +348,29 @@ export default function AnnualMatrix({
                     const fineOnly = isFineOnly(cell);
                     const label = fineOnly ? 'Multa' : STATUS_STYLES[cell.status].label;
                     const tone = fineOnly || cell.status === 'overdue' ? 'text-rose-700' : cell.status === 'paid' ? 'text-emerald-700' : cell.status === 'partial' ? 'text-amber-700' : 'text-slate-500';
+                    if (loanColoring) {
+                        const settled = cell.status === 'paid';
+                        return <li key={row.id}>
+                            <button type="button" onClick={() => setDetail({ memberId: row.id, memberName: row.name, monthIndex: mobileMonth, year })}
+                                className="flex w-full items-center gap-2 px-3 py-3.5 text-left active:bg-emerald-50">
+                                <GroupAvatar member={row.member} size={36} />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block break-words text-sm font-bold leading-snug">{row.name}</span>
+                                    <span className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${tone}`}>
+                                        <span className={`size-2 shrink-0 rounded-full ${STATUS_STYLES[cell.status].dot}`} />
+                                        {label}{!settled && cell.paid > 0 ? ' · Abonó ' + money(cell.paid + cell.finePaid) : ''}
+                                    </span>
+                                    {cell.finePaid > 0 && <span className="block text-xs text-emerald-800">Multa pagada {money(cell.finePaid)}</span>}
+                                    {cell.fineLive > 0 && <span className="block text-xs text-amber-900">Multa pendiente {money(cell.fineLive)}</span>}
+                                </span>
+                                <span className="text-right tabular-nums">
+                                    <span className="block text-xs text-[#526357]">{settled ? 'Total' : 'Falta'}</span>
+                                    <strong>{money(settled ? cell.paid + cell.finePaid : cell.pending + cell.fineLive)}</strong>
+                                </span>
+                                <ChevronRight size={16} className="shrink-0 text-[#526357]" aria-hidden />
+                            </button>
+                        </li>;
+                    }
                     return <li key={row.id} className="flex items-center gap-2 py-1 pl-3 pr-1">
                         <button type="button" onClick={() => onSelectMember?.(row.id)} className="min-h-11 min-w-0 flex-1 text-left">
                             <span className="block break-words text-sm font-bold capitalize leading-snug text-slate-900">{row.name.toLowerCase()}</span>
@@ -348,6 +391,10 @@ export default function AnnualMatrix({
                     </li>;
                 })}
                 </ul>}
+                {loanColoring && <p className="text-center text-sm text-[#526357]">
+                    {search.trim() ? 'Subtotal' : 'Recaudado'} {year} · <strong>{money(grandPaid)}</strong>
+                    {grandFines > 0 && <> + {money(grandFines)} en multas</>}
+                </p>}
             </div>
             {/* Matriz */}
             <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 md:block">
@@ -473,7 +520,7 @@ export default function AnnualMatrix({
             </div>
 
             {/* Leyenda */}
-            <div className="flex flex-wrap items-center gap-4 px-1">
+            <div className={`${loanColoring ? 'hidden md:flex' : 'flex'} flex-wrap items-center gap-4 px-1`}>
                 {(['paid', 'partial', 'pending', 'overdue'] as CellStatus[]).map((s) => (
                     <div key={s} className="flex items-center gap-1.5">
                         <span className={`w-2.5 h-2.5 rounded-full ${STATUS_STYLES[s].dot}`} />
@@ -502,6 +549,7 @@ export default function AnnualMatrix({
             </div>
 
             <CellDetailPopover
+                onCollect={loanColoring && onSelectMember ? id => { setDetail(null); onSelectMember(id); } : undefined}
                 isOpen={!!detail}
                 onClose={() => setDetail(null)}
                 memberId={detail?.memberId ?? null}

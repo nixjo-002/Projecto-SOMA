@@ -5,6 +5,7 @@ import { ADVANCE_FEE_LABEL, isAdvanceFee } from '@/lib/advanceFee';
 import { createPortal } from 'react-dom';
 import { X, CheckCircle2, Clock, AlertTriangle, Receipt, ZoomIn, Landmark, FileText, Building2, ArrowRight } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
+import { calculateDaysOverdue } from '@/utils/financialUtils';
 import { fineDetail } from '@/lib/fineDetail';
 import FineDisclosure from '../FineDisclosure';
 import { loanBorderColor } from './loanColor';
@@ -12,6 +13,7 @@ import { loanBorderColor } from './loanColor';
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 interface CellDetailPopoverProps {
+    onCollect?: (id: string) => void;
     isOpen: boolean;
     onClose: () => void;
     memberId: string | null;
@@ -49,7 +51,7 @@ const cuotaTag = (fee: Fee): string | null => {
 };
 
 export default function CellDetailPopover({
-    isOpen, onClose, memberId, memberName, monthIndex, year, fees, chargeTypes, conceptLabel, groupConfig, currentTime, loans = [],
+    onCollect, isOpen, onClose, memberId, memberName, monthIndex, year, fees, chargeTypes, conceptLabel, groupConfig, currentTime, loans = [],
 }: CellDetailPopoverProps) {
     const [lightbox, setLightbox] = useState<string | null>(null);
 
@@ -76,8 +78,9 @@ export default function CellDetailPopover({
                 const isPaid = f.status === 'paid';
                 const paidBase = isPaid ? amount : Math.max(0, Number(f.paid_amount || 0) - finePaid);
                 const pendingBase = isPaid ? 0 : Math.max(0, amount - paidBase);
+                const overdue = f.type.startsWith('loan_') && pendingBase > 0 && calculateDaysOverdue(new Date(f.due_date), currentTime) > 0;
                 const status: 'paid' | 'partial' | 'pending' | 'overdue' =
-                    isPaid ? 'paid' : fineLive > 0 ? 'overdue' : paidBase > 0.009 ? 'partial' : 'pending';
+                    isPaid ? 'paid' : overdue || fineLive > 0 ? 'overdue' : paidBase > 0.009 ? 'partial' : 'pending';
                 return { fee: f, amount, paidBase, pendingBase, finePaid, fineLive, detail, status, loanId: loanIdOf(f) };
             })
             .sort((a, b) => a.fee.type.localeCompare(b.fee.type));
@@ -105,6 +108,8 @@ export default function CellDetailPopover({
     const totalPending = items.reduce((s, i) => s + i.pendingBase + i.fineLive, 0);
 
 
+    const hasOverdue = items.some(item => item.status === 'overdue');
+    const multipleLoans = new Set(items.map(item => item.loanId).filter(Boolean)).size > 1;
     const statusPill = (st: string) => {
         const map: Record<string, { cls: string; label: string; icon: import('lucide-react').LucideIcon }> = {
             paid: { cls: 'bg-emerald-50 text-emerald-700 border-emerald-100', label: 'Pagado', icon: CheckCircle2 },
@@ -115,7 +120,7 @@ export default function CellDetailPopover({
         const c = map[st] || map.pending;
         const Icon = c.icon;
         return (
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wide border ${c.cls}`}>
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold border ${c.cls}`}>
                 <Icon className="w-3 h-3" /> {c.label}
             </span>
         );
@@ -127,17 +132,17 @@ export default function CellDetailPopover({
     // el posicionamiento `fixed` y lo empuje "hacia arriba" cuando el socio está abajo.
     return createPortal(
         <>
-            <div data-cash-screen className="soma-sheet fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
+            <div data-cash-screen className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] flex items-center justify-center sm:p-4" onClick={onClose}>
                 <CashStep onBack={onClose} />
-                <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
+                <div className="bg-white sm:rounded-3xl shadow-2xl w-full max-w-lg h-[100dvh] md:h-auto md:max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
                     {/* Header */}
                     <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
                         <div>
                             <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">{conceptLabel}</p>
                             <h3 className="text-lg font-black text-slate-800 capitalize leading-tight">{memberName.toLowerCase()}</h3>
-                            <p className="text-xs font-bold text-slate-400 mt-0.5">{MONTHS[monthIndex]} {year}</p>
+                            <p className="text-sm text-[#526357] mt-1">{MONTHS[monthIndex]} {year}</p>
                         </div>
-                        <button data-cash-exit onClick={onClose} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-all shrink-0">
+                        <button data-cash-exit aria-label="Cerrar detalle" onClick={onClose} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-all shrink-0">
                             <X className="w-5 h-5" />
                         </button>
                     </div>
@@ -145,37 +150,39 @@ export default function CellDetailPopover({
                     {/* Resumen */}
                     <div className="grid grid-cols-2 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
                         <div className="p-3 text-center">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Pagado</p>
+                            <p className="text-sm font-medium text-[#526357]">Pagado</p>
                             <p className="text-base font-black text-emerald-700 tabular-nums">${totalPaid.toFixed(2)}</p>
                         </div>
                         <div className="p-3 text-center">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Pendiente</p>
-                            <p className={`text-base font-black tabular-nums ${totalPending > 0.009 ? 'text-rose-600' : 'text-slate-300'}`}>${totalPending.toFixed(2)}</p>
+                            <p className="text-sm font-medium text-[#526357]">Pendiente</p>
+                            <p className={`text-base font-black tabular-nums ${hasOverdue ? 'text-rose-700' : totalPending > 0.009 ? 'text-amber-900' : 'text-slate-600'}`}>${totalPending.toFixed(2)}</p>
                         </div>
                     </div>
 
                     {/* Cargos */}
-                    <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                    <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto px-4">
                         {items.length === 0 ? (
                             <p className="text-center text-slate-400 font-bold py-8">Sin cargos este mes</p>
                         ) : items.map(({ fee, amount, paidBase, pendingBase, detail, status, loanId }) => {
                             const isLoan = fee.type.startsWith('loan_');
                             const tag = cuotaTag(fee);
                             return (
-                                <div key={fee.id} className={`rounded-2xl border border-slate-200 p-3.5 ${isLoan && loanId ? `border-l-4 ${loanBorderColor(loanId)}` : ''}`}>
-                                    <div className="flex items-center justify-between gap-2 mb-2">
-                                        <div className="flex items-center gap-2 min-w-0">
+                                <div key={fee.id} className={`my-3 px-2 py-2 ${isLoan && multipleLoans && loanId ? `border-l-4 ${loanBorderColor(loanId)}` : ''}`}>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                                             {isLoan ? <Landmark className="w-4 h-4 text-slate-400 shrink-0" /> : <FileText className="w-4 h-4 text-slate-400 shrink-0" />}
-                                            <span className="font-bold text-slate-800 text-sm truncate">{typeLabel(fee)}</span>
-                                            {tag && <span className="text-[10px] font-black text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded shrink-0">Cuota {tag}</span>}
+                                            <span className="font-bold text-slate-800 text-sm">{typeLabel(fee)}</span>
+                                            {tag && <span className="text-xs font-medium text-[#526357] shrink-0">Cuota {tag}</span>}
                                         </div>
                                         {statusPill(status)}
                                     </div>
-                                    <div className="flex items-center gap-4 text-xs">
-                                        <span className="text-slate-500 font-bold">Monto: <span className="text-slate-800 font-black tabular-nums">${amount.toFixed(2)}</span></span>
-                                        {paidBase > 0.009 && <span className="text-emerald-600 font-bold tabular-nums">Pagado ${paidBase.toFixed(2)}</span>}
-                                        {pendingBase > 0.009 && <span className="text-rose-500 font-bold tabular-nums">Falta ${pendingBase.toFixed(2)}</span>}
-                                    </div>
+                                    {fee.type !== 'fine' && <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
+                                        <span className="text-[#526357]">Importe <strong className="text-[#19472D]">${amount.toFixed(2)}</strong></span>
+                                        {paidBase > 0.009 && pendingBase > 0.009 && <>
+                                            <span>Abono ${paidBase.toFixed(2)}</span>
+                                            <strong className="text-amber-900">Falta ${pendingBase.toFixed(2)}</strong>
+                                        </>}
+                                    </div>}
                                     {detail && <FineDisclosure items={[detail]} />}
                                 </div>
                             );
@@ -223,6 +230,11 @@ export default function CellDetailPopover({
                             })}
                         </div>
                     )}
+                    {onCollect && totalPending > 0 && <div className="p-4 md:hidden">
+                        <button className="min-h-12 w-full rounded-xl bg-[#19472D] font-bold text-white" onClick={() => onCollect(memberId)}>
+                            Registrar pago
+                        </button>
+                    </div>}
                 </div>
             </div>
 
@@ -230,7 +242,7 @@ export default function CellDetailPopover({
             {lightbox && (
                 <div data-cash-image className="fixed inset-0 bg-black/80 z-[80] flex items-center justify-center p-6" onClick={() => setLightbox(null)}>
                     <CashStep onBack={() => setLightbox(null)} />
-                    <button data-cash-exit onClick={() => setLightbox(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all">
+                    <button data-cash-exit aria-label="Cerrar detalle" onClick={() => setLightbox(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all">
                         <X className="w-6 h-6" />
                     </button>
                     {/* eslint-disable-next-line @next/next/no-img-element */}

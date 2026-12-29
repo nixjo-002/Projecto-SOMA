@@ -68,6 +68,8 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
     if (error) return <p className="rounded-2xl bg-[#F7E3DF] p-4 text-sm font-bold text-[#8A2E1F]">No se pudo cargar el historial. Recarga la página.</p>;
     if (!history || !stats) return <div className="skeleton h-72 rounded-[26px]" aria-label="Cargando historial" />;
 
+    if (!history.requests.length && !history.inquiries.length) return null;
+
     const maxBar = Math.max(1, ...bars.map((bar) => bar.total + bar.whatsapp));
     const download = () => {
         const blob = new Blob([historyCsv(visible)], { type: 'text/csv;charset=utf-8' });
@@ -82,11 +84,11 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
     return (
         <section aria-labelledby="loan-history-title" className="space-y-4">
             {/* Cifras del ciclo + barras por mes */}
-            <div className="relative overflow-hidden rounded-[26px] bg-[#1E4D2B] p-5 text-[#F6F5F0] shadow-[0_18px_40px_-24px_rgba(30,77,43,0.8)] sm:p-6">
+            <div className="relative overflow-hidden rounded-2xl bg-[#19472D] p-4 text-white sm:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <p className="text-xs font-bold uppercase tracking-widest text-[#C9A24A]">Historial de solicitudes</p>
-                        <h3 id="loan-history-title" className="font-display text-2xl font-extrabold">{stats.total} {stats.total === 1 ? 'solicitud' : 'solicitudes'} en {cycleYear}</h3>
+                        <p className="text-sm font-semibold text-[#F4D99B]">Historial de solicitudes</p>
+                        <h3 id="loan-history-title" className="font-display text-xl font-bold">{stats.total} {stats.total === 1 ? 'solicitud' : 'solicitudes'} en {cycleYear}</h3>
                     </div>
                     <button type="button" onClick={download} disabled={!visible.length}
                         className="press flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-black text-[#13251A] disabled:opacity-40">
@@ -94,7 +96,9 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
                     </button>
                 </div>
 
-                <dl className="mt-5 flex flex-wrap gap-3 [&>*]:min-w-[140px] [&>*]:flex-1">
+                <details className="mt-3 border-t border-white/20">
+                    <summary className="cursor-pointer pt-3 text-sm font-semibold">Estadísticas y actividad mensual</summary>
+                <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
                     <Stat label="Aprobadas" value={stats.approvalRate === null ? '—' : `${Math.round(stats.approvalRate * 100)}%`} hint={`${stats.approved} de ${stats.approved + stats.rejected} decididas`} />
                     <Stat label="Prestado desde solicitudes" value={money(stats.approvedAmount)} hint={`de ${money(stats.requestedAmount)} pedidos`} />
                     <Stat label="Respuesta típica" value={durationLabel(stats.medianResponseHours)} hint="desde que el socio pide" />
@@ -137,6 +141,7 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
                         <Legend color="#5EC4D6" label="Pedidos por WhatsApp" striped />
                     </ul>
                 </div>
+                </details>
             </div>
 
             {/* Filtros */}
@@ -168,14 +173,14 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
                     {history.requests.length ? 'Ninguna solicitud coincide con el filtro.' : 'Todavía no hay solicitudes en este grupo.'}
                 </p>
             ) : (
-                <ul className="space-y-2">
+                <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white">
                     {visible.map((r) => {
                         const chip = STATUS_CHIP[r.status];
                         const progress = loanProgress(r);
                         const expanded = open === r.id;
                         const shown = r.status === 'approved' ? Number(r.approved_amount ?? r.amount) : Number(r.amount);
                         return (
-                            <li key={r.id} className="overflow-hidden rounded-[20px] bg-white shadow-[0_6px_20px_-14px_rgba(19,37,26,0.35)] ring-1 ring-slate-100">
+                            <li key={r.id}>
                                 <button type="button" onClick={() => setOpen(expanded ? null : r.id)} aria-expanded={expanded}
                                     className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-[#F6F5F0]">
                                     <div className="min-w-[180px] flex-1">
@@ -254,9 +259,9 @@ export default function LoanRequestsHistory({ groupId, cycleYear, refreshKey }: 
 
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
     return (
-        <div className="rounded-2xl bg-white/10 px-4 py-3">
+        <div className="min-w-0 break-words">
             <dt className="text-xs font-bold text-[#F6F5F0]/75">{label}</dt>
-            <dd className="font-display text-2xl font-extrabold leading-tight">{value}</dd>
+            <dd className="font-display text-xl font-bold leading-tight">{value}</dd>
             <dd className="text-xs text-[#F6F5F0]/70">{hint}</dd>
         </div>
     );

@@ -34,41 +34,41 @@ export default function LoanRequestsInbox({ groupId, requests, groupConfig, liqu
     return (
         <div className="space-y-6">
             <section>
-                <h3 className="mb-3 text-xs font-black uppercase tracking-widest text-slate-400">Por revisar ({pending.length})</h3>
+                {pending.length > 0 && <h3 className="mb-3 text-base font-bold text-[#19472D]">Por revisar ({pending.length})</h3>}
                 {pending.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-10 text-center">
-                        <Inbox className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-                        <p className="text-sm font-bold text-slate-500">No hay solicitudes pendientes.</p>
-                        <p className="text-xs text-slate-400">Los socios piden préstamos desde su Resumen.</p>
+                    <div className="px-3 py-6 text-center">
+                        <Inbox className="mx-auto mb-3 h-11 w-11 text-[#287D48]" />
+                        <p className="text-base font-bold text-[#19472D]">No hay solicitudes pendientes.</p>
+                        <p className="mt-1 text-sm text-[#526357]">Los socios piden préstamos desde su Resumen.</p>
                     </div>
                 ) : (
                     <div className="grid gap-3 md:grid-cols-2">
                         {pending.map((r) => {
                             const inactive = r.member_status === 'suspended' || r.member_status === 'settled';
                             return (
-                                <article key={r.id} className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+                                <article key={r.id} className="rounded-2xl bg-white p-4">
                                     <div className="flex items-start gap-3">
                                         <GroupAvatar member={members.find(m => m.id === r.user_id) ?? r} size={40} />
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate font-black capitalize text-slate-800">{formatMemberName(r).toLowerCase()}</p>
-                                            <p className="flex items-center gap-1 text-xs font-bold text-slate-400"><Clock className="h-3 w-3" /> {ecShortDate(r.created_at)}</p>
+                                            <p className="break-words font-bold capitalize text-slate-800">{formatMemberName(r).toLowerCase()}</p>
+                                            <p className="flex items-center gap-1 text-xs font-medium text-[#526357]"><Clock className="h-3 w-3" /> {ecShortDate(r.created_at)}</p>
                                         </div>
                                         <div className="text-right">
                                             <p className="text-lg font-black text-slate-900">{money(r.amount)}</p>
-                                            <p className="text-xs font-bold text-slate-400">a {monthsLabel(r.term_months)}</p>
+                                            <p className="text-xs font-medium text-[#526357]">a {monthsLabel(r.term_months)}</p>
                                         </div>
                                     </div>
-                                    {r.reason && <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">“{r.reason}”</p>}
+                                    {r.reason && <p className="mt-3 border-l-2 border-[#C9A24A] pl-3 text-sm text-[#526357]">“{r.reason}”</p>}
                                     {inactive && (
                                         <p className="mt-3 flex items-center gap-1.5 text-xs font-bold text-rose-600">
                                             <AlertTriangle className="h-3.5 w-3.5" /> El socio está suspendido: no se puede aprobar.
                                         </p>
                                     )}
                                     <div className="mt-4 flex gap-2">
-                                        <button onClick={() => setRejecting(r)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 py-2 text-xs font-black text-rose-600 hover:bg-rose-50">
+                                        <button onClick={() => setRejecting(r)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 min-h-11 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50">
                                             <XCircle className="h-4 w-4" /> Rechazar
                                         </button>
-                                        <button onClick={() => setApproving(r)} disabled={inactive} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">
+                                        <button onClick={() => setApproving(r)} disabled={inactive} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl min-h-11 bg-[#19472D] py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">
                                             <CheckCircle2 className="h-4 w-4" /> Revisar y aprobar
                                         </button>
                                     </div>
