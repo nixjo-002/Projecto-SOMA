@@ -28,8 +28,8 @@ export function groupPath(slug: string, tab: typeof groupPanels[number]["id"], r
   return `/admin/groups/${encodeURIComponent(slug)}?${query}`;
 }
 
-export function cashToolsPath(slug: string) {
-  return groupPath(slug, "pagos") + "&view=tools";
+export function cashToolsPath(slug: string, period?: string | null) {
+  return groupPath(slug, "pagos") + "&view=tools" + (period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? "&period=" + period : "");
 }
 
 export function isCashTools(location: { path?: string; tab: string } | null) {
@@ -93,7 +93,7 @@ export function managementLocation(url: string, origin: string) {
 
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
-  if (location.tab === "capital") return cashToolsPath(location.group);
+  if (location.tab === "capital") return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (isCashTools(location) || location.pay || location.review) return groupPath(location.group, "pagos");
   const query = new URLSearchParams(location.path.split("?")[1]);
   if (query.has("member")) {

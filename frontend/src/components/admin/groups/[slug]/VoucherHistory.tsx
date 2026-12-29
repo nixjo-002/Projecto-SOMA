@@ -2,7 +2,7 @@
 
 import { cashField } from './cashFields';
 import React, { useState, useEffect, useEffectEvent } from 'react';
-import { FileText, ChevronDown, ChevronRight, Calendar, User, Trash2, Search } from 'lucide-react';
+import { FileText, ChevronDown, ChevronRight, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -55,8 +55,11 @@ const DELETE_REASON_OPTIONS = ['Comprobante duplicado', 'Comprobante ilegible o 
 // Debe coincidir con ChargesService.VOUCHER_HISTORY_GLOBAL_LIMIT (backend).
 const VOUCHER_HISTORY_LIMIT = 300;
 
+const moneyLabel = (value: number | string) => `$${Number(value).toFixed(2)}`;
+
 export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDeleted }: VoucherHistoryProps) {
     const [vouchers, setVouchers] = useState<Voucher[]>([]);
+    const [failed, setFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [expandedVoucherId, setExpandedVoucherId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -106,7 +109,7 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
             v.transaction_id?.toLowerCase().includes(q) ||
             v.bank_name?.toLowerCase().includes(q) ||
             v.origin_name?.toLowerCase().includes(q) ||
-            v.allocations?.some(a => a.member_name?.toLowerCase().includes(q))
+            v.allocations?.some(a => a.member_name?.toLowerCase().includes(q) || periodLabel(a.period).includes(q) || a.period?.includes(q))
         );
     }, [vouchers, searchQuery]);
 
@@ -121,14 +124,15 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
 
     const fetchVouchers = async () => {
         setLoading(true);
+        setFailed(false);
         try {
             const res = await fetch(`/api/admin/charges/group/${groupId}/vouchers`);
-            if (res.ok) {
-                const data = await res.json();
-                setVouchers(data);
-            }
-        } catch (error) {
-            console.error('Error fetching vouchers:', error);
+            if (!res.ok) throw Error();
+            const data = await res.json();
+            if (!Array.isArray(data)) throw Error();
+            setVouchers(data);
+        } catch {
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -168,6 +172,13 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
         return <div className="p-8 text-center text-slate-400">Cargando historial...</div>;
     }
 
+    if (failed) return (
+        <div role="alert" className="rounded-2xl bg-[#F6F5F0] p-5 text-center text-[#344C3A]">
+            <p>No se pudo cargar el historial.</p>
+            <button type="button" onClick={() => void fetchVouchers()} className="mt-2 min-h-11 px-4 font-bold text-[#1E4D2B]">Reintentar</button>
+        </div>
+    );
+
     if (vouchers.length === 0) {
         return (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
@@ -187,10 +198,10 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                         type="text"
-                        placeholder="Buscar por miembro, N° o banco..."
+                        placeholder="Socio, mes, número o banco"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        aria-label="Buscar por socio, número o banco"
+                        aria-label="Buscar por socio, mes, número o banco"
                         className={`${cashField} w-full pl-10 pr-4`}
                     />
                 </div>
@@ -198,7 +209,7 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
 
             {vouchers.length >= VOUCHER_HISTORY_LIMIT && (
                 <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
-                    Mostrando los {VOUCHER_HISTORY_LIMIT} comprobantes más recientes. Si buscás uno más antiguo y no aparece, probá un término de búsqueda más específico.
+                    La búsqueda incluye solo los {VOUCHER_HISTORY_LIMIT} comprobantes más recientes.
                 </p>
             )}
 
@@ -211,110 +222,64 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
                 <div className="space-y-3">
                     {filteredVouchers.map((voucher) => (
                         <div key={voucher.id} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all hover:shadow-md">
-                            {/* Header */}
-                            <div
+                            <button type="button" aria-expanded={expandedVoucherId === voucher.id}
                                 onClick={() => toggleExpand(voucher.id)}
-                                className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50/50 transition-colors"
-                            >
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-100 text-slate-500">
-                                        <FileText className="w-5 h-5" />
-                                    </div>
-                                    <div>
-                                        <div className="flex items-center gap-2">
-                                            <p className="font-bold text-slate-800 text-lg">
-                                                ${Number(voucher.amount).toFixed(2)}
-                                            </p>
-                                            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium uppercase tracking-wide">
-                                                {voucher.charge_count} item{Number(voucher.charge_count) !== 1 ? 's' : ''}
-                                            </span>
-                                        </div>
-                                        {voucher.allocations?.length > 0 && (
-                                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                                {Array.from(new Set(voucher.allocations.map(a => conceptKeyForCharge(a.charge_type)))).map(key => (
-                                                    <span
-                                                        key={key}
-                                                        style={{ backgroundColor: `${CONCEPTS[key].color}1a`, color: CONCEPTS[key].color }}
-                                                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                                                    >
-                                                        {CONCEPTS[key].short}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
-                                        <div className="flex items-center gap-3 text-sm text-slate-500 mt-1">
-                                            <div className="flex items-center gap-1">
-                                                <Calendar className="w-3.5 h-3.5" />
-                                                {formatDateSafe(voucher.date)}
-                                            </div>
-                                            {voucher.transaction_id && (
-                                                <span className="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-600 font-mono">
-                                                    #{voucher.transaction_id}
-                                                </span>
-                                            )}
-                                            {voucher.origin_name && (
-                                                <span className="text-xs truncate max-w-[150px]">
-                                                    {voucher.origin_name}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center gap-3">
-                                    {expandedVoucherId === voucher.id ? (
-                                        <ChevronDown className="w-5 h-5 text-slate-400" />
-                                    ) : (
-                                        <ChevronRight className="w-5 h-5 text-slate-400" />
-                                    )}
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setDeleteReasonOption(DELETE_REASON_OPTIONS[0]);
-                                            setDeleteReasonCustom('');
-                                            setDeleteConfirmId(voucher.id);
-                                        }}
-                                        className="p-2 text-rose-500 hover:bg-rose-50 rounded-full transition-colors z-10"
-                                        title="Eliminar comprobante"
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
+                                className="flex w-full items-center gap-2 p-4 text-left hover:bg-[#F6F5F0]">
+                                <span className="min-w-0 flex-1 space-y-1">
+                                    <span className="flex flex-wrap items-center gap-2">
+                                        <strong className="text-xl tabular-nums text-[#13251A]">{moneyLabel(voucher.amount)}</strong>
+                                        <span className="rounded-full bg-[#E7F2E9] px-2 py-1 text-xs font-semibold text-[#1E4D2B]">
+                                            {voucher.charge_count} {Number(voucher.charge_count) === 1 ? 'cargo' : 'cargos'}
+                                        </span>
+                                    </span>
+                                    <span className="block text-sm text-[#4B5A50]">Recibido el {formatDateSafe(voucher.date)}</span>
+                                    {voucher.origin_name && <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{voucher.origin_name}</span>}
+                                    {voucher.transaction_id && <span className="block text-xs tabular-nums text-slate-600 [overflow-wrap:anywhere]">Ref. {voucher.transaction_id}</span>}
+                                    <span className="block text-xs font-semibold text-[#195369]">
+                                        {Array.from(new Set(voucher.allocations?.map(a => getTypeLabel(a.charge_type)))).join(' · ')}
+                                    </span>
+                                </span>
+                                {expandedVoucherId === voucher.id ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
+                            </button>
 
                             {/* Expanded Content */}
                             {expandedVoucherId === voucher.id && (
-                                <div className="border-t border-slate-100 bg-slate-50/50 p-4">
+                                <div className="border-t border-[#E4E1D6] bg-[#F6F5F0] p-3">
                                     <div className="space-y-2">
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 px-2">Detalle de Asignación</p>
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 px-2">Aplicado a</p>
                                         {voucher.allocations?.map((alloc) => (
-                                            <div key={alloc.id} className="flex items-center justify-between p-2 rounded-lg hover:bg-white/80 transition-colors">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-8 h-8 rounded-full bg-white border border-slate-100 flex items-center justify-center text-slate-400 shadow-sm">
-                                                        <User className="w-4 h-4" />
-                                                    </div>
+                                            <div key={alloc.id} className="flex items-start justify-between gap-3 border-b border-[#E4E1D6] py-2">
+                                                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                                                     <div>
                                                         <p className="text-sm font-bold text-slate-700">{alloc.member_name}</p>
-                                                        <p className="text-xs text-slate-500 flex items-center gap-1">
+                                                        <p className="text-xs text-slate-600 flex flex-wrap items-center gap-1">
                                                             <span className="font-semibold text-indigo-600">{isRegularizationAllocation(voucher, alloc) ? 'Regularización de capital' : getTypeLabel(alloc.charge_type)}</span>
                                                             <span>•</span>
                                                             <span className={isRegularizationAllocation(voucher, alloc) ? 'font-semibold text-violet-600' : 'font-mono'}>
                                                                 {isRegularizationAllocation(voucher, alloc)
                                                                     ? `Regularización de ${periodLabel(regularizationMetadata(voucher).regularizationPeriod)}`
-                                                                    : alloc.period}
+                                                                    : periodLabel(alloc.period)}
                                                             </span>
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <p className="font-bold text-slate-700 text-sm">
+                                                <p className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-[#13251A]">
                                                     ${Number(alloc.amount).toFixed(2)}
                                                 </p>
                                             </div>
                                         ))}
 
+                                        <button type="button" className="flex min-h-11 items-center gap-2 px-2 text-sm font-semibold text-rose-700"
+                                            onClick={() => {
+                                                setDeleteReasonOption(DELETE_REASON_OPTIONS[0]);
+                                                setDeleteReasonCustom('');
+                                                setDeleteConfirmId(voucher.id);
+                                            }}>
+                                            <Trash2 size={16} /> Eliminar comprobante
+                                        </button>
                                         {/* Voucher Metadata */}
                                         {(voucher.origin_account || voucher.destination_name || voucher.bank_name) && (
-                                            <div className="mt-4 pt-4 border-t border-slate-200/50 grid grid-cols-2 gap-4 text-xs">
+                                            <div className="mt-4 pt-4 border-t border-slate-200/50 grid grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
                                                 {voucher.bank_name && (
                                                     <div>
                                                         <span className="block text-slate-400 font-bold mb-1">Banco</span>

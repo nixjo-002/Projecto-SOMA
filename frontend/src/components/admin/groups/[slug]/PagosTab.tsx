@@ -1,3 +1,4 @@
+import { CashMonthContext } from './annual/AnnualMatrix';
 import { CashTools, type CashTool } from './CashTools';
 import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
 import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
@@ -147,6 +148,11 @@ export default function PagosTab({
     const pathname = usePathname();
     const navigation = useRouter();
     const toolsOnly = searchParams.get('view') === 'tools';
+    const period = toolsOnly ? searchParams.get('period') : null;
+    const requestedMonth = period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && Number(period.slice(0, 4)) === cycleYear
+        ? Number(period.slice(5)) - 1 : undefined;
+    const [eventMonth, setEventMonth] = useState<number>();
+    const initialMonth = requestedMonth ?? selectedMonthDate.getMonth();
     const review = searchParams.get('review');
     const payFor = searchParams.get('pay');
     const intake = payFor ? searchParams.get('intake') : null;
@@ -531,7 +537,7 @@ export default function PagosTab({
         { on: groupConfig?.loans?.enabled, section: 'Financiamiento', title: 'Préstamos y solicitudes', label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
         { on: groupConfig?.adminFee?.enabled, section: 'Cobros del grupo', title: 'Cuotas de gestión', label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
         { on: groupConfig?.extraActivity?.enabled, section: 'Cobros del grupo', title: 'Actividades del grupo', label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
-        { on: toolsOnly && capitalBooks, section: 'Financiamiento', title: 'Consultar capital', label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital`) },
+        { on: toolsOnly && capitalBooks, section: 'Financiamiento', title: 'Consultar capital', label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital${requestedMonth === undefined ? "" : "&period=" + period}`) },
         { on: true, section: 'Consultas', title: 'Historial de pagos', label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
         { on: true, section: 'Consultas', title: 'Eventos y alertas', label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },
     ];
@@ -552,8 +558,11 @@ export default function PagosTab({
 
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
+            <CashMonthContext.Provider value={initialMonth}>
             {toolsOnly ? (
-                <CashTools tools={tools} />
+                <CashTools tools={tools} month={cycleYear
+                    ? new Date(cycleYear, initialMonth, 1).toLocaleDateString('es-EC', { month: 'long', year: 'numeric' })
+                    : undefined} />
             ) : <>
             {/* Header Actions */}
             <div className="flex flex-col gap-3 sm:gap-5 sm:mb-2 w-full">
@@ -1022,8 +1031,10 @@ export default function PagosTab({
                     isOpen={showEventsModal}
                     onClose={() => setShowEventsModal(false)}
                     groupId={groupId}
-                    selectedMonthDate={selectedMonthDate}
-                    navigateMonth={navigateMonth}
+                    selectedMonthDate={toolsOnly ? new Date(cycleYear ?? selectedMonthDate.getFullYear(), eventMonth ?? initialMonth, 1) : selectedMonthDate}
+                    navigateMonth={toolsOnly ? direction => setEventMonth(previous =>
+                        Math.min(11, Math.max(0, (previous ?? initialMonth) + (direction === 'next' ? 1 : -1)))) : navigateMonth}
+                    onHistory={toolsOnly ? () => { setShowEventsModal(false); setShowHistoryModal(true); } : undefined}
                     refreshTrigger={voucherRefreshTrigger}
                 />
             )}
@@ -1140,6 +1151,7 @@ export default function PagosTab({
 
             {groupId && slug && (
                 <ActividadAnnualModal
+                    capitalBooks={capitalBooks}
                     cycleYear={cycleYear}
                     isOpen={showActividadModal}
                     onClose={() => setShowActividadModal(false)}
@@ -1155,6 +1167,7 @@ export default function PagosTab({
                 />
             )}
 
+            </CashMonthContext.Provider>
         </div>
     );
 }

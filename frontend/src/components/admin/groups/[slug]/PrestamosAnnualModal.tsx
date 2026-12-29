@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Landmark, Plus, History as HistoryIcon, LayoutList, TableProperties, Inbox, Sprout } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
 import ConceptModalShell from './annual/ConceptModalShell';
-import AnnualMatrix from './annual/AnnualMatrix';
+import AnnualMatrix, { CashMonthContext } from './annual/AnnualMatrix';
 import LoanRequestModal from './LoanRequestModal';
 import LoanHistoryModal from './LoanHistoryModal';
 import { LoanRestructureModal } from './LoanRestructureModal';
@@ -50,6 +50,9 @@ export default function PrestamosAnnualModal({
     loanToDelete, setLoanToDelete, handleDeleteLoan,
     loanRequests, handleApproveLoanRequest, handleRejectLoanRequest, initialView, capitalBooks,
 }: PrestamosAnnualModalProps) {
+    const selectedMonth = React.useContext(CashMonthContext);
+    const reportDate = cycleYear && selectedMonth !== undefined
+        ? new Date(Date.UTC(cycleYear, selectedMonth, 1, 12)) : currentTime;
     const [showRequest, setShowRequest] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [restructuringLoan, setRestructuringLoan] = useState<LoanRecord | null>(null);
@@ -66,20 +69,20 @@ export default function PrestamosAnnualModal({
 
     const actions = (
         <>
-            <div className="flex items-center rounded-xl bg-slate-100 p-1">
-                <button onClick={() => setView('summary')} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${view === 'summary' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                    <LayoutList className="w-3.5 h-3.5" /> Resumen
+            <div className="col-span-2 grid grid-cols-2 gap-1 rounded-2xl bg-[#EEF2ED] p-1 sm:flex sm:flex-wrap">
+                <button aria-pressed={view === 'summary'} onClick={() => setView('summary')} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 py-1 text-[13px] font-semibold [overflow-wrap:normal] sm:px-3 ${view === 'summary' ? 'bg-[#1E4D2B] text-white shadow-sm' : 'text-[#4B5A50] hover:text-[#13251A]'}`}>
+                    <LayoutList className="hidden sm:block w-3.5 h-3.5" /> Resumen
                 </button>
-                <button onClick={() => setView('calendar')} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${view === 'calendar' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                    <TableProperties className="w-3.5 h-3.5" /> Calendario
+                <button aria-pressed={view === 'calendar'} onClick={() => setView('calendar')} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 py-1 text-[13px] font-semibold [overflow-wrap:normal] sm:px-3 ${view === 'calendar' ? 'bg-[#1E4D2B] text-white shadow-sm' : 'text-[#4B5A50] hover:text-[#13251A]'}`}>
+                    <TableProperties className="hidden sm:block w-3.5 h-3.5" /> Calendario
                 </button>
-                <button onClick={() => setView('requests')} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${view === 'requests' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                    <Inbox className="w-3.5 h-3.5" /> Solicitudes
+                <button aria-pressed={view === 'requests'} onClick={() => setView('requests')} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 py-1 text-[13px] font-semibold [overflow-wrap:normal] sm:px-3 ${view === 'requests' ? 'bg-[#1E4D2B] text-white shadow-sm' : 'text-[#4B5A50] hover:text-[#13251A]'}`}>
+                    <Inbox className="hidden sm:block w-3.5 h-3.5" /> Solicitudes
                     {pendingRequests > 0 && <span className="ml-0.5 rounded-full bg-amber-500 px-1.5 text-[10px] font-black text-white">{pendingRequests}</span>}
                 </button>
                 {capitalBooks && (
-                    <button onClick={() => setView('goal')} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${view === 'goal' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                        <Sprout className="w-3.5 h-3.5" /> Camino al 65 %
+                    <button aria-pressed={view === 'goal'} onClick={() => setView('goal')} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 py-1 text-[13px] font-semibold [overflow-wrap:normal] sm:px-3 ${view === 'goal' ? 'bg-[#1E4D2B] text-white shadow-sm' : 'text-[#4B5A50] hover:text-[#13251A]'}`}>
+                        <Sprout className="hidden sm:block w-3.5 h-3.5" /> Camino al 65 %
                     </button>
                 )}
             </div>
@@ -91,9 +94,9 @@ export default function PrestamosAnnualModal({
             </button>
             <button
                 onClick={() => setShowRequest(true)}
-                className="flex items-center gap-2 bg-slate-900 hover:bg-black text-white px-4 py-2 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
+                className="flex items-center gap-2 bg-[#1E4D2B] hover:bg-[#10301B] text-white px-4 py-2 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
             >
-                <Plus className="w-4 h-4" /> Generar préstamo
+                <Plus className="w-4 h-4" /> Nuevo préstamo
             </button>
         </>
     );
@@ -104,12 +107,13 @@ export default function PrestamosAnnualModal({
                 isOpen={isOpen}
                 onClose={onClose}
                 title="Préstamos"
-                subtitle={view === 'summary' ? 'Estado operativo de capital, cobros y préstamos activos.' : view === 'calendar' ? 'Cuotas de préstamo por miembro a lo largo del año.' : view === 'goal' ? 'Quién no llegaría al interés mínimo del cierre y qué préstamo se le sugiere.' : 'Préstamos que pidieron los socios desde su panel.'}
+                subtitle={view === 'summary' ? 'Capital activo y cobros por mes.' : view === 'calendar' ? 'Cuotas de préstamo por miembro a lo largo del año.' : view === 'goal' ? 'Quién no llegaría al interés mínimo del cierre y qué préstamo se le sugiere.' : 'Préstamos que pidieron los socios desde su panel.'}
                 icon={<Landmark className="w-6 h-6" />}
                 actions={actions}
             >
                 {view === 'summary' ? (
                     <LoanSummaryView
+                        reportDate={reportDate}
                         loans={loans}
                         fees={fees}
                         members={members}

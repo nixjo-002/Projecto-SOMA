@@ -115,7 +115,7 @@ export default function GroupAdminScreen() {
         section={parent ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
         back={{ label: backLabel, onPress: handleBack }} />
       {cash.visible ? (
-        <NativeCash search={cash.search} onTools={() => open(cashToolsPath(safeSlug))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
+        <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
       {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       {!cash.visible && (

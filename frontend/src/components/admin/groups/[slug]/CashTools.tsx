@@ -1,4 +1,4 @@
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronRight, type LucideIcon } from 'lucide-react';
 
 const sections = [
   { title: 'Cobros del grupo', tone: 'bg-[#E7F2E9] text-[#1E4D2B]' },
@@ -16,10 +16,17 @@ export type CashTool = {
   on?: boolean;
 };
 
-export function CashTools({ tools }: { tools: CashTool[] }) {
+export function CashTools({ tools, month }: { tools: CashTool[]; month?: string }) {
   return (
-    <section aria-labelledby="cash-tools-title" className="mx-auto w-full max-w-xl space-y-5 text-[#13251A]">
-      <h2 id="cash-tools-title" className="text-2xl font-extrabold tracking-tight">Herramientas de Caja</h2>
+    <section aria-labelledby="cash-tools-title" className="mx-auto w-full max-w-xl space-y-4 text-[#13251A]">
+      <header className="relative isolate overflow-hidden rounded-[22px] bg-[#19472D] px-5 py-4 text-white">
+        <div aria-hidden="true" className="absolute -right-12 -top-20 -z-10 h-48 w-48 rounded-full border-[22px] border-white/[0.05] ring-[22px] ring-white/[0.04]" />
+        <h2 id="cash-tools-title" className="text-[22px] font-extrabold leading-tight tracking-tight">Herramientas de Caja</h2>
+        {month && <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#E0F2DC]">
+          <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-[#F4CF81]" />
+          <span className="first-letter:uppercase">{month}</span>
+        </p>}
+      </header>
       {sections.map(({ title, tone }) => {
         const items = tools.filter(item => item.on && item.section === title);
         if (!items.length) return null;

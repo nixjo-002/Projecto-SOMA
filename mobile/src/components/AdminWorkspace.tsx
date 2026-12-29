@@ -129,7 +129,7 @@ export default function AdminWorkspace({
           session={session}
           slug={location.group}
           search={cash.search}
-          onTools={() => navigate(cashToolsPath(location.group!))}
+          onTools={(period) => navigate(cashToolsPath(location.group!, period))}
           refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
           onReview={(id) => navigate(groupPath(location.group!, "pagos", id))}
           onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}

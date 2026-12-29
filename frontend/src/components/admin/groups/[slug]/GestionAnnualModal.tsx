@@ -19,13 +19,13 @@ interface GestionAnnualModalProps {
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember: (memberId: string) => void;
     setShowUnifiedConfig: (show: boolean) => void;
-    // Abre «Crear valores del año» (la gestión se crea junto con la cuota y el agasajo).
+    // Abre «Crear cargos» (la gestión se crea junto con la cuota y el agasajo).
     onCreateValues?: () => void;
 }
 
 const GESTION_TYPES = ['adminFee', 'admin_fee', 'Gestión'];
 
-// Gestión (adminFee) se crea en «Crear valores del año», junto con cuota y agasajo.
+// Gestión (adminFee) se crea en «Crear cargos», junto con cuota y agasajo.
 export default function GestionAnnualModal({
     isOpen, onClose, members, fees, groupConfig, currentTime, cycleYear, groupId, getAvatarColor, onSelectMember, setShowUnifiedConfig, onCreateValues,
 }: GestionAnnualModalProps) {
@@ -36,7 +36,7 @@ export default function GestionAnnualModal({
                 onClick={onCreateValues}
                 className="flex items-center gap-2 bg-[#1E4D2B] hover:bg-[#173C21] text-[#F6F5F0] px-4 py-2 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
             >
-                <CalendarPlus className="w-4 h-4 text-[#C9A24A]" /> Crear valores del año
+                <CalendarPlus className="w-4 h-4 text-[#C9A24A]" /> Crear cargos
             </button>
         )}
         <button
@@ -52,11 +52,12 @@ export default function GestionAnnualModal({
         <ConceptModalShell
             isOpen={isOpen}
             onClose={onClose}
-            title="Gestión — Vista Anual"
-            subtitle="Gastos de gestión (adminFee) cobrados por miembro a lo largo del año"
+            title="Cuotas de gestión"
+            subtitle="Cobros a socios y entregas a la administración"
             icon={<Briefcase className="w-6 h-6" />}
             actions={actions}
         >
+            {groupId && <AdminFeePayoutPanel groupId={groupId} compact />}
             <AnnualMatrix
                 cycleYear={cycleYear}
                 members={members}
@@ -68,11 +69,6 @@ export default function GestionAnnualModal({
                 getAvatarColor={getAvatarColor}
                 onSelectMember={onSelectMember}
             />
-            {groupId && (
-                <div className="mt-6 rounded-[26px] bg-[#F6F5F0] p-3 sm:p-5">
-                    <AdminFeePayoutPanel groupId={groupId} />
-                </div>
-            )}
         </ConceptModalShell>
     );
 }

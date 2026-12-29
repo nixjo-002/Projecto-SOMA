@@ -68,7 +68,7 @@ function YearStrip({ year, payouts }: { year: number; payouts: AdminFeePayout[] 
     }, [payouts]);
     const max = Math.max(0.01, ...[...byMonth.values()].map((m) => m.total));
     return (
-        <div className="grid grid-cols-12 items-end gap-1 sm:gap-2" aria-label="Gestión entregada por mes">
+        <div className="grid grid-cols-6 sm:grid-cols-12 items-end gap-1 sm:gap-2" aria-label="Gestión entregada por mes">
             {cycleMonths(year).map((month, i) => {
                 const m = byMonth.get(month.value);
                 const height = m ? Math.max(12, (m.total / max) * 72) : 6;
@@ -79,7 +79,7 @@ function YearStrip({ year, payouts }: { year: number; payouts: AdminFeePayout[] 
                                 <span key={key} style={{ height: `${(m[key] / m.total) * 100}%`, background: SEGMENT_COLOR[key] }} />
                             ))}
                         </div>
-                        <span className={`text-xs font-bold ${m ? 'text-[#13251A]' : 'text-[#9AA79E]'}`}>{MONTHS[i]}</span>
+                        <span className={`whitespace-nowrap text-xs font-bold ${m ? 'text-[#13251A]' : 'text-[#9AA79E]'}`}>{MONTHS[i]}</span>
                     </div>
                 );
             })}
@@ -172,7 +172,8 @@ function PayoutCard({ payout, onReverse, busy }: { payout: AdminFeePayout; onRev
  * gestión del mes sale del grupo y entra como ingreso en la cuenta personal elegida. Lo que un
  * socio no pagó se cubre con su ahorro (o con el grupo) y sigue pendiente.
  */
-export default function AdminFeePayoutPanel({ groupId }: { groupId: string }) {
+export default function AdminFeePayoutPanel({ groupId, compact = false }: { groupId: string; compact?: boolean }) {
+    const [expanded, setExpanded] = useState(false);
     const [data, setData] = useState<AdminFeePayoutOverview | null>(null);
     const [failed, setFailed] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -239,7 +240,17 @@ export default function AdminFeePayoutPanel({ groupId }: { groupId: string }) {
         : 'Apagado: la gestión se queda en la caja del grupo';
 
     return (
-        <section aria-labelledby="admin-fee-title" className="flex w-full flex-col gap-3 text-[#13251A]">
+        <>
+        {compact && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+                className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F6F5F0] p-4 text-left text-sm text-[#344C3A]">
+                <span>Entregado en {data.cycleYear}<strong className="block text-xl tabular-nums text-[#195369]">{fmt(delivered)}</strong></span>
+                <span className="text-right">{!data.config.enabled ? 'Entrega desactivada' : !cut ? 'Sin cortes pendientes' : cut <= data.today ? 'Entrega pendiente' : 'Corte · ' + dayLabel(cut)}
+                    <span className="block font-semibold text-[#1E4D2B]">{expanded ? 'Ocultar detalles' : 'Ver entregas y ajustes'}</span>
+                </span>
+            </button>
+        )}
+        {(!compact || expanded) && <section aria-labelledby="admin-fee-title" className="flex w-full flex-col gap-3 text-[#13251A]">
             <SettingHero id="admin-fee-title" icon={<Briefcase size={24} />} title="Gestión a la administración" active={data.config.enabled}
                 status={status}
                 action={<GoldSwitch checked={data.config.enabled} disabled={busy || !recipient || !since} labelledBy="admin-fee-title"
@@ -314,6 +325,7 @@ export default function AdminFeePayoutPanel({ groupId }: { groupId: string }) {
             )}
 
             {!data.recipients.length && <SettingNote tone="lock">Primero habilita una cuenta personal (Gestión personal) para la persona que recibe la gestión.</SettingNote>}
-        </section>
+        </section>}
+        </>
     );
 }

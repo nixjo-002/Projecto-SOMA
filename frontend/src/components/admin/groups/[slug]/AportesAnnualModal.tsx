@@ -20,7 +20,7 @@ interface AportesAnnualModalProps {
     getAvatarColor: (first: string, last: string) => string;
     onSelectMember: (memberId: string) => void;
     // Acciones (handlers del hook)
-    // Abre «Crear valores del año» (cuota, gestión y agasajo en un solo panel, en Caja).
+    // Abre «Crear cargos» (cuota, gestión y agasajo en un solo panel, en Caja).
     onCreateValues?: () => void;
     handleDeleteMonthlyCharges: (months: string[], types: string[]) => Promise<void>;
     setShowUnifiedConfig: (show: boolean) => void;
@@ -59,7 +59,7 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
                     onClick={onCreateValues}
                     className="flex items-center gap-2 bg-[#1E4D2B] hover:bg-[#173C21] text-[#F6F5F0] px-4 py-2 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
                 >
-                    <CalendarPlus className="w-4 h-4 text-[#C9A24A]" /> Crear valores del año
+                    <CalendarPlus className="w-4 h-4 text-[#C9A24A]" /> Crear cargos
                 </button>
             )}
             {manageYearValues && <><button
@@ -88,8 +88,8 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
             <ConceptModalShell
                 isOpen={isOpen}
                 onClose={onClose}
-                title="Aportes — Vista Anual"
-                subtitle="Cuotas y agasajo por miembro a lo largo del año"
+                title="Aportes"
+                subtitle="Cuotas y agasajo por socio"
                 icon={<Wallet className="w-6 h-6" />}
                 actions={actions}
             >

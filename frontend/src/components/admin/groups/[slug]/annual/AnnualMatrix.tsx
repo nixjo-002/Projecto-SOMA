@@ -10,6 +10,8 @@ import { loanBorderColor } from './loanColor';
 import CellDetailPopover from './CellDetailPopover';
 import { formatMemberName } from '@/lib/memberName';
 
+export const CashMonthContext = React.createContext<number | undefined>(undefined);
+
 // Estado agregado de una celda (miembro × mes) para un conjunto de tipos de cargo.
 type CellStatus = 'paid' | 'partial' | 'pending' | 'overdue' | 'none';
 
@@ -93,7 +95,9 @@ export default function AnnualMatrix({
 }: AnnualMatrixProps) {
     const year = cycleYear ?? currentTime.getFullYear();
     const [search, setSearch] = useState('');
-    const [mobileMonth, setMobileMonth] = useState(currentTime.getMonth());
+    const initialMonth = React.useContext(CashMonthContext);
+    const [chosenMonth, setMobileMonth] = useState<number>();
+    const mobileMonth = chosenMonth ?? initialMonth ?? (year > currentTime.getFullYear() ? 0 : year < currentTime.getFullYear() ? 11 : currentTime.getMonth());
     const monthStripRef = useRef<HTMLDivElement>(null);
     // Centra el mes elegido en la fila de chips (solo desplazamiento horizontal de la fila).
     useEffect(() => {
@@ -282,6 +286,7 @@ export default function AnnualMatrix({
         : sp.status === 'paid'
             ? { track: 'bg-[#F5EBD3] border-[#E3CF9C]', fill: 'bg-[#C9A24A]', text: 'text-[#1E2A12]' }
             : { track: 'bg-[#FBF6EA] border-[#E3CF9C]', fill: 'bg-[#E3CF9C]', text: 'text-[#5C4410]' };
+    const emptyMonth = rows.every(r => r.cells[mobileMonth].status === 'none' && !r.span);
     const hasSpans = rows.some((r) => r.span);
 
     return (
@@ -293,10 +298,10 @@ export default function AnnualMatrix({
                 </div>
 
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-100">
-                        <span className="uppercase tracking-wider text-[10px] text-slate-400">Recaudado {year}</span>
-                        <span className="text-sm font-black">${grandPaid.toFixed(2)}</span>
-                        {grandFines > 0.009 && <span className="text-[10px] font-bold text-rose-500">+ ${grandFines.toFixed(2)} multas</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-lg font-bold text-white bg-[#1E4D2B] px-4 py-3 rounded-2xl">
+                        <span className="text-sm font-medium text-white/90">{search.trim() ? 'Subtotal' : 'Recaudado'} {year}</span>
+                        <span className="text-xl tabular-nums font-bold">${grandPaid.toFixed(2)}</span>
+                        {grandFines > 0.009 && <span className="text-xs font-bold text-[#F5ECD3]">+ ${grandFines.toFixed(2)} multas</span>}
                     </div>
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -304,7 +309,7 @@ export default function AnnualMatrix({
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Buscar miembro..."
+                            placeholder="Buscar socio"
                             aria-label="Buscar miembro"
                             className={`${cashField} w-full pl-10 pr-4 sm:w-56`}
                         />
@@ -323,15 +328,18 @@ export default function AnnualMatrix({
                             role="tab"
                             aria-selected={mobileMonth === index}
                             onClick={() => setMobileMonth(index)}
-                            className={`min-h-11 min-w-12 shrink-0 rounded-xl px-3 text-sm font-bold ${mobileMonth === index ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
+                            className={`min-h-11 min-w-12 shrink-0 rounded-xl px-3 text-sm font-bold ${mobileMonth === index ? 'bg-[#1E4D2B] text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
                         >
                             {month}
                         </button>
                     ))}
                 </div>
-                <p className="text-sm text-slate-600">Recaudado en {MONTHS[mobileMonth]} {year}: <strong className="text-emerald-700">${fmt(monthTotals[mobileMonth].paid)}</strong></p>
-                {rows.length === 0 && <p className="rounded-xl border border-slate-200 p-5 text-center text-sm text-slate-500">Sin miembros</p>}
-                {rows.length > 0 && <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <p className="text-sm text-slate-600">{search.trim() ? 'Subtotal' : 'Aplicado a'} {MONTHS[mobileMonth]} {year}: <strong className="text-emerald-700">${fmt(monthTotals[mobileMonth].paid)}</strong></p>
+                {rows.length === 0 && <p className="rounded-xl border border-slate-200 p-5 text-center text-sm text-slate-500">{search.trim() ? 'No hay coincidencias' : 'Sin socios'}</p>}
+                {rows.length > 0 && emptyMonth && <div className="rounded-2xl bg-[#F6F5F0] p-5 text-center text-sm text-[#4B5A50]">
+                    {search.trim() ? 'Los socios de la búsqueda no tienen cargos este mes.' : 'No hay cargos para este mes.'}
+                </div>}
+                {rows.length > 0 && !emptyMonth && <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 {rows.map(row => {
                     const cell = row.cells[mobileMonth];
                     const fine = cell.finePaid + cell.fineLive;
@@ -507,7 +515,7 @@ export default function AnnualMatrix({
                     </div>
                 )}
                 <span className="text-[11px] text-slate-400 ml-auto">
-                    Clic en un pago → detalle y comprobante · clic en el nombre → registrar pago
+                    Toca el nombre para registrar un pago o la flecha para consultar el detalle.
                 </span>
             </div>
 

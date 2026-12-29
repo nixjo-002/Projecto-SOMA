@@ -47,7 +47,7 @@ export default function EventsTab({ groupId, selectedMonthDate, navigateMonth, r
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </button>
-                    <h3 className="text-lg font-bold text-slate-800 gap-2 flex items-center capitalize">
+                    <h3 className="text-lg font-bold text-slate-800 gap-2 flex items-center normal-case">
                         <Calendar className="w-5 h-5 text-emerald-600" />
                         {selectedMonthDate.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
                     </h3>
@@ -106,9 +106,10 @@ function EventList({ groupId, period }: { groupId: string; period: string }) {
             {events === null ? (
                 <div className="py-16 text-center text-slate-400 font-medium">Cargando eventos...</div>
             ) : events.length === 0 ? (
-                <div className="py-24 text-center flex flex-col items-center text-slate-600">
-                    <Activity className="w-16 h-16 mb-4" />
-                    <p className="text-xl font-bold">Sin eventos este mes</p>
+                <div className="py-9 text-center flex flex-col items-center text-slate-600">
+                    <Activity className="w-9 h-9 mb-3 text-[#1E4D2B]" />
+                    <p className="text-base font-bold">Sin movimientos en estas fechas</p>
+                    <p className="mt-2 px-4 text-sm">Un anticipo aparece en la fecha del comprobante, aunque cubra otro mes.</p>
                 </div>
             ) : (
                 events.map((event) => {

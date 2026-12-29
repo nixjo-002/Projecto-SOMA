@@ -13,6 +13,7 @@ import { formatMemberName } from '@/lib/memberName';
 export default function CreateActivityModal({
     members,
     currentTime,
+    cycleYear,
     capitalDisponible,
     onClose,
     onCreate,
@@ -22,6 +23,7 @@ export default function CreateActivityModal({
 }: {
     members: Member[];
     currentTime: Date;
+    cycleYear?: number;
     capitalDisponible: number;
     getAvatarColor: (first: string, last: string) => string;
     onClose: () => void;
@@ -46,8 +48,8 @@ export default function CreateActivityModal({
     const normalize = (str: string) => str.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
     const sortedMembers = useMemo(() =>
-        [...members].sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`)),
-        [members]
+        members.filter(m => isEditing || !['suspended', 'settled'].includes(m.status)).sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`)),
+        [members, isEditing]
     );
 
     const filteredMembers = useMemo(() => {
@@ -59,7 +61,9 @@ export default function CreateActivityModal({
     }, [sortedMembers, memberSearch]);
 
     const selectedIds = new Set(assignments.map(a => a.memberId));
-    const allSelected = selectedIds.size === sortedMembers.length && sortedMembers.length > 0;
+    const visibleIds = new Set(filteredMembers.map(m => m.id));
+    const visibleSelected = assignments.filter(a => visibleIds.has(a.memberId)).length;
+    const allSelected = visibleSelected === visibleIds.size && visibleIds.size > 0;
 
     const toggleMember = (id: string) => {
         if (selectedIds.has(id)) {
@@ -71,9 +75,9 @@ export default function CreateActivityModal({
 
     const toggleAll = () => {
         if (allSelected) {
-            setAssignments([]);
+            setAssignments(prev => prev.filter(a => !visibleIds.has(a.memberId)));
         } else {
-            setAssignments(sortedMembers.map(m => ({ memberId: m.id, quantity: parseFloat(bulkQuantity) || 1, pricePerUnit: parseFloat(bulkPrice) || 0 })));
+            setAssignments(prev => [...prev, ...filteredMembers.filter(m => !selectedIds.has(m.id)).map(m => ({ memberId: m.id, quantity: parseFloat(bulkQuantity) || 1, pricePerUnit: parseFloat(bulkPrice) || 0 }))]);
         }
     };
 
@@ -83,20 +87,25 @@ export default function CreateActivityModal({
 
     const applyBulkQuantity = () => {
         const q = parseFloat(bulkQuantity);
-        if (q > 0) setAssignments(prev => prev.map(a => ({ ...a, quantity: q })));
+        if (q > 0) setAssignments(prev => prev.map(a => visibleIds.has(a.memberId) ? { ...a, quantity: q } : a));
     };
 
     const applyBulkPrice = () => {
         const p = parseFloat(bulkPrice);
-        if (p > 0) setAssignments(prev => prev.map(a => ({ ...a, pricePerUnit: p })));
+        if (p > 0) setAssignments(prev => prev.map(a => visibleIds.has(a.memberId) ? { ...a, pricePerUnit: p } : a));
     };
 
     const totalRevenue = assignments.reduce((s, a) => s + a.quantity * a.pricePerUnit, 0);
     const investmentVal = parseFloat(investmentCost) || 0;
     const profit = totalRevenue - investmentVal;
     const maxCapital = isEditing ? capitalDisponible + (editingActivity?.investmentCost || 0) : capitalDisponible;
-    const exceedsCapital = investmentVal > maxCapital && maxCapital > 0;
-    const canProceed = !!name.trim() && parseInt(paymentDeadlineDay) > 0 && parseInt(paymentDeadlineDay) <= 31 && assignments.length > 0 && assignments.every(a => a.quantity > 0 && a.pricePerUnit > 0) && !exceedsCapital;
+    const exceedsCapital = investmentVal > maxCapital;
+    const localDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit' }).formatToParts(currentTime);
+    const year = Number(localDate.find(part => part.type === 'year')?.value);
+    const month = Number(localDate.find(part => part.type === 'month')?.value);
+    const maxMonths = cycleYear && cycleYear !== year ? 0 : 12 - month;
+    const termValid = Number.isInteger(Number(termMonths)) && Number(termMonths) > 0 && Number(termMonths) <= maxMonths;
+    const canProceed = !!name.trim() && (isEditing || (termValid && investmentVal >= 0)) && Number.isInteger(Number(paymentDeadlineDay)) && Number(paymentDeadlineDay) > 0 && Number(paymentDeadlineDay) <= 31 && assignments.length > 0 && assignments.every(a => a.quantity > 0 && a.pricePerUnit > 0) && !exceedsCapital;
 
     const handleCreate = () => {
         onCreate({ name: name.trim(), unitLabel, termMonths: parseInt(termMonths) || 1, paymentDeadlineDay: parseInt(paymentDeadlineDay), investmentCost: parseFloat(investmentCost) || 0, assignments });
@@ -108,8 +117,7 @@ export default function CreateActivityModal({
         { label: 'Unidades', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
     ];
 
-    const nextMonth = new Date(currentTime);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    const nextMonth = new Date(year, month, 1);
     const nextMonthLabel = nextMonth.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 
     return (
@@ -138,19 +146,27 @@ export default function CreateActivityModal({
                         <div className="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl p-4 border border-emerald-200/60 shadow-sm">
                             <div className="flex items-center justify-between">
                                 <div>
-                                    <p className="text-[10px] font-black text-emerald-600/70 uppercase tracking-widest mb-0.5">Capital Disponible</p>
+                                    <p className="text-[10px] font-black text-emerald-600/70 uppercase tracking-widest mb-0.5">Disponible para invertir</p>
                                     <p className="text-2xl font-black text-emerald-700 tracking-tighter">${capitalDisponible.toFixed(2)} <span className="text-xs font-bold text-emerald-500/60">USD</span></p>
                                 </div>
                                 <div className="p-2.5 bg-emerald-100/80 rounded-xl"><Wallet className="w-5 h-5 text-emerald-600" /></div>
                             </div>
                         </div>
 
+                        {!isEditing && !termValid && (
+                            <p role="status" className="rounded-xl bg-[#F5ECD3] p-3 text-sm text-[#67470E]">
+                                {cycleYear && year < cycleYear ? `Podrás crear actividades desde enero de ${cycleYear}.`
+                                    : !maxMonths ? 'Ya no quedan meses de cobro en este ciclo.'
+                                    : `Elige un plazo de 1 a ${maxMonths} meses para terminar este año.`}
+                            </p>
+                        )}
+
                         {/* Config Fields */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Nombre de la actividad</label>
-                                    <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Venta de boletos" autoFocus
+                                    <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Venta de boletos"
                                         aria-label="Nombre de la actividad"
                                         className={`${cashField} w-full px-4`} />
                                 </div>
@@ -171,8 +187,8 @@ export default function CreateActivityModal({
                                     <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Plazo de pago</label>
                                     <div className="relative">
                                         <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                                        <input disabled={isEditing} type="number" value={termMonths} onChange={e => setTermMonths(e.target.value)} min="1" max="24"
-                                            aria-label="Plazo en meses" inputMode="numeric"
+                                        <input disabled={isEditing || !maxMonths} type="number" value={termMonths} onChange={e => setTermMonths(e.target.value)} min="1" max={Math.max(1, maxMonths)}
+                                            aria-label="Plazo en meses" aria-invalid={!isEditing && maxMonths > 0 && !termValid} inputMode="numeric"
                                             className={`${cashNumber} w-full pl-10 pr-16`} />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">meses</span>
                                     </div>
@@ -206,11 +222,11 @@ export default function CreateActivityModal({
                         {/* Bulk Controls + Stats */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                <p className="text-sm font-bold text-[#13251A]">Aplicar a la selección</p>
+                                <p className="text-sm font-bold text-[#13251A]">Aplicar a {visibleSelected} seleccionados visibles</p>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase">{assignments.length} miembros</span>
+                                    <span className="text-[10px] font-black text-slate-400 uppercase">{assignments.length} en total</span>
                                     <span className="text-sm font-black text-emerald-700">Total: ${totalRevenue.toFixed(2)}</span>
-                                    <span className="text-[10px] font-bold text-slate-400 italic">Cobro en {nextMonthLabel}</span>
+                                    <span className="text-[10px] font-bold text-slate-400 italic">{!isEditing && termValid ? 'Cobro en ' + nextMonthLabel : ''}</span>
                                 </div>
                             </div>
                             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -221,7 +237,7 @@ export default function CreateActivityModal({
                                             aria-label="Cantidad para los socios seleccionados" inputMode="decimal"
                                             className={`${cashNumber} w-full px-3`} />
                                     </div>
-                                    <button onClick={applyBulkQuantity} disabled={isEditing || !bulkQuantity || assignments.length === 0}
+                                    <button onClick={applyBulkQuantity} disabled={isEditing || !bulkQuantity || !visibleSelected}
                                         className="min-h-12 px-4 py-2.5 bg-[#1E4D2B] text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
                                 </div>
                                 <div className="flex gap-2 items-end">
@@ -231,7 +247,7 @@ export default function CreateActivityModal({
                                             aria-label="Precio por unidad para los socios seleccionados" inputMode="decimal"
                                             className={`${cashNumber} w-full px-3`} />
                                     </div>
-                                    <button onClick={applyBulkPrice} disabled={isEditing || !bulkPrice || assignments.length === 0}
+                                    <button onClick={applyBulkPrice} disabled={isEditing || !bulkPrice || !visibleSelected}
                                         className="min-h-12 px-4 py-2.5 bg-[#1E4D2B] text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
                                 </div>
                             </div>
@@ -252,7 +268,7 @@ export default function CreateActivityModal({
                                     <thead className="sticky top-0 z-10 block bg-white md:table-header-group">
                                         <tr className="flex items-center gap-2 border-y border-slate-100 bg-white px-3 md:table-row">
                                             <th className="md:w-14 md:py-4 md:px-6">
-                                                <button type="button" aria-pressed={allSelected} aria-label="Seleccionar a todos" disabled={isEditing} onClick={toggleAll} className={`size-11 my-1 md:size-7 rounded-xl border-2 flex items-center justify-center transition-all ${allSelected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
+                                                <button type="button" aria-pressed={allSelected} aria-label="Seleccionar socios visibles" disabled={isEditing} onClick={toggleAll} className={`size-11 my-1 md:size-7 rounded-xl border-2 flex items-center justify-center transition-all ${allSelected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
                                                     {allSelected && <CheckCircle2 className="w-4 h-4 text-white" />}
                                                 </button>
                                             </th>

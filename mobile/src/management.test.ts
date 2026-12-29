@@ -89,6 +89,10 @@ it("abre herramientas y capital sin perder la Caja del grupo", async () => {
   const { cashToolsPath, showsNativeCash } = await import("./management");
   const at = (path: string) => managementLocation(origin + path, origin);
   const tools = cashToolsPath("sol");
+  const march = cashToolsPath("sol", "2027-03");
+  expect(march).toBe(tools + "&period=2027-03");
+  expect(groupBackPath(at("/admin/groups/sol?tab=capital&period=2027-03"))).toBe(march);
+  expect(cashToolsPath("sol", "cycle")).toBe(tools);
   expect(tools).toBe("/admin/groups/sol?tab=pagos&view=tools");
   expect(showsNativeCash(at(tools))).toBe(false);
   expect(showsNativeCash(at(groupPath("sol", "pagos")))).toBe(true);

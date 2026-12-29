@@ -19,7 +19,7 @@ export default function ConceptModalShell({ isOpen, onClose, title, subtitle, ic
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-0 backdrop-blur-sm sm:p-8"
+            className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-0 backdrop-blur-sm sm:p-8"
             onClick={onClose}
         >
             <div
@@ -27,7 +27,7 @@ export default function ConceptModalShell({ isOpen, onClose, title, subtitle, ic
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header: fijo arriba en el celular para que cerrar y las acciones estén siempre a mano. */}
-                <div className="sticky top-0 z-20 flex flex-col justify-between gap-3 border-b border-slate-100 bg-white/95 px-4 pb-3 pt-3 backdrop-blur sm:static sm:flex-row sm:items-center sm:gap-4 sm:bg-white sm:p-6 sm:backdrop-blur-none">
+                <div className="relative sm:sticky sm:top-0 z-20 flex flex-col justify-between gap-3 border-b border-slate-100 bg-white/95 px-4 pb-3 pt-3 backdrop-blur sm:flex-row sm:items-center sm:gap-4 sm:bg-white sm:p-6 sm:backdrop-blur-none">
                     <div className="relative flex items-center gap-3">
                         <div className="hidden w-11 h-11 rounded-2xl bg-emerald-50 items-center justify-center text-emerald-600 shrink-0 sm:flex">
                             {icon}
@@ -39,7 +39,7 @@ export default function ConceptModalShell({ isOpen, onClose, title, subtitle, ic
                         <button onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 sm:hidden"><X className="h-5 w-5" /></button>
                     </div>
                     {actions && (
-                        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pr-10 [&>button]:min-h-11 [&>button]:shrink-0 sm:[&>button]:min-h-0">
+                        <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:pr-10 [&>button]:min-h-11 [&>button]:justify-center [&>button]:px-2 [&>button]:text-[13px] [&>button>svg]:shrink-0 [&>button:only-child]:col-span-2">
                             {actions}
                         </div>
                     )}

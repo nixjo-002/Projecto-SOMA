@@ -30,8 +30,8 @@ it('permite reintentar una consulta fallida y distingue un mes vacío', async ()
     .mockResolvedValueOnce(Response.json([])));
   render(month(2));
   await screen.findByRole('alert');
-  expect(screen.queryByText('Sin eventos este mes')).toBeNull();
+  expect(screen.queryByText('Sin movimientos en estas fechas')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-  await screen.findByText('Sin eventos este mes');
+  await screen.findByText('Sin movimientos en estas fechas');
   expect(screen.queryByRole('alert')).toBeNull();
 });

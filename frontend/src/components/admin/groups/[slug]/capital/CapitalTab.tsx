@@ -71,7 +71,7 @@ export default function CapitalTab({ groupId }: { groupId: string }) {
         <div className="space-y-8 text-[#13251A]">
             <header className="flex flex-col gap-1">
                 <h1 className="font-display text-3xl font-extrabold tracking-tight">Capital del grupo</h1>
-                <p className="text-sm text-[#4B5A50]">De quién es el dinero de la caja, en qué está trabajando y cuánto ha ganado cada bolsa.</p>
+                <p className="text-sm text-[#4B5A50]">Incluye las bolsas de los socios y el Fondo SOMA. La gestión se consulta por separado.</p>
             </header>
             <CapitalOverview books={data.books} onChanged={reload} />
             {data.settings && (

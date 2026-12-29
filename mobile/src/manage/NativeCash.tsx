@@ -38,7 +38,7 @@ import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDe
 // cerrarse devuelve aquí y la lista se refresca (`refreshKey`).
 type Props = {
   search: ReturnType<typeof import("./useNativeCash").useNativeCash>["search"];
-  onTools: () => void;
+  onTools: (period?: string) => void;
   session: Session;
   slug: string;
   returnTo?: MovementSelection;
@@ -217,7 +217,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                 <Tap accessibilityRole="button" accessibilityLabel="Movimientos del ciclo" style={st.iconButton} onPress={() => showMovements(true)}>
                   <Ionicons name="time-outline" size={24} color={brand.forest} />
                 </Tap>
-                {verified && <Tap accessibilityRole="button" accessibilityLabel="Herramientas de Caja" style={st.iconButton} onPress={onTools}>
+                {verified && <Tap accessibilityRole="button" accessibilityLabel="Herramientas de Caja" style={st.iconButton} onPress={() => onTools(period)}>
                   <Ionicons name="grid-outline" size={21} color={brand.forest} />
                 </Tap>}
               </View>}

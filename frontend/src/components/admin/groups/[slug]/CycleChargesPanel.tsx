@@ -46,7 +46,7 @@ interface RosterMember {
 }
 
 /**
- * «Crear valores del año» (Caja): cuota, gestión y agasajo en un solo paso. Arriba se elige qué
+ * «Crear cargos del ciclo» (Caja): cuota, gestión y agasajo en un solo paso. Arriba se elige qué
  * se cobra (los meses de cada concepto y si va el agasajo); abajo, a quién le toca cada concepto.
  * Lo que ya existe no se duplica: el resumen lo cuenta aparte y el backend lo salta.
  */
@@ -82,6 +82,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
     const active = members.filter((m) => !m.inactive);
     const visible = members.filter((m) => !search.trim() || m.name.includes(search.trim().toLowerCase()));
 
+    const visibleIds = new Set(visible.map(m => m.id));
     const toggleMonth = (concept: 'fee' | 'adminFee', month: number) => setPlan((p) => {
         const key = concept === 'fee' ? 'feeMonths' : 'adminFeeMonths';
         const has = p[key].includes(month);
@@ -95,13 +96,14 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
         return { ...p, members: { ...p.members, [id]: next } };
     });
     const columnOn = (concept: CycleConcept) => {
-        const eligible = active.filter((m) => conceptsFor(m, terms).includes(concept));
+        const eligible = visible.filter((m) => !m.inactive && conceptsFor(m, terms).includes(concept));
         return eligible.length > 0 && eligible.every((m) => plan.members[m.id]?.includes(concept));
     };
     const toggleColumn = (concept: CycleConcept) => setPlan((p) => {
         const turnOn = !columnOn(concept);
         const membersPlan = { ...p.members };
-        for (const m of active) {
+        for (const m of visible) {
+            if (m.inactive) continue;
             if (!conceptsFor(m, terms).includes(concept)) continue;
             const current = membersPlan[m.id] ?? [];
             membersPlan[m.id] = turnOn ? [...new Set([...current, concept])] : current.filter((c) => c !== concept);
@@ -231,7 +233,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                     <span className="mt-0.5 hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#C9A24A] text-[#1E2A12] sm:flex" aria-hidden="true"><CalendarRange size={22} /></span>
                     <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#C9A24A]">Caja · Ciclo {cycleYear}</p>
-                        <h2 id="cycle-charges-title" className="font-display text-xl font-extrabold">Crear valores del año</h2>
+                        <h2 id="cycle-charges-title" className="font-display text-xl font-extrabold">Crear cargos del ciclo</h2>
                         <p className="text-sm text-[#D9E5DC]">Cuota, gestión y agasajo en un solo paso. Lo que ya existe no se duplica.</p>
                     </div>
                     <button type="button" aria-label="Cerrar" onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X size={20} /></button>
@@ -254,12 +256,13 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                         </div>
                     </div>
 
+                    {search.trim() && <p className="text-sm text-[#4B5A50]">Las columnas cambian solo los socios visibles. Seleccionados fuera de la búsqueda: {active.filter(m => plan.members[m.id]?.length && !visibleIds.has(m.id)).length}</p>}
                     <div className="overflow-hidden rounded-2xl border border-[#DCE3DD] bg-white">
                         <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,3rem)] items-center gap-1 border-b border-[#DCE3DD] bg-[#EEF1EE] px-3 py-2 sm:grid-cols-[minmax(0,1fr)_repeat(3,5.5rem)_6rem]">
                             <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#4B5A50]">Socio</span>
                             {CYCLE_CONCEPTS.map((c) => (
-                                <button key={c} type="button" disabled={!terms[c].enabled} onClick={() => toggleColumn(c)}
-                                    title={columnOn(c) ? `Quitar ${CONCEPT_NAMES[c].toLowerCase()} a todos` : `Poner ${CONCEPT_NAMES[c].toLowerCase()} a todos`}
+                                <button key={c} type="button" aria-pressed={columnOn(c)} disabled={!terms[c].enabled || !visible.length} onClick={() => toggleColumn(c)}
+                                    title={columnOn(c) ? `Quitar ${CONCEPT_NAMES[c].toLowerCase()} a los socios visibles` : `Poner ${CONCEPT_NAMES[c].toLowerCase()} a los socios visibles`}
                                     className={`min-h-11 rounded-lg text-center text-[11px] font-extrabold uppercase leading-tight tracking-[0.04em] disabled:opacity-40 sm:min-h-9 sm:text-xs ${TONE[c].text} hover:bg-white`}>
                                     {c === 'fee' ? 'Cuota' : CONCEPT_NAMES[c]}
                                 </button>
@@ -307,7 +310,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                 <footer className="flex flex-col gap-3 border-t border-[#DCE3DD] bg-white px-4 py-3 sm:flex-row sm:items-center sm:px-5">
                     <div className="min-w-0 flex-1">
                         <p className="text-sm">
-                            <strong className="font-display text-lg font-extrabold">{summary.fresh}</strong> {summary.fresh === 1 ? 'valor nuevo' : 'valores nuevos'}
+                            <strong className="font-display text-lg font-extrabold">{summary.fresh}</strong> {summary.fresh === 1 ? 'cargo nuevo' : 'cargos nuevos'}
                             {summary.fresh > 0 && <> para {summary.members} {summary.members === 1 ? 'socio' : 'socios'} · <strong>{money(summary.total)}</strong> en el año</>}
                         </p>
                         <p className="flex flex-wrap gap-x-3 text-xs text-[#4B5A50]">
@@ -318,11 +321,11 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                         </p>
                     </div>
                     <div className="flex gap-2">
-                        <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-xl px-4 font-bold text-[#4B5A50] hover:bg-[#EEF1EE] sm:flex-none">Cancelar</button>
-                        <button type="button" onClick={create} disabled={!summary.fresh || busy}
+                        <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-xl px-4 font-bold text-[#4B5A50] hover:bg-[#EEF1EE] sm:flex-none">{summary.fresh ? 'Cancelar' : 'Volver'}</button>
+                        {!!summary.fresh && <button type="button" onClick={create} disabled={!summary.fresh || busy}
                             className="min-h-11 flex-1 rounded-xl bg-[#1E4D2B] px-5 font-bold text-[#F6F5F0] shadow-sm hover:bg-[#173C21] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
-                            {busy ? 'Creando…' : summary.fresh ? `Crear ${summary.fresh} ${summary.fresh === 1 ? 'valor' : 'valores'}` : 'Nada nuevo que crear'}
-                        </button>
+                            {busy ? 'Creando…' : `Crear ${summary.fresh} ${summary.fresh === 1 ? 'cargo' : 'cargos'}`}
+                        </button>}
                     </div>
                 </footer>
             </div>

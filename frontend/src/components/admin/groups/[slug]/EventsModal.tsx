@@ -6,6 +6,7 @@ import EventsTab from './EventsTab';
 
 interface EventsModalProps {
     isOpen: boolean;
+    onHistory?: () => void;
     onClose: () => void;
     groupId: string;
     selectedMonthDate: Date;
@@ -17,7 +18,7 @@ interface EventsModalProps {
     refreshTrigger?: number;
 }
 
-export default function EventsModal({ isOpen, onClose, groupId, selectedMonthDate, navigateMonth, refreshTrigger }: EventsModalProps) {
+export default function EventsModal({ isOpen, onClose, groupId, selectedMonthDate, navigateMonth, refreshTrigger, onHistory }: EventsModalProps) {
     if (!isOpen) return null;
 
     return (
@@ -30,15 +31,16 @@ export default function EventsModal({ isOpen, onClose, groupId, selectedMonthDat
                         </div>
                         <div>
                             <h2 className="text-xl font-bold text-slate-800">Eventos</h2>
-                            <p className="text-sm text-slate-500 font-medium">Actividad del sistema de pagos del mes</p>
+                            <p className="text-sm text-slate-500 font-medium">Por fecha del comprobante y de las alertas</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all">
+                    <button onClick={onClose} aria-label="Cerrar" className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all">
                         <X className="w-5 h-5" />
                     </button>
                 </div>
                 <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
                     <EventsTab groupId={groupId} selectedMonthDate={selectedMonthDate} navigateMonth={navigateMonth} refreshTrigger={refreshTrigger} />
+                    {onHistory && <button type="button" onClick={onHistory} className="mt-3 min-h-12 w-full rounded-xl bg-[#E7F2E9] px-4 py-3 text-sm font-bold text-[#1E4D2B]">Ver pagos de otras fechas y anticipos</button>}
                 </div>
             </div>
         </div>

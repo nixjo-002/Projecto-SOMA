@@ -25,6 +25,7 @@ interface ActivityResponse {
 
 interface ActividadAnnualModalProps {
     cycleYear?: number;
+    capitalBooks?: boolean;
     isOpen: boolean;
     onClose: () => void;
     groupId: string;
@@ -42,11 +43,13 @@ interface ActividadAnnualModalProps {
 const ACTIVIDAD_TYPES = ['extra_activity'];
 
 export default function ActividadAnnualModal({
-    isOpen, onClose, groupId, members, fees, groupConfig, currentTime, cycleYear, getAvatarColor, onSelectMember, onDataChanged,
+    isOpen, onClose, groupId, members, fees, groupConfig, currentTime, cycleYear, capitalBooks, getAvatarColor, onSelectMember, onDataChanged,
 }: ActividadAnnualModalProps) {
     const now = useNow();
+    const [activityState, setActivityState] = useState<"loading" | "ready" | "error">("loading");
     const [activities, setActivities] = useState<ExtraActivity[]>([]);
-    const [capitalDisponible, setCapitalDisponible] = useState(0);
+    const [capitalDisponible, setCapitalDisponible] = useState<number | null>(null);
+    const [capitalFailed, setCapitalFailed] = useState(false);
     const [showCreate, setShowCreate] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [editingActivity, setEditingActivity] = useState<ExtraActivity | null>(null);
@@ -60,18 +63,23 @@ export default function ActividadAnnualModal({
 
     const fetchCapital = useCallback(async () => {
         if (!groupId) return;
+        setCapitalFailed(false);
+        setCapitalDisponible(null);
         try {
-            const res = await fetch(`/api/admin/charges/group/${groupId}/metrics/${currentMonthKey}`);
-            if (res.ok) {
-                const data = await res.json();
-                setCapitalDisponible(data?.global?.physicalCash ?? data?.global?.availableLiquidity ?? 0);
-            }
-        } catch (e) { console.error('Error fetching capital:', e); }
-    }, [groupId, currentMonthKey]);
+            const url = capitalBooks ? `/api/admin/capital/group/${groupId}` : `/api/admin/charges/group/${groupId}/metrics/${currentMonthKey}`;
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) throw Error();
+            const data = await res.json();
+            const balance = capitalBooks ? data?.cash : data?.global?.physicalCash;
+            if (typeof balance !== 'number' || !Number.isFinite(balance)) throw Error();
+            setCapitalDisponible(Math.max(0, balance));
+        } catch { setCapitalFailed(true); }
+    }, [groupId, currentMonthKey, capitalBooks]);
 
     const fetchActivities = useCallback(async () => {
         if (!groupId) return;
         try {
+            setActivityState("loading");
             const res = await fetch(`/api/admin/extra-activities/group/${groupId}`);
             if (res.ok) {
                 const data: ActivityResponse[] = await res.json();
@@ -90,8 +98,9 @@ export default function ActividadAnnualModal({
                     createdAt: new Date(a.created_at),
                     status: a.status || 'active',
                 })));
-            }
-        } catch (e) { console.error('Error fetching activities:', e); }
+                setActivityState("ready");
+            } else setActivityState("error");
+        } catch { setActivityState("error"); }
     }, [groupId]);
 
     // Solo carga data de gestión cuando el modal está abierto.
@@ -115,7 +124,7 @@ export default function ActividadAnnualModal({
             });
             if (res.ok) { await refreshAll(); setShowCreate(false); }
             else { const error = await res.json(); toast.error(error.error || error.message || 'No se pudo crear la actividad'); }
-        } catch (e) { console.error('Error creating activity:', e); }
+        } catch { toast.error('No se pudo confirmar la creación. Revisa el historial antes de repetirla.'); }
         finally { setSaving(false); }
     };
 
@@ -130,7 +139,7 @@ export default function ActividadAnnualModal({
             });
             if (res.ok) { await refreshAll(); setEditingActivity(null); }
             else { const error = await res.json(); toast.error(error.error || error.message || 'No se pudo actualizar la actividad'); }
-        } catch (e) { console.error('Error updating activity:', e); }
+        } catch { toast.error('No se pudieron confirmar los cambios. Revisa el historial.'); }
         finally { setSaving(false); }
     };
 
@@ -150,7 +159,7 @@ export default function ActividadAnnualModal({
                 <HistoryIcon className="w-4 h-4 text-slate-400" /> Historial
             </button>
             <button
-                disabled={!groupConfig.extraActivity?.enabled}
+                disabled={!groupConfig.extraActivity?.enabled || capitalDisponible === null}
                 onClick={() => setShowCreate(true)}
                 className="flex items-center gap-2 bg-slate-900 hover:bg-black text-white px-4 py-2 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
             >
@@ -164,12 +173,20 @@ export default function ActividadAnnualModal({
             <ConceptModalShell
                 isOpen={isOpen}
                 onClose={onClose}
-                title="Actividad Extra — Vista Anual"
-                subtitle="Cobros de actividades (ventas, rifas) por miembro a lo largo del año"
+                title="Actividades del grupo"
+                subtitle="Ventas, rifas y cobros por socio"
                 icon={<PartyPopper className="w-6 h-6" />}
                 actions={actions}
             >
-                <AnnualMatrix
+                {capitalFailed && <button type="button" className="mb-3 min-h-12 w-full rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900" onClick={() => void fetchCapital()}>No se pudo consultar el capital. Reintentar</button>}
+                {activityState === "error" && <button className="min-h-11 text-sm font-semibold text-[#9B2C2C]" onClick={() => void fetchActivities()}>No se pudo cargar el historial. Reintentar</button>}
+                {activityState === "loading" && !activities.length ? <p role="status">Consultando actividades…</p> :
+                    activityState === "ready" && !fees.some(fee => ACTIVIDAD_TYPES.includes(fee.type)) && activities.length === 0 ?
+                    <div className="rounded-2xl bg-[#F6F5F0] px-5 py-8 text-center text-[#344C3A]">
+                        <PartyPopper className="mx-auto mb-3 text-[#1E4D2B]" />
+                        <p className="font-bold">Sin cobros de actividades</p>
+                        <p className="mt-1 text-sm">Crea una actividad para asignar cantidades y precios a cada socio.</p>
+                    </div> : <AnnualMatrix
                     cycleYear={cycleYear}
                     members={members}
                     fees={fees}
@@ -179,14 +196,15 @@ export default function ActividadAnnualModal({
                     currentTime={currentTime}
                     getAvatarColor={getAvatarColor}
                     onSelectMember={onSelectMember}
-                />
+                />}
             </ConceptModalShell>
 
             {(showCreate || editingActivity) && (
                 <CreateActivityModal
                     members={members}
                     currentTime={currentTime}
-                    capitalDisponible={capitalDisponible}
+                    cycleYear={cycleYear}
+                    capitalDisponible={capitalDisponible ?? 0}
                     getAvatarColor={getAvatarColor}
                     onClose={() => { setShowCreate(false); setEditingActivity(null); }}
                     onCreate={editingActivity ? handleUpdateActivity : handleCreateActivity}

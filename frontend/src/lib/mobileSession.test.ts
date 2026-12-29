@@ -198,7 +198,7 @@ describe('comprobante elegido en la app', () => {
 });
 
 describe('herramientas de Caja y Capital', () => {
-  it.each(['pagos&view=tools', 'capital'])('verifica el grupo antes de abrir %s', async tab => {
+  it.each(['pagos&view=tools', 'capital', 'pagos&view=tools&period=2027-03', 'capital&period=2027-03'])('verifica el grupo antes de abrir %s', async tab => {
     const path = '/admin/groups/sol?tab=' + tab;
     expect(managementTarget(path)).toBe(true);
     expect(managementTarget(path + '&other=1')).toBe(false);

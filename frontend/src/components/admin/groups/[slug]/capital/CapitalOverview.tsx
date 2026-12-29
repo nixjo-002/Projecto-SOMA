@@ -47,8 +47,8 @@ export default function CapitalOverview({ books, onChanged }: { books: GroupBook
                 <p className="relative text-xs font-bold uppercase tracking-[0.08em] text-[#C9A24A]">La caja, por dueño</p>
                 <div className="relative my-auto flex flex-col items-center gap-5 py-3 sm:flex-row sm:gap-8">
                     <Donut parts={donut} label={`Caja de ${money(books.cash)}: ${donut.map((d) => `${d.label} ${money(d.value)}`).join(', ')}`}>
-                        <span className="font-display text-3xl font-extrabold leading-none">{moneyShort(Math.round(books.cash))}</span>
-                        <span className="mt-1 text-xs text-[#D9E5DC]">en caja hoy</span>
+                        <span className="font-display text-xl tabular-nums font-extrabold leading-none">{money(books.cash)}</span>
+                        <span className="mt-1 text-xs text-[#D9E5DC]">capital en caja</span>
                     </Donut>
                     <ul className="grid w-full flex-1 grid-cols-2 gap-x-4 gap-y-4">
                         {donut.map((d) => (

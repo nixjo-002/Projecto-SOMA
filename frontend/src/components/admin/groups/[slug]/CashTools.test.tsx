@@ -12,7 +12,7 @@ const replace = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => '/admin/groups/sol',
-  useSearchParams: () => new URLSearchParams('tab=pagos&view=tools'),
+  useSearchParams: () => new URLSearchParams('tab=pagos&view=tools&period=2026-01'),
 }));
 vi.mock('./AportesAnnualModal', () => ({
   default: ({ isOpen }: { isOpen: boolean }) => isOpen ? <div>Aportes del año</div> : null,
@@ -38,7 +38,8 @@ it('muestra solo módulos habilitados y respeta el permiso de crear valores', ()
   rerender(tools('main', true));
   expect(screen.getByText('Crear cargos del ciclo')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Consultar capital'));
-  expect(replace).toHaveBeenCalledWith('/admin/groups/sol?tab=capital');
+  expect(screen.getByText(/enero.*2026/i)).toBeInTheDocument();
+  expect(replace).toHaveBeenCalledWith('/admin/groups/sol?tab=capital&period=2026-01');
   fireEvent.click(screen.getByText('Revisar aportes'));
   expect(screen.getByText('Aportes del año')).toBeInTheDocument();
 });
@@ -69,4 +70,19 @@ it('identifica los importes por socio y los oculta al quitar la selección', () 
   fireEvent.click(toggle);
   expect(screen.queryByRole('spinbutton', { name: /Precio por unidad de Vera/i })).toBeNull();
   expect(onCreate).not.toHaveBeenCalled();
+});
+
+it('selecciona solo socios visibles y evita gastar con capital cero', () => {
+  const members = [{ id: 'a', first_name: 'Ana', last_name: 'Vera' }, { id: 'b', first_name: 'Luis', last_name: 'Luna' }] as React.ComponentProps<typeof CreateActivityModal>['members'];
+  render(<CreateActivityModal members={members} currentTime={new Date(2026, 1, 1)} capitalDisponible={0}
+    getAvatarColor={() => ''} onClose={vi.fn()} onCreate={vi.fn()} saving={false} />);
+  const search = screen.getByLabelText('Buscar socio por nombre');
+  fireEvent.change(search, { target: { value: 'Ana' } });
+  fireEvent.click(screen.getByLabelText('Seleccionar socios visibles'));
+  fireEvent.change(search, { target: { value: '' } });
+  expect(screen.getByLabelText(/Vera.*Ana/i, { selector: 'button' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText(/Luna.*Luis/i, { selector: 'button' })).toHaveAttribute('aria-pressed', 'false');
+  const cost = screen.getByLabelText('Inversión en dólares');
+  fireEvent.change(cost, { target: { value: '12' } });
+  expect(cost).toHaveAttribute('aria-invalid', 'true');
 });
