@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import type { Dispatch, SetStateAction } from 'react';
 import { money } from './closeoutShared';
 import type { Payout } from './closeoutShared';
@@ -32,6 +33,7 @@ export function ReversePayoutModal({
       aria-modal="true"
       aria-labelledby="reverse-title"
     >
+      <CashStep onBack={() => setReversing(null)} busy={saving} />
       <form
         onSubmit={(event) => {
           event.preventDefault();

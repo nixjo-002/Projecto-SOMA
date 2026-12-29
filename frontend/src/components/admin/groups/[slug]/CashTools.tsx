@@ -60,9 +60,9 @@ export function CashTools({ tools, month }: { tools: CashTool[]; month?: string 
 // Keep the web close button until the installed app acknowledges its back control.
 export const NativeCashBack = createContext(false);
 
-export function useCashToolBack(open: boolean, close: () => void, capital = false) {
+export function useCashToolBack(open: boolean, close: () => void, nestedOnly = false) {
   const step = useCashStep();
-  const active = open || (capital && !!step);
+  const active = open || (nestedOnly && !!step);
   const nested = !!step;
   const [ready, setReady] = useState(false);
   const handleBack = useEffectEvent(step ?? close);

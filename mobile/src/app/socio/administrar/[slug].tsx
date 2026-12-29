@@ -39,7 +39,7 @@ export default function GroupAdminScreen() {
   // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView se monta solo
   // para Miembros, Reportes, Configuración y para registrar cada pago.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
-  const toolBack = isCashTools(location) || location?.tab === "capital" ? tool?.back : undefined;
+  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
 
   const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable" }>();
@@ -115,12 +115,12 @@ export default function GroupAdminScreen() {
     <View style={st.fill}>
       <StatusBar style="light" />
       <ManagementHeader top={insets.top} title={name || "Gestión del grupo"}
-        section={parent ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
+        section={parent || toolBack ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
         back={{ label: backLabel, onPress: toolBack ?? handleBack }} />
       {cash.visible ? (
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
-      {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
+      {!parent && location?.tab === "reportes" && location.group && !toolBack && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       {!cash.visible && (
         <ManagementView
           key={session.sessionId + ":" + page.revision}

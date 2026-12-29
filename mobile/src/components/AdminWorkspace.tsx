@@ -92,7 +92,7 @@ export default function AdminWorkspace({
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
   // panel web de ese socio en la misma WebView y al cerrarlo se vuelve aquí.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
-  const toolBack = isCashTools(location) || location?.tab === "capital" ? tool?.back : undefined;
+  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
@@ -150,7 +150,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
-      {location?.tab === "reportes" && !detail.has("member") && location.group && <AdminResults key={location.group} session={session} slug={location.group} />}
+      {location?.tab === "reportes" && !detail.has("member") && location.group && !toolBack && <AdminResults key={location.group} session={session} slug={location.group} />}
       {!native && (
         <ManagementView
           session={session}

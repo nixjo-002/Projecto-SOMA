@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import { FormEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CalendarDays, MinusCircle, PlusCircle, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -85,16 +86,17 @@ export default function InterestAdjustmentsModal({ isOpen, onClose, groupId, yea
 
     if (!isOpen) return null;
     const total = items.reduce((sum, item) => sum + Number(item.amount), 0);
-    return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="interest-adjustments-title" onKeyDown={event => {
+    return <div data-cash-screen className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="interest-adjustments-title" onKeyDown={event => {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
         if (confirmDelete) setConfirmDelete(null);
         else onClose();
     }}>
+             <CashStep onBack={confirmDelete ? () => setConfirmDelete(null) : onClose} busy={saving || removing} />
         <div className="h-[100dvh] w-full overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-3xl">
             <header className="flex items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-6">
                 <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-amber-600">Solo simulación</p><h2 id="interest-adjustments-title" className="mt-1 text-xl font-black text-slate-800">Ajustes de intereses · {year}</h2><p className="mt-1 text-sm text-slate-500">No modifica préstamos, comprobantes ni capital disponible.</p></div>
-                <button onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar"><X className="h-5 w-5" /></button>
+                <button data-cash-exit onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar"><X className="h-5 w-5" /></button>
             </header>
             <form onSubmit={submit} className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 sm:p-6">
                 <SomaSelect label="Afecta a" value={target} onChange={value => setTarget(value as 'collected' | 'planned')} accent="amber" options={[{ value: 'collected', label: 'Interés ya cobrado' }, { value: 'planned', label: 'Interés total planificado / proyección' }]} />

@@ -48,9 +48,9 @@ const navigationScript = `(function(){
   ['pushState','replaceState'].forEach(function(method){var original=history[method];history[method]=function(){var result=original.apply(this,arguments);notify();return result;};});
   window.addEventListener('popstate',notify);notify();
 })();true;`;
-function inCashWorkspace(url: string) {
+function inGroupWorkspace(url: string) {
   const location = managementLocation(url, apiOrigin);
-  return !!location?.group && (isCashTools(location) || location.tab === "capital");
+  return !!location?.group && (isCashTools(location) || location.tab === "capital" || location.tab === "reportes");
 }
 export default function ManagementView({
   session,
@@ -173,7 +173,7 @@ export default function ManagementView({
     try {
       const parsed = new URL(url);
       currentPage.current = url;
-      if (toolBack.current && !inCashWorkspace(url)) {
+      if (toolBack.current && !inGroupWorkspace(url)) {
         toolBack.current = null;
         onCashTool?.(null);
       }
@@ -231,7 +231,7 @@ export default function ManagementView({
             if (message.type === "soma.cashTool" && onCashTool && active &&
                 typeof message.open === "boolean" &&
                 new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&
-                isKnownLocation(currentPage.current) && inCashWorkspace(currentPage.current)) {
+                isKnownLocation(currentPage.current) && inGroupWorkspace(currentPage.current)) {
               const back = () => web.current?.injectJavaScript("window.dispatchEvent(new Event('soma.cashBack'));true;");
               toolBack.current = message.open ? back : null;
               onCashTool(message.open ? { back, nested: message.nested === true } : null);

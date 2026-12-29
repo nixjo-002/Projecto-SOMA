@@ -42,3 +42,19 @@ it('cambia las pestañas del grupo sin volver a cargar los socios y sin salir de
     history.replaceState(null, '', '?tab=overview');
     expect(select('config')).toBe(true);
 });
+
+it('entra al resumen sin descargar cargos individuales y los recupera al abrir Miembros', async () => {
+    history.replaceState(null, '', '/admin/groups/sol?tab=reportes');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        calls.push(url);
+        return { json: async () => ({ id: 'sol', cycle_year: 2027, members: [], fees: [{ id: 'cargo' }] }) };
+    }));
+    const { result, rerender } = renderHook(useGroupPageLogic);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(calls.some(url => url.includes('/fees?'))).toBe(false);
+    history.replaceState(null, '', '/admin/groups/sol?tab=overview');
+    rerender();
+    await waitFor(() => expect(result.current.fees).toHaveLength(1));
+    expect(calls.filter(url => url.includes('/fees?'))).toHaveLength(1);
+});

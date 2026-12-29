@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import SomaSelect from '@/components/ui/SomaSelect';
 import WhatsAppMessagePreview from '@/components/ui/WhatsAppMessagePreview';
 import type { Dispatch, SetStateAction } from 'react';
@@ -50,12 +51,13 @@ export function RecordPayoutModal({
   setReference: Dispatch<SetStateAction<string>>;
 }) {
   return (
-    <div
+    <div data-cash-screen
       className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="payout-title"
     >
+      <CashStep onBack={() => setPayoutMember(null)} busy={saving} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -163,7 +165,7 @@ export function RecordPayoutModal({
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={() => setPayoutMember(null)}
+            data-cash-exit onClick={() => setPayoutMember(null)}
             className="rounded-lg px-4 py-2 text-sm font-bold text-slate-700"
           >
             Cancelar

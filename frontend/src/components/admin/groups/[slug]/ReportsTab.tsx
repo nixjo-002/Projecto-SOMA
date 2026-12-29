@@ -1,5 +1,7 @@
 'use client';
 
+import { useCashToolBack } from './CashTools';
+import { CashStep } from '@/components/ui/CashStep';
 import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,6 +31,7 @@ interface ReportsTabProps {
 
 export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabled, onOpenSuspensionDetails }: ReportsTabProps) {
   const embedded = useMobileAdminShell();
+  useCashToolBack(false, () => {}, embedded);
   const [annualOpen, setAnnualOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
@@ -79,17 +82,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
 
   return (
     <div className="space-y-6">
-      {embedded ? (
-        <button type="button" onClick={event => openAnnual(event.currentTarget)}
-          className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white p-4 text-left text-[#1E4D2B]">
-          <CircleDollarSign size={22} aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">Cierre del ciclo {cycleYear}</span>
-            <span className="block text-sm text-[#4B5A50]">Intereses, recibos y entregas</span>
-          </span>
-          <ArrowUpRight size={18} aria-hidden />
-        </button>
-      ) : (
+      {!embedded && (
       <div className="mx-auto flex max-w-7xl flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Informes del ciclo</p>
@@ -107,7 +100,17 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
       </div>
       )}
 
-      <GeneralSummaryTab groupId={groupId} cycleYear={cycleYear} groupConfig={groupConfig} />
+      <GeneralSummaryTab groupId={groupId} cycleYear={cycleYear} groupConfig={groupConfig} annualAction={
+        <button type="button" onClick={event => openAnnual(event.currentTarget)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white p-4 text-left text-[#1E4D2B]">
+          <CircleDollarSign size={22} aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">Cierre del ciclo {cycleYear}</span>
+            <span className="block text-sm text-[#4B5A50]">{loansEnabled ? 'Intereses, recibos y entregas' : 'Recibos y entregas'}</span>
+          </span>
+          <ArrowUpRight size={18} aria-hidden />
+        </button>
+      } />
 
       {annualOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[90] flex items-stretch justify-center bg-slate-950/70 sm:p-4 lg:p-6" onMouseDown={(event) => {
@@ -120,6 +123,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
             aria-labelledby="annual-report-title"
             className="flex h-full w-full max-w-[92rem] flex-col overflow-hidden bg-slate-50 shadow-2xl sm:rounded-2xl"
           >
+            <CashStep onBack={() => setAnnualOpen(false)} />
             <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
@@ -131,6 +135,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
                 </div>
               </div>
               <button
+                data-cash-exit
                 ref={closeButtonRef}
                 type="button"
                 onClick={() => setAnnualOpen(false)}

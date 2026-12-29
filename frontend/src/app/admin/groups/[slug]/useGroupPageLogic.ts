@@ -92,16 +92,19 @@ export const useGroupPageLogic = () => {
     useEffect(() => { syncInitialMonth(); }, [currentTime]);
 
 
+    // Reportes usa métricas agregadas. La ficha del socio sí necesita todos los cargos.
+    const deferredFees = useRef(false);
     // Unified Data Fetching
     const fetchAllData = useCallback(async (isInitial = false) => {
         if (!params.slug) return;
         if (isInitial) setLoading(true);
 
         try {
-            // Main requests that are always needed
+            const summaryOnly = activeTab === 'reportes' && !focusedMemberId;
+            if (isInitial) deferredFees.current = !!summaryOnly;
             const requests: [Promise<GroupDetails>, Promise<{ fees?: Fee[] }>] = [
                 fetch(`/api/admin/groups/${params.slug}?t=${Date.now()}`).then(r => r.json()),
-                fetch(`/api/admin/groups/${params.slug}/fees?t=${Date.now()}`).then(r => r.json())
+                summaryOnly ? Promise.resolve({}) : fetch(`/api/admin/groups/${params.slug}/fees?t=${Date.now()}`).then(r => r.json())
             ];
 
             const [groupData, feesData] = await Promise.all(requests);
@@ -114,7 +117,7 @@ export const useGroupPageLogic = () => {
                 setSelectedMonthDate(previous => new Date(groupData.cycle_year, previous.getFullYear() === groupData.cycle_year ? previous.getMonth() : cycleMonth, 1));
             }
             setGroupConfig(groupData.modules_config || {});
-            setFees(feesData.fees || []);
+            if (!summaryOnly || isInitial) setFees(feesData.fees || []);
 
             // Now fetch specific tab data if needed
             if ((activeTab === 'prestamos' || activeTab === 'pagos' || activeTab === 'notificaciones' || activeTab === 'suspension' || (focusedMemberId && (activeTab === 'overview' || activeTab === 'reportes'))) && groupData.id) {
@@ -146,6 +149,10 @@ export const useGroupPageLogic = () => {
 
     const loadTab = useEffectEvent(() => {
         if (!loading) {
+            if (deferredFees.current && (activeTab !== 'reportes' || focusedMemberId)) {
+                void fetchAllData(true);
+                return;
+            }
             // When tab changes, we might need to fetch extra data if not already cached
             if (activeTab === 'prestamos' || activeTab === 'pagos' || activeTab === 'notificaciones' || activeTab === 'suspension' || (focusedMemberId && (activeTab === 'overview' || activeTab === 'reportes'))) {
                 fetchAllData(false);
@@ -153,6 +160,10 @@ export const useGroupPageLogic = () => {
         }
     });
     useEffect(() => { loadTab(); }, [activeTab, focusedMemberId]);
+    // Si se navegó mientras llegaba el grupo, vuelve a evaluar la pestaña al terminar.
+    useEffect(() => {
+        if (!loading && deferredFees.current) loadTab();
+    }, [loading]);
 
     // Compatible legacy fetchers (in case other components use them)
     const fetchGroupDetails = () => fetchAllData(false);

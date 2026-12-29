@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import { useEffect, useMemo, useState } from 'react';
 import SomaSelect from '@/components/ui/SomaSelect';
 import { fundChargeLabel } from '@/lib/closeoutFund';
@@ -81,7 +82,8 @@ export function FundDebitModal({ baseUrl, owner, members, onClose, onDone }: {
   };
 
   return (
-    <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="fund-debit-title">
+    <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="fund-debit-title">
+      <CashStep onBack={onClose} busy={busy} />
       <div className="absolute inset-0" onClick={onClose} />
       <div className="relative max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <div>
@@ -121,7 +123,7 @@ export function FundDebitModal({ baseUrl, owner, members, onClose, onDone }: {
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
+          <button type="button" data-cash-exit onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
           {plan ? (
             <button type="button" disabled={busy} onClick={() => void send(false)} className="press min-h-11 rounded-xl bg-[#1E4D2B] px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Descontando…' : `Descontar ${money(plan.total)}`}</button>
           ) : (

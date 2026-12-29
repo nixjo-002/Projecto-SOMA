@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, HandCoins, MessageCircle, ShieldAlert, X } from 'lucide-react';
 import type { MemberLedger } from '@/lib/annualCycle';
@@ -36,7 +37,8 @@ export function MemberLedgerDrawer({ member, payouts, frozen, onClose, onPrepare
     const agasajoExcluded = member.agasajoRefund <= 0.004 && member.agasajoEligible > 0.004;
 
     return (
-        <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/40" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+        <div data-cash-screen className="fixed inset-0 z-40 flex justify-end bg-slate-950/40" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+          <CashStep onBack={onClose} />
             <aside role="dialog" aria-modal="true" aria-labelledby="ledger-title" className="animate-in slide-in-from-right-full duration-300 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
                 <header className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
                     <div className="min-w-0">
@@ -44,7 +46,7 @@ export function MemberLedgerDrawer({ member, payouts, frozen, onClose, onPrepare
                         <h3 id="ledger-title" className="mt-1 truncate text-xl font-bold capitalize text-slate-950">{name}</h3>
                         <p className="mt-0.5 text-xs text-slate-500">{member.status === 'suspended' ? 'Socio suspendido' : 'Socio activo'}{frozen ? ' · montos aprobados' : ' · vista previa'}</p>
                     </div>
-                    <button ref={closeRef} type="button" onClick={onClose} aria-label="Cerrar recibo" className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-600"><X size={18} aria-hidden="true" /></button>
+                    <button ref={closeRef} type="button" data-cash-exit onClick={onClose} aria-label="Cerrar recibo" className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-600"><X size={18} aria-hidden="true" /></button>
                 </header>
 
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">

@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import type { Dispatch, SetStateAction } from 'react';
 import { money } from './closeoutShared';
 import type { AgasajoMode, Closeout } from './closeoutShared';
@@ -30,6 +31,7 @@ export function ConfirmFreezeModal({
       aria-modal="true"
       aria-labelledby="freeze-title"
     >
+      <CashStep onBack={() => setConfirmFreeze(false)} busy={saving} />
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
         <h3 id="freeze-title" className="text-xl font-black">
           Aprobar cierre de {year}

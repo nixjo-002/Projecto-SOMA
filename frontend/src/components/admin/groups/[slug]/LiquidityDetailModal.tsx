@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import React, { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { X, Plus, Trash2, ArrowUpCircle, ArrowDownCircle, Info, Calculator, LayoutList, Users } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
@@ -34,7 +35,7 @@ interface LiquidityDetailModalProps {
     onClose: () => void;
     groupId: string;
     period: string; // YYYY-MM
-    officialCapital: number;
+    officialCapital: number | undefined;
     monthLabel: string;
     onRefresh?: () => void;
 }
@@ -454,7 +455,8 @@ export default function LiquidityDetailModal({
     );
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+        <div data-cash-screen className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+          <CashStep onBack={onClose} busy={isSaving} />
             <style jsx global>{`
                 input[type='number']::-webkit-inner-spin-button,
                 input[type='number']::-webkit-outer-spin-button {
@@ -484,7 +486,7 @@ export default function LiquidityDetailModal({
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{monthLabel}</p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2.5 hover:bg-white rounded-full transition-all shadow-sm border border-transparent hover:border-slate-100">
+                    <button data-cash-exit onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2.5 hover:bg-white rounded-full transition-all shadow-sm border border-transparent hover:border-slate-100">
                         <X className="w-6 h-6" />
                     </button>
                 </div>
@@ -495,7 +497,7 @@ export default function LiquidityDetailModal({
                         <div className="bg-slate-900 rounded-3xl p-6 text-white relative overflow-hidden shadow-xl">
                             <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 blur-3xl rounded-full" />
                             <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 mb-1">Capital Oficial</p>
-                            <p className="text-3xl font-black tracking-tighter">{fmt(officialCapital)}</p>
+                            <p className="text-3xl font-black tracking-tighter">{officialCapital === undefined ? '—' : fmt(officialCapital)}</p>
                             <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1.5">
                                 <Info className="w-3 h-3" /> Basado en aportes, préstamos y movimientos del mes
                             </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import { useState } from 'react';
 import { Paperclip } from 'lucide-react';
 import WhatsAppMessagePreview from '@/components/ui/WhatsAppMessagePreview';
@@ -80,7 +81,8 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
   };
 
   return (
-    <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="transfer-done-title">
+    <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="transfer-done-title">
+      <CashStep onBack={onClose} busy={busy} />
       <div className="absolute inset-0" onClick={busy ? undefined : onClose} />
       <div className="relative max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <div>
@@ -119,7 +121,7 @@ export function TransferDoneModal({ baseUrl, member, onClose, onDone }: {
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
+          <button type="button" disabled={busy} data-cash-exit onClick={onClose} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
           <button type="button" disabled={busy || amount <= 0} onClick={() => void confirm()} className="press min-h-11 rounded-xl bg-[#1E4D2B] px-4 text-sm font-bold text-white disabled:opacity-50">{operation === 'register' ? 'Registrando…' : 'Confirmar y enviar mensaje'}</button>
         </div>
       </div>

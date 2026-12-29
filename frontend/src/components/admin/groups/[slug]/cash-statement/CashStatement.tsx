@@ -1,8 +1,9 @@
 'use client';
 
+import { CashStep } from '@/components/ui/CashStep';
 import { mobileDollars } from '@/lib/mobileDollars';
 import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { BalanceChart } from '@/components/admin/personal/BalanceChart';
@@ -65,12 +66,13 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
     };
 
     return (
-        <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center p-4">
+          <CashStep onBack={onClose} busy={saving} />
             <div className="absolute inset-0 bg-slate-950/60" onClick={() => !saving && onClose()} />
             <form onSubmit={submit} role="dialog" aria-modal="true" aria-label={inflow ? 'Registrar ingreso a la caja' : 'Registrar salida de la caja'} className="relative w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
                 <div>
                     <h3 className="font-display text-lg font-semibold text-[#13251A]">{inflow ? 'Ingreso a la caja' : 'Salida de la caja'}</h3>
-                    <p className="mt-0.5 text-sm text-slate-500">{inflow ? 'Dinero que entra fuera de las cuotas y pagos (una rifa, una donación…).' : 'Dinero que sale fuera de los préstamos. Si te lo devuelven, regístralo en «Ver detalle y ajustes».'}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">{inflow ? 'Dinero que entra fuera de las cuotas y pagos (una rifa, una donación…).' : 'Dinero que sale fuera de los préstamos. Si te lo devuelven, regístralo en «Detalle y ajustes de caja».'}</p>
                 </div>
                 <label className="block">
                     <span className="mb-1.5 block text-xs font-semibold text-slate-600">Concepto</span>
@@ -88,7 +90,7 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
                 </div>
                 {error && <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{error}</p>}
                 <div className="flex justify-end gap-2">
-                    <button type="button" onClick={onClose} disabled={saving} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+                    <button type="button" data-cash-exit onClick={onClose} disabled={saving} className="min-h-11 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
                     <button type="submit" disabled={saving} className={`min-h-11 rounded-xl px-5 text-sm font-semibold text-white disabled:opacity-60 ${inflow ? 'bg-[#1E4D2B] hover:bg-[#245A33]' : 'bg-rose-700 hover:bg-rose-800'}`}>{saving ? 'Guardando…' : inflow ? 'Registrar ingreso' : 'Registrar salida'}</button>
                 </div>
             </form>
@@ -96,38 +98,22 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
     );
 }
 
-export default function CashStatement({ groupId, monthIndex, year, refreshKey, onNavigate, onChanged }: {
+export default function CashStatement({ groupId, monthIndex, year, data, onNavigate, onChanged }: {
     groupId: string;
     monthIndex: number;
     year: number;
-    refreshKey: number;
+    data: CashStatementData | null;
     onNavigate: (dir: 'prev' | 'next') => void;
     onChanged: () => void;
 }) {
     const fmt = useMobileAdminShell() ? mobileDollars : webDollars;
-    const [data, setData] = useState<CashStatementData | null>(null);
-    const [error, setError] = useState('');
     const [filter, setFilter] = useState<CashFilter>('all');
     const [search, setSearch] = useState('');
     const [dialog, setDialog] = useState<'in' | 'out' | null>(null);
-    const [expanded, setExpanded] = useState(false);
+    const [expandedPeriod, setExpandedPeriod] = useState<string | null>(null);
     const month = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
 
-    useEffect(() => {
-        let cancelled = false;
-        setError('');
-        fetch(`/api/admin/charges/group/${groupId}/cash-statement/${year}`, { cache: 'no-store' })
-            .then(async (res) => {
-                if (!res.ok) throw new Error('No se pudo cargar el estado de cuenta.');
-                const next = (await res.json()) as CashStatementData;
-                // Una respuesta sin meses ni entradas no debe tumbar el Resumen entero.
-                if (!Array.isArray(next?.months) || !Array.isArray(next?.entries)) throw new Error('No se pudo cargar el estado de cuenta.');
-                if (!cancelled) setData(next);
-            })
-            .catch((caught) => { if (!cancelled) setError(caught instanceof Error ? caught.message : 'No se pudo cargar.'); });
-        return () => { cancelled = true; };
-    }, [groupId, year, refreshKey]);
-
+    const expanded = expandedPeriod === month;
     const monthData = data?.months.find((m) => m.month === month) ?? null;
     const days = useMemo(() => (data ? cashDays(data.entries, month, filter, search) : []), [data, month, filter, search]);
     const series = useMemo(() => (data && monthData ? cashMonthSeries(data.entries, monthData) : []), [data, monthData]);
@@ -155,9 +141,9 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C9A24A]">Estado de cuenta de la caja</p>
-                        <div className="mt-1 flex items-center gap-1">
+                        <div className="mt-1 flex items-center justify-between gap-1">
                             <button type="button" aria-label="Mes anterior" onClick={() => onNavigate('prev')} disabled={monthIndex === 0} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowLeft className="h-4 w-4" /></button>
-                            <h3 className="font-display text-xl font-semibold tracking-tight">{MONTHS[monthIndex]} {year}</h3>
+                            <h3 className="font-display text-base font-semibold tracking-tight sm:text-xl">{MONTHS[monthIndex]} {year}</h3>
                             <button type="button" aria-label="Mes siguiente" onClick={() => onNavigate('next')} disabled={monthIndex === 11} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowRight className="h-4 w-4" /></button>
                         </div>
                     </div>
@@ -169,14 +155,14 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
 
                 {monthData && (
                     <>
-                        <dl className="mt-4 grid grid-cols-2 gap-3">
+                        <dl className="mt-4 flex flex-wrap justify-between gap-3">
                             <div>
                                 <dt className="text-xs text-white/65">Saldo al empezar</dt>
                                 <dd className="mt-0.5 text-lg font-semibold tabular-nums">{fmt(monthData.opening)}</dd>
                             </div>
                             <div className="text-right">
                                 <dt className="text-xs text-white/65">{currentMonth ? 'Saldo hoy' : 'Saldo al cerrar'}</dt>
-                                <dd className="mt-0.5 font-display text-2xl font-semibold tabular-nums text-white">{fmt(monthData.closing)}</dd>
+                                <dd className="mt-0.5 font-display text-xl font-semibold tabular-nums text-white">{fmt(monthData.closing)}</dd>
                             </div>
                         </dl>
                         {series.length > 1 && (
@@ -186,7 +172,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                             </div>
                         )}
                         {breakdown && (
-                            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:flex sm:flex-wrap sm:gap-x-6">
+                            <ul className="mt-3 flex flex-col gap-y-1.5 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6 [&_li]:flex-wrap [&_strong]:whitespace-nowrap">
                                 <li className="flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Pagos de socios</span><strong className="tabular-nums text-[#9FD3AE]">+{fmt(breakdown.members)}</strong></li>
                                 {breakdown.loans > 0 && <li className="flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Préstamos</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.loans)}</strong></li>}
                                 {(breakdown.unofficialIn > 0 || breakdown.unofficialOut > 0) && (
@@ -222,9 +208,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                 </div>
             </div>
 
-            {error ? (
-                <p role="alert" className="px-6 py-10 text-center text-sm text-rose-700">{error}</p>
-            ) : !data ? (
+            {!data ? (
                 <div className="animate-pulse space-y-3 p-6" aria-label="Cargando el estado de cuenta">{[0, 1, 2].map((i) => <div key={i} className="h-12 rounded-xl bg-slate-100" />)}</div>
             ) : days.length ? (
                 <>
@@ -270,7 +254,7 @@ export default function CashStatement({ groupId, monthIndex, year, refreshKey, o
                         </div>
                     ))}
                     {!expanded && count > PREVIEW_ROWS && (
-                        <button type="button" onClick={() => setExpanded(true)} className="min-h-11 w-full border-t border-slate-100 text-sm font-semibold text-[#1E4D2B] hover:bg-[#F6F5F0]">
+                        <button type="button" onClick={() => setExpandedPeriod(month)} className="min-h-11 w-full border-t border-slate-100 text-sm font-semibold text-[#1E4D2B] hover:bg-[#F6F5F0]">
                             Ver los {count} movimientos
                         </button>
                     )}

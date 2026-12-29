@@ -2,12 +2,16 @@ import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import React, { useState, useEffect } from 'react';
 import { Wallet, TrendingUp, Landmark, DollarSign, Gift, Briefcase, Percent, AlertTriangle, Banknote, ArrowLeft, ArrowRight, Calendar, Target, CheckCircle2, Plus, type LucideIcon } from 'lucide-react';
 import { mobileDollars } from '@/lib/mobileDollars';
-import LiquidityDetailModal from './LiquidityDetailModal';
+import type { CashStatementData } from '@/lib/cashStatement';
+import { lazyComponent } from '@/components/ui/lazyComponent';
 import CashStatement from './cash-statement/CashStatement';
-import InterestAdjustmentsModal from './InterestAdjustmentsModal';
+const pending = <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-white">Abriendo detalle…</div>;
+const LiquidityDetailModal = lazyComponent(() => import('./LiquidityDetailModal'), pending);
+const InterestAdjustmentsModal = lazyComponent(() => import('./InterestAdjustmentsModal'), pending);
 
 interface GeneralSummaryTabProps {
     groupId?: string;
+    annualAction?: React.ReactNode;
     cycleYear?: number;
     groupConfig?: Record<string, { enabled?: boolean }>;
 }
@@ -53,13 +57,116 @@ interface MonthlyMetrics {
     interestSimulation?: { monthly: { collected: number; planned: number }; yearly: { collected: number; planned: number } };
 }
 
-export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: GeneralSummaryTabProps) {
+const webDollars = (n: number) => '$' + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const CompactMetric = ({ icon: Icon, label, proj, coll, cash, settled, color, paidOff, paidOffAmount, onClick, simulation, showBreakdown = true }: {
+    icon: LucideIcon; label: string; proj: number; coll: number; cash: number; settled: number;
+    color: { bg: string; text: string; bar: string };
+    paidOff?: boolean; paidOffAmount?: number; onClick?: () => void; simulation?: boolean; showBreakdown?: boolean;
+}) => {
+    const fmt = webDollars;
+    if (useMobileAdminShell()) return <ReportLine icon={Icon} label={label} amount={paidOff ? paidOffAmount ?? coll : coll}
+        expected={proj} settled={settled} adjust={onClick} simulated={simulation} paidOff={paidOff} />;
+    const pct = proj > 0 ? (coll / proj) * 100 : 0;
+    const bounded = Math.min(pct, 100);
+    if (paidOff) {
+        return (
+            <div onClick={onClick} className={`bg-emerald-50/60 rounded-2xl border border-emerald-100 p-4 ${onClick ? 'cursor-pointer transition hover:shadow-md' : ''}`}>
+                <div className="flex items-center gap-2.5 mb-3">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${color.bg}`}>
+                        <Icon className={`w-4 h-4 ${color.text}`} />
+                    </div>
+                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-500 leading-tight">{label}</span>
+                </div>
+                <div className="flex items-center gap-1.5 mb-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-sm font-black text-emerald-700 tracking-tight">Pagado a totalidad</span>
+                </div>
+                <p className="text-[10px] font-semibold text-slate-400">Fondo completado: {fmt(paidOffAmount ?? coll)}</p>
+                {settled > 0.009 && <p className="mt-1 text-[10px] text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
+            </div>
+        );
+    }
+    return (
+        <div onClick={onClick} className={`bg-white rounded-2xl border border-slate-100 p-4 transition-all hover:shadow-md ${onClick ? 'cursor-pointer' : ''}`}>
+            <div className="flex items-center gap-2.5 mb-3">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${color.bg}`}>
+                    <Icon className={`w-4 h-4 ${color.text}`} />
+                </div>
+                <span className="text-[11px] font-black uppercase tracking-widest text-slate-500 leading-tight">{label}</span>
+            </div>
+            <div className="flex items-baseline justify-between mb-2">
+                <span className="text-xl font-black text-slate-800 tracking-tight">{fmt(coll)}</span>
+                <span className={`text-[10px] font-bold ${pct >= 100 ? 'text-emerald-600' : 'text-amber-600'}`}>{pct.toFixed(0)}%</span>
+            </div>
+            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1.5">
+                <div className={`h-full rounded-full transition-all duration-1000 ${pct >= 100 ? 'bg-emerald-500' : color.bar}`} style={{ width: `${Math.max(bounded, 2)}%` }} />
+            </div>
+            <p className="text-[10px] font-semibold text-slate-400">Previsto este mes: {fmt(proj)}</p>
+            {simulation && <p className="mt-1 text-[10px] font-semibold text-amber-700">Simulación · no modifica la caja</p>}
+            {showBreakdown && settled > 0.009 && <p className="mt-1 text-[10px] font-semibold text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
+        </div>
+    );
+};
+
+const YearlyCard = ({ icon: Icon, label, collected, expected, cash, settled, color, onClick, simulation, showBreakdown = true }: {
+    icon: LucideIcon; label: string; collected: number; expected: number; cash: number; settled: number; color: string; onClick?: () => void; simulation?: boolean; showBreakdown?: boolean;
+}) => {
+    const fmt = webDollars;
+    if (useMobileAdminShell()) return <ReportLine icon={Icon} label={label} amount={collected} expected={expected}
+        settled={settled} adjust={onClick} simulated={simulation} />;
+    const pct = expected > 0 ? Math.min((collected / expected) * 100, 100) : 0;
+    return (
+        <div onClick={onClick} className={`rounded-xl border border-slate-100 bg-slate-50/50 p-3 ${onClick ? 'cursor-pointer transition hover:shadow-md' : ''}`}>
+            <div className="flex items-center gap-2 mb-2">
+                <Icon className={`w-3.5 h-3.5 ${color}`} />
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">{label}</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className={`text-lg font-black tracking-tight ${color}`}>{fmt(collected)}</span>
+                <span className="text-xs font-bold text-slate-300">/</span>
+                <span className="text-xs font-bold text-slate-400">{fmt(expected)}</span>
+            </div>
+            <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden mt-2">
+                <div className={`h-full rounded-full transition-all duration-1000 ${pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}`} style={{ width: `${Math.max(pct, 2)}%` }} />
+            </div>
+            {simulation && <p className="mt-2 text-[10px] font-semibold text-amber-700">Simulación · no modifica la caja</p>}
+            {showBreakdown && settled > 0.009 && <p className="mt-2 text-[10px] text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
+        </div>
+    );
+};
+
+function ReportLine({ icon: Icon, label, amount, expected, settled, adjust, simulated, paidOff }: {
+    icon: LucideIcon; label: string; amount: number; expected: number; settled: number;
+    adjust?: () => void; simulated?: boolean; paidOff?: boolean;
+}) {
+    return (
+        <div className="flex items-start gap-3 border-t border-[#EBEDE8] py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#E7F2E9] text-[#1E4D2B]"><Icon size={18} aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-bold text-[#13251A]">
+                    <span>{label}</span><span className="break-words text-base tabular-nums">{mobileDollars(amount)}</span>
+                </div>
+                <p className="text-sm text-[#536358]">{paidOff ? 'Fondo completo' : `Previsto ${mobileDollars(expected)}`}</p>
+                {settled > 0 && <p className="text-xs text-[#536358]">Con ahorro previo {mobileDollars(settled)}</p>}
+                {simulated && <p className="text-xs text-amber-800">Simulación sin efecto en caja</p>}
+                {adjust && <button type="button" className="flex min-h-11 items-center gap-1 text-sm font-bold text-[#1E4D2B]" onClick={adjust}>Simular ajustes <ArrowRight size={15} /></button>}
+            </div>
+        </div>
+    );
+}
+
+export default function GeneralSummaryTab(props: GeneralSummaryTabProps) {
+    return <GroupSummary key={`${props.groupId}:${props.cycleYear}`} {...props} />;
+}
+
+function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: GeneralSummaryTabProps) {
     const embedded = useMobileAdminShell();
     const year = cycleYear ?? new Date().getFullYear();
     const [selectedDate, setSelectedDate] = useState(() => new Date(year, year === new Date().getFullYear() ? new Date().getMonth() : year < new Date().getFullYear() ? 11 : 0, 1));
-    const [metrics, setMetrics] = useState<MonthlyMetrics | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [carryoverPrevMonth, setCarryoverPrevMonth] = useState<number | null>(null);
+    const [section, setSection] = useState<'month' | 'entries' | 'year'>('month');
+    const [monthly, setMonthly] = useState<{ key: string; data: MonthlyMetrics | null }>();
+    const [ledger, setLedger] = useState<{ key: string; data: CashStatementData | null }>();
     const [showLiquidityModal, setShowLiquidityModal] = useState(false);
     const [showInterestAdjustments, setShowInterestAdjustments] = useState(false);
     const [metricsRefreshKey, setMetricsRefreshKey] = useState(0);
@@ -72,35 +179,55 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
         });
     };
 
-    useEffect(() => {
-        setSelectedDate(previous => new Date(year, previous.getFullYear() === year ? previous.getMonth() : year < new Date().getFullYear() ? 11 : 0, 1));
-    }, [year]);
-
     const selectedYear = selectedDate.getFullYear();
     const selectedMonthIndex = selectedDate.getMonth();
     const monthString = `${selectedYear}-${String(selectedMonthIndex + 1).padStart(2, '0')}`;
     const monthLabel = `${MONTH_NAMES[selectedMonthIndex]} De ${selectedYear}`;
 
+    const showMetrics = !embedded || section !== 'entries';
+    const ledgerKey = `${groupId}:${selectedYear}:${metricsRefreshKey}`;
+    const metricsKey = `${ledgerKey}:${monthString}`;
+    const statement = ledger?.key === ledgerKey ? ledger.data : null;
+    const current = statement?.months.find(item => item.month === monthString);
+    const metrics = monthly?.key === metricsKey ? monthly.data : null;
+    const isLoading = monthly?.key !== metricsKey;
+    const ledgerFailed = ledger?.key === ledgerKey && !current;
+    const retry = () => setMetricsRefreshKey(key => key + 1);
+
+    // El estado de cuenta ya suma los doce meses en centavos. Se comparte con
+    // Movimientos y permanece válido al cambiar de mes dentro del mismo ciclo.
     useEffect(() => {
         if (!groupId) return;
-        let cancelled = false;
-        setMetrics(null);
-        const fetchMetrics = async () => {
-            setIsLoading(true);
-            try {
-                const res = await fetch(`/api/admin/charges/group/${groupId}/metrics/${monthString}`);
-                if (!res.ok) throw new Error('Failed to fetch metrics');
+        const controller = new AbortController();
+        const { signal } = controller;
+        fetch(`/api/admin/charges/group/${groupId}/cash-statement/${selectedYear}`, { cache: 'no-store', signal })
+            .then(async res => {
+                if (!res.ok) throw new Error();
+                const data: CashStatementData = await res.json();
+                if (!Array.isArray(data?.entries) || !Array.isArray(data.months) ||
+                    data.year !== selectedYear || data.months.some(m => ![m.opening, m.closing, m.income, m.outflow].every(Number.isFinite))) throw new Error();
+                if (!signal.aborted) setLedger({ key: ledgerKey, data });
+            })
+            .catch(() => { if (!signal.aborted) setLedger({ key: ledgerKey, data: null }); });
+        return () => controller.abort();
+    }, [groupId, selectedYear, ledgerKey]);
+
+    const needsMetrics = showMetrics && monthly?.key !== metricsKey;
+    useEffect(() => {
+        if (!groupId || !needsMetrics) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        fetch(`/api/admin/charges/group/${groupId}/metrics/${monthString}`, { cache: 'no-store', signal })
+            .then(async res => {
+                if (!res.ok) throw new Error();
                 const data: MonthlyMetrics = await res.json();
-                if (!cancelled) setMetrics(data);
-            } catch (err) {
-                console.error('Failed to fetch collections:', err);
-            } finally {
-                if (!cancelled) setIsLoading(false);
-            }
-        };
-        fetchMetrics();
-        return () => { cancelled = true; };
-    }, [groupId, monthString, metricsRefreshKey]);
+                if (!data?.global || !Array.isArray(data.projected) || !Array.isArray(data.collected) ||
+                    !Array.isArray(data.yearlyBreakdown) || !Array.isArray(data.yearlyBilled)) throw new Error();
+                if (!signal.aborted) setMonthly({ key: metricsKey, data });
+            })
+            .catch(() => { if (!signal.aborted) setMonthly({ key: metricsKey, data: null }); });
+        return () => controller.abort();
+    }, [groupId, monthString, metricsKey, needsMetrics]);
 
     // The adjustment modal can be opened from this section or from the sibling
     // distribution report. Refresh either way, without involving liquidity.
@@ -120,49 +247,9 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
         };
     }, [groupId]);
 
-    const computeMonthlyNet = (data: MonthlyMetrics) => {
-        const assignedCash = (data.collected || []).reduce(
-            (sum, row) => sum + Number(row.total_collected || 0) + Number(row.total_fines || 0), 0,
-        );
-        const totalCollectedLocal = data.cashReconciliation?.voucherTotal ?? assignedCash;
-
-        const disbursed = data.global?.monthlyDisbursed || 0;
-        const liquidityNet = data.global?.monthlyLiquidityNet || 0;
-        return totalCollectedLocal - disbursed + liquidityNet - (data.global?.closeoutPayoutsMonthly || 0) - (data.global?.adminFeePayoutsMonthly || 0) - (data.global?.somaFinesMonthly || 0);
-    };
-
-    // Arrastre: suma neta desde Enero hasta el mes anterior (mismo año)
-    useEffect(() => {
-        if (!groupId) return;
-        let cancelled = false;
-        const year = selectedYear;
-        const currentMonthIdx = selectedMonthIndex; // 0-based
-
-        const fetchCarryover = async () => {
-            setCarryoverPrevMonth(null);
-            try {
-                const months = Array.from({ length: currentMonthIdx }, (_, m) => `${year}-${String(m + 1).padStart(2, '0')}`);
-                const results = await Promise.all(months.map(async (ms) => {
-                    const res = await fetch(`/api/admin/charges/group/${groupId}/metrics/${ms}`);
-                    if (!res.ok) throw new Error('Failed to fetch carryover metrics');
-                    const data: MonthlyMetrics = await res.json();
-                    return computeMonthlyNet(data);
-                }));
-                const carry = results.reduce((acc, n) => acc + n, 0);
-                if (!cancelled) setCarryoverPrevMonth(carry);
-            } catch (err) {
-                console.error('Failed to fetch carryover:', err);
-                if (!cancelled) setCarryoverPrevMonth(0);
-            }
-        };
-
-        fetchCarryover();
-        return () => {
-            cancelled = true;
-        };
-    }, [groupId, selectedYear, selectedMonthIndex, metricsRefreshKey]);
-
-    const fmt = embedded ? mobileDollars : (n: number) => '$' + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const carryoverPrevMonth = current?.opening ?? null;
+    const availableCapital = current?.closing;
+    const fmt = embedded ? mobileDollars : webDollars;
 
     const getProjected = (typeOptions: readonly string[]) => {
         if (!metrics) return 0;
@@ -222,11 +309,6 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
     const displayedInterestExpectedMonth = Math.max(0, interes.proj + (monthlySimulation?.planned || 0));
     const monthlyDisbursed = metrics?.global.monthlyDisbursed || 0;
     const remainingBalance = metrics?.global.remainingBalance || 0;
-    const monthlyLiquidityNet = metrics?.global.monthlyLiquidityNet || 0;
-    const monthlyCloseoutPayouts = metrics?.global.closeoutPayoutsMonthly || 0;
-    const monthlyAdminFeePayouts = metrics?.global.adminFeePayoutsMonthly || 0;
-    const monthlySomaFines = metrics?.global.somaFinesMonthly || 0;
-
     const totalProjectedMonth = cuotas.proj + agasajos.proj + capital.proj + interes.proj + gestion.proj + multasCongeladas.proj + otros.proj;
     const totalCashAssigned = cuotas.cash + agasajos.cash + capital.cash + interes.cash + gestion.cash + cashFines + otros.cash;
     const totalSettled = cuotas.settled + agasajos.settled + capital.settled + interes.settled + gestion.settled + settledFines + otros.settled;
@@ -234,58 +316,8 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
     const cashReconciliation = metrics?.cashReconciliation;
     const monthlyCash = cashReconciliation?.voucherTotal ?? totalCashAssigned;
     const pctOverall = totalProjectedMonth > 0 ? Math.min((totalCoveredMonth / totalProjectedMonth) * 100, 100) : 0;
-    const netChangeThisMonth = monthlyCash - monthlyDisbursed + monthlyLiquidityNet - monthlyCloseoutPayouts - monthlyAdminFeePayouts - monthlySomaFines;
-    const availableCapital = (carryoverPrevMonth ?? 0) + netChangeThisMonth;
-
     const conceptVisible = (key: string, ...values: number[]) => groupConfig === undefined || !!groupConfig[key]?.enabled || values.some(value => Math.abs(value) > 0.009);
     const loansVisible = conceptVisible('loans', monthlyDisbursed, remainingBalance, capital.coll, capital.proj, displayedInterestMonth, displayedInterestExpectedMonth);
-
-    const CompactMetric = ({ icon: Icon, label, proj, coll, cash, settled, color, paidOff, paidOffAmount, onClick, simulation, showBreakdown = true }: {
-        icon: LucideIcon; label: string; proj: number; coll: number; cash: number; settled: number;
-        color: { bg: string; text: string; bar: string };
-        paidOff?: boolean; paidOffAmount?: number; onClick?: () => void; simulation?: boolean; showBreakdown?: boolean;
-    }) => {
-        const pct = proj > 0 ? (coll / proj) * 100 : 0;
-        const bounded = Math.min(pct, 100);
-        if (paidOff) {
-            return (
-                <div onClick={onClick} className={`bg-emerald-50/60 rounded-2xl border border-emerald-100 p-4 ${onClick ? 'cursor-pointer transition hover:shadow-md' : ''}`}>
-                    <div className="flex items-center gap-2.5 mb-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${color.bg}`}>
-                            <Icon className={`w-4 h-4 ${color.text}`} />
-                        </div>
-                        <span className="text-[11px] font-black uppercase tracking-widest text-slate-500 leading-tight">{label}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 mb-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span className="text-sm font-black text-emerald-700 tracking-tight">Pagado a totalidad</span>
-                    </div>
-                    <p className="text-[10px] font-semibold text-slate-400">Fondo completado: {fmt(paidOffAmount ?? coll)}</p>
-                    {settled > 0.009 && <p className="mt-1 text-[10px] text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
-                </div>
-            );
-        }
-        return (
-            <div onClick={onClick} className={`bg-white rounded-2xl border border-slate-100 p-4 transition-all hover:shadow-md ${onClick ? 'cursor-pointer' : ''}`}>
-                <div className="flex items-center gap-2.5 mb-3">
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${color.bg}`}>
-                        <Icon className={`w-4 h-4 ${color.text}`} />
-                    </div>
-                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-500 leading-tight">{label}</span>
-                </div>
-                <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-xl font-black text-slate-800 tracking-tight">{fmt(coll)}</span>
-                    <span className={`text-[10px] font-bold ${pct >= 100 ? 'text-emerald-600' : 'text-amber-600'}`}>{pct.toFixed(0)}%</span>
-                </div>
-                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1.5">
-                    <div className={`h-full rounded-full transition-all duration-1000 ${pct >= 100 ? 'bg-emerald-500' : color.bar}`} style={{ width: `${Math.max(bounded, 2)}%` }} />
-                </div>
-                <p className="text-[10px] font-semibold text-slate-400">Previsto este mes: {fmt(proj)}</p>
-                {simulation && <p className="mt-1 text-[10px] font-semibold text-amber-700">Simulación · no modifica la caja</p>}
-                {showBreakdown && settled > 0.009 && <p className="mt-1 text-[10px] font-semibold text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
-            </div>
-        );
-    };
 
     // Yearly helpers
     const getYearlyCollected = (types: readonly string[]) => {
@@ -319,10 +351,29 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
     // Un fondo completo no debe ocultar un cobro ocurrido en el mes seleccionado.
     const agasajoFullyPaid = agasajos.proj === 0 && agasajos.coll < 0.01 && agasajoYearBilled > 0;
 
+    const errorNotice = (text: string) => (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2 text-sm text-slate-700">
+            {text}
+            <button type="button" className="min-h-11 font-bold text-[#1E4D2B]" onClick={retry}>Reintentar</button>
+        </div>
+    );
     return (
-        <div className="space-y-6 animate-in fade-in duration-500 max-w-7xl mx-auto pb-8">
+        <div className="mx-auto max-w-7xl space-y-4 pb-8">
             {embedded ? (
-                <h2 className="font-display text-[22px] font-extrabold text-[#13251A]">Resumen financiero</h2>
+                <div className="space-y-2">
+                    <div role="group" aria-label="Informes" className="flex rounded-2xl bg-[#E5EAE3] p-1">
+                        {([['month', 'Resumen'], ['entries', 'Movimientos'], ['year', 'Año']] as const).map(([id, label]) => (
+                            <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
+                                className="min-h-11 min-w-0 flex-auto rounded-xl px-1.5 text-sm font-bold text-[#435448] aria-pressed:bg-white aria-pressed:text-[#19472D] aria-pressed:shadow-sm">{label}</button>
+                        ))}
+                    </div>
+                    {section === 'month' && <div className="flex items-center justify-between text-[#19472D]">
+                        <button aria-label="Mes anterior" disabled={selectedMonthIndex === 0} onClick={() => navigateMonth('prev')} className="grid size-11 place-items-center rounded-xl active:bg-white disabled:opacity-25"><ArrowLeft size={20} /></button>
+                        <h2 className="font-display text-xl font-bold">{MONTH_NAMES[selectedMonthIndex]} {selectedYear}</h2>
+                        <button aria-label="Mes siguiente" disabled={selectedMonthIndex === 11} onClick={() => navigateMonth('next')} className="grid size-11 place-items-center rounded-xl active:bg-white disabled:opacity-25"><ArrowRight size={20} /></button>
+                    </div>}
+                    {section === 'year' && annualAction}
+                </div>
             ) : (
             <div>
                 <h2 className="text-3xl font-black text-slate-800 tracking-tighter flex items-center gap-3">
@@ -333,25 +384,27 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
             </div>
             )}
 
-            {/* SECTION 1: Global Status */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {ledgerFailed && (!embedded || section !== 'year') && errorNotice('No se pudo consultar el saldo de caja.')}
+            {!metrics && !isLoading && (!embedded || section !== 'entries') && errorNotice('No se pudieron cargar los cargos del ciclo.')}
+            {(!embedded || section === 'month') && <div className={embedded ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}>
                 {embedded ? (
-                    <button type="button" onClick={() => setShowLiquidityModal(true)}
-                        className="rounded-[26px] bg-[#1E4D2B] p-5 text-left text-white">
-                        <span className="block text-xs font-bold uppercase tracking-widest text-[#E9D9AE]">Capital disponible</span>
-                        <span className="mt-1 block font-display text-3xl font-extrabold tabular-nums">
-                            {isLoading || carryoverPrevMonth === null ? '…' : fmt(availableCapital)}
-                        </span>
-                        <span className="mt-2 block text-sm leading-5 text-white/90">
-                            Saldo anterior {carryoverPrevMonth === null ? '…' : fmt(carryoverPrevMonth)} más ingresos de {MONTH_NAMES[selectedDate.getMonth()].toLowerCase()}, menos administración, préstamos, movimientos y devoluciones.
-                        </span>
-                        <span className="mt-3 flex items-center justify-between border-t border-white/25 pt-3 font-bold">
-                            Ver detalle y ajustes <ArrowRight size={18} aria-hidden />
-                        </span>
-                    </button>
+                    <section className="overflow-hidden rounded-[24px] bg-[#19472D] text-white">
+                        <div className="px-5 pt-4">
+                            <p className="text-xs font-bold uppercase tracking-widest text-[#F4D99B]">Saldo de caja</p>
+                            <p className="mt-1 break-words font-display text-3xl font-extrabold tabular-nums">{current ? fmt(current.closing) : '—'}</p>
+                            <p className="text-sm text-white/85">Al iniciar el mes {current ? fmt(current.opening) : '—'}</p>
+                            <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-white/20 py-3">
+                                <div><dt className="text-sm text-white/85">Entradas</dt><dd className="break-words text-lg font-bold tabular-nums">{current ? fmt(current.income) : '—'}</dd></div>
+                                <div><dt className="text-sm text-white/85">Salidas</dt><dd className="break-words text-lg font-bold tabular-nums">{current ? fmt(current.outflow) : '—'}</dd></div>
+                            </dl>
+                        </div>
+                        <button disabled={!current} onClick={() => setShowLiquidityModal(true)} className="flex min-h-12 w-full items-center justify-between bg-black/10 px-5 text-sm font-bold disabled:opacity-60">
+                            Detalle y ajustes de caja <ArrowRight size={18} aria-hidden />
+                        </button>
+                    </section>
                 ) : (
                 <div
-                    onClick={() => setShowLiquidityModal(true)}
+                    onClick={() => current && setShowLiquidityModal(true)}
                     className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-5 relative overflow-hidden shadow-xl shadow-slate-900/10 text-left transition-all hover:scale-[1.01] active:scale-95 group/card cursor-pointer select-none"
                 >
                     <div className="absolute -right-6 -top-6 w-28 h-28 bg-emerald-500/20 blur-3xl rounded-full mix-blend-screen pointer-events-none group-hover/card:bg-emerald-500/30 transition-all" />
@@ -365,7 +418,7 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                             </div>
                         </div>
                         <p className="text-3xl font-black text-white mt-2 tracking-tighter">
-                            {(isLoading || carryoverPrevMonth === null) ? '...' : fmt(availableCapital)}
+                            {availableCapital === undefined ? '—' : fmt(availableCapital)}
                         </p>
                         <p className="text-[10px] font-medium text-slate-400 mt-1">
                             Arrastre: {(carryoverPrevMonth === null) ? '...' : fmt(carryoverPrevMonth)} + (Ingresos {MONTH_NAMES[selectedDate.getMonth()]} − Admin − Préstamos − Movimientos − Devoluciones)
@@ -377,7 +430,11 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                     </div>
                 </div>
                 )}
-                {loansVisible && <>
+                {embedded && loansVisible && metrics && <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E4E1D6] bg-white p-4 text-sm text-[#46574C]">
+                    <div><dt>Prestado</dt><dd className="mt-1 break-words text-lg font-bold tabular-nums text-[#13251A]">{fmt(monthlyDisbursed)}</dd></div>
+                    <div><dt>Por recuperar</dt><dd className="mt-1 break-words text-lg font-bold tabular-nums text-[#13251A]">{fmt(remainingBalance)}</dd></div>
+                </dl>}
+                {!embedded && loansVisible && metrics && <>
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
                     <p className="text-rose-600 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
                         <ArrowRight className="w-3.5 h-3.5" /> Prestado en {MONTH_NAMES[selectedDate.getMonth()]}
@@ -393,22 +450,24 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                     <p className="text-[10px] font-medium text-slate-500 mt-1">Capital que falta por recuperar en préstamos activos.</p>
                 </div>
                 </>}
-            </div>
+            </div>}
 
             {/* Estado de cuenta de la caja: cada pago, préstamo y movimiento con el saldo que dejó. */}
-            {groupId && (
+            {groupId && !ledgerFailed && (!embedded || section === 'entries') && (
                 <CashStatement
                     groupId={groupId}
                     year={selectedYear}
                     monthIndex={selectedMonthIndex}
-                    refreshKey={metricsRefreshKey}
+                    data={statement}
                     onNavigate={navigateMonth}
                     onChanged={() => setMetricsRefreshKey(k => k + 1)}
                 />
             )}
 
             {/* SECTION 2: Monthly Performance */}
+            {(!embedded || section === 'month') && (isLoading || metrics) && (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                {embedded ? <h3 className="px-4 pt-4 text-lg font-bold text-[#13251A]">Cobros del mes</h3> : (
                 <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
                     <button onClick={() => navigateMonth('prev')} disabled={selectedMonthIndex === 0} className="flex h-11 w-11 items-center justify-center hover:bg-white hover:shadow-sm rounded-xl transition-all text-slate-500 hover:text-slate-800 border border-transparent hover:border-slate-200 disabled:opacity-30">
                         <ArrowLeft className="w-4 h-4" />
@@ -423,12 +482,23 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                         <ArrowRight className="w-4 h-4" />
                     </button>
                 </div>
+                )}
                 {isLoading ? (
                     <div className="h-40 flex items-center justify-center">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
                     </div>
                 ) : (
-                    <div className="p-5">
+                    <div className={embedded ? 'px-4 pb-2' : 'p-5'}>
+                        {embedded ? <div className="pb-3 pt-2">
+                            <div className="flex flex-wrap items-baseline justify-between gap-1">
+                                <span className="font-display text-xl font-bold text-[#19472D]">{fmt(totalCoveredMonth)} registrados</span>
+                                <span className="text-sm text-[#536358]">de {fmt(totalProjectedMonth)} previstos</span>
+                            </div>
+                            {totalProjectedMonth > 0 && <div className="my-2 h-2 overflow-hidden rounded-full bg-[#E8EEE9]">
+                                <div className="h-full rounded-full bg-[#387946]" style={{ width: `${pctOverall}%` }} />
+                            </div>}
+                            <p className="text-sm text-[#536358]">Por fecha del comprobante{totalSettled > 0 ? ` · Ahorro previo ${fmt(totalSettled)}` : ''}</p>
+                        </div> : <>
                         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                             <div className="flex items-center gap-2">
                                 <Target className="w-4 h-4 text-slate-400" />
@@ -445,13 +515,14 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                             </div>
                         </div>
                         <p className="-mt-2 mb-4 text-xs text-slate-600">Comprobantes {fmt(monthlyCash)} · Ahorro previo {fmt(totalSettled)}</p>
+                        </>}
                         {/* Filas completas: la última fila se reparte el ancho (5 tarjetas = 3 + 2, nunca un hueco). */}
-                        <div className="flex flex-wrap gap-3 [&>*]:min-w-[240px] [&>*]:flex-1 [&>*]:basis-[calc(33.333%-0.5rem)]">
+                        <div className={embedded ? 'block' : 'flex flex-wrap gap-3 [&>*]:min-w-[240px] [&>*]:flex-1 [&>*]:basis-[calc(33.333%-0.5rem)]'}>
                             {conceptVisible('fees', cuotas.coll, cuotas.proj) && <CompactMetric icon={DollarSign} label="Cuotas" proj={cuotas.proj} coll={cuotas.coll} cash={cuotas.cash} settled={cuotas.settled} color={{ bg: 'bg-emerald-50', text: 'text-emerald-500', bar: 'bg-emerald-400' }} />}
-                            {conceptVisible('loans', capital.coll, capital.proj, displayedInterestMonth, displayedInterestExpectedMonth) && <CompactMetric icon={Landmark} label="Capital Préstamos" proj={capital.proj} coll={capital.coll} cash={capital.cash} settled={capital.settled} color={{ bg: 'bg-sky-50', text: 'text-sky-500', bar: 'bg-sky-400' }} />}
-                            {conceptVisible('loans', capital.coll, capital.proj, displayedInterestMonth, displayedInterestExpectedMonth) && <CompactMetric icon={Percent} label="Interés Préstamos" proj={displayedInterestExpectedMonth} coll={displayedInterestMonth} cash={interes.cash} settled={interes.settled} color={{ bg: 'bg-amber-50', text: 'text-amber-500', bar: 'bg-amber-400' }} onClick={() => setShowInterestAdjustments(true)} simulation={hasMonthlySimulation} showBreakdown={false} />}
+                            {conceptVisible('loans', capital.coll, capital.proj, displayedInterestMonth, displayedInterestExpectedMonth) && <CompactMetric icon={Landmark} label={embedded ? "Capital de préstamos" : "Capital Préstamos"} proj={capital.proj} coll={capital.coll} cash={capital.cash} settled={capital.settled} color={{ bg: 'bg-sky-50', text: 'text-sky-500', bar: 'bg-sky-400' }} />}
+                            {conceptVisible('loans', capital.coll, capital.proj, displayedInterestMonth, displayedInterestExpectedMonth) && <CompactMetric icon={Percent} label={embedded ? "Intereses" : "Interés Préstamos"} proj={displayedInterestExpectedMonth} coll={displayedInterestMonth} cash={interes.cash} settled={interes.settled} color={{ bg: 'bg-amber-50', text: 'text-amber-500', bar: 'bg-amber-400' }} onClick={() => setShowInterestAdjustments(true)} simulation={hasMonthlySimulation} showBreakdown={false} />}
                             {conceptVisible('agasajo', agasajos.coll, agasajos.proj, agasajoYearBilled) && <CompactMetric icon={Gift} label="Agasajos" proj={agasajos.proj} coll={agasajos.coll} cash={agasajos.cash} settled={agasajos.settled} color={{ bg: 'bg-violet-50', text: 'text-violet-500', bar: 'bg-violet-400' }} paidOff={agasajoFullyPaid} paidOffAmount={agasajoYearBilled} />}
-                            {conceptVisible('adminFee', gestion.coll, gestion.proj) && <CompactMetric icon={Briefcase} label="Gastos Admin" proj={gestion.proj} coll={gestion.coll} cash={gestion.cash} settled={gestion.settled} color={{ bg: 'bg-slate-100', text: 'text-slate-400', bar: 'bg-slate-400' }} />}
+                            {conceptVisible('adminFee', gestion.coll, gestion.proj) && <CompactMetric icon={Briefcase} label={embedded ? "Gestión" : "Gastos Admin"} proj={gestion.proj} coll={gestion.coll} cash={gestion.cash} settled={gestion.settled} color={{ bg: 'bg-slate-100', text: 'text-slate-400', bar: 'bg-slate-400' }} />}
                             {(Math.abs(otros.proj) > 0.009 || Math.abs(otherCovered) > 0.009) && <CompactMetric icon={Banknote} label="Otros cobros" proj={otros.proj} coll={otherCovered} cash={otros.cash} settled={otros.settled} color={{ bg: 'bg-slate-100', text: 'text-slate-600', bar: 'bg-slate-500' }} />}
                             {totalFines > 0 && (
                                 <div className="bg-rose-50/60 rounded-2xl border border-rose-100 p-4">
@@ -466,10 +537,11 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                         </div>
                     </div>
                 )}
-            </div>
+            </div>)}
+            {embedded && section === 'year' && isLoading && <p role="status">Cargando el año…</p>}
 
             {/* SECTION 3: Yearly Accumulated — collected / expected */}
-            {!isLoading && metrics?.yearlyBreakdown && (() => {
+            {(!embedded || section === 'year') && !isLoading && metrics?.yearlyBreakdown && (() => {
                 const yCuotasCash = getYearlyCollected(CHARGE_TYPE_ALIASES.cuota);
                 const yCuotasSettled = getYearlySettled(CHARGE_TYPE_ALIASES.cuota);
                 const yCuotas = yCuotasCash + yCuotasSettled;
@@ -497,50 +569,26 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                 const displayedInterestYear = Math.max(0, yInteres + (yearlySimulation?.collected || 0));
                 const displayedInterestExpectedYear = Math.max(0, yInteresExp + (yearlySimulation?.planned || 0));
 
-                const YearlyCard = ({ icon: Icon, label, collected, expected, cash, settled, color, onClick, simulation, showBreakdown = true }: {
-                    icon: LucideIcon; label: string; collected: number; expected: number; cash: number; settled: number; color: string; onClick?: () => void; simulation?: boolean; showBreakdown?: boolean;
-                }) => {
-                    const pct = expected > 0 ? Math.min((collected / expected) * 100, 100) : 0;
-                    return (
-                        <div onClick={onClick} className={`rounded-xl border border-slate-100 bg-slate-50/50 p-3 ${onClick ? 'cursor-pointer transition hover:shadow-md' : ''}`}>
-                            <div className="flex items-center gap-2 mb-2">
-                                <Icon className={`w-3.5 h-3.5 ${color}`} />
-                                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">{label}</span>
-                            </div>
-                            <div className="flex flex-wrap items-baseline gap-x-1.5">
-                                <span className={`text-lg font-black tracking-tight ${color}`}>{fmt(collected)}</span>
-                                <span className="text-xs font-bold text-slate-300">/</span>
-                                <span className="text-xs font-bold text-slate-400">{fmt(expected)}</span>
-                            </div>
-                            <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden mt-2">
-                                <div className={`h-full rounded-full transition-all duration-1000 ${pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-400'}`} style={{ width: `${Math.max(pct, 2)}%` }} />
-                            </div>
-                            {simulation && <p className="mt-2 text-[10px] font-semibold text-amber-700">Simulación · no modifica la caja</p>}
-                            {showBreakdown && settled > 0.009 && <p className="mt-2 text-[10px] text-slate-600">Comprobantes {fmt(cash)} · Liquidaciones {fmt(settled)}</p>}
-                        </div>
-                    );
-                };
-
                 return (
                     <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
                         <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                            <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 <Wallet className="w-4 h-4 shrink-0 text-indigo-600" />
-                                <h3 className="text-sm font-black text-slate-700 tracking-tight">Cargos cubiertos {selectedDate.getFullYear()}</h3>
+                                <h3 className="text-sm font-black text-slate-700 tracking-tight">Cobros y liquidaciones de {selectedDate.getFullYear()}</h3>
                                 <span className="hidden text-[10px] font-bold text-slate-400 uppercase tracking-wider sm:inline">|</span>
-                                <span className="hidden text-[10px] font-bold text-slate-400 uppercase tracking-wider sm:inline">Sin capital de préstamos ni gestión</span>
+                                <span className="w-full text-xs font-medium text-slate-600">Excluye capital de préstamos y gestión.</span>
                             </div>
                             <div className="flex items-baseline gap-1.5">
                                 <span className="text-lg font-black text-slate-800 tracking-tighter">{fmt(yTotal)}</span>
                                 <span className="text-xs font-bold text-slate-300">/</span>
-                                <span className="text-xs font-bold text-slate-400">{fmt(yTotalExp)}</span>
+                                <span className="text-sm font-semibold text-slate-600">{fmt(yTotalExp)}</span>
                             </div>
                         </div>
-                        <div className="flex flex-wrap gap-3 p-4 [&>*]:min-w-[150px] [&>*]:flex-1 [&>*]:basis-[calc(20%-0.75rem)]">
+                        <div className={embedded ? 'px-4 pb-2' : 'flex flex-wrap gap-3 p-4 [&>*]:min-w-[150px] [&>*]:flex-1 [&>*]:basis-[calc(20%-0.75rem)]'}>
                             {conceptVisible('fees', yCuotas, yCuotasExp) && <YearlyCard icon={DollarSign} label="Cuotas" collected={yCuotas} expected={yCuotasExp} cash={yCuotasCash} settled={yCuotasSettled} color="text-emerald-600" />}
                             {conceptVisible('loans', displayedInterestYear, displayedInterestExpectedYear) && <YearlyCard icon={Percent} label="Intereses" collected={displayedInterestYear} expected={displayedInterestExpectedYear} cash={yInteresCash} settled={yInteresSettled} color="text-amber-600" onClick={() => setShowInterestAdjustments(true)} simulation={hasYearlySimulation} showBreakdown={false} />}
                             {conceptVisible('agasajo', yAgasajos, yAgasajosExp) && <YearlyCard icon={Gift} label="Agasajos" collected={yAgasajos} expected={yAgasajosExp} cash={yAgasajosCash} settled={yAgasajosSettled} color="text-violet-600" />}
-                            {conceptVisible('adminFee', yAdmin, yAdminExp) && <YearlyCard icon={Briefcase} label="Gastos Admin" collected={yAdmin} expected={yAdminExp} cash={yAdminCash} settled={yAdminSettled} color="text-slate-500" />}
+                            {conceptVisible('adminFee', yAdmin, yAdminExp) && <YearlyCard icon={Briefcase} label={embedded ? "Gestión" : "Gastos Admin"} collected={yAdmin} expected={yAdminExp} cash={yAdminCash} settled={yAdminSettled} color="text-slate-500" />}
                             {(yMultas > 0 || yFineChargesExp > 0) && <div className="rounded-xl p-3 border border-rose-100 bg-rose-50/50">
                                 <div className="flex items-center gap-2 mb-2">
                                     <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
@@ -554,7 +602,7 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                 );
             })()}
 
-            {groupId && (
+            {groupId && showLiquidityModal && (
                 <LiquidityDetailModal
                     isOpen={showLiquidityModal}
                     onClose={() => setShowLiquidityModal(false)}
@@ -565,7 +613,7 @@ export default function GeneralSummaryTab({ groupId, cycleYear, groupConfig }: G
                     onRefresh={() => setMetricsRefreshKey(k => k + 1)}
                 />
             )}
-            {groupId && <InterestAdjustmentsModal isOpen={showInterestAdjustments} onClose={() => setShowInterestAdjustments(false)} groupId={groupId} year={selectedDate.getFullYear()} />}
+            {groupId && showInterestAdjustments && <InterestAdjustmentsModal isOpen={showInterestAdjustments} onClose={() => setShowInterestAdjustments(false)} groupId={groupId} year={selectedDate.getFullYear()} />}
         </div>
     );
 }
