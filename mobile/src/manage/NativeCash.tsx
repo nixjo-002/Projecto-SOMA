@@ -62,9 +62,10 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const [searching, setSearching] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
-  const stacked = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
+  const compact = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
   const month = data && cashMonth(data, search.period);
   const period = month?.period;
+  const stacked = compact || (!!period && (width - 48) / fontScale < 465);
   const ordered = useMemo(() => data ? cashRows(data, filter, period) : [], [data, filter, period]);
   const rows = useMemo(() => query.trim() ? filterCash(ordered, query, "all") : ordered, [ordered, query]);
   const today = data?.today ?? "";
@@ -90,7 +91,8 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const index = month ? months.indexOf(month) : -1;
   const filters = month ? [
     ["all", "Todos", t.members],
-    ["pending", "Pendientes", month.assigned - month.complete],
+    ["unpaid", "Sin pago", month.assigned - month.complete - month.partial],
+    ["partial", "Parciales", month.partial],
     ["complete", "Pagados", month.complete],
   ] as const : [
     ["all", "Todos", t.members],
@@ -142,6 +144,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         <ManualPayment
           session={session}
           member={payment}
+          period={movements ? undefined : period}
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => pay("")}
@@ -287,7 +290,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
             query.trim() ? (
               <Empty title="Sin coincidencias" text={filter === "all" ? "Prueba con otro apellido o nombre." : "Prueba con Todos o cambia la búsqueda."} />
             ) : month && t.members ? (
-              <Empty title={filter === "pending" ? "Sin pendientes este mes" : "Aún no hay pagos completos"}
+              <Empty title={filter === "unpaid" ? "Nadie con cargos sin abonar" : filter === "partial" ? "Sin pagos parciales este mes" : "Aún no hay pagos completos"}
                 text="En Todos puedes ver el estado de cada socio." />
             ) : (
               <Empty
@@ -468,6 +471,13 @@ function MemberSheet({
                   {entry && period ? <>
                     <Text style={st.heroEyebrow}>{periodName(period).toUpperCase()}</Text>
                     <Text style={st.heroText}>{periodDetail(entry)}</Text>
+                    {entry.pending > 0 && entry.applied > 0 && !!entry.total && (
+                      <View accessible accessibilityRole="progressbar" accessibilityLabel="Pago del mes"
+                        accessibilityValue={{ min: 0, max: 100, now: Math.round(entry.applied / entry.total * 100) }}
+                        style={{ height: 6, backgroundColor: "#ffffff38", borderRadius: 3, overflow: "hidden" }}>
+                        <View style={{ height: 6, backgroundColor: brand.goldSoft, width: `${entry.applied / entry.total * 100}%` }} />
+                      </View>
+                    )}
                     <View style={st.heroStats}>
                       <Stat label="Pagado" value={money(entry.applied)} />
                       <Stat label="Falta" value={money(entry.pending)} />
@@ -527,7 +537,7 @@ function MemberSheet({
         {row && view && verified && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
             <ActionButton icon="cash-outline" onPress={() => onPay(row.id)}
-              label={unresolved ? "Comprobar registro" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
+              label={unresolved ? "Comprobar registro" : entry && entry.pending > 0 ? "Registrar abono o pago" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
           </View>
         ) : null}
       </View>

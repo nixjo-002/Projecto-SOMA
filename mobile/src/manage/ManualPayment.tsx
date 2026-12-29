@@ -24,14 +24,15 @@ import {
   Sheet,
   TextBox,
 } from "../member/finance/kit";
-import { money, shortDay } from "../member/format";
+import { money, shortDay, periodName } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
+import { paymentWindow, periodBalances, cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
   slug?: string;
   member: string;
+  period?: string;
   initial?: string;
   demo?: PaymentInfo;
   context?: MobileReceipt;
@@ -128,6 +129,12 @@ export function ManualPayment(props: Props) {
   const [opened, setOpened] = useState<string[]>([member]);
   const plan = paymentDistribution(data, member, total, edits);
   const { values, sections } = plan;
+  const preview = (section: typeof sections[number]) => !section.invalid && !plan.duplicate &&
+    periodBalances(section.lines, values).map(m => (
+      <Text key={m.period} style={s.name} accessibilityLiveRegion="polite">
+        {periodName(m.period)} · {m.remaining ? "Quedarán " + dollars(m.remaining) + " por pagar" : "Pago completo"}
+      </Text>
+    ));
   const ready =
     plan.valid &&
     !picking &&
@@ -327,7 +334,7 @@ export function ManualPayment(props: Props) {
                   <View style={{ flex: 1 }}>
                     <Text style={s.name}>{l.label}</Text>
                     <Text style={s.caption}>
-                      {shortDay(l.day)}
+                      {periodName(l.period)} · Vence el {shortDay(l.day)}
                       {l.day > data.today ? " · Anticipo" : ""}
                     </Text>
                     {l.cents > l.base && (
@@ -337,7 +344,7 @@ export function ManualPayment(props: Props) {
                   <Text style={s.name}>{dollars(l.cents)}</Text>
                 </View>
               ))}
-                  <Text style={s.caption}>Saldo estimado del ciclo · {dollars(section.balance)}</Text>
+                  {preview(section)}
                 </View>
               ))}
             </View>
@@ -456,7 +463,7 @@ export function ManualPayment(props: Props) {
                         : `Exceso de ${dollars(-plan.left)}`}
               </Text>
               <Text style={s.caption}>
-                Primero se cubren los vencimientos más antiguos. Cada abono cubre el cargo y después su multa.
+                Se sugieren primero los cargos vencidos y los de hoy. Los anticipos los eliges tú.
               </Text>
               {edits && <GhostButton label="Restablecer sugerencia" onPress={() => ask({ title: "¿Restablecer la sugerencia?", message: "Se reemplazará el reparto manual por los cargos exigibles del remitente.", actions: [{ label: "Restablecer", onPress: () => change(null) }, { label: "Cancelar", tone: "cancel" }] })} />}
               {plan.duplicate && <FormError text="Hay cargos repetidos. Cierra y vuelve a abrir el comprobante antes de continuar." />}
@@ -467,9 +474,11 @@ export function ManualPayment(props: Props) {
               </Text>}
               {sections.map((section, index) => {
                 const expanded = future.includes(section.id);
+                const window = paymentWindow(section.lines, data.today, index === 0 ? props.period : undefined);
+                const visible = expanded ? section.lines : window.visible;
                 const open = sections.length === 1 || opened.includes(section.id);
                 const hasFutureError = section.invalid && section.lines.some(line =>
-                  line.day > data.today && lineError(line, values[line.id] ?? ""));
+                  line.day > data.today && line.period !== window.focus && lineError(line, values[line.id] ?? ""));
                 const fill = !plan.invalid && (!index || (plan.linked && !sections[0].due))
                   ? Math.min(plan.left, section.due) : 0;
                 const showFill = fill > 0 && (sections.length > 1 || section.lines.length > 1);
@@ -503,11 +512,12 @@ export function ManualPayment(props: Props) {
                     </Tap>}
                     {undo?.id === section.id && <GhostButton label="Deshacer último abono"
                       onPress={() => change(undo.values)} />}
-                    {open && !section.lines.some(l => l.day <= data.today || expanded) &&
-                      <Text style={s.caption}>Sin cargos exigibles hoy.</Text>}
-                    {open && section.lines
-                      .filter((l) => l.day <= data.today || expanded)
-                      .map((l) => {
+                    {open && !visible.length && <Text style={s.caption}>
+                      {window.focus ? "Sin saldo pendiente en " + periodName(window.focus) + "." : "Sin cargos exigibles hoy."}
+                    </Text>}
+                    {open && visible.some(l => l.day > data.today) && plan.left > 0 && !plan.invalid &&
+                      <Text style={s.caption}>Para pagar antes del vencimiento, elige el cargo y toca Añadir. Puedes abonar solo una parte.</Text>}
+                    {open && visible.map((l) => {
                         const value = values[l.id] ?? "";
                         const assigned = cents(value);
                         const target = quickAmount(l, value, plan.left);
@@ -518,7 +528,7 @@ export function ManualPayment(props: Props) {
                           <View style={{ flex: 1, gap: 3 }}>
                             <Text style={s.name}>{l.label}</Text>
                             <Text style={s.caption}>
-                              {shortDay(l.day)} · {dollars(l.base + l.fine)}
+                              {periodName(l.period)} · {dollars(l.base + l.fine)}{"\n"}Vence el {shortDay(l.day)}
                               {l.day > data.today ? " · Futuro" : ""}
                             </Text>
                             {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
@@ -551,9 +561,9 @@ export function ManualPayment(props: Props) {
                         </View>}
                         </View>;
                       })}
-                    {open && section.lines.some(l => l.day > data.today) &&
-                      <GhostButton label={expanded ? "Ocultar cargos futuros" : hasFutureError ? "Corregir cargos futuros" : section.advance > 0
-                        ? "Ver anticipos · " + dollars(section.advance) : "Mostrar cargos futuros"}
+                    {open && preview(section)}
+                    {open && window.hasOther &&
+                      <GhostButton label={expanded ? "Ocultar otros meses" : hasFutureError ? "Corregir cargos futuros" : "Ver otros meses"}
                         onPress={() => expand(expanded ? future.filter(id => id !== section.id) : [...future, section.id])} />}
                   </View>
                 );

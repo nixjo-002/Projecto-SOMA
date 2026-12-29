@@ -13,6 +13,8 @@ export type CashMemberState = 'overdue' | 'due' | 'clear';
 
 export interface CashPeriod {
     adminApplied: number;
+    total: number;
+    dueAmount: number;
     applied: number;
     pending: number;
     overdue: number;
@@ -28,17 +30,24 @@ export function cashPeriods(charges: EnrichedCharge[], year: number) {
         const applied = roundMoney(c.paidNum + (Number(c.fine_amount) || 0));
         const pending = c.liveStatus === 'paid' ? 0 : c.totalPending;
         if (!applied && !pending) continue;
-        const item = periods[c.period] ??= { adminApplied: 0, applied: 0, pending: 0, overdue: 0, lastDay: null, dueDay: null };
+        const item = periods[c.period] ??= { total: 0, dueAmount: 0, adminApplied: 0, applied: 0, pending: 0, overdue: 0, lastDay: null, dueDay: null };
         if (c.type === 'adminFee') item.adminApplied = roundMoney(item.adminApplied + applied);
         item.applied = roundMoney(item.applied + applied);
         item.pending = roundMoney(item.pending + pending);
+        item.total = roundMoney(item.applied + item.pending);
         if (c.liveStatus === 'overdue') item.overdue = roundMoney(item.overdue + pending);
         if (pending) {
             const day = ecuadorDay(c.shownDue ?? c.due_date);
-            if (!item.dueDay || day < item.dueDay) item.dueDay = day;
+            if (!item.dueDay || day < item.dueDay) {
+                item.dueDay = day;
+                item.dueAmount = pending;
+            } else if (day === item.dueDay) {
+                item.dueAmount = roundMoney(item.dueAmount + pending);
+            }
         }
-        if (applied && c.paid_at) {
-            const day = ecuadorDay(c.paid_at);
+        const paymentDate = c.status === 'partial' ? c.last_partial_at ?? c.paid_at : c.paid_at;
+        if (applied && paymentDate) {
+            const day = ecuadorDay(paymentDate);
             if (!item.lastDay || day > item.lastDay) item.lastDay = day;
         }
     }

@@ -36,6 +36,8 @@ export interface RawCharge {
     due_date: string;
     period: string;
     paid_at?: string | null;
+    /** El cargo abierto todavía no tiene fecha de liquidación. */
+    last_partial_at?: string | null;
     notes?: string | null;
     loan_id?: string | null;
     interest_waived?: boolean;

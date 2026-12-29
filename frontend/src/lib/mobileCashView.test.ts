@@ -94,3 +94,26 @@ it('incluye multas cobradas una vez y mantiene el pendiente vivo', () => {
   expect(cash.months[9]).toMatchObject({ applied: 8, pending: cash.totals.overdueTotal, partial: 1 });
   expect(cash.months[9].pending).toBeGreaterThan(15);
 });
+
+it('conserva el abono anterior al ciclo, la última fecha local y el saldo sin mora', () => {
+  const abono = { ...charge('a', 'a', 'fee', '01', 20, 10), last_partial_at: '2025-12-29T02:00:00Z' };
+  const input = { group, members, config, loans: [], charges: [abono, charge('g', 'a', 'adminFee', '01', 0.5)] };
+  const view = buildCashView({ ...input, now: new Date('2025-12-29T02:01:00Z') });
+  expect(view.months[0]).toMatchObject({ partial: 1, applied: 10, pending: 10.5, complete: 0 });
+  expect(view.members.find(m => m.id === 'a')?.periods['2026-01']).toMatchObject({
+    applied: 10, pending: 10.5, total: 20.5, lastDay: '2025-12-28', overdue: 0, dueAmount: 10.5,
+  });
+  const late = buildCashView({ ...input, now: new Date('2026-01-18T12:00:00Z') });
+  expect(late.months[0].partial).toBe(1);
+  expect(late.totals.overdueTotal).toBeGreaterThan(10.5);
+  const closed = buildCashView({ ...input, now, charges: [charge('a', 'a', 'fee', '01', 20, 20)] });
+  expect(closed.months[0]).toMatchObject({ complete: 1, partial: 0, pending: 0 });
+});
+
+it('separa el próximo vencimiento del saldo total de un mes con varios plazos', () => {
+  const view = buildCashView({ group, config, members, loans: [], now: new Date('2026-01-01T12:00:00Z'),
+    charges: [{ ...charge('b', 'a', 'fee', '01', 10), due_date: due('02') }, charge('a', 'a', 'fee', '01', 20, 5)] });
+  expect(view.members.find(m => m.id === 'a')?.periods['2026-01']).toMatchObject({
+    total: 30, applied: 5, pending: 25, dueAmount: 15, dueDay: '2026-01-15',
+  });
+});

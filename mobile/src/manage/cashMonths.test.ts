@@ -25,11 +25,25 @@ it("mantiene la consulta dentro del ciclo del grupo", () => {
 
 it("separa pagos completos, administración adelantada y socios sin cargos", () => {
   expect(filterCash(cashRows(data, "complete", "2027-01"), "perez", "all")).toEqual([data.members[0]]);
-  expect(cashRows(data, "pending", "2027-01")).toEqual([]);
+  expect(cashRows(data, "unpaid", "2027-01")).toEqual([]);
   expect(cashRows(data, "complete", "2027-02")).toEqual([]);
-  expect(cashRows(data, "pending", "2027-02")).toEqual([data.members[0]]);
+  expect(cashRows(data, "partial", "2027-02")).toEqual([data.members[0]]);
   expect(cashRows(data, "clear")).toEqual([data.members[1]]);
   expect(periodDetail(paid)).toContain("28 dic 2026");
-  expect(periodDetail(partial)).toContain("Administración pagada");
+  expect(periodDetail(partial)).toContain("Solo administración");
   expect(periodDetail()).toContain("Sin cargos");
+});
+
+it("distingue abono de cuota, saldo vencido y ausencia de pagos", () => {
+  const early = { ...partial, applied: 10, adminApplied: 0, pending: 30.5, total: 40.5, dueDay: "2027-01-15" };
+  const view = { ...data, members: [
+    { ...data.members[0], periods: { "2027-01": early } },
+    { ...data.members[1], periods: { "2027-01": { ...early, applied: 0, lastDay: null, pending: 40.5 } } },
+  ] };
+  expect(cashRows(view, "partial", "2027-01")).toEqual([view.members[0]]);
+  expect(cashRows(view, "unpaid", "2027-01")).toEqual([view.members[1]]);
+  expect(periodDetail(early)).toContain("Pago parcial · $10.00 de $40.50");
+  expect(periodDetail(early)).toContain("Vence el 15 ene");
+  expect(periodDetail(early)).not.toContain("Vencido");
+  expect(periodDetail({ ...early, overdue: 10.5 })).toContain("Vencido $10.50");
 });

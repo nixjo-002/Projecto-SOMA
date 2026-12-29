@@ -1165,6 +1165,13 @@ export class ChargesReportsService {
     async getChargesByGroup(groupId: string) {
         const result = await this.db.query(
             `SELECT c.*,
+                    CASE WHEN c.status = 'partial' THEN (
+                        SELECT MAX(v.date)
+                        FROM voucher_allocations va
+                        JOIN vouchers v ON v.id = va.voucher_id
+                        WHERE va.charge_id = c.id AND v.group_id = c.group_id
+                          AND va.amount > 0
+                    ) END AS last_partial_at,
                     u.first_name,
                     u.middle_name as second_name,
                     u.second_name as last_name,

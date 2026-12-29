@@ -1,7 +1,7 @@
 import { filterCash, type CashView, type CashPeriod } from "./types";
 import { money, shortDay } from "../member/format";
 
-export type CashFilter = "all" | "overdue" | "clear" | "pending" | "complete";
+export type CashFilter = "all" | "overdue" | "clear" | "unpaid" | "partial" | "complete";
 
 export function cashMonth(data: CashView, selection?: string) {
   if (selection === "cycle" || !data.months?.length) return undefined;
@@ -16,7 +16,8 @@ export function cashRows(data: CashView, filter: CashFilter, period?: string) {
   const rank = (p?: CashPeriod) => !p ? 4 : p.overdue ? 0 : !p.pending ? 3 : p.applied ? 1 : 2;
   return data.members.filter(row => {
     const p = row.periods?.[period];
-    if (filter === "pending") return !!p?.pending;
+    if (filter === "unpaid") return !!p?.pending && !p.applied;
+    if (filter === "partial") return !!p?.pending && p.applied > 0;
     if (filter === "complete") return !!p && !p.pending;
     return true;
   }).sort((a, b) => rank(a.periods?.[period]) - rank(b.periods?.[period]) || a.name.localeCompare(b.name, "es"));
@@ -24,10 +25,12 @@ export function cashRows(data: CashView, filter: CashFilter, period?: string) {
 
 export function periodDetail(p?: CashPeriod) {
   if (!p) return "Sin cargos este mes";
-  const day = p.lastDay ? " · Último pago " + shortDay(p.lastDay) + " " + p.lastDay.slice(0, 4) : "";
+  const day = p.lastDay ? " · " + shortDay(p.lastDay) + " " + p.lastDay.slice(0, 4) : "";
   if (!p.pending) return "Pagado" + day;
-  const due = p.overdue ? "Vencido " + money(p.overdue) : p.dueDay ? "Vence el " + shortDay(p.dueDay) : "Pendiente";
+  const next = p.dueAmount && p.dueAmount < p.pending ? money(p.dueAmount) + " vencen el " : "Vence el ";
+  const due = p.overdue ? "Vencido " + money(p.overdue) : p.dueDay ? next + shortDay(p.dueDay) : "Pendiente";
   if (!p.applied) return due;
-  const label = p.adminApplied === p.applied ? "Administración pagada " : "Abono de ";
-  return label + money(p.applied) + day + " · " + due;
+  const label = p.adminApplied === p.applied ? "Solo administración" : "Pago parcial";
+  return label + " · " + money(p.applied) + (p.total ? " de " + money(p.total) : "") +
+    "\n" + due + (day ? "\nÚltimo pago" + day : "");
 }

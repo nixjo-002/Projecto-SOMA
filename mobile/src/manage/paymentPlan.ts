@@ -110,3 +110,24 @@ export function fillDue(plan: ReturnType<typeof paymentDistribution>, personId: 
   }
   return available < plan.left ? values : null;
 }
+
+// Mostrar el mes elegido no autoriza a distribuir anticipos. El administrador
+// sigue eligiendo cada cargo y cada persona, incluso si el importe coincide.
+export function paymentWindow(lines: Line[], today: string, period?: string) {
+  const focus = period ?? (lines.some(l => l.day <= today) ? undefined : lines[0]?.period);
+  const visible = lines.filter(l => l.day <= today || l.period === focus);
+  return { focus, visible, hasOther: visible.length !== lines.length };
+}
+
+// Los valores de cada línea son saldos vivos en centavos, ya netos de abonos previos.
+export function periodBalances(lines: Line[], values: Record<string, string>) {
+  const months = new Map<string, { period: string; assigned: number; remaining: number }>();
+  for (const line of lines) {
+    const month = months.get(line.period) ?? { period: line.period, assigned: 0, remaining: 0 };
+    const assigned = cents(values[line.id] ?? "");
+    month.assigned += assigned;
+    month.remaining += line.base + line.fine - assigned;
+    months.set(line.period, month);
+  }
+  return [...months.values()].filter(month => month.assigned > 0 && month.remaining >= 0);
+}

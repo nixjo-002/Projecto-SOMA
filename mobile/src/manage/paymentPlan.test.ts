@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -112,4 +112,24 @@ it("identifica el campo inválido y conserva el texto hasta corregirlo", () => {
   const plan = paymentDistribution(family, "h", 4200, { a: "21", futuro: "-1" });
   expect(plan.sections[1].invalid).toBe(true);
   expect(fillDue(plan, "c")).toBeNull();
+});
+
+it("muestra enero en diciembre sin aplicar anticipos ni mezclar el periodo con el vencimiento", () => {
+  const january = [
+    { ...line, fine: 0 },
+    { ...line, id: "g", base: 50, fine: 0 },
+    { ...line, id: "d", day: "2027-02-15", fine: 0 },
+  ];
+  const open = [...january, { ...line, id: "feb", day: "2027-02-15", period: "2027-02", fine: 0 }];
+  const now = "2026-12-28";
+  expect(paymentWindow(open, now, "2027-01")).toMatchObject({ visible: january, hasOther: true });
+  expect(suggest(open, now, 1000)).toEqual({});
+  expect(periodBalances(open, { a: "10" })).toEqual([{ period: "2027-01", assigned: 1000, remaining: 3050 }]);
+  expect(periodBalances(open, { a: "20", g: "0,50", d: "20" })).toEqual([{ period: "2027-01", assigned: 4050, remaining: 0 }]);
+  expect(paymentWindow(open, today, "2027-02").visible.map(l => l.id)).toEqual(["a", "g", "feb"]);
+});
+
+it("el segundo abono parte del saldo pendiente e incluye la multa solo una vez", () => {
+  expect(periodBalances([{ ...line, base: 1000, fine: 25 }], { a: "10,25" }))
+    .toEqual([{ period: "2027-01", assigned: 1025, remaining: 0 }]);
 });
