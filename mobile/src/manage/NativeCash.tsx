@@ -14,7 +14,6 @@ import { MovementHistory } from "./MovementHistory";
 import { MemberHistory } from "./MemberHistory";
 import { Segmented } from "../member/finance/kit";
 import { homeSummary } from "../member/homeSummary";
-import type { PaymentSource } from "./paymentPlan";
 import { ManualPayment } from "./ManualPayment";
 import { PendingQueue } from "./PendingQueue";
 import React, { useEffect, useMemo, useState } from "react";
@@ -55,9 +54,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const { data, savedAt, verified, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
-  const [payment, pay] = useState<{ member: string; source: PaymentSource } | null>(null);
-  const [choosing, chooseSource] = useState<PaymentSource | null>(null);
-  if (choosing && !verified) chooseSource(null);
+  const [payment, pay] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  if (choosing && !verified) setChoosing(false);
   const [notice, notify] = useState("");
   const { query, setQuery, filter, setFilter } = search;
   const [focused, setFocused] = useState(false);
@@ -90,13 +89,13 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       </View>
     );
   if (choosing && verified) return (
-    <CashPaymentPicker data={data} period={period} source={choosing} initialQuery={query}
-      cancel={() => chooseSource(null)}
+    <CashPaymentPicker data={data} period={period} initialQuery={query}
+      cancel={() => setChoosing(false)}
       select={row => {
         Keyboard.dismiss();
         notify("");
-        chooseSource(null);
-        pay({ member: row.id, source: choosing });
+        setChoosing(false);
+        pay(row.id);
       }} />
   );
   const t = data.totals;
@@ -140,7 +139,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         onPay={(id) => {
           setOpen(null);
           notify("");
-          pay({ member: id, source: "manual" });
+          pay(id);
         }}
         onSessionEnd={onSessionEnd}
       />
@@ -156,14 +155,13 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       {!!payment && (
         <ManualPayment
           session={session}
-          key={payment.member}
-          member={payment.member}
-          source={payment.source}
+          key={payment}
+          member={payment}
           period={movements ? undefined : period}
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => pay(null)}
-          onAdvanced={(intake) => { pay(null); onPay(payment.member, intake); }}
+          onAdvanced={(intake) => { pay(null); onPay(payment, intake); }}
           onSavingsDone={amount => {
             pay(null);
             notify(amount ? "Pago con ahorro registrado · " + money(amount) : "");
@@ -314,18 +312,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         />
         {verified && !!t.members && !focused && (
           <View style={st.payBar}>
-            <Tap accessibilityRole="button" style={st.startPayment} onPress={() => chooseSource("manual")}>
-              <Ionicons name="add-circle-outline" size={21} color="white" />
+            <Tap accessibilityRole="button" style={st.startPayment} onPress={() => setChoosing(true)}>
               <Text style={st.payTitle}>Registrar pago</Text>
             </Tap>
-            {(["camera", "gallery"] as const).map(source => (
-              <Tap key={source} accessibilityRole="button" style={st.photoAction}
-                accessibilityLabel={source === "camera" ? "Registrar pago con cámara" : "Registrar pago con foto de la galería"}
-                onPress={() => chooseSource(source)}>
-                <Ionicons name={source === "camera" ? "camera-outline" : "images-outline"} size={21} color={brand.forest} />
-                <Text style={st.photoLabel}>{source === "camera" ? "Cámara" : "Galería"}</Text>
-              </Tap>
-            ))}
           </View>
         )}
       </AdminPanel>
@@ -334,10 +323,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   );
 }
 
-function CashPaymentPicker({ data, period, source, initialQuery, cancel, select }: {
+function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
   data: CashView;
   period?: string;
-  source: PaymentSource;
   initialQuery: string;
   cancel: () => void;
   select: (row: CashMemberRow) => void;
@@ -350,7 +338,6 @@ function CashPaymentPicker({ data, period, source, initialQuery, cancel, select 
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; });
     return () => listener.remove();
   }, [cancel]);
-  const title = source === "camera" ? "Tomar foto" : source === "gallery" ? "Elegir foto" : "Registrar pago";
   return (
     <View style={[st.screen, { paddingHorizontal: 16 }]}>
       <View style={st.tools}>
@@ -359,7 +346,7 @@ function CashPaymentPicker({ data, period, source, initialQuery, cancel, select 
         </Tap>
         <View style={{ flex: 1, paddingVertical: 10 }}>
           <Text accessibilityRole="header" style={ui.title}>¿Quién paga?</Text>
-          <Text style={ui.small}>{title}{period ? " · " + periodName(period) : ""}</Text>
+          <Text style={ui.small}>Registrar pago{period ? " · " + periodName(period) : ""}</Text>
         </View>
       </View>
       <View style={[field.frame, st.search, focused && field.active]}>
@@ -713,11 +700,9 @@ const st = StyleSheet.create({
   statValue: { color: "#FFFFFF", fontFamily: display, fontSize: 18 },
   search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   searchInput: { flex: 1, minHeight: 48, fontSize: 16, color: brand.ink, paddingHorizontal: 0, paddingVertical: 10 },
-  payBar: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 7, backgroundColor: brand.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: brand.line },
-  startPayment: { flex: 1, minHeight: 48, backgroundColor: brand.forest, borderRadius: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 8, gap: 6 },
+  payBar: { flexDirection: "row", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 7, backgroundColor: brand.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: brand.line },
+  startPayment: { flex: 1, maxWidth: 560, minHeight: 48, backgroundColor: brand.forest, borderRadius: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 8, gap: 6 },
   payTitle: { fontFamily: display, fontSize: 16, color: "white", flexShrink: 1, textAlign: "center" },
-  photoAction: { minHeight: 48, minWidth: 60, alignItems: "center", justifyContent: "center", gap: 3, maxWidth: "26%" },
-  photoLabel: { fontWeight: "600", fontSize: 12, color: brand.forest },
   tools: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginBottom: 5 },
   mode: { flexDirection: "row", alignItems: "center" },
   modeTap: { minHeight: 48, justifyContent: "center" },
