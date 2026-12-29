@@ -1,7 +1,8 @@
 'use client';
 
+import { NativeCashBack } from './CashTools';
 import { cashField } from './cashFields';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { CalendarRange, Check, Gift, Landmark, PiggyBank, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/apiPayloads';
@@ -71,6 +72,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
         .sort((a, b) => Number(a.inactive) - Number(b.inactive) || Number(b.isSoma) - Number(a.isSoma) || a.name.localeCompare(b.name)), [roster]);
     const [plan, setPlan] = useState<CyclePlan>(() => defaultPlan(terms, members, cycleYear, fees));
     const [search, setSearch] = useState('');
+    const native = useContext(NativeCashBack);
     const [busy, setBusy] = useState(false);
 
     const summary = useMemo(() => summarizePlan(plan, terms, cycleYear, fees), [plan, terms, cycleYear, fees]);
@@ -226,10 +228,13 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="cycle-charges-title">
-            <div className="absolute inset-0 bg-[#13251A]/50 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative flex h-dvh w-full max-w-5xl flex-col overflow-hidden bg-[#F6F5F0] text-[#13251A] shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl">
-                <header className="flex items-start gap-3 bg-[#1E4D2B] px-5 py-4 text-[#F6F5F0]">
+        <div className={native ? "fixed inset-0 z-50 bg-[#F6F5F0]" : "fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4"} role="dialog" aria-modal="true" aria-labelledby="cycle-charges-title">
+            {!native && <div className="absolute inset-0 bg-[#13251A]/50 backdrop-blur-sm" onClick={onClose} />}
+            <div className={native ? "mx-auto flex h-full max-w-5xl flex-col overflow-hidden text-[#13251A]" : "relative flex h-dvh w-full max-w-5xl flex-col overflow-hidden bg-[#F6F5F0] text-[#13251A] shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl"}>
+                {native ? <header className="border-b border-slate-100 bg-white px-4 py-3">
+                    <h2 id="cycle-charges-title" className="text-lg font-black leading-tight tracking-tight text-slate-800">Crear cargos del ciclo</h2>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500">{cycleYear} · Los cargos existentes se omiten.</p>
+                </header> : <header className="flex items-start gap-3 bg-[#1E4D2B] px-5 py-4 text-[#F6F5F0]">
                     <span className="mt-0.5 hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#C9A24A] text-[#1E2A12] sm:flex" aria-hidden="true"><CalendarRange size={22} /></span>
                     <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#C9A24A]">Caja · Ciclo {cycleYear}</p>
@@ -237,7 +242,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                         <p className="text-sm text-[#D9E5DC]">Cuota, gestión y agasajo en un solo paso. Lo que ya existe no se duplica.</p>
                     </div>
                     <button type="button" aria-label="Cerrar" onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X size={20} /></button>
-                </header>
+                </header>}
 
                 <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
                     <h3 className="mb-2 text-xs font-extrabold uppercase tracking-[0.06em] text-[#4B5A50]">1 · Qué se cobra</h3>
@@ -321,7 +326,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                         </p>
                     </div>
                     <div className="flex gap-2">
-                        <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-xl px-4 font-bold text-[#4B5A50] hover:bg-[#EEF1EE] sm:flex-none">{summary.fresh ? 'Cancelar' : 'Volver'}</button>
+                        {!native && <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-xl px-4 font-bold text-[#4B5A50] hover:bg-[#EEF1EE] sm:flex-none">{summary.fresh ? 'Cancelar' : 'Volver'}</button>}
                         {!!summary.fresh && <button type="button" onClick={create} disabled={!summary.fresh || busy}
                             className="min-h-11 flex-1 rounded-xl bg-[#1E4D2B] px-5 font-bold text-[#F6F5F0] shadow-sm hover:bg-[#173C21] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
                             {busy ? 'Creando…' : `Crear ${summary.fresh} ${summary.fresh === 1 ? 'cargo' : 'cargos'}`}

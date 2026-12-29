@@ -12,7 +12,7 @@ import { statementPdf } from "../manage/statementPdf";
 import WebView from "react-native-webview";
 import { apiOrigin, type Session } from "../api";
 import { managementSessionStatus } from "../managementSession";
-import { groupTabScript, managementHandoff, managementLocation } from "../management";
+import { isCashTools, groupTabScript, managementHandoff, managementLocation } from "../management";
 import { appFeelScript } from "../webPanel";
 import { brand, typography } from "../brand";
 import { ActionButton } from "./ActionButton";
@@ -23,6 +23,7 @@ export type ManagementViewProps = {
   requestKey: string;
   onNavigate: (url: string) => void;
   onSessionEnd: () => void;
+  onCashTool?: (tool: { back: () => void } | null) => void;
   onRootBack?: () => void;
   /** Solo para la sesión de administración limitada a un grupo. */
   onGroupDenied?: () => void;
@@ -53,6 +54,7 @@ export default function ManagementView({
   requestKey,
   onNavigate,
   onSessionEnd,
+  onCashTool,
   onRootBack,
   onGroupDenied,
   isKnownLocation = (url) => managementLocation(url, apiOrigin) !== null,
@@ -83,6 +85,11 @@ export default function ManagementView({
     return () => { mounted.current = false; };
   }, []);
   const currentPage = useRef("");
+  const toolBack = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    toolBack.current = null;
+    onCashTool?.(null);
+  }, [onCashTool, target]);
   const [statement, setStatement] = useState<{ scope: string; pdf: string | null }>();
   const scope = JSON.stringify([requestKey, session.sessionId, session.user.id]);
   if (statement && (!active || statement.scope !== scope)) setStatement(undefined);
@@ -128,6 +135,10 @@ export default function ManagementView({
   useEffect(() => {
     if (!active) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (toolBack.current) {
+        toolBack.current();
+        return true;
+      }
       if (canGoBack.current) {
         web.current?.goBack();
         return true;
@@ -158,6 +169,10 @@ export default function ManagementView({
     try {
       const parsed = new URL(url);
       currentPage.current = url;
+      if (toolBack.current && !isCashTools(managementLocation(url, apiOrigin))) {
+        toolBack.current = null;
+        onCashTool?.(null);
+      }
       if (parsed.origin !== new URL(apiOrigin).origin) return;
       if (parsed.pathname === "/login") {
         void verifySession();
@@ -209,6 +224,16 @@ export default function ManagementView({
         onMessage={(event) => {
           try {
             const message = JSON.parse(event.nativeEvent.data);
+            if (message.type === "soma.cashTool" && onCashTool && active &&
+                typeof message.open === "boolean" &&
+                new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&
+                isKnownLocation(currentPage.current) && isCashTools(managementLocation(currentPage.current, apiOrigin))) {
+              const back = () => web.current?.injectJavaScript("window.dispatchEvent(new Event('soma.cashBack'));true;");
+              toolBack.current = message.open ? back : null;
+              onCashTool(message.open ? { back } : null);
+              if (message.open) web.current?.injectJavaScript("window.dispatchEvent(new Event('soma.cashReady'));true;");
+              return;
+            }
             if (message.type === "soma.statement" && active && statement === undefined) {
               // Android entrega solo el origen del mensaje, no la ruta del documento.
               const url = currentPage.current;

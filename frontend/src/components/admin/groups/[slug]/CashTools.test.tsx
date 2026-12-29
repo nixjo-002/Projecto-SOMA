@@ -18,10 +18,10 @@ vi.mock('./AportesAnnualModal', () => ({
   default: ({ isOpen }: { isOpen: boolean }) => isOpen ? <div>Aportes del año</div> : null,
 }));
 
-function tools(mode: 'main' | 'group', capitalBooks: boolean) {
+function tools(mode: 'main' | 'group', capitalBooks: boolean, groupId?: string) {
   const date = new Date('2026-06-01T12:00:00Z');
   return <AdminAccessProvider mode={mode}>
-    <PagosTab fees={[]} members={[]} rosterMembers={[]} slug="sol" cycleYear={2026}
+    <PagosTab groupId={groupId} fees={[]} members={[]} rosterMembers={[]} slug="sol" cycleYear={2026}
       currentTime={date} selectedMonthDate={date} navigateMonth={vi.fn()}
       getAvatarColor={() => ''} onChargesCreated={vi.fn()}
       handleDeleteMonthlyCharges={vi.fn()} setShowUnifiedConfig={vi.fn()}
@@ -85,4 +85,48 @@ it('selecciona solo socios visibles y evita gastar con capital cero', () => {
   const cost = screen.getByLabelText('Inversión en dólares');
   fireEvent.change(cost, { target: { value: '12' } });
   expect(cost).toHaveAttribute('aria-invalid', 'true');
+});
+
+it('usa un solo regreso nativo en el creador y conserva el mes al volver', () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('ReactNativeWebView', { postMessage });
+  try {
+    render(tools('main', true));
+    fireEvent.click(screen.getByText('Crear cargos del ciclo'));
+    expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'soma.cashTool', open: true }));
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
+    fireEvent(window, new Event('soma.cashReady'));
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Volver' })).toBeNull();
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/enero.*2026/i)).toBeVisible();
+    expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({ type: 'soma.cashTool', open: false }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+vi.mock('./EventsTab', () => ({ default: () => <div>Lista de alertas</div> }));
+vi.mock('./VoucherHistory', () => ({ default: () => <div>Lista de comprobantes</div> }));
+
+it('mantiene una sola pantalla al pasar de eventos a anticipos y volver', () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('ReactNativeWebView', { postMessage });
+  try {
+    render(tools('group', false, 'sol'));
+    fireEvent.click(screen.getByRole('button', { name: 'Eventos y alertas' }));
+    fireEvent(window, new Event('soma.cashReady'));
+    expect(screen.getByRole('dialog')).toHaveClass('fixed', 'inset-0', 'bg-white');
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+    fireEvent.click(screen.getByText(/Ver pagos de otras fechas/));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Historial de pagos');
+    expect(screen.getByRole('dialog')).toHaveClass('fixed', 'inset-0', 'bg-white');
+    expect(screen.queryByText('Lista de alertas')).toBeNull();
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(screen.getByRole('button', { name: 'Historial de pagos' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

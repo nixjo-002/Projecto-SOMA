@@ -1,3 +1,4 @@
+import { createContext, useEffect, useEffectEvent, useState } from 'react';
 import { CalendarDays, ChevronRight, type LucideIcon } from 'lucide-react';
 
 const sections = [
@@ -53,4 +54,32 @@ export function CashTools({ tools, month }: { tools: CashTool[]; month?: string 
       })}
     </section>
   );
+}
+
+// Keep the web close button until the installed app acknowledges its back control.
+export const NativeCashBack = createContext(false);
+
+export function useCashToolBack(open: boolean, close: () => void) {
+  const [ready, setReady] = useState(false);
+  const handleBack = useEffectEvent(close);
+  useEffect(() => {
+    if (!open) return;
+    const bridge = (window as Window & {
+      ReactNativeWebView?: { postMessage: (data: string) => void };
+    }).ReactNativeWebView;
+    if (!bridge) return;
+    const notify = (open: boolean) => bridge.postMessage(JSON.stringify({ type: 'soma.cashTool', open }));
+    const acknowledge = () => setReady(true);
+    const back = () => handleBack();
+    window.addEventListener('soma.cashReady', acknowledge);
+    window.addEventListener('soma.cashBack', back);
+    notify(true);
+    return () => {
+      window.removeEventListener('soma.cashReady', acknowledge);
+      window.removeEventListener('soma.cashBack', back);
+      setReady(false);
+      notify(false);
+    };
+  }, [open]);
+  return open && ready;
 }

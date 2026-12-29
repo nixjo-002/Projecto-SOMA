@@ -1,5 +1,5 @@
 import { CashMonthContext } from './annual/AnnualMatrix';
-import { CashTools, type CashTool } from './CashTools';
+import { CashTools, NativeCashBack, useCashToolBack, type CashTool } from './CashTools';
 import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
 import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -148,6 +148,18 @@ export default function PagosTab({
     const pathname = usePathname();
     const navigation = useRouter();
     const toolsOnly = searchParams.get('view') === 'tools';
+    const toolOpen = toolsOnly && (showAportesModal || showGestionModal || showPrestamosModal ||
+        showActividadModal || showHistoryModal || showEventsModal || showCycleCharges);
+    const nativeBack = useCashToolBack(toolOpen, () => {
+        setShowCycleCharges(false);
+        setShowAportesModal(false);
+        setShowGestionModal(false);
+        setShowPrestamosModal(false);
+        setShowActividadModal(false);
+        setShowHistoryModal(false);
+        setShowEventsModal(false);
+        setSelectedMemberId(null);
+    });
     const period = toolsOnly ? searchParams.get('period') : null;
     const requestedMonth = period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && Number(period.slice(0, 4)) === cycleYear
         ? Number(period.slice(5)) - 1 : undefined;
@@ -558,11 +570,12 @@ export default function PagosTab({
 
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
-            <CashMonthContext.Provider value={initialMonth}>
+            <NativeCashBack.Provider value={nativeBack}>
+        <CashMonthContext.Provider value={initialMonth}>
             {toolsOnly ? (
-                <CashTools tools={tools} month={cycleYear
+                <div hidden={toolOpen}><CashTools tools={tools} month={cycleYear
                     ? new Date(cycleYear, initialMonth, 1).toLocaleDateString('es-EC', { month: 'long', year: 'numeric' })
-                    : undefined} />
+                    : undefined} /></div>
             ) : <>
             {/* Header Actions */}
             <div className="flex flex-col gap-3 sm:gap-5 sm:mb-2 w-full">
@@ -1168,6 +1181,7 @@ export default function PagosTab({
             )}
 
             </CashMonthContext.Provider>
+        </NativeCashBack.Provider>
         </div>
     );
 }
