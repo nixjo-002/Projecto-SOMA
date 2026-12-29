@@ -223,9 +223,10 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
               </View>}
               {searching && (
               <View style={[field.frame, st.search, focused && field.active]}>
-                <Ionicons name="search" size={20} color={brand.muted} />
+                <Ionicons name="search" size={20} color={focused ? brand.forest : brand.muted} />
                 <TextInput
                   autoFocus
+                  selectionColor={brand.forest} underlineColorAndroid="transparent"
                   onFocus={() => {
                     setFocused(true);
                     setSearching(true);
@@ -342,6 +343,7 @@ function CashPaymentPicker({ data, period, source, initialQuery, cancel, select 
   select: (row: CashMemberRow) => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const [focused, setFocused] = useState(false);
   const roster = useMemo(() => cashRows(data, "all", period), [data, period]);
   const rows = useMemo(() => filterCash(roster, query, "all"), [roster, query]);
   useEffect(() => {
@@ -360,9 +362,11 @@ function CashPaymentPicker({ data, period, source, initialQuery, cancel, select 
           <Text style={ui.small}>{title}{period ? " · " + periodName(period) : ""}</Text>
         </View>
       </View>
-      <View style={[field.frame, st.search]}>
-        <Ionicons name="search" size={20} color={brand.muted} />
+      <View style={[field.frame, st.search, focused && field.active]}>
+        <Ionicons name="search" size={20} color={focused ? brand.forest : brand.muted} />
         <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Buscar socio"
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          selectionColor={brand.forest} underlineColorAndroid="transparent"
           placeholder="Buscar socio" placeholderTextColor={brand.muted} style={st.searchInput}
           returnKeyType="search" autoCorrect={false} />
         {!!query && <Tap accessibilityRole="button" accessibilityLabel="Limpiar búsqueda"
@@ -708,7 +712,7 @@ const st = StyleSheet.create({
   statLabel: { color: "rgba(255,255,255,0.7)", fontSize: 12, fontWeight: "700" },
   statValue: { color: "#FFFFFF", fontFamily: display, fontSize: 18 },
   search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
-  searchInput: { flex: 1, fontSize: 16, color: brand.ink, paddingVertical: 10 },
+  searchInput: { flex: 1, minHeight: 48, fontSize: 16, color: brand.ink, paddingHorizontal: 0, paddingVertical: 10 },
   payBar: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 7, backgroundColor: brand.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: brand.line },
   startPayment: { flex: 1, minHeight: 48, backgroundColor: brand.forest, borderRadius: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 8, gap: 6 },
   payTitle: { fontFamily: display, fontSize: 16, color: "white", flexShrink: 1, textAlign: "center" },

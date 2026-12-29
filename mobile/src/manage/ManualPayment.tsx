@@ -4,6 +4,7 @@ import type { MobileReceipt } from "./receipts";
 import { adminFeedback } from "./adminFeedback";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import { readText, writeText } from "../offline/files";
+import { CashAmount } from "./CashAmount";
 import { requestId } from "../member/finance/input";
 import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
 import * as ImagePicker from "expo-image-picker";
@@ -18,11 +19,9 @@ import {
   Field,
   FormError,
   GhostButton,
-  MoneyBox,
   Note,
   PrimaryButton,
   Sheet,
-  TextBox,
 } from "../member/finance/kit";
 import { money, shortDay, periodName } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
@@ -493,7 +492,7 @@ export function ManualPayment(props: Props) {
                     }} />
                   ) : <GhostButton label="Leer monto de la foto" onPress={() => void readAmount()} />
               )}
-              <MoneyBox value={text} onChange={v => { saveUndo(null); write(v); }} />
+              <CashAmount label="Dinero recibido" invalid={!!text && !total} value={text} onChange={v => { saveUndo(null); write(v); }} />
               {!!text && !total && <Text style={s.warning}>Escribe un monto positivo con hasta dos decimales.</Text>}
             </Field>}
             <View style={s.card}>
@@ -580,12 +579,7 @@ export function ManualPayment(props: Props) {
                                 <Text style={s.caption}>{periodName(l.period)}</Text>}
                               {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
                             </View>
-                            {editing ? (
-                              <TextBox autoFocus accessibilityLabel={description + " · Importe"}
-                                style={{ width: 108, textAlign: "right" }} value={value} keyboardType="decimal-pad"
-                                selectTextOnFocus placeholder="0.00" onChangeText={v => change({ ...values, [l.id]: v })}
-                                onSubmitEditing={() => setEditingLine("")} />
-                            ) : assigned > 0 || problem ? (
+                            {editing ? null : assigned > 0 || problem ? (
                               <Tap accessibilityRole="button" accessibilityLabel={description + " · Editar " + value}
                                 style={s.quick} onPress={() => setEditingLine(l.id)}>
                                 <Text style={problem ? s.warning : s.name}>{problem ? "Corregir" : dollars(assigned)}</Text>
@@ -609,6 +603,8 @@ export function ManualPayment(props: Props) {
                               <Ionicons name={editing ? "checkmark" : "pencil-outline"} size={19} color={brand.forest} />
                             </Tap>
                           </View>
+                          {editing && <CashAmount label={description + " · Importe"} value={value} invalid={!!problem}
+                            onChange={v => change({ ...values, [l.id]: v })} onDone={() => setEditingLine("")} />}
                           {problem && <Text accessibilityRole="alert" style={s.warning}>
                             {problem === "limit" ? "Máximo " + dollars(l.base + l.fine) : "Usa un valor positivo con hasta dos decimales."}
                           </Text>}
