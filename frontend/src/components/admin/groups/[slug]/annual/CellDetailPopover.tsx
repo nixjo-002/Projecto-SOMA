@@ -5,7 +5,8 @@ import { ADVANCE_FEE_LABEL, isAdvanceFee } from '@/lib/advanceFee';
 import { createPortal } from 'react-dom';
 import { X, CheckCircle2, Clock, AlertTriangle, Receipt, ZoomIn, Landmark, FileText, Building2, ArrowRight } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
-import { calculateFine, checkOverdue, computeLoanSplit } from '@/utils/financialUtils';
+import { fineDetail } from '@/lib/fineDetail';
+import FineDisclosure from '../FineDisclosure';
 import { loanBorderColor } from './loanColor';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -52,13 +53,6 @@ export default function CellDetailPopover({
 }: CellDetailPopoverProps) {
     const [lightbox, setLightbox] = useState<string | null>(null);
 
-    const loansMap = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
-    const userActiveLoanMap = useMemo(() => {
-        const m = new Map<string, LoanRecord>();
-        loans.forEach((l) => { if (l.status === 'active' || l.status === 'approved') m.set(l.user_id, l); });
-        return m;
-    }, [loans]);
-
     const items = useMemo(() => {
         if (!memberId) return [];
         const typeSet = new Set(chargeTypes);
@@ -71,34 +65,23 @@ export default function CellDetailPopover({
             })
             .map((f) => {
                 const amount = Number(f.amount);
-                // Cargo type='fine' (multa congelada): su monto ES la multa, no base.
+                const detail = fineDetail(f, groupConfig, currentTime, loans);
+                const finePaid = detail?.paid ?? 0;
+                const fineLive = detail?.pending ?? 0;
                 if (f.type === 'fine') {
-                    const paid = Math.min(amount, Number(f.paid_amount || 0));
-                    const owed = Math.max(0, amount - paid);
-                    return { fee: f, amount, paidBase: 0, pendingBase: 0, finePaid: paid, fineLive: owed, status: (owed <= 0.009 ? 'paid' : 'overdue') as 'paid' | 'overdue', loanId: undefined as string | undefined };
+                    return { fee: f, amount, paidBase: 0, pendingBase: 0, finePaid, fineLive, detail, status: fineLive ? 'overdue' : 'paid', loanId: undefined };
                 }
-                const finePaid = Number(f.fine_amount || 0);
                 // Respetar status='paid': la base está cubierta aunque el reparto
                 // capital/interés de la cuota haya quedado desbalanceado (ver AnnualMatrix).
                 const isPaid = f.status === 'paid';
                 const paidBase = isPaid ? amount : Math.max(0, Number(f.paid_amount || 0) - finePaid);
                 const pendingBase = isPaid ? 0 : Math.max(0, amount - paidBase);
-                let fineLive = 0;
-                if (!isPaid && checkOverdue(f, currentTime)) {
-                    let base = amount;
-                    if (f.type === 'loan_payment' || f.type === 'loan_interest') {
-                        const lid = loanIdOf(f);
-                        const loan = lid ? loansMap.get(lid) : userActiveLoanMap.get(f.user_id);
-                        if (loan && Number(loan.amount) > 0) base = computeLoanSplit(loan).interestPerMonth;
-                    }
-                    fineLive = calculateFine(base, new Date(f.due_date), f.type, f.rules_config ?? groupConfig, currentTime);
-                }
                 const status: 'paid' | 'partial' | 'pending' | 'overdue' =
                     isPaid ? 'paid' : fineLive > 0 ? 'overdue' : paidBase > 0.009 ? 'partial' : 'pending';
-                return { fee: f, amount, paidBase, pendingBase, finePaid, fineLive, status, loanId: loanIdOf(f) };
+                return { fee: f, amount, paidBase, pendingBase, finePaid, fineLive, detail, status, loanId: loanIdOf(f) };
             })
             .sort((a, b) => a.fee.type.localeCompare(b.fee.type));
-    }, [fees, memberId, chargeTypes, monthIndex, year, currentTime, groupConfig, loansMap, userActiveLoanMap]);
+    }, [fees, memberId, chargeTypes, monthIndex, year, currentTime, groupConfig, loans]);
 
     // Vouchers únicos (por url o id) a lo largo de los cargos de la celda.
     const vouchers = useMemo(() => {
@@ -118,9 +101,9 @@ export default function CellDetailPopover({
 
     if (!isOpen || !memberId || typeof document === 'undefined') return null;
 
-    const totalPaid = items.reduce((s, i) => s + i.paidBase, 0);
+    const totalPaid = items.reduce((s, i) => s + i.paidBase + i.finePaid, 0);
     const totalPending = items.reduce((s, i) => s + i.pendingBase + i.fineLive, 0);
-    const totalFine = items.reduce((s, i) => s + i.finePaid + i.fineLive, 0);
+
 
     const statusPill = (st: string) => {
         const map: Record<string, { cls: string; label: string; icon: import('lucide-react').LucideIcon }> = {
@@ -160,7 +143,7 @@ export default function CellDetailPopover({
                     </div>
 
                     {/* Resumen */}
-                    <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
+                    <div className="grid grid-cols-2 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/50">
                         <div className="p-3 text-center">
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Pagado</p>
                             <p className="text-base font-black text-emerald-700 tabular-nums">${totalPaid.toFixed(2)}</p>
@@ -169,20 +152,15 @@ export default function CellDetailPopover({
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Pendiente</p>
                             <p className={`text-base font-black tabular-nums ${totalPending > 0.009 ? 'text-rose-600' : 'text-slate-300'}`}>${totalPending.toFixed(2)}</p>
                         </div>
-                        <div className="p-3 text-center">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Multa</p>
-                            <p className={`text-base font-black tabular-nums ${totalFine > 0.009 ? 'text-rose-500' : 'text-slate-300'}`}>${totalFine.toFixed(2)}</p>
-                        </div>
                     </div>
 
                     {/* Cargos */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-2">
                         {items.length === 0 ? (
                             <p className="text-center text-slate-400 font-bold py-8">Sin cargos este mes</p>
-                        ) : items.map(({ fee, amount, paidBase, pendingBase, finePaid, fineLive, status, loanId }) => {
+                        ) : items.map(({ fee, amount, paidBase, pendingBase, detail, status, loanId }) => {
                             const isLoan = fee.type.startsWith('loan_');
                             const tag = cuotaTag(fee);
-                            const fine = finePaid + fineLive;
                             return (
                                 <div key={fee.id} className={`rounded-2xl border border-slate-200 p-3.5 ${isLoan && loanId ? `border-l-4 ${loanBorderColor(loanId)}` : ''}`}>
                                     <div className="flex items-center justify-between gap-2 mb-2">
@@ -197,8 +175,8 @@ export default function CellDetailPopover({
                                         <span className="text-slate-500 font-bold">Monto: <span className="text-slate-800 font-black tabular-nums">${amount.toFixed(2)}</span></span>
                                         {paidBase > 0.009 && <span className="text-emerald-600 font-bold tabular-nums">Pagado ${paidBase.toFixed(2)}</span>}
                                         {pendingBase > 0.009 && <span className="text-rose-500 font-bold tabular-nums">Falta ${pendingBase.toFixed(2)}</span>}
-                                        {fine > 0.009 && <span className="text-rose-500 font-black tabular-nums">Multa +${fine.toFixed(2)}</span>}
                                     </div>
+                                    {detail && <FineDisclosure items={[detail]} />}
                                 </div>
                             );
                         })}

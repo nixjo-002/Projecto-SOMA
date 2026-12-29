@@ -124,6 +124,15 @@ const SAVINGS_TYPES = new Set(['fee', 'agasajo']);
 // ── Enriquecimiento ─────────────────────────────────────────────────────────
 interface FineLoan { id: string; amount: number | string; interest_rate: number | string }
 
+export function fineBaseForCharge(c: RawCharge, loans: FineLoan[], pendingBase?: number) {
+    if (c.type === 'loan_payment') {
+        const loan = loans.find(l => l.id === c.loan_id || (!c.loan_id && c.notes?.includes(l.id)));
+        if (loan) return Number(loan.amount) * Number(loan.interest_rate) / 100;
+    }
+    const applied = Math.max(0, round2((Number(c.paid_amount) || 0) - (Number(c.fine_amount) || 0)));
+    return pendingBase ?? Math.max(0, round2(Number(c.amount) - applied));
+}
+
 export function enrichCharge(c: RawCharge, groupConfig: Record<string, unknown>, currentTime: Date, loans: FineLoan[] = []): EnrichedCharge {
     const amountNum = Number(c.amount) || 0;
     const paidNum = Math.max(0, round2((Number(c.paid_amount) || 0) - (Number(c.fine_amount) || 0)));
@@ -139,10 +148,7 @@ export function enrichCharge(c: RawCharge, groupConfig: Record<string, unknown>,
         const due = new Date(c.due_date);
         daysOverdue = calculateDaysOverdue(due, currentTime);
         if (checkOverdue(c, currentTime)) {
-            const loan = loans.find(l => l.id === c.loan_id || (!c.loan_id && c.notes?.includes(l.id)));
-            fineBase = c.type === 'loan_payment' && loan
-                ? Number(loan.amount) * Number(loan.interest_rate) / 100
-                : pendingBase;
+            fineBase = fineBaseForCharge(c, loans, pendingBase);
             fine = round2(calculateFine(fineBase, due, String(c.type), c.rules_config ?? groupConfig, currentTime));
         }
     }

@@ -1,5 +1,7 @@
 "use client";
 
+import FineDisclosure from '../FineDisclosure';
+import type { FineDetail } from '@/lib/fineDetail';
 import { cashField, cashNumber } from '../cashFields';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { Users, ChevronRight, ChevronDown, CheckCircle2, Search, Calendar, Check, Pencil } from 'lucide-react';
@@ -55,7 +57,7 @@ export function PaymentPanelBody({
   paymentBudget: number;
   remaining: number;
   searchQuery: string;
-  selectedData: { familyMembers: Member[]; periodGroups: { period: string; charges: { fee: Fee; member: Member | undefined; pending: number; fine: number; totalWithFine: number; }[]; total: number; }[]; } | null;
+  selectedData: { familyMembers: Member[]; periodGroups: { period: string; charges: { fee: Fee; member: Member | undefined; pending: number; fine: number; details?: FineDetail[]; totalWithFine: number; }[]; total: number; }[]; } | null;
   selectedMemberId: string | null;
   setEditAmount: Dispatch<SetStateAction<string>>;
   setEditingFeeId: Dispatch<SetStateAction<string | null>>;
@@ -252,9 +254,7 @@ export function PaymentPanelBody({
                                                             Depósito mínimo del mes: ${Number(charge.fee.regularizationMinimum || 0).toFixed(2)}
                                                         </p>
                                                     )}
-                                                    {charge.fine > 0 && (
-                                                        <p className="text-xs font-bold text-rose-500 mt-0.5">+${charge.fine.toFixed(2)} multa</p>
-                                                    )}
+                                                    <FineDisclosure items={charge.details} />
                                                 </div>
 
                                                 <div className="text-right flex-shrink-0 flex items-center gap-2">

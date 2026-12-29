@@ -12,7 +12,8 @@ import LoanRequestModal from './LoanRequestModal';
 import LoanHistoryModal from './LoanHistoryModal';
 import { LoanRestructureModal } from './LoanRestructureModal';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
-import LoanSummaryView from './LoanSummaryView';
+import { fineDetail, type FineDetail } from '@/lib/fineDetail';
+import LoanSummaryView, { loanIdOf, loanChargeTypes } from './LoanSummaryView';
 import LoanRequestsInbox from './loan-requests/LoanRequestsInbox';
 import LoanGoalView from './loan-suggestions/LoanGoalView';
 import type { AdminLoanRequest } from '@/lib/loanRequests';
@@ -51,6 +52,16 @@ export default function LoansTab({
     loanToDelete, setLoanToDelete, handleDeleteLoan,
     loanRequests, handleApproveLoanRequest, handleRejectLoanRequest, initialView, capitalBooks,
 }: LoansTabProps) {
+    const fines = React.useMemo(() => {
+        const grouped = new Map<string, FineDetail[]>();
+        for (const fee of fees) {
+            const id = loanIdOf(fee);
+            if (!id || !(loanChargeTypes.has(fee.type) || fee.type === 'fine')) continue;
+            const detail = fineDetail(fee, groupConfig, currentTime, loans);
+            if (detail) grouped.set(id, [...(grouped.get(id) ?? []), detail]);
+        }
+        return grouped;
+    }, [fees, groupConfig, currentTime, loans]);
     const embedded = useMobileAdminShell();
     useCashToolBack(false, () => {}, embedded);
     const canSchedule = maxLoanTermForCycle(cycleYear, currentTime) > 0;
@@ -85,7 +96,7 @@ export default function LoansTab({
                     <LoanChangesCard groupId={groupId} onChanged={handleRestructureSuccess} onCount={setChanges}/>
                 </div>
                 {view === 'summary' ? (
-                    <LoanSummaryView
+                    <LoanSummaryView fines={fines}
                         reportDate={reportDate} groupId={groupId} available={liquidity.availableLiquidity}
                         onMonth={selectMonth} month={month}
                         loans={loans}
@@ -142,7 +153,7 @@ export default function LoansTab({
                 groupId={groupId}
             />}
 
-            <LoanHistoryModal
+            <LoanHistoryModal fines={fines}
                 isOpen={showHistory}
                 onClose={() => setShowHistory(false)}
                 loans={loans}

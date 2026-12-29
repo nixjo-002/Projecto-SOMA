@@ -1,3 +1,4 @@
+import { fineBalance } from './fineDetail';
 // Caja de un grupo para la app nativa de Android (docs/app-nativa.md → «Caja nativa»).
 //
 // El administrador (o el socio que administra el grupo, docs/admin-de-grupo.md) ve aquí a cada
@@ -12,6 +13,8 @@ import { formatMemberName, type MemberNameParts } from './memberName';
 export type CashMemberState = 'overdue' | 'due' | 'clear';
 
 export interface CashPeriod {
+    finePaid?: number;
+    finePending?: number;
     adminApplied: number;
     total: number;
     dueAmount: number;
@@ -30,7 +33,10 @@ export function cashPeriods(charges: EnrichedCharge[], year: number) {
         const applied = roundMoney(c.paidNum + (Number(c.fine_amount) || 0));
         const pending = c.liveStatus === 'paid' ? 0 : c.totalPending;
         if (!applied && !pending) continue;
-        const item = periods[c.period] ??= { total: 0, dueAmount: 0, adminApplied: 0, applied: 0, pending: 0, overdue: 0, lastDay: null, dueDay: null };
+        const item: CashPeriod = periods[c.period] ??= { total: 0, dueAmount: 0, adminApplied: 0, applied: 0, pending: 0, overdue: 0, lastDay: null, dueDay: null };
+        const fine = fineBalance(c);
+        if (fine.paid) item.finePaid = roundMoney((item.finePaid ?? 0) + fine.paid);
+        if (fine.pending) item.finePending = roundMoney((item.finePending ?? 0) + fine.pending);
         if (c.type === 'adminFee') item.adminApplied = roundMoney(item.adminApplied + applied);
         item.applied = roundMoney(item.applied + applied);
         item.pending = roundMoney(item.pending + pending);

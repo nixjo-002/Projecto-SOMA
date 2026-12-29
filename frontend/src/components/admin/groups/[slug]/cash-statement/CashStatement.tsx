@@ -254,7 +254,8 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                             </div>
                                             {/* La multa de este pago, pegada debajo: sale de la caja al Fondo SOMA. */}
                                             {entry.attached.map((fine) => (
-                                                <div key={fine.id} className="ml-[18px] mt-2 flex min-w-0 items-center gap-3 border-l-2 border-[#C9A24A]/60 py-1 pl-[26px]">
+                                                <details key={fine.id} className="ml-[18px] mt-2">
+                                                <summary className="flex cursor-pointer min-w-0 items-center gap-3 border-l-2 border-[#C9A24A]/60 py-1 pl-[26px]">
                                                     <Landmark aria-hidden className="h-3.5 w-3.5 shrink-0 text-[#1E4D2B]" />
                                                     <div className="min-w-0 flex-1">
                                                         <p className="text-xs font-semibold text-[#1E4D2B]">{fine.title}</p>
@@ -264,7 +265,12 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                                         <p className="text-xs font-semibold tabular-nums text-rose-700">−{fmt(Math.abs(fine.amount))}</p>
                                                         <p className="text-xs tabular-nums text-slate-500">Saldo {fmt(fine.balanceAfter)}</p>
                                                     </div>
-                                                </div>
+                                                </summary>
+                                                <p className="py-2 pl-7 text-xs leading-5 text-slate-600">
+                                                    Del pago de {fmt(entry.amount)}, {fmt(Math.abs(fine.amount))} pasaron al Fondo SOMA por multa.
+                                                    El socio ya cubrió ese importe.
+                                                </p>
+                                                </details>
                                             ))}
                                         </li>
                                     );

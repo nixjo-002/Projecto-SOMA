@@ -5,7 +5,7 @@ import { roundMoney } from '@/utils/money';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronRight, Search, Users } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
-import { calculateFine, checkOverdue, computeLoanSplit } from '@/utils/financialUtils';
+import { enrichCharge } from '@/lib/memberFinance';
 import { loanBorderColor } from './loanColor';
 import CellDetailPopover from './CellDetailPopover';
 import { formatMemberName } from '@/lib/memberName';
@@ -113,30 +113,11 @@ export default function AnnualMatrix({
     const typeSet = useMemo(() => new Set(chargeTypes), [chargeTypes]);
     const spanSet = useMemo(() => new Set(spanTypes), [spanTypes]);
 
-    const loansMap = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
-    const userActiveLoanMap = useMemo(() => {
-        const m = new Map<string, LoanRecord>();
-        loans.forEach((l) => {
-            if (l.status === 'active' || l.status === 'approved') m.set(l.user_id, l);
-        });
-        return m;
-    }, [loans]);
-
     const emptyCells = (): CellData[] =>
         Array.from({ length: 12 }, () => ({ status: 'none' as CellStatus, paid: 0, total: 0, pending: 0, finePaid: 0, fineLive: 0, count: 0, loanIds: [] }));
 
     // Pivote: memberId -> [12 celdas]
     const { matrix, spans } = useMemo(() => {
-        const fineBaseFor = (fee: Fee): number => {
-            const amount = Number(fee.amount);
-            if (fee.type === 'loan_payment' || fee.type === 'loan_interest') {
-                const loanId = loanIdOf(fee);
-                const loan = loanId ? loansMap.get(loanId) : userActiveLoanMap.get(fee.user_id);
-                if (loan && Number(loan.amount) > 0) return computeLoanSplit(loan).interestPerMonth;
-            }
-            return amount;
-        };
-
         const byMember = new Map<string, CellData[]>();
         const spansByMember = new Map<string, SpanData>();
         const ensure = (id: string) => {
@@ -165,9 +146,7 @@ export default function AnnualMatrix({
                 const finePaid = Number(fee.fine_amount || 0);
                 const paid = isPaid ? amount : Math.max(0, Number(fee.paid_amount || 0) - finePaid);
                 const pending = isPaid ? 0 : Math.max(0, amount - paid);
-                const fineLive = checkOverdue(fee, currentTime)
-                    ? calculateFine(fineBaseFor(fee), new Date(fee.due_date), fee.type, fee.rules_config ?? groupConfig, currentTime)
-                    : 0;
+                const fineLive = enrichCharge(fee, groupConfig, currentTime, loans).fine;
                 spansByMember.set(fee.user_id, {
                     start: pm - 1, end, dueLabel: `${due.day} ${MONTHS[due.month0].toLowerCase()}`,
                     total: amount, paid, pending, finePaid, fineLive,
@@ -198,11 +177,7 @@ export default function AnnualMatrix({
             const paidBase = isPaid ? amount : Math.max(0, Number(fee.paid_amount || 0) - finePaid);
             const pendingBase = isPaid ? 0 : Math.max(0, amount - paidBase);
 
-            // Multa viva: solo pendientes vencidos (checkOverdue excluye pagados/adminFee/etc).
-            let fineLive = 0;
-            if (checkOverdue(fee, currentTime)) {
-                fineLive = calculateFine(fineBaseFor(fee), new Date(fee.due_date), fee.type, fee.rules_config ?? groupConfig, currentTime);
-            }
+            const fineLive = enrichCharge(fee, groupConfig, currentTime, loans).fine;
 
             cell.count += 1;
             cell.total += amount;
@@ -226,7 +201,7 @@ export default function AnnualMatrix({
         });
 
         return { matrix: byMember, spans: spansByMember };
-    }, [fees, typeSet, spanSet, year, currentTime, groupConfig, loansMap, userActiveLoanMap]);
+    }, [fees, typeSet, spanSet, year, currentTime, groupConfig, loans]);
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();

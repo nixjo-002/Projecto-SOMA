@@ -19,6 +19,7 @@ export function ChargeCoverage({ rows, period, label, fmt, refresh, busy }: {
   busy?: boolean;
 }) {
   const amounts = new Map<string, { billed: number; paid: number }>();
+  const fines = new Map<string, { paid: number; billed: number }>();
   let billed = 0;
   let paid = 0;
   for (const row of rows) {
@@ -28,6 +29,13 @@ export function ChargeCoverage({ rows, period, label, fmt, refresh, busy }: {
     const due = toCents(row.billed);
     const covered = toCents(row.paid);
     if (!due && !covered) continue;
+    if (row.type === 'fine') {
+      const month = row.period.slice(0, 7);
+      const part = fines.get(month) ?? { paid: 0, billed: 0 };
+      part.paid += covered;
+      part.billed += due;
+      fines.set(month, part);
+    }
     line.billed += due;
     line.paid += covered;
     amounts.set(name, line);
@@ -62,7 +70,22 @@ export function ChargeCoverage({ rows, period, label, fmt, refresh, busy }: {
         </div>
         <dl className="mt-2 divide-y divide-[#EBEFEA] border-t border-[#EBEFEA] text-sm">
           {[...amounts].sort((a, b) => b[1].billed - a[1].billed).map(([name, line]) =>
-            <div key={name} className="flex flex-wrap justify-between gap-x-2 py-1.5">
+            name === labels.get('fine') ? (
+              <div key={name}>
+                <dt className="sr-only">Multas</dt>
+                <dd><details className="py-2 tabular-nums">
+                  <summary className="cursor-pointer rounded-lg bg-amber-50 p-2 font-semibold text-amber-900">
+                    Multas · {money(line.paid)} de {money(line.billed)}
+                  </summary>
+                  {[...fines].sort(([a], [b]) => a.localeCompare(b)).map(([month, part]) => (
+                    <div key={month} className="flex flex-wrap justify-between gap-2 px-2 pt-2">
+                      <strong>{month}</strong><span>Pagado {money(part.paid)}</span>
+                      <span>Falta {money(part.billed - part.paid)}</span>
+                    </div>
+                  ))}
+                </details></dd>
+              </div>
+            ) : <div key={name} className="flex flex-wrap justify-between gap-x-2 py-1.5">
               <dt>{name}</dt>
               <dd className="ml-auto tabular-nums"><strong>{money(line.paid)}</strong> de {money(line.billed)}</dd>
             </div>)}

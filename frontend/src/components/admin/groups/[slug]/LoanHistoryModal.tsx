@@ -9,7 +9,11 @@ import { formatMemberName } from '@/lib/memberName';
 import { fromCents, toCents } from '@/utils/money';
 import { loanChargeTypes, loanIdOf, loanHasPayments } from './LoanSummaryView';
 
+import FineDisclosure from './FineDisclosure';
+import type { FineDetail } from '@/lib/fineDetail';
+
 interface LoanHistoryModalProps {
+    fines?: Map<string, FineDetail[]>;
     isOpen: boolean;
     onClose: () => void;
     loans: LoanRecord[];
@@ -35,7 +39,7 @@ export function historyAmounts(loan: LoanRecord, charges: Fee[]) {
     return { total: fromCents(total), paidCount: [...periods.values()].filter(Boolean).length };
 }
 
-export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members, onRestructure, onDelete }: LoanHistoryModalProps) {
+export default function LoanHistoryModal({ fines, isOpen, onClose, loans, fees, members, onRestructure, onDelete }: LoanHistoryModalProps) {
     const { sortedLoans, details } = useMemo(() => {
         const statusOrder: Record<string, number> = { active: 0, approved: 1, pending: 2, paid: 3, rejected: 4 };
         const byLoan = new Map<string, Fee[]>();
@@ -115,11 +119,12 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                                     <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>{monthsLabel(term)}</p>
                                 </div>
                                 <div className="bg-slate-50 rounded-lg px-3 py-2">
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total</p>
+                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{fines?.has(loan.id) ? 'Total sin multas' : 'Total'}</p>
                                     <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>${total.toFixed(2)}</p>
                                 </div>
                             </div>
 
+                            <FineDisclosure items={fines?.get(loan.id)} />
                             <div className="mt-3 flex flex-wrap items-center gap-3">
                                 <div className="flex-1">
                                     <div className="flex items-center justify-between mb-1">

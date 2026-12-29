@@ -39,6 +39,7 @@ describe('buildCashView', () => {
     expect(cash.months[5].applied).toBe(14);
     expect(cash.months[6].applied).toBe(0);
     expect(cash.members.find(m => m.id === 'a')?.periods['2026-06'].applied).toBe(14);
+    expect(cash.members.find(m => m.id === 'a')?.periods['2026-06'].finePaid).toBe(14);
     expect(fine.period).toBe('2026-06-multa-fee');
   });
 
@@ -101,6 +102,9 @@ it('incluye multas cobradas una vez y mantiene el pendiente vivo', () => {
   const cash = buildCashView({ group, config, members, loans: [], now,
     charges: [{ ...charge('p', 'a', 'fee', '10', 20, 8), fine_amount: 3 }] });
   expect(cash.months[9]).toMatchObject({ applied: 8, pending: cash.totals.overdueTotal, partial: 1 });
+  const entry = cash.members.find(m => m.id === 'a')?.periods['2026-10'];
+  expect(entry?.finePaid).toBe(3);
+  expect(entry?.finePending).toBeCloseTo(cash.months[9].pending - 15);
   expect(cash.months[9].pending).toBeGreaterThan(15);
 });
 

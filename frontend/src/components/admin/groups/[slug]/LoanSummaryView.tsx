@@ -11,7 +11,11 @@ import { formatMemberName } from '@/lib/memberName';
 
 type LoanMember = Pick<Member, 'id' | 'first_name' | 'last_name'> & Partial<Pick<Member, 'user_id' | 'middle_name' | 'second_last_name' | 'status'>>;
 
+import FineDisclosure from './FineDisclosure';
+import type { FineDetail } from '@/lib/fineDetail';
+
 interface LoanSummaryViewProps {
+    fines?: Map<string, FineDetail[]>;
     loans: LoanRecord[];
     fees: Fee[];
     members: LoanMember[];
@@ -84,7 +88,7 @@ function amountPaidInPeriod(fees: Fee[], period: string) {
 }
 
 /** Portada operativa: capital real, cobertura de la cuota vigente y seguimiento de cobros. */
-export default function LoanSummaryView({ groupId, available, month, onMonth, loans, fees, members, currentTime, reportDate = currentTime, onSelectMember, onRestructure, onDelete }: LoanSummaryViewProps) {
+export default function LoanSummaryView({ fines, groupId, available, month, onMonth, loans, fees, members, currentTime, reportDate = currentTime, onSelectMember, onRestructure, onDelete }: LoanSummaryViewProps) {
     const currentPeriod = periodOf(reportDate);
     const currentDay = dateKey(currentTime);
 
@@ -103,7 +107,7 @@ export default function LoanSummaryView({ groupId, available, month, onMonth, lo
         {onMonth && month !== undefined && <ReportMonth year={Number(currentPeriod.slice(0,4))} month={month} choose={onMonth}/>}
         <section className="overflow-hidden rounded-3xl bg-white ring-1 ring-[#DFE7DE]">
             <dl className="flex flex-wrap justify-between gap-2 border-b border-[#EBEFEA] p-4 text-sm tabular-nums">
-                <div><dt>Cobrado en el mes</dt><dd className="text-xl font-bold">{money(data.paidThisMonth)}</dd></div>
+                <div><dt>{fines?.size ? 'Cobrado sin multas' : 'Cobrado en el mes'}</dt><dd className="text-xl font-bold">{money(data.paidThisMonth)}</dd></div>
                 <div><dt>Cuotas por cobrar</dt><dd className="text-xl font-bold text-[#8B5019]">{money(data.pendingThisMonth)}</dd></div>
             </dl>
             <div className="flex flex-wrap items-center justify-between gap-1 px-4 pt-4">
@@ -111,7 +115,7 @@ export default function LoanSummaryView({ groupId, available, month, onMonth, lo
                 {attentionCount > 0 && <span className="text-sm font-semibold text-amber-900">{attentionCount} por revisar</span>}
             </div>
             {data.rows.length === 0 ? <div className="py-16 text-center"><BadgeDollarSign className="mx-auto h-10 w-10 text-slate-200" /><p className="mt-3 font-bold text-slate-600">No hay préstamos activos.</p></div>
-                : <div className="divide-y divide-slate-100">{data.rows.map(row => <LoanRow key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
+                : <div className="divide-y divide-slate-100">{data.rows.map(row => <LoanRow fines={fines?.get(row.loan.id)} key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
         </section>
     </div>;
 }
@@ -145,7 +149,7 @@ function InterestProgress({ groupId, fees, year }: { groupId: string; fees: Fee[
     </>;
 }
 
-function LoanRow({ row, currentPeriod, onSelectMember, onRestructure, onDelete }: { row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
+function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onDelete }: { fines?: FineDetail[]; row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
     const state = row.isSuspended ? 'regularization' : row.pastDue ? 'overdue' : row.dueAmount > 0.009 ? 'pending' : 'current';
     const stateStyles = { regularization: 'bg-violet-50 text-violet-700', overdue: 'bg-rose-50 text-rose-600', pending: 'bg-amber-50 text-amber-700', current: 'bg-emerald-50 text-emerald-700' }[state];
     const stateLabels = { regularization: 'Regularización', overdue: 'Cobro atrasado', pending: 'Pendiente', current: 'Al día' }[state];
@@ -173,6 +177,7 @@ function LoanRow({ row, currentPeriod, onSelectMember, onRestructure, onDelete }
                         <dd className="font-bold">{hasScheduledAmount ? money(row.scheduled.covered) + ' de ' + money(row.scheduled.expected) : 'Sin cuota'}</dd>
                     </div>
                 </dl>
+                <FineDisclosure items={fines} />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold ${stateStyles}`}>{state === 'overdue' && <AlertTriangle size={14}/>}{stateLabels}</span>
                     <span className="text-[#526357]">{dueText}</span>

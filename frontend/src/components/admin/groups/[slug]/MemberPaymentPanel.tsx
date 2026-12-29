@@ -7,7 +7,8 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import ToExtraSavingsButton from './member-payment/ToExtraSavingsButton';
 import ToVoluntarySavingsButton, { showsVoluntarySavings } from './member-payment/ToVoluntarySavingsButton';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
-import { calculateFine, checkOverdue, computeLoanSplit } from '@/utils/financialUtils';
+import { fineBaseForCharge } from '@/lib/memberFinance';
+import { fineDetail, type FineDetail } from '@/lib/fineDetail';
 import { r2, chargePendingMax, capAndOverflow } from '@/lib/paymentAllocation';
 import ReceiptOCRModal from './ReceiptOCRModal';
 import ImageLightbox from '@/components/common/ImageLightbox';
@@ -291,21 +292,7 @@ export default function MemberPaymentPanel({
 
     // Fine calculation logic moved to src/utils/financialUtils.ts
 
-    // Get the correct base amount for fine calculation
-    // For loan_payment: use only the interest portion, not the full installment
-    const getFineBaseAmount = useCallback((fee: Fee): number => {
-        if (fee.type === 'loan_payment') {
-            const loanIdMatch = fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/i);
-            const loanId = loanIdMatch?.[1];
-            const loan = loanId
-                ? loans.find((l) => l.id === loanId)
-                : loans.find((l) => l.user_id === fee.user_id && (l.status === 'active' || l.status === 'approved'));
-            if (loan) {
-                return computeLoanSplit(loan).interestPerMonth;
-            }
-        }
-        return Number(fee.amount);
-    }, [loans]);
+    const getFineBaseAmount = useCallback((fee: Fee) => fineBaseForCharge(fee, loans), [loans]);
 
     // === Helpers ===
     const getMemberFullName = (member: Member | undefined) => {
@@ -384,24 +371,24 @@ export default function MemberPaymentPanel({
         });
 
         // Build grouped charges by period
-        const grouped: Record<string, { fee: Fee; member: Member | undefined; pending: number; fine: number; totalWithFine: number; }[]> = {};
+        const grouped: Record<string, { fee: Fee; member: Member | undefined; pending: number; fine: number; details: FineDetail[]; totalWithFine: number; }[]> = {};
 
-        const addChargeToGroup = (fee: Fee, period: string, precalculatedFine?: number) => {
+        const addChargeToGroup = (fee: Fee, period: string, sources: Fee[] = [fee]) => {
             if (!grouped[period]) grouped[period] = [];
             // paid_amount puede ser solo multa preservada de un reclamo de ahorro (ver
             // finalizeSource en charges.service.ts) -- restar fine_amount evita mostrar de
             // menos en un cargo tocado por una liquidación.
             const pending = Number(fee.amount) - (Number(fee.paid_amount || 0) - Number(fee.fine_amount || 0));
-            let fine = precalculatedFine !== undefined ? precalculatedFine : 0;
-            if (precalculatedFine === undefined && checkOverdue(fee, currentTime) && fee.type !== 'adminFee') {
-                const fineBase = getFineBaseAmount(fee);
-                fine = calculateFine(fineBase, new Date(fee.due_date), fee.type, fee.rules_config ?? groupConfig, currentTime);
-            }
+            const details = sources.map(f => fineDetail(f, groupConfig, currentTime, loans))
+                .filter((item): item is FineDetail => !!item);
+            // A standalone fine is already included in pending.
+            const fine = details.reduce((sum, item) => sum + (item.registered ? 0 : item.pending), 0);
             grouped[period].push({
                 fee,
                 member: members.find(m => m.id === fee.user_id),
                 pending,
                 fine,
+                details,
                 totalWithFine: pending + fine,
             });
         };
@@ -443,23 +430,16 @@ export default function MemberPaymentPanel({
                     const totalAmount = userFees.reduce((sum, f) => sum + Number(f.amount), 0);
                     const totalPaid = userFees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
 
-                    let totalFine = 0;
-                    userFees.forEach(f => {
-                        if (checkOverdue(f, currentTime)) {
-                            const fineBase = getFineBaseAmount(f);
-                            totalFine += calculateFine(fineBase, new Date(f.due_date), f.type, f.rules_config ?? groupConfig, currentTime);
-                        }
-                    });
-
                     // Create virtual fee
                     const virtualFee: Fee = {
                         ...userFees[0],
                         id: `sum-agasajo|${userId}|${period}`,
                         amount: totalAmount,
                         paid_amount: totalPaid,
+                        fine_amount: String(userFees.reduce((sum, f) => sum + Number(f.fine_amount || 0), 0)),
                         notes: `Acumulado de ${userFees.length} Agasajos`
                     };
-                    addChargeToGroup(virtualFee, period, totalFine);
+                    addChargeToGroup(virtualFee, period, userFees);
                 }
             });
         });
@@ -492,7 +472,7 @@ export default function MemberPaymentPanel({
                 // Metadato exclusivo de presentación; nunca se envía al backend como cargo.
                 regularizationMinimum: monthlyMinimum,
             } as Fee;
-            addChargeToGroup(virtualFee, currentPeriod, 0);
+            addChargeToGroup(virtualFee, currentPeriod, []);
         });
 
         // Capital consolidado (Panel de Suspensión, Fase 2): mismo arrastre que
@@ -537,7 +517,7 @@ export default function MemberPaymentPanel({
                         paid_amount: totalPaid,
                         notes: `Capital consolidado de ${userFees.length} préstamos`,
                     };
-                    addChargeToGroup(virtualFee, period, 0);
+                    addChargeToGroup(virtualFee, period, []);
                 }
             });
         });
@@ -563,7 +543,7 @@ export default function MemberPaymentPanel({
                 charges: grouped[period],
                 total: grouped[period].reduce((sum, c) => sum + c.totalWithFine, 0),
             }));
-    }, [fees, members, groupConfig, currentPeriod, currentTime, getFineBaseAmount]);
+    }, [fees, members, groupConfig, currentPeriod, currentTime, loans]);
 
     // === Search filter ===
     const filteredMembers = useMemo(() => {
