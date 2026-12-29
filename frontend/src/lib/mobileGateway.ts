@@ -459,10 +459,14 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     if (request.method === 'GET' && parts[0] === 'manage' && parts[1] === 'groups'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) &&
-        ((parts.length === 4 && ['tools', 'vouchers'].includes(parts[3])) || (parts.length === 5 && parts[3] === 'events'))) {
+        ((parts.length === 4 && ['tools', 'vouchers'].includes(parts[3])) || (parts.length === 5 && ['events', 'vouchers'].includes(parts[3])))) {
       const group: Group & { capital_books?: boolean } = await upstream('/groups/' + parts[2]);
       if (parts[3] === 'vouchers') {
-        const rows = await upstream('/charges/group/' + encodeURIComponent(group.id) + '/vouchers');
+        const month = parts[4];
+        if (month !== undefined && (!/^(0[1-9]|1[0-2])$/.test(month) || !Number.isInteger(Number(group.cycle_year))))
+          return json({ message: 'Mes de recepción no válido.' }, 400);
+        const filter = month ? '?period=' + Number(group.cycle_year) + '-' + month : '';
+        const rows = await upstream('/charges/group/' + encodeURIComponent(group.id) + '/vouchers' + filter);
         return json(mobileVouchers(group.id, rows));
       }
       const year = Number(group.cycle_year);

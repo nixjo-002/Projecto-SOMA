@@ -229,7 +229,7 @@ Si falla la consulta de un préstamo pendiente en Caja, se puede repetir en la m
 
 **Herramientas de Caja.** El menú nativo consulta los permisos y módulos del grupo. Eventos y
 alertas consulta el mes del comprobante en el ciclo del grupo. Cambiar de mes descarta las
-respuestas anteriores y deslizar hacia abajo actualiza los eventos. El historial nativo permite buscar entre los últimos 300 pagos por socio, origen, banco,
+respuestas anteriores y deslizar hacia abajo actualiza los eventos. El historial nativo muestra los 300 pagos recientes o todos los recibidos en el mes elegido del ciclo. Permite buscar por socio, origen, banco,
 referencia, concepto, mes de recepción o período cubierto. La ficha abre el mismo detalle que
 Movimientos, con las multas incluidas en el importe de cada cargo. La anulación utiliza el
 flujo de revisión del socio con motivo y validación de la versión del pago. Para pagos sin

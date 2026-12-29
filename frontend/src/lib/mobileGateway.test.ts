@@ -1131,3 +1131,16 @@ it('acota los comprobantes al grupo y diferencia el cobro del período cubierto'
   expect(rows[1].count).toBe(0);
   expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/vouchers');
 });
+
+it.each(['01', '12', '00', '13', '2025-01'])('consulta el mes de recepción %s solo dentro del ciclo del grupo', async month => {
+  const path = 'manage/groups/group/vouchers/' + month;
+  for (const data of [{ active: true }, group, []]) fetchMock.mockResolvedValueOnce(Response.json(data));
+  const response = await mobileGateway(request(path), path.split('/'));
+  if (['01', '12'].includes(month)) {
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/vouchers?period=2026-' + month);
+  } else {
+    expect(response.status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  }
+});

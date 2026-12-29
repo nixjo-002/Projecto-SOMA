@@ -5,7 +5,7 @@ import { api, ApiError, type Session } from "../api";
 import { brand, typography } from "../brand";
 import Tap from "../components/Tap";
 import { GhostButton, FormError, Sheet, TextBox } from "../member/finance/kit";
-import { money, shortDay } from "../member/format";
+import { money, shortDay, monthLong } from "../member/format";
 import { Card, Row, s } from "../member/ui";
 import { forgetCash } from "../offline/store";
 import { Allocation, Photo } from "./MemberHistory";
@@ -23,6 +23,8 @@ export function NativeVouchers({ session, slug, end }: Props) {
   const [rows, show] = useState<Voucher[]>();
   const [error, fail] = useState("");
   const [query, search] = useState("");
+  const [month, setMonth] = useState(0);
+  const [choosing, choose] = useState(false);
   const [selected, select] = useState<Voucher>();
   const [attempt, retry] = useState(0);
   const [message, notify] = useState("");
@@ -31,9 +33,17 @@ export function NativeVouchers({ session, slug, end }: Props) {
     show(undefined);
     retry((n) => n + 1);
   };
+  function pick(next: number) {
+    choose(false);
+    if (next === month) return;
+    notify("");
+    setMonth(next);
+    refresh();
+  }
   useEffect(() => {
     let active = true;
-    api<Voucher[]>("manage/groups/" + slug + "/vouchers", session)
+    const suffix = month ? "/" + String(month).padStart(2, "0") : "";
+    api<Voucher[]>("manage/groups/" + slug + "/vouchers" + suffix, session)
       .then((data) => {
         if (active) show(data);
       })
@@ -45,7 +55,7 @@ export function NativeVouchers({ session, slug, end }: Props) {
     return () => {
       active = false;
     };
-  }, [session, slug, end, attempt]);
+  }, [session, slug, end, attempt, month]);
   const index = useMemo(() => rows?.map(voucherIndex), [rows]);
   const results = useMemo(
     () => (query.trim() && index ? rows?.filter((_, i) => matchesVoucher(index[i], query)) : rows),
@@ -62,17 +72,52 @@ export function NativeVouchers({ session, slug, end }: Props) {
           onChangeText={search}
           autoCorrect={false}
         />
-        {!!rows && (
-          <Text style={typography.caption}>
-            {results?.length} de {rows.length} pagos{rows.length >= 300 ? " más recientes" : ""}
+        <Tap
+          style={st.filter}
+          accessibilityRole="button"
+          accessibilityLabel="Filtrar por mes de recepción"
+          onPress={() => choose(true)}
+        >
+          <Ionicons name="calendar-outline" size={19} color={brand.forest} />
+          <Text style={[st.fill, st.concept]}>
+            {month ? "Recibidos en " + monthLong(month - 1) : "Pagos recientes"}
           </Text>
-        )}
+          {!!rows && (
+            <Text style={typography.caption}>
+              {query.trim() ? results?.length + " de " : ""}
+              {rows.length}
+            </Text>
+          )}
+          <Ionicons name="chevron-down" size={16} color={brand.forest} />
+        </Tap>
         {!!message && (
           <Text accessibilityLiveRegion="polite" style={s.label}>
             {message}
           </Text>
         )}
       </View>
+      {choosing && (
+        <Sheet visible title="Mes de recepción" subtitle="Fecha del comprobante" onClose={() => choose(false)}>
+          <Text style={typography.body}>
+            En recientes se muestran hasta 300 pagos. Elige un mes para ver todos los pagos recibidos en ese mes
+            del ciclo.
+          </Text>
+          <GhostButton label="Pagos recientes" onPress={() => pick(0)} />
+          <View style={st.grid}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <Tap
+                key={i}
+                accessibilityRole="button"
+                accessibilityState={{ selected: month === i + 1 }}
+                style={[st.tile, month === i + 1 && st.active]}
+                onPress={() => pick(i + 1)}
+              >
+                <Text style={[typography.label, st.month, month === i + 1 && st.light]}>{monthLong(i)}</Text>
+              </Tap>
+            ))}
+          </View>
+        </Sheet>
+      )}
       <FlatList
         data={results ?? []}
         keyboardShouldPersistTaps="handled"
@@ -91,7 +136,11 @@ export function NativeVouchers({ session, slug, end }: Props) {
             <ActivityIndicator color={brand.forest} />
           ) : (
             <Text style={typography.body}>
-              {query.trim() ? "No hay pagos con esos datos." : "Todavía no hay pagos registrados."}
+              {query.trim()
+                ? "No hay pagos con esos datos."
+                : month
+                  ? "Sin pagos recibidos en " + monthLong(month - 1) + "."
+                  : "Todavía no hay pagos registrados."}
             </Text>
           )
         }
@@ -224,6 +273,28 @@ function VoucherDetail({
   );
 }
 const st = StyleSheet.create({
+  filter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    backgroundColor: "#E7F2E9",
+    borderRadius: 14,
+  },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  tile: {
+    width: "48%",
+    backgroundColor: brand.paper,
+    minHeight: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 6,
+  },
+  active: { backgroundColor: brand.forest },
+  light: { color: brand.surface },
+  month: { textTransform: "capitalize" },
   fill: { flex: 1 },
   header: { padding: 16, gap: 10 },
   list: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
