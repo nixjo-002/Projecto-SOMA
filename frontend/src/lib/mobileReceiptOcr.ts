@@ -34,7 +34,12 @@ export function amountRegion(tsv: string, height: number) {
     row.bottom = Math.max(row.bottom, bottom);
     rows.set(key, row);
   }
-  const lines = [...rows.values()];
+  // A large dollar sign can become S or $S. Only use it to locate a
+  // standalone price. The cropped pass must actually see a dollar sign.
+  const lines = [...rows.values()].map(row => {
+    const text = row.text.replace(/^\$?S\s*(?=\d+[.,]\d{2}$)/, '$');
+    return { ...row, text, inferred: text !== row.text };
+  });
   const amount = suggestReceiptAmount(lines.map(row => row.text).join('\n'));
   if (!amount) return null;
   const row = lines.find(line => suggestReceiptAmount(line.text) === amount)
@@ -42,7 +47,13 @@ export function amountRegion(tsv: string, height: number) {
   if (!row || row.top < 0 || row.bottom > height || row.bottom <= row.top) return null;
   const pad = Math.ceil((row.bottom - row.top) / 4);
   const top = Math.max(0, row.top - pad);
-  return { amount, top, height: Math.min(height, row.bottom + pad) - top };
+  return { amount, top, height: Math.min(height, row.bottom + pad) - top, inferred: row.inferred };
+}
+
+export function verifyStrip(check: string, region: { amount: number; inferred: boolean }) {
+  const text = check.trim();
+  if (region.inferred && !/^\$\s*\d+[.,]\d{2}$/.test(text)) return false;
+  return suggestReceiptAmount('Monto\n' + text) === region.amount;
 }
 
 export async function readReceiptCents(jpeg: string): Promise<number | null> {
@@ -53,10 +64,16 @@ export async function readReceiptCents(jpeg: string): Promise<number | null> {
       .resize(1500, 2400, { fit: 'inside' }).grayscale().normalize().png().toBuffer({ resolveWithObject: true });
     const region = amountRegion(await recognize(data, true), info.height);
     if (!region) return null;
-    const strip = await sharp(data).extract({ left: 0, top: region.top, width: info.width, height: region.height })
-      .resize(2000, 600, { fit: 'inside' }).threshold(155).png().toBuffer();
-    const check = await recognize(strip, false);
-    return suggestReceiptAmount('Monto\n' + check) === region.amount ? Math.round(region.amount * 100) : null;
+    const crop = sharp(data).extract({ left: 0, top: region.top, width: info.width, height: region.height })
+      .resize(2000, 600, { fit: 'inside' });
+    for (const threshold of [155, 185]) {
+      const check = await recognize(await crop.clone().threshold(threshold).png().toBuffer(), false);
+      if (verifyStrip(check, region)) return Math.round(region.amount * 100);
+      // Retry only an unreadable strip or a missing currency symbol, never a conflicting amount.
+      const value = suggestReceiptAmount('Monto\n' + check);
+      if (value !== undefined && value !== region.amount) break;
+    }
+    return null;
   } catch {
     return null;
   } finally {
