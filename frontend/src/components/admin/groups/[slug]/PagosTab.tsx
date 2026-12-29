@@ -1,7 +1,6 @@
 import { CashStep } from '@/components/ui/CashStep';
 import { CashMonthContext } from './annual/AnnualMatrix';
 import { CashTools, NativeCashBack, useCashToolBack, type CashTool } from './CashTools';
-import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
 import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import MobileDisclosure from '@/components/ui/MobileDisclosure';
@@ -19,7 +18,6 @@ import DismissReceiptModal from './DismissReceiptModal';
 import MemberPaymentPanel from './MemberPaymentPanel';
 import AportesAnnualModal from './AportesAnnualModal';
 import GestionAnnualModal from './GestionAnnualModal';
-import PrestamosAnnualModal from './PrestamosAnnualModal';
 import ActividadAnnualModal from './ActividadAnnualModal';
 import CycleChargesPanel from './CycleChargesPanel';
 import { CreditCard, Search, ArrowLeft, Calendar, FileText, TrendingUp, Wallet, DollarSign, Landmark, Gift, Briefcase, Percent, AlertTriangle, CheckCircle2, MessageCircle, X, Activity, RefreshCw, PartyPopper, ChevronRight, CalendarPlus } from 'lucide-react';
@@ -28,7 +26,6 @@ import { toast } from 'sonner';
 import type { AdminLoanRequest } from '@/lib/loanRequests';
 import { buildReviewQueue } from '@/lib/reviewQueue';
 import ReviewQueueCard from './ReviewQueueCard';
-import LoanChangesCard from './LoanChangesCard';
 import { extraAccountOwner, extraAccountShortName, nestUnderOwner } from '@/lib/extraAccountOrder';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 
@@ -53,7 +50,6 @@ interface PagosTabProps {
     groupName?: string;
     fetchFees?: () => void;
     loans?: LoanRecord[];
-    liquidity?: { totalPaid: number; totalApproved: number; availableLiquidity: number };
     selectedMonthDate: Date;
     navigateMonth: (direction: 'prev' | 'next') => void;
     getAvatarColor: (first: string, last: string) => string;
@@ -73,15 +69,8 @@ interface PagosTabProps {
     handleUpdateDueDate?: (period: string) => void;
     showEditDueDateModal?: boolean;
     setShowEditDueDateModal?: (s: boolean) => void;
-    handleLoanRequest?: (data: LoanRequestInput) => Promise<boolean | void>;
-    handleRestructureSuccess?: () => void;
-    loanToDelete?: LoanDeletion | null;
-    setLoanToDelete?: (loan: LoanDeletion | null) => void;
-    handleDeleteLoan?: () => Promise<void>;
     loanRequests?: AdminLoanRequest[];
     refreshLoanRequests?: () => void;
-    handleApproveLoanRequest?: (request: AdminLoanRequest, form: { amount: number; termMonths: number; note: string }) => Promise<boolean>;
-    handleRejectLoanRequest?: (request: AdminLoanRequest, reason: string) => Promise<boolean>;
 }
 
 export default function PagosTab({
@@ -96,7 +85,6 @@ export default function PagosTab({
     groupName,
     fetchFees,
     loans = [],
-    liquidity,
     selectedMonthDate,
     navigateMonth,
     getAvatarColor,
@@ -113,15 +101,8 @@ export default function PagosTab({
     handleUpdateDueDate,
     showEditDueDateModal,
     setShowEditDueDateModal,
-    handleLoanRequest,
-    handleRestructureSuccess,
-    loanToDelete,
-    setLoanToDelete,
-    handleDeleteLoan,
     loanRequests = [],
     refreshLoanRequests,
-    handleApproveLoanRequest,
-    handleRejectLoanRequest,
 }: PagosTabProps) {
     const [searchQuery, setSearchQuery] = useState('');
     // Selector de concepto de la "Caja": filtra la tabla de pendientes por área
@@ -136,9 +117,6 @@ export default function PagosTab({
     const canCreateValues = manageYearValues && !!slug && !!cycleYear && !!rosterMembers && !!onChargesCreated
         && !!(groupConfig?.fees?.enabled || groupConfig?.adminFee?.enabled || groupConfig?.agasajo?.enabled);
     const [showGestionModal, setShowGestionModal] = useState(false);
-    const [showPrestamosModal, setShowPrestamosModal] = useState(false);
-    const [prestamosView, setPrestamosView] = useState<'summary' | 'requests'>('summary');
-    const pendingLoanRequests = loanRequests.filter((r) => r.status === 'pending').length;
     const [showActividadModal, setShowActividadModal] = useState(false);
     const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [showEventsModal, setShowEventsModal] = useState(false);
@@ -149,13 +127,12 @@ export default function PagosTab({
     const pathname = usePathname();
     const navigation = useRouter();
     const toolsOnly = searchParams.get('view') === 'tools';
-    const toolOpen = toolsOnly && (showAportesModal || showGestionModal || showPrestamosModal ||
+    const toolOpen = toolsOnly && (showAportesModal || showGestionModal ||
         showActividadModal || showHistoryModal || showEventsModal || showCycleCharges);
     const nativeBack = useCashToolBack(toolOpen, () => {
         setShowCycleCharges(false);
         setShowAportesModal(false);
         setShowGestionModal(false);
-        setShowPrestamosModal(false);
         setShowActividadModal(false);
         setShowHistoryModal(false);
         setShowEventsModal(false);
@@ -166,7 +143,6 @@ export default function PagosTab({
         ? Number(period.slice(5)) - 1 : undefined;
     const [eventMonth, setEventMonth] = useState<number>();
     const initialMonth = requestedMonth ?? selectedMonthDate.getMonth();
-    const review = searchParams.get('review');
     const payFor = searchParams.get('pay');
     const intake = payFor ? searchParams.get('intake') : null;
     const [lastPayFor, setLastPayFor] = useState(payFor);
@@ -547,7 +523,6 @@ export default function PagosTab({
     const tools: CashTool[] = [
         { on: canCreateValues, section: 'Cobros del grupo', title: 'Crear cargos del ciclo', label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
         { on: groupConfig?.fees?.enabled, section: 'Cobros del grupo', title: 'Revisar aportes', label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
-        { on: groupConfig?.loans?.enabled, section: 'Financiamiento', title: 'Préstamos y solicitudes', label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
         { on: groupConfig?.adminFee?.enabled, section: 'Cobros del grupo', title: 'Cuotas de gestión', label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
         { on: groupConfig?.extraActivity?.enabled, section: 'Cobros del grupo', title: 'Actividades del grupo', label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
         { on: toolsOnly && capitalBooks, section: 'Financiamiento', title: 'Consultar capital', label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital${requestedMonth === undefined ? "" : "&period=" + period}`) },
@@ -562,7 +537,6 @@ export default function PagosTab({
                     <button key={b.label} type="button" onClick={b.onClick} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm active:bg-emerald-50">
                         <Icon className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                         {b.label}
-                        {'badge' in b && b.badge ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-black text-white">{b.badge}</span> : null}
                     </button>
                 );
             })}
@@ -627,9 +601,8 @@ export default function PagosTab({
                     <ReviewQueueCard
                         rows={reviewQueue}
                         onReceipt={(memberId) => setSelectedMemberId(memberId)}
-                        onLoan={(requestId) => navigation.replace(`${pathname}?tab=pagos&review=${encodeURIComponent(requestId)}`)}
+                        onLoan={(requestId) => navigation.replace(`${pathname}?tab=prestamos&review=${encodeURIComponent(requestId)}`)}
                     />
-                    <LoanChangesCard groupId={groupId} onChanged={handleRestructureSuccess} />
 
                     <div className="hidden sm:contents"><MobileDisclosure title="Gestión anual"><div className="flex flex-col gap-1.5 w-full">
                         <div className="flex items-center justify-between gap-3">
@@ -646,7 +619,6 @@ export default function PagosTab({
                             {([
                                 { on: groupConfig?.fees?.enabled, label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
                                 { on: groupConfig?.adminFee?.enabled, label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
-                                { on: groupConfig?.loans?.enabled, label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
                                 { on: groupConfig?.extraActivity?.enabled, label: 'Actividad Extra', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
                             ]).filter(b => b.on).map(b => {
                                 const Icon = b.icon;
@@ -660,9 +632,6 @@ export default function PagosTab({
                                             <Icon className="w-4 h-4" />
                                         </span>
                                         {b.label}
-                                        {'badge' in b && b.badge ? (
-                                            <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white" title="Solicitudes de préstamo por revisar">{b.badge}</span>
-                                        ) : null}
                                     </button>
                                 );
                             })}
@@ -1133,36 +1102,6 @@ export default function PagosTab({
                     onSelectMember={(id) => setSelectedMemberId(id)}
                     setShowUnifiedConfig={setShowUnifiedConfig}
                     onCreateValues={canCreateValues ? () => setShowCycleCharges(true) : undefined}
-                />
-            )}
-
-            {liquidity && handleLoanRequest && handleRestructureSuccess && handleDeleteLoan && setLoanToDelete && handleApproveLoanRequest && handleRejectLoanRequest && (
-                <PrestamosAnnualModal
-                    cycleYear={cycleYear}
-                    groupId={groupId}
-                    isOpen={showPrestamosModal || !!review}
-                    onClose={() => {
-                        setShowPrestamosModal(false);
-                        if (review) navigation.replace(`${pathname}?tab=pagos`);
-                    }}
-                    members={rosterMembers || members}
-                    fees={fees}
-                    loans={loans}
-                    liquidity={liquidity}
-                    groupConfig={groupConfig}
-                    currentTime={currentTime}
-                    getAvatarColor={getAvatarColor}
-                    onSelectMember={(id) => setSelectedMemberId(id)}
-                    handleLoanRequest={handleLoanRequest}
-                    handleRestructureSuccess={handleRestructureSuccess}
-                    loanToDelete={loanToDelete ?? null}
-                    setLoanToDelete={setLoanToDelete}
-                    handleDeleteLoan={handleDeleteLoan}
-                    loanRequests={review ? [...loanRequests].sort((a, b) => Number(b.id === review) - Number(a.id === review)) : loanRequests}
-                    handleApproveLoanRequest={handleApproveLoanRequest}
-                    handleRejectLoanRequest={handleRejectLoanRequest}
-                    initialView={review ? 'requests' : prestamosView}
-                    capitalBooks={capitalBooks}
                 />
             )}
 

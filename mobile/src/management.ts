@@ -17,11 +17,16 @@ export const managementPanels = [
   { id: "services", label: "Servicios", icon: "briefcase-outline", path: "/admin/subscriptions" },
 ] as const;
 export const groupPanels = [
+  { id: "prestamos", label: "Préstamos", icon: "cash-outline" },
   { id: "overview", label: "Miembros", icon: "people-outline" },
   { id: "pagos", label: "Caja", icon: "wallet-outline" },
   { id: "reportes", label: "Reportes", icon: "stats-chart-outline" },
   { id: "config", label: "Configuración", icon: "settings-outline" },
 ] as const;
+export function groupTabs(slug: string, loansEnabled: boolean) {
+  return groupPanels.filter(item => item.id !== (loansEnabled ? "overview" : "prestamos"))
+    .map(item => ({ ...item, path: groupPath(slug, item.id) }));
+}
 export function groupPath(slug: string, tab: typeof groupPanels[number]["id"], review?: string) {
   const query = new URLSearchParams({ tab });
   if (review) query.set("review", review);
@@ -64,7 +69,7 @@ export function managementLocation(url: string, origin: string) {
     const rawTab = value.searchParams.get("tab") || "overview";
     const tab = ["summary", "distribucion"].includes(rawTab)
       ? "reportes"
-      : ["fees", "prestamos", "extra-activity", "notificaciones"].includes(
+      : ["fees", "extra-activity", "notificaciones"].includes(
             rawTab,
           )
         ? "pagos"
@@ -118,7 +123,7 @@ export function showsNativeCash(location: { path?: string; group?: string; tab: 
 
 // Solo el detalle de una solicitud válida necesita pasar primero por Caja.
 export function managementHandoff(target: string) {
-  return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=pagos)&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
+  return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=(?:pagos|prestamos))&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
 }
 
 /** Conserva el formulario al tocar de nuevo su pestaña. Los detalles sí vuelven a la raíz. */
@@ -126,7 +131,7 @@ export function samePanel(current: ReturnType<typeof managementLocation>, target
   return current?.path === target;
 }
 
-const webTab = /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})\?tab=(overview|reportes|config)$/;
+const webTab = /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})\?tab=(overview|prestamos|reportes|config)$/;
 
 /** Una ficha, un formulario o un cambio de grupo siempre abren un documento nuevo. */
 export function nextManagementPage(page: { target: string; revision: number }, current: string | undefined, target: string) {

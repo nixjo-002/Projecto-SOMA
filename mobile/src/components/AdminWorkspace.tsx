@@ -3,7 +3,7 @@ import { ActionButton } from "./ActionButton";
 import { InlineNotice } from "./InlineNotice";
 import { Sheet } from "../member/finance/kit";
 import { brand, typography } from "../brand";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -11,12 +11,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { apiOrigin, type Session } from "../api";
+import { api, type Group, apiOrigin, type Session } from "../api";
 import {
   cashToolsPath,
   isCashTools,
   paymentPath,
-  groupPanels,
+  groupPanels, groupTabs,
   groupPath,
   managementBackPath,
   managementLocation,
@@ -91,17 +91,29 @@ export default function AdminWorkspace({
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
   // panel web de ese socio en la misma WebView y al cerrarlo se vuelve aquí.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
-  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" ? tool?.back : undefined;
+  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
   const native = nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, payFrom);
-  const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
+  const slug = location?.group;
+  const [features, setFeatures] = useState<Group>();
+  const configuring = location?.tab === "config";
+  useEffect(() => {
+    if (!slug || configuring) return;
+    let current = true;
+    api<Group[]>("groups", session).then(groups => {
+      if (current) setFeatures(groups.find(group => group.slug === slug));
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [session, slug, configuring]);
+  const loans = !!slug && features?.slug === slug && features.loansEnabled === true;
+  const tabs = slug ? groupTabs(slug, loans) : managementPanels;
   const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
   const detail = new URLSearchParams(location?.path.split("?")[1]);
-  const title = toolBack && tool?.nested ? "Volver"
+  const title = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
     : toolBack || location?.tab === "capital" ? "Volver a herramientas"
     : isCashTools(location) ? "Volver a Caja"
     : detail.has("profile") || detail.has("member")
@@ -121,6 +133,7 @@ export default function AdminWorkspace({
       <ManagementHeader title={title}
         section={location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
         back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: toolBack ?? (() => navigate(backPath)) } : undefined}
+        members={loans && activeTab !== "overview" ? () => navigate(groupPath(slug!, "overview")) : undefined}
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
@@ -133,7 +146,7 @@ export default function AdminWorkspace({
           search={cash.search}
           onTools={(period) => navigate(cashToolsPath(location.group!, period))}
           refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
-          onReview={(id) => navigate(groupPath(location.group!, "pagos", id))}
+          onReview={(id) => navigate(groupPath(location.group!, loans ? "prestamos" : "pagos", id))}
           onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}
           onSessionEnd={onSessionEnd}
         />

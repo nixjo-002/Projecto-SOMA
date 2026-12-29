@@ -56,7 +56,7 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
       {!!error && <View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{error}</Text><Tap accessibilityRole="button" onPress={refresh} style={s.manage}><Text style={s.manageText}>Reintentar</Text></Tap></View>}
     </View>}
     ListEmptyComponent={busy ? <ActivityIndicator color={brand.forest} style={s.loading} /> : !error ? <View style={s.empty}><Ionicons name="wallet-outline" size={34} color={brand.forest} /><Text style={s.sectionTitle}>{search ? "Sin coincidencias" : "Todavía no tienes grupos"}</Text><Text style={s.muted}>{search ? "Prueba con otro nombre." : "Crea tu primer grupo desde Administrar."}</Text></View> : null}
-    renderItem={({item}) => <Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => onOpen(`/admin/groups/${item.slug}?tab=overview`)} style={({pressed}) => [s.card, pressed && s.pressed]}>
+    renderItem={({item}) => <Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => onOpen(`/admin/groups/${item.slug}?tab=pagos`)} style={({pressed}) => [s.card, pressed && s.pressed]}>
       <View style={s.symbol}><Ionicons name="wallet-outline" size={22} color={brand.forest} /></View>
       <View style={s.cardCopy}>
         <Text style={s.groupTitle}>{item.name}</Text>

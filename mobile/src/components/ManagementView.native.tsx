@@ -51,7 +51,7 @@ const navigationScript = `(function(){
 })();true;`;
 function inGroupWorkspace(url: string) {
   const location = managementLocation(url, apiOrigin);
-  return !!location?.group && (isCashTools(location) || location.tab === "capital" || location.tab === "reportes");
+  return !!location?.group && (isCashTools(location) || location.tab === "capital" || location.tab === "reportes" || location.tab === "prestamos");
 }
 export default function ManagementView({
   session,

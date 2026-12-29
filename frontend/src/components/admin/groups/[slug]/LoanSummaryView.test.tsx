@@ -50,3 +50,20 @@ it('mantiene bloqueado el borrado y solo suma al mes los comprobantes con fecha 
     expect(screen.queryByRole('button', { name: 'Eliminar préstamo' })).toBeNull();
     expect(screen.getByText('$12.00')).toBeTruthy();
 });
+
+it('conserva los intereses del ciclo al cambiar de mes y no mezcla liquidez con cobros', async () => {
+    const fetcher = vi.fn(async () => Response.json({ year: 2026, loans: { interest: 31.21, expected: 8.79 } }));
+    vi.stubGlobal('fetch', fetcher);
+    try {
+        const props = { groupId: 'g', available: 90, loans: [], members: [], fees: [], currentTime: new Date('2026-11-16T15:00:00Z'), onSelectMember: vi.fn(), onRestructure: vi.fn() };
+        const { rerender } = render(<LoanSummaryView {...props}/>);
+        expect(await screen.findByText('$31.21')).toBeVisible();
+        expect(screen.getByText('$8.79 de interés por cobrar')).toBeVisible();
+        expect(screen.getByText('$90.00')).toBeVisible();
+        rerender(<LoanSummaryView {...props} reportDate={new Date('2026-12-16T15:00:00Z')}/>);
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('$31.21')).toBeVisible();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});

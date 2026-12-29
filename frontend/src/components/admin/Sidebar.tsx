@@ -21,7 +21,7 @@ import {
     ScanLine,
     MoreHorizontal
 } from 'lucide-react';
-import { Coins, Eye, ShieldCheck } from 'lucide-react';
+import { Landmark, Coins, Eye, ShieldCheck } from 'lucide-react';
 import { useAdminAccess } from '@/context/AdminAccessContext';
 import type { LucideIcon } from 'lucide-react';
 import { motion } from '@/components/ui/motion';
@@ -371,6 +371,7 @@ type GroupNavItem = { id: string; icon: LucideIcon; label: string; short: string
 /** Secciones del grupo: una sola definición para el cajón de escritorio y la barra inferior. */
 function groupNavItems(enabledModules: string[]): GroupNavItem[] {
     return [
+        { id: 'prestamos', icon: Landmark, label: 'Préstamos', short: 'Préstamos', tab: 'prestamos', condition: enabledModules.includes('loans') },
         { id: 'miembros', icon: Users, label: 'Miembros', short: 'Miembros', tab: 'overview' },
         { id: 'pagos', icon: CreditCard, label: 'Caja', short: 'Caja', tab: 'pagos', condition: enabledModules.some(m => ['fees', 'adminFee', 'loans', 'extraActivity'].includes(m)) },
         // Grupos 2027+: bolsas de capital y ahorro extra (la página agrega el marcador 'capitalBooks').

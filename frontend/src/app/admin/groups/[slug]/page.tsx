@@ -30,6 +30,7 @@ function TabSkeleton() {
 }
 const tabSkeleton = <TabSkeleton />;
 const OverviewTab = lazyComponent(() => import('@/components/admin/groups/[slug]/OverviewTab'), tabSkeleton);
+const LoansTab = lazyComponent(() => import('@/components/admin/groups/[slug]/LoansTab'), tabSkeleton);
 const PagosTab = lazyComponent(() => import('@/components/admin/groups/[slug]/PagosTab'), tabSkeleton);
 const ReportsTab = lazyComponent(() => import('@/components/admin/groups/[slug]/ReportsTab'), tabSkeleton);
 const GroupConfigTab = lazyComponent(() => import('@/components/admin/groups/[slug]/GroupConfigTab'), tabSkeleton);
@@ -45,6 +46,7 @@ const FineExplanationModal = lazyComponent(() => import('@/components/admin/grou
 
 const TAB_MODULES: Record<string, () => Promise<unknown>> = {
     overview: OverviewTab.preload,
+    prestamos: LoansTab.preload,
     pagos: PagosTab.preload,
     notificaciones: PagosTab.preload,
     reportes: ReportsTab.preload,
@@ -88,7 +90,7 @@ export default function GroupDetailPage() {
     const {
         // State
         group, loading, collapsed, setCollapsed,
-        fees, activeTab,
+        fees, activeTab, portfolio,
         groupConfig, savingConfig,
         showUnifiedConfig, setShowUnifiedConfig, // New state
         memberToRemove, setMemberToRemove,
@@ -161,12 +163,16 @@ export default function GroupDetailPage() {
         );
     }
 
+    if (activeTab === 'prestamos' && portfolio === 'error') return <div role="alert" className="p-5 text-[#19472D]">
+        No se pudo consultar la cartera. <button className="min-h-11 font-bold underline" onClick={() => fetchFees()}>Reintentar</button>
+    </div>;
     if (!group) return <div>Group not found</div>;
 
     const enabledModules = group.modules_config ? Object.keys(group.modules_config).filter(k => group.modules_config?.[k]?.enabled) : [];
     const focusedMemberId = searchParams.get('member');
     const profileMemberId = searchParams.get('profile');
     const profileMember = group.members.find(member => member.id === profileMemberId);
+    const review = searchParams.get('review');
     const showCash = activeTab === 'pagos' || activeTab === 'notificaciones';
     const notificationsEnabled = true;
     const groupPath = `/admin/groups/${params.slug}`;
@@ -259,6 +265,21 @@ export default function GroupDetailPage() {
                             groupId={group.id}
                             cycleYear={group.cycle_year}
                         />
+                    ) : activeTab === 'prestamos' || (showCash && review) ? (
+                        activeTab === 'prestamos' && portfolio === 'loading' ? <TabSkeleton/> :
+                        !enabledModules.includes('loans') ? <p>Los préstamos están desactivados en este grupo.</p> :
+                        <LoansTab
+                            key={review ?? 'portfolio'}
+                            groupId={group.id} cycleYear={group.cycle_year} capitalBooks={group.capital_books === true}
+                            members={group.members} fees={fees} loans={loans} liquidity={liquidity}
+                            groupConfig={groupConfig} currentTime={currentTime} getAvatarColor={getAvatarColor}
+                            onSelectMember={id => router.push(`${groupPath}?tab=pagos&pay=${encodeURIComponent(id)}`)}
+                            handleLoanRequest={handleLoanRequest} handleRestructureSuccess={handleRestructureSuccess}
+                            loanToDelete={loanToDelete} setLoanToDelete={setLoanToDelete} handleDeleteLoan={handleDeleteLoan}
+                            loanRequests={review ? [...loanRequests].sort((a, b) => Number(b.id === review) - Number(a.id === review)) : loanRequests}
+                            initialView={review ? 'requests' : 'summary'}
+                            handleApproveLoanRequest={handleApproveLoanRequest} handleRejectLoanRequest={handleRejectLoanRequest}
+                        />
                     ) : showCash ? (
                         <PagosTab
                             key={searchParams.get('view') === 'tools' ? 'tools' : 'cash'}
@@ -275,7 +296,6 @@ export default function GroupDetailPage() {
                             capitalBooks={group.capital_books === true}
                             fetchFees={fetchFees}
                             loans={loans}
-                            liquidity={liquidity}
                             selectedMonthDate={selectedMonthDate}
                             navigateMonth={navigateMonth}
                             getAvatarColor={getAvatarColor}
@@ -290,15 +310,8 @@ export default function GroupDetailPage() {
                             handleUpdateDueDate={handleUpdateDueDate}
                             showEditDueDateModal={showEditDueDateModal}
                             setShowEditDueDateModal={setShowEditDueDateModal}
-                            handleLoanRequest={handleLoanRequest}
-                            handleRestructureSuccess={handleRestructureSuccess}
-                            loanToDelete={loanToDelete}
-                            setLoanToDelete={setLoanToDelete}
-                            handleDeleteLoan={handleDeleteLoan}
                             loanRequests={loanRequests}
                             refreshLoanRequests={refreshLoanRequests}
-                            handleApproveLoanRequest={handleApproveLoanRequest}
-                            handleRejectLoanRequest={handleRejectLoanRequest}
                         />
                     ) : activeTab === 'distribucion' ? (
                         <InterestDistributionTab

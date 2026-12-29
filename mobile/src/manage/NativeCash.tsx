@@ -3,7 +3,6 @@ import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
 import { LoanFine } from "../member/LoanFine";
-import { LoanChanges } from "./LoanChanges";
 import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
@@ -274,7 +273,6 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                 </View>
               ) : !searching && <CashSummary totals={t} verified={verified} />}
               <View style={{ display: searching ? "none" : "flex" }}>
-                {verified && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
                 {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
               </View>
               <View style={st.filters} accessibilityRole="tablist">

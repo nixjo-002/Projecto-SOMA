@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
         const res = await backendFetch(`/charges/group/${group.id}`, { cache: 'no-store' });
 
         if (!res.ok) {
-            return NextResponse.json({ fees: [] });
+            return NextResponse.json({ error: 'No se pudieron consultar los cargos' }, { status: res.status });
         }
 
         const data = await res.json();

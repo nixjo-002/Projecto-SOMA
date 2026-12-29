@@ -117,6 +117,7 @@ export class GroupsService {
                 g.slug,
                 g.created_at,
                 g.cycle_year,
+                COALESCE(g.modules_config->'loans'->>'enabled' = 'true', false) AS loans_enabled,
                 g.link_code,
                 COALESCE(
                     json_agg(
@@ -513,6 +514,7 @@ export class GroupsService {
                 g.slug,
                 g.created_at,
                 g.cycle_year,
+                COALESCE(g.modules_config->'loans'->>'enabled' = 'true', false) AS loans_enabled,
                 (SELECT COUNT(*) FROM group_members WHERE group_id = g.id)::int as member_count,
                 ${panel ? `g.modules_config, recent.entries AS activity,
                     EXISTS (SELECT 1 FROM annual_closeouts ac WHERE ac.group_id = g.id

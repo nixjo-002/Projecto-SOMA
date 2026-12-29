@@ -18,6 +18,7 @@ export type Group = {
   memberCount: number;
   /** El socio administra este grupo (docs/admin-de-grupo.md). */
   canManage?: boolean;
+  loansEnabled?: boolean;
 };
 export type Member = { id: string; name: string; status: string };
 export type Charge = {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ChartColumn, ChevronDown, Landmark, ListRestart, Percent, RefreshCw, type LucideIcon } from 'lucide-react';
+import ReportMonth from './ReportMonth';
+import { ArrowRight, ChartColumn, Landmark, ListRestart, Percent, RefreshCw, type LucideIcon } from 'lucide-react';
 import { mobileDollars as money } from '@/lib/mobileDollars';
 import type { CashStatementData } from '@/lib/cashStatement';
 import { fromCents, toCents } from '@/utils/money';
@@ -37,25 +38,6 @@ const startMonth = (year: number) => {
   const [localYear, month] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit' }).format().split('-').map(Number);
   return year === localYear ? month - 1 : year < localYear ? 11 : 0;
 };
-
-function ReportMonth({ year, month, choose }: { year: number; month: number; choose: (index: number) => void }) {
-  const [open, toggle] = useState(false);
-  const change = (index: number) => { choose(index); toggle(false); };
-  const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-  return <div>
-    <div className="flex items-center justify-between">
-      <button className="grid size-11 place-items-center disabled:opacity-25" disabled={!month} aria-label="Mes anterior" onClick={() => change(month - 1)}><ArrowLeft size={19}/></button>
-      <button aria-expanded={open} onClick={() => toggle(!open)} className="flex min-h-11 items-center gap-2 font-display text-lg font-bold">
-        {names[month]} {year}<ChevronDown size={16} className={open ? 'rotate-180' : ''}/>
-      </button>
-      <button className="grid size-11 place-items-center disabled:opacity-25" disabled={month === 11} aria-label="Mes siguiente" onClick={() => change(month + 1)}><ArrowRight size={19}/></button>
-    </div>
-    {open && <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-2">
-      {names.map((name, index) => <button key={name} aria-label={name} aria-pressed={index === month} onClick={() => change(index)}
-        className="min-h-11 rounded-xl text-sm font-bold aria-pressed:bg-[#19472D] aria-pressed:text-white">{name.slice(0, 3)}</button>)}
-    </div>}
-  </div>;
-}
 
 export default function MobileReports({ groupId, year, loans, annualAction }: {
   groupId: string; year: number; loans: boolean; annualAction: ReactNode;

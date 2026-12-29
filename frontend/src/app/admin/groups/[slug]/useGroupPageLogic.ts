@@ -22,9 +22,9 @@ export const useGroupPageLogic = () => {
     useEffect(() => {
         const switchTab = (event: Event) => {
             const tab = (event as CustomEvent).detail;
-            if (!['overview', 'reportes', 'config'].includes(tab)) return;
+            if (!['overview', 'prestamos', 'reportes', 'config'].includes(tab)) return;
             if (location.pathname !== `/admin/groups/${params.slug}` ||
-                !/^\?tab=(overview|reportes|config)$/.test(location.search)) return;
+                !/^\?tab=(overview|prestamos|reportes|config)$/.test(location.search)) return;
             window.history.replaceState(null, '', `?tab=${tab}`);
             window.scrollTo(0, 0);
             event.preventDefault();
@@ -68,8 +68,9 @@ export const useGroupPageLogic = () => {
     // Loans State
     const [loans, setLoans] = useState<LoanRecord[]>([]);
     const [liquidity, setLiquidity] = useState({ totalPaid: 0, totalApproved: 0, availableLiquidity: 0 });
+    const [portfolio, setPortfolio] = useState<'loading' | 'ready' | 'error'>('loading');
     const [loadingLoans, setLoadingLoans] = useState(false);
-    // Solicitudes de préstamo de los socios (bandeja en Caja → Préstamos → Solicitudes)
+    // Solicitudes de préstamo de los socios (bandeja en Préstamos → Solicitudes)
     const [loanRequests, setLoanRequests] = useState<AdminLoanRequest[]>([]);
 
 
@@ -98,17 +99,23 @@ export const useGroupPageLogic = () => {
     const fetchAllData = useCallback(async (isInitial = false) => {
         if (!params.slug) return;
         if (isInitial) setLoading(true);
+        const portfolioTab = activeTab === 'prestamos';
+        const parse = (response: Response) => {
+            if (portfolioTab && !response.ok) throw new Error('No se pudo consultar la cartera');
+            return response.json();
+        };
 
         try {
             const summaryOnly = activeTab === 'reportes' && !focusedMemberId;
             if (isInitial) deferredFees.current = !!summaryOnly;
             const requests: [Promise<GroupDetails>, Promise<{ fees?: Fee[] }>] = [
-                fetch(`/api/admin/groups/${params.slug}?t=${Date.now()}`).then(r => r.json()),
-                summaryOnly ? Promise.resolve({}) : fetch(`/api/admin/groups/${params.slug}/fees?t=${Date.now()}`).then(r => r.json())
+                fetch(`/api/admin/groups/${params.slug}?t=${Date.now()}`).then(parse),
+                summaryOnly ? Promise.resolve({}) : fetch(`/api/admin/groups/${params.slug}/fees?t=${Date.now()}`).then(parse)
             ];
 
             const [groupData, feesData] = await Promise.all(requests);
 
+            if (portfolioTab && (!groupData.id || !Array.isArray(feesData.fees))) throw new Error('Datos incompletos');
             setGroup(groupData);
             if (Number.isInteger(groupData.cycle_year)) {
                 const cycleMonth = currentTime.getFullYear() === groupData.cycle_year
@@ -122,11 +129,13 @@ export const useGroupPageLogic = () => {
             // Now fetch specific tab data if needed
             if ((activeTab === 'prestamos' || activeTab === 'pagos' || activeTab === 'notificaciones' || activeTab === 'suspension' || (focusedMemberId && (activeTab === 'overview' || activeTab === 'reportes'))) && groupData.id) {
                 const loanFetches = [
-                    fetch(`/api/admin/loans/group/${groupData.id}?t=${Date.now()}`).then(r => r.json()),
-                    fetch(`/api/admin/loans/liquidity/${groupData.id}?t=${Date.now()}`).then(r => r.json()),
-                    fetch(`/api/admin/loan-requests/group/${groupData.id}?t=${Date.now()}`).then(r => r.json()).catch(() => [])
+                    fetch(`/api/admin/loans/group/${groupData.id}?t=${Date.now()}`).then(parse),
+                    fetch(`/api/admin/loans/liquidity/${groupData.id}?t=${Date.now()}`).then(parse),
+                    fetch(`/api/admin/loan-requests/group/${groupData.id}?t=${Date.now()}`).then(parse).catch(error => { if (portfolioTab) throw error; return []; })
                 ];
                 const [loansData, liqData, requestsData] = await Promise.all(loanFetches);
+                if (portfolioTab && (!Array.isArray(loansData) || !Array.isArray(requestsData) || liqData?.availableLiquidity == null || !Number.isFinite(Number(liqData.availableLiquidity)))) throw new Error('Cartera incompleta');
+                if (portfolioTab) setPortfolio('ready');
                 setLoans(Array.isArray(loansData) ? loansData : []);
                 setLoanRequests(Array.isArray(requestsData) ? requestsData : []);
                 setLiquidity({
@@ -136,6 +145,7 @@ export const useGroupPageLogic = () => {
                 });
             }
         } catch (error) {
+            if (portfolioTab) setPortfolio('error');
             console.error('Core fetch error:', error);
         } finally {
             if (isInitial) setLoading(false);
@@ -148,6 +158,7 @@ export const useGroupPageLogic = () => {
     }, [params.slug]); // Only trigger full reload on slug change
 
     const loadTab = useEffectEvent(() => {
+        if (activeTab !== 'prestamos') setPortfolio('loading');
         if (!loading) {
             if (deferredFees.current && (activeTab !== 'reportes' || focusedMemberId)) {
                 void fetchAllData(true);
@@ -161,9 +172,10 @@ export const useGroupPageLogic = () => {
     });
     useEffect(() => { loadTab(); }, [activeTab, focusedMemberId]);
     // Si se navegó mientras llegaba el grupo, vuelve a evaluar la pestaña al terminar.
-    useEffect(() => {
-        if (!loading && deferredFees.current) loadTab();
-    }, [loading]);
+    const resumeTab = useEffectEvent(() => {
+        if (deferredFees.current || (activeTab === 'prestamos' && portfolio === 'loading')) loadTab();
+    });
+    useEffect(() => { if (!loading) resumeTab(); }, [loading]);
 
     // Compatible legacy fetchers (in case other components use them)
     const fetchGroupDetails = () => fetchAllData(false);
@@ -790,7 +802,7 @@ export const useGroupPageLogic = () => {
         // Loans
         loans,
         liquidity,
-        loadingLoans,
+        loadingLoans, portfolio,
         handleLoanRequest,
         handleDeleteLoan,
         handleRestructureSuccess,

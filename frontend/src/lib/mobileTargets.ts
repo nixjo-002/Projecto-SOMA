@@ -23,7 +23,7 @@ export function memberTarget(value: string): boolean {
 // propia sesión de socio. Devuelve el slug; si de verdad lo administra lo decide el backend.
 export function groupAdminTarget(value: string): string | null {
   return (
-    /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})(?:\?tab=(?:overview|(?:capital|pagos&view=tools)(?:&period=\d{4}-(?:0[1-9]|1[0-2]))?|pagos(?:&pay=[0-9a-fA-F-]{36}(?:&intake=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?)?|reportes|config))?$/.exec(
+    /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})(?:\?tab=(?:overview|prestamos|(?:capital|pagos&view=tools)(?:&period=\d{4}-(?:0[1-9]|1[0-2]))?|pagos(?:&pay=[0-9a-fA-F-]{36}(?:&intake=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})?)?|reportes|config))?$/.exec(
       value,
     )?.[1] ?? null
   );

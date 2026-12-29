@@ -8,10 +8,11 @@ import { fmtMoney2 } from '@/lib/memberFinance';
 import { toCents } from '@/utils/money';
 import { loanChangeTitle, loanPeriodName, type LoanChange } from '@/lib/loanChanges';
 
-// Cambios de plazo y liquidaciones que piden los socios desde su panel (como la Caja de la
-// app, mobile/src/manage/LoanChanges.tsx). El backend recalcula todo al decidir: si el saldo
-// cambió desde la solicitud, rechaza la decisión y aquí solo se muestra su mensaje.
-export default function LoanChangesCard({ groupId, onChanged }: { groupId?: string; onChanged?: () => void }) {
+// El servidor verifica los saldos antes de aceptar cambios de plazo o liquidaciones.
+export default function LoanChangesCard({ groupId, onChanged, onCount }: {
+    groupId?: string; onChanged?: () => void; onCount?: (count: number) => void;
+}) {
+    const [failed, setFailed] = useState(false);
     const [items, setItems] = useState<LoanChange[]>([]);
     const [open, setOpen] = useState<LoanChange | null>(null);
     const [received, setReceived] = useState('');
@@ -23,9 +24,14 @@ export default function LoanChangesCard({ groupId, onChanged }: { groupId?: stri
         if (!groupId) return;
         try {
             const res = await fetch(`/api/admin/loans/changes/${encodeURIComponent(groupId)}`, { cache: 'no-store' });
-            if (res.ok) setItems(await res.json());
-        } catch { /* la bandeja es secundaria: si falla, la Caja sigue */ }
-    }, [groupId]);
+            if (!res.ok) throw new Error();
+            const next = await res.json();
+            if (!Array.isArray(next)) throw new Error();
+            setItems(next);
+            onCount?.(next.length);
+            setFailed(false);
+        } catch { setFailed(true); }
+    }, [groupId, onCount]);
 
     useEffect(() => {
         void load();
@@ -35,6 +41,7 @@ export default function LoanChangesCard({ groupId, onChanged }: { groupId?: stri
         return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
     }, [load]);
 
+    if (failed && !items.length) return <button className="min-h-11 px-3 text-sm font-bold" onClick={load}>No se pudieron consultar los cambios · Reintentar</button>;
     if (!items.length) return null;
     const collecting = open?.status === 'approved';
     const amount = Number(received.replace(',', '.'));
