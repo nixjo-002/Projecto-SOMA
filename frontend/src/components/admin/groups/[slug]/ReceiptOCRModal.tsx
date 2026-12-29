@@ -1,5 +1,6 @@
 'use client';
 
+import { parseManualAmount, suggestReceiptAmount } from '@/lib/manualReceiptAmount';
 import Image from 'next/image';
 import React, { useState, useRef, useCallback, useEffect, useEffectEvent } from 'react';
 import { X, Upload, ClipboardPaste, Loader2, FileText, CheckCircle2, AlertCircle, Image as ImageIcon, RotateCcw } from 'lucide-react';
@@ -28,6 +29,9 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
     const [isProcessing, setIsProcessing] = useState(false);
     const [ocrProgress, setOcrProgress] = useState(0);
     const [extractedData, setExtractedData] = useState<ExtractedData | null>(null);
+    const requestId = useRef(0);
+    const [amountText, setAmountText] = useState('');
+    const amount = parseManualAmount(amountText);
     const [error, setError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dropZoneRef = useRef<HTMLDivElement>(null);
@@ -36,6 +40,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
     // Reset state when modal closes
     useEffect(() => {
         if (!isOpen) {
+            requestId.current++;
             setImagePreview(null);
             setImageFile(null);
             setIsProcessing(false);
@@ -100,20 +105,22 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
     const handleImageReceived = (file: File) => {
         setError(null);
         setExtractedData(null);
+        const id = ++requestId.current;
+        setImagePreview(null);
         setImageFile(file);
 
         const reader = new FileReader();
         reader.onload = (e) => {
-            setImagePreview(e.target?.result as string);
+            if (id === requestId.current) setImagePreview(e.target?.result as string);
         };
         reader.readAsDataURL(file);
 
         // Auto-start OCR
-        processOCR(file);
+        processOCR(file, id);
     };
 
     // === OCR PROCESSING ===
-    const processOCR = async (file: File) => {
+    const processOCR = async (file: File, id: number) => {
         setIsProcessing(true);
         setOcrProgress(0);
         setError(null);
@@ -123,23 +130,24 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
 
             const { data } = await Tesseract.recognize(file, 'spa', {
                 logger: (info: { status: string; progress: number }) => {
-                    if (info.status === 'recognizing text') {
+                    if (id === requestId.current && info.status === 'recognizing text') {
                         setOcrProgress(Math.round(info.progress * 100));
                     }
                 }
             });
 
             const text = data.text;
-            console.log("OCR Raw Text:", text);
+            if (id !== requestId.current) return;
 
             const parsed = parseReceiptText(text);
+            setAmountText(parsed.amount?.toFixed(2) ?? '');
             setExtractedData(parsed);
 
-        } catch (err) {
-            console.error('OCR Error:', err);
+        } catch {
+            if (id !== requestId.current) return;
             setError('Error al procesar la imagen. Intenta con una imagen más clara.');
         } finally {
-            setIsProcessing(false);
+            if (id === requestId.current) setIsProcessing(false);
         }
     };
 
@@ -149,20 +157,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
         const lowerText = text.toLowerCase();
 
         // 1. EXTRACT AMOUNT
-        const currencyRegex = /(?:\$|USD|monto|valor|total|importe)[:\s]*\$?\s*([0-9]+[.,][0-9]{2})/gi;
-        let amountCandidates: number[] = [];
-        let match;
-        while ((match = currencyRegex.exec(text)) !== null) {
-            amountCandidates.push(parseFloat(match[1].replace(',', '.')));
-        }
-        const anyNumberRegex = /\$?\s*([0-9]+[.,][0-9]{2})/g;
-        while ((match = anyNumberRegex.exec(text)) !== null) {
-            const val = parseFloat(match[1].replace(',', '.'));
-            if (val > 0.01) amountCandidates.push(val);
-        }
-        // Remove transaction costs (usually $0.00) and pick the largest meaningful amount
-        amountCandidates = amountCandidates.filter(a => a > 0.01);
-        const extractedAmount = amountCandidates.length > 0 ? Math.max(...amountCandidates) : undefined;
+        const extractedAmount = suggestReceiptAmount(text);
 
         // 2. EXTRACT DATE
         const monthMap: Record<string, string> = {
@@ -453,29 +448,29 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                                 </div>
                             )}
 
-                            {/* Success indicator */}
-                            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3">
-                                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                                <div>
-                                    <p className="text-sm font-bold text-emerald-700">Datos extraídos exitosamente</p>
-                                    <p className="text-xs text-emerald-600/70 font-medium">Verifica que la información sea correcta</p>
-                                </div>
-                            </div>
+                            <label className="block text-sm font-semibold text-slate-700">
+                                {extractedData.amount ? 'Verifica el monto recibido' : 'Escribe el monto recibido según la foto'}
+                                <span className="mt-1 flex items-center gap-2 rounded-xl border border-slate-300 px-3 focus-within:ring-2 focus-within:ring-emerald-600">
+                                    <span aria-hidden="true">$</span>
+                                    <input
+                                        inputMode="decimal"
+                                        value={amountText}
+                                        onChange={event => setAmountText(event.target.value)}
+                                        placeholder="0,00"
+                                        className="min-w-0 flex-1 py-2 text-lg tabular-nums outline-none"
+                                    />
+                                </span>
+                                {amountText && !amount && <span className="text-xs text-rose-700">Ingresa un monto positivo con hasta dos decimales.</span>}
+                            </label>
 
                             {/* Extracted Fields */}
                             <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
                                 {/* Transaction info row */}
-                                <div className="grid grid-cols-3 gap-0 border-b border-slate-100">
+                                <div className="grid grid-cols-2 gap-0 border-b border-slate-100">
                                     <DataField
                                         label="N° Comprobante"
                                         value={extractedData.transactionId}
                                         highlight
-                                    />
-                                    <DataField
-                                        label="Monto"
-                                        value={extractedData.amount ? `$${extractedData.amount.toFixed(2)}` : '—'}
-                                        highlight
-                                        valueColor="text-emerald-700"
                                     />
                                     <DataField
                                         label="Fecha"
@@ -539,15 +534,16 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                         </button>
                         <button
                             onClick={() => {
-                                if (extractedData && imageFile && onDataExtracted) {
-                                    onDataExtracted(extractedData, imageFile);
+                                if (amount && extractedData && imageFile && onDataExtracted) {
+                                    onDataExtracted({ ...extractedData, amount }, imageFile);
                                 }
                                 onClose();
                             }}
-                            className="flex-1 py-3.5 bg-emerald-600 text-white font-black uppercase tracking-widest text-sm rounded-2xl hover:bg-emerald-700 transition-all active:scale-[0.98] shadow-lg shadow-emerald-100 flex items-center justify-center gap-2"
+                            disabled={!amount}
+                            className="disabled:opacity-50 flex-1 py-3.5 bg-emerald-600 text-white font-black uppercase tracking-widest text-sm rounded-2xl hover:bg-emerald-700 transition-all active:scale-[0.98] shadow-lg shadow-emerald-100 flex items-center justify-center gap-2"
                         >
                             <CheckCircle2 className="w-4 h-4" />
-                            Confirmar Comprobante
+                            Usar comprobante
                         </button>
                     </div>
                 )}
