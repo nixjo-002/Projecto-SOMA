@@ -40,3 +40,15 @@ export function fundingSummary(ventures: NonNullable<Summary["ventures"]>) {
     ),
   };
 }
+
+// Compara importes registrados. El efectivo real lo verifica el administrador.
+export function cashChecks(a: NonNullable<Summary["audit"]>, vouchers: number) {
+  const result = reconcileCash(a, vouchers);
+  const alerts: string[] = [];
+  if (cents(a.unallocated) > 0) alerts.push("Hay cobros sin asignar. Revisa los comprobantes en Caja.");
+  if (cents(a.unallocated) < 0) alerts.push("Lo asignado supera los comprobantes. Revisa el historial de pagos.");
+  if (result.residual !== 0) alerts.push("El cálculo del capital tiene una diferencia pendiente de revisión.");
+  if (cents(a.cash.cash) < 0) alerts.push("Capital negativo. Revisa las asignaciones y los adelantos de gestión.");
+  if (cents(a.capitalDifference) !== 0) alerts.push("Revisa si las cuotas emitidas cubren el capital prestado.");
+  return { ...result, alerts };
+}

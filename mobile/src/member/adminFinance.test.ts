@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { fundingSummary, reconcileCash } from "./adminFinance";
+import { cashChecks, fundingSummary, reconcileCash } from "./adminFinance";
 import { demoAdmin, demoShares } from "./demoAdmin";
 
 const audit = demoAdmin.audit!;
@@ -40,4 +40,13 @@ it("cuenta solo la financiación registrada si faltan participaciones", () => {
     sources: { fee: 199.99 },
   });
   expect(fundingSummary([]).total).toBe(0);
+});
+
+it("distingue la gestión pendiente de una diferencia sin explicar", () => {
+  const data = { ...audit, physical: 92, management: 12, payouts: 0, unallocated: 0, capitalDifference: 0,
+    cash: { ...audit.cash, cash: 80, totalCollected: 80, adminFeeAdvances: 0 } };
+  expect(cashChecks(data, 92)).toMatchObject({ alerts: [], residual: 0, difference: -12 });
+  expect(cashChecks({ ...data, unallocated: 1 }, 92).alerts[0]).toContain("sin asignar");
+  expect(cashChecks({ ...data, unallocated: -1 }, 92).alerts[0]).toContain("supera");
+  expect(cashChecks({ ...data, physical: 92.01 }, 92).alerts).toHaveLength(1);
 });

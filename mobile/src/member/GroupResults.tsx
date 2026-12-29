@@ -16,7 +16,7 @@ import { loadWithCopy, peekCopy } from "../offline/store";
 import { sessionEndMessage } from "./useMemberGroup";
 import { OfflineBanner } from "./parts";
 import { Bar, Card, Hero, BigMoney, Eyebrow, s, Empty } from "./ui";
-import { reconcileCash, fundingSummary } from "./adminFinance";
+import { cashChecks, fundingSummary } from "./adminFinance";
 import { Segmented, Chips, GhostButton, Sheet } from "./finance/kit";
 import { money, shortDay, periodName } from "./format";
 import type { MemberGroupView } from "./types";
@@ -605,54 +605,45 @@ export function Participation({ data, history, saved }: { data: Books; history: 
 }
 function CashReport({ data, vouchers }: { data: NonNullable<Summary["audit"]>; vouchers: number }) {
   const c = data.cash;
-  const { adjustments, residual, difference } = reconcileCash(data, vouchers);
+  const { adjustments, residual, alerts } = cashChecks(data, vouchers);
   return (
     <>
       <Hero>
-        <Eyebrow light>Caja según registros</Eyebrow>
+        <Eyebrow light>Deberías tener en caja</Eyebrow>
         <BigMoney light value={data.physical} size={36} />
-        <Text style={s.heroText}>Compara este saldo con el efectivo y las cuentas del grupo.</Text>
+        <Text style={s.heroText}>Compara este total con el efectivo y las cuentas del grupo. Incluye los anticipos recibidos.</Text>
+        <View style={{ height: 1, backgroundColor: "#FFFFFF40", marginVertical: 6 }} />
+        <View style={s.row}>
+          <Text style={[s.heroText, { flex: 1 }]}>Capital sin gestión</Text>
+          <Text style={[s.label, { color: "white", fontVariant: ["tabular-nums"] }]}>{money(c.cash)}</Text>
+        </View>
       </Hero>
       <Card>
-        <Eyebrow>Capital sin gestión</Eyebrow>
-        <BigMoney value={c.cash} size={30} />
-        <Text style={s.text}>
-          {difference === 0
-            ? "Coincide con la caja registrada."
-            : money(Math.abs(difference)) + (difference < 0 ? " menos" : " más") + " que la caja registrada."}
-        </Text>
-        <Detail title="¿Cómo se pasa de caja a capital?">
-          <Lines
-            values={{
-              "Caja registrada": data.physical,
-              ...Object.fromEntries(Object.entries(adjustments).filter(([, v]) => v !== 0)),
-              "Capital sin gestión": c.cash,
-            }}
-          />
-          <Text style={s.small}>
-            Los importes negativos se restan. La gestión entregada ya salió de caja y se suma para descontar
-            la gestión cobrada completa.
-          </Text>
-        </Detail>
-        {!!residual && <Text style={s.fine}>Diferencia por revisar de {money(residual)}.</Text>}
-        {c.cash < 0 && (
-          <Text style={s.fine}>Capital negativo. Revisa las asignaciones y los adelantos de gestión.</Text>
-        )}
+        <View style={s.row}>
+          <Ionicons name={alerts.length ? "alert-circle-outline" : "checkmark-circle-outline"} size={23}
+            color={alerts.length ? "#945715" : brand.forest} />
+          <Text style={[s.label, { flex: 1 }]}>{alerts.length ? "Por revisar" : "Registros sin descuadres"}</Text>
+        </View>
+        {alerts.map(alert => <Text key={alert} style={s.text}>{alert}</Text>)}
+        {!!residual && <Text style={s.fine}>Diferencia pendiente {money(residual)}</Text>}
+        <Lines values={{
+          "Pagos recibidos": vouchers,
+          "Sin asignar (neto)": data.unallocated,
+          "Gestión cobrada": data.management,
+          "Gestión entregada": data.payouts,
+        }} />
+        <Text style={s.small}>La gestión se separa del capital aunque todavía esté en caja.</Text>
       </Card>
       <Card>
-        <Eyebrow>Control de caja</Eyebrow>
-        <Lines
-          values={{
-            "Sin asignar (neto)": data.unallocated,
-            "Gestión cobrada": data.management,
-            "Gestión entregada": data.payouts,
-          }}
-        />
-        {data.unallocated !== 0 && (
-          <Text style={s.small}>
-            Revisa la diferencia entre comprobantes y asignaciones antes de usar este saldo.
-          </Text>
-        )}
+        <Eyebrow>Comprobar las cifras</Eyebrow>
+        <Detail title="De caja a capital">
+          <Lines values={{
+            "Caja registrada": data.physical,
+            ...Object.fromEntries(Object.entries(adjustments).filter(([, v]) => v !== 0)),
+            "Capital sin gestión": c.cash,
+          }} />
+          <Text style={s.small}>La gestión entregada ya salió de caja. Se suma aquí para evitar descontarla dos veces.</Text>
+        </Detail>
         <Detail title="Cálculo del capital sin gestión">
           <Lines
             values={{
@@ -810,8 +801,8 @@ export function AdminReport(props: ReportProps) {
         onChange={set}
         options={[
           { value: "cash", label: "Caja" },
-          { value: "funding", label: "Financiación" },
-          { value: "summary", label: "Resumen" },
+          { value: "funding", label: "Fondos" },
+          { value: "summary", label: "Resultados" },
         ]}
       />
       {tab === "summary" ? (
@@ -828,6 +819,7 @@ export function AdminReport(props: ReportProps) {
 }
 export function AdminResults({ slug, session }: { slug: string; session: Session }) {
   const [open, set] = useState(false);
+  const [revision, refresh] = useState(0);
   return (
     <>
       <Tap accessibilityRole="button" accessibilityLabel="Abrir resultados y conciliación del ciclo"
@@ -836,10 +828,20 @@ export function AdminResults({ slug, session }: { slug: string; session: Session
         <Text style={[s.label, { color: brand.forest, flex: 1 }]}>Resultados y conciliación</Text>
         <Ionicons name="chevron-forward" size={18} color={brand.muted} />
       </Tap>
-      <Sheet fullHeight visible={open} title="Resultados del ciclo" onClose={() => set(false)}>
+      <Sheet fullHeight visible={open} title="Resultados y conciliación" onClose={() => set(false)}>
         {open && (
-          <Read<Summary> key={slug} session={session} path={"manage/results/" + slug}>
-            {(d) => <AdminReport data={d} session={session} slug={slug} />}
+          <Read<Summary> key={slug} session={session} refresh={revision} path={"manage/results/" + slug}>
+            {(d) => <>
+              <View style={s.row}>
+                <Text style={[s.small, { flex: 1 }]}>Ciclo {d.year} · Todo el grupo</Text>
+                <Tap accessibilityRole="button" accessibilityLabel="Actualizar resultados" onPress={() => refresh(n => n + 1)}
+                  style={[s.row, { minHeight: 44, paddingHorizontal: 8 }]}>
+                  <Ionicons name="refresh-outline" size={17} color={brand.forest} />
+                  <Text style={[s.small, { color: brand.forest, fontWeight: "700" }]}>Actualizar</Text>
+                </Tap>
+              </View>
+              <AdminReport data={d} session={session} slug={slug} />
+            </>}
           </Read>
         )}
       </Sheet>
