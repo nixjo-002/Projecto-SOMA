@@ -78,3 +78,12 @@ it('cuenta abonos del mes de caja aunque correspondan a diciembre, sin repetir e
     ]);
     expect(screen.getByText('$40.30')).toBeVisible();
 });
+
+it('suma el capital y el interés de cada cuota sin contar como pagado un mes incompleto', async () => {
+    const { historyAmounts } = await import('./LoanHistoryModal');
+    const base = installment('loan_capital', '505.50', { status: 'paid' });
+    const interest = installment('loan_interest');
+    expect(historyAmounts(loan, [base, interest])).toEqual({ total: 530.78, paidCount: 0 });
+    expect(historyAmounts(loan, [base, { ...interest, status: 'paid' }])).toEqual({ total: 530.78, paidCount: 1 });
+    expect(historyAmounts(loan, [])).toEqual({ total: 530.78, paidCount: 0 });
+});

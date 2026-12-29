@@ -28,8 +28,8 @@ interface LoanSummaryViewProps {
 
 
 const round2 = (value: number) => roundMoney(value);
-const loanIdOf = (fee: Fee): string | undefined => fee.loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
-const loanChargeTypes = new Set(['loan_capital', 'loan_interest', 'loan_payment']);
+export const loanIdOf = (fee: Fee): string | undefined => fee.loan_id || fee.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1] || undefined;
+export const loanChargeTypes = new Set(['loan_capital', 'loan_interest', 'loan_payment']);
 const capitalChargeTypes = new Set(['loan_capital', 'loan_payment']);
 
 /** Un préstamo con dinero cobrado no se borra (el backend lo rechaza: arrastraría los pagos); se usa Reestructurar. */

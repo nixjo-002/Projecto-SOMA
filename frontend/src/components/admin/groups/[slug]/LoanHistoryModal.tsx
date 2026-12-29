@@ -6,7 +6,8 @@ import React, { useMemo } from 'react';
 import { Banknote, XCircle, CheckCircle2, Clock, TrendingUp, RefreshCw, Trash2, Calendar, History as HistoryIcon } from 'lucide-react';
 import { computeLoanSplit } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
-import { loanHasPayments } from './LoanSummaryView';
+import { fromCents, toCents } from '@/utils/money';
+import { loanChargeTypes, loanIdOf, loanHasPayments } from './LoanSummaryView';
 
 interface LoanHistoryModalProps {
     isOpen: boolean;
@@ -19,30 +20,44 @@ interface LoanHistoryModalProps {
     onDelete: (loan: { id: string; memberName: string; amount: number }) => void;
 }
 
-// Extraído de LoansTab (History Modal). Lista los préstamos (activos y finalizados) con
-// su progreso y acciones de reestructurar/eliminar (delegadas al padre vía callbacks).
-export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members, onRestructure, onDelete }: LoanHistoryModalProps) {
+export function historyAmounts(loan: LoanRecord, charges: Fee[]) {
+    const periods = new Map<string, boolean>();
+    let total = 0;
+    for (const charge of charges) {
+        total += toCents(charge.amount);
+        periods.set(charge.period, periods.get(charge.period) !== false &&
+            (charge.status === 'paid' || (charge.type === 'loan_interest' && charge.interest_waived === true)));
+    }
+    // Un plan antiguo sin cargos conserva la estimación con el interés mensual en centavos.
+    if (!charges.length) {
+        total = toCents(loan.amount) + loan.term_months * toCents(computeLoanSplit(loan).interestPerMonth);
+    }
+    return { total: fromCents(total), paidCount: [...periods.values()].filter(Boolean).length };
+}
 
-    const sortedLoans = useMemo(() => {
+export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members, onRestructure, onDelete }: LoanHistoryModalProps) {
+    const { sortedLoans, details } = useMemo(() => {
         const statusOrder: Record<string, number> = { active: 0, approved: 1, pending: 2, paid: 3, rejected: 4 };
-        const paidCountsMap = new Map<string, number>();
-        fees.forEach(f => {
-            if ((f.type === 'loan_payment' || f.type === 'loan_capital') && f.status === 'paid') {
-                const loanId = f.loan_id || f.notes?.match(/Préstamo\s+([a-f0-9-]+)/)?.[1];
-                if (loanId) paidCountsMap.set(loanId, (paidCountsMap.get(loanId) || 0) + 1);
-            }
-        });
-        return [...loans].sort((a, b) => {
+        const byLoan = new Map<string, Fee[]>();
+        for (const fee of fees) {
+            const id = loanIdOf(fee);
+            if (!id || !loanChargeTypes.has(fee.type)) continue;
+            if (!byLoan.has(id)) byLoan.set(id, []);
+            byLoan.get(id)!.push(fee);
+        }
+        const details = new Map(loans.map(loan => [loan.id, historyAmounts(loan, byLoan.get(loan.id) ?? [])]));
+        const sortedLoans = [...loans].sort((a, b) => {
             const orderA = statusOrder[a.status] ?? 99;
             const orderB = statusOrder[b.status] ?? 99;
             if (orderA !== orderB) return orderA - orderB;
-            const paidA = paidCountsMap.get(a.id) || 0;
-            const paidB = paidCountsMap.get(b.id) || 0;
+            const paidA = details.get(a.id)!.paidCount;
+            const paidB = details.get(b.id)!.paidCount;
             const pendingA = (a.term_months || 0) - paidA;
             const pendingB = (b.term_months || 0) - paidB;
             if (pendingA !== pendingB) return pendingB - pendingA;
             return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
         });
+        return { sortedLoans, details };
     }, [loans, fees]);
 
     if (!isOpen) return null;
@@ -56,12 +71,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
         const amount = Number(loan.amount);
         const rate = Number(loan.interest_rate);
         const term = loan.term_months;
-        const { totalPerMonth: cuotaMensual } = computeLoanSplit(loan);
-        const paidCount = fees.filter(f =>
-            (f.type === 'loan_payment' || f.type === 'loan_capital') &&
-            f.status === 'paid' &&
-            f.notes?.includes(loan.id)
-        ).length;
+        const { total, paidCount } = details.get(loan.id)!;
         const progress = term > 0 ? Math.min((paidCount / term) * 100, 100) : 0;
         const hasPayments = loanHasPayments(loan.id, fees);
 
@@ -106,7 +116,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                                 </div>
                                 <div className="bg-slate-50 rounded-lg px-3 py-2">
                                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total</p>
-                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>${(cuotaMensual * term).toFixed(2)}</p>
+                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>${total.toFixed(2)}</p>
                                 </div>
                             </div>
 
