@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ChartColumn, Landmark, ListRestart, Percent, RefreshCw, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChartColumn, ChevronDown, Landmark, ListRestart, Percent, RefreshCw, type LucideIcon } from 'lucide-react';
 import { mobileDollars as money } from '@/lib/mobileDollars';
 import type { CashStatementData } from '@/lib/cashStatement';
 import { fromCents, toCents } from '@/utils/money';
@@ -38,6 +38,25 @@ const startMonth = (year: number) => {
   return year === localYear ? month - 1 : year < localYear ? 11 : 0;
 };
 
+function ReportMonth({ year, month, choose }: { year: number; month: number; choose: (index: number) => void }) {
+  const [open, toggle] = useState(false);
+  const change = (index: number) => { choose(index); toggle(false); };
+  const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  return <div>
+    <div className="flex items-center justify-between">
+      <button className="grid size-11 place-items-center disabled:opacity-25" disabled={!month} aria-label="Mes anterior" onClick={() => change(month - 1)}><ArrowLeft size={19}/></button>
+      <button aria-expanded={open} onClick={() => toggle(!open)} className="flex min-h-11 items-center gap-2 font-display text-lg font-bold">
+        {names[month]} {year}<ChevronDown size={16} className={open ? 'rotate-180' : ''}/>
+      </button>
+      <button className="grid size-11 place-items-center disabled:opacity-25" disabled={month === 11} aria-label="Mes siguiente" onClick={() => change(month + 1)}><ArrowRight size={19}/></button>
+    </div>
+    {open && <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-2">
+      {names.map((name, index) => <button key={name} aria-label={name} aria-pressed={index === month} onClick={() => change(index)}
+        className="min-h-11 rounded-xl text-sm font-bold aria-pressed:bg-[#19472D] aria-pressed:text-white">{name.slice(0, 3)}</button>)}
+    </div>}
+  </div>;
+}
+
 export default function MobileReports({ groupId, year, loans, annualAction }: {
   groupId: string; year: number; loans: boolean; annualAction: ReactNode;
 }) {
@@ -71,6 +90,11 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      fail(true);
+      finish(revision);
+    }, 15000);
     fetch(`/api/admin/charges/group/${groupId}/cash-statement/${year}?report=1`, { signal, cache: 'no-store' })
       .then(async res => {
         if (!res.ok) throw new Error();
@@ -81,8 +105,8 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
         if (!signal.aborted) { setReport(data); fail(false); }
       })
       .catch(() => { if (!signal.aborted) fail(true); })
-      .finally(() => { if (!signal.aborted) finish(revision); });
-    return () => controller.abort();
+      .finally(() => { window.clearTimeout(timeout); if (!signal.aborted) finish(revision); });
+    return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [groupId, year, revision]);
 
   const busy = loaded !== revision;
@@ -94,6 +118,8 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
   const pending = capital.reduce((sum, r) => sum + toCents(r.billed) - toCents(r.paid), 0);
   const hasLoans = loans || capital.length > 0 || rows.some(r => r.type === 'loan_interest');
   const settled = report?.transfers.find(t => t.month === current?.month)?.amount;
+  const lent = report?.entries.reduce((sum, e) => e.kind === 'loan' && e.month === current?.month ? sum - toCents(e.amount) : sum, 0) ?? 0;
+  const active = report?.entries.some(e => e.month === current?.month);
   return <div className="mx-auto max-w-xl space-y-3 pb-6 text-[#19472D] [overflow-anchor:none]">
     <div role="group" aria-label="Informes" className="flex rounded-2xl bg-[#E5EAE3] p-1">
       {sections.map(([key, title]) => <button key={key} aria-pressed={section === key} onClick={() => navigate(key)}
@@ -112,43 +138,37 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
               <h2 className="text-sm font-bold text-[#F4D99B]">Saldo esperado en caja</h2>
               <span className="text-xs">{new Date(report.at).toLocaleDateString('es-EC', {timeZone: 'America/Guayaquil'})}</span>
             </div>
-            <p className="mt-1 break-words font-display text-3xl font-extrabold tabular-nums">{money(report.physical)}</p>
-            <div className="mt-2 flex flex-wrap justify-between gap-1 text-sm"><span>Capital sin gestión</span><strong>{money(report.capital)}</strong></div>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+              <p className="break-words font-display text-3xl font-extrabold tabular-nums">{money(report.physical)}</p>
+              {native && <button onClick={() => openNative('cash')} className="flex min-h-11 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-bold">Comprobar saldo <ArrowRight size={15} /></button>}
+            </div>
+            <div className="mt-2 flex flex-wrap justify-between gap-1 border-t border-white/20 pt-2 text-sm"><span>Capital sin gestión</span><strong>{money(report.capital)}</strong></div>
           </div>
-          {native && <button onClick={() => openNative('cash')} className="flex min-h-12 w-full items-center justify-between border-t border-white/20 px-5 text-sm font-bold">Comprobar saldo <ArrowRight size={17} /></button>}
         </section>
-        <div className="flex items-center justify-between">
-          <button className="grid size-11 place-items-center disabled:opacity-25" disabled={!month} aria-label="Mes anterior" onClick={() => choose(month - 1)}><ArrowLeft size={19}/></button>
-          <h2 className="font-display text-lg font-bold first-letter:uppercase">{monthName(year, month)}</h2>
-          <button className="grid size-11 place-items-center disabled:opacity-25" disabled={month === 11} aria-label="Mes siguiente" onClick={() => choose(month + 1)}><ArrowRight size={19}/></button>
-        </div>
       </>}
+      {!annual && <ReportMonth key={section} year={year} month={month} choose={choose}/>}
       {section !== 'entries' && <ChargeCoverage rows={rows} period={annual ? String(year) : current.month}
-        label={annual ? 'Cargos de ' + year : 'Cargos del mes'} fmt={money} refresh={refresh} />}
+        label={annual ? 'Cargos de ' + year : 'Cargos del mes'} fmt={money} refresh={refresh} busy={busy} />}
       {section === 'month' && <section className="rounded-3xl bg-white px-4 pt-4 text-sm">
-        <h3 className="font-bold">Movimientos del mes</h3>
-        <dl className="mt-2 grid grid-cols-2 gap-3 tabular-nums">
-          {([['Saldo inicial', current.opening], ['Saldo final', current.closing], ['Entradas', current.income], ['Salidas', current.outflow]] as const).map(([name, value]) =>
+        {active ? <dl className="grid grid-cols-2 gap-3 tabular-nums">
+          {([['Entradas', current.income], ['Salidas', current.outflow]] as const).map(([name, value]) =>
             <div key={name}><dt className="text-[#536358]">{name}</dt><dd className="break-words text-lg font-bold">{money(value)}</dd></div>)}
-        </dl>
-        {month === 0 && current.opening !== 0 && <p className="mt-2 text-[#536358]">El saldo inicial incluye los movimientos anteriores a enero.</p>}
+        </dl> : <p className="font-bold">Sin entradas ni salidas en {new Date(year, month, 1).toLocaleString('es-EC', { month: 'long' })}</p>}
+        {month === 0 && current.opening !== 0 && <p className="mt-1 text-[#536358]">Saldo al iniciar el año: {money(current.opening)}</p>}
         {Number(settled) > 0 && <p className="mt-2">Se aplicaron {money(Number(settled))} de ahorro previo sin entrada de efectivo.</p>}
         <button className="mt-3 flex min-h-12 w-full items-center justify-between border-t border-[#EBEFEA] font-bold" onClick={() => navigate('entries')}>Ver movimientos <ArrowRight size={17}/></button>
       </section>}
-      {section === 'month' && hasLoans && <dl className="space-y-2 rounded-2xl bg-white p-4 text-sm">
-        <div className="flex flex-wrap justify-between"><dt>Prestado este mes</dt><dd className="font-bold">{money(fromCents(report.entries.reduce((sum, e) => e.kind === 'loan' && e.month === current.month ? sum - toCents(e.amount) : sum, 0)))}</dd></div>
-        <div className="flex flex-wrap justify-between"><dt>{capital.some(r => r.type === 'loan_payment') ? 'Cuotas de préstamo pendientes hoy' : 'Capital pendiente hoy'}</dt><dd className="font-bold">{money(fromCents(pending))}</dd></div>
+      {section === 'month' && (lent !== 0 || pending > 0) && <dl className="space-y-2 rounded-2xl bg-white p-4 text-sm">
+        {lent !== 0 && <div className="flex flex-wrap justify-between"><dt>Prestado este mes</dt><dd className="font-bold">{money(fromCents(lent))}</dd></div>}
+        {pending > 0 && <div className="flex flex-wrap justify-between"><dt>{capital.some(r => r.type === 'loan_payment') ? 'Cuotas de préstamo pendientes hoy' : 'Capital pendiente hoy'}</dt><dd className="font-bold">{money(fromCents(pending))}</dd></div>}
       </dl>}
       {visited && <div hidden={section !== 'entries'} className="space-y-3">
-        <div className="divide-y divide-[#EBEFEA] rounded-2xl bg-white">
-          <Action icon={Landmark} onClick={() => show('history')}>Historial de pagos y cargos cubiertos</Action>
-          <div className="flex items-center">
-          <Action icon={ListRestart} onClick={() => show('recovery')}>Devoluciones y ajustes</Action>
-          <button aria-label="Actualizar movimientos" className="grid size-11 shrink-0 place-items-center" onClick={refresh}><RefreshCw size={18}/></button>
+        <div className="flex items-center gap-1 rounded-2xl bg-white p-1 text-sm font-bold">
+          <button onClick={() => show('history')} className="flex min-h-14 flex-1 flex-col items-center justify-start gap-1 py-1"><Landmark size={18}/><span>Historial<br/>de pagos</span></button>
+          <button onClick={() => show('recovery')} className="flex min-h-14 flex-1 flex-col items-center justify-start gap-1 py-1 border-x border-[#EBEFEA]"><ListRestart size={18}/><span>Devoluciones<br/>y ajustes</span></button>
+          <button aria-label="Actualizar movimientos" disabled={busy} className="grid size-11 shrink-0 place-items-center" onClick={refresh}><RefreshCw size={18} className={busy ? 'animate-spin' : undefined}/></button>
         </div>
-        </div>
-        <CashStatement groupId={groupId} year={year} monthIndex={month} data={report}
-          onNavigate={dir => choose(month + (dir === 'prev' ? -1 : 1))} onChanged={refresh}/>
+        <CashStatement groupId={groupId} year={year} monthIndex={month} data={report} onChanged={refresh}/>
       </div>}
       {annual && <>
         <div className="divide-y divide-[#EBEFEA] rounded-2xl bg-white">

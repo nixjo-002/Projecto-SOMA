@@ -102,7 +102,7 @@ it('muestra anticipos y abonos por cargo, actualiza y distingue los movimientos 
   }));
   vi.stubGlobal('fetch', request);
   render(<GeneralSummaryTab groupId="g" cycleYear={2020} />);
-  expect(await screen.findByText('Faltan $39.75')).toBeVisible();
+  expect(await screen.findByText('$39.75')).toBeVisible();
   expect(screen.getByText('$5.00')).toBeVisible();
   applied = '80';
   fireEvent.click(screen.getByRole('button', {name: 'Actualizar reportes'}));

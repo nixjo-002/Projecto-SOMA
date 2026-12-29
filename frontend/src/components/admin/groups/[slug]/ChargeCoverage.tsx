@@ -10,12 +10,13 @@ const labels = new Map([
   ['fine', 'Multas'], ['extra_activity', 'Actividades'],
 ]);
 
-export function ChargeCoverage({ rows, period, label, fmt, refresh }: {
+export function ChargeCoverage({ rows, period, label, fmt, refresh, busy }: {
   rows: CoverageRow[];
   period: string;
   label: string;
   fmt: (value: number) => string;
   refresh: () => void;
+  busy?: boolean;
 }) {
   const amounts = new Map<string, { billed: number; paid: number }>();
   let billed = 0;
@@ -38,27 +39,35 @@ export function ChargeCoverage({ rows, period, label, fmt, refresh }: {
     <section aria-label={label} className="rounded-3xl border border-[#DDE6DC] bg-white px-4 pb-4 pt-2 text-[#153D27]">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-lg font-bold">{label}</h3>
-        <button type="button" aria-label="Actualizar reportes" onClick={refresh} className="grid size-11 shrink-0 place-items-center rounded-full active:bg-[#EDF3EA]">
-          <RefreshCw size={18} />
+        <button type="button" aria-label="Actualizar reportes" disabled={busy} onClick={refresh} className="grid size-11 shrink-0 place-items-center rounded-full active:bg-[#EDF3EA]">
+          <RefreshCw size={18} className={busy ? "animate-spin" : undefined} />
         </button>
       </div>
       {!billed ? <p className="text-sm">Sin cargos registrados para este período.</p> : <>
-        <p className="break-words font-display text-3xl font-extrabold tabular-nums">{money(paid)} <span className="text-base">cubiertos</span></p>
+        <div className="flex flex-wrap items-end justify-between gap-x-2 tabular-nums">
+          <div><p className="text-sm text-[#526357]">Cubierto</p>
+            <p className="break-words font-display text-2xl font-extrabold">{money(paid)}</p></div>
+          {paid === billed ? <strong className="text-sm">Todo cubierto</strong> :
+            <div className="ml-auto text-right text-[#8B5019]">
+              <span className="text-sm">Faltan </span>
+              <strong className="block break-words font-display text-2xl font-extrabold">{money(billed - paid)}</strong>
+            </div>}
+        </div>
         <div className="my-2 h-2 overflow-hidden rounded-full bg-[#E6EDE4]">
           <div className="h-full rounded-full bg-[#287D48]" style={{ width: (100 * paid / billed) + '%' }} />
         </div>
-        <div className="flex flex-wrap justify-between gap-x-2 text-sm tabular-nums">
+        <div className="flex justify-between text-sm tabular-nums text-[#526357]">
+          <span>{Math.floor(100 * paid / billed)} %</span>
           <span>Total {money(billed)}</span>
-          <strong>{paid === billed ? 'Todo cubierto' : 'Faltan ' + money(billed - paid)}</strong>
         </div>
-        <dl className="mt-3 divide-y divide-[#EBEFEA] border-t border-[#EBEFEA] text-sm">
+        <dl className="mt-2 divide-y divide-[#EBEFEA] border-t border-[#EBEFEA] text-sm">
           {[...amounts].sort((a, b) => b[1].billed - a[1].billed).map(([name, line]) =>
-            <div key={name} className="flex flex-wrap justify-between gap-x-2 py-2">
+            <div key={name} className="flex flex-wrap justify-between gap-x-2 py-1.5">
               <dt>{name}</dt>
               <dd className="ml-auto tabular-nums"><strong>{money(line.paid)}</strong> de {money(line.billed)}</dd>
             </div>)}
         </dl>
-        <p className="mt-1 text-sm leading-5 text-[#526357]">Incluye anticipos y abonos aplicados a estos cargos, aunque se recibieran en otro mes.</p>
+        {paid > 0 && <p className="mt-1 text-xs leading-5 text-[#526357]">Cuenta lo aplicado, incluso si se pagó en otro mes.</p>}
       </>}
     </section>
   );

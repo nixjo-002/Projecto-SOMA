@@ -111,7 +111,7 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
     monthIndex: number;
     year: number;
     data: CashStatementData | null;
-    onNavigate: (dir: 'prev' | 'next') => void;
+    onNavigate?: (dir: 'prev' | 'next') => void;
     onChanged: () => void;
 }) {
     const fmt = useMobileAdminShell() ? mobileDollars : webDollars;
@@ -148,14 +148,14 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
         <section aria-label="Estado de cuenta de la caja" className="min-w-0 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
             <div className="bg-[#1E4D2B] px-5 pb-4 pt-5 text-[#F6F5F0] sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="w-full min-w-0 sm:w-auto">
+                    {onNavigate && <div className="w-full min-w-0 sm:w-auto">
                         <p className="text-center text-xs font-bold uppercase tracking-[0.14em] text-[#F4D99B]">Mes completo</p>
                         <div className="mt-1 flex items-center justify-between gap-1">
                             <button type="button" aria-label="Mes anterior" onClick={() => onNavigate('prev')} disabled={monthIndex === 0} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowLeft className="h-4 w-4" /></button>
                             <h3 className="font-display text-base font-semibold tracking-tight sm:text-xl">{MONTHS[monthIndex]} {year}</h3>
                             <button type="button" aria-label="Mes siguiente" onClick={() => onNavigate('next')} disabled={monthIndex === 11} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowRight className="h-4 w-4" /></button>
                         </div>
-                    </div>
+                    </div>}
                     <div className="flex w-full gap-2 sm:w-auto [&>button]:flex-1 [&>button]:justify-center">
                         <button type="button" onClick={() => setDialog('in')} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] hover:bg-[#D6B25C]"><Plus className="h-4 w-4" /> Ingreso</button>
                         <button type="button" onClick={() => setDialog('out')} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/15"><Minus className="h-4 w-4" /> Salida</button>
@@ -164,6 +164,8 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
 
                 {monthData && (
                     <>
+                        {!hasEntries && monthData.opening === monthData.closing ?
+                            <p className="mt-4 flex flex-wrap items-center justify-between gap-1 text-sm">Saldo sin cambios <strong className="text-lg tabular-nums">{fmt(monthData.opening)}</strong></p> :
                         <dl className="mt-4 flex flex-wrap justify-between gap-3">
                             <div>
                                 <dt className="text-xs text-white/65">Saldo al empezar</dt>
@@ -173,8 +175,8 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                 <dt className="text-xs text-white/65">{currentMonth ? 'Saldo al cierre' : 'Saldo al cerrar'}</dt>
                                 <dd className="mt-0.5 font-display text-xl font-semibold tabular-nums text-white">{fmt(monthData.closing)}</dd>
                             </div>
-                        </dl>
-                        {series.length > 1 && (
+                        </dl>}
+                        {hasEntries && series.length > 1 && (
                             <div className="mt-3">
                                 <BalanceChart points={series} until={currentMonth ? today : lastDay} height={130} theme="dark"
                                     ariaLabel={`Saldo de la caja en ${MONTHS[monthIndex]}: empezó en ${fmt(monthData.opening)} y ${currentMonth ? 'hoy es' : 'cerró en'} ${fmt(monthData.closing)}.`} />
