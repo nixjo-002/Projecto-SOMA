@@ -5,7 +5,7 @@ import { GroupsService } from './groups.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { CreateGroupDto, AddMembersDto, AssignFamilyHeadDto, SetNotificationModeDto, SetGroupAdminDto, SetMemberSuspensionDto, GenerateFeesDto, GenerateConfiguredFeesDto, CreateCycleChargesDto, ReceiptAutomationDto, AddLiquidityMovementDto, PayLiquidityMovementDto, PayLiquidityMovementsDto, PayLiquidityWithSavingsDto, SetSomaMemberDto, AssignMemberChargesDto, SetGroupWelcomeDto, SetWelcomeDocumentDto, ExtraAccountNameDto } from './dto/groups.dto';
+import { CreateGroupDto, AddMembersDto, AssignFamilyHeadDto, SetNotificationModeDto, SetGroupAdminDto, SetMemberSuspensionDto, GenerateFeesDto, GenerateConfiguredFeesDto, CreateCycleChargesDto, ReceiptAutomationDto, LiquidityOwnerDto, AddLiquidityMovementDto, PayLiquidityMovementDto, PayLiquidityMovementsDto, PayLiquidityWithSavingsDto, SetSomaMemberDto, AssignMemberChargesDto, SetGroupWelcomeDto, SetWelcomeDocumentDto, ExtraAccountNameDto } from './dto/groups.dto';
 import { GroupWelcomeService } from '../charges/group-welcome.service';
 import { LiquiditySavingsService } from './liquidity-savings.service';
 import { GroupAdmin, entityBody, entityParam, groupParam } from '../common/group-admin/group-admin.decorator';
@@ -308,6 +308,20 @@ export class GroupsController {
     @Get(':id/fees')
     getGroupFees(@Param('id') slugOrId: string) {
         return this.groupsService.getGroupFees(slugOrId);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('read', groupParam('id'))
+    @Get(':id/liquidity/owners')
+    owners(@Param('id') id: string) {
+        return this.groupsService.liquidityOwners(id);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('write', groupParam('id'), entityParam('liquidityMovement', 'movementId'))
+    @Post(':id/liquidity/movements/:movementId/owner')
+    assignOwner(@Param('id') id: string, @Param('movementId', ParseUUIDPipe) movementId: string, @Body() body: LiquidityOwnerDto) {
+        return this.groupsService.assignLiquidityOwner(id, movementId, body);
     }
 
     @Roles('admin')

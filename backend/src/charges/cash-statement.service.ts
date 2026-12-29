@@ -200,15 +200,15 @@ export class CashStatementService {
         db.query(
           `SELECT m.id, m.type, m.amount, m.period AS month, m.recoverable,
                     CASE WHEN to_char(m.date, 'YYYY-MM') = m.period THEN to_char(m.date, 'YYYY-MM-DD') ELSE m.period || '-01' END AS day,
-                    to_char(m.date, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, m.description, m.id AS ref_id
-                FROM liquidity_movements m WHERE m.group_id = $1 AND m.period >= $2 AND m.period <= $3`,
+                    to_char(m.date, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, m.description, o.name, m.id AS ref_id
+                FROM liquidity_movements m LEFT JOIN liquidity_owners o ON o.id=m.owner_id WHERE m.group_id = $1 AND m.period >= $2 AND m.period <= $3`,
           [groupId, monthFrom, monthTo],
         ),
         // Lo devuelto de una salida vuelve a la caja en el mes en que se devolvió.
         db.query(
           `SELECT p.id, p.amount, to_char(p.paid_at, 'YYYY-MM') AS month, to_char(p.paid_at, 'YYYY-MM-DD') AS day,
-                    to_char(p.paid_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, m.description, m.id AS ref_id
-                FROM liquidity_movement_payments p JOIN liquidity_movements m ON m.id = p.movement_id
+                    to_char(p.paid_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at, m.description, o.name, m.id AS ref_id
+                FROM liquidity_movement_payments p JOIN liquidity_movements m ON m.id = p.movement_id LEFT JOIN liquidity_owners o ON o.id=m.owner_id
                 WHERE m.group_id = $1 AND p.paid_at >= $2 AND p.paid_at <= $3
                   -- Pagado con el ahorro de un socio: no entra efectivo (se descuenta de su cierre).
                   AND p.savings_user_id IS NULL`,
@@ -272,11 +272,16 @@ export class CashStatementService {
         at: m.at,
         amount: inflow ? Number(m.amount) : -Number(m.amount),
         title: m.description?.trim() || (inflow ? 'Ingreso' : 'Salida'),
-        detail: inflow
-          ? 'Ingreso manual'
-          : m.recoverable === false
-            ? 'Gasto definitivo'
-            : 'Salida recuperable',
+        detail: [
+          m.name,
+          inflow
+            ? 'Ingreso manual'
+            : m.recoverable === false
+              ? 'Gasto definitivo'
+              : 'Salida recuperable',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         refId: m.ref_id,
       });
     }
@@ -289,7 +294,7 @@ export class CashStatementService {
         at: r.at,
         amount: r.amount,
         title: `Devolución: ${r.description?.trim() || 'salida'}`,
-        detail: 'Vuelve a la caja',
+        detail: [r.name, 'Vuelve a la caja'].filter(Boolean).join(' · '),
         refId: r.ref_id,
       });
     }

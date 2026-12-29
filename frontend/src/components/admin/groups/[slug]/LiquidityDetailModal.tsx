@@ -1,6 +1,7 @@
+import { AssignOwner } from './liquidity/OwnerPicker';
 import { CashStep } from '@/components/ui/CashStep';
 import React, { useState, useEffect, useEffectEvent, useMemo } from 'react';
-import { X, Trash2, ArrowUpCircle, ArrowDownCircle, Info, Calculator } from 'lucide-react';
+import { ChevronDown, X, Trash2, ArrowUpCircle, ArrowDownCircle, Info, Calculator } from 'lucide-react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { toast } from 'sonner';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
@@ -14,6 +15,8 @@ interface Movement {
     recoverable?: boolean;
     amount: string;
     paid_amount: string;
+    owner_id?: string | null;
+    owner_name?: string | null;
     description: string;
     date: string;
     period: string;
@@ -23,8 +26,8 @@ interface Movement {
 }
 
 interface MovementGroup {
-    key: string;           // normalized (uppercase) description for grouping
-    label: string;         // original description from first item (for display)
+    key: string;
+    label: string;
     items: Movement[];     // all movements in this group, newest first
     totalAmount: number;
     totalPaid: number;
@@ -53,11 +56,11 @@ export function groupByDescription(movements: Movement[]): MovementGroup[] {
     const map = new Map<string, MovementGroup>();
 
     for (const m of movements) {
-        const key = [m.type, m.recoverable === false ? 'final' : 'normal', m.description.trim().toUpperCase()].join(':');
+        const key = [m.type, m.recoverable === false ? 'final' : 'normal', m.owner_id ? 'person:' + m.owner_id : 'concept:' + m.description.trim().toUpperCase()].join(':');
         if (!map.has(key)) {
             map.set(key, {
                 key,
-                label: m.description.trim(),
+                label: m.owner_name || m.description.trim(),
                 items: [],
                 totalAmount: 0,
                 totalPaid: 0,
@@ -177,7 +180,7 @@ export default function LiquidityDetailModal({
     };
 
     const totalPending = fromCents(movements.reduce((sum, m) => sum + pending(m), 0));
-    const groups = useMemo(() => groupByDescription(movements), [movements]);
+    const groups = useMemo(() => groupByDescription(movements.filter(m => pending(m) > 0)), [movements]);
 
     if (!isOpen) return null;
 
@@ -206,6 +209,8 @@ export default function LiquidityDetailModal({
                                 )}
                             </div>
                         )}
+                        {compact && m.owner_id && <p className="break-words text-sm font-semibold">{m.description}</p>}
+                        {!compact && m.owner_name && <p className="break-words text-sm text-emerald-800">{m.owner_name}</p>}
                         {compact && m.type === 'out' && (
                             <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full inline-block mb-1 ${isCompleted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                                 {m.recoverable === false ? 'Gasto' : isCompleted ? 'Devuelto' : 'Por devolver'}
@@ -220,7 +225,7 @@ export default function LiquidityDetailModal({
                             {m.type === 'in' ? '+' : '-'}${amountVal.toFixed(2)}
                         </span>
                         {m.type === 'out' && paidVal > 0 && !isCompleted && (
-                            <span className="text-[10px] font-bold text-slate-400">Pagado: ${paidVal.toFixed(2)}</span>
+                            <span className="text-xs font-bold text-slate-600">Faltan {fmt(fromCents(pending(m)))}</span>
                         )}
                     </div>
 
@@ -248,6 +253,8 @@ export default function LiquidityDetailModal({
                     </div>
                 </div>
 
+                {m.type === 'out' && !m.owner_id && <AssignOwner groupId={groupId} movementId={m.id}
+                    onSaved={() => { setPayingId(null); setPayingGroupKey(null); void fetchMovements(); onRefresh?.(); }} />}
                 {(m.savings_payments ?? []).length > 0 && (
                     <ul className="space-y-1.5" aria-label="Pagado con ahorro">
                         {(m.savings_payments ?? []).map((p) => (
@@ -270,7 +277,7 @@ export default function LiquidityDetailModal({
                 )}
 
                 {!compact && !isCompleted && payingId === m.id && (
-                    <PayPersonPanel groupId={groupId} label={m.description} items={[m]}
+                    <PayPersonPanel groupId={groupId} label={m.owner_name || m.description} items={[m]}
                         onCancel={() => setPayingId(null)}
                         onPaid={() => { setPayingId(null); void fetchMovements(); onRefresh?.(); }} />
                 )}
@@ -280,78 +287,36 @@ export default function LiquidityDetailModal({
 
     // ─── grouped view renderer ───────────────────────────────────────────────
     const renderGroupedView = () => (
-        <div className="space-y-4">
-            {groups.map((group) => {
-                const hasPending = group.totalPending > 0;
-                const expense = group.items[0].recoverable === false;
-                const hasIncome = group.items.some(i => i.type === 'in');
-
-                return (
-                    <div key={group.key} className="rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
-                        {/* Group Header */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3.5 bg-slate-50 border-b border-slate-100">
-                            <div className="flex flex-wrap items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center">
-                                    <span className="text-xs font-black text-slate-600">
-                                        {group.label.charAt(0).toUpperCase()}
-                                    </span>
-                                </div>
-                                <div>
-                                    <p className="font-black text-slate-800 text-sm uppercase tracking-wide">
-                                        {group.label}
-                                    </p>
-                                    <p className="text-[10px] text-slate-400 font-bold">
-                                        {group.items.length} movimiento{group.items.length !== 1 ? 's' : ''}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3">
-                            <div className="text-right break-words">
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{hasIncome ? 'Ingresos' : expense ? 'Gastos' : hasPending ? 'Por devolver' : 'Devuelto'}</p>
-                                <p className={`text-lg font-black tracking-tight ${hasPending ? 'text-rose-600' : hasIncome ? 'text-emerald-600' : 'text-slate-400'}`}>
-                                    {fmt(hasIncome || expense ? group.totalAmount : group.totalPending)}
-                                </p>
-                                {group.totalPaid > 0 && group.totalPending > 0 && (
-                                    <p className="text-[10px] text-slate-400 font-bold">
-                                        Pagado: {fmt(group.totalPaid)}
-                                    </p>
-                                )}
-                            </div>
-                            {hasPending && (
-                                <button
-                                    type="button"
-                                    onClick={() => setPayingGroupKey(payingGroupKey === group.key ? null : group.key)}
-                                    aria-expanded={payingGroupKey === group.key}
-                                    className={`min-h-11 rounded-xl px-4 text-xs font-black uppercase tracking-widest transition-all ${payingGroupKey === group.key ? 'bg-slate-800 text-white' : 'bg-emerald-600 text-white shadow-md shadow-emerald-600/15 hover:bg-emerald-700'}`}
-                                >
-                                    Registrar devolución
-                                </button>
-                            )}
-                            </div>
-                        </div>
-
-                        {hasPending && payingGroupKey === group.key && (
-                            <PayPersonPanel
-                                groupId={groupId}
-                                label={group.label}
-                                items={group.items}
-                                onCancel={() => setPayingGroupKey(null)}
-                                onPaid={() => {
-                                    setPayingGroupKey(null);
-                                    fetchMovements();
-                                    onRefresh?.();
-                                }}
-                            />
-                        )}
-
-                        {/* Group Items */}
-                        <div className="p-3 space-y-2 bg-white">
-                            {group.items.map((m) => renderMovementRow(m, true))}
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
+      <div className="divide-y divide-slate-100">
+        {!groups.length && <p className="py-8 text-center text-sm text-slate-600">No hay salidas pendientes de devolución.</p>}
+        {groups.map(group => (
+          <details key={group.key} className="group/person py-2">
+            <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#EFF4EE] font-bold text-emerald-900">
+                {group.label.charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <strong className="block break-words text-sm text-slate-900">{group.label}</strong>
+                <span className="text-xs text-slate-600">
+                  {!group.items[0].owner_id && 'Sin asignar · '}
+                  {group.items.length === 1 ? '1 salida' : group.items.length + ' salidas'}
+                </span>
+              </span>
+              <strong className="text-base tabular-nums text-[#19472D]">{fmt(group.totalPending)}</strong>
+              <ChevronDown size={17} aria-hidden className="shrink-0 text-slate-500 group-open/person:rotate-180" />
+            </summary>
+            {payingGroupKey === group.key ?
+              <PayPersonPanel groupId={groupId} label={group.label} items={group.items}
+                onCancel={() => setPayingGroupKey(null)}
+                onPaid={() => { setPayingGroupKey(null); void fetchMovements(); onRefresh?.(); }} /> :
+              <div className="space-y-2 pb-2">
+                <button type="button" className="min-h-11 w-full rounded-xl bg-[#19472D] text-sm font-bold text-white"
+                  onClick={() => setPayingGroupKey(group.key)}>Registrar devolución</button>
+                {group.items.map(m => renderMovementRow(m, true))}
+              </div>}
+          </details>
+        ))}
+      </div>
     );
 
     // ─── flat view renderer ──────────────────────────────────────────────────
@@ -362,7 +327,7 @@ export default function LiquidityDetailModal({
     );
 
     return (
-        <div data-cash-screen role="dialog" aria-modal="true" aria-label="Devoluciones y ajustes" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+        <div data-cash-screen role="dialog" aria-modal="true" aria-label="Por devolver" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
           <CashStep onBack={() => {
             if (deleteTargetId) setDeleteTargetId(null);
             else if (payingGroupKey || payingId) { setPayingGroupKey(null); setPayingId(null); }
@@ -393,7 +358,7 @@ export default function LiquidityDetailModal({
                             <Calculator className="w-6 h-6 text-white" />
                         </div>
                         <div>
-                            <h3 className="text-xl font-bold text-[#19472D]">Devoluciones y ajustes</h3>
+                            <h3 className="text-xl font-bold text-[#19472D]">Por devolver</h3>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{monthLabel}</p>
                         </div>
                     </div>
@@ -407,16 +372,16 @@ export default function LiquidityDetailModal({
                         <div className="flex-1"><dt className="text-sm">Saldo al cierre</dt><dd className="text-xl font-bold tabular-nums">{officialCapital === undefined ? '—' : fmt(officialCapital)}</dd></div>
                         <div className="flex-1"><dt className="text-sm">Por devolver</dt><dd className="text-xl font-bold tabular-nums">{isLoading || failed ? '—' : fmt(totalPending)}</dd></div>
                     </dl>
-                    {movements.length > 0 && <p className="text-sm text-[#536358]">El pendiente incluye las devoluciones de todos los meses.</p>}
+                    {movements.length > 0 && <p className="text-sm text-[#536358]">El pendiente incluye todos los meses. En el historial puedes registrar devoluciones individuales.</p>}
 
                     {/* Movements List */}
                     <div className="space-y-4">
                         {movements.length > 0 && (
                             <div role="group" aria-label="Orden del historial" className="mb-3 flex rounded-2xl bg-[#E5EAE3] p-1">
                                 <button aria-pressed={viewMode === 'grouped'} onClick={() => { setPayingId(null); setViewMode('grouped'); }}
-                                    className="min-h-11 flex-1 rounded-xl text-sm font-bold aria-pressed:bg-white">Por concepto</button>
+                                    className="min-h-11 flex-1 rounded-xl text-sm font-bold aria-pressed:bg-white">Por responsable</button>
                                 <button aria-pressed={viewMode === 'flat'} onClick={() => { setPayingGroupKey(null); setViewMode('flat'); }}
-                                    className="min-h-11 flex-1 rounded-xl text-sm font-bold aria-pressed:bg-white">Por fecha</button>
+                                    className="min-h-11 flex-1 rounded-xl text-sm font-bold aria-pressed:bg-white">Historial por fecha</button>
                             </div>
                         )}
                         {isLoading ? (

@@ -13,6 +13,7 @@ export interface PayableMovement {
     amount: string;
     paid_amount: string;
     date: string;
+    description?: string;
     created_at?: string | null;
 }
 
@@ -198,6 +199,7 @@ export default function PayPersonPanel({ groupId, label, items, onPaid, onCancel
                     const pct = (n: number) => `${Math.max(0, Math.min(100, (n / amount) * 100))}%`;
                     return (
                         <li key={d.id} className={`rounded-xl bg-white p-3 ring-1 ${now > 0 ? 'ring-emerald-200' : 'ring-slate-100'}`}>
+                            {d.description && <p className="mb-1 break-words text-sm font-semibold">{d.description}</p>}
                             <div className="flex items-baseline justify-between gap-3 text-xs">
                                 <span className="font-bold text-slate-600">{shortDate(d.date)} · {money(amount)}</span>
                                 <span className={`font-extrabold ${after <= 0.004 ? 'text-emerald-700' : now > 0 ? 'text-slate-700' : 'text-slate-400'}`}>

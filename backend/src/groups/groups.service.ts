@@ -8,6 +8,7 @@ import { ChargesService } from '../charges/charges.service';
 import { configuredGroupCharges, plannedCycleCharges, validateGroupConfig, type CycleChargePlan, type GroupConfig } from './group-config';
 import { auditActorId } from '../common/audit-actor';
 import { roundMoney } from '../common/money';
+import { assertSameOwner, withOwner, type OwnerInput } from './liquidity-owner';
 import { distributeLiquidityPayment, type PendingMovement } from './liquidity-payment';
 import { basePartAmount, buildChargeTemplate, COPYABLE_TYPES, type TemplateSourceRow } from './member-charges';
 import { fullNameSql, greetingNameSql } from '../common/member-name';
@@ -1162,17 +1163,41 @@ export class GroupsService {
         return { fees: result.rows };
     }
 
+    async liquidityOwners(slugOrId: string) {
+        const group = await this.getGroup(slugOrId);
+        if (!group) throw new BadRequestException('Grupo no encontrado');
+        return (await this.db.query(`
+          SELECT u.id, ${fullNameSql('u')} AS name, false AS external
+          FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1
+          UNION ALL SELECT id, name, true FROM liquidity_owners WHERE group_id=$1 AND user_id IS NULL
+          ORDER BY name`, [group.id])).rows;
+    }
+
+    async assignLiquidityOwner(slugOrId: string, movementId: string, data: OwnerInput) {
+        const group = await this.getGroup(slugOrId);
+        if (!group) throw new BadRequestException('Grupo no encontrado');
+        return withOwner(this.db, group.id, data, async (client, ownerId) => {
+            if (!ownerId) throw new BadRequestException('Elige un responsable.');
+            const result = await client.query(`
+              UPDATE liquidity_movements SET owner_id=$3
+              WHERE group_id=$1 AND id=$2 AND type='out' AND owner_id IS NULL
+              RETURNING id`, [group.id, movementId, ownerId]);
+            if (!result.rowCount) throw new ConflictException('La salida ya fue asignada o no está disponible.');
+            return { assigned: true };
+        });
+    }
+
     async getLiquidityMovements(slugOrId: string, period?: string) {
         const group = await this.getGroup(slugOrId);
         if (!group) throw new BadRequestException('Group not found');
 
         // savings_payments: abonos hechos con el ahorro de un socio (docs/pago-de-egreso-con-ahorro.md).
-        const select = `SELECT m.*, COALESCE((
+        const select = `SELECT m.*, o.name AS owner_name, COALESCE((
                 SELECT json_agg(json_build_object('id', p.id, 'amount', p.amount, 'paid_at', p.paid_at,
                         'user_id', p.savings_user_id, 'full_name', ${fullNameSql('u')}) ORDER BY p.paid_at)
                   FROM liquidity_movement_payments p JOIN users u ON u.id = p.savings_user_id
                  WHERE p.movement_id = m.id AND p.savings_user_id IS NOT NULL), '[]'::json) AS savings_payments
-            FROM liquidity_movements m`;
+            FROM liquidity_movements m LEFT JOIN liquidity_owners o ON o.id=m.owner_id`;
         const query = period
             ? `${select} WHERE m.group_id = $1 AND m.period = $2 ORDER BY m.date DESC, m.created_at DESC`
             : `${select} WHERE m.group_id = $1 ORDER BY m.date DESC, m.created_at DESC`;
@@ -1183,7 +1208,7 @@ export class GroupsService {
 
   async addLiquidityMovement(
     slugOrId: string,
-    data: {
+    data: OwnerInput & {
       type: 'in' | 'out';
       amount: number;
       description: string;
@@ -1213,22 +1238,28 @@ export class GroupsService {
     }
     if (!data.description.trim())
       throw new BadRequestException('Escribe el concepto.');
-    const query = `
-            INSERT INTO liquidity_movements (group_id, type, amount, paid_amount, description, period, date, recoverable)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING *
-        `;
-    const res = await this.db.query(query, [
-      group.id,
-      data.type,
-      data.amount,
-      0, // Initial paid_amount
-      data.description.trim(),
-      data.period,
-      date,
-      data.type === 'out' && (data.recoverable ?? true),
-    ]);
-    return res.rows[0] as Record<string, unknown>;
+    return withOwner(this.db, group.id, data, async (client, ownerId) => {
+      if (data.type === 'in' && ownerId) throw new BadRequestException('Solo se asignan salidas.');
+      if (data.type === 'out' && (data.recoverable ?? true) && !ownerId)
+        throw new BadRequestException('Elige quién debe devolver el dinero.');
+      const query = `
+              INSERT INTO liquidity_movements (group_id, type, amount, paid_amount, description, period, date, recoverable, owner_id)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              RETURNING *
+          `;
+      const res = await client.query(query, [
+        group.id,
+        data.type,
+        data.amount,
+        0, // Initial paid_amount
+        data.description.trim(),
+        data.period,
+        date,
+        data.type === 'out' && (data.recoverable ?? true),
+        ownerId,
+      ]);
+      return res.rows[0] as Record<string, unknown>;
+    });
   }
 
     async deleteLiquidityMovement(id: string) {
@@ -1252,16 +1283,17 @@ export class GroupsService {
         try {
             await client.query('BEGIN');
             const res = await client.query(
-                `SELECT id, type, amount, paid_amount, date, created_at
+                `SELECT id, type, amount, paid_amount, date, created_at, owner_id, description
                  FROM liquidity_movements
                  WHERE group_id = $1 AND id = ANY($2::uuid[]) AND recoverable
                  ORDER BY date, created_at, id
                  FOR UPDATE`,
                 [group.id, ids],
             );
-            const rows = res.rows as Array<PendingMovement & { type: string }>;
+            const rows = res.rows as Array<PendingMovement & { type: string; owner_id: string | null; description: string }>;
             if (rows.length !== ids.length) throw new BadRequestException('Algún egreso no existe o es de otro grupo');
             if (rows.some((r) => r.type !== 'out')) throw new BadRequestException('Solo se pagan egresos');
+            assertSameOwner(rows);
             const plan = distributeLiquidityPayment(rows, payAmount ?? 0);
             if (plan.pending <= 0) throw new BadRequestException('Estos egresos ya están pagados');
             if (plan.excess > 0) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { OwnerPicker, hasOwner, type Owner } from '../liquidity/OwnerPicker';
 import { CashStep } from '@/components/ui/CashStep';
 import { mobileDollars } from '@/lib/mobileDollars';
 import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
@@ -39,6 +40,7 @@ const KIND_STYLE: Record<CashEntry['kind'], { icon: typeof Wallet; box: string }
 function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in' | 'out'; groupId: string; month: string; onClose: () => void; onSaved: () => void }) {
     const today = ecuadorToday();
     const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const [owner, selectOwner] = useState<Owner>({});
     const [recoverable, setRecoverable] = useState(false);
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
@@ -49,6 +51,11 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
 
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
+        if (saving) return;
+        if (!inflow && (recoverable || owner.externalName !== undefined) && !hasOwner(owner)) {
+            setError('Elige una persona o escribe su nombre.');
+            return;
+        }
         setSaving(true);
         setError('');
         try {
@@ -56,7 +63,7 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 // Mediodía de Ecuador: el día elegido no cambia al guardarse en hora UTC.
-                body: JSON.stringify({ type, recoverable: !inflow && recoverable, amount: Number(amount), description: description.trim(), period: date.slice(0, 7), date: `${date}T17:00:00.000Z` }),
+                body: JSON.stringify({ ...owner, type, recoverable: !inflow && recoverable, amount: Number(amount), description: description.trim(), period: date.slice(0, 7), date: `${date}T17:00:00.000Z` }),
             });
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || 'No se pudo registrar.');
             toast.success(inflow ? 'Ingreso registrado.' : 'Salida registrada.');
@@ -73,7 +80,7 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
         <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center p-4">
           <CashStep onBack={onClose} busy={saving} />
             <div className="absolute inset-0 bg-slate-950/60" onClick={() => !saving && onClose()} />
-            <form onSubmit={submit} role="dialog" aria-modal="true" aria-label={inflow ? 'Registrar ingreso a la caja' : 'Registrar salida de la caja'} className="relative w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+            <form onSubmit={submit} role="dialog" aria-modal="true" aria-label={inflow ? 'Registrar ingreso a la caja' : 'Registrar salida de la caja'} className="relative max-h-[90dvh] overflow-y-auto w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
                 <div>
                     <h3 className="font-display text-lg font-semibold text-[#13251A]">{inflow ? 'Ingreso a la caja' : 'Salida de la caja'}</h3>
                     <p className="mt-0.5 text-sm text-slate-500">{inflow ? 'Dinero que entra fuera de las cuotas y pagos (una rifa, una donación…).' : 'Registra un gasto o dinero que deben devolver al grupo.'}</p>
@@ -84,8 +91,10 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
                 </label>
                 {!inflow && <label className="flex min-h-12 items-center gap-3 rounded-xl bg-[#EFF4EE] p-3 text-sm">
                     <input className="size-5 shrink-0 accent-[#19472D]" type="checkbox" checked={recoverable} onChange={e => setRecoverable(e.target.checked)} />
-                    <span><strong className="block">Me lo van a devolver</strong>{recoverable ? 'Quedará pendiente en Devoluciones.' : 'Se registrará como gasto definitivo.'}</span>
+                    <span><strong className="block">Me lo van a devolver</strong>{recoverable ? 'Aparecerá en «Por devolver».' : 'Se registrará como gasto definitivo.'}</span>
                 </label>}
+                {!inflow && <OwnerPicker groupId={groupId} value={owner} required={recoverable}
+                    onChange={next => { selectOwner(next); setError(''); }} />}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block">
                         <span className="mb-1.5 block text-xs font-semibold text-slate-600">Monto (USD)</span>

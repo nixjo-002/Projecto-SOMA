@@ -6,6 +6,7 @@ import { fullNameSql } from '../common/member-name';
 import { adminFeeAdvancesByUser } from '../capital/admin-fee-advances';
 import { liquiditySavingsUsedByUser } from '../capital/liquidity-savings-used';
 import type { Queryable } from '../capital/group-cash';
+import { assertSameOwner } from './liquidity-owner';
 import { distributeLiquidityPayment, type PendingMovement } from './liquidity-payment';
 import { availableFeeSavings, savingsPaymentBlocker } from './liquidity-savings';
 
@@ -86,16 +87,17 @@ export class LiquiditySavingsService {
 
             const ids = [...new Set(body.movementIds)];
             const res = await client.query(
-                `SELECT id, type, amount, paid_amount, date, created_at
+                `SELECT id, type, amount, paid_amount, date, created_at, owner_id, description
                    FROM liquidity_movements
                   WHERE group_id = $1 AND id = ANY($2::uuid[]) AND recoverable
                   ORDER BY date, created_at, id
                   FOR UPDATE`,
                 [group.id, ids],
             );
-            const rows = res.rows as Array<PendingMovement & { type: string }>;
+            const rows = res.rows as Array<PendingMovement & { type: string; owner_id: string | null; description: string }>;
             if (rows.length !== ids.length) throw new BadRequestException('Algún egreso no existe o es de otro grupo');
             if (rows.some((r) => r.type !== 'out')) throw new BadRequestException('Solo se pagan egresos');
+            assertSameOwner(rows);
             const plan = distributeLiquidityPayment(rows, body.amount ?? 0);
             if (plan.pending <= 0) throw new BadRequestException('Estos egresos ya están pagados');
             if (plan.excess > 0) throw new BadRequestException(`El pago pasa de lo pendiente: se deben $${plan.pending.toFixed(2)}`);

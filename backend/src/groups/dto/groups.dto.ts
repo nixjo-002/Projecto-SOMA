@@ -84,7 +84,13 @@ export class GenerateFeesDto {
     dueDateDay: number;
 }
 
-export class AddLiquidityMovementDto {
+export class LiquidityOwnerDto {
+  @IsOptional() @IsUUID() memberId?: string;
+  @IsOptional() @IsUUID() externalId?: string;
+  @IsOptional() @IsString() @MaxLength(100) externalName?: string;
+}
+
+export class AddLiquidityMovementDto extends LiquidityOwnerDto {
   @IsOptional()
   @IsBoolean()
   recoverable?: boolean;

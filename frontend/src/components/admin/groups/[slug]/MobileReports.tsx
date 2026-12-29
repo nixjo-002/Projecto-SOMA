@@ -147,7 +147,7 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
       {visited && <div hidden={section !== 'entries'} className="space-y-3">
         <div className="flex items-center gap-1 rounded-2xl bg-white p-1 text-sm font-bold">
           <button onClick={() => show('history')} className="flex min-h-14 flex-1 flex-col items-center justify-start gap-1 py-1"><Landmark size={18}/><span>Historial<br/>de pagos</span></button>
-          <button onClick={() => show('recovery')} className="flex min-h-14 flex-1 flex-col items-center justify-start gap-1 py-1 border-x border-[#EBEFEA]"><ListRestart size={18}/><span>Devoluciones<br/>y ajustes</span></button>
+          <button onClick={() => show('recovery')} className="flex min-h-14 flex-1 flex-col items-center justify-start gap-1 py-1 border-x border-[#EBEFEA]"><ListRestart size={18}/><span>Por devolver</span></button>
           <button aria-label="Actualizar movimientos" disabled={busy} className="grid size-11 shrink-0 place-items-center" onClick={refresh}><RefreshCw size={18} className={busy ? 'animate-spin' : undefined}/></button>
         </div>
         <CashStatement groupId={groupId} year={year} monthIndex={month} data={report} onChanged={refresh}/>
