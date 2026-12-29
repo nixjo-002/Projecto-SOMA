@@ -1,3 +1,4 @@
+import { FineReceipt } from "../member/FineReceipt";
 import { adminFeedback } from "./adminFeedback";
 import { PaymentBreakdown } from "./PaymentBreakdown";
 import { asCents, reconciles } from "./paymentSummary";
@@ -135,7 +136,7 @@ export function SavingsPayment({ session, path, member, people, lines, today, ba
                   <View style={{ flex: 1 }}>
                     <Text style={s.label}>{line.label}</Text>
                     <Text style={s.small}>{periodName(line.period)}</Text>
-                    {!!paid?.fine && <Text style={s.small}>Incluye {money(paid.fine)} de multa</Text>}
+                    {!!paid?.fine && <FineReceipt preview fine={paid.fine} base={paid.covered - paid.fine} />}
                   </View>
                   <Text style={s.label}>{paid ? money(paid.covered) : "Sin cubrir"}</Text>
                 </Row>

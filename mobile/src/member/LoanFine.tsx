@@ -1,3 +1,4 @@
+import { FineReceipt } from "./FineReceipt";
 import { loanArrears } from "./loanOptions";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -30,6 +31,7 @@ export function LoanFine({
   const { fine, due, base, growth, days, known } = loanArrears([
     { installments: overdue },
   ]);
+  if (known && fine <= 0) return null;
   const heading = plural(overdue.length, "cuota vencida", "cuotas vencidas");
   const amount = known ? money(fine) : "Consultar";
   return (
@@ -256,12 +258,10 @@ export function FineLinks({
       {lines.map((line) => {
         if (line.concept === "fine")
           return (
-            <Row key={line.id} style={a.link}>
-              <Text style={[s.small, { flex: 1 }]}>
-                Multa registrada · {periodName(line.period)}
-              </Text>
-              <Text style={a.emphasis}>{money(line.pendingBase)}</Text>
-            </Row>
+            <View key={line.id}>
+              {!compact && <Text style={s.small}>{periodName(line.period)}</Text>}
+              <FineReceipt fine={line.pendingBase} pending />
+            </View>
           );
         if (line.fine <= 0) return null;
         return (

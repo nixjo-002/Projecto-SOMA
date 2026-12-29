@@ -1,3 +1,4 @@
+import { FineReceipt } from "../member/FineReceipt";
 import { ReversePayment } from "./ReversePayment";
 import { receiptImage } from "./receiptImage";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -86,13 +87,14 @@ function Reversals({ rows, today, initial }: { rows: Reversal[]; today: string; 
   );
 }
 
+
 export function Allocation({ line }: { line: Line }) {
   return (
     <Row>
       <View style={{ flex: 1 }}>
         <Text style={s.label}>{line.label}</Text>
         <Text style={s.small}>{periodName(line.period)}</Text>
-        {line.fine > 0 && <Text style={s.small}>Incluye {money(line.fine)} de multa</Text>}
+        {line.fine > 0 && <FineReceipt fine={line.fine} base={line.amount - line.fine} />}
       </View>
       <Text style={s.amount}>{money(line.amount)}</Text>
     </Row>

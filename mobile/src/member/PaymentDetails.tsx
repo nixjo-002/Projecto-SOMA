@@ -1,3 +1,4 @@
+import { FineReceipt } from "./FineReceipt";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -120,13 +121,15 @@ export function ReceiptRow({ receipt: r, expanded = false }: { receipt: Receipt;
             </Row>
           )}
           {r.items?.map((item) => (
-            <Row key={item.concept}>
+            <View key={item.concept}>
+            <Row>
               <Text style={[s.text, { flex: 1 }]}>
                 {concepts[item.concept] ?? "Otro cargo"}
-                {item.fine > 0 ? " · incluye " + money(item.fine) + " de multa" : ""}
               </Text>
               <Text style={s.text}>{money(item.amount)}</Text>
             </Row>
+            {item.fine > 0 && <FineReceipt fine={item.fine} base={item.amount - item.fine} />}
+            </View>
           ))}
           {!!r.unassigned && (
             <Row>

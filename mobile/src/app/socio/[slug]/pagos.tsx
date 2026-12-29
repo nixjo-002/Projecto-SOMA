@@ -1,3 +1,4 @@
+import { FineReceipt } from "../../../member/FineReceipt";
 import { FineLinks } from "../../../member/LoanFine";
 import { PaymentDue } from "../../../member/PaymentDetails";
 import { MemberReceipts } from "../../../member/MemberReceipts";
@@ -147,7 +148,7 @@ function DueList({ data, offline }: { data: MemberGroupView; offline:boolean }) 
           {group.lines.map((line) => (
             <View key={line.id}>
               <LineRow line={line} showDue={group.overdue} />
-              {line.fine > 0 && <FineLinks lines={[line]} today={data.today} offline={offline} compact />}
+              {(line.fine > 0 || line.concept === "fine") && <FineLinks lines={[line]} today={data.today} offline={offline} compact />}
             </View>
           ))}
         </Card>
@@ -178,7 +179,7 @@ function PaidList({ data }: { data: MemberGroupView }) {
                   {periodName(line.period)}
                   {line.partial ? " · abono" : ""}
                 </Text>
-                {line.fine > 0 ? <Text style={ui.fine}>Multa {money(line.fine)}</Text> : null}
+                {line.concept === "fine" ? <FineReceipt fine={line.amount} /> : line.fine > 0 ? <FineReceipt fine={line.fine} base={line.amount} /> : null}
               </View>
               <Text style={ui.amount}>{money(line.amount)}</Text>
             </View>

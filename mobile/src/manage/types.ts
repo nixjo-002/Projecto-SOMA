@@ -3,7 +3,7 @@
 import { type MemberGroupView } from "../member/types";
 
 export type CashMemberState = "overdue" | "due" | "clear";
-export type CashPeriod = { total?: number; dueAmount?: number; adminApplied: number; applied: number; pending: number; overdue: number; lastDay: string | null; dueDay: string | null };
+export type CashPeriod = { finePending?: number; finePaid?: number; total?: number; dueAmount?: number; adminApplied: number; applied: number; pending: number; overdue: number; lastDay: string | null; dueDay: string | null };
 export type CashMonth = { period: string; applied: number; pending: number; complete: number; partial: number; assigned: number };
 export type CashMemberRow = {
   periods?: Record<string, CashPeriod>;

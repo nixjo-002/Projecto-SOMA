@@ -2,7 +2,8 @@ import { cashMonth, cashRows, periodDetail, rowStatus } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
-import { LoanFine } from "../member/LoanFine";
+import { FineReceipt } from "../member/FineReceipt";
+import { FineLinks, LoanFine } from "../member/LoanFine";
 import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
@@ -421,6 +422,8 @@ const MemberRow = React.memo(function MemberRow({ row, today, onOpen, period }: 
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name} numberOfLines={2}>{row.name}</Text>
         <Text style={[st.detail, state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{period ? rowStatus(entry) : detail}</Text>
+        {!!entry?.finePending && <Text style={ui.fine}>Multa pendiente · {money(entry.finePending)}</Text>}
+        {!!entry?.finePaid && <Text style={ui.small}>Multa pagada · {money(entry.finePaid)}</Text>}
         {row.status !== "active" || row.isSoma ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {row.status === "suspended" ? <Badge text="Suspendido" /> : row.status === "settled" ? <Badge text="Liquidado" /> : null}
@@ -565,21 +568,19 @@ function MemberSheet({
                 </View>}
                 {!!pendingLines.length && <Card>
                   <Text style={ui.label}>Por pagar</Text>
-                  {pendingLines.map(line => <Line key={line.id} line={line} monthly />)}
+                  {pendingLines.map(line => <Line today={view.today} key={line.id} line={line} monthly />)}
                 </Card>}
                 {!!paidLines.length && period && (
                   <Card>
                     <Text style={ui.label}>Ya pagado</Text>
                     {paidLines.map(line => (
                       <React.Fragment key={line.id}>
-                        {line.amount > 0 && <Row>
+                        {line.amount > 0 && line.concept !== "fine" && <Row>
                           <Text style={[ui.text, { flex: 1 }]}>{line.label}</Text>
                           <Text style={ui.amount}>{money(line.amount)}</Text>
                         </Row>}
-                        {line.fine > 0 && <Row>
-                          <Text style={[ui.text, { flex: 1 }]}>Multa · {line.label}</Text>
-                          <Text style={ui.amount}>{money(line.fine)}</Text>
-                        </Row>}
+                        {line.concept === "fine" ? <FineReceipt fine={line.amount} /> :
+                          line.fine > 0 && <FineReceipt fine={line.fine} base={line.amount} />}
                       </React.Fragment>
                     ))}
                   </Card>
@@ -609,7 +610,7 @@ function MemberSheet({
                         <Text style={[ui.amount, group.overdue && { color: "#C2412D" }]}>{money(group.total)}</Text>
                       </Row>
                       {group.lines.map((line) => (
-                        <Line key={line.id} line={line} />
+                        <Line today={view.today} key={line.id} line={line} />
                       ))}
                     </Card>
                   ))
@@ -654,7 +655,7 @@ function LoanAccount({ loan, today }: { loan: MemberLoan; today: string }) {
             <Text style={ui.label}>{item.status === "paid" ? "Pagada" : "Falta " + money(item.pending)}</Text>
           </Row>
           <Text style={ui.small}>Capital {money(item.capital)} · Interés {money(item.interest)}</Text>
-          {item.status === "overdue" && item.fine != null && <Text style={ui.fine}>Multa incluida · {money(item.fine)}</Text>}
+          {item.status === "overdue" && (item.fine ?? 0) > 0 && <Text style={ui.fine}>Multa incluida · {money(item.fine ?? 0)}</Text>}
         </View>
       ))}
     </Card>
@@ -666,8 +667,9 @@ export function loanLeftText(capital: number, interest: number) {
   return parts.length ? `Le falta ${parts.join(" y ")}` : "Préstamo pagado";
 }
 
-function Line({ line, monthly }: { line: ChargeLine; monthly?: boolean }) {
+function Line({ line, monthly, today }: { today: string; line: ChargeLine; monthly?: boolean }) {
   return (
+    <>
     <View style={st.line}>
       <View style={[st.tag, { backgroundColor: line.color }]} />
       <View style={{ flex: 1, gap: 2 }}>
@@ -676,10 +678,12 @@ function Line({ line, monthly }: { line: ChargeLine; monthly?: boolean }) {
           {monthly ? (line.status === "overdue" ? "Vencido · " : "Vence · ") + shortDay(line.dueDay) : periodName(line.period)}
           {line.partial ? " · Parcial" : ""}
         </Text>
-        {line.fine > 0 ? <Text style={ui.fine}>+{money(line.fine)} de multa · {plural(line.daysOverdue, "día", "días")} de atraso</Text> : null}
+
       </View>
       <Text style={ui.amount}>{money(line.amount)}</Text>
     </View>
+    {(line.fine > 0 || line.concept === "fine") && <FineLinks lines={[line]} today={today} compact />}
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { FineReceipt } from "../member/FineReceipt";
 import { receiptImage } from "./receiptImage";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import type { MobileReceipt } from "./receipts";
@@ -373,7 +374,7 @@ export function ManualPayment(props: Props) {
                       {l.day > data.today ? " · Anticipo" : ""}
                     </Text>
                     {l.cents > l.base && (
-                      <Text style={s.caption}>Incluye {dollars(l.cents - l.base)} de multa</Text>
+                      <FineReceipt preview fine={(l.cents - l.base) / 100} base={l.base / 100} />
                     )}
                   </View>
                   <Text style={s.name}>{dollars(l.cents)}</Text>
@@ -577,7 +578,7 @@ export function ManualPayment(props: Props) {
                               <Text style={s.caption}>{dollars(l.base + l.fine)} · {shortDay(l.day)}</Text>
                               {(expanded || l.period !== window.focus || l.day.slice(0, 7) !== l.period) &&
                                 <Text style={s.caption}>{periodName(l.period)}</Text>}
-                              {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
+                              {l.fine > 0 && <FineReceipt pending fine={l.fine / 100} base={l.base / 100} />}
                             </View>
                             {editing ? null : assigned > 0 || problem ? (
                               <Tap accessibilityRole="button" accessibilityLabel={description + " · Editar " + value}
