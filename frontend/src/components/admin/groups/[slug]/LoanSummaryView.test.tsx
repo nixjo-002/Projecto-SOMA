@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { fineDetail } from '@/lib/fineDetail';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoanSummaryView, { loanHasPayments } from './LoanSummaryView';
 import type { Fee } from '@/app/admin/groups/[slug]/types';
@@ -112,4 +113,44 @@ it('separa lo vencido a hoy de la cuota elegida y excluye cargos saldados y cond
     expect(screen.getByText('2 cuotas vencidas · $15.00')).toBeVisible();
     expect(screen.getByText(/Desde el 15 sep/)).toBeVisible();
     expect(screen.getByText('Cuota de noviembre')).toBeVisible();
+});
+
+it('abre el vencido con el saldo de cada concepto y suma solo la multa pendiente', async () => {
+    const now = new Date('2026-11-16T15:00:00Z');
+    const due = { period: '2026-10', due_date: '2026-10-31T18:00:00Z' };
+    const capital = installment('loan_capital', '25', { ...due, amount: 100 });
+    const interest = installment('loan_interest', '6', { ...due, amount: 20, fine_amount: '1' });
+    const penalty = fineDetail(interest, { loans: { fineType: 'percentage_fixed', finePercentage: 10 } }, now)!;
+    const collect = vi.fn();
+    render(<LoanSummaryView loans={[loan]} members={[member]} currentTime={now}
+        fees={[capital, interest, installment('loan_payment', '0', { amount: 300 })]}
+        fines={new Map([[loan.id, [penalty]]])} onSelectMember={collect} onRestructure={vi.fn()} />);
+    const user = userEvent.setup();
+    const toggle = screen.getByText('Vencido · $91.50');
+    const panel = toggle.closest('details')!;
+    expect(panel.open).toBe(false);
+    expect(screen.getByText('Incluye $1.50 de multa')).toBeVisible();
+    await user.click(toggle);
+    expect(panel.open).toBe(true);
+    const detail = within(panel);
+    for (const text of ['Capital', 'Abonó $25.00 de $100.00', '$75.00', 'Interés', '$15.00',
+        'Multa pendiente', '$1.50', 'Multa ya pagada · $1.00', '$91.50']) {
+        expect(detail.getByText(text)).toBeVisible();
+    }
+    expect(detail.getByText(/\$15.00 × 10%/)).toBeVisible();
+    expect(detail.queryByText('$300.00')).toBeNull();
+    await user.click(toggle);
+    expect(panel.open).toBe(false);
+    expect(collect).not.toHaveBeenCalled();
+});
+
+it('incluye una multa independiente vencida una sola vez y deja fuera la futura', () => {
+    const now = new Date('2026-11-16T15:00:00Z');
+    const fines = ['10', '12'].map(month => fineDetail(installment('fine', '3', {
+        id: month, amount: 8, period: '2026-' + month, due_date: '2026-' + month + '-31T12:00:00Z',
+    }), {}, now)!);
+    render(<LoanSummaryView loans={[loan]} members={[member]} currentTime={now} fees={[]}
+        fines={new Map([[loan.id, fines]])} onSelectMember={vi.fn()} onRestructure={vi.fn()} />);
+    expect(screen.getByText('Vencido · $5.00')).toBeVisible();
+    expect(screen.getByText('Multa registrada')).toBeInTheDocument();
 });

@@ -5,7 +5,7 @@ import type { GroupResults } from '@/lib/groupResults';
 import { mobileDollars as money } from '@/lib/mobileDollars';
 import ReportMonth from './ReportMonth';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
-import { AlertTriangle, BadgeDollarSign, Trash2 } from 'lucide-react';
+import { AlertTriangle, BadgeDollarSign, ChevronDown, Trash2 } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
 import { computeLoanSplit } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
@@ -96,8 +96,8 @@ export default function LoanSummaryView({ fines, groupId, available, month, onMo
     const currentPeriod = periodOf(reportDate);
     const currentDay = dateKey(currentTime);
 
-    const data = useMemo(() => summarizeLoans(loans, fees, members, currentPeriod, currentDay),
-        [loans, fees, members, currentPeriod, currentDay]);
+    const data = useMemo(() => summarizeLoans(loans, fees, members, currentPeriod, currentDay, fines),
+        [loans, fees, members, currentPeriod, currentDay, fines]);
 
     const attentionCount = data.rows.filter(row => row.needsFollowUp).length;
     return <div className="space-y-3">
@@ -162,7 +162,7 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
     const hasScheduledAmount = row.scheduled.expected > 0.009;
     const dueText = row.isSuspended && row.isRegularizationOwner && row.regularization
         ? `Mínimo ${currentPeriod}: ${money(row.regularization.minimum)}`
-        : row.pastDue ? (row.overdueDates > 1 ? 'Desde el ' : 'Venció el ') + displayDate(row.pastDue.due_date)
+        : row.pastDue ? (row.arrears.length > 1 ? 'Desde el ' : 'Venció el ') + displayDate(row.pastDue + 'T12:00:00Z')
         : row.nextDue ? `${row.dueAmount > 0.009 ? 'Vence' : 'Próxima'}: ${displayDate(row.nextDue.due_date)}`
         : 'Sin cuotas pendientes';
 
@@ -185,17 +185,15 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
                 {hasScheduledAmount && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E5EAE3]">
                     <div className="h-full rounded-full bg-[#287D48]" style={{ width: Math.min(100, 100 * row.scheduled.covered / row.scheduled.expected) + '%' }} />
                 </div>}
-                <FineDisclosure items={fines} />
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold ${stateStyles}`}>
-                        {state === 'overdue' ? <>
-                            <AlertTriangle size={14}/>
-                            {row.overdueDates > 1 ? row.overdueDates + ' cuotas vencidas' : stateLabels} · {money(row.overdueAmount)}
-                            {fines?.some(item => item.pending > 0) && ' sin multas'}
-                        </> : stateLabels}
-                    </span>
-                    <span className="text-[#526357]">{dueText}</span>
-                </div>
+                {state === 'overdue' ? (
+                    <OverdueBreakdown row={row} dueText={dueText} />
+                ) : (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className={`rounded-lg px-2 py-1 font-bold ${stateStyles}`}>{stateLabels}</span>
+                        <span className="text-[#526357]">{dueText}</span>
+                    </div>
+                )}
+                <FineDisclosure items={state === 'overdue' ? row.otherFines : fines} />
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
                 {row.member && <button onClick={() => onSelectMember(row.member!.id)} className="min-h-11 flex-auto rounded-xl bg-[#19472D] px-3 text-white">Cobrar</button>}
@@ -207,7 +205,82 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
     </div>;
 }
 
-function summarizeLoans(loans: LoanRecord[], fees: Fee[], members: LoanMember[], currentPeriod: string, currentDay: string) {
+type DueDay = { day: string; charges: Fee[]; fines: FineDetail[] };
+
+function groupArrears(open: { day: string; fee: Fee }[], today: string, fines: FineDetail[]) {
+    const byDay = new Map<string, DueDay>();
+    const getDay = (day: string) => {
+        const group = byDay.get(day) ?? { day, charges: [], fines: [] };
+        byDay.set(day, group);
+        return group;
+    };
+    const overdueIds = new Set<string>();
+    for (const { day, fee } of open) {
+        if (day >= today) continue;
+        getDay(day).charges.push(fee);
+        overdueIds.add(fee.id);
+    }
+    const otherFines: FineDetail[] = [];
+    for (const fine of fines) {
+        // Solo la multa propia de un cargo vencido, o una multa independiente ya vencida.
+        if (fine.pending > 0 && (fine.registered ? fine.due < today : overdueIds.has(fine.id))) {
+            getDay(fine.due).fines.push(fine);
+        } else {
+            otherFines.push(fine);
+        }
+    }
+    const arrears = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).map(group => {
+        const base = group.charges.reduce((sum, fee) => sum + pendingOf(fee), 0);
+        const penalty = group.fines.reduce((sum, fine) => sum + fine.pending, 0);
+        return { ...group, penalty, total: round2(base + penalty) };
+    });
+    return { arrears, otherFines };
+}
+
+function OverdueBreakdown({ row, dueText }: { row: LoanSummaryRow; dueText: string }) {
+    const total = round2(row.arrears.reduce((sum, group) => sum + group.total, 0));
+    const penalty = round2(row.arrears.reduce((sum, group) => sum + group.penalty, 0));
+    const multiple = row.arrears.length > 1;
+    const label = multiple && row.arrears.every(group => group.charges.length)
+        ? row.arrears.length + ' cuotas vencidas' : 'Vencido';
+    return <details className="group/arrears mt-3 text-sm tabular-nums">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-rose-800">
+            <AlertTriangle size={17} className="shrink-0" />
+            <span className="min-w-0 flex-1">
+                <strong className="block">{label} · {money(total)}</strong>
+                <span className="block text-xs">{dueText}</span>
+                {penalty > 0 && <span className="block text-xs">Incluye {money(penalty)} de multa</span>}
+            </span>
+            <ChevronDown size={18} className="shrink-0 group-open/arrears:rotate-180" />
+        </summary>
+        <div className="divide-y divide-[#DFE7DE] px-1 text-[#526357]">
+            {row.arrears.map(group => <div key={group.day} className="space-y-2 py-3">
+                {multiple && <div className="flex justify-between gap-2 font-bold text-[#19472D]">
+                    <span>{displayDate(group.day + 'T12:00:00Z')}</span><span>{money(group.total)}</span>
+                </div>}
+                {group.charges.map(fee => <div key={fee.id} className="flex justify-between gap-2">
+                    <span>{fee.type === 'loan_capital' ? 'Capital' : fee.type === 'loan_interest' ? 'Interés' : 'Cuota de préstamo'}
+                        {netPaid(fee) > 0 && <span className="block text-xs">Abonó {money(netPaid(fee))} de {money(Number(fee.amount))}</span>}
+                    </span>
+                    <strong className="text-[#19472D]">{money(pendingOf(fee))}</strong>
+                </div>)}
+                {group.fines.map(fine => <div key={fine.id}>
+                    <div className="flex justify-between gap-2 text-amber-900">
+                        <span>{fine.registered ? 'Multa registrada' : 'Multa pendiente'}</span>
+                        <strong>{money(fine.pending)}</strong>
+                    </div>
+                    {fine.steps.map(step => <p key={step.label} className="text-xs">{step.label} · {step.formula} = {money(step.amount)}</p>)}
+                    {fine.paid > 0 && <p className="text-xs">Multa ya pagada · {money(fine.paid)}</p>}
+                </div>)}
+            </div>)}
+            <div className="flex justify-between gap-2 py-2 font-bold text-[#19472D]">
+                <span>Total vencido</span><span>{money(total)}</span>
+            </div>
+        </div>
+    </details>;
+}
+
+function summarizeLoans(loans: LoanRecord[], fees: Fee[], members: LoanMember[], currentPeriod: string, currentDay: string, fines?: Map<string, FineDetail[]>) {
     const activeLoans = loans.filter(loan => ['active', 'approved'].includes(loan.status));
     const paidThisMonth = amountPaidInPeriod(fees.filter(fee => loanChargeTypes.has(fee.type)), currentPeriod);
 
@@ -247,17 +320,15 @@ function summarizeLoans(loans: LoanRecord[], fees: Fee[], members: LoanMember[],
         const open = loanFees.filter(fee => pendingOf(fee) > 0.009)
             .map(fee => ({ fee, day: dateKey(new Date(fee.due_date)) }))
             .sort((a, b) => a.day.localeCompare(b.day));
-        const overdue = open.filter(item => item.day < currentDay);
-        const pastDue = overdue[0]?.fee;
-        const overdueDates = new Set(overdue.map(item => item.day)).size;
-        const overdueAmount = round2(overdue.reduce((sum, item) => sum + pendingOf(item.fee), 0));
+        const { arrears, otherFines } = groupArrears(open, currentDay, fines?.get(loan.id) ?? []);
+        const pastDue = arrears[0]?.day;
         const nextDue = open.find(item => item.day >= currentDay)?.fee;
         const originalCapital = Number(loan.original_amount ?? loan.amount ?? 0);
 
         return {
             loan, loanFees, member, memberName, isSuspended, capitalPending: round2(capitalPending),
             paidCapital: round2(paidCapital), originalCapital, currentExpected: round2(currentExpected), currentCovered: round2(currentCovered),
-            installmentsPaid, installmentsTotal: installments.length, pastDue, overdueDates, overdueAmount, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
+            installmentsPaid, installmentsTotal: installments.length, pastDue, arrears, otherFines, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
         };
     });
 
