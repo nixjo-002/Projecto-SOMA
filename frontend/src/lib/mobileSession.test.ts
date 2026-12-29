@@ -210,3 +210,14 @@ describe('herramientas de Caja y Capital', () => {
     }
   });
 });
+
+it('limita la entrega de sesión a las herramientas de Caja que todavía usan la web', async () => {
+  const { groupAdminTarget } = await import('./mobileTargets');
+  const base = '/admin/groups/sol?tab=pagos&view=tools&period=2026-01&tool=';
+  for (const name of ['fees', 'admin', 'activity', 'cycle', 'history']) {
+    expect(groupAdminTarget(base + name)).toBe('sol');
+  }
+  for (const name of ['events', 'unknown', 'fees&tool=history', 'admin&redirect=/admin']) {
+    expect(groupAdminTarget(base + name)).toBeNull();
+  }
+});

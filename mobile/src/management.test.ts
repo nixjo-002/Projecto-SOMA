@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -173,4 +173,16 @@ it("abre el pago nativo con el comprobante correcto", () => {
   expect(at(paymentPath("sol", member, intake))).toMatchObject({ slug: "sol", member, initial: intake });
   expect(at(paymentPath("sol", member, "inválido"))).toBeNull();
   expect(at(groupPath("sol", "pagos"))).toBeNull();
+});
+
+it("el menú y los eventos son nativos y vuelven al mes seleccionado", () => {
+  const menu = "/admin/groups/sol?tab=pagos&view=tools&period=2026-06";
+  const at = (path: string) => managementLocation(origin + path, origin);
+  expect(nativeToolsTarget(at(menu))).toMatchObject({ slug: "sol", period: "2026-06", events: false });
+  expect(nativeToolsTarget(at(menu + "&tool=events"))?.events).toBe(true);
+  expect(nativeToolsTarget(at(menu + "&tool=fees"))).toBeNull();
+  for (const tool of ["history", "events", "admin", "fees", "activity", "cycle"]) {
+    expect(groupBackPath(at(menu + "&tool=" + tool))).toBe(menu);
+  }
+  expect(groupBackPath(at(menu))).toBe(groupPath("sol", "pagos"));
 });

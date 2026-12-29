@@ -1,3 +1,4 @@
+import { NativeTools } from "../manage/NativeTools";
 import { ManagementHeader, ManagementNav } from "./ManagementNav";
 import { ActionButton } from "./ActionButton";
 import { InlineNotice } from "./InlineNotice";
@@ -15,7 +16,7 @@ import { api, type Group, apiOrigin, type Session } from "../api";
 import {
   cashToolsPath,
   isCashTools,
-  nativePaymentTarget,
+  nativeToolsTarget, nativePaymentTarget,
   groupPanels, groupTabs,
   groupPath,
   managementBackPath,
@@ -81,8 +82,9 @@ export default function AdminWorkspace({
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
+  const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -100,7 +102,7 @@ export default function AdminWorkspace({
   const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
   const detail = new URLSearchParams(location?.path.split("?")[1]);
   const title = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
-    : toolBack || location?.tab === "capital" ? "Volver a herramientas"
+    : toolBack || (isCashTools(location) && detail.has("tool")) || location?.tab === "capital" ? "Volver a herramientas"
     : isCashTools(location) ? "Volver a Caja"
     : detail.has("profile") || detail.has("member")
     ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")
@@ -142,6 +144,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {tools && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={navigate} end={onSessionEnd} />}
       {payment && <DirectPayment key={payment.key} target={payment} session={session} navigate={navigate} end={onSessionEnd} />}
       {!native && (
         <ManagementView

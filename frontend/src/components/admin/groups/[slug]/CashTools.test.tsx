@@ -9,11 +9,12 @@ import { Wallet } from 'lucide-react';
 import { CashTools } from './CashTools';
 import CreateActivityModal from './CreateActivityModal';
 
+let selectedTool = '';
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => '/admin/groups/sol',
-  useSearchParams: () => new URLSearchParams('tab=pagos&view=tools&period=2026-01'),
+  useSearchParams: () => new URLSearchParams('tab=pagos&view=tools&period=2026-01' + selectedTool),
 }));
 vi.mock('./AportesAnnualModal', () => ({
   default: ({ isOpen }: { isOpen: boolean }) => isOpen ? <div>Aportes del año</div> : null,
@@ -162,5 +163,16 @@ it('Atrás atiende solo el último paso, respeta el guardado y recupera la herra
     expect(document.documentElement).not.toHaveAttribute('data-cash-native');
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('abre el aporte elegido desde la app sin un segundo menú', () => {
+  selectedTool = '&tool=fees';
+  try {
+    render(tools('group', false, 'id'));
+    expect(screen.getByText('Aportes del año')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revisar aportes' })).toBeNull();
+  } finally {
+    selectedTool = '';
   }
 });

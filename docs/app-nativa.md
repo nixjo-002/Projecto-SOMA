@@ -227,8 +227,13 @@ las últimas 50 acciones del socio. Deshacer un pago requiere confirmación y un
 validación del servidor. El envío de avisos está reservado al administrador de SOMA.
 Si falla la consulta de un préstamo pendiente en Caja, se puede repetir en la misma hoja.
 
+**Herramientas de Caja.** El menú nativo consulta los permisos y módulos del grupo. Eventos y
+alertas consulta el mes del comprobante en el ciclo del grupo. Cambiar de mes descarta las
+respuestas anteriores y deslizar hacia abajo actualiza los eventos. Las demás herramientas
+abren su panel existente sin volver a pedir la selección de herramienta.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, herramientas de Caja, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, cargos del ciclo, aportes, gestión, actividades, historial de pagos, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

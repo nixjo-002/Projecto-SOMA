@@ -1,3 +1,4 @@
+import { cashToolAccess } from '@/lib/cashToolAccess';
 import { CashStep } from '@/components/ui/CashStep';
 import { CashMonthContext } from './annual/AnnualMatrix';
 import { CashTools, NativeCashBack, useCashToolBack, type CashTool } from './CashTools';
@@ -109,24 +110,21 @@ export default function PagosTab({
     // (aportes / préstamos / actividad extra) sin salir de la vista unificada.
     const [conceptFilter, setConceptFilter] = useState<'all' | 'aportes' | 'prestamos' | 'actividad'>('all');
     // Modales anuales por concepto (reemplazan la navegación a las páginas completas).
-    const [showAportesModal, setShowAportesModal] = useState(false);
-    // «Crear valores del año»: cuota, gestión y agasajo en un solo panel.
-    const [showCycleCharges, setShowCycleCharges] = useState(false);
-    // Crear o borrar los valores del año es del administrador de SOMA (docs/admin-de-grupo.md).
     const { manageYearValues } = useAdminAccess();
-    const canCreateValues = manageYearValues && !!slug && !!cycleYear && !!rosterMembers && !!onChargesCreated
-        && !!(groupConfig?.fees?.enabled || groupConfig?.adminFee?.enabled || groupConfig?.agasajo?.enabled);
-    const [showGestionModal, setShowGestionModal] = useState(false);
-    const [showActividadModal, setShowActividadModal] = useState(false);
-    const [showHistoryModal, setShowHistoryModal] = useState(false);
-    const [showEventsModal, setShowEventsModal] = useState(false);
-    const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-    // La Caja nativa de la app (docs/app-nativa.md → «Caja nativa») abre aquí el pago de un socio
-    // con `?tab=pagos&pay=<id>`; al cerrar el panel se quita `pay` y la app vuelve a su Caja.
+    const access = cashToolAccess(groupConfig, manageYearValues, capitalBooks === true);
+    const canCreateValues = access.cycle && !!slug && !!cycleYear && !!rosterMembers && !!onChargesCreated;
     const searchParams = useSearchParams();
     const pathname = usePathname();
     const navigation = useRouter();
     const toolsOnly = searchParams.get('view') === 'tools';
+    const direct = toolsOnly ? searchParams.get('tool') : null;
+    const [showAportesModal, setShowAportesModal] = useState(direct === 'fees' && access.fees);
+    const [showCycleCharges, setShowCycleCharges] = useState(direct === 'cycle' && canCreateValues);
+    const [showGestionModal, setShowGestionModal] = useState(direct === 'admin' && access.admin);
+    const [showActividadModal, setShowActividadModal] = useState(direct === 'activity' && access.activity);
+    const [showHistoryModal, setShowHistoryModal] = useState(direct === 'history');
+    const [showEventsModal, setShowEventsModal] = useState(false);
+    const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
     const toolOpen = toolsOnly && (showAportesModal || showGestionModal ||
         showActividadModal || showHistoryModal || showEventsModal || showCycleCharges);
     const nativeBack = useCashToolBack(toolOpen, () => {
@@ -139,6 +137,12 @@ export default function PagosTab({
         setSelectedMemberId(null);
     });
     const period = toolsOnly ? searchParams.get('period') : null;
+    useEffect(() => {
+        if (!direct || toolOpen) return;
+        const query = new URLSearchParams({ tab: 'pagos', view: 'tools' });
+        if (period) query.set('period', period);
+        navigation.replace(pathname + '?' + query.toString());
+    }, [direct, toolOpen, period, navigation, pathname]);
     const requestedMonth = period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && Number(period.slice(0, 4)) === cycleYear
         ? Number(period.slice(5)) - 1 : undefined;
     const [eventMonth, setEventMonth] = useState<number>();
@@ -522,9 +526,9 @@ export default function PagosTab({
 
     const tools: CashTool[] = [
         { on: canCreateValues, section: 'Cobros del grupo', title: 'Crear cargos del ciclo', label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
-        { on: groupConfig?.fees?.enabled, section: 'Cobros del grupo', title: 'Revisar aportes', label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
-        { on: groupConfig?.adminFee?.enabled, section: 'Cobros del grupo', title: 'Cuotas de gestión', label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
-        { on: groupConfig?.extraActivity?.enabled, section: 'Cobros del grupo', title: 'Actividades del grupo', label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
+        { on: access.fees, section: 'Cobros del grupo', title: 'Revisar aportes', label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
+        { on: access.admin, section: 'Cobros del grupo', title: 'Cuotas de gestión', label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
+        { on: access.activity, section: 'Cobros del grupo', title: 'Actividades del grupo', label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
         { on: toolsOnly && capitalBooks, section: 'Financiamiento', title: 'Consultar capital', label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital${requestedMonth === undefined ? "" : "&period=" + period}`) },
         { on: true, section: 'Consultas', title: 'Historial de pagos', label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
         { on: true, section: 'Consultas', title: 'Eventos y alertas', label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },

@@ -1,3 +1,4 @@
+import { NativeTools } from "../../../manage/NativeTools";
 import React, { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -8,7 +9,7 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativePaymentTarget } from "../../../management";
+import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeToolsTarget, nativePaymentTarget } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, typography } from "../../../brand";
@@ -108,7 +109,8 @@ export default function GroupAdminScreen() {
   const handleBack = parent ? () => open(parent) : back;
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
   const backLabel = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
-    : toolBack || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+    : toolBack || (isCashTools(location) && parent?.includes("view=tools")) || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+  const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
   return (
     <View style={st.fill}>
@@ -121,7 +123,8 @@ export default function GroupAdminScreen() {
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
       ) : null}
       {payment && payment.slug === safeSlug && <DirectPayment key={payment.key} target={payment} session={session} navigate={open} end={end} />}
-      {!cash.visible && !payment && (
+      {tools && tools.slug === safeSlug && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={open} end={end} />}
+      {!cash.visible && !payment && !tools && (
         <ManagementView
           key={session.sessionId + ":" + page.revision}
           session={session}

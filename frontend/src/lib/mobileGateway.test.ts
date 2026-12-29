@@ -1088,3 +1088,29 @@ describe('operaciones nativas con ahorro', () => {
     expect(fetchMock).toHaveBeenCalledTimes(status === 200 ? 4 : 3);
   });
 });
+
+describe('herramientas nativas de Caja', () => {
+  const path = 'manage/groups/group/';
+  const load = (suffix: string, role = 'user') => {
+    const url = path + suffix;
+    return mobileGateway(request(url, token('admin-id', role)), url.split('/'));
+  };
+  it.each(['admin', 'user'])('aplica permisos y respeta el año configurado para %s', async role => {
+    for (const data of [{ active: true }, { ...group, capital_books: true, modules_config: { fees: { enabled: true } } },
+      { systemTime: '2025-12-31T12:00:00Z' }]) fetchMock.mockResolvedValueOnce(Response.json(data));
+    expect(await (await load('tools', role)).json()).toEqual({ period: '2026-01', allowed: {
+      fees: true, admin: false, activity: false, cycle: role === 'admin', capital: true, history: true, events: true,
+    } });
+  });
+  it.each(['2027-01', '2026-13', '2026-00'])('no consulta eventos de %s', async period => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true })).mockResolvedValueOnce(Response.json(group));
+    expect((await load('events/' + period)).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('consulta el mes seleccionado con el identificador del grupo autorizado', async () => {
+    const rows = [{ type: 'payment_partial', amount: 22 }];
+    for (const data of [{ active: true }, group, rows]) fetchMock.mockResolvedValueOnce(Response.json(data));
+    expect(await (await load('events/2026-02')).json()).toEqual(rows);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/events/group/group-1?period=2026-02');
+  });
+});

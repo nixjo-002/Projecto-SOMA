@@ -98,6 +98,7 @@ export function managementLocation(url: string, origin: string) {
 
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
+  if (isCashTools(location) && new URLSearchParams(location.path.split("?")[1]).has("tool")) return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (location.tab === "capital") return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (isCashTools(location) || location.pay || location.review) return groupPath(location.group, "pagos");
   const query = new URLSearchParams(location.path.split("?")[1]);
@@ -116,7 +117,7 @@ export function managementBackPath(location: ReturnType<typeof managementLocatio
   return location?.path.startsWith("/admin/personal/") ? "/admin/personal" : null;
 }
 
-/** La Caja del grupo se dibuja nativa salvo mientras el panel web registra un pago. */
+/** El listado de Caja tiene su propia ruta, separada del pago y las herramientas. */
 export function showsNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null) {
   return !!location?.group && !isCashTools(location) && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }
@@ -156,4 +157,12 @@ export function nativePaymentTarget(location: ReturnType<typeof managementLocati
   const intake = new URLSearchParams(location.path.split("?")[1]).get("intake");
   if (!valid.test(location.pay) || (intake !== null && !valid.test(intake))) return null;
   return { slug: location.group, member: location.pay, initial: intake ?? undefined, key: location.path };
+}
+
+export function nativeToolsTarget(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group || !isCashTools(location) || location.pay || location.review) return null;
+  const query = new URLSearchParams(location.path.split("?")[1]);
+  const tool = query.get("tool");
+  if (tool && tool !== "events") return null;
+  return { slug: location.group, period: query.get("period"), events: tool === "events", key: location.path };
 }

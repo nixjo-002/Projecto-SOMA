@@ -1,3 +1,4 @@
+import { cashToolAccess } from './cashToolAccess';
 import { depositOptions, receiptDeposit, savingsActions } from './mobilePaymentOptions';
 import { mobileServices } from './mobileServices';
 import type { CashStatementData } from './cashStatement';
@@ -454,6 +455,24 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         lines: lines.map(line => ({ id: line.id, type: line.type, label: historyConcept(line), period: line.period,
           amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
       })) });
+    }
+    if (request.method === 'GET' && parts[0] === 'manage' && parts[1] === 'groups'
+        && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) &&
+        ((parts.length === 4 && parts[3] === 'tools') || (parts.length === 5 && parts[3] === 'events'))) {
+      const group: Group & { capital_books?: boolean } = await upstream('/groups/' + parts[2]);
+      const year = Number(group.cycle_year);
+      if (parts[3] === 'events') {
+        const period = parts[4];
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || Number(period.slice(0, 4)) !== year)
+          return json({ message: 'Mes fuera del ciclo del grupo.' }, 400);
+        return json(await upstream('/events/group/' + encodeURIComponent(group.id) + '?period=' + period));
+      }
+      const today = ecuadorDay((await upstream('/time')).systemTime);
+      const month = today.slice(0, 7);
+      return json({
+        period: month < year + '-01' ? year + '-01' : month > year + '-12' ? year + '-12' : month,
+        allowed: cashToolAccess(group.modules_config as Parameters<typeof cashToolAccess>[0], claims.role === 'admin', group.capital_books === true),
+      });
     }
     if (parts.length === 6 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && ['deposit', 'operations'].includes(parts[5]) && UUID.test(parts[4]) && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
