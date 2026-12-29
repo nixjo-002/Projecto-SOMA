@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { ReportDestinations, type Destinations } from './ReportDestinations';
 import ReportMonth from './ReportMonth';
 import { ArrowRight, ChartColumn, Landmark, ListRestart, Percent, RefreshCw, type LucideIcon } from 'lucide-react';
 import { mobileDollars as money } from '@/lib/mobileDollars';
@@ -18,6 +19,7 @@ const Recovery = lazyComponent(() => import('./LiquidityDetailModal'), loading);
 const sections = [['month', 'Resumen'], ['entries', 'Movimientos'], ['year', 'Año']] as const;
 type Report = CashStatementData & {
   physical: number; capital: number; after: number; at: string; books: boolean;
+  destinations?: Destinations;
   chargeCoverage: CoverageRow[];
   transfers: { month: string; amount: string }[];
 };
@@ -131,6 +133,8 @@ export default function MobileReports({ groupId, year, loans, annualAction }: {
       {!annual && <ReportMonth key={section} year={year} month={month} choose={choose}/>}
       {section !== 'entries' && <ChargeCoverage rows={rows} period={annual ? String(year) : current.month}
         label={annual ? 'Cargos de ' + year : 'Cargos del mes'} fmt={money} refresh={refresh} busy={busy} />}
+      {section !== 'entries' && report.destinations && <ReportDestinations key={section + month} data={report.destinations}
+        coverage={rows} period={annual ? String(year) : current.month} />}
       {section === 'month' && <section className="rounded-3xl bg-white px-4 pt-4 text-sm">
         {active ? <dl className="grid grid-cols-2 gap-3 tabular-nums">
           {([['Entradas', current.income], ['Salidas', current.outflow]] as const).map(([name, value]) =>

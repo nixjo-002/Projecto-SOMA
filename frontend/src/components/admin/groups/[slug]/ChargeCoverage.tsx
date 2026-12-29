@@ -75,7 +75,7 @@ export function ChargeCoverage({ rows, period, label, fmt, refresh, busy }: {
                 <dt className="sr-only">Multas</dt>
                 <dd><details className="py-2 tabular-nums">
                   <summary className="cursor-pointer rounded-lg bg-amber-50 p-2 font-semibold text-amber-900">
-                    Multas · {money(line.paid)} de {money(line.billed)}
+                    Multas independientes · {money(line.paid)} de {money(line.billed)}
                   </summary>
                   {[...fines].sort(([a], [b]) => a.localeCompare(b)).map(([month, part]) => (
                     <div key={month} className="flex flex-wrap justify-between gap-2 px-2 pt-2">

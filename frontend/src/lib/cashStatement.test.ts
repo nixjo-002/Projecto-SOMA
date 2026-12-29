@@ -53,13 +53,13 @@ describe('estado de cuenta de la caja', () => {
         expect(cashDays(withAdmin, '2027-01', 'members')).toHaveLength(0);
     });
 
-    it('las multas al Fondo SOMA salen de la caja y van con el filtro de Gestión', () => {
+    it('las multas al Fondo SOMA salen de la caja y van con el filtro de multas', () => {
         const fines: CashEntry[] = [
             { id: 'v1', kind: 'payment', month: '2026-12', day: '2026-12-02', at: '2026-12-02T10:00:00.000', amount: 30, balanceAfter: 30, title: 'Pago' },
             { id: 'sf:2026-12-02', kind: 'soma_fines', month: '2026-12', day: '2026-12-02', at: '2026-12-02T10:00:00.000', amount: -4.5, balanceAfter: 25.5, title: 'Multas al Fondo SOMA' },
         ];
         expect(cashMonthBreakdown(fines, '2026-12').somaFines).toBe(4.5);
-        expect(cashDays(fines, '2026-12', 'adminFee').flatMap((d) => d.rows.map((r) => r.id))).toEqual(['sf:2026-12-02']);
+        expect(cashDays(fines, '2026-12', 'fines').flatMap((d) => d.rows.map((r) => r.id))).toEqual(['sf:2026-12-02']);
     });
 });
 
@@ -79,8 +79,8 @@ describe('multa pegada a su pago', () => {
         ]);
     });
 
-    it('el filtro de Gestión y SOMA trae el pago con su multa', () => {
-        expect(cashDays(entries, '2026-12', 'adminFee').flatMap((d) => d.rows.map((r) => r.id))).toEqual(['v:1']);
+    it('el filtro de multas trae el pago con su multa', () => {
+        expect(cashDays(entries, '2026-12', 'fines').flatMap((d) => d.rows.map((r) => r.id))).toEqual(['v:1']);
         expect(cashMonthBreakdown(entries, '2026-12').somaFines).toBe(3);
     });
 });
@@ -92,6 +92,24 @@ it('suma coincidencias sin arrastrar el cobro que acompaña a una multa', () => 
         e('sale', 'sale', '2026-12-02', 5.05, 15.05),
         e('out', 'withdrawal', '2026-12-02', -5, 10.05),
     ];
-    expect(filteredNet(cashDays(rows, '2026-12', 'adminFee'), 'adminFee')).toBe(-2);
+    expect(filteredNet(cashDays(rows, '2026-12', 'fines'), 'fines')).toBe(-2);
     expect(filteredNet(cashDays(rows, '2026-12', 'capital'), 'capital')).toBe(0.05);
+});
+
+it('separa gestión y multas dentro de un pago sin atribuirles todo el comprobante', () => {
+  const rows = [
+    { ...e('p', 'payment', '2027-01-03', 23.5, 23.5), breakdown: [
+      { concept: 'fee', label: 'Cuota', amount: 20 },
+      { concept: 'adminFee', label: 'Administración', amount: 0.5 },
+      { concept: 'fine', label: 'Multa', amount: 3 },
+    ] },
+    { ...e('f', 'soma_fines', '2027-01-03', -3, 20.5), parentId: 'p' },
+    e('g', 'admin_fee_payout', '2027-01-16', -18.5, 2),
+  ];
+  const admin = cashDays(rows, '2027-01', 'adminFee');
+  expect(admin[1].rows[0].attached).toEqual([]);
+  expect(filteredNet(admin, 'adminFee')).toBe(-18);
+  expect(filteredNet(cashDays(rows, '2027-01', 'fines'), 'fines')).toBe(0);
+  expect(filteredNet(cashDays(rows.slice(0, 1), '2027-01', 'fines'), 'fines')).toBe(3);
+  expect(filteredNet(cashDays(rows, '2027-01'), 'all')).toBe(2);
 });

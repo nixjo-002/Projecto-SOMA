@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { BalanceChart } from '@/components/admin/personal/BalanceChart';
-import { matchesCashFilter, filteredNet, CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry, type CashFilter, type CashStatementData } from '@/lib/cashStatement';
+import { paymentShare, matchesCashFilter, filteredNet, CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry, type CashFilter, type CashStatementData } from '@/lib/cashStatement';
 
 // Estado de cuenta de la caja del grupo, como la app del banco: lo que pagan los socios, lo que
 // sale para préstamos y los movimientos no oficiales, cada uno con el saldo que dejó. El saldo al
@@ -234,7 +234,7 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
 
             {hasEntries && (filter !== 'all' || !!search.trim()) && <p role="status" className="flex flex-wrap justify-between gap-2 bg-[#EFF4EE] px-5 py-3 text-sm text-[#19472D]">
                 <span>{count} {count === 1 ? 'resultado' : 'resultados'}</span>
-                <strong>Neto filtrado {fmt(filteredNet(days, filter))}</strong>
+                <strong>Neto en caja {fmt(filteredNet(days, filter))}</strong>
             </p>}
             {!data ? (
                 <div className="animate-pulse space-y-3 p-6" aria-label="Cargando el estado de cuenta">{[0, 1, 2].map((i) => <div key={i} className="h-12 rounded-xl bg-slate-100" />)}</div>
@@ -247,7 +247,7 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                 {d.rows.map((entry) => {
                                     return (
                                         <li key={entry.id} className="px-5 py-3.5 sm:px-6">
-                                            <StatementRow entry={entry} fmt={fmt} />
+                                            <StatementRow entry={entry} fmt={fmt} filter={filter} />
                                             {/* La multa de este pago, pegada debajo: sale de la caja al Fondo SOMA. */}
                                             {entry.attached.map((fine) => (
                                                 <details key={fine.id} className="ml-[18px] mt-2">
@@ -296,21 +296,23 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
     );
 }
 
-export function StatementRow({ entry, fmt }: { entry: CashEntry; fmt: (n: number) => string }) {
+export function StatementRow({ entry, fmt, filter = 'all' }: { entry: CashEntry; filter?: CashFilter; fmt: (n: number) => string }) {
   const [open, setOpen] = useState(false);
   const lines = entry.kind === 'payment' ? entry.breakdown : undefined;
   const { icon: Icon, box } = KIND_STYLE[entry.kind];
   const inflow = entry.amount >= 0;
+  const share = paymentShare(entry, filter);
   const content = (
     <>
       <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${box}`}><Icon className="size-4" /></span>
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-semibold text-slate-900">{entry.title}</span>
-        {entry.detail && !(lines?.length && open) && <span className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.detail}</span>}
+        {share !== null && <span className="block text-xs text-slate-600">Del pago de {fmt(entry.amount)}</span>}
+        {share === null && entry.detail && !(lines?.length && open) && <span className="mt-0.5 line-clamp-2 text-xs text-slate-500">{entry.detail}</span>}
       </span>
       <span className="shrink-0 text-right tabular-nums">
         <span className={`flex items-center justify-end gap-1 text-sm font-semibold ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>
-          {inflow ? '+' : '−'}{fmt(Math.abs(entry.amount))}
+          {inflow ? '+' : '−'}{fmt(Math.abs(share ?? entry.amount))}
           {!!lines?.length && <ChevronDown aria-hidden className={`size-4 ${open ? 'rotate-180' : ''}`} />}
         </span>
         <span className="mt-0.5 block text-xs text-slate-500">Saldo {fmt(entry.balanceAfter)}</span>

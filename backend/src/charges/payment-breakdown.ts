@@ -23,6 +23,7 @@ export interface PaymentAllocation {
 }
 
 export interface PaymentLine {
+  concept?: string;
   member?: string;
   period?: string;
   label: string;
@@ -50,12 +51,18 @@ export function paymentBreakdown(
     if (base)
       lines.push({
         ...context,
+        concept: a.type,
         label: CONCEPT[a.type] ?? a.type,
         amount: fromCents(base),
         partial: base > 0 && base < toCents(a.charge),
       });
     if (fine)
-      lines.push({ ...context, label: 'Multa', amount: fromCents(fine) });
+      lines.push({
+        ...context,
+        concept: 'fine',
+        label: 'Multa',
+        amount: fromCents(fine),
+      });
   }
   if (remaining)
     lines.push({

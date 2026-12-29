@@ -1,3 +1,4 @@
+import { reportDestinations } from './report-destinations';
 import { BadRequestException } from '@nestjs/common';
 import { loadGroupCash, rowsOf, type Queryable } from '../capital/group-cash';
 import { fromCents, toCents } from '../common/money';
@@ -44,9 +45,13 @@ export async function mobileStatement(
   year: number,
   readEntries: () => Promise<CashEntryInput[]>,
 ) {
-  const [group] = rowsOf<{ cycle_year: number; show_funding: boolean }>(
+  const [group] = rowsOf<{
+    cycle_year: number;
+    modules_config: unknown;
+    show_funding: boolean;
+  }>(
     await db.query(
-      `SELECT cycle_year, capital_books AND (
+      `SELECT cycle_year, modules_config, capital_books AND (
         EXISTS (SELECT 1 FROM loans WHERE group_id = $1) OR
         EXISTS (SELECT 1 FROM extra_activities WHERE group_id = $1)
       ) AS show_funding FROM savings_groups WHERE id = $1`,
@@ -89,6 +94,12 @@ export async function mobileStatement(
   );
   return {
     ...ledger,
+    destinations: await reportDestinations(
+      db,
+      groupId,
+      year,
+      group.modules_config,
+    ),
     books: group.show_funding,
     capital: fromCents(toCents(cash.cash)),
     at: new Date().toISOString(),

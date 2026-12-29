@@ -17,7 +17,7 @@ export interface CashEntry {
     balanceAfter: number;
     title: string;
     detail?: string | null;
-    breakdown?: { member?: string; period?: string; label: string; amount: number; partial?: boolean }[];
+    breakdown?: { concept?: string; member?: string; period?: string; label: string; amount: number; partial?: boolean }[];
     refId?: string | null;
     /** Entrada a la que va pegada (la multa al Fondo SOMA, a su pago). */
     parentId?: string | null;
@@ -30,24 +30,35 @@ export interface CashMonth { month: string; opening: number; closing: number; in
 
 export interface CashStatementData { year: number; entries: CashEntry[]; months: CashMonth[]; balance: number }
 
-export type CashFilter = 'all' | 'members' | 'loans' | 'unofficial' | 'adminFee' | 'closeout' | 'capital';
+export type CashFilter = 'all' | 'members' | 'loans' | 'unofficial' | 'adminFee' | 'fines' | 'closeout' | 'capital';
 
 export const CASH_FILTERS: { value: CashFilter; label: string }[] = [
     { value: 'all', label: 'Todos' },
     { value: 'members', label: 'Pagos de socios' },
     { value: 'loans', label: 'Desembolsos' },
     { value: 'unofficial', label: 'Otros movimientos' },
-    { value: 'adminFee', label: 'Gestión y SOMA' },
+    { value: 'adminFee', label: 'Administración' },
+    { value: 'fines', label: 'Multas' },
     { value: 'capital', label: 'Actividades y retiros' },
     { value: 'closeout', label: 'Cierre' },
 ];
+
+// Un comprobante mixto sigue siendo un solo ingreso. En el filtro solo
+// se suma la parte del concepto consultado, sin alterar su saldo real.
+export function paymentShare(entry: CashEntry, filter: CashFilter): number | null {
+    if (entry.kind !== 'payment' || (filter !== 'adminFee' && filter !== 'fines')) return null;
+    const concept = filter === 'fines' ? 'fine' : 'adminFee';
+    const parts = entry.breakdown?.filter(line => line.concept === concept);
+    return parts?.length ? fromCents(parts.reduce((sum, line) => sum + toCents(line.amount), 0)) : null;
+}
 
 export function matchesCashFilter(entry: CashEntry, filter: CashFilter): boolean {
     switch (filter) {
         case 'members': return entry.kind === 'payment';
         case 'loans': return entry.kind === 'loan';
         case 'unofficial': return entry.kind === 'movement_in' || entry.kind === 'movement_out' || entry.kind === 'movement_recovery';
-        case 'adminFee': return entry.kind === 'admin_fee_payout' || entry.kind === 'admin_fee_reversal' || entry.kind === 'soma_fines';
+        case 'adminFee': return entry.kind === 'admin_fee_payout' || entry.kind === 'admin_fee_reversal' || paymentShare(entry, filter) !== null;
+        case 'fines': return entry.kind === 'soma_fines' || paymentShare(entry, filter) !== null;
         case 'capital': return ['sale', 'investment', 'withdrawal'].includes(entry.kind);
         case 'closeout': return entry.kind === 'closeout_payout' || entry.kind === 'closeout_reversal';
         default: return true;
@@ -70,7 +81,7 @@ export function cashDays(entries: CashEntry[], month: string, filter: CashFilter
     const text = (e: CashEntry) => `${e.title} ${e.detail ?? ''}`.toLocaleLowerCase('es');
     const rows: CashRow[] = inMonth
         .filter((e) => !(e.parentId && ids.has(e.parentId)))
-        .map((e) => ({ ...e, attached: attached.get(e.id) ?? [] }))
+        .map((e) => ({ ...e, attached: filter === 'adminFee' ? [] : attached.get(e.id) ?? [] }))
         .filter((row) => [row, ...row.attached].some((e) => matchesCashFilter(e, filter)))
         .filter((row) => !q || [row, ...row.attached].some((e) => text(e).includes(q)))
         .reverse();
@@ -122,7 +133,7 @@ export function filteredNet(days: ReturnType<typeof cashDays>, filter: CashFilte
   let cents = 0;
   for (const day of days) for (const row of day.rows) {
     for (const item of [row, ...row.attached]) {
-      if (matchesCashFilter(item, filter)) cents += toCents(item.amount);
+      if (matchesCashFilter(item, filter)) cents += toCents(paymentShare(item, filter) ?? item.amount);
     }
   }
   return fromCents(cents);
