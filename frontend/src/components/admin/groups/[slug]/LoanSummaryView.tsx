@@ -68,15 +68,19 @@ function pendingOf(fee: Fee) {
 
 function amountPaidInPeriod(fees: Fee[], period: string) {
     const seen = new Set<string>();
-    return fees.reduce((sum, fee) => sum + (fee.vouchers || []).reduce((voucherSum: number, voucher: ChargeVoucher) => {
-        const allocationId = voucher.allocation_id || `${fee.id}:${voucher.id || voucher.date}:${voucher.amount}`;
-        // Un comprobante sin fecha sigue impidiendo la eliminación, pero no se asigna a un mes.
-        if (seen.has(allocationId) || !voucher.date) return voucherSum;
-        const paidAt = new Date(voucher.date);
-        if (Number.isNaN(paidAt.getTime()) || periodOf(paidAt) !== period) return voucherSum;
-        seen.add(allocationId);
-        return voucherSum + Math.max(0, Number(voucher.amount || 0) - Number(voucher.fine_amount || 0));
-    }, 0), 0);
+    return round2(fees.reduce((sum, fee) => {
+        // La consulta de grupo ya descuenta las multas y usa la fecha de Caja.
+        if (fee.loan_collections !== undefined) return sum + Number(fee.loan_collections?.[period] ?? 0);
+        return sum + (fee.vouchers || []).reduce((voucherSum: number, voucher: ChargeVoucher) => {
+            const allocationId = voucher.allocation_id || `${fee.id}:${voucher.id || voucher.date}:${voucher.amount}`;
+            // Un comprobante sin fecha sigue impidiendo la eliminación, pero no se asigna a un mes.
+            if (seen.has(allocationId) || !voucher.date) return voucherSum;
+            const paidAt = new Date(voucher.date);
+            if (Number.isNaN(paidAt.getTime()) || periodOf(paidAt) !== period) return voucherSum;
+            seen.add(allocationId);
+            return voucherSum + Math.max(0, Number(voucher.amount || 0) - Number(voucher.fine_amount || 0));
+        }, 0);
+    }, 0));
 }
 
 /** Portada operativa: capital real, cobertura de la cuota vigente y seguimiento de cobros. */

@@ -1212,6 +1212,18 @@ export class ChargesReportsService {
     async getChargesByGroup(groupId: string) {
         const result = await this.db.query(
             `SELECT c.*,
+                    -- Cobros efectivos por mes de caja, incluidos abonos de otros períodos.
+                    CASE WHEN c.type IN ('loan_capital','loan_interest','loan_payment') THEN (
+                        SELECT json_object_agg(month, base) FROM (
+                            SELECT to_char(v.date, 'YYYY-MM') AS month,
+                                   SUM(va.amount - COALESCE(va.fine_amount, 0)) AS base
+                            FROM voucher_allocations va
+                            JOIN vouchers v ON v.id = va.voucher_id
+                            WHERE va.charge_id = c.id AND (v.group_id = c.group_id OR v.group_id IS NULL)
+                              AND v.date IS NOT NULL
+                            GROUP BY 1
+                        ) receipts
+                    ) END AS loan_collections,
                     CASE WHEN c.status = 'partial' THEN (
                         SELECT MAX(v.date)
                         FROM voucher_allocations va

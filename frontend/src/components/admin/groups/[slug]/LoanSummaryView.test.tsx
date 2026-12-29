@@ -67,3 +67,14 @@ it('conserva los intereses del ciclo al cambiar de mes y no mezcla liquidez con 
         vi.unstubAllGlobals();
     }
 });
+
+it('cuenta abonos del mes de caja aunque correspondan a diciembre, sin repetir el comprobante', () => {
+    renderView([
+        installment('loan_capital', '50', {
+            loan_collections: { '2026-11': 35.1, '2026-12': 14.9 },
+            vouchers: [{ id: 'v', date: '2026-11-07T12:00:00Z', amount: 35.1 }],
+        }),
+        installment('loan_interest', '5.2', { loan_collections: { '2026-11': 5.2 } }),
+    ]);
+    expect(screen.getByText('$40.30')).toBeVisible();
+});
