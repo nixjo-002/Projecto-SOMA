@@ -112,6 +112,7 @@ const EXPECTED: string[] = [
     'write POST /extra-savings/group/:groupId/withdrawals/:id/reject',
     'write POST /groups/:id/liquidity/movements',
     'write POST /groups/:id/liquidity/movements/:movementId/owner',
+    'write POST /groups/:id/liquidity/movements/assign-owner',
     'write POST /groups/:id/liquidity/movements/pay-many',
     'write POST /groups/:id/liquidity/movements/pay-with-savings',
     'write POST /groups/:id/members/:userId/suspension',

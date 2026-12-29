@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AssignOwner } from './OwnerPicker';
+import { OwnerBatch } from './OwnerBatch';
 import LiquidityDetailModal, { groupByDescription } from '../LiquidityDetailModal';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -19,15 +19,14 @@ it('busca por apellido y asigna sin enviar cambios de importe', async () => {
     .mockResolvedValueOnce(Response.json({ assigned: true }));
   vi.stubGlobal('fetch', fetch);
   const onSaved = vi.fn();
-  render(<AssignOwner groupId="g" movementId="m" onSaved={onSaved}/>);
-  fireEvent.click(screen.getByText('Asignar responsable'));
+  render(<OwnerBatch groupId="g" rows={[row]} initial="1" onCancel={vi.fn()} onRefresh={onSaved}/>);
   fireEvent.click(screen.getByText('Elegir persona'));
   fireEvent.change(screen.getByLabelText('Buscar persona'), { target: { value: 'ana vera' } });
-  fireEvent.click(await screen.findByText('Vera - Ana'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Vera - Ana' }));
   fireEvent.click(screen.getByText('Guardar responsable'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-  expect(fetch.mock.calls[1][0]).toBe('/api/admin/groups/g/liquidity/movements/m/owner');
-  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ memberId: 'a' });
+  expect(fetch.mock.calls[1][0]).toBe('/api/admin/groups/g/liquidity/movements/assign-owner');
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ memberId: 'a', items: [{ id:'1', ownerId:'a', paidCents:0 }] });
 });
 
 it('envía solo las salidas pendientes de la persona elegida', async () => {
@@ -41,5 +40,29 @@ it('envía solo las salidas pendientes de la persona elegida', async () => {
   fireEvent.change(screen.getByLabelText('Monto que paga Vera - Ana'), { target: { value: '45' } });
   fireEvent.click(screen.getByText('Pagar $45.00'));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ movementIds: ['2','1'], amount: 45 });
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ expectedOwnerId: 'a', movementIds: ['2','1'], amount: 45 });
+});
+
+it('selecciona por concepto, conserva los abonos y bloquea reintentos con datos antiguos', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json([{ id:'e', name:'Externa', external:true }]))
+    .mockResolvedValueOnce(Response.json({ message: 'Cambió una salida' }, {status:409}));
+  vi.stubGlobal('fetch', fetch);
+  const refresh = vi.fn();
+  render(<OwnerBatch groupId="g" rows={[row, other, {...other, id:'3', description:' PASAJES ', owner_id:null, owner_name:null}]}
+    onCancel={vi.fn()} onRefresh={refresh}/>);
+  fireEvent.click(screen.getByRole('button', {name:'Seleccionar Pasajes'}));
+  expect(screen.getAllByRole('checkbox', {checked:true})).toHaveLength(2);
+  fireEvent.click(screen.getByText('Continuar'));
+  expect(screen.getByText(/2 salidas/)).toHaveTextContent('80.00');
+  expect(screen.getByText(/Por devolver/)).toHaveTextContent('70.00');
+  fireEvent.click(screen.getByText('Elegir persona'));
+  fireEvent.click(await screen.findByText('Externa'));
+  fireEvent.click(screen.getByText('Guardar responsable'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Cambió una salida');
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ externalId:'e', items:[
+    {id:'1',ownerId:'a',paidCents:0}, {id:'3',ownerId:null,paidCents:1000},
+  ]});
+  expect(screen.queryByText('Guardar responsable')).toBeNull();
+  fireEvent.click(screen.getByText('Actualizar salidas'));
+  expect(refresh).toHaveBeenCalledOnce();
 });

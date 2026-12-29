@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
+import { toCents } from '../common/money';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { fullNameSql } from '../common/member-name';
 import type { DatabaseService } from '../database.service';
@@ -57,7 +58,15 @@ export async function withOwner<T>(
 
 export function assertSameOwner(
   rows: { owner_id: string | null; description: string }[],
+  expectedOwnerId?: string | null,
 ) {
+  if (
+    expectedOwnerId !== undefined &&
+    rows.some((row) => row.owner_id !== expectedOwnerId)
+  )
+    throw new ConflictException(
+      'Cambió el responsable. Actualiza la lista antes de registrar la devolución.',
+    );
   const keys = new Set(
     rows.map(
       (row) => row.owner_id || 'legacy:' + row.description.trim().toUpperCase(),
@@ -67,4 +76,54 @@ export function assertSameOwner(
     throw new BadRequestException(
       'Las salidas no corresponden al mismo responsable.',
     );
+}
+
+export interface OwnerSelection {
+  id: string;
+  ownerId: string | null;
+  paidCents: number;
+}
+
+export async function changeOwners(
+  client: PoolClient,
+  groupId: string,
+  ownerId: string | null,
+  items: OwnerSelection[],
+) {
+  if (!ownerId) throw new BadRequestException('Elige un responsable.');
+  const expected = new Map(items.map((item) => [item.id, item]));
+  if (!items.length || expected.size !== items.length)
+    throw new BadRequestException('Selecciona salidas sin repetir.');
+  const ids = [...expected.keys()];
+  // Mismo orden de bloqueo que las devoluciones en efectivo y con ahorro.
+  const { rows } = await client.query<{
+    id: string;
+    owner_id: string | null;
+    paid_amount: string;
+  }>(
+    `SELECT id, owner_id, paid_amount FROM liquidity_movements
+     WHERE group_id=$1 AND type='out' AND id=ANY($2::uuid[])
+     ORDER BY date, created_at, id FOR UPDATE`,
+    [groupId, ids],
+  );
+  if (
+    rows.length !== ids.length ||
+    rows.some((row) => {
+      const item = expected.get(row.id);
+      return (
+        !item ||
+        item.ownerId !== row.owner_id ||
+        item.paidCents !== toCents(row.paid_amount)
+      );
+    })
+  )
+    throw new ConflictException(
+      'Cambió una salida. Actualiza la lista y vuelve a seleccionar.',
+    );
+  const result = await client.query(
+    `UPDATE liquidity_movements SET owner_id=$3
+     WHERE group_id=$1 AND id=ANY($2::uuid[]) AND owner_id IS DISTINCT FROM $3`,
+    [groupId, ids, ownerId],
+  );
+  return { changed: result.rowCount };
 }

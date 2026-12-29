@@ -13,6 +13,7 @@ export interface PayableMovement {
     amount: string;
     paid_amount: string;
     date: string;
+    owner_id?: string | null;
     description?: string;
     created_at?: string | null;
 }
@@ -79,17 +80,18 @@ export default function PayPersonPanel({ groupId, label, items, onPaid, onCancel
         if (blocked) return;
         setBusy(true);
         try {
+            const expectedOwnerId = debts[0]?.owner_id ?? null;
             const movementIds = debts.map((d) => d.id);
             const res = mode === 'savings'
                 ? await fetch(`/api/admin/groups/${encodeURIComponent(groupId)}/liquidity/movements/pay-with-savings`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(liquiditySavingsPaymentPayload({ movementIds, userId: payerId, amount: typed })),
+                    body: JSON.stringify(liquiditySavingsPaymentPayload({ expectedOwnerId, movementIds, userId: payerId, amount: typed })),
                 })
                 : await fetch(`/api/admin/groups/${encodeURIComponent(groupId)}/liquidity/movements/pay-many`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(typed > 0 ? { movementIds, amount: typed } : { movementIds }),
+                    body: JSON.stringify({ expectedOwnerId, movementIds, ...(typed > 0 ? { amount: typed } : {}) }),
                 });
             const body: unknown = await res.json().catch(() => null);
             if (!res.ok) throw new Error(apiErrorMessage(body, 'No se pudo registrar el pago'));

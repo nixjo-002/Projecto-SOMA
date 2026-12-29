@@ -5,7 +5,7 @@ import { GroupsService } from './groups.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { CreateGroupDto, AddMembersDto, AssignFamilyHeadDto, SetNotificationModeDto, SetGroupAdminDto, SetMemberSuspensionDto, GenerateFeesDto, GenerateConfiguredFeesDto, CreateCycleChargesDto, ReceiptAutomationDto, LiquidityOwnerDto, AddLiquidityMovementDto, PayLiquidityMovementDto, PayLiquidityMovementsDto, PayLiquidityWithSavingsDto, SetSomaMemberDto, AssignMemberChargesDto, SetGroupWelcomeDto, SetWelcomeDocumentDto, ExtraAccountNameDto } from './dto/groups.dto';
+import { CreateGroupDto, AddMembersDto, AssignFamilyHeadDto, SetNotificationModeDto, SetGroupAdminDto, SetMemberSuspensionDto, GenerateFeesDto, GenerateConfiguredFeesDto, CreateCycleChargesDto, ReceiptAutomationDto, ChangeOwnersDto, LiquidityOwnerDto, AddLiquidityMovementDto, PayLiquidityMovementDto, PayLiquidityMovementsDto, PayLiquidityWithSavingsDto, SetSomaMemberDto, AssignMemberChargesDto, SetGroupWelcomeDto, SetWelcomeDocumentDto, ExtraAccountNameDto } from './dto/groups.dto';
 import { GroupWelcomeService } from '../charges/group-welcome.service';
 import { LiquiditySavingsService } from './liquidity-savings.service';
 import { GroupAdmin, entityBody, entityParam, groupParam } from '../common/group-admin/group-admin.decorator';
@@ -318,6 +318,13 @@ export class GroupsController {
     }
 
     @Roles('admin')
+    @GroupAdmin('write', groupParam('id'), entityBody('liquidityMovement', 'items', { many: true, field: 'id' }))
+    @Post(':id/liquidity/movements/assign-owner')
+    changeOwners(@Param('id') id: string, @Body() body: ChangeOwnersDto) {
+        return this.groupsService.changeLiquidityOwners(id, body);
+    }
+
+    @Roles('admin')
     @GroupAdmin('write', groupParam('id'), entityParam('liquidityMovement', 'movementId'))
     @Post(':id/liquidity/movements/:movementId/owner')
     assignOwner(@Param('id') id: string, @Param('movementId', ParseUUIDPipe) movementId: string, @Body() body: LiquidityOwnerDto) {
@@ -349,7 +356,7 @@ export class GroupsController {
     @GroupAdmin('write', groupParam('id'), entityBody('liquidityMovement', 'movementIds', { many: true }))
     @Post(':id/liquidity/movements/pay-many')
     payLiquidityMovements(@Param('id') id: string, @Body() body: PayLiquidityMovementsDto) {
-        return this.groupsService.payLiquidityMovements(id, body.movementIds, body.amount);
+        return this.groupsService.payLiquidityMovements(id, body.movementIds, body.amount, body.expectedOwnerId);
     }
 
     @Roles('admin')

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { UserPlus, UserRound } from 'lucide-react';
-import { apiErrorMessage } from '@/lib/apiPayloads';
 
 type Person = { name: string; id: string; external: boolean };
 export type Owner = { memberId?: string; externalId?: string; externalName?: string };
@@ -63,31 +62,4 @@ export function OwnerPicker({ groupId, value, onChange, required }: {
           </>}
       </>}
   </div>;
-}
-
-export function AssignOwner({ groupId, movementId, onSaved }: { groupId: string; movementId: string; onSaved: () => void }) {
-  const [owner, select] = useState<Owner>({});
-  const [busy, saving] = useState(false);
-  const [error, fail] = useState('');
-  async function assign() {
-    saving(true);
-    try {
-      const result = await fetch(`/api/admin/groups/${groupId}/liquidity/movements/${movementId}/owner`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(owner),
-      });
-      if (!result.ok) throw Error(apiErrorMessage(await result.json(), 'No se pudo asignar.'));
-      onSaved();
-    } catch (e) {
-      fail(e instanceof Error ? e.message : 'No se pudo asignar.');
-    } finally { saving(false); }
-  }
-  return <details>
-    <summary className="cursor-pointer py-2 text-sm font-semibold text-emerald-800">Asignar responsable</summary>
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
-      <OwnerPicker groupId={groupId} value={owner} onChange={v => { select(v); fail(''); }} required />
-      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-      <button type="button" className="min-h-11 w-full rounded-xl bg-[#19472D] text-sm font-bold text-white disabled:opacity-50"
-        disabled={!hasOwner(owner)} onClick={assign}>{busy ? 'Guardando…' : 'Guardar responsable'}</button>
-    </fieldset>
-  </details>;
 }

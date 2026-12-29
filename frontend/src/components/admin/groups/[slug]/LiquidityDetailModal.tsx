@@ -1,4 +1,4 @@
-import { AssignOwner } from './liquidity/OwnerPicker';
+import { OwnerBatch } from './liquidity/OwnerBatch';
 import { CashStep } from '@/components/ui/CashStep';
 import React, { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { ChevronDown, X, Trash2, ArrowUpCircle, ArrowDownCircle, Info, Calculator } from 'lucide-react';
@@ -9,7 +9,7 @@ import { mobileDollars as fmt } from '@/lib/mobileDollars';
 import { fromCents, toCents } from '@/utils/money';
 import PayPersonPanel from './liquidity/PayPersonPanel';
 
-interface Movement {
+export interface Movement {
     id: string;
     type: 'in' | 'out';
     recoverable?: boolean;
@@ -116,6 +116,7 @@ export default function LiquidityDetailModal({
     const [payingId, setPayingId] = useState<string | null>(null);
     // Persona (grupo de egresos) que se está pagando sobre su total.
     const [payingGroupKey, setPayingGroupKey] = useState<string | null>(null);
+    const [batch, setBatch] = useState<{ initial?: string } | null>(null);
     const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped');
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -182,6 +183,7 @@ export default function LiquidityDetailModal({
     const totalPending = fromCents(movements.reduce((sum, m) => sum + pending(m), 0));
     const groups = useMemo(() => groupByDescription(movements.filter(m => pending(m) > 0)), [movements]);
 
+    const outflows = movements.filter(m => m.type === 'out' && (viewMode === 'flat' || pending(m) > 0));
     if (!isOpen) return null;
 
     // ─── shared movement row renderer ───────────────────────────────────────
@@ -253,8 +255,10 @@ export default function LiquidityDetailModal({
                     </div>
                 </div>
 
-                {m.type === 'out' && !m.owner_id && <AssignOwner groupId={groupId} movementId={m.id}
-                    onSaved={() => { setPayingId(null); setPayingGroupKey(null); void fetchMovements(); onRefresh?.(); }} />}
+                {m.type === 'out' && <button type="button" className="min-h-11 text-left text-sm font-semibold text-emerald-800"
+                    onClick={() => { setPayingId(null); setBatch({ initial: m.id }); }}>
+                    {m.owner_id ? 'Cambiar responsable' : 'Asignar responsable'}
+                </button>}
                 {(m.savings_payments ?? []).length > 0 && (
                     <ul className="space-y-1.5" aria-label="Pagado con ahorro">
                         {(m.savings_payments ?? []).map((p) => (
@@ -327,7 +331,7 @@ export default function LiquidityDetailModal({
     );
 
     return (
-        <div data-cash-screen role="dialog" aria-modal="true" aria-label="Por devolver" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+        <div data-cash-screen role="dialog" aria-modal="true" aria-label="Por devolver" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={batch ? undefined : onClose}>
           <CashStep onBack={() => {
             if (deleteTargetId) setDeleteTargetId(null);
             else if (payingGroupKey || payingId) { setPayingGroupKey(null); setPayingId(null); }
@@ -351,6 +355,9 @@ export default function LiquidityDetailModal({
                 className="flex h-dvh w-full max-w-4xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-[2.5rem]"
                 onClick={e => e.stopPropagation()}
             >
+                {batch ? <OwnerBatch groupId={groupId} rows={outflows} initial={batch.initial}
+                  onCancel={() => setBatch(null)}
+                  onRefresh={() => { setBatch(null); void fetchMovements(); onRefresh?.(); }} /> : <>
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white p-4 sm:p-8">
                     <div className="flex flex-wrap items-center gap-3">
@@ -384,6 +391,11 @@ export default function LiquidityDetailModal({
                                     className="min-h-11 flex-1 rounded-xl text-sm font-bold aria-pressed:bg-white">Historial por fecha</button>
                             </div>
                         )}
+                        {!isLoading && !failed && outflows.length > 0 && <button type="button"
+                          className="min-h-11 w-full rounded-xl border border-emerald-800/25 text-sm font-semibold text-emerald-900"
+                          onClick={() => { setPayingId(null); setPayingGroupKey(null); setBatch({}); }}>
+                          Asignar o cambiar responsable
+                        </button>}
                         {isLoading ? (
                             <div className="py-12 flex flex-col items-center gap-3 opacity-30">
                                 <div className="w-8 h-8 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
@@ -410,6 +422,7 @@ export default function LiquidityDetailModal({
                     </div>
                 </div>
 
+            </>}
             </motion.div>
             <ConfirmationModal isOpen={Boolean(deleteTargetId)} onClose={() => setDeleteTargetId(null)} onConfirm={confirmDelete} type="danger" title="Eliminar movimiento" message="El movimiento se eliminará del cálculo de liquidez del grupo." confirmText="Eliminar movimiento" />
         </div>

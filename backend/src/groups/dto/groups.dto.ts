@@ -1,4 +1,4 @@
-import { ArrayMinSize, IsArray, IsBoolean, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ValidateIf, ArrayMinSize, IsArray, IsBoolean, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min, Matches, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateGroupDto {
@@ -90,6 +90,21 @@ export class LiquidityOwnerDto {
   @IsOptional() @IsString() @MaxLength(100) externalName?: string;
 }
 
+class SelectedOutflowDto {
+  @IsUUID() id: string;
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID() ownerId: string | null;
+  @IsInt() @Min(0) paidCents: number;
+}
+
+export class ChangeOwnersDto extends LiquidityOwnerDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SelectedOutflowDto)
+  items: SelectedOutflowDto[];
+}
+
 export class AddLiquidityMovementDto extends LiquidityOwnerDto {
   @IsOptional()
   @IsBoolean()
@@ -121,6 +136,8 @@ export class PayLiquidityMovementDto {
 
 /** Un pago sobre el total de varios egresos (Detalle de Capital → una persona). */
 export class PayLiquidityMovementsDto {
+    @IsOptional() @IsUUID() expectedOwnerId?: string | null;
+
     @IsArray()
     @ArrayMinSize(1)
     @IsUUID('all', { each: true })
@@ -235,6 +252,8 @@ export class SetWelcomeDocumentDto {
 
 /** Pago de egresos con el ahorro de cuota de un socio (docs/pago-de-egreso-con-ahorro.md). */
 export class PayLiquidityWithSavingsDto {
+    @IsOptional() @IsUUID() expectedOwnerId?: string | null;
+
     @IsArray()
     @ArrayMinSize(1)
     @IsUUID('all', { each: true })

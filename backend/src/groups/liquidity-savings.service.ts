@@ -75,7 +75,7 @@ export class LiquiditySavingsService {
         return { allowed: !reason, reason, members };
     }
 
-    async pay(slugOrId: string, body: { movementIds: string[]; userId: string; amount?: number }, actor: string) {
+    async pay(slugOrId: string, body: { movementIds: string[]; expectedOwnerId?: string | null; userId: string; amount?: number }, actor: string) {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
@@ -97,7 +97,7 @@ export class LiquiditySavingsService {
             const rows = res.rows as Array<PendingMovement & { type: string; owner_id: string | null; description: string }>;
             if (rows.length !== ids.length) throw new BadRequestException('Algún egreso no existe o es de otro grupo');
             if (rows.some((r) => r.type !== 'out')) throw new BadRequestException('Solo se pagan egresos');
-            assertSameOwner(rows);
+            assertSameOwner(rows, body.expectedOwnerId);
             const plan = distributeLiquidityPayment(rows, body.amount ?? 0);
             if (plan.pending <= 0) throw new BadRequestException('Estos egresos ya están pagados');
             if (plan.excess > 0) throw new BadRequestException(`El pago pasa de lo pendiente: se deben $${plan.pending.toFixed(2)}`);

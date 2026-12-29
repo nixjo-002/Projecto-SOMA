@@ -8,7 +8,7 @@ import { ChargesService } from '../charges/charges.service';
 import { configuredGroupCharges, plannedCycleCharges, validateGroupConfig, type CycleChargePlan, type GroupConfig } from './group-config';
 import { auditActorId } from '../common/audit-actor';
 import { roundMoney } from '../common/money';
-import { assertSameOwner, withOwner, type OwnerInput } from './liquidity-owner';
+import { assertSameOwner, changeOwners, withOwner, type OwnerSelection, type OwnerInput } from './liquidity-owner';
 import { distributeLiquidityPayment, type PendingMovement } from './liquidity-payment';
 import { basePartAmount, buildChargeTemplate, COPYABLE_TYPES, type TemplateSourceRow } from './member-charges';
 import { fullNameSql, greetingNameSql } from '../common/member-name';
@@ -1173,6 +1173,13 @@ export class GroupsService {
           ORDER BY name`, [group.id])).rows;
     }
 
+    async changeLiquidityOwners(slugOrId: string, data: OwnerInput & { items: OwnerSelection[] }) {
+        const group = await this.getGroup(slugOrId);
+        if (!group) throw new BadRequestException('Grupo no encontrado');
+        return withOwner(this.db, group.id, data, (client, ownerId) =>
+            changeOwners(client, group.id, ownerId, data.items));
+    }
+
     async assignLiquidityOwner(slugOrId: string, movementId: string, data: OwnerInput) {
         const group = await this.getGroup(slugOrId);
         if (!group) throw new BadRequestException('Grupo no encontrado');
@@ -1275,7 +1282,7 @@ export class GroupsService {
      * Cada egreso tocado registra su abono en `liquidity_movement_payments`, igual que el pago
      * individual, para que el capital se recupere en el mes del pago.
      */
-    async payLiquidityMovements(slugOrId: string, movementIds: string[], payAmount?: number) {
+    async payLiquidityMovements(slugOrId: string, movementIds: string[], payAmount?: number, expectedOwnerId?: string | null) {
         const group = (await this.getGroup(slugOrId)) as { id: string } | null;
         if (!group) throw new BadRequestException('Grupo no encontrado');
         const ids = [...new Set(movementIds)];
@@ -1293,7 +1300,7 @@ export class GroupsService {
             const rows = res.rows as Array<PendingMovement & { type: string; owner_id: string | null; description: string }>;
             if (rows.length !== ids.length) throw new BadRequestException('Algún egreso no existe o es de otro grupo');
             if (rows.some((r) => r.type !== 'out')) throw new BadRequestException('Solo se pagan egresos');
-            assertSameOwner(rows);
+            assertSameOwner(rows, expectedOwnerId);
             const plan = distributeLiquidityPayment(rows, payAmount ?? 0);
             if (plan.pending <= 0) throw new BadRequestException('Estos egresos ya están pagados');
             if (plan.excess > 0) {
