@@ -42,9 +42,11 @@ export function loanHasPayments(loanId: string, fees: Fee[]): boolean {
     return fees.some(fee => loanIdOf(fee) === loanId && (Number(fee.paid_amount || 0) > 0 || (fee.vouchers || []).length > 0));
 }
 
+const monthFormat = new Intl.DateTimeFormat('es-EC', { month: 'long', timeZone: 'America/Guayaquil' });
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 function ecuadorParts(date: Date) {
-    const format = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' });
-    const parts = format.formatToParts(date);
+    const parts = dayFormat.formatToParts(date);
     const get = (type: string) => parts.find(part => part.type === type)?.value || '';
     return { year: Number(get('year')), month: Number(get('month')), day: Number(get('day')) };
 }
@@ -68,6 +70,7 @@ function netPaid(fee: Fee) {
 }
 
 function pendingOf(fee: Fee) {
+    if (fee.status === 'paid' || (fee.type === 'loan_interest' && fee.interest_waived)) return 0;
     return Math.max(0, Number(fee.amount || 0) - netPaid(fee));
 }
 
@@ -153,12 +156,13 @@ function InterestProgress({ groupId, fees, year }: { groupId: string; fees: Fee[
 function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onDelete }: { fines?: FineDetail[]; row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
     const state = row.isSuspended ? 'regularization' : row.pastDue ? 'overdue' : row.dueAmount > 0.009 ? 'pending' : 'current';
     const stateStyles = { regularization: 'bg-violet-50 text-violet-700', overdue: 'bg-rose-50 text-rose-600', pending: 'bg-amber-50 text-amber-700', current: 'bg-emerald-50 text-emerald-700' }[state];
-    const stateLabels = { regularization: 'Regularización', overdue: 'Cobro atrasado', pending: 'Pendiente', current: 'Al día' }[state];
-    const coverageLabel = row.isRegularizationOwner ? 'Regularización' : 'Cuota del mes';
+    const stateLabels = { regularization: 'Regularización', overdue: 'Vencido', pending: 'Pendiente', current: 'Al día' }[state];
+    const selectedMonth = monthFormat.format(new Date(currentPeriod + '-15T12:00:00Z'));
+    const coverageLabel = row.isRegularizationOwner ? 'Regularización' : 'Cuota de ' + selectedMonth;
     const hasScheduledAmount = row.scheduled.expected > 0.009;
     const dueText = row.isSuspended && row.isRegularizationOwner && row.regularization
         ? `Mínimo ${currentPeriod}: ${money(row.regularization.minimum)}`
-        : row.pastDue ? `Desde: ${displayDate(row.pastDue.due_date)}`
+        : row.pastDue ? (row.overdueDates > 1 ? 'Desde el ' : 'Venció el ') + displayDate(row.pastDue.due_date)
         : row.nextDue ? `${row.dueAmount > 0.009 ? 'Vence' : 'Próxima'}: ${displayDate(row.nextDue.due_date)}`
         : 'Sin cuotas pendientes';
 
@@ -174,16 +178,22 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
                 </div>
                 <dl className="mt-3 flex flex-wrap justify-between gap-2 text-sm tabular-nums">
                     <div><dt className="text-[#526357]">Capital pendiente</dt><dd className="font-bold">{money(row.capitalPending)}</dd></div>
-                    <div className="text-right"><dt className="text-[#526357]">{coverageLabel}</dt>
-                        <dd className="font-bold">{hasScheduledAmount ? money(row.scheduled.covered) + ' de ' + money(row.scheduled.expected) : 'Sin cuota'}</dd>
-                    </div>
+                    {hasScheduledAmount && <div className="text-right"><dt className="text-[#526357]">{coverageLabel}</dt>
+                        <dd className="font-bold">{money(row.scheduled.covered)} de {money(row.scheduled.expected)}</dd>
+                    </div>}
                 </dl>
                 {hasScheduledAmount && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E5EAE3]">
                     <div className="h-full rounded-full bg-[#287D48]" style={{ width: Math.min(100, 100 * row.scheduled.covered / row.scheduled.expected) + '%' }} />
                 </div>}
                 <FineDisclosure items={fines} />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold ${stateStyles}`}>{state === 'overdue' && <AlertTriangle size={14}/>}{stateLabels}</span>
+                    <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold ${stateStyles}`}>
+                        {state === 'overdue' ? <>
+                            <AlertTriangle size={14}/>
+                            {row.overdueDates > 1 ? row.overdueDates + ' cuotas vencidas' : stateLabels} · {money(row.overdueAmount)}
+                            {fines?.some(item => item.pending > 0) && ' sin multas'}
+                        </> : stateLabels}
+                    </span>
                     <span className="text-[#526357]">{dueText}</span>
                 </div>
             </div>
@@ -232,16 +242,22 @@ function summarizeLoans(loans: LoanRecord[], fees: Fee[], members: LoanMember[],
 
         const installments = loanFees.filter(fee => capitalChargeTypes.has(fee.type));
         const installmentsPaid = installments.filter(fee => fee.status === 'paid').length;
-        const pastDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) < currentDay)
-            .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
-        const nextDue = loanFees.filter(fee => pendingOf(fee) > 0.009 && dateKey(new Date(fee.due_date)) >= currentDay)
-            .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())[0];
+        // El atraso se mide a hoy, aunque el mes elegido no tenga una cuota.
+        // Capital e interés de una misma fecha constituyen un solo vencimiento.
+        const open = loanFees.filter(fee => pendingOf(fee) > 0.009)
+            .map(fee => ({ fee, day: dateKey(new Date(fee.due_date)) }))
+            .sort((a, b) => a.day.localeCompare(b.day));
+        const overdue = open.filter(item => item.day < currentDay);
+        const pastDue = overdue[0]?.fee;
+        const overdueDates = new Set(overdue.map(item => item.day)).size;
+        const overdueAmount = round2(overdue.reduce((sum, item) => sum + pendingOf(item.fee), 0));
+        const nextDue = open.find(item => item.day >= currentDay)?.fee;
         const originalCapital = Number(loan.original_amount ?? loan.amount ?? 0);
 
         return {
             loan, loanFees, member, memberName, isSuspended, capitalPending: round2(capitalPending),
             paidCapital: round2(paidCapital), originalCapital, currentExpected: round2(currentExpected), currentCovered: round2(currentCovered),
-            installmentsPaid, installmentsTotal: installments.length, pastDue, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
+            installmentsPaid, installmentsTotal: installments.length, pastDue, overdueDates, overdueAmount, nextDue, hasPayments: loanHasPayments(loan.id, loanFees),
         };
     });
 

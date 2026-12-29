@@ -87,3 +87,29 @@ it('suma el capital y el interés de cada cuota sin contar como pagado un mes in
     expect(historyAmounts(loan, [base, { ...interest, status: 'paid' }])).toEqual({ total: 530.78, paidCount: 1 });
     expect(historyAmounts(loan, [])).toEqual({ total: 530.78, paidCount: 0 });
 });
+
+it('explica un atraso de octubre aunque en noviembre no se haya programado otra cuota', () => {
+    const october = { period: '2026-10', due_date: '2026-11-01T04:59:59Z' };
+    renderView([
+        installment('loan_capital', '125', { ...october, amount: 250 }),
+        installment('loan_interest', '8', { ...october, amount: 10, fine_amount: '1' }),
+    ]);
+    expect(screen.getByText('Vencido · $128.00')).toBeVisible();
+    expect(screen.getByText(/Venció el 31 oct/)).toBeVisible();
+    expect(screen.queryByText('Sin cuota')).toBeNull();
+    expect(screen.queryByText('Cuota de noviembre')).toBeNull();
+});
+
+it('separa lo vencido a hoy de la cuota elegida y excluye cargos saldados y condonados', () => {
+    const older = (month: string) => ({ period: '2026-' + month, due_date: '2026-' + month + '-15T20:00:00Z' });
+    renderView([
+        installment('loan_capital', '20', { ...older('09'), amount: 30 }),
+        installment('loan_interest', '0', { ...older('09'), interest_waived: true }),
+        installment('loan_capital', '0', { ...older('10'), status: 'paid' }),
+        installment('loan_interest', '0', { ...older('10'), amount: 5 }),
+        installment('loan_capital', '0', { period: '2026-11', due_date: '2026-11-30T20:00:00Z' }),
+    ]);
+    expect(screen.getByText('2 cuotas vencidas · $15.00')).toBeVisible();
+    expect(screen.getByText(/Desde el 15 sep/)).toBeVisible();
+    expect(screen.getByText('Cuota de noviembre')).toBeVisible();
+});
