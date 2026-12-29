@@ -1,3 +1,4 @@
+import type { DatabaseService } from '../database.service';
 import { ChargesReportsService } from './charges-reports.service';
 
 // getVouchersByGroup se movió de ChargesService a ChargesReportsService (refactor de
@@ -39,6 +40,28 @@ describe('ChargesReportsService.getMemberReport', () => {
 });
 
 describe('ChargesReportsService.getMonthlyMetrics', () => {
+  it('returns coverage for the whole cycle independently of receipt dates', async () => {
+    const coverage = [
+      { period: '2027-01', type: 'fee', billed: '80', paid: '40' },
+    ];
+    const query = jest.fn((sql: string) =>
+      Promise.resolve({
+        rows: sql.includes('WITH coverage AS') ? coverage : [{}],
+      }),
+    );
+    const db = { query } as unknown as DatabaseService;
+    const result = await new ChargesReportsService(db).getMonthlyMetrics(
+      'g',
+      '2027-02',
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('WITH coverage AS'),
+      ['g', '2027-01', '2027-12'],
+    );
+    expect(result.chargeCoverage).toEqual(coverage);
+    expect(result.collected).not.toEqual(coverage);
+  });
+
     it('keeps this month, earlier debt and cash receipts separate for every category', async () => {
         const rows = [
             [

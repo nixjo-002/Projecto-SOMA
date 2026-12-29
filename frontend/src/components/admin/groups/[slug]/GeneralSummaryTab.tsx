@@ -4,6 +4,7 @@ import { Wallet, TrendingUp, Landmark, DollarSign, Gift, Briefcase, Percent, Ale
 import { mobileDollars } from '@/lib/mobileDollars';
 import type { CashStatementData } from '@/lib/cashStatement';
 import { lazyComponent } from '@/components/ui/lazyComponent';
+import { ChargeCoverage, type CoverageRow } from './ChargeCoverage';
 import CashStatement from './cash-statement/CashStatement';
 const pending = <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-white">Abriendo detalle…</div>;
 const LiquidityDetailModal = lazyComponent(() => import('./LiquidityDetailModal'), pending);
@@ -34,6 +35,7 @@ const CHARGE_TYPE_ALIASES = {
 const KNOWN_CHARGE_TYPES = new Set<string>(Object.values(CHARGE_TYPE_ALIASES).flat());
 
 interface MonthlyMetrics {
+    chargeCoverage?: CoverageRow[];
     projected: { type: string; total_projected: string }[];
     collected: { type: string; total_collected: string; total_fines: string }[];
     settled: { type: string; total_settled: string; total_fines: string }[];
@@ -160,6 +162,15 @@ export default function GeneralSummaryTab(props: GeneralSummaryTabProps) {
     return <GroupSummary key={`${props.groupId}:${props.cycleYear}`} {...props} />;
 }
 
+function CollectionDetail({ collapsed, children }: { collapsed: boolean; children: React.ReactNode }) {
+    if (!collapsed) return <>{children}</>;
+    return <details className="rounded-2xl bg-white">
+        <summary className="cursor-pointer p-4 font-bold text-[#19472D]">Cobros por fecha y liquidaciones</summary>
+        <p className="px-4 pb-2 text-sm text-slate-600">Aquí cada cobro aparece cuando se recibió. Los anticipos de otro período ya están incluidos arriba en los cargos que cubrieron.</p>
+        {children}
+    </details>;
+}
+
 function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: GeneralSummaryTabProps) {
     const embedded = useMobileAdminShell();
     const year = cycleYear ?? new Date().getFullYear();
@@ -192,6 +203,13 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
     const metrics = monthly?.key === metricsKey ? monthly.data : null;
     const isLoading = monthly?.key !== metricsKey;
     const ledgerFailed = ledger?.key === ledgerKey && !current;
+    useEffect(() => {
+        const refresh = () => {
+            if (document.visibilityState === 'visible') setMetricsRefreshKey(key => key + 1);
+        };
+        document.addEventListener('visibilitychange', refresh);
+        return () => document.removeEventListener('visibilitychange', refresh);
+    }, []);
     const retry = () => setMetricsRefreshKey(key => key + 1);
 
     // El estado de cuenta ya suma los doce meses en centavos. Se comparte con
@@ -358,7 +376,7 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
         </div>
     );
     return (
-        <div className="mx-auto max-w-7xl space-y-4 pb-8">
+        <div className="mx-auto max-w-7xl space-y-4 pb-8 [overflow-anchor:none]">
             {embedded ? (
                 <div className="space-y-2">
                     <div role="group" aria-label="Informes" className="flex rounded-2xl bg-[#E5EAE3] p-1">
@@ -372,7 +390,7 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
                         <h2 className="font-display text-xl font-bold">{MONTH_NAMES[selectedMonthIndex]} {selectedYear}</h2>
                         <button aria-label="Mes siguiente" disabled={selectedMonthIndex === 11} onClick={() => navigateMonth('next')} className="grid size-11 place-items-center rounded-xl active:bg-white disabled:opacity-25"><ArrowRight size={20} /></button>
                     </div>}
-                    {section === 'year' && annualAction}
+
                 </div>
             ) : (
             <div>
@@ -386,13 +404,23 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
 
             {ledgerFailed && (!embedded || section !== 'year') && errorNotice('No se pudo consultar el saldo de caja.')}
             {!metrics && !isLoading && (!embedded || section !== 'entries') && errorNotice('No se pudieron cargar los cargos del ciclo.')}
+            {embedded && section !== 'entries' && isLoading && (
+                <div role="status" className="min-h-60 rounded-3xl bg-white p-4 text-sm text-[#526357]">
+                    Actualizando cargos…
+                </div>
+            )}
+            {(!embedded || section === 'month') && metrics?.chargeCoverage && <ChargeCoverage rows={metrics.chargeCoverage}
+                period={monthString}
+                label={'Cargos de ' + MONTH_NAMES[selectedMonthIndex].toLowerCase() + ' ' + selectedYear}
+                fmt={fmt} refresh={retry} />}
             {(!embedded || section === 'month') && <div className={embedded ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}>
                 {embedded ? (
                     <section className="overflow-hidden rounded-[24px] bg-[#19472D] text-white">
                         <div className="px-5 pt-4">
-                            <p className="text-xs font-bold uppercase tracking-widest text-[#F4D99B]">Saldo de caja</p>
+                            <p className="text-xs font-bold uppercase tracking-widest text-[#F4D99B]">Saldo por movimientos de {selectedYear}</p>
                             <p className="mt-1 break-words font-display text-3xl font-extrabold tabular-nums">{current ? fmt(current.closing) : '—'}</p>
                             <p className="text-sm text-white/85">Al iniciar el mes {current ? fmt(current.opening) : '—'}</p>
+                            <p className="mt-2 text-sm text-white/85">Solo movimientos desde enero, por fecha de ingreso o salida.</p>
                             <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-white/20 py-3">
                                 <div><dt className="text-sm text-white/85">Entradas</dt><dd className="break-words text-lg font-bold tabular-nums">{current ? fmt(current.income) : '—'}</dd></div>
                                 <div><dt className="text-sm text-white/85">Salidas</dt><dd className="break-words text-lg font-bold tabular-nums">{current ? fmt(current.outflow) : '—'}</dd></div>
@@ -464,6 +492,9 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
                 />
             )}
 
+            {embedded && section === 'year' && metrics?.chargeCoverage && <ChargeCoverage rows={metrics.chargeCoverage} period={String(selectedYear)} label={'Cargos de ' + selectedYear} fmt={fmt} refresh={retry} />}
+            {embedded && section === 'year' && annualAction}
+            {(!embedded || section !== 'entries') && <CollectionDetail collapsed={embedded && !!metrics?.chargeCoverage}>
             {/* SECTION 2: Monthly Performance */}
             {(!embedded || section === 'month') && (isLoading || metrics) && (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
@@ -538,7 +569,7 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
                     </div>
                 )}
             </div>)}
-            {embedded && section === 'year' && isLoading && <p role="status">Cargando el año…</p>}
+
 
             {/* SECTION 3: Yearly Accumulated — collected / expected */}
             {(!embedded || section === 'year') && !isLoading && metrics?.yearlyBreakdown && (() => {
@@ -602,6 +633,7 @@ function GroupSummary({ groupId, cycleYear, groupConfig, annualAction }: General
                 );
             })()}
 
+            </CollectionDetail>}
             {groupId && showLiquidityModal && (
                 <LiquidityDetailModal
                     isOpen={showLiquidityModal}

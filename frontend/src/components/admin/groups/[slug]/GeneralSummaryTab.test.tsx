@@ -89,3 +89,26 @@ it('recorre el estado de cuenta sin pedir métricas hasta regresar al resumen', 
   await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
   expect(request.mock.calls[2][0]).toContain('metrics/2020-11');
 });
+
+it('muestra anticipos y abonos por cargo, actualiza y distingue los movimientos del mes', async () => {
+  mobile.enabled = true;
+  let applied = '40.25';
+  const request = vi.fn(async (url: string) => Response.json(url.includes('cash-statement') ? statement : {
+    ...metrics(), chargeCoverage: [
+      { period: '2020-12', type: 'fee', billed: '80', paid: applied },
+      { period: '2020-12', type: 'adminFee', billed: '1', paid: '1' },
+      { period: '2020-01', type: 'adminFee', billed: '11', paid: '11' },
+    ],
+  }));
+  vi.stubGlobal('fetch', request);
+  render(<GeneralSummaryTab groupId="g" cycleYear={2020} />);
+  expect(await screen.findByText('Faltan $39.75')).toBeVisible();
+  expect(screen.getByText('$5.00')).toBeVisible();
+  applied = '80';
+  fireEvent.click(screen.getByRole('button', {name: 'Actualizar reportes'}));
+  expect(await screen.findByText('Todo cubierto')).toBeVisible();
+  expect(screen.getByText('$81.00')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name: 'Año'}));
+  expect(screen.getByText('$92.00')).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(4);
+});

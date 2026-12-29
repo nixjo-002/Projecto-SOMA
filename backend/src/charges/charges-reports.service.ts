@@ -19,6 +19,23 @@ import { fullNameSql } from '../common/member-name';
 const roundCents = roundMoney;
 const VOUCHER_HISTORY_GLOBAL_LIMIT = 300;
 
+// Estado actual del cargo, incluso si se cubrió antes o después del mes.
+// La caja sigue usando la fecha del comprobante. Como en la matriz anual,
+// una multa adjunta no es abono al principal y una multa propia sí es cargo.
+const CHARGE_COVERAGE_QUERY = `
+    WITH coverage AS (
+        SELECT LEFT(c.period, 7) AS period, c.type, c.amount AS billed,
+            CASE WHEN c.status = 'paid' THEN c.amount
+                ELSE LEAST(c.amount, GREATEST(0, COALESCE(c.paid_amount, 0)
+                    - CASE WHEN c.type = 'fine' THEN 0 ELSE COALESCE(c.fine_amount, 0) END))
+            END AS paid
+        FROM charges c
+        WHERE c.group_id = $1 AND LEFT(c.period, 7) BETWEEN $2 AND $3
+    )
+    SELECT period, type, SUM(billed)::text AS billed, SUM(paid)::text AS paid
+    FROM coverage GROUP BY period, type ORDER BY period, type
+`;
+
 @Injectable()
 export class ChargesReportsService {
     constructor(private db: DatabaseService, @Optional() private capital?: CapitalBooksService) { }
@@ -736,27 +753,65 @@ export class ChargesReportsService {
             GROUP BY target
         `;
 
-        const [expectedRes, collectedRes, globalCollRes, transferSummaryRes, cashReconciliationRes, globalDisbursedRes, monthlyDisbursedRes, globalRemainingRes, yearlyRes, yearlyBilledRes, totalInvestedRes, monthlyLiquidityRes, monthlyLiquidityPaymentsRes, globalMovementsRes, monthlyInterestSimulationRes, yearlyInterestSimulationRes, monthlySettledRes, yearlySettledRes, closeoutPayoutsRes] = await Promise.all([
-            this.db.query(monthlyExpectedQuery, [groupId, month, startDate]),
-            this.db.query(collectedQuery, [groupId, startDate, endDate]),
-            this.db.query(globalCollectedQuery, [groupId, endDate]),
-            this.db.query(internalTransfersSummaryQuery, [groupId, startDate, endDate]),
-            this.db.query(cashReconciliationQuery, [groupId, startDate, endDate]),
-            this.db.query(globalDisbursedQuery, [groupId, endDate]),
-            this.db.query(monthlyDisbursedQuery, [groupId, startDate, endDate]),
-            this.db.query(globalRemainingQuery, [groupId, endDate]),
-            this.db.query(yearlyBreakdownQuery, [groupId, yearStart, yearEnd]),
-            this.db.query(yearlyBilledQuery, [groupId, yearStartMonth, yearEndMonth]),
-            this.db.query(totalInvestedQuery, [groupId, endDate]),
-            this.db.query(monthlyLiquidityMovementsQuery, [groupId, month]),
-            this.db.query(monthlyLiquidityPaymentsQuery, [groupId, month]),
-            this.db.query(globalMovementsQuery, [groupId, endDate]),
-            this.db.query(interestSimulationByTargetQuery, [groupId, startDate, endDate]),
-            this.db.query(interestSimulationByTargetQuery, [groupId, yearStart, yearEnd]),
-            this.db.query(settledQuery, [groupId, startDate, endDate]),
-            this.db.query(settledQuery, [groupId, yearStart, yearEnd]),
-            this.db.query(closeoutPayoutsQuery, [groupId, endDate, startDate]),
-        ]);
+    const [
+      expectedRes,
+      collectedRes,
+      globalCollRes,
+      transferSummaryRes,
+      cashReconciliationRes,
+      globalDisbursedRes,
+      monthlyDisbursedRes,
+      globalRemainingRes,
+      yearlyRes,
+      yearlyBilledRes,
+      totalInvestedRes,
+      monthlyLiquidityRes,
+      monthlyLiquidityPaymentsRes,
+      globalMovementsRes,
+      monthlyInterestSimulationRes,
+      yearlyInterestSimulationRes,
+      monthlySettledRes,
+      yearlySettledRes,
+      closeoutPayoutsRes,
+      coverageRes,
+    ] = await Promise.all([
+      this.db.query(monthlyExpectedQuery, [groupId, month, startDate]),
+      this.db.query(collectedQuery, [groupId, startDate, endDate]),
+      this.db.query(globalCollectedQuery, [groupId, endDate]),
+      this.db.query(internalTransfersSummaryQuery, [
+        groupId,
+        startDate,
+        endDate,
+      ]),
+      this.db.query(cashReconciliationQuery, [groupId, startDate, endDate]),
+      this.db.query(globalDisbursedQuery, [groupId, endDate]),
+      this.db.query(monthlyDisbursedQuery, [groupId, startDate, endDate]),
+      this.db.query(globalRemainingQuery, [groupId, endDate]),
+      this.db.query(yearlyBreakdownQuery, [groupId, yearStart, yearEnd]),
+      this.db.query(yearlyBilledQuery, [groupId, yearStartMonth, yearEndMonth]),
+      this.db.query(totalInvestedQuery, [groupId, endDate]),
+      this.db.query(monthlyLiquidityMovementsQuery, [groupId, month]),
+      this.db.query(monthlyLiquidityPaymentsQuery, [groupId, month]),
+      this.db.query(globalMovementsQuery, [groupId, endDate]),
+      this.db.query(interestSimulationByTargetQuery, [
+        groupId,
+        startDate,
+        endDate,
+      ]),
+      this.db.query(interestSimulationByTargetQuery, [
+        groupId,
+        yearStart,
+        yearEnd,
+      ]),
+      this.db.query(settledQuery, [groupId, startDate, endDate]),
+      this.db.query(settledQuery, [groupId, yearStart, yearEnd]),
+      this.db.query(closeoutPayoutsQuery, [groupId, endDate, startDate]),
+      this.db.query(CHARGE_COVERAGE_QUERY, [
+        groupId,
+        yearStartMonth,
+        yearEndMonth,
+      ]),
+    ]);
 
         const readSimulation = (rows: any[]) => rows.reduce((totals, row) => ({
             ...totals,
@@ -805,44 +860,52 @@ export class ChargesReportsService {
         // Patrimonio total = efectivo + saldo pendiente de préstamos (dinero que retornará).
         const availableLiquidity = physicalCash + remainingBalance;
 
-        return {
-            projected,
-            overdue,
-            collected,
-            settled: monthlySettledRes.rows,
-            internalTransfers: {
-                count: Number(transferSummaryRes.rows[0]?.count || 0),
-                total: Number(transferSummaryRes.rows[0]?.total || 0),
-            },
-            cashReconciliation: {
-                voucherCount: Number(cashReconciliationRes.rows[0]?.voucher_count || 0),
-                voucherTotal: Number(cashReconciliationRes.rows[0]?.voucher_total || 0),
-                assignedTotal: Number(cashReconciliationRes.rows[0]?.assigned_total || 0),
-                mismatchedCount: Number(cashReconciliationRes.rows[0]?.mismatched_count || 0),
-            },
-            global: {
-                availableLiquidity,
-                physicalCash,
-                totalCollectedAllTime,
-                totalDisbursedAllTime,
-                totalInvested,
-                monthlyDisbursed,
-                remainingBalance,
-                monthlyLiquidityNet,
-                closeoutPayoutsAllTime,
-                closeoutPayoutsMonthly,
-                adminFeePayoutsAllTime: adminFeePayouts.allTime,
-                adminFeePayoutsMonthly: adminFeePayouts.inRange,
-                somaFinesAllTime: somaFines.allTime,
-                somaFinesMonthly: somaFines.inRange,
-                extraSavingsWithdrawalsAllTime: capitalFlows.withdrawalsDelivered,
-                activityExternalSalesAllTime: capitalFlows.externalSales,
-            },
-            yearlyBreakdown: yearlyRes.rows,
-            yearlySettled: yearlySettledRes.rows,
-            yearlyBilled: yearlyBilledRes.rows,
-            interestSimulation: { monthly: monthlyInterestSimulation, yearly: yearlyInterestSimulation },
-        };
+    return {
+      projected,
+      overdue,
+      collected,
+      settled: monthlySettledRes.rows,
+      internalTransfers: {
+        count: Number(transferSummaryRes.rows[0]?.count || 0),
+        total: Number(transferSummaryRes.rows[0]?.total || 0),
+      },
+      cashReconciliation: {
+        voucherCount: Number(cashReconciliationRes.rows[0]?.voucher_count || 0),
+        voucherTotal: Number(cashReconciliationRes.rows[0]?.voucher_total || 0),
+        assignedTotal: Number(
+          cashReconciliationRes.rows[0]?.assigned_total || 0,
+        ),
+        mismatchedCount: Number(
+          cashReconciliationRes.rows[0]?.mismatched_count || 0,
+        ),
+      },
+      global: {
+        availableLiquidity,
+        physicalCash,
+        totalCollectedAllTime,
+        totalDisbursedAllTime,
+        totalInvested,
+        monthlyDisbursed,
+        remainingBalance,
+        monthlyLiquidityNet,
+        closeoutPayoutsAllTime,
+        closeoutPayoutsMonthly,
+        adminFeePayoutsAllTime: adminFeePayouts.allTime,
+        adminFeePayoutsMonthly: adminFeePayouts.inRange,
+        somaFinesAllTime: somaFines.allTime,
+        somaFinesMonthly: somaFines.inRange,
+        extraSavingsWithdrawalsAllTime: capitalFlows.withdrawalsDelivered,
+        activityExternalSalesAllTime: capitalFlows.externalSales,
+      },
+      yearlyBreakdown: yearlyRes.rows,
+      yearlySettled: yearlySettledRes.rows,
+      yearlyBilled: yearlyBilledRes.rows,
+      chargeCoverage: coverageRes.rows,
+      interestSimulation: {
+        monthly: monthlyInterestSimulation,
+        yearly: yearlyInterestSimulation,
+      },
+    };
     }
 
     async getInterestDistribution(groupId: string, year: number) {
