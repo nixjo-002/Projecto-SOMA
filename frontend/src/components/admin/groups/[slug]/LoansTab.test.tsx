@@ -44,3 +44,30 @@ it('permite la pestaña al administrador del grupo sin ampliar los parámetros d
     expect(groupAdminTarget('/admin/groups/sol?tab=prestamos')).toBe('sol');
     expect(groupAdminTarget('/admin/groups/sol?tab=prestamos&pay=otro')).toBeNull();
 });
+
+it('muestra solo los socios con cuotas del mes, incluso si ya pagaron', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+    const members = ['Ana', 'Luis', 'Sol', 'Paz'].map(name => ({
+        id: name, user_id: name, first_name: name, last_name: 'Vera', status: 'active',
+        charges: {}, document_number: '', cedula: '', email: '', pendingAmount: 0, created_at: '2026-01-01',
+    }));
+    const charge = (user: string, type: string, month: string, paid: number) => ({
+        id: user, user_id: user, type, amount: 20, paid_amount: paid, period: '2026-' + month,
+        status: paid === 20 ? 'paid' : paid ? 'partial' : 'pending', due_date: '2026-' + month + '-26T04:59:59Z',
+    });
+    render(<LoansTab initialView="calendar" groupId="g" cycleYear={2026} members={members} loans={[]}
+        fees={[charge('Ana', 'loan_capital', '01', 20), charge('Luis', 'loan_interest', '01', 5),
+            charge('Sol', 'loan_payment', '02', 0), charge('Paz', 'fee', '01', 0)]}
+        groupConfig={{}} currentTime={new Date('2026-01-10T15:00:00Z')}
+        liquidity={{ totalPaid: 80, totalApproved: 0, availableLiquidity: 80 }}
+        getAvatarColor={() => ''} onSelectMember={vi.fn()} handleLoanRequest={vi.fn()} handleRestructureSuccess={vi.fn()}
+        loanToDelete={null} setLoanToDelete={vi.fn()} handleDeleteLoan={vi.fn()} loanRequests={[]}
+        handleApproveLoanRequest={vi.fn()} handleRejectLoanRequest={vi.fn()}/>);
+    const list = () => screen.getAllByRole('listitem').map(row => row.textContent);
+    expect(list()).toEqual([expect.stringMatching(/ana/i), expect.stringMatching(/luis/i)]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Feb' }));
+    expect(list()).toEqual([expect.stringMatching(/sol/i)]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Mar' }));
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.getByText('No hay cargos para este mes.')).toBeVisible();
+});

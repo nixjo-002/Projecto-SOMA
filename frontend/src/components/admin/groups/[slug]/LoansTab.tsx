@@ -134,6 +134,7 @@ export default function LoansTab({
                         getAvatarColor={getAvatarColor}
                         onSelectMember={onSelectMember}
                         loanColoring
+                        onlyWithMonthlyCharges
                     /></CashMonthContext.Provider>
                 )}
                 {capitalBooks && (view === 'summary' || view === 'goal') && <button className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-3 text-sm font-bold" onClick={() => setView(view === 'goal' ? 'summary' : 'goal')}>

@@ -64,6 +64,7 @@ interface AnnualMatrixProps {
     // Tiñe la banda izquierda de cada celda según su loan_id (matriz de Préstamos):
     // los préstamos secuenciales del socio se leen como bandas de color distintas.
     loanColoring?: boolean;
+    onlyWithMonthlyCharges?: boolean;
     // Tipos con plazo de varios meses (ej. agasajo): franja de su mes a su vencimiento.
     spanTypes?: string[];
 }
@@ -91,6 +92,7 @@ export default function AnnualMatrix({
     onSelectMember,
     conceptLabel = 'Concepto',
     loanColoring = false,
+    onlyWithMonthlyCharges = false,
     spanTypes = [],
     cycleYear,
     onMonthChange,
@@ -263,7 +265,10 @@ export default function AnnualMatrix({
         : sp.status === 'paid'
             ? { track: 'bg-[#F5EBD3] border-[#E3CF9C]', fill: 'bg-[#C9A24A]', text: 'text-[#1E2A12]' }
             : { track: 'bg-[#FBF6EA] border-[#E3CF9C]', fill: 'bg-[#E3CF9C]', text: 'text-[#5C4410]' };
-    const emptyMonth = rows.every(r => r.cells[mobileMonth].status === 'none' && !r.span);
+    const monthlyRows = onlyWithMonthlyCharges
+        ? rows.filter(row => row.cells[mobileMonth].count > 0)
+        : rows;
+    const emptyMonth = onlyWithMonthlyCharges ? monthlyRows.length === 0 : rows.every(r => r.cells[mobileMonth].status === 'none' && !r.span);
     const hasSpans = rows.some((r) => r.span);
 
     return (
@@ -317,7 +322,7 @@ export default function AnnualMatrix({
                     {search.trim() ? 'Los socios de la búsqueda no tienen cargos este mes.' : 'No hay cargos para este mes.'}
                 </div>}
                 {rows.length > 0 && !emptyMonth && <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                {rows.map(row => {
+                {monthlyRows.map(row => {
                     const cell = row.cells[mobileMonth];
                     const fine = cell.finePaid + cell.fineLive;
                     const fineOnly = isFineOnly(cell);
