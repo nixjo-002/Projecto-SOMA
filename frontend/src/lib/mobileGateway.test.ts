@@ -1015,3 +1015,41 @@ describe('Equipos de Mi negocio', () => {
     expect((await mobileGateway(post, (base + 'orders').split('/'))).status).toBe(404);
   });
 });
+
+describe('lectura de comprobante desde Caja', () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const path = 'manage/groups/group/payment/' + member + '/ocr';
+  const read = async (body: unknown, status = 200) => {
+    for (const data of [{ active: true }, { ...group, members: [{ id: member }] }]) {
+      fetchMock.mockResolvedValueOnce(Response.json(data));
+    }
+    fetchMock.mockResolvedValueOnce(Response.json([], { status }));
+    return mobileGateway(new Request(request(path), { method: 'POST', headers: { authorization: 'Bearer ' + token(),
+      'content-type': 'application/json' }, body: JSON.stringify(body) }), path.split('/'));
+  };
+  it('exige autorización del grupo antes de leer la foto', async () => {
+    expect((await read({ imageBase64: 'x' }, 403)).status).toBe(403);
+  });
+  it('no busca imágenes de comprobantes ajenos', async () => {
+    expect((await read({ intakeId: member })).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  // Requires local Tesseract and ~/.local/share/soma-ocr/spa.traineddata.
+  it.runIf(process.env.SOMA_TEST_RECEIPT_OCR === '1')('lee una foto sin registrar el pago', async () => {
+    const sharp = (await import('sharp')).default;
+    const image = await sharp(Buffer.from(`<svg width="900" height="800">
+      <rect width="900" height="800" fill="white"/>
+      <g font-family="DejaVu Sans" font-size="42">
+        <text x="80" y="100">Banco de prueba</text>
+        <text x="80" y="200">Monto $119.50</text>
+        <text x="80" y="300">Total debitado $119.80</text>
+        <text x="80" y="400">Saldo disponible $900.00</text>
+      </g></svg>`)).png().toBuffer();
+    expect(await (await read({ imageBase64: image.toString('base64') })).json()).toEqual({ cents: 11950 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  }, 15000);
+  it('una foto inválida no genera un pago', async () => {
+    expect((await read({ imageBase64: 'bad' })).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

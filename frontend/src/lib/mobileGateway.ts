@@ -502,6 +502,39 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       return json({ done: true, applied: result.applied });
     }
+    if (parts.length === 6 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
+        && parts[5] === 'ocr' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      if (!group.members?.some(m => m.id === parts[4])) return json({ message: 'Socio no encontrado.' }, 404);
+      // This endpoint checks the group administrator permission in Nest, including for new photos.
+      const receipts: PaymentReceipt[] = await upstream('/receipt-review/pending-for-member/' + encodeURIComponent(group.id) + '/' + parts[4]);
+      let input: { imageBase64?: unknown; intakeId?: unknown };
+      try {
+        input = (await readJsonLimited(request, 8 * 1024 * 1024) ?? {}) as typeof input;
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      let image = input.imageBase64;
+      const intake = input.intakeId;
+      if (intake !== undefined) {
+        if (image !== undefined || typeof intake !== 'string' || !UUID.test(intake)
+            || !receipts.some(r => r.intakeId === intake && r.parsed.amount == null)) {
+          return json({ message: 'Revisa el comprobante pendiente.' }, 409);
+        }
+        const response = await backendFetch('/receipt-review/' + intake + '/image', { signal: AbortSignal.timeout(5000) }, token);
+        if (!response.ok) return json({ message: 'Imagen no disponible.' }, response.status);
+        if (Number(response.headers.get('content-length')) > 5242880) return json({ cents: null });
+        image = Buffer.from(await response.arrayBuffer()).toString('base64');
+      }
+      const { paymentPhoto } = await import('./mobilePaymentPhoto');
+      const photo = await paymentPhoto(image);
+      if (!photo) return json({ message: 'Revisa el formato y tamaño de la foto.' }, 400);
+      const { readReceiptCents } = await import('./mobileReceiptOcr');
+      return json({ cents: await readReceiptCents(photo) });
+    }
     if (parts.length === 5 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && UUID.test(parts[4])) {
       if (!['GET', 'POST'].includes(request.method)) return json({ message: 'Operación no disponible.' }, 405);

@@ -93,6 +93,29 @@ export function ManualPayment(props: Props) {
   const [locked, block] = useState(false);
   const [photo, setPhoto] = useState("");
   const [picking, setPicking] = useState(false);
+  const scanId = useRef(0);
+  const [scan, setScan] = useState<number | "reading" | "failed" | null>(null);
+  function resetScan() {
+    scanId.current++;
+    setScan(null);
+  }
+  async function readAmount() {
+    if (!session || scan === "reading" || (!photo && !selected)) return;
+    const id = ++scanId.current;
+    setScan("reading");
+    try {
+      const payload = photo ? { imageBase64: await new File(photo).base64() } : { intakeId: selected };
+      if (id !== scanId.current) return;
+      const { cents: value } = await api<{ cents: number | null }>(path + "/ocr", session, payload);
+      if (id === scanId.current) {
+        setScan(value && Number.isSafeInteger(value) && value > 0 ? value : "failed");
+      }
+    } catch (e) {
+      if (id !== scanId.current) return;
+      if (e instanceof ApiError && e.status === 401) end?.();
+      setScan("failed");
+    }
+  }
   async function pick(camera: boolean) {
     if (picking || busy || selected) return;
     Keyboard.dismiss();
@@ -118,6 +141,7 @@ export function ManualPayment(props: Props) {
         fail("Elige una foto de hasta 5 MB y 50 megapíxeles.");
         return;
       }
+      resetScan();
       setPhoto(asset.uri);
     } catch {
       fail("No se pudo abrir la imagen. Intenta con otra foto.");
@@ -213,6 +237,7 @@ export function ManualPayment(props: Props) {
     }
   }
   const choose = (id?: string) => {
+    resetScan();
     if (id === selected) return;
     setEditingLine("");
     select(id);
@@ -391,6 +416,7 @@ export function ManualPayment(props: Props) {
                     <GhostButton
                       label="Quitar foto"
                       onPress={() => {
+                        resetScan();
                         setPhoto("");
                         fail("");
                       }}
@@ -457,6 +483,16 @@ export function ManualPayment(props: Props) {
                 receipt && receipt.amount === null && (!session || image === selected) ? "Comprueba el valor en la imagen y escríbelo." : undefined
               }
             >
+              {!!session && !text && (!!photo || (!!receipt && image === selected)) && (
+                scan === "reading" ? <Text accessibilityLiveRegion="polite" style={s.caption}>Leyendo el monto…</Text>
+                  : scan === "failed" ? <Text accessibilityLiveRegion="polite" style={s.caption}>No pude verificarlo. Escribe el monto de la foto.</Text>
+                  : typeof scan === "number" ? (
+                    <GhostButton label={"Usar " + dollars(scan) + " de la foto"} onPress={() => {
+                      saveUndo(null);
+                      write((scan / 100).toFixed(2));
+                    }} />
+                  ) : <GhostButton label="Leer monto de la foto" onPress={() => void readAmount()} />
+              )}
               <MoneyBox value={text} onChange={v => { saveUndo(null); write(v); }} />
               {!!text && !total && <Text style={s.warning}>Escribe un monto positivo con hasta dos decimales.</Text>}
             </Field>}
