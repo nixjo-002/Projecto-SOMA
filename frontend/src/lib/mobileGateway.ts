@@ -464,10 +464,25 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const balances = ['fees', 'admin'].includes(action);
       if (!balances && claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
       if (!(request.method === 'GET' && (balances || action === 'editor')) &&
-          !(request.method === 'POST' && ['preview', 'confirm'].includes(action)))
+          !(request.method === 'POST' && ['preview', 'confirm', 'adjust-preview', 'adjust-confirm'].includes(action)))
         return json({ message: 'Operación no disponible.' }, 405);
       const group: Group = await upstream('/groups/' + parts[2]);
       const id = encodeURIComponent(group.id);
+      if (action === 'adjust-preview' || action === 'adjust-confirm') {
+        let input: unknown;
+        try {
+          input = await readJsonLimited(request, 4096);
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+        if (!input || typeof input !== 'object' || Array.isArray(input))
+          return json({ message: 'Revisa los cargos seleccionados.' }, 400);
+        const step = action === 'adjust-confirm' ? 'confirm' : 'preview';
+        return json(await upstream('/charges/group/' + id + '/cycle-adjustment/' + step,
+          { method: 'POST', body: JSON.stringify(input) }));
+      }
       const charges = await upstream('/charges/group/' + id);
       if (balances) return json(cycleBalances(group, charges, new Date((await upstream('/time')).systemTime), action === 'admin'));
       if (action === 'editor') return json(cycleEditor(group, charges));

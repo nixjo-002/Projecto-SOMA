@@ -246,8 +246,19 @@ servicio de grupos. El servicio recalcula bajo bloqueo y omite duplicados. La re
 y la escritura son peticiones distintas. La pasarela no bloquea cambios simultáneos
 entre la última comprobación y el inicio de la transacción.
 
+**Administrar cargos.** Desde Aportes y Cuotas de gestión, el administrador de SOMA
+puede cambiar el vencimiento de un período o eliminar cargos de varios meses del ciclo.
+El alcance es el grupo entero, incluso cuando se ha buscado un socio. La aplicación
+muestra una lista de los cargos afectados antes de confirmar.
+
+La API de ajustes bloquea el grupo y los cargos, comprueba el cierre anual y verifica
+la revisión de la selección dentro de la transacción. Conserva los cargos con dinero
+aplicado o vinculado, los anticipos con vencimiento propio y los cargos con estado
+distinto de pendiente. Si cambia la selección, cancela la operación completa.
+Los botones de configuración y entregas todavía abren el panel web existente.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, edición de vencimientos, borrado de cargos, entregas de gestión, actividades, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, entregas de gestión, actividades, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

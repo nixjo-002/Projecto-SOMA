@@ -1,3 +1,4 @@
+import { adjustCycle, CycleAdjustmentDto } from './cycle-adjustment';
 import { readManualPhoto } from './manual-photo';
 import { Controller, Get, Post, Body, Param, Patch, Put, Delete, Query, ForbiddenException, StreamableFile, Header, ParseUUIDPipe } from '@nestjs/common';
 import { ChargesService } from './charges.service';
@@ -473,6 +474,18 @@ export class ChargesController {
     @Get(':id/vouchers')
     getVouchersByCharge(@Param('id') id: string) {
         return this.chargesService.getVouchersByCharge(id);
+    }
+
+    @Roles('admin')
+    @Post('group/:groupId/cycle-adjustment/preview')
+    previewCycleAdjustment(@Param('groupId', ParseUUIDPipe) groupId: string, @Body() body: CycleAdjustmentDto) {
+        return adjustCycle(this.db, groupId, body, false);
+    }
+
+    @Roles('admin')
+    @Post('group/:groupId/cycle-adjustment/confirm')
+    confirmCycleAdjustment(@Param('groupId', ParseUUIDPipe) groupId: string, @Body() body: CycleAdjustmentDto) {
+        return adjustCycle(this.db, groupId, body, true);
     }
 
     @Roles('admin')

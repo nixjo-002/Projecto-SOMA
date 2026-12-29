@@ -1,3 +1,4 @@
+import { CycleAdjustment } from "./CycleAdjustment";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -27,6 +28,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
   const [month, pick] = useState<number>();
   const [annual, toggle] = useState(false);
   const [selected, show] = useState("");
+  const [adjusting, adjust] = useState(false);
   const [paying, pay] = useState(false);
   const [error, fail] = useState("");
   const [attempt, retry] = useState(0);
@@ -65,6 +67,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
   const person = rows.find((r) => r.id === selected);
   const finish = () => {
     void forgetCash(session.user.id, slug).catch(() => undefined);
+    adjust(false);
     pay(false);
     show("");
     set(undefined);
@@ -130,13 +133,37 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
           accessibilityLabel="Buscar socio"
           autoCorrect={false}
         />
-        <Tap accessibilityRole="button" style={st.manage} onPress={() => manage(current)}>
+        <Tap
+          accessibilityRole="button"
+          style={st.manage}
+          onPress={() => (session.role === "admin" ? adjust(true) : manage(current))}
+        >
           <Text style={[s.label, st.fill]}>
-            {admin ? "Entregas y configuración" : "Vencimientos y configuración"}
+            {session.role === "admin"
+              ? "Administrar cargos"
+              : admin
+                ? "Entregas y configuración"
+                : "Configuración de aportes"}
           </Text>
           <Ionicons name="chevron-forward" size={18} color={brand.muted} />
         </Tap>
       </View>
+      {adjusting && (
+        <CycleAdjustment
+          slug={slug}
+          session={session}
+          current={current}
+          data={data}
+          admin={admin}
+          end={end}
+          close={() => adjust(false)}
+          done={finish}
+          manage={() => {
+            adjust(false);
+            manage(current);
+          }}
+        />
+      )}
       <FlatList
         data={rows}
         keyExtractor={(r) => r.id}

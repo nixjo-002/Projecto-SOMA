@@ -1184,3 +1184,23 @@ describe('cargos del ciclo en Caja', () => {
     expect(lines[1]).toMatchObject({paid:0,pending:0,finePaid:100,fine:200});
   });
 });
+
+it('reserva la revisión y confirmación de ajustes al administrador de SOMA', async () => {
+  for (const step of ['preview', 'confirm']) {
+    const path = 'manage/groups/group/cycle/adjust-' + step;
+    const body = { action: 'delete', periods: ['2026-01'], types: ['fee'] };
+    for (const role of ['user', 'admin']) {
+      fetchMock.mockReset();
+      for (const data of [{active:true},group,{changed:1}]) fetchMock.mockResolvedValueOnce(Response.json(data));
+      const req = new Request(request(path,token('actor',role)), {method:'POST',body:JSON.stringify(body)});
+      const response = await mobileGateway(req,path.split('/'));
+      if (role === 'user') {
+        expect(response.status).toBe(403);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } else {
+        expect(response.status).toBe(200);
+        expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/cycle-adjustment/' + step);
+      }
+    }
+  }
+});
