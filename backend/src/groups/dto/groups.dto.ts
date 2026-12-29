@@ -85,22 +85,26 @@ export class GenerateFeesDto {
 }
 
 export class AddLiquidityMovementDto {
-    @IsIn(['in', 'out'])
-    type: 'in' | 'out';
+  @IsOptional()
+  @IsBoolean()
+  recoverable?: boolean;
 
-    @IsNumber()
-    @Min(0.01)
-    amount: number;
+  @IsIn(['in', 'out'])
+  type: 'in' | 'out';
 
-    @IsString()
-    description: string;
+  @IsNumber()
+  @Min(0.01)
+  amount: number;
 
-    @IsString()
-    period: string;
+  @IsString()
+  description: string;
 
-    @IsOptional()
-    @IsISO8601()
-    date?: string;
+  @IsString()
+  period: string;
+
+  @IsOptional()
+  @IsISO8601()
+  date?: string;
 }
 
 export class PayLiquidityMovementDto {

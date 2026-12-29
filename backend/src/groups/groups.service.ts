@@ -1179,26 +1179,55 @@ export class GroupsService {
         return res.rows;
     }
 
-    async addLiquidityMovement(slugOrId: string, data: { type: 'in' | 'out', amount: number, description: string, period: string, date?: string }) {
-        const group = await this.getGroup(slugOrId);
-        if (!group) throw new BadRequestException('Group not found');
+  async addLiquidityMovement(
+    slugOrId: string,
+    data: {
+      type: 'in' | 'out';
+      amount: number;
+      description: string;
+      period: string;
+      date?: string;
+      recoverable?: boolean;
+    },
+  ) {
+    const group = (await this.getGroup(slugOrId)) as
+      { id: string; cycle_year: number } | undefined;
+    if (!group) throw new BadRequestException('Group not found');
 
-        const query = `
-            INSERT INTO liquidity_movements (group_id, type, amount, paid_amount, description, period, date)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+    const date = data.date ? new Date(data.date) : new Date();
+    const local = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Guayaquil',
+      year: 'numeric',
+      month: '2-digit',
+    });
+    if (
+      !Number.isFinite(date.getTime()) ||
+      local.format(date) !== data.period ||
+      data.period.slice(0, 4) !== String(group.cycle_year)
+    ) {
+      throw new BadRequestException(
+        'La fecha debe coincidir con el mes seleccionado y el ciclo del grupo.',
+      );
+    }
+    if (!data.description.trim())
+      throw new BadRequestException('Escribe el concepto.');
+    const query = `
+            INSERT INTO liquidity_movements (group_id, type, amount, paid_amount, description, period, date, recoverable)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING *
         `;
-        const res = await this.db.query(query, [
-            group.id,
-            data.type,
-            data.amount,
-            0, // Initial paid_amount
-            data.description,
-            data.period,
-            data.date ? new Date(data.date) : new Date()
-        ]);
-        return res.rows[0];
-    }
+    const res = await this.db.query(query, [
+      group.id,
+      data.type,
+      data.amount,
+      0, // Initial paid_amount
+      data.description.trim(),
+      data.period,
+      date,
+      data.type === 'out' && (data.recoverable ?? true),
+    ]);
+    return res.rows[0] as Record<string, unknown>;
+  }
 
     async deleteLiquidityMovement(id: string) {
         const query = `DELETE FROM liquidity_movements WHERE id = $1 RETURNING id`;
@@ -1223,7 +1252,7 @@ export class GroupsService {
             const res = await client.query(
                 `SELECT id, type, amount, paid_amount, date, created_at
                  FROM liquidity_movements
-                 WHERE group_id = $1 AND id = ANY($2::uuid[])
+                 WHERE group_id = $1 AND id = ANY($2::uuid[]) AND recoverable
                  ORDER BY date, created_at, id
                  FOR UPDATE`,
                 [group.id, ids],
@@ -1262,7 +1291,10 @@ export class GroupsService {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
-            const moveRes = await client.query('SELECT amount, paid_amount FROM liquidity_movements WHERE id = $1 FOR UPDATE', [id]);
+      const moveRes = await client.query(
+        "SELECT amount, paid_amount FROM liquidity_movements WHERE id = $1 AND type = 'out' AND recoverable FOR UPDATE",
+        [id],
+      );
             if (moveRes.rows.length === 0) throw new BadRequestException('Movimiento no encontrado');
             const move = moveRes.rows[0] as { amount: string; paid_amount: string };
             const currentPaid = roundMoney(Number(move.paid_amount));

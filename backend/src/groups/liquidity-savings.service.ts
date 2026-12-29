@@ -88,7 +88,7 @@ export class LiquiditySavingsService {
             const res = await client.query(
                 `SELECT id, type, amount, paid_amount, date, created_at
                    FROM liquidity_movements
-                  WHERE group_id = $1 AND id = ANY($2::uuid[])
+                  WHERE group_id = $1 AND id = ANY($2::uuid[]) AND recoverable
                   ORDER BY date, created_at, id
                   FOR UPDATE`,
                 [group.id, ids],

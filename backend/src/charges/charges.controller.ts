@@ -139,13 +139,21 @@ export class ChargesController {
     }
 
     /** Estado de cuenta de la caja del año: cada entrada y salida con el saldo que dejó. */
-    @Roles('admin')
-    @GroupAdmin('read', groupParam('groupId'))
-    @Get('group/:groupId/cash-statement/:year')
-    getCashStatement(@Param('groupId') groupId: string, @Param('year') year: string, @Query('audit') audit?: string) {
-        if (audit === '1') return this.cashStatement.getWithReversals(groupId, Number(year));
-        return this.cashStatement.getYear(groupId, Number(year));
-    }
+  @Roles('admin')
+  @GroupAdmin('read', groupParam('groupId'))
+  @Get('group/:groupId/cash-statement/:year')
+  getCashStatement(
+    @Param('groupId') groupId: string,
+    @Param('year') year: string,
+    @Query('audit') audit?: string,
+    @Query('report') report?: string,
+  ) {
+    if (report === '1')
+      return this.cashStatement.getMobileReport(groupId, Number(year));
+    if (audit === '1')
+      return this.cashStatement.getWithReversals(groupId, Number(year));
+    return this.cashStatement.getYear(groupId, Number(year));
+  }
 
     /** Multas al Fondo SOMA: estado de la opción y multas cobradas (docs/multas-al-fondo-soma.md). */
     @Roles('admin')

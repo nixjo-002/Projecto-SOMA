@@ -14,42 +14,67 @@
 
 import { fromCents, toCents } from '../common/money';
 
-export type CashEntryKind = 'payment' | 'loan' | 'movement_in' | 'movement_out' | 'movement_recovery' | 'closeout_payout' | 'closeout_reversal' | 'admin_fee_payout' | 'admin_fee_reversal' | 'soma_fines';
+export type CashEntryKind =
+  | 'payment'
+  | 'loan'
+  | 'movement_in'
+  | 'movement_out'
+  | 'movement_recovery'
+  | 'closeout_payout'
+  | 'closeout_reversal'
+  | 'admin_fee_payout'
+  | 'admin_fee_reversal'
+  | 'soma_fines'
+  | 'investment'
+  | 'sale'
+  | 'withdrawal';
 
 export interface CashEntryInput {
-    id: string;
-    kind: CashEntryKind;
-    memberId?: string;
-    /** Mes al que la tarjeta del Resumen atribuye la entrada (AAAA-MM). */
-    month: string;
-    /** Día que se muestra (AAAA-MM-DD) y momento exacto, para ordenar dentro del mes. */
-    day: string;
-    at: string;
-    /** Con signo: positivo entra a la caja, negativo sale. */
-    amount: number | string;
-    title: string;
-    detail?: string | null;
-    /** Id del movimiento no oficial, para poder abrirlo o devolverlo. */
-    refId?: string | null;
-    /** Id de la entrada a la que pertenece (la multa de un pago va pegada a ese pago). */
-    parentId?: string | null;
+  id: string;
+  kind: CashEntryKind;
+  memberId?: string;
+  /** Mes al que la tarjeta del Resumen atribuye la entrada (AAAA-MM). */
+  month: string;
+  /** Día que se muestra (AAAA-MM-DD) y momento exacto, para ordenar dentro del mes. */
+  day: string;
+  at: string;
+  /** Con signo: positivo entra a la caja, negativo sale. */
+  amount: number | string;
+  title: string;
+  detail?: string | null;
+  /** Id del movimiento no oficial, para poder abrirlo o devolverlo. */
+  refId?: string | null;
+  /** Id de la entrada a la que pertenece (la multa de un pago va pegada a ese pago). */
+  parentId?: string | null;
 }
 
 export interface CashEntry extends Omit<CashEntryInput, 'amount'> {
-    amount: number;
-    balanceAfter: number;
+  amount: number;
+  balanceAfter: number;
 }
 
 export interface CashMonth {
-    month: string;
-    opening: number;
-    closing: number;
-    income: number;
-    outflow: number;
+  month: string;
+  opening: number;
+  closing: number;
+  income: number;
+  outflow: number;
 }
 
 const KIND_ORDER: Record<CashEntryKind, number> = {
-    payment: 0, movement_in: 1, movement_recovery: 2, closeout_reversal: 3, admin_fee_reversal: 3, loan: 4, movement_out: 5, closeout_payout: 6, admin_fee_payout: 7, soma_fines: 8,
+  sale: 1,
+  investment: 5,
+  withdrawal: 5,
+  payment: 0,
+  movement_in: 1,
+  movement_recovery: 2,
+  closeout_reversal: 3,
+  admin_fee_reversal: 3,
+  loan: 4,
+  movement_out: 5,
+  closeout_payout: 6,
+  admin_fee_payout: 7,
+  soma_fines: 8,
 };
 
 /**
@@ -57,48 +82,80 @@ const KIND_ORDER: Record<CashEntryKind, number> = {
  * después de ella y toma su mes, día y momento. Si su entrada no está, va sola en su lugar.
  */
 export function orderCashEntries<T extends CashEntryInput>(inputs: T[]): T[] {
-    const ids = new Set(inputs.map((e) => e.id));
-    const children = new Map<string, T[]>();
-    const top: T[] = [];
-    for (const entry of inputs) {
-        if (entry.parentId && entry.parentId !== entry.id && ids.has(entry.parentId)) {
-            const list = children.get(entry.parentId) ?? [];
-            list.push(entry);
-            children.set(entry.parentId, list);
-        } else {
-            top.push(entry);
-        }
+  const ids = new Set(inputs.map((e) => e.id));
+  const children = new Map<string, T[]>();
+  const top: T[] = [];
+  for (const entry of inputs) {
+    if (
+      entry.parentId &&
+      entry.parentId !== entry.id &&
+      ids.has(entry.parentId)
+    ) {
+      const list = children.get(entry.parentId) ?? [];
+      list.push(entry);
+      children.set(entry.parentId, list);
+    } else {
+      top.push(entry);
     }
-    top.sort((a, b) =>
-        a.month.localeCompare(b.month) || a.at.localeCompare(b.at) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id));
-    const out: T[] = [];
-    for (const entry of top) {
-        out.push(entry);
-        const attached = (children.get(entry.id) ?? []).sort((a, b) => a.id.localeCompare(b.id));
-        for (const child of attached) out.push({ ...child, month: entry.month, day: entry.day, at: entry.at });
-    }
-    return out;
+  }
+  top.sort(
+    (a, b) =>
+      a.month.localeCompare(b.month) ||
+      a.at.localeCompare(b.at) ||
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      a.id.localeCompare(b.id),
+  );
+  const out: T[] = [];
+  for (const entry of top) {
+    out.push(entry);
+    const attached = (children.get(entry.id) ?? []).sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
+    for (const child of attached)
+      out.push({ ...child, month: entry.month, day: entry.day, at: entry.at });
+  }
+  return out;
 }
 
-export function buildCashStatement(inputs: CashEntryInput[], year: number) {
-    const sorted = orderCashEntries(inputs);
-    let balance = 0;
-    const entries: CashEntry[] = sorted.map((entry) => {
-        const cents = toCents(entry.amount);
-        balance += cents;
-        return { ...entry, amount: fromCents(cents), balanceAfter: fromCents(balance) };
-    });
+export function buildCashStatement(
+  inputs: CashEntryInput[],
+  year: number,
+  openingCents = 0,
+) {
+  const sorted = orderCashEntries(inputs);
+  let balance = openingCents;
+  const entries: CashEntry[] = sorted.map((entry) => {
+    const cents = toCents(entry.amount);
+    balance += cents;
+    return {
+      ...entry,
+      amount: fromCents(cents),
+      balanceAfter: fromCents(balance),
+    };
+  });
 
-    const months: CashMonth[] = [];
-    let running = 0;
-    for (let m = 1; m <= 12; m++) {
-        const month = `${year}-${String(m).padStart(2, '0')}`;
-        const inMonth = entries.filter((e) => e.month === month);
-        const income = inMonth.reduce((sum, e) => sum + Math.max(0, toCents(e.amount)), 0);
-        const outflow = inMonth.reduce((sum, e) => sum + Math.max(0, -toCents(e.amount)), 0);
-        const opening = running;
-        running += income - outflow;
-        months.push({ month, opening: fromCents(opening), closing: fromCents(running), income: fromCents(income), outflow: fromCents(outflow) });
-    }
-    return { year, entries, months, balance: fromCents(balance) };
+  const months: CashMonth[] = [];
+  let running = openingCents;
+  for (let m = 1; m <= 12; m++) {
+    const month = `${year}-${String(m).padStart(2, '0')}`;
+    const inMonth = entries.filter((e) => e.month === month);
+    const income = inMonth.reduce(
+      (sum, e) => sum + Math.max(0, toCents(e.amount)),
+      0,
+    );
+    const outflow = inMonth.reduce(
+      (sum, e) => sum + Math.max(0, -toCents(e.amount)),
+      0,
+    );
+    const opening = running;
+    running += income - outflow;
+    months.push({
+      month,
+      opening: fromCents(opening),
+      closing: fromCents(running),
+      income: fromCents(income),
+      outflow: fromCents(outflow),
+    });
+  }
+  return { year, entries, months, balance: fromCents(balance) };
 }
