@@ -175,7 +175,8 @@ describe('mora de noviembre al 29 de diciembre', () => {
     it('respeta la regla guardada aunque el grupo tenga multas activas', async () => {
         show([installment('loan_interest', '0', { ...due, amount: 5, rules_config: { loans: { fineType: 'none' } } })]);
         await userEvent.setup().click(screen.getByText('Vencido · $5.00'));
-        expect(screen.getByText(/multas desactivadas/)).toBeVisible();
+        expect(screen.getByText('Sin multa pendiente.')).toBeVisible();
+        expect(screen.queryByText(/multas desactivadas/)).toBeNull();
     });
 
     it('incluye la multa acumulada por 29 días solo sobre el interés impago', () => {
