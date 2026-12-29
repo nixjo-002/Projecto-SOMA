@@ -10,6 +10,18 @@ export type PaymentInfo = {
   receipts: { id: string; amount: number | null; bank?: string; reference?: string }[];
 };
 export const cents = (value: string) => Math.round((parseAmount(value) ?? 0) * 100);
+// El total exigible no cambia al editar el reparto ni incluye anticipos.
+export function dueBreakdown(lines: Line[], today: string) {
+  let total = 0;
+  let fines = 0;
+  for (const line of lines) {
+    if (line.day > today) continue;
+    total += line.base + line.fine;
+    fines += line.type === "fine" ? line.base : line.fine;
+  }
+  return { total, fines };
+}
+
 export function suggest(lines: Line[], today: string, total: number) {
   const values: Record<string, string> = {};
   for (const line of lines) {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { initialPhotoSource, paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { dueBreakdown, initialPhotoSource, paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -153,4 +153,18 @@ it("permite adjuntar una foto al pago familiar sin asignar importes a los depend
     family: { head: "a", people: [{ id: "b", name: "Luis", lines }] } };
   expect(initialPhotoSource("gallery", info, false, false)).toBe("gallery");
   expect(paymentDistribution(info, "a", 500, null).items).toEqual([]);
+});
+
+it("incluye la multa una sola vez en el total y en el cobro, sin adelantar cuotas", () => {
+  const capital = { ...line, type: "loan_capital", day: "2026-11-30", period: "2026-11", base: 10000, fine: 0 };
+  const interest = { ...capital, id: "interest", type: "loan_interest", base: 500, fine: 600 };
+  const info = { name: "Nora", today: "2026-12-29", lines: [capital, interest, { ...line, id: "future" }], receipts: [] };
+  const due = dueBreakdown(info.lines, info.today);
+  expect(due).toEqual({ total: 11100, fines: 600 });
+  const plan = paymentDistribution(info, "nora", due.total, null);
+  expect(plan.valid).toBe(true);
+  expect(plan.items.map(i => [i.id, i.cents, i.fine])).toEqual([["a", 10000, 0], ["interest", 1100, 600]]);
+  expect(paymentDistribution(info, "nora", 10500, null).sections[0].due).toBe(600);
+  expect(dueBreakdown([{ ...interest, type: "fine", base: 600, fine: 0 }], info.today))
+    .toEqual({ total: 600, fines: 600 });
 });

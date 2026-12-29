@@ -26,7 +26,7 @@ import {
 } from "../member/finance/kit";
 import { money, shortDay, periodName } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { initialPhotoSource, type PaymentSource, paymentWindow, periodBalances, cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
+import { dueBreakdown, initialPhotoSource, type PaymentSource, paymentWindow, periodBalances, cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
@@ -160,6 +160,7 @@ export function ManualPayment(props: Props) {
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
+  const due = dueBreakdown(lines, data?.today ?? "");
   const [opened, setOpened] = useState<string[]>([member]);
   const plan = paymentDistribution(data, member, total, edits);
   const { values, sections } = plan;
@@ -370,12 +371,12 @@ export function ManualPayment(props: Props) {
                   <View style={{ flex: 1 }}>
                     <Text style={s.name}>{l.label}</Text>
                     <Text style={s.caption}>
-                      {periodName(l.period)} · Vence el {shortDay(l.day)}
+                      {periodName(l.period)} · {l.day < data.today ? "Venció" : "Vence"} el {shortDay(l.day)}
                       {l.day > data.today ? " · Anticipo" : ""}
                     </Text>
-                    {l.cents > l.base && (
-                      <FineReceipt preview fine={(l.cents - l.base) / 100} base={l.base / 100} />
-                    )}
+                    {l.cents > l.base && <Text style={s.caption}>
+                      {dollars(l.base)} + {dollars(l.cents - l.base)} de multa
+                    </Text>}
                   </View>
                   <Text style={s.name}>{dollars(l.cents)}</Text>
                 </View>
@@ -477,6 +478,13 @@ export function ManualPayment(props: Props) {
                 )}
               </View>
             )}
+            {due.total > 0 && <View style={s.due}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.name}>Pendiente hasta hoy</Text>
+                {due.fines > 0 && <Text style={s.caption}>Incluye {dollars(due.fines)} de multa</Text>}
+              </View>
+              <Text style={s.dueTotal}>{dollars(due.total)}</Text>
+            </View>}
             {receipt?.amount == null && <Field
               label="Dinero recibido"
               hint={
@@ -499,7 +507,7 @@ export function ManualPayment(props: Props) {
             <View style={s.card}>
               <Text style={s.name}>
                 {!total
-                  ? (props.period ? "Cargos · " + periodName(props.period) : "Distribución")
+                  ? "Cargos pendientes"
                   : plan.invalid
                     ? "Revisa los importes"
                     : plan.left === 0
@@ -575,14 +583,14 @@ export function ManualPayment(props: Props) {
                           <View style={s.line}>
                             <View style={{ flex: 1, gap: 3 }}>
                               <Text style={s.name}>{l.label}</Text>
-                              <Text style={s.caption}>{dollars(l.base + l.fine)} · {shortDay(l.day)}</Text>
-                              {(expanded || l.period !== window.focus || l.day.slice(0, 7) !== l.period) &&
+                              <Text style={s.caption}>{dollars(l.base)} · {l.day < data.today ? "Venció" : "Vence"} el {shortDay(l.day)}</Text>
+                              {l.day.slice(0, 7) !== l.period &&
                                 <Text style={s.caption}>{periodName(l.period)}</Text>}
-                              {l.fine > 0 && <FineReceipt pending fine={l.fine / 100} base={l.base / 100} />}
                             </View>
                             {editing ? null : assigned > 0 || problem ? (
                               <Tap accessibilityRole="button" accessibilityLabel={description + " · Editar " + value}
                                 style={s.quick} onPress={() => setEditingLine(l.id)}>
+                                {!problem && <Text style={s.caption}>Asignado</Text>}
                                 <Text style={problem ? s.warning : s.name}>{problem ? "Corregir" : dollars(assigned)}</Text>
                               </Tap>
                             ) : add ? (
@@ -604,6 +612,7 @@ export function ManualPayment(props: Props) {
                               <Ionicons name={editing ? "checkmark" : "pencil-outline"} size={19} color={brand.forest} />
                             </Tap>
                           </View>
+                          {l.fine > 0 && <FineReceipt pending fine={l.fine / 100} base={l.base / 100} />}
                           {editing && <CashAmount label={description + " · Importe"} value={value} invalid={!!problem}
                             onChange={v => change({ ...values, [l.id]: v })} onDone={() => setEditingLine("")} />}
                           {problem && <Text accessibilityRole="alert" style={s.warning}>
@@ -642,6 +651,8 @@ export function ManualPayment(props: Props) {
   );
 }
 const s = StyleSheet.create({
+  due: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: "#E6F2EA", borderRadius: 16 },
+  dueTotal: { fontSize: 21, fontWeight: "800", color: brand.forest, fontVariant: ["tabular-nums"] },
   warning: { color: "#9B3E20", fontWeight: "600", fontSize: 14 },
   fillDue: { minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 12, backgroundColor: "#E6F2EA", borderRadius: 14 },
   fillText: { fontSize: 15, color: brand.forest, fontWeight: "700" },

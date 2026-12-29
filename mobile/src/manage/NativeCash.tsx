@@ -331,7 +331,8 @@ function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [focused, setFocused] = useState(false);
-  const roster = useMemo(() => cashRows(data, "all", period), [data, period]);
+  const roster = useMemo(() => cashRows(data, "all", period)
+    .sort((a, b) => Number(b.state === "overdue") - Number(a.state === "overdue")), [data, period]);
   const rows = useMemo(() => filterCash(roster, query, "all"), [roster, query]);
   useEffect(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; });
@@ -345,7 +346,7 @@ function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
         </Tap>
         <View style={{ flex: 1, paddingVertical: 10 }}>
           <Text accessibilityRole="header" style={ui.title}>¿Quién paga?</Text>
-          <Text style={ui.small}>Registrar pago{period ? " · " + periodName(period) : ""}</Text>
+          <Text style={ui.small}>Registrar pago · Saldos vencidos primero</Text>
         </View>
       </View>
       <View style={[field.frame, st.search, focused && field.active]}>
@@ -364,7 +365,7 @@ function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
         keyboardDismissMode="on-drag" initialNumToRender={8} windowSize={5} maxToRenderPerBatch={5}
         ItemSeparatorComponent={MemberSeparator}
         ListEmptyComponent={<Empty title="Sin coincidencias" text="Prueba con otro nombre o apellido." />}
-        renderItem={({ item }) => <MemberRow period={period} row={item} today={data.today} onOpen={select} />} />
+        renderItem={({ item }) => <MemberRow period={item.state === "overdue" ? undefined : period} row={item} today={data.today} onOpen={select} />} />
     </View>
   );
 }
@@ -422,6 +423,7 @@ const MemberRow = React.memo(function MemberRow({ row, today, onOpen, period }: 
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.name} numberOfLines={2}>{row.name}</Text>
         <Text style={[st.detail, state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{period ? rowStatus(entry) : detail}</Text>
+        {!period && row.overdueFines > 0 && <Text style={ui.fine}>Incluye {money(row.overdueFines)} de multa</Text>}
         {!!entry?.finePending && <Text style={ui.fine}>Multa pendiente · {money(entry.finePending)}</Text>}
         {!!entry?.finePaid && <Text style={ui.small}>Multa pagada · {money(entry.finePaid)}</Text>}
         {row.status !== "active" || row.isSoma ? (
