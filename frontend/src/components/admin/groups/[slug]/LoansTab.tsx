@@ -3,6 +3,9 @@ import type { LoanRecord, GroupConfig, Member } from '@/app/admin/groups/[slug]/
 import React, { useState } from 'react';
 import { Plus, History as HistoryIcon, Sprout } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
+import { useCashToolBack } from './CashTools';
+import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
+import { maxLoanTermForCycle } from '@/lib/loanSchedule';
 import LoanChangesCard from './LoanChangesCard';
 import AnnualMatrix, { CashMonthContext } from './annual/AnnualMatrix';
 import LoanRequestModal from './LoanRequestModal';
@@ -48,6 +51,9 @@ export default function LoansTab({
     loanToDelete, setLoanToDelete, handleDeleteLoan,
     loanRequests, handleApproveLoanRequest, handleRejectLoanRequest, initialView, capitalBooks,
 }: LoansTabProps) {
+    const embedded = useMobileAdminShell();
+    useCashToolBack(false, () => {}, embedded);
+    const canSchedule = maxLoanTermForCycle(cycleYear, currentTime) > 0;
     const [month, selectMonth] = useState(() => {
         const now = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', timeZone: 'America/Guayaquil' }).format(currentTime);
         const [year, index] = now.split('-').map(Number);
@@ -71,7 +77,8 @@ export default function LoansTab({
                         </button>)}
                 </div>
                 {view === 'summary' && <div className="flex flex-wrap gap-2 text-sm font-bold">
-                    <button onClick={() => setShowRequest(true)} className="flex min-h-12 flex-auto items-center justify-center gap-2 rounded-2xl bg-[#19472D] px-3 text-white"><Plus size={18}/>Nuevo préstamo</button>
+                    {canSchedule ? <button onClick={() => setShowRequest(true)} className="flex min-h-12 flex-auto items-center justify-center gap-2 rounded-2xl bg-[#19472D] px-3 text-white"><Plus size={18}/>Nuevo préstamo</button> :
+                        <p className="flex-1 basis-44 self-center text-sm font-medium text-[#526357]">Ya no quedan meses para nuevas cuotas en {cycleYear}.</p>}
                     <button onClick={() => setShowHistory(true)} className="flex min-h-12 flex-auto items-center justify-center gap-2 rounded-2xl bg-white px-3"><HistoryIcon size={17}/>Historial</button>
                 </div>}
                 <div hidden={view !== 'requests'} className="empty:hidden">
@@ -123,8 +130,8 @@ export default function LoansTab({
                 </button>}
             </div>
 
-            <LoanRequestModal
-                isOpen={showRequest}
+            {showRequest && <LoanRequestModal
+                isOpen
                 onClose={() => setShowRequest(false)}
                 members={members}
                 groupConfig={groupConfig}
@@ -133,7 +140,7 @@ export default function LoansTab({
                 onSubmit={handleLoanRequest}
                 cycleYear={cycleYear}
                 groupId={groupId}
-            />
+            />}
 
             <LoanHistoryModal
                 isOpen={showHistory}

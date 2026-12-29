@@ -2,7 +2,7 @@ import { CashStep } from '@/components/ui/CashStep';
 import { cashField, cashNumber } from './cashFields';
 import type { LoanRequestInput, Member, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
-import { buildLoanSchedule, maxLoanTermForCycle } from '@/lib/loanSchedule';
+import { buildLoanSchedule, maxLoanTermForCycle, periodShortLabel } from '@/lib/loanSchedule';
 import FundingPreview from '@/components/capital/FundingPreview';
 import React, { useState, useMemo } from 'react';
 import { Banknote, Search, ChevronRight, XCircle, TrendingUp, Info, ArrowLeft, ArrowRight } from 'lucide-react';
@@ -57,6 +57,8 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
 
     const reset = () => { setRequestData({ userId: '', amount: '', termMonths: '1' }); setMemberSearch(''); };
 
+    const backToMembers = () => setRequestData({ userId: '', amount: '', termMonths: '1' });
+
     const onSubmitRequest = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!requestData.userId || !requestData.amount) {
@@ -102,15 +104,16 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
     const termN = Number(requestData.termMonths);
     // Mismo plan que generará el backend (capital en centavos, la última cuota absorbe el
     // redondeo) y mismo tope de plazo (el grupo cierra en diciembre): lib/loanSchedule.ts.
-    const schedule = buildLoanSchedule({ amount: amountN, ratePercent: rate, termMonths: termN, from: currentTime });
     const money = (value: number) => value.toFixed(2);
     const maxTerm = maxLoanTermForCycle(cycleYear, currentTime);
     const termTooLong = termN > maxTerm;
+    const validTerm = Number.isInteger(termN) && termN > 0 && !termTooLong;
+    const schedule = buildLoanSchedule({ amount: amountN, ratePercent: rate, termMonths: validTerm ? termN : 0, from: currentTime });
 
     return (
         <>
             <div data-cash-screen className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm transition-all sm:p-4" onClick={onClose}>
-                <CashStep onBack={onClose} />
+                <CashStep onBack={requestData.userId ? backToMembers : onClose} />
                 <div
                     className={`animate-in fade-in slide-in-from-bottom-4 duration-300 m-auto flex h-dvh w-full flex-col overflow-hidden bg-white shadow-2xl transition-all sm:h-[min(650px,90dvh)] sm:rounded-3xl ${requestData.userId ? 'max-w-5xl' : 'max-w-lg'}`}
                     onClick={e => e.stopPropagation()}
@@ -120,7 +123,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                         <div className="flex items-center gap-4">
                             {requestData.userId && (
                                 <button
-                                    onClick={() => setRequestData({ ...requestData, userId: '' })}
+                                    data-cash-exit onClick={backToMembers}
                                     className="p-2 hover:bg-slate-50 rounded-xl transition-all text-slate-400 hover:text-slate-600 border border-transparent hover:border-slate-200"
                                 >
                                     <ArrowLeft className="w-5 h-5" />
@@ -131,11 +134,11 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                     <div className="p-2 bg-emerald-50 rounded-lg">
                                         <Banknote className="w-6 h-6 text-emerald-600" />
                                     </div>
-                                    {requestData.userId ? 'Detalles de Solicitud' : 'Nuevo Préstamo'}
+                                    {requestData.userId ? 'Nuevo préstamo' : 'Nuevo préstamo'}
                                 </h3>
                                 <p className="text-sm text-slate-500 font-medium mt-1 ml-1">
                                     {requestData.userId
-                                        ? `Configurando préstamo para ${getMemberShortName(members.find(m => m.id === requestData.userId))}`
+                                        ? `Para ${getMemberShortName(members.find(m => m.id === requestData.userId))}`
                                         : 'Selecciona un socio para comenzar'}
                                 </p>
                             </div>
@@ -204,7 +207,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                             <span className="text-xs font-bold text-slate-400">USD</span>
                                         </div>
                                         <div className="mt-3 w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                            <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${Math.min(100, (amountN / liquidity.availableLiquidity) * 100)}%` }}></div>
+                                            <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${liquidity.availableLiquidity > 0 ? Math.min(100, (amountN / liquidity.availableLiquidity) * 100) : 0}%` }}></div>
                                         </div>
                                     </div>
 
@@ -256,7 +259,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                                     min="1"
                                                     value={requestData.termMonths}
                                                     onChange={(e) => setRequestData({ ...requestData, termMonths: e.target.value })}
-                                                    aria-label="Plazo en meses" aria-invalid={termTooLong} inputMode="numeric"
+                                                    aria-label="Plazo en meses" aria-invalid={!validTerm} inputMode="numeric"
                                                     className={`${cashNumber} w-full px-4 text-center`}
                                                 />
                                             </div>
@@ -267,7 +270,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                                         : `El grupo cierra en diciembre de ${cycleYear}: ya no quedan meses para cobrar cuotas.`}
                                                 </p>
                                             )}
-                                            {groupId && (
+                                            {groupId && validTerm && (
                                                 <div className="mt-4">
                                                     <FundingPreview groupId={groupId} amount={amountN} interestTotal={schedule.totalInterest} />
                                                 </div>
@@ -276,21 +279,21 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                     </div>
                                 </div>
 
-                                <div className="lg:col-span-7 h-full flex flex-col">
-                                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full min-h-[400px]">
-                                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10">
-                                            <div className="flex items-center gap-3">
+                                <div className="lg:col-span-7 min-w-0 flex flex-col">
+                                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full min-h-0">
+                                        <div className="px-3 py-4 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10">
+                                            <div className="flex items-center gap-2">
                                                 <div className="p-1.5 bg-slate-100 rounded-md">
-                                                    <TrendingUp className="w-4 h-4 text-slate-500" />
+                                                    <TrendingUp className="w-4 h-4 text-slate-700" />
                                                 </div>
                                                 <div>
-                                                    <h4 className="font-black text-slate-800 text-sm">Simulación del Plan</h4>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose de Pagos</p>
+                                                    <h4 className="font-black text-slate-800 text-sm">Plan de pagos</h4>
+                                                    <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Ciclo {cycleYear}</p>
                                                 </div>
                                             </div>
-                                            {amountN > 0 && termN > 0 && (
+                                            {amountN > 0 && validTerm && (
                                                 <div className="text-right">
-                                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Cuota Mensual</p>
+                                                    <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Primera cuota</p>
                                                     <p className="text-lg font-black text-emerald-600">
                                                         ${money(schedule.monthly)}
                                                     </p>
@@ -298,31 +301,31 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                             )}
                                         </div>
 
-                                        {amountN > 0 && termN > 0 ? (
-                                            <div className="flex-1 overflow-y-auto p-0">
-                                                <table className="w-full text-left border-collapse">
+                                        {amountN > 0 && validTerm ? (
+                                            <div className="min-w-0 overflow-x-auto">
+                                                <table className="w-full text-left border-collapse whitespace-nowrap tabular-nums [overflow-wrap:normal]">
                                                     <thead className="sticky top-0 bg-slate-50 shadow-sm z-[5]">
-                                                        <tr className="text-[9px] font-black text-slate-400 uppercase tracking-widest border-y border-slate-100">
-                                                            <th className="px-6 py-3">#</th>
-                                                            <th className="px-6 py-3 text-right">Capital</th>
-                                                            <th className="px-6 py-3 text-right">Interés</th>
-                                                            <th className="px-6 py-3 text-right">Total</th>
+                                                        <tr className="text-xs font-bold text-[#526357] border-y border-slate-100">
+                                                            <th className="px-2 py-3 sm:px-4">Mes</th>
+                                                            <th className="px-2 py-3 sm:px-4 text-right">Capital</th>
+                                                            <th className="px-2 py-3 sm:px-4 text-right">Interés</th>
+                                                            <th className="px-2 py-3 sm:px-4 text-right">Total</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-50 text-xs">
                                                         {schedule.rows.map((row) => (
                                                             <tr key={row.n} className="hover:bg-slate-50 transition-colors">
-                                                                <td className="px-6 py-3 font-bold text-slate-500">{row.n}</td>
-                                                                <td className="px-6 py-3 font-medium text-slate-500 text-right">${money(row.capital)}</td>
-                                                                <td className="px-6 py-3 font-medium text-slate-500 text-right">${money(row.interest)}</td>
-                                                                <td className="px-6 py-3 font-black text-slate-900 text-right">${money(row.total)}</td>
+                                                                <td className="px-2 py-3 sm:px-4 font-bold text-slate-700">{periodShortLabel(row.period).split(' ')[0]}</td>
+                                                                <td className="px-2 py-3 sm:px-4 font-medium text-slate-700 text-right">${money(row.capital)}</td>
+                                                                <td className="px-2 py-3 sm:px-4 font-medium text-slate-700 text-right">${money(row.interest)}</td>
+                                                                <td className="px-2 py-3 sm:px-4 font-black text-slate-900 text-right">${money(row.total)}</td>
                                                             </tr>
                                                         ))}
                                                         <tr className="bg-slate-50 font-black text-slate-800 border-t-2 border-slate-100">
-                                                            <td className="px-6 py-4">TOTAL</td>
-                                                            <td className="px-6 py-4 text-right">${amountN.toFixed(2)}</td>
-                                                            <td className="px-6 py-4 text-right text-emerald-600">+${money(schedule.totalInterest)}</td>
-                                                            <td className="px-6 py-4 text-right text-lg">${money(schedule.total)}</td>
+                                                            <td className="px-2 py-3 sm:px-4">Total</td>
+                                                            <td className="px-2 py-3 sm:px-4 text-right">${amountN.toFixed(2)}</td>
+                                                            <td className="px-2 py-3 sm:px-4 text-right text-emerald-600">+${money(schedule.totalInterest)}</td>
+                                                            <td className="px-2 py-3 sm:px-4 text-right text-sm">${money(schedule.total)}</td>
                                                         </tr>
                                                     </tbody>
                                                 </table>
@@ -340,26 +343,26 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                     </div>
 
                     {/* Footer */}
-                    <div className="px-8 py-5 border-t border-slate-100 bg-white flex justify-between items-center shrink-0 z-20">
-                        <div className="flex items-center gap-3 text-slate-400">
+                    <div data-cash-exit={requestData.userId ? undefined : true} className="px-3 py-3 sm:px-8 border-t border-slate-100 bg-white flex justify-between items-center shrink-0 z-20">
+                        <div className="hidden sm:flex items-center gap-3 text-slate-400">
                             <Info className="w-4 h-4" />
                             <p className="text-[10px] font-bold uppercase tracking-wider max-w-lg hidden sm:block">* Revisa los detalles antes de confirmar</p>
                         </div>
-                        <div className="flex gap-4">
+                        <div className="flex w-full sm:w-auto gap-2">
                             <button data-cash-exit
                                 type="button"
                                 onClick={onClose}
-                                className="px-6 py-3 text-xs font-black text-slate-500 hover:text-slate-800 hover:bg-slate-50 rounded-xl transition-all tracking-wide border border-transparent hover:border-slate-200"
+                                className="px-3 py-3 whitespace-nowrap text-sm font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-50 rounded-xl transition-all tracking-wide border border-transparent hover:border-slate-200"
                             >
-                                CANCELAR
+                                Cancelar
                             </button>
                             {requestData.userId && (
                                 <button
                                     onClick={onSubmitRequest}
-                                    disabled={amountN <= 0 || termN <= 0 || termTooLong || amountN > liquidity.availableLiquidity}
-                                    className="px-8 py-3 bg-slate-900 hover:bg-black text-white text-xs font-black rounded-xl shadow-lg shadow-slate-900/20 hover:shadow-xl hover:shadow-slate-900/30 transition-all flex items-center gap-2.5 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+                                    disabled={amountN <= 0 || !validTerm || amountN > liquidity.availableLiquidity}
+                                    className="flex-1 justify-center whitespace-nowrap px-3 py-3 bg-[#19472D] hover:bg-[#10301B] text-white text-sm font-bold rounded-xl shadow-lg shadow-slate-900/20 hover:shadow-xl hover:shadow-slate-900/30 transition-all flex items-center gap-2.5 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
                                 >
-                                    Crear Préstamo
+                                    Crear préstamo
                                     <ArrowRight className="w-4 h-4" />
                                 </button>
                             )}

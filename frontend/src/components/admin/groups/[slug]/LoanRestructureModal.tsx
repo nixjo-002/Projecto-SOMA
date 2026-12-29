@@ -1,3 +1,4 @@
+import { monthsLabel } from '@/lib/loanRequests';
 import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord } from '@/app/admin/groups/[slug]/types';
 import type { Fee } from '@/app/admin/groups/[slug]/types';
@@ -176,7 +177,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                                     </button>
                                     <div className="flex-1 text-center bg-slate-50 rounded-xl py-3 border border-slate-100">
                                         <span className="text-4xl font-black text-slate-800 tracking-tighter block leading-none">{newTerm}</span>
-                                        <span className="text-[10px] font-bold text-slate-400 block uppercase pt-1 tracking-wider">Meses</span>
+                                        <span className="text-[10px] font-bold text-slate-400 block uppercase pt-1 tracking-wider">{newTerm === 1 ? 'Mes' : 'Meses'}</span>
                                     </div>
                                     <button
                                         aria-label="Aumentar plazo"
@@ -201,7 +202,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                                 <p className="mb-6 text-sm font-medium text-slate-600">
                                     {!cycleYear || !validDate ? 'Falta el ciclo o la fecha del préstamo para calcular el plazo.'
                                         : !hasRoom ? 'No quedan vencimientos disponibles dentro del ciclo.'
-                                        : minTerm === maxTerm ? `Único plazo disponible de ${maxTerm} meses hasta diciembre de ${cycleYear}.`
+                                        : minTerm === maxTerm ? `El plazo de ${monthsLabel(maxTerm)} es el único que cabe en el ciclo de ${cycleYear}.`
                                         : `De ${minTerm} a ${maxTerm} meses. La última cuota debe vencer a más tardar en diciembre de ${cycleYear}.`}
                                 </p>
 
@@ -252,7 +253,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                                                 <p className="text-2xl font-black text-slate-400 decoration-slate-300 decoration-2 line-through opacity-70 sm:text-3xl">
                                                     ${(simulation.oldTotalQuota * loan.term_months).toFixed(2)}
                                                 </p>
-                                                <span className="text-xs font-bold text-slate-400">a {loan.term_months} meses</span>
+                                                <span className="text-xs font-bold text-slate-400">a {monthsLabel(loan.term_months)}</span>
                                             </div>
                                             <p className="text-[9px] font-bold text-slate-400 mt-1">
                                                 Capital Original: ${Number(loan.original_amount).toFixed(2)}
@@ -288,7 +289,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Saldo a Reestructurar</p>
                                             <div className="flex flex-wrap items-baseline gap-2">
                                                 <p className="break-all text-3xl font-black tracking-tighter text-slate-800 sm:text-4xl">${simulation.remainingPrincipal.toFixed(2)}</p>
-                                                <span className="text-sm font-bold text-slate-500">a {simulation.newRemainingMonths} meses</span>
+                                                <span className="text-sm font-bold text-slate-500">a {monthsLabel(simulation.newRemainingMonths)}</span>
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">

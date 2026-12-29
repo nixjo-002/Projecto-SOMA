@@ -1,3 +1,4 @@
+import { monthsLabel } from '@/lib/loanRequests';
 import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord, Member, Fee } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -69,7 +70,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                 key={loan.id}
                 className={`group rounded-2xl border transition-all hover:shadow-md ${isActive
                     ? 'bg-white border-emerald-200 border-l-4 border-l-emerald-500 shadow-sm'
-                    : 'bg-slate-50/80 border-slate-200 opacity-75 hover:opacity-100'}`}
+                    : 'bg-slate-50/80 border-slate-200 hover:bg-white'}`}
             >
                 <div className="p-3 sm:p-5">
                     <div className="flex items-start gap-3 sm:gap-4">
@@ -101,7 +102,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                                 </div>
                                 <div className="bg-slate-50 rounded-lg px-3 py-2">
                                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Plazo</p>
-                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>{term} meses</p>
+                                    <p className={`text-sm font-black ${isActive ? 'text-slate-800' : 'text-slate-500'}`}>{monthsLabel(term)}</p>
                                 </div>
                                 <div className="bg-slate-50 rounded-lg px-3 py-2">
                                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Total</p>
