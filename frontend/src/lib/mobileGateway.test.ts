@@ -1144,3 +1144,43 @@ it.each(['01', '12', '00', '13', '2025-01'])('consulta el mes de recepción %s s
     expect(fetchMock).toHaveBeenCalledTimes(2);
   }
 });
+
+describe('cargos del ciclo en Caja', () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const record = {...group, members:[{...group.members[0], id:member, status:'active'}],
+    modules_config:{fees:{enabled:true,amount:20,skipDecember:true},adminFee:{enabled:true,amount:0.5}}};
+  const charge = {id:'a', type:'fee',period:'2026-01',user_id:member, amount:20,paid_amount:21,fine_amount:1,status:'paid',due_date:'2026-01-10T15:00:00Z'};
+  async function call(action:string, body?:unknown, rows: unknown[] = [], role='admin') {
+    fetchMock.mockReset();
+    for (const data of [{active:true},record,rows,{created:1,systemTime:'2026-01-01T12:00:00Z'}])
+      fetchMock.mockResolvedValueOnce(Response.json(data));
+    const path = 'manage/groups/group/cycle/' + action;
+    const req = request(path, token('admin',role));
+    return mobileGateway(body ? new Request(req,{method:'POST',body:JSON.stringify(body)}) : req,path.split('/'));
+  }
+  it('reserva la creación al administrador general',async()=>{
+    expect((await call('editor',undefined,[],'user')).status).toBe(403);
+    expect((await call('confirm',{},[],'user')).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('impide duplicados y revalida al confirmar sin confiar en importes del teléfono',async()=>{
+    const {version,initial} = await (await call('editor')).json();
+    const plan = {...initial, feeMonths:[0], adminFeeMonths:[0]};
+    const {revision,total,already} = await (await call('preview',{version,plan},[charge])).json();
+    expect([total,already]).toEqual([0.5,1]);
+    expect((await call('confirm',{version,plan,revision},[])).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect((await call('confirm',{version,plan,revision,amount:10},[charge])).status).toBe(200);
+    const [url,options] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe('/groups/group-1/cycle-charges');
+    expect(JSON.parse(String(options?.body))).toEqual({feeMonths:['2026-01'],adminFeeMonths:['2026-01'],agasajo:false,members:[{userId:member,types:['fee','adminFee']}]});
+    for(const patch of [{feeMonths:[11]},{feeMonths:[0,0]},{members:{extra:['fee']}},{agasajo:true}])
+      expect((await call('preview',{version,plan:{...plan,...patch}})).status).toBe(409);
+  });
+  it('distingue multas cobradas y congeladas del ahorro',async()=>{
+    const result = await call('fees',undefined,[charge,{...charge,id:'b',type:'fine',amount:3,paid_amount:1,fine_amount:0,status:'partial'}],'user');
+    const {lines} = await result.json();
+    expect(lines[0]).toMatchObject({paid:2000,finePaid:100,pending:0});
+    expect(lines[1]).toMatchObject({paid:0,pending:0,finePaid:100,fine:200});
+  });
+});

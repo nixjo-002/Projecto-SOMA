@@ -1,3 +1,5 @@
+import { CycleBalances } from "./CycleBalances";
+import { CycleEditor } from "./CycleEditor";
 import { NativeVouchers } from "./NativeVouchers";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -34,7 +36,7 @@ type Props = {
 };
 
 export function NativeTools({ session, target, navigate, end }: Props) {
-  const { slug, events, history, period } = target;
+  const { slug, events, history, cycle, period } = target;
   const [menu, show] = useState<Menu>();
   const [error, fail] = useState("");
   const [attempt, retry] = useState(0);
@@ -43,14 +45,14 @@ export function NativeTools({ session, target, navigate, end }: Props) {
   const root = "manage/groups/" + slug;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      navigate(events || history ? cashToolsPath(slug, period) : groupPath(slug, "pagos"));
+      navigate(events || history || cycle ? cashToolsPath(slug, period) : groupPath(slug, "pagos"));
       return true;
     });
     return () => sub.remove();
-  }, [navigate, slug, events, history, period]);
+  }, [navigate, slug, events, history, cycle, period]);
   useEffect(() => {
     let live = true;
-    if (history || eventMonth) return;
+    if (cycle || history || eventMonth) return;
     api<Menu>(root + "/tools", session)
       .then((value) => {
         if (live) show(value);
@@ -63,7 +65,11 @@ export function NativeTools({ session, target, navigate, end }: Props) {
     return () => {
       live = false;
     };
-  }, [root, session, onEnd, attempt, eventMonth, history]);
+  }, [root, session, onEnd, attempt, eventMonth, history, cycle]);
+  if (cycle === "cycle") return <CycleEditor session={session} slug={slug} end={onEnd}
+    close={() => navigate(cashToolsPath(slug, period))} />;
+  if (cycle) return <CycleBalances session={session} slug={slug} period={period} admin={cycle === "management"} end={onEnd}
+    manage={m => navigate(cashToolsPath(slug, m) + "&tool=" + (cycle === "management" ? "admin" : "fees"))} />;
   if (history) return <NativeVouchers session={session} slug={slug} end={onEnd} />;
   if (eventMonth)
     return (
@@ -102,7 +108,7 @@ export function NativeTools({ session, target, navigate, end }: Props) {
     navigate(
       key === "capital"
         ? "/admin/groups/" + slug + "?tab=capital&period=" + selected
-        : cashToolsPath(slug, selected) + "&tool=" + key,
+        : cashToolsPath(slug, selected) + "&tool=" + (key === "fees" ? "contributions" : key === "admin" ? "management" : key),
     );
   }
   if (events)

@@ -234,10 +234,20 @@ referencia, concepto, mes de recepción o período cubierto. La ficha abre el mi
 Movimientos, con las multas incluidas en el importe de cada cargo. La anulación utiliza el
 flujo de revisión del socio con motivo y validación de la versión del pago. Para pagos sin
 reparto completo o sin socio vigente, la app muestra el detalle y bloquea la anulación.
-Las demás herramientas abren su panel existente sin volver a pedir la selección de herramienta.
+**Aportes y gestión.** La consulta nativa permite alternar mes y ciclo, buscar al socio y
+abrir cada cargo con sus multas y el acceso al pago. El agasajo se ve durante su plazo y
+se cuenta una sola vez en el año. Las cuotas de gestión distinguen el cobro al socio de
+la entrega a la administración.
+
+**Crear cargos.** El administrador de SOMA puede elegir conceptos, meses y socios. La
+vista previa usa el plan de la web en el servidor. Al confirmar, la pasarela compara la
+configuración, los socios y los cargos previstos antes de delegar la escritura en el
+servicio de grupos. El servicio recalcula bajo bloqueo y omite duplicados. La revisión
+y la escritura son peticiones distintas. La pasarela no bloquea cambios simultáneos
+entre la última comprobación y el inicio de la transacción.
 
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, cargos del ciclo, aportes, gestión, actividades, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, edición de vencimientos, borrado de cargos, entregas de gestión, actividades, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

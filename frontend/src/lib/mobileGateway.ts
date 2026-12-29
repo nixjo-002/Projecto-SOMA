@@ -1,3 +1,4 @@
+import { cycleBalances, cycleEditor, reviewCycle } from './mobileCycle';
 import { mobileVouchers } from './mobileVouchers';
 import { cashToolAccess } from './cashToolAccess';
 import { depositOptions, receiptDeposit, savingsActions } from './mobilePaymentOptions';
@@ -456,6 +457,35 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         lines: lines.map(line => ({ id: line.id, type: line.type, label: historyConcept(line), period: line.period,
           amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
       })) });
+    }
+    if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
+        && parts[3] === 'cycle' && parts.length === 5) {
+      const action = parts[4];
+      const balances = ['fees', 'admin'].includes(action);
+      if (!balances && claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
+      if (!(request.method === 'GET' && (balances || action === 'editor')) &&
+          !(request.method === 'POST' && ['preview', 'confirm'].includes(action)))
+        return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const id = encodeURIComponent(group.id);
+      const charges = await upstream('/charges/group/' + id);
+      if (balances) return json(cycleBalances(group, charges, new Date((await upstream('/time')).systemTime), action === 'admin'));
+      if (action === 'editor') return json(cycleEditor(group, charges));
+      let body: { plan?: unknown; version?: string; revision?: string };
+      try {
+        body = (await readJsonLimited(request, 256 * 1024) ?? {}) as typeof body;
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      const result = reviewCycle(group, charges, body.plan);
+      if (!result || result.version !== body.version) return json({ message: 'Actualiza los socios y los conceptos habilitados en el grupo.' }, 409);
+      if (action === 'preview') return json(result.preview);
+      if (!result.preview.fresh || result.preview.revision !== body.revision)
+        return json({ message: 'Los cargos o las condiciones cambiaron. Revisa la selección de nuevo.' }, 409);
+      const saved = await upstream('/groups/' + id + '/cycle-charges', { method: 'POST', body: JSON.stringify(result.payload) });
+      return json({ created: saved.created, existing: saved.existing, inactive: saved.inactive });
     }
     if (request.method === 'GET' && parts[0] === 'manage' && parts[1] === 'groups'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) &&
