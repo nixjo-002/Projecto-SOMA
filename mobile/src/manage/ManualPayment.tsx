@@ -8,7 +8,7 @@ import { requestId } from "../member/finance/input";
 import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useEffectEvent } from "react";
 import { View, Text, StyleSheet, Image, Keyboard, Modal } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import Tap from "../components/Tap";
@@ -26,13 +26,14 @@ import {
 } from "../member/finance/kit";
 import { money, shortDay, periodName } from "../member/format";
 import { SavingsPayment } from "./SavingsPayment";
-import { paymentWindow, periodBalances, cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
+import { initialPhotoSource, type PaymentSource, paymentWindow, periodBalances, cents, fillDue, lineError, quickAmount, paymentDistribution, savingsLines, type PaymentInfo } from "./paymentPlan";
 const dollars = (n: number) => money(n / 100);
 type Props = {
   session?: Session;
   slug?: string;
   member: string;
   period?: string;
+  source?: PaymentSource;
   initial?: string;
   demo?: PaymentInfo;
   context?: MobileReceipt;
@@ -124,6 +125,14 @@ export function ManualPayment(props: Props) {
       setPicking(false);
     }
   }
+  const launched = useRef(false);
+  const openPicker = useEffectEvent((camera: boolean) => void pick(camera));
+  useEffect(() => {
+    const source = initialPhotoSource(props.source, data, !!attempt, !!selected);
+    if (!source || launched.current || !session) return;
+    launched.current = true;
+    openPicker(source === "camera");
+  }, [props.source, data, attempt, selected, session]);
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
@@ -373,7 +382,6 @@ export function ManualPayment(props: Props) {
           </>
         ) : (
           <>
-            {allowSavings && <GhostButton label="Pagar con ahorro" onPress={() => setSavingsMode(true)} />}
             {!selected && (
               <View style={s.card}>
                 <Text style={s.name}>Foto del comprobante · Opcional</Text>
@@ -593,6 +601,7 @@ export function ManualPayment(props: Props) {
 
             </View>
             {!receipt && reviewButton}
+            {allowSavings && <GhostButton label="Pagar con ahorro" onPress={() => setSavingsMode(true)} />}
             {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={() => leave(() => props.onAdvanced?.(selected), "Abrir otras opciones")} />}
           </>
         ))}

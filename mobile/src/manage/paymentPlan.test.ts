@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { initialPhotoSource, paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -132,4 +132,25 @@ it("muestra enero en diciembre sin aplicar anticipos ni mezclar el periodo con e
 it("el segundo abono parte del saldo pendiente e incluye la multa solo una vez", () => {
   expect(periodBalances([{ ...line, base: 1000, fine: 25 }], { a: "10,25" }))
     .toEqual([{ period: "2027-01", assigned: 1025, remaining: 0 }]);
+});
+
+it("abre la fuente elegida solo con saldos verificados y sin un intento o comprobante previo", () => {
+  const info = { groupId: "g", name: "Ana", today, lines, receipts: [] };
+  for (const source of ["camera", "gallery"] as const) {
+    expect(initialPhotoSource(source, info, false, false)).toBe(source);
+    expect(initialPhotoSource(source, undefined, false, false)).toBeNull();
+    expect(initialPhotoSource(source, { ...info, groupId: undefined }, false, false)).toBeNull();
+    expect(initialPhotoSource(source, info, true, false)).toBeNull();
+    expect(initialPhotoSource(source, info, false, true)).toBeNull();
+    expect(initialPhotoSource(source, { ...info, lines: [] }, false, false)).toBeNull();
+  }
+  expect(initialPhotoSource("manual", info, false, false)).toBeNull();
+  expect(initialPhotoSource(undefined, info, false, false)).toBeNull();
+});
+
+it("permite adjuntar una foto al pago familiar sin asignar importes a los dependientes", () => {
+  const info = { groupId: "g", name: "Ana", today, lines: [], receipts: [],
+    family: { head: "a", people: [{ id: "b", name: "Luis", lines }] } };
+  expect(initialPhotoSource("gallery", info, false, false)).toBe("gallery");
+  expect(paymentDistribution(info, "a", 500, null).items).toEqual([]);
 });

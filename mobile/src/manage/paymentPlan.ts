@@ -131,3 +131,12 @@ export function periodBalances(lines: Line[], values: Record<string, string>) {
   }
   return [...months.values()].filter(month => month.assigned > 0 && month.remaining >= 0);
 }
+
+export type PaymentSource = "manual" | "camera" | "gallery";
+
+// Una consulta de un intento anterior nunca debe abrir el selector de fotos.
+export function initialPhotoSource(source: PaymentSource | undefined, info: PaymentInfo | undefined,
+  hasAttempt: boolean, hasReceipt: boolean) {
+  if (!source || source === "manual" || !info?.groupId || hasAttempt || hasReceipt) return null;
+  return info.lines.length || info.family?.people.some(person => person.lines.length) ? source : null;
+}
