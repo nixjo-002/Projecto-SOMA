@@ -2,7 +2,7 @@ import { ActionButton } from "../../components/ActionButton";
 import { field } from "../../components/FieldInput";
 import { InlineNotice } from "../../components/InlineNotice";
 import React, { useState } from "react";
-import { useWindowDimensions, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useWindowDimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { brand, display, radius, space, typography } from "../../brand";
@@ -15,6 +15,7 @@ import Tap from "../../components/Tap";
 
 export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onBack, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  if (!visible && Platform.OS === "android") return null;
   const close = () => {
     if (!busy) onClose();
   };

@@ -213,6 +213,9 @@ function Soma() {
     },
     [setSelected, setMemberId, signOut],
   );
+  const endAdminSession = useCallback(() => {
+    void invalidate("Tu sesión terminó. Vuelve a ingresar.");
+  }, [invalidate]);
   const handleError = useCallback(
     (error: unknown) => {
       if (error instanceof ApiError && error.status === 401)
@@ -359,7 +362,7 @@ function Soma() {
   if (session.role === "user") return <Redirect href="/socio" />;
 
   if (session.role === "admin" && params.mode !== "consultas")
-    return <AdminWorkspace session={session} error={error} busy={busy} onLogout={logout} onSessionEnd={() => void invalidate("Tu sesión terminó. Vuelve a ingresar.")} />;
+    return <AdminWorkspace session={session} error={error} busy={busy} onLogout={logout} onSessionEnd={endAdminSession} />;
 
   const charges = summary?.charges || [];
   const visible = charges

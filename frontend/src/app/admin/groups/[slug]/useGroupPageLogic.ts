@@ -16,6 +16,22 @@ export const useGroupPageLogic = () => {
     const searchParams = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const focusedMemberId = searchParams.get('member');
+
+    // Solo entre pestañas raíz de este grupo. Next sincroniza useSearchParams con
+    // replaceState sin desmontar la página ni añadir pasos al historial de Atrás.
+    useEffect(() => {
+        const switchTab = (event: Event) => {
+            const tab = (event as CustomEvent).detail;
+            if (!['overview', 'reportes', 'config'].includes(tab)) return;
+            if (location.pathname !== `/admin/groups/${params.slug}` ||
+                !/^\?tab=(overview|reportes|config)$/.test(location.search)) return;
+            window.history.replaceState(null, '', `?tab=${tab}`);
+            window.scrollTo(0, 0);
+            event.preventDefault();
+        };
+        window.addEventListener('soma:group-tab', switchTab);
+        return () => window.removeEventListener('soma:group-tab', switchTab);
+    }, [params.slug]);
     const { currentTime, now } = useTime();
     const stableDayKey = `${currentTime.getFullYear()}-${currentTime.getMonth() + 1}-${currentTime.getDate()}`;
 

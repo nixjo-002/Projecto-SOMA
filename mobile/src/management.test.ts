@@ -119,3 +119,37 @@ it("opens the native services panel only on its exact route", () => {
   expect(managementLocation(origin + "/admin/subscriptions", origin)?.panel).toBe("services");
   expect(validManagementPath("/admin/subscriptions/proof")).toBe(false);
 });
+
+describe("reutilización de pestañas de gestión", () => {
+  it("solo conserva el documento al cambiar pestañas raíz dentro del mismo grupo", async () => {
+    const { nextManagementPage } = await import("./management");
+    const page = { target: groupPath("sol", "overview"), revision: 2 };
+    const reports = groupPath("sol", "reportes");
+    const next = nextManagementPage(page, page.target, reports);
+    expect(next).toEqual({ target: reports, revision: 2 });
+    expect(nextManagementPage(next, reports, groupPath("sol", "config")).revision).toBe(2);
+    for (const target of [groupPath("luna", "config"), groupPath("sol", "pagos"), "/admin", reports + "&member=1"]) {
+      expect(nextManagementPage(page, page.target, target).revision).toBe(3);
+    }
+    expect(nextManagementPage(page, page.target + "&profile=1", reports).revision).toBe(3);
+  });
+
+  it("no envía credenciales ni cambia otro grupo y admite una web anterior", async () => {
+    const { groupTabScript } = await import("./management");
+    const target = groupPath("sol", "config");
+    expect(groupTabScript(origin, target + "&member=1")).toBeNull();
+    const script = groupTabScript(origin, target)!;
+    const run = new Function("location", "window", "CustomEvent", script);
+    const replaced: string[] = [];
+    const location = { origin, pathname: "/admin/groups/sol", replace: (path: string) => replaced.push(path) };
+    const events: string[] = [];
+    const web = { dispatchEvent: (event: CustomEvent) => { events.push(event.detail); return false; } };
+    run({ ...location, origin: "https://example.org" }, web, CustomEvent);
+    run({ ...location, pathname: "/admin/groups/luna" }, web, CustomEvent);
+    run(location, web, CustomEvent);
+    expect(events).toEqual(["config"]);
+    expect(replaced).toEqual([]);
+    run(location, { dispatchEvent: () => true }, CustomEvent);
+    expect(replaced).toEqual([target]);
+  });
+});

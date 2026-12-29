@@ -22,6 +22,7 @@ import {
   managementBackPath,
   managementLocation,
   managementPanels,
+  nextManagementPage,
   samePanel,
   validManagementPath,
 } from "../management";
@@ -85,7 +86,7 @@ export default function AdminWorkspace({
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
-    setPage(previous => ({ target: path, revision: previous.revision + 1 }));
+    setPage(previous => nextManagementPage(previous, location?.path, path));
   }
   const nativeGroups = location?.path === "/admin/groups";
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
@@ -150,7 +151,7 @@ export default function AdminWorkspace({
       {!native && (
         <ManagementView
           session={session}
-          key={page.revision}
+          key={session.sessionId + ":" + page.revision}
           target={page.target}
           requestKey="panel"
           onNavigate={observeWeb}

@@ -21,14 +21,14 @@ function Corner({ side }: { side: "left" | "right" }) {
   );
 }
 
-export default function DotTexture({ corners = "right" }: { corners?: "right" | "both" }) {
+export default React.memo(function DotTexture({ corners = "right" }: { corners?: "right" | "both" }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
       <Corner side="right" />
       {corners === "both" ? <Corner side="left" /> : null}
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   dot: { position: "absolute", width: 3, height: 3, borderRadius: 1.5, backgroundColor: brand.gold, opacity: 0.35 },

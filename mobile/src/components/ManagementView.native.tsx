@@ -12,7 +12,7 @@ import { statementPdf } from "../manage/statementPdf";
 import WebView from "react-native-webview";
 import { apiOrigin, type Session } from "../api";
 import { managementSessionStatus } from "../managementSession";
-import { managementHandoff, managementLocation } from "../management";
+import { groupTabScript, managementHandoff, managementLocation } from "../management";
 import { appFeelScript } from "../webPanel";
 import { brand, typography } from "../brand";
 import { ActionButton } from "./ActionButton";
@@ -64,7 +64,11 @@ export default function ManagementView({
   const web = useRef<WebView>(null);
   // La sesión web admite Caja como destino inicial. El detalle de revisión
   // se abre con la cookie ya verificada, sin ampliar la lista de rutas del servidor.
-  const handoff = managementHandoff(target);
+  // El POST de sesión solo cambia al abrir un documento o al reintentar.
+  const [entry, setEntry] = useState(target);
+  const handoff = managementHandoff(entry);
+  const previousTarget = useRef(target);
+  const switching = useRef<string | null>(null);
   const [opening, setOpening] = useState(true);
   const redirected = useRef(false);
   const canGoBack = useRef(false);
@@ -89,6 +93,30 @@ export default function ManagementView({
     const timer = setTimeout(() => setFailed(true), 20000);
     return () => clearTimeout(timer);
   }, [opening, failed, retry]);
+  useEffect(() => {
+    if (previousTarget.current === target) return;
+    previousTarget.current = target;
+    const script = groupTabScript(new URL(apiOrigin).origin, target);
+    const reopen = () => {
+      switching.current = null;
+      redirected.current = false;
+      setEntry(target);
+      setOpening(true);
+      setFailed(false);
+      setRetry(value => value + 1);
+    };
+    if (opening || failed || !web.current || !script) {
+      reopen();
+      return;
+    }
+    switching.current = target;
+    web.current.injectJavaScript(script);
+    // Una vista suspendida o una web anterior puede no confirmar la navegación.
+    const timer = setTimeout(() => {
+      if (switching.current === target) reopen();
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [target, opening, failed]);
   const source = useMemo(
     () => ({
       uri: apiOrigin + "/api/mobile-session",
@@ -141,7 +169,8 @@ export default function ManagementView({
         return;
       }
       // Un redireccionamiento inicial no puede cambiar la pestaña que se acaba de pedir.
-      if (opening && parsed.pathname + parsed.search !== target) return;
+      if ((opening || switching.current) && parsed.pathname + parsed.search !== target) return;
+      switching.current = null;
       if (active && isKnownLocation(url)) {
         onNavigate(url);
       }
@@ -282,6 +311,8 @@ export default function ManagementView({
             label="Reintentar"
             onPress={() => {
               redirected.current = false;
+              switching.current = null;
+              setEntry(target);
               setOpening(true);
               setFailed(false);
               setRetry((value) => value + 1);

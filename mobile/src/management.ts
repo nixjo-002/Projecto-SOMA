@@ -125,3 +125,22 @@ export function managementHandoff(target: string) {
 export function samePanel(current: ReturnType<typeof managementLocation>, target: string) {
   return current?.path === target;
 }
+
+const webTab = /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})\?tab=(overview|reportes|config)$/;
+
+/** Una ficha, un formulario o un cambio de grupo siempre abren un documento nuevo. */
+export function nextManagementPage(page: { target: string; revision: number }, current: string | undefined, target: string) {
+  const group = webTab.exec(target)?.[1];
+  const reuse = group && page.target === current && webTab.exec(page.target)?.[1] === group;
+  return { target, revision: reuse ? page.revision : page.revision + 1 };
+}
+
+export function groupTabScript(origin: string, target: string) {
+  const match = webTab.exec(target);
+  if (!match) return null;
+  return `(function(){
+    if (location.origin !== ${JSON.stringify(origin)} || location.pathname !== ${JSON.stringify("/admin/groups/" + match[1])}) return;
+    var event = new CustomEvent("soma:group-tab", {detail: ${JSON.stringify(match[2])}, cancelable: true});
+    if (window.dispatchEvent(event)) location.replace(${JSON.stringify(target)});
+  })();true;`;
+}

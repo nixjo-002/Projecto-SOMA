@@ -9,7 +9,7 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { cashToolsPath, samePanel, groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
+import { cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, managementLocation, paymentPath } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, typography } from "../../../brand";
@@ -22,7 +22,7 @@ import { ActionButton } from "../../../components/ActionButton";
 // Administrador de UN grupo (docs/admin-de-grupo.md): un socio marcado «Admin» abre aquí el panel
 // web de ese grupo con su propia sesión. Qué puede hacer lo decide el backend (y la web esconde lo
 // demás: configuración y reloj en solo lectura); la app solo pone las cuatro pestañas y el «volver».
-// Igual que la gestión principal, cada apertura nativa queda aislada de la anterior.
+// Solo se reutiliza la página al cambiar entre pestañas web del mismo grupo.
 export default function GroupAdminScreen() {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
@@ -101,7 +101,7 @@ export default function GroupAdminScreen() {
   function open(path: string) {
     if (samePanel(location, path)) return;
     setObserved(apiOrigin + path);
-    setPage(previous => ({ target: path, revision: previous.revision + 1 }));
+    setPage(previous => nextManagementPage(previous, location?.path, path));
   }
   const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
@@ -120,7 +120,7 @@ export default function GroupAdminScreen() {
       {!parent && location?.tab === "reportes" && location.group && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       {!cash.visible && (
         <ManagementView
-          key={page.revision}
+          key={session.sessionId + ":" + page.revision}
           session={session}
           target={page.target}
           requestKey={`group-admin-${safeSlug}`}

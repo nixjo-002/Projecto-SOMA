@@ -48,7 +48,7 @@ export function ManagementNav({ tabs, active, open, bottom = 0 }: {
       {tabs.map(item => {
         const selected = item.id === active;
         return (
-          <Tap key={item.id} accessibilityRole="tab" accessibilityLabel={item.label}
+          <Tap key={item.id} accessibilityRole="tab" android_ripple={{ color: "#204B2820" }} accessibilityLabel={item.label}
             accessibilityState={{ selected }} onPress={() => open(item.path)} style={styles.tab}>
             <View style={[styles.icon, selected && styles.selected]}>
               <Ionicons name={item.icon} size={22} color={selected ? brand.forest : brand.muted} />

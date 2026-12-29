@@ -36,6 +36,7 @@ export function ModuleBar<T extends string>({
           <Tap
             key={id}
             accessibilityRole="tab"
+            android_ripple={{ color: "#204B2820" }}
             accessibilityLabel={title}
             accessibilityState={{ selected: on }}
             onPress={() => select(id)}
