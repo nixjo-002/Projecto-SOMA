@@ -6,6 +6,7 @@ import { useMobileAdminShell } from '@/components/admin/MobileAdminShell';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, CircleDollarSign, X } from 'lucide-react';
+import MobileReports from './MobileReports';
 import GeneralSummaryTab from './GeneralSummaryTab';
 import Skeleton from '@/components/ui/LoadingSkeleton';
 import { lazyComponent } from '@/components/ui/lazyComponent';
@@ -100,7 +101,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
       </div>
       )}
 
-      <GeneralSummaryTab groupId={groupId} cycleYear={cycleYear} groupConfig={groupConfig} annualAction={
+      {embedded ? <MobileReports key={groupId + cycleYear} groupId={groupId} year={cycleYear} loans={loansEnabled} annualAction={
         <button type="button" onClick={event => openAnnual(event.currentTarget)}
           className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white p-4 text-left text-[#1E4D2B]">
           <CircleDollarSign size={22} aria-hidden />
@@ -110,7 +111,7 @@ export default function ReportsTab({ groupId, cycleYear, groupConfig, loansEnabl
           </span>
           <ArrowUpRight size={18} aria-hidden />
         </button>
-      } />
+      } /> : <GeneralSummaryTab groupId={groupId} cycleYear={cycleYear} groupConfig={groupConfig} />}
 
       {annualOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[90] flex items-stretch justify-center bg-slate-950/70 sm:p-4 lg:p-6" onMouseDown={(event) => {

@@ -144,7 +144,7 @@ function Read<T>({
         return;
       }
       // Al revalidar una sección visible, conserva sus filtros mientras llega el nuevo dato.
-      if ((!cache && !pages) || session.offline || (force && retry > 0)) setResult(undefined);
+      if (session.offline || (force && retry > 0)) setResult(undefined);
       const task = cache
         ? loadWithCopy<T>(
             path,
@@ -232,8 +232,10 @@ export function Overview({ data: d, personal }: { data: Summary; personal?: Pers
   const { loans: l, activities: a, sources: b } = d;
   const [month, choose] = useState("");
   const [metric, select] = useState("");
-  const max = Math.max(0, ...d.months.map((m) => m.amount));
-  const selected = d.months.find((m) => m.period === month);
+  const months = d.months.filter(m => m.period.startsWith(d.year + "-"));
+  const outside = d.months.filter(m => !m.period.startsWith(d.year + "-") && m.amount !== 0);
+  const max = Math.max(0, ...months.map((m) => m.amount));
+  const selected = months.find((m) => m.period === month);
   const items = [
     { key: "interest", icon: "trending-up-outline", label: "Intereses cobrados", value: l.interest },
     { key: "gain", icon: "storefront-outline", label: "Utilidad de actividades", value: a.gain },
@@ -243,15 +245,18 @@ export function Overview({ data: d, personal }: { data: Summary; personal?: Pers
       <Hero style={{ gap: 10 }}>
         <View style={s.row}>
           <View style={{ flex: 1 }}>
-            <Eyebrow light>Entradas del ciclo</Eyebrow>
+            <Eyebrow light>Entradas del grupo</Eyebrow>
           </View>
           <Text style={s.heroText}>{d.year}</Text>
         </View>
         <BigMoney value={d.inflows} light size={38} />
+        {outside.map(m => <Text key={m.period} style={s.heroText}>
+          Incluye {money(m.amount)} de {periodName(m.period)}, fuera del gráfico de {d.year}.
+        </Text>)}
         {max > 0 ? (
           <>
             <View style={{ flexDirection: "row", gap: 2 }}>
-              {d.months.map((m) => {
+              {months.map((m) => {
                 const active = m.period === month;
                 return (
                   <Tap
@@ -292,7 +297,7 @@ export function Overview({ data: d, personal }: { data: Summary; personal?: Pers
             </View>
           </>
         ) : (
-          <Text style={s.heroText}>El gráfico mensual aparecerá con el primer ingreso.</Text>
+          <Text style={s.heroText}>Sin entradas de enero a diciembre de {d.year}.</Text>
         )}
       </Hero>
       <View style={{ flexDirection: "row", gap: 10 }}>
@@ -622,7 +627,7 @@ function CashReport({ data, vouchers }: { data: NonNullable<Summary["audit"]>; v
         <View style={s.row}>
           <Ionicons name={alerts.length ? "alert-circle-outline" : "checkmark-circle-outline"} size={23}
             color={alerts.length ? "#945715" : brand.forest} />
-          <Text style={[s.label, { flex: 1 }]}>{alerts.length ? "Por revisar" : "Registros sin descuadres"}</Text>
+          <Text style={[s.label, { flex: 1 }]}>{alerts.length ? "Por revisar" : "Registros sin diferencias"}</Text>
         </View>
         {alerts.map(alert => <Text key={alert} style={s.text}>{alert}</Text>)}
         {!!residual && <Text style={s.fine}>Diferencia pendiente {money(residual)}</Text>}
@@ -643,22 +648,6 @@ function CashReport({ data, vouchers }: { data: NonNullable<Summary["audit"]>; v
             "Capital sin gestión": c.cash,
           }} />
           <Text style={s.small}>La gestión entregada ya salió de caja. Se suma aquí para evitar descontarla dos veces.</Text>
-        </Detail>
-        <Detail title="Cálculo del capital sin gestión">
-          <Lines
-            values={{
-              "Recaudado computable": c.totalCollected,
-              Ventas: c.externalSales,
-              "Movimientos netos": c.movementsNet,
-              Préstamos: -c.totalLent,
-              Actividades: -c.totalInvested,
-              "Entregas de cierre": -c.closeoutPayouts,
-              Retiros: -c.withdrawalsDelivered,
-              "Gestión adelantada": -c.adminFeeAdvances,
-              "Multas SOMA": -c.somaFines,
-              "Capital sin gestión": c.cash,
-            }}
-          />
         </Detail>
         <Detail title="Entradas y salidas de caja">
           <Lines
@@ -791,6 +780,7 @@ function Financing({ data, session, slug, example }: ReportProps) {
     </>
   );
 }
+// Vista de demostración sin sesión de administración.
 export function AdminReport(props: ReportProps) {
   const [tab, set] = useState("cash");
   const { data } = props;
@@ -817,37 +807,35 @@ export function AdminReport(props: ReportProps) {
     </>
   );
 }
-export function AdminResults({ slug, session }: { slug: string; session: Session }) {
-  const [open, set] = useState(false);
+const reportTitles = { cash: "Comprobar saldo", funding: "Origen de los fondos", summary: "Resultados del grupo" };
+export type ReportScreen = keyof typeof reportTitles;
+
+export function AdminResults({ slug, session, screen, onClose }: {
+  slug: string; session: Session; screen: ReportScreen; onClose: () => void;
+}) {
   const [revision, refresh] = useState(0);
   return (
-    <>
-      <Tap accessibilityRole="button" accessibilityLabel="Abrir resultados y conciliación del ciclo"
-        onPress={() => set(true)} style={[s.row, { backgroundColor: "white", paddingHorizontal: 16, paddingVertical: 12, minHeight: 56, borderBottomWidth: 1, borderColor: brand.line }]}>
-        <Ionicons name="bar-chart-outline" size={22} color={brand.forest} />
-        <Text style={[s.label, { color: brand.forest, flex: 1 }]}>Resultados y conciliación</Text>
-        <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-      </Tap>
-      <Sheet fullHeight visible={open} title="Resultados y conciliación" onClose={() => set(false)}>
-        {open && (
-          <Read<Summary> key={slug} session={session} refresh={revision} path={"manage/results/" + slug}>
-            {(d) => <>
-              <View style={s.row}>
-                <Text style={[s.small, { flex: 1 }]}>Ciclo {d.year} · Todo el grupo</Text>
-                <Tap accessibilityRole="button" accessibilityLabel="Actualizar resultados" onPress={() => refresh(n => n + 1)}
-                  style={[s.row, { minHeight: 44, paddingHorizontal: 8 }]}>
-                  <Ionicons name="refresh-outline" size={17} color={brand.forest} />
-                  <Text style={[s.small, { color: brand.forest, fontWeight: "700" }]}>Actualizar</Text>
-                </Tap>
-              </View>
-              <AdminReport data={d} session={session} slug={slug} />
-            </>}
-          </Read>
-        )}
-      </Sheet>
-    </>
+    <Sheet fullHeight visible title={reportTitles[screen]} onClose={onClose}>
+      <Read<Summary> key={slug} session={session} refresh={revision} path={"manage/results/" + slug}>
+        {(d) => <>
+          <View style={s.row}>
+            <Text style={[s.small, { flex: 1 }]}>Ciclo {d.year} · Todo el grupo</Text>
+            <Tap accessibilityRole="button" accessibilityLabel="Actualizar resultados" onPress={() => refresh(n => n + 1)}
+              style={[s.row, { minHeight: 44, paddingHorizontal: 8 }]}>
+              <Ionicons name="refresh-outline" size={17} color={brand.forest} />
+              <Text style={[s.small, { color: brand.forest, fontWeight: "700" }]}>Actualizar</Text>
+            </Tap>
+          </View>
+          {screen === "summary" ? <Overview data={d} /> :
+            screen === "funding" ? <Financing data={d} session={session} slug={slug} /> :
+            d.audit ? <CashReport data={d.audit} vouchers={d.sources.vouchers} /> :
+            <Text style={s.text}>Conciliación no disponible.</Text>}
+        </>}
+      </Read>
+    </Sheet>
   );
 }
+
 export function Closing({
   d,
   year,

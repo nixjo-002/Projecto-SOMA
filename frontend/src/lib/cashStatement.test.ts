@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry } from './cashStatement';
+import { filteredNet, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry } from './cashStatement';
 
 const e = (id: string, kind: CashEntry['kind'], day: string, amount: number, balanceAfter: number, month = day.slice(0, 7)): CashEntry =>
     ({ id, kind, month, day, at: `${day}T12:00:00.000`, amount, balanceAfter, title: id });
@@ -38,7 +38,7 @@ describe('estado de cuenta de la caja', () => {
     });
 
     it('resume el mes por tipo en centavos', () => {
-        expect(cashMonthBreakdown(entries, '2026-12')).toEqual({ members: 20.1, loans: 0, unofficialIn: 100, unofficialOut: 0, closeout: 0, adminFee: 0, somaFines: 0 });
+        expect(cashMonthBreakdown(entries, '2026-12')).toEqual({ members: 20.1, loans: 0, unofficialIn: 100, unofficialOut: 0, closeout: 0, adminFee: 0, somaFines: 0, investments: 0, withdrawals: 0, sales: 0 });
         expect(cashMonthBreakdown(entries, '2026-11')).toMatchObject({ members: 20, loans: 500, unofficialOut: 150 });
     });
 
@@ -83,4 +83,15 @@ describe('multa pegada a su pago', () => {
         expect(cashDays(entries, '2026-12', 'adminFee').flatMap((d) => d.rows.map((r) => r.id))).toEqual(['v:1']);
         expect(cashMonthBreakdown(entries, '2026-12').somaFines).toBe(3);
     });
+});
+
+it('suma coincidencias sin arrastrar el cobro que acompaña a una multa', () => {
+    const rows = [
+        e('v', 'payment', '2026-12-01', 12, 12),
+        { ...e('fine', 'soma_fines', '2026-12-01', -2, 10), parentId: 'v' },
+        e('sale', 'sale', '2026-12-02', 5.05, 15.05),
+        e('out', 'withdrawal', '2026-12-02', -5, 10.05),
+    ];
+    expect(filteredNet(cashDays(rows, '2026-12', 'adminFee'), 'adminFee')).toBe(-2);
+    expect(filteredNet(cashDays(rows, '2026-12', 'capital'), 'capital')).toBe(0.05);
 });

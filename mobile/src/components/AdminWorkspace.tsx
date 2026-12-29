@@ -3,7 +3,6 @@ import { ActionButton } from "./ActionButton";
 import { InlineNotice } from "./InlineNotice";
 import { Sheet } from "../member/finance/kit";
 import { brand, typography } from "../brand";
-import { AdminResults } from "../member/GroupResults";
 import React, { useState } from "react";
 import {
   StyleSheet,
@@ -150,7 +149,6 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
-      {location?.tab === "reportes" && !detail.has("member") && location.group && !toolBack && <AdminResults key={location.group} session={session} slug={location.group} />}
       {!native && (
         <ManagementView
           session={session}

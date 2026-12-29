@@ -4,7 +4,7 @@
 import { fromCents, toCents } from '@/utils/money';
 
 export type CashEntryKind = 'payment' | 'loan' | 'movement_in' | 'movement_out' | 'movement_recovery' | 'closeout_payout' | 'closeout_reversal'
-    | 'admin_fee_payout' | 'admin_fee_reversal' | 'soma_fines';
+    | 'admin_fee_payout' | 'admin_fee_reversal' | 'soma_fines' | 'sale' | 'investment' | 'withdrawal';
 
 export interface CashEntry {
     id: string;
@@ -29,14 +29,15 @@ export interface CashMonth { month: string; opening: number; closing: number; in
 
 export interface CashStatementData { year: number; entries: CashEntry[]; months: CashMonth[]; balance: number }
 
-export type CashFilter = 'all' | 'members' | 'loans' | 'unofficial' | 'adminFee' | 'closeout';
+export type CashFilter = 'all' | 'members' | 'loans' | 'unofficial' | 'adminFee' | 'closeout' | 'capital';
 
 export const CASH_FILTERS: { value: CashFilter; label: string }[] = [
     { value: 'all', label: 'Todos' },
     { value: 'members', label: 'Pagos de socios' },
-    { value: 'loans', label: 'Préstamos' },
-    { value: 'unofficial', label: 'No oficiales' },
+    { value: 'loans', label: 'Desembolsos' },
+    { value: 'unofficial', label: 'Otros movimientos' },
     { value: 'adminFee', label: 'Gestión y SOMA' },
+    { value: 'capital', label: 'Actividades y retiros' },
     { value: 'closeout', label: 'Cierre' },
 ];
 
@@ -46,6 +47,7 @@ export function matchesCashFilter(entry: CashEntry, filter: CashFilter): boolean
         case 'loans': return entry.kind === 'loan';
         case 'unofficial': return entry.kind === 'movement_in' || entry.kind === 'movement_out' || entry.kind === 'movement_recovery';
         case 'adminFee': return entry.kind === 'admin_fee_payout' || entry.kind === 'admin_fee_reversal' || entry.kind === 'soma_fines';
+        case 'capital': return ['sale', 'investment', 'withdrawal'].includes(entry.kind);
         case 'closeout': return entry.kind === 'closeout_payout' || entry.kind === 'closeout_reversal';
         default: return true;
     }
@@ -98,6 +100,9 @@ export function cashMonthBreakdown(entries: CashEntry[], month: string) {
         .filter((e) => e.month === month && kinds.includes(e.kind))
         .reduce((total, e) => total + Math.abs(toCents(e.amount)), 0));
     return {
+        sales: sum(['sale']),
+        investments: sum(['investment']),
+        withdrawals: sum(['withdrawal']),
         members: sum(['payment']),
         loans: sum(['loan']),
         unofficialIn: sum(['movement_in', 'movement_recovery']),
@@ -108,4 +113,16 @@ export function cashMonthBreakdown(entries: CashEntry[], month: string) {
         // Multas que pasan al Fondo SOMA (docs/multas-al-fondo-soma.md).
         somaFines: sum(['soma_fines']),
     };
+}
+
+// Una multa adjunta aporta contexto a su pago. Al filtrar, sumar solo las
+// operaciones del tipo elegido, sin arrastrar el importe de la fila padre.
+export function filteredNet(days: ReturnType<typeof cashDays>, filter: CashFilter) {
+  let cents = 0;
+  for (const day of days) for (const row of day.rows) {
+    for (const item of [row, ...row.attached]) {
+      if (matchesCashFilter(item, filter)) cents += toCents(item.amount);
+    }
+  }
+  return fromCents(cents);
 }

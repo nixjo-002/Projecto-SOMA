@@ -60,3 +60,15 @@ Conservar la reutilización actual. Antes de integrar la conciliación, medir la
 2. Conciliar fuentes y fechas de corte. Mantener separadas las cifras de efectivo, capital, obligaciones y flujo. Comprobar anticipos, liquidaciones, devoluciones, multas y movimientos de actividades.
 3. Unificar formularios y navegación sin eliminar las funciones especializadas. Revisar tamaños de texto, retorno de Android, carga lenta y conservación de filtros.
 4. Validar el cierre completo en un grupo de prueba aislado, sin envíos externos. Volver a medir el recorrido en el Redmi antes de considerar terminada la reorganización.
+
+## Resolución en la copia local
+
+El informe de la APK usa ahora una lectura consistente del ciclo y calcula la apertura con movimientos anteriores a enero. El dato de caja esperado incluye el historial registrado. La cobertura y las cuotas pendientes se calculan a partir de cargos vigentes. La diferencia de emisión se conserva en conciliación. El saldo de caja y el capital coincidieron con Resultados en los tres grupos comprobados.
+
+Se añadió la migración `1798333300000_liquidity-recovery`. Aplicarla antes de desplegar el backend en otro entorno. Las salidas antiguas continúan admitiendo devoluciones. Las nuevas se registran como gasto salvo que se active «Me lo van a devolver». El servidor comprueba la fecha en Ecuador, el período y el ciclo. Las cifras de inversiones, ventas y retiros se incorporan al reporte móvil. La consulta tradicional sigue disponible para otros consumidores.
+
+El recorrido en el Redmi local incluyó Resumen, Comprobar saldo, Movimientos, salida con y sin devolución, consulta de ajustes, Año, resultados, actualización con filtro de financiación y regreso desde cierre con el botón Atrás. El control de financiación se oculta en grupos sin préstamos ni actividades. No se enviaron formularios de dinero en el teléfono.
+
+Con tablas PostgreSQL temporales, un grupo ficticio y notificaciones desconectadas se verificaron una devolución parcial y otra final, el rechazo de devolver un gasto definitivo, la aprobación de cierre, una entrega parcial, su reversión y una entrega completa. El pendiente final fue cero y se revirtió la transacción. Los escenarios de reintento de aviso se cubrieron con pruebas automatizadas.
+
+En el grupo de mayor historial se pasó de dos solicitudes y 33 llamadas a la base a una solicitud y 25 llamadas, incluidas las de control de la transacción. El cambio entre meses y pestañas utiliza la misma respuesta. Son recuentos de llamadas, sin inferir un porcentaje de mejora de latencia. Quedan fuera de la verificación manual el lector de pantalla, la fuente ampliada y la pérdida de red durante una operación.

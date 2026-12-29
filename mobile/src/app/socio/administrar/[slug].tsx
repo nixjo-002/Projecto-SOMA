@@ -1,4 +1,3 @@
-import { AdminResults } from "../../../member/GroupResults";
 import React, { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -120,7 +119,6 @@ export default function GroupAdminScreen() {
       {cash.visible ? (
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, "pagos", id))} onPay={pay} onSessionEnd={end} />
       ) : null}
-      {!parent && location?.tab === "reportes" && location.group && !toolBack && <AdminResults key={location.group} session={session} slug={safeSlug} />}
       {!cash.visible && (
         <ManagementView
           key={session.sessionId + ":" + page.revision}

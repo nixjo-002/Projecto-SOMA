@@ -1,3 +1,4 @@
+import { AdminResults, type ReportScreen } from "../member/GroupResults";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -68,12 +69,15 @@ export default function ManagementView({
   active = true,
 }: ManagementViewProps) {
   const web = useRef<WebView>(null);
+  const [report, showReport] = useState<{ screen: ReportScreen; target: string } | null>(null);
+  const reportLocation = managementLocation(new URL(target, apiOrigin).href, apiOrigin);
   // La sesión web admite Caja como destino inicial. El detalle de revisión
   // se abre con la cookie ya verificada, sin ampliar la lista de rutas del servidor.
   // El POST de sesión solo cambia al abrir un documento o al reintentar.
   const [entry, setEntry] = useState(target);
   const handoff = managementHandoff(entry);
   const previousTarget = useRef(target);
+  if (report && (!active || target !== report.target)) showReport(null);
   const switching = useRef<string | null>(null);
   const [opening, setOpening] = useState(true);
   const redirected = useRef(false);
@@ -199,6 +203,9 @@ export default function ManagementView({
   }
   return (
     <View style={s.fill}>
+      {active && report && reportLocation?.tab === "reportes" && reportLocation.group && (
+        <AdminResults slug={reportLocation.group} session={session} screen={report.screen} onClose={() => showReport(null)} />
+      )}
       <WebView
         key={`${requestKey}-${retry}`}
         ref={web}
@@ -224,10 +231,18 @@ export default function ManagementView({
         setSupportMultipleWindows
         applicationNameForUserAgent={userAgentSuffix}
         injectedJavaScriptBeforeContentLoaded={appFeelScript(new URL(apiOrigin).origin) + (beforeContentScript ?? "")}
-        injectedJavaScript={`if(location.origin===${JSON.stringify(new URL(apiOrigin).origin)})window.__somaStatement=true;` + navigationScript}
+        injectedJavaScript={`if(location.origin===${JSON.stringify(new URL(apiOrigin).origin)}){window.__somaStatement=true;window.__somaReports=true;}` + navigationScript}
         onMessage={(event) => {
           try {
             const message = JSON.parse(event.nativeEvent.data);
+            if (message.type === "soma.report" && active && reportLocation?.tab === "reportes" &&
+                new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&
+                isKnownLocation(currentPage.current) &&
+                managementLocation(currentPage.current, apiOrigin)?.group === reportLocation.group &&
+                (message.screen === "cash" || message.screen === "summary" || message.screen === "funding")) {
+              showReport({ screen: message.screen, target });
+              return;
+            }
             if (message.type === "soma.cashTool" && onCashTool && active &&
                 typeof message.open === "boolean" &&
                 new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&

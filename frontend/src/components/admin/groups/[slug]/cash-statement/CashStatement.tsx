@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, Gift, HandCoins, Landmark, Minus, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { BalanceChart } from '@/components/admin/personal/BalanceChart';
-import { CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry, type CashFilter, type CashStatementData } from '@/lib/cashStatement';
+import { matchesCashFilter, filteredNet, CASH_FILTERS, cashDays, cashMonthBreakdown, cashMonthSeries, type CashEntry, type CashFilter, type CashStatementData } from '@/lib/cashStatement';
 
 // Estado de cuenta de la caja del grupo, como la app del banco: lo que pagan los socios, lo que
 // sale para préstamos y los movimientos no oficiales, cada uno con el saldo que dejó. El saldo al
@@ -21,6 +21,9 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString
 const ecuadorToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const KIND_STYLE: Record<CashEntry['kind'], { icon: typeof Wallet; box: string }> = {
+    sale: { icon: Plus, box: 'bg-emerald-50 text-emerald-700' },
+    investment: { icon: ArrowUpRight, box: 'bg-rose-50 text-rose-700' },
+    withdrawal: { icon: ArrowUpRight, box: 'bg-rose-50 text-rose-700' },
     payment: { icon: ArrowDownLeft, box: 'bg-emerald-50 text-emerald-700' },
     loan: { icon: HandCoins, box: 'bg-sky-50 text-sky-700' },
     movement_in: { icon: Plus, box: 'bg-teal-50 text-teal-700' },
@@ -36,6 +39,7 @@ const KIND_STYLE: Record<CashEntry['kind'], { icon: typeof Wallet; box: string }
 function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in' | 'out'; groupId: string; month: string; onClose: () => void; onSaved: () => void }) {
     const today = ecuadorToday();
     const lastDay = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const [recoverable, setRecoverable] = useState(false);
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
     const [date, setDate] = useState(today.startsWith(month) ? today : lastDay < today ? lastDay : `${month}-01`);
@@ -52,7 +56,7 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 // Mediodía de Ecuador: el día elegido no cambia al guardarse en hora UTC.
-                body: JSON.stringify({ type, amount: Number(amount), description: description.trim(), period: date.slice(0, 7), date: `${date}T17:00:00.000Z` }),
+                body: JSON.stringify({ type, recoverable: !inflow && recoverable, amount: Number(amount), description: description.trim(), period: date.slice(0, 7), date: `${date}T17:00:00.000Z` }),
             });
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || 'No se pudo registrar.');
             toast.success(inflow ? 'Ingreso registrado.' : 'Salida registrada.');
@@ -72,13 +76,17 @@ function MovementDialog({ type, groupId, month, onClose, onSaved }: { type: 'in'
             <form onSubmit={submit} role="dialog" aria-modal="true" aria-label={inflow ? 'Registrar ingreso a la caja' : 'Registrar salida de la caja'} className="relative w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
                 <div>
                     <h3 className="font-display text-lg font-semibold text-[#13251A]">{inflow ? 'Ingreso a la caja' : 'Salida de la caja'}</h3>
-                    <p className="mt-0.5 text-sm text-slate-500">{inflow ? 'Dinero que entra fuera de las cuotas y pagos (una rifa, una donación…).' : 'Dinero que sale fuera de los préstamos. Si te lo devuelven, regístralo en «Detalle y ajustes de caja».'}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">{inflow ? 'Dinero que entra fuera de las cuotas y pagos (una rifa, una donación…).' : 'Registra un gasto o dinero que deben devolver al grupo.'}</p>
                 </div>
                 <label className="block">
                     <span className="mb-1.5 block text-xs font-semibold text-slate-600">Concepto</span>
-                    <input required autoFocus maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={inflow ? 'Ej.: Rifa del grupo' : 'Ej.: Préstamo informal a Don Luis'} className="w-full rounded-xl px-3.5 py-2.5 text-base ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:text-sm" />
+                    <input required maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={inflow ? 'Ej.: Rifa del grupo' : 'Ej.: Materiales'} className="w-full rounded-xl px-3.5 py-2.5 text-base ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:text-sm" />
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                {!inflow && <label className="flex min-h-12 items-center gap-3 rounded-xl bg-[#EFF4EE] p-3 text-sm">
+                    <input className="size-5 shrink-0 accent-[#19472D]" type="checkbox" checked={recoverable} onChange={e => setRecoverable(e.target.checked)} />
+                    <span><strong className="block">Me lo van a devolver</strong>{recoverable ? 'Quedará pendiente en Devoluciones.' : 'Se registrará como gasto definitivo.'}</span>
+                </label>}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block">
                         <span className="mb-1.5 block text-xs font-semibold text-slate-600">Monto (USD)</span>
                         <input required type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" className="w-full rounded-xl px-3.5 py-2.5 text-base ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:text-sm" />
@@ -121,6 +129,7 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
     const today = ecuadorToday();
     const currentMonth = today.startsWith(month);
     const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).toISOString().slice(0, 10);
+    const hasEntries = !!data?.entries.some(e => e.month === month);
     const count = days.reduce((sum, d) => sum + d.rows.length, 0);
     // Un mes con muchos pagos alargaría todo el Resumen: se muestran los primeros y el resto a pedido.
     const visibleDays = useMemo(() => {
@@ -139,15 +148,15 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
         <section aria-label="Estado de cuenta de la caja" className="min-w-0 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
             <div className="bg-[#1E4D2B] px-5 pb-4 pt-5 text-[#F6F5F0] sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C9A24A]">Estado de cuenta de la caja</p>
+                    <div className="w-full min-w-0 sm:w-auto">
+                        <p className="text-center text-xs font-bold uppercase tracking-[0.14em] text-[#F4D99B]">Mes completo</p>
                         <div className="mt-1 flex items-center justify-between gap-1">
                             <button type="button" aria-label="Mes anterior" onClick={() => onNavigate('prev')} disabled={monthIndex === 0} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowLeft className="h-4 w-4" /></button>
                             <h3 className="font-display text-base font-semibold tracking-tight sm:text-xl">{MONTHS[monthIndex]} {year}</h3>
                             <button type="button" aria-label="Mes siguiente" onClick={() => onNavigate('next')} disabled={monthIndex === 11} className="flex h-11 w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 disabled:opacity-30"><ArrowRight className="h-4 w-4" /></button>
                         </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex w-full gap-2 sm:w-auto [&>button]:flex-1 [&>button]:justify-center">
                         <button type="button" onClick={() => setDialog('in')} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] hover:bg-[#D6B25C]"><Plus className="h-4 w-4" /> Ingreso</button>
                         <button type="button" onClick={() => setDialog('out')} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/15"><Minus className="h-4 w-4" /> Salida</button>
                     </div>
@@ -161,7 +170,7 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                 <dd className="mt-0.5 text-lg font-semibold tabular-nums">{fmt(monthData.opening)}</dd>
                             </div>
                             <div className="text-right">
-                                <dt className="text-xs text-white/65">{currentMonth ? 'Saldo hoy' : 'Saldo al cerrar'}</dt>
+                                <dt className="text-xs text-white/65">{currentMonth ? 'Saldo al cierre' : 'Saldo al cerrar'}</dt>
                                 <dd className="mt-0.5 font-display text-xl font-semibold tabular-nums text-white">{fmt(monthData.closing)}</dd>
                             </div>
                         </dl>
@@ -171,21 +180,24 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                                     ariaLabel={`Saldo de la caja en ${MONTHS[monthIndex]}: empezó en ${fmt(monthData.opening)} y ${currentMonth ? 'hoy es' : 'cerró en'} ${fmt(monthData.closing)}.`} />
                             </div>
                         )}
-                        {breakdown && (
+                        {hasEntries && breakdown && (
                             <ul className="mt-3 flex flex-col gap-y-1.5 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6 [&_li]:flex-wrap [&_strong]:whitespace-nowrap">
                                 <li className="flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Pagos de socios</span><strong className="tabular-nums text-[#9FD3AE]">+{fmt(breakdown.members)}</strong></li>
-                                {breakdown.loans > 0 && <li className="flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Préstamos</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.loans)}</strong></li>}
+                                {([['Ventas', breakdown.sales], ['Inversiones', -breakdown.investments], ['Retiros', -breakdown.withdrawals]] as const).filter(([, value]) => value !== 0).map(([name, value]) => (
+                                    <li className="flex justify-between gap-2" key={name}><span>{name}</span><strong>{fmt(value)}</strong></li>
+                                ))}
+                                {breakdown.loans > 0 && <li className="flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Desembolsos</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.loans)}</strong></li>}
                                 {(breakdown.unofficialIn > 0 || breakdown.unofficialOut > 0) && (
-                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">No oficiales</span><strong className="tabular-nums">{[breakdown.unofficialIn > 0 && `+${fmt(breakdown.unofficialIn)}`, breakdown.unofficialOut > 0 && `−${fmt(breakdown.unofficialOut)}`].filter(Boolean).join(' / ')}</strong></li>
+                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Otros movimientos</span><strong className="tabular-nums">{[breakdown.unofficialIn > 0 && `+${fmt(breakdown.unofficialIn)}`, breakdown.unofficialOut > 0 && `−${fmt(breakdown.unofficialOut)}`].filter(Boolean).join(' / ')}</strong></li>
                                 )}
                                 {breakdown.adminFee !== 0 && (
-                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Gestión a la administración</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.adminFee)}</strong></li>
+                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Gestión a la administración</span><strong className="tabular-nums text-[#F4B4BE]">{fmt(-breakdown.adminFee)}</strong></li>
                                 )}
                                 {breakdown.somaFines !== 0 && (
                                     <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Multas al Fondo SOMA</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.somaFines)}</strong></li>
                                 )}
                                 {breakdown.closeout !== 0 && (
-                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Entregas del cierre</span><strong className="tabular-nums text-[#F4B4BE]">−{fmt(breakdown.closeout)}</strong></li>
+                                    <li className="col-span-2 flex items-center justify-between gap-2 sm:justify-start"><span className="text-white/70">Entregas del cierre</span><strong className="tabular-nums text-[#F4B4BE]">{fmt(-breakdown.closeout)}</strong></li>
                                 )}
                             </ul>
                         )}
@@ -193,21 +205,26 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                 )}
             </div>
 
-            <div className="space-y-3 border-b border-slate-100 px-5 py-3 sm:flex sm:items-center sm:gap-3 sm:space-y-0 sm:px-6">
+            {hasEntries && <div className="space-y-3 border-b border-slate-100 px-5 py-3 sm:flex sm:items-center sm:gap-3 sm:space-y-0 sm:px-6">
                 <div className="relative min-w-0 flex-1 sm:max-w-xs">
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input aria-label="Buscar en el estado de cuenta" placeholder="Buscar socio o concepto" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-xl py-2.5 pl-10 pr-3.5 text-base ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:text-sm" />
                 </div>
                 <div role="group" aria-label="Tipo de movimiento" className="flex flex-wrap gap-1.5">
-                    {CASH_FILTERS.map((option) => (
+                    {CASH_FILTERS.filter(option => option.value === 'all' || option.value === filter ||
+                        data?.entries.some(e => e.month === month && matchesCashFilter(e, option.value))).map((option) => (
                         <button key={option.value} type="button" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}
                             className={`min-h-11 rounded-full px-3 text-sm font-semibold transition sm:min-h-9 ${filter === option.value ? 'bg-[#1E4D2B] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                             {option.label}
                         </button>
                     ))}
                 </div>
-            </div>
+            </div>}
 
+            {hasEntries && (filter !== 'all' || !!search.trim()) && <p role="status" className="flex flex-wrap justify-between gap-2 bg-[#EFF4EE] px-5 py-3 text-sm text-[#19472D]">
+                <span>{count} {count === 1 ? 'resultado' : 'resultados'}</span>
+                <strong>Neto filtrado {fmt(filteredNet(days, filter))}</strong>
+            </p>}
             {!data ? (
                 <div className="animate-pulse space-y-3 p-6" aria-label="Cargando el estado de cuenta">{[0, 1, 2].map((i) => <div key={i} className="h-12 rounded-xl bg-slate-100" />)}</div>
             ) : days.length ? (
@@ -259,14 +276,14 @@ export default function CashStatement({ groupId, monthIndex, year, data, onNavig
                         </button>
                     )}
                     <p className="px-5 py-3 text-center text-xs text-slate-500 sm:px-6">
-                        {count} {count === 1 ? 'movimiento' : 'movimientos'}{monthData && filter === 'all' && !search ? ` · el mes empezó con ${fmt(monthData.opening)}` : ''}
+                        {count} {count === 1 ? 'movimiento' : 'movimientos'}
                     </p>
                 </>
             ) : (
                 <div className="flex flex-col items-center px-6 py-10 text-center">
                     <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><Wallet className="h-6 w-6" /></span>
                     <p className="font-semibold text-slate-700">Sin movimientos</p>
-                    <p className="mt-1 max-w-sm text-sm text-slate-500">{data.entries.some((e) => e.month === month) ? 'Ningún movimiento coincide con el filtro.' : 'En este mes no entró ni salió dinero de la caja.'}</p>
+                    <p className="mt-1 max-w-sm text-sm text-slate-500">{hasEntries ? 'Ningún movimiento coincide con el filtro.' : 'En este mes no entró ni salió dinero de la caja.'}</p>
                 </div>
             )}
 
