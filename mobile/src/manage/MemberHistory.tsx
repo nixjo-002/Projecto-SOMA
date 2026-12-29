@@ -1,3 +1,4 @@
+import { validMonth } from "./vouchers";
 import { FineReceipt } from "../member/FineReceipt";
 import { ReversePayment } from "./ReversePayment";
 import { receiptImage } from "./receiptImage";
@@ -93,7 +94,7 @@ export function Allocation({ line }: { line: Line }) {
     <Row>
       <View style={{ flex: 1 }}>
         <Text style={s.label}>{line.label}</Text>
-        <Text style={s.small}>{periodName(line.period)}</Text>
+        <Text style={s.small}>{validMonth(line.period) ? periodName(line.period) : line.period}</Text>
         {line.fine > 0 && <FineReceipt fine={line.fine} base={line.amount - line.fine} />}
       </View>
       <Text style={s.amount}>{money(line.amount)}</Text>

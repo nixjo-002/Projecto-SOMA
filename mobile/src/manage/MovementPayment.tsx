@@ -26,11 +26,9 @@ export function OpenMember({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-export function MovementPayment({ id, amount, context }: { id: string; amount: number; context: MovementContext }) {
-  const { session, slug, onSessionEnd, onMember } = context;
+export function usePaymentDetail(voucher: string, amount: number, session: Session, slug: string, onSessionEnd: () => void) {
   const [data, show] = useState<Detail>();
   const [error, fail] = useState("");
-  const voucher = id.slice(2);
   useEffect(() => {
     let active = true;
     api<Detail>("manage/groups/" + encodeURIComponent(slug) + "/movements/" + voucher, session).then(result => {
@@ -44,6 +42,13 @@ export function MovementPayment({ id, amount, context }: { id: string; amount: n
     });
     return () => { active = false; };
   }, [amount, voucher, slug, session, onSessionEnd]);
+  return { data, error };
+}
+
+export function MovementPayment({ id, amount, context }: { id: string; amount: number; context: MovementContext }) {
+  const { session, slug, onSessionEnd, onMember } = context;
+  const voucher = id.slice(2);
+  const { data, error } = usePaymentDetail(voucher, amount, session, slug, onSessionEnd);
   if (error) return <Text style={s.fine}>{error}</Text>;
   if (!data) return <ActivityIndicator accessibilityLabel="Consultando reparto" color={brand.forest} />;
   return (

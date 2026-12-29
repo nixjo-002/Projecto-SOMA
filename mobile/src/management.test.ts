@@ -180,6 +180,7 @@ it("el menú y los eventos son nativos y vuelven al mes seleccionado", () => {
   const at = (path: string) => managementLocation(origin + path, origin);
   expect(nativeToolsTarget(at(menu))).toMatchObject({ slug: "sol", period: "2026-06", events: false });
   expect(nativeToolsTarget(at(menu + "&tool=events"))?.events).toBe(true);
+  expect(nativeToolsTarget(at(menu + "&tool=history"))?.history).toBe(true);
   expect(nativeToolsTarget(at(menu + "&tool=fees"))).toBeNull();
   for (const tool of ["history", "events", "admin", "fees", "activity", "cycle"]) {
     expect(groupBackPath(at(menu + "&tool=" + tool))).toBe(menu);

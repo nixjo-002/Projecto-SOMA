@@ -1114,3 +1114,20 @@ describe('herramientas nativas de Caja', () => {
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/events/group/group-1?period=2026-02');
   });
 });
+
+it('acota los comprobantes al grupo y diferencia el cobro del período cubierto', async () => {
+  const path = 'manage/groups/group/vouchers';
+  const row = { id: 'a', amount: '12.34', group_id: group.id, date: '2026-12-28T10:00:00Z',
+    notes: JSON.stringify({ regularizationChargeIds: ['c'], regularizationPeriod: '2027-02', internal: 'privado' }),
+    allocations: [{ id: 'x', charge_id: 'c', charge_type: 'fee', period: '2027-01', member_name: 'Vera - Ana' }] };
+  for (const data of [{ active: true }, group, [row, { ...row, group_id: 'otro' }, { ...row, notes: 'libre', id: 'b', allocations: null }]])
+    fetchMock.mockResolvedValueOnce(Response.json(data));
+  const result = await mobileGateway(request(path), path.split('/'));
+  const rows = await result.json();
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ day: '2026-12-28', total: 12.34, names: ['Vera - Ana'],
+    periods: ['2027-02'], adjusted: [{ id: 'x', period: '2027-02' }] });
+  expect(rows[0]).not.toHaveProperty('notes');
+  expect(rows[1].count).toBe(0);
+  expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/charges/group/group-1/vouchers');
+});

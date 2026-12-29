@@ -1,3 +1,4 @@
+import { NativeVouchers } from "./NativeVouchers";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -33,7 +34,7 @@ type Props = {
 };
 
 export function NativeTools({ session, target, navigate, end }: Props) {
-  const { slug, events, period } = target;
+  const { slug, events, history, period } = target;
   const [menu, show] = useState<Menu>();
   const [error, fail] = useState("");
   const [attempt, retry] = useState(0);
@@ -42,14 +43,14 @@ export function NativeTools({ session, target, navigate, end }: Props) {
   const root = "manage/groups/" + slug;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      navigate(events ? cashToolsPath(slug, period) : groupPath(slug, "pagos"));
+      navigate(events || history ? cashToolsPath(slug, period) : groupPath(slug, "pagos"));
       return true;
     });
     return () => sub.remove();
-  }, [navigate, slug, events, period]);
+  }, [navigate, slug, events, history, period]);
   useEffect(() => {
     let live = true;
-    if (eventMonth) return;
+    if (history || eventMonth) return;
     api<Menu>(root + "/tools", session)
       .then((value) => {
         if (live) show(value);
@@ -62,7 +63,8 @@ export function NativeTools({ session, target, navigate, end }: Props) {
     return () => {
       live = false;
     };
-  }, [root, session, onEnd, attempt, eventMonth]);
+  }, [root, session, onEnd, attempt, eventMonth, history]);
+  if (history) return <NativeVouchers session={session} slug={slug} end={onEnd} />;
   if (eventMonth)
     return (
       <Events

@@ -1,3 +1,4 @@
+import { mobileVouchers } from './mobileVouchers';
 import { cashToolAccess } from './cashToolAccess';
 import { depositOptions, receiptDeposit, savingsActions } from './mobilePaymentOptions';
 import { mobileServices } from './mobileServices';
@@ -458,8 +459,12 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     if (request.method === 'GET' && parts[0] === 'manage' && parts[1] === 'groups'
         && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) &&
-        ((parts.length === 4 && parts[3] === 'tools') || (parts.length === 5 && parts[3] === 'events'))) {
+        ((parts.length === 4 && ['tools', 'vouchers'].includes(parts[3])) || (parts.length === 5 && parts[3] === 'events'))) {
       const group: Group & { capital_books?: boolean } = await upstream('/groups/' + parts[2]);
+      if (parts[3] === 'vouchers') {
+        const rows = await upstream('/charges/group/' + encodeURIComponent(group.id) + '/vouchers');
+        return json(mobileVouchers(group.id, rows));
+      }
       const year = Number(group.cycle_year);
       if (parts[3] === 'events') {
         const period = parts[4];

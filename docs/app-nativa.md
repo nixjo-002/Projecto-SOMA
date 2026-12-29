@@ -229,11 +229,15 @@ Si falla la consulta de un préstamo pendiente en Caja, se puede repetir en la m
 
 **Herramientas de Caja.** El menú nativo consulta los permisos y módulos del grupo. Eventos y
 alertas consulta el mes del comprobante en el ciclo del grupo. Cambiar de mes descarta las
-respuestas anteriores y deslizar hacia abajo actualiza los eventos. Las demás herramientas
-abren su panel existente sin volver a pedir la selección de herramienta.
+respuestas anteriores y deslizar hacia abajo actualiza los eventos. El historial nativo permite buscar entre los últimos 300 pagos por socio, origen, banco,
+referencia, concepto, mes de recepción o período cubierto. La ficha abre el mismo detalle que
+Movimientos, con las multas incluidas en el importe de cada cargo. La anulación utiliza el
+flujo de revisión del socio con motivo y validación de la versión del pago. Para pagos sin
+reparto completo o sin socio vigente, la app muestra el detalle y bloquea la anulación.
+Las demás herramientas abren su panel existente sin volver a pedir la selección de herramienta.
 
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, cargos del ciclo, aportes, gestión, actividades, historial de pagos, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, cargos del ciclo, aportes, gestión, actividades, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
