@@ -33,6 +33,15 @@ const charges = [
 describe('buildCashView', () => {
   const view = buildCashView({ group, config, members, charges, loans: [], now });
 
+  it('agrupa la multa de suspensión en el mes del cargo aunque venza después', () => {
+    const fine = { ...charge('f', 'a', 'fine', '06', 14, 14), period: '2026-06-multa-fee', due_date: due('07') };
+    const cash = buildCashView({ group, config, members, charges: [fine], loans: [], now });
+    expect(cash.months[5].applied).toBe(14);
+    expect(cash.months[6].applied).toBe(0);
+    expect(cash.members.find(m => m.id === 'a')?.periods['2026-06'].applied).toBe(14);
+    expect(fine.period).toBe('2026-06-multa-fee');
+  });
+
   it('mantiene el avatar de cada socio al ordenar los cobros', () => {
     const roster = members.map(m => ({ ...m, avatar: m.id === 'a' ? 'buho' : null }));
     const cash = buildCashView({ group, config, members: roster, charges, loans: [], now });

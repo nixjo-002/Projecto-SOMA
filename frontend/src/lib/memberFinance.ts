@@ -157,6 +157,9 @@ export function enrichCharge(c: RawCharge, groupConfig: Record<string, unknown>,
 
     return {
         ...c,
+        // Las multas por suspensión identifican el cargo original con un sufijo.
+        // El mes de la obligación puede ser distinto al del vencimiento.
+        period: c.type === 'fine' && /^\d{4}-(0[1-9]|1[0-2])-multa-.+$/.test(c.period) ? c.period.slice(0, 7) : c.period,
         amountNum,
         paidNum,
         pendingBase,
