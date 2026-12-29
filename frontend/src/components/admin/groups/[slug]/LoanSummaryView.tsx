@@ -1,4 +1,4 @@
-import type { LoanRecord, Member, ChargeVoucher } from '@/app/admin/groups/[slug]/types';
+import type { GroupConfig, LoanRecord, Member, ChargeVoucher } from '@/app/admin/groups/[slug]/types';
 import { roundMoney } from '@/utils/money';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GroupResults } from '@/lib/groupResults';
@@ -7,7 +7,7 @@ import ReportMonth from './ReportMonth';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { AlertTriangle, BadgeDollarSign, ChevronDown, Trash2 } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
-import { computeLoanSplit } from '@/utils/financialUtils';
+import { computeLoanSplit, getFineConfig } from '@/utils/financialUtils';
 import { formatMemberName } from '@/lib/memberName';
 
 type LoanMember = Pick<Member, 'id' | 'first_name' | 'last_name'> & Partial<Pick<Member, 'user_id' | 'middle_name' | 'second_last_name' | 'status'>>;
@@ -16,6 +16,7 @@ import FineDisclosure from './FineDisclosure';
 import type { FineDetail } from '@/lib/fineDetail';
 
 interface LoanSummaryViewProps {
+    groupConfig?: GroupConfig;
     fines?: Map<string, FineDetail[]>;
     loans: LoanRecord[];
     fees: Fee[];
@@ -92,7 +93,7 @@ function amountPaidInPeriod(fees: Fee[], period: string) {
 }
 
 /** Portada operativa: capital real, cobertura de la cuota vigente y seguimiento de cobros. */
-export default function LoanSummaryView({ fines, groupId, available, month, onMonth, loans, fees, members, currentTime, reportDate = currentTime, onSelectMember, onRestructure, onDelete }: LoanSummaryViewProps) {
+export default function LoanSummaryView({ groupConfig, fines, groupId, available, month, onMonth, loans, fees, members, currentTime, reportDate = currentTime, onSelectMember, onRestructure, onDelete }: LoanSummaryViewProps) {
     const currentPeriod = periodOf(reportDate);
     const currentDay = dateKey(currentTime);
 
@@ -119,7 +120,7 @@ export default function LoanSummaryView({ fines, groupId, available, month, onMo
                 {attentionCount > 0 && <span className="text-sm font-semibold text-amber-900">{attentionCount} por revisar</span>}
             </div>
             {data.rows.length === 0 ? <div className="py-16 text-center"><BadgeDollarSign className="mx-auto h-10 w-10 text-slate-200" /><p className="mt-3 font-bold text-slate-600">No hay préstamos activos.</p></div>
-                : <div className="divide-y divide-[#DFE7DE]">{data.rows.map(row => <LoanRow fines={fines?.get(row.loan.id)} key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
+                : <div className="divide-y divide-[#DFE7DE]">{data.rows.map(row => <LoanRow groupConfig={groupConfig} fines={fines?.get(row.loan.id)} key={row.loan.id} row={row} currentPeriod={currentPeriod} onSelectMember={onSelectMember} onRestructure={onRestructure} onDelete={onDelete} />)}</div>}
         </section>
     </div>;
 }
@@ -153,7 +154,7 @@ function InterestProgress({ groupId, fees, year }: { groupId: string; fees: Fee[
     </>;
 }
 
-function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onDelete }: { fines?: FineDetail[]; row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
+function LoanRow({ groupConfig, fines, row, currentPeriod, onSelectMember, onRestructure, onDelete }: { groupConfig?: GroupConfig; fines?: FineDetail[]; row: LoanSummaryRow; currentPeriod: string; onSelectMember: (memberId: string) => void; onRestructure: (loan: LoanRecord) => void; onDelete?: LoanSummaryViewProps['onDelete'] }) {
     const state = row.isSuspended ? 'regularization' : row.pastDue ? 'overdue' : row.dueAmount > 0.009 ? 'pending' : 'current';
     const stateStyles = { regularization: 'bg-violet-50 text-violet-700', overdue: 'bg-rose-50 text-rose-600', pending: 'bg-amber-50 text-amber-700', current: 'bg-emerald-50 text-emerald-700' }[state];
     const stateLabels = { regularization: 'Regularización', overdue: 'Vencido', pending: 'Pendiente', current: 'Al día' }[state];
@@ -186,7 +187,7 @@ function LoanRow({ fines, row, currentPeriod, onSelectMember, onRestructure, onD
                     <div className="h-full rounded-full bg-[#287D48]" style={{ width: Math.min(100, 100 * row.scheduled.covered / row.scheduled.expected) + '%' }} />
                 </div>}
                 {state === 'overdue' ? (
-                    <OverdueBreakdown row={row} dueText={dueText} />
+                    <OverdueBreakdown groupConfig={groupConfig} row={row} dueText={dueText} />
                 ) : (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className={`rounded-lg px-2 py-1 font-bold ${stateStyles}`}>{stateLabels}</span>
@@ -237,7 +238,23 @@ function groupArrears(open: { day: string; fee: Fee }[], today: string, fines: F
     return { arrears, otherFines };
 }
 
-function OverdueBreakdown({ row, dueText }: { row: LoanSummaryRow; dueText: string }) {
+function noPenaltyReason(group: DueDay, fees: Fee[], config?: GroupConfig) {
+    const eligible = group.charges.filter(fee => fee.type !== 'loan_capital');
+    if (!eligible.length) {
+        const interest = fees.filter(fee => fee.type === 'loan_interest' && dateKey(new Date(fee.due_date)) === group.day);
+        const paid = round2(interest.reduce((sum, fee) => sum + netPaid(fee), 0));
+        const covered = interest.length && interest.every(fee => !fee.interest_waived && netPaid(fee) >= Number(fee.amount));
+        return covered && paid > 0
+            ? 'Interés pagado (' + money(paid) + '). El capital pendiente no genera multa.'
+            : 'Solo queda capital pendiente. La multa se calcula sobre el interés.';
+    }
+    if (eligible.every(fee => getFineConfig(fee.type, fee.rules_config ?? config).fineType === 'none')) {
+        return 'Esta cuota se registró con las multas desactivadas.';
+    }
+    return null;
+}
+
+function OverdueBreakdown({ groupConfig, row, dueText }: { groupConfig?: GroupConfig; row: LoanSummaryRow; dueText: string }) {
     const total = round2(row.arrears.reduce((sum, group) => sum + group.total, 0));
     const penalty = round2(row.arrears.reduce((sum, group) => sum + group.penalty, 0));
     const multiple = row.arrears.length > 1;
@@ -264,6 +281,9 @@ function OverdueBreakdown({ row, dueText }: { row: LoanSummaryRow; dueText: stri
                     </span>
                     <strong className="text-[#19472D]">{money(pendingOf(fee))}</strong>
                 </div>)}
+                {group.penalty === 0 && <p className="text-xs leading-relaxed">
+                    <strong>Sin multa pendiente. </strong>{noPenaltyReason(group, row.loanFees, groupConfig)}
+                </p>}
                 {group.fines.map(fine => <div key={fine.id}>
                     <div className="flex justify-between gap-2 text-amber-900">
                         <span>{fine.registered ? 'Multa registrada' : 'Multa pendiente'}</span>

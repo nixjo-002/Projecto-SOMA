@@ -96,7 +96,7 @@ export default function LoansTab({
                     <LoanChangesCard groupId={groupId} onChanged={handleRestructureSuccess} onCount={setChanges}/>
                 </div>
                 {view === 'summary' ? (
-                    <LoanSummaryView fines={fines}
+                    <LoanSummaryView groupConfig={groupConfig} fines={fines}
                         reportDate={reportDate} groupId={groupId} available={liquidity.availableLiquidity}
                         onMonth={selectMonth} month={month}
                         loans={loans}

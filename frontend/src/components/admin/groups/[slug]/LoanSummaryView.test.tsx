@@ -154,3 +154,35 @@ it('incluye una multa independiente vencida una sola vez y deja fuera la futura'
     expect(screen.getByText('Vencido · $5.00')).toBeVisible();
     expect(screen.getByText('Multa registrada')).toBeInTheDocument();
 });
+
+describe('mora de noviembre al 29 de diciembre', () => {
+    const now = new Date('2026-12-29T16:00:00Z');
+    const due = { period: '2026-11', due_date: '2026-12-01T04:59:59Z' };
+    const config = { loans: { fineType: 'step_cumulative', fineInitialPercentage: '50', fineDailyPercentageStep: '2.5' } };
+    const show = (fees: Fee[]) => {
+        const fines = fees.flatMap(fee => fineDetail(fee, config, now) ?? []);
+        render(<LoanSummaryView loans={[loan]} members={[member]} fees={fees} fines={new Map([[loan.id, fines]])}
+            currentTime={now} onSelectMember={vi.fn()} onRestructure={vi.fn()} />);
+    };
+
+    it('explica por qué los $125 de capital no generan multa aunque la regla esté activa', async () => {
+        show([installment('loan_capital', '125', { ...due, amount: 250 }),
+            installment('loan_interest', '25', { ...due, amount: 25, status: 'paid' })]);
+        await userEvent.setup().click(screen.getByText('Vencido · $125.00'));
+        expect(screen.getByText(/Interés pagado .*25.00.*El capital pendiente no genera multa/)).toBeVisible();
+    });
+
+    it('respeta la regla guardada aunque el grupo tenga multas activas', async () => {
+        show([installment('loan_interest', '0', { ...due, amount: 5, rules_config: { loans: { fineType: 'none' } } })]);
+        await userEvent.setup().click(screen.getByText('Vencido · $5.00'));
+        expect(screen.getByText(/multas desactivadas/)).toBeVisible();
+    });
+
+    it('incluye la multa acumulada por 29 días solo sobre el interés impago', () => {
+        show([installment('loan_capital', '0', { ...due, amount: 100 }),
+            installment('loan_interest', '0', { ...due, amount: 5 })]);
+        expect(screen.getByText('Vencido · $111.00')).toBeVisible();
+        expect(screen.getByText('Incluye $6.00 de multa')).toBeVisible();
+        expect(screen.queryByText(/Sin multa pendiente/)).toBeNull();
+    });
+});
