@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, X, AlertTriangle } from 'lucide-react';
@@ -61,14 +62,15 @@ export default function ApproveLoanRequestModal({ request, onClose, groupConfig,
     };
 
     return createPortal(
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+        <div data-cash-screen className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+            <CashStep onBack={onClose} busy={saving} />
             <div className="flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-labelledby="approve-loan-title">
                 <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
                     <div>
                         <h3 id="approve-loan-title" className="text-lg font-black tracking-tight text-slate-800">Aprobar solicitud</h3>
                         <p className="text-sm font-medium capitalize text-slate-500">{formatMemberName(request).toLowerCase()}</p>
                     </div>
-                    <button onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-50 hover:text-slate-600" aria-label="Cerrar"><X className="h-5 w-5" /></button>
+                    <button data-cash-exit onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-50 hover:text-slate-600" aria-label="Cerrar"><X className="h-5 w-5" /></button>
                 </div>
 
                 <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto bg-slate-50/50 p-5 sm:p-6 lg:grid-cols-5">
@@ -160,7 +162,7 @@ export default function ApproveLoanRequestModal({ request, onClose, groupConfig,
                 </div>
 
                 <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
-                    <button onClick={onClose} className="rounded-xl px-5 py-2.5 text-xs font-black text-slate-500 hover:bg-slate-50 hover:text-slate-800">CANCELAR</button>
+                    <button data-cash-exit onClick={onClose} className="rounded-xl px-5 py-2.5 text-xs font-black text-slate-500 hover:bg-slate-50 hover:text-slate-800">CANCELAR</button>
                     <button onClick={submit} disabled={!canApprove}
                         className="flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-xs font-black text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none">
                         <CheckCircle2 className="h-4 w-4" /> {saving ? 'Aprobando…' : changes.length ? 'Aprobar con cambios' : 'Aprobar y crear préstamo'}

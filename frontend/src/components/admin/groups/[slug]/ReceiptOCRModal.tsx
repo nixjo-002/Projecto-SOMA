@@ -1,5 +1,6 @@
 'use client';
 
+import { CashStep } from '@/components/ui/CashStep';
 import { parseManualAmount, suggestReceiptAmount } from '@/lib/manualReceiptAmount';
 import Image from 'next/image';
 import React, { useState, useRef, useCallback, useEffect, useEffectEvent } from 'react';
@@ -306,7 +307,8 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
     if (!isOpen) return null;
 
     return (
-        <div className="soma-sheet fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+        <div data-cash-screen className="soma-sheet fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+            <CashStep onBack={onClose} />
             <div
                 className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
                 onClick={e => e.stopPropagation()}
@@ -322,7 +324,7 @@ export default function ReceiptOCRModal({ isOpen, onClose, onDataExtracted }: Re
                         </h2>
                         <p className="text-sm text-slate-400 font-medium mt-1">Pega o sube tu comprobante de transferencia</p>
                     </div>
-                    <button
+                    <button data-cash-exit
                         onClick={onClose}
                         className="p-2 hover:bg-slate-100 rounded-xl transition-colors"
                     >

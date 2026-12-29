@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import React from 'react';
 import { X, Check } from 'lucide-react';
 import PremiumDatePicker from '@/components/ui/PremiumDatePicker';
@@ -5,6 +6,7 @@ import PremiumDatePicker from '@/components/ui/PremiumDatePicker';
 interface EditDueDateModalProps {
     isOpen: boolean;
     onClose: () => void;
+    period: string;
     newDueDate: string;
     setNewDueDate: (date: string) => void;
     selectedDueDateTypes: string[];
@@ -16,29 +18,33 @@ interface EditDueDateModalProps {
 // Extraído de AportesTab (modal "Ajustar Vencimiento"). Usa las mismas piezas de estado
 // del hook (newDueDate / selectedDueDateTypes / handleUpdateDueDate).
 export default function EditDueDateModal({
-    isOpen, onClose, newDueDate, setNewDueDate,
+    isOpen, period, onClose, newDueDate, setNewDueDate,
     selectedDueDateTypes, setSelectedDueDateTypes, updatingDueDate, onSave,
 }: EditDueDateModalProps) {
     if (!isOpen) return null;
 
     return (
-        <div className="soma-sheet fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div data-cash-screen className="soma-sheet fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+            <CashStep onBack={onClose} busy={updatingDueDate} />
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg flex flex-col animate-in fade-in zoom-in-95 duration-200">
-                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-3xl">
-                    <h3 className="text-xl font-black text-slate-800">Ajustar Vencimiento</h3>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2 hover:bg-white rounded-full transition-all">
+                <div className="shrink-0 px-4 py-3 border-b border-slate-100 flex justify-between items-center bg-white">
+                    <div>
+                        <h3 className="text-lg font-black text-slate-800">Ajustar vencimiento</h3>
+                        <p className="text-sm text-slate-600">Cargos de {new Date(period + '-01T12:00:00').toLocaleDateString('es-EC', { month: 'long', year: 'numeric' })}</p>
+                    </div>
+                    <button data-cash-exit onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2 hover:bg-white rounded-full transition-all">
                         <X className="w-6 h-6" />
                     </button>
                 </div>
 
-                <div className="p-6 space-y-6">
+                <div data-cash-content className="p-4 space-y-5">
                     <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Nueva Fecha de Pago</label>
-                        <PremiumDatePicker value={newDueDate} onChange={setNewDueDate} />
+                        <label className="block text-xs font-bold text-slate-600 uppercase tracking-widest mb-3">Nueva Fecha de Pago</label>
+                        <PremiumDatePicker initialPeriod={period} value={newDueDate} onChange={setNewDueDate} />
                     </div>
 
                     <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">¿Qué cargos actualizar?</label>
+                        <label className="block text-xs font-bold text-slate-600 uppercase tracking-widest mb-4">¿Qué cargos actualizar?</label>
                         <div className="grid grid-cols-1 gap-3">
                             {[
                                 { id: 'fee', label: 'Aportes Mensuales' },
@@ -70,8 +76,8 @@ export default function EditDueDateModal({
                     </div>
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-3 rounded-b-3xl">
-                    <button
+                <div className="shrink-0 p-4 bg-white border-t border-slate-100 flex gap-3">
+                    <button data-cash-exit
                         onClick={onClose}
                         className="flex-1 py-3.5 rounded-2xl text-slate-500 font-bold hover:bg-white hover:text-slate-700 transition-all hover:shadow-sm"
                     >
@@ -79,7 +85,7 @@ export default function EditDueDateModal({
                     </button>
                     <button
                         onClick={onSave}
-                        disabled={updatingDueDate || selectedDueDateTypes.length === 0}
+                        disabled={!newDueDate || updatingDueDate || selectedDueDateTypes.length === 0}
                         className="flex-1 py-3.5 bg-slate-900 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-xl shadow-slate-900/20 hover:bg-black transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {updatingDueDate ? 'Actualizando...' : 'Guardar'}

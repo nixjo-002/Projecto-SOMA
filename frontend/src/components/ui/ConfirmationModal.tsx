@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import React from 'react';
 import { motion, AnimatePresence } from '@/components/ui/motion';
 import { AlertTriangle, CheckCircle, X } from 'lucide-react';
@@ -39,6 +40,7 @@ export default function ConfirmationModal({
     return (
         <AnimatePresence>
             <div className="soma-sheet fixed inset-0 z-[60] flex items-center justify-center p-4">
+                <CashStep onBack={onClose} busy={loading} />
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}

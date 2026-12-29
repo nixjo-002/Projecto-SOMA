@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import { cashField, cashNumber } from './cashFields';
 import type { LoanRequestInput, Member, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -108,7 +109,8 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
 
     return (
         <>
-            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm transition-all sm:p-4" onClick={onClose}>
+            <div data-cash-screen className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm transition-all sm:p-4" onClick={onClose}>
+                <CashStep onBack={onClose} />
                 <div
                     className={`animate-in fade-in slide-in-from-bottom-4 duration-300 m-auto flex h-dvh w-full flex-col overflow-hidden bg-white shadow-2xl transition-all sm:h-[min(650px,90dvh)] sm:rounded-3xl ${requestData.userId ? 'max-w-5xl' : 'max-w-lg'}`}
                     onClick={e => e.stopPropagation()}
@@ -138,7 +140,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                 </p>
                             </div>
                         </div>
-                        <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-full transition-all text-slate-400 hover:text-slate-600">
+                        <button data-cash-exit onClick={onClose} className="p-2 hover:bg-slate-50 rounded-full transition-all text-slate-400 hover:text-slate-600">
                             <XCircle className="w-6 h-6" />
                         </button>
                     </div>
@@ -344,7 +346,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                             <p className="text-[10px] font-bold uppercase tracking-wider max-w-lg hidden sm:block">* Revisa los detalles antes de confirmar</p>
                         </div>
                         <div className="flex gap-4">
-                            <button
+                            <button data-cash-exit
                                 type="button"
                                 onClick={onClose}
                                 className="px-6 py-3 text-xs font-black text-slate-500 hover:text-slate-800 hover:bg-slate-50 rounded-xl transition-all tracking-wide border border-transparent hover:border-slate-200"

@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { XCircle, X } from 'lucide-react';
@@ -25,7 +26,8 @@ export default function RejectLoanRequestModal({ request, onClose, onReject }: P
     };
 
     return createPortal(
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+        <div data-cash-screen className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+            <CashStep onBack={onClose} busy={saving} />
             <div className="w-full max-w-lg overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-labelledby="reject-loan-title">
                 <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                     <div>
@@ -34,7 +36,7 @@ export default function RejectLoanRequestModal({ request, onClose, onReject }: P
                             <span className="capitalize">{formatMemberName(request).toLowerCase()}</span> · ${Number(request.amount).toFixed(2)} a {monthsLabel(request.term_months)}
                         </p>
                     </div>
-                    <button onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-50" aria-label="Cerrar"><X className="h-5 w-5" /></button>
+                    <button data-cash-exit onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-50" aria-label="Cerrar"><X className="h-5 w-5" /></button>
                 </div>
                 <div className="space-y-2 p-5">
                     <label htmlFor="reject-reason" className="block text-[10px] font-black uppercase tracking-widest text-slate-400">Motivo (lo recibe el socio)</label>
@@ -44,7 +46,7 @@ export default function RejectLoanRequestModal({ request, onClose, onReject }: P
                     <p className="text-[11px] font-medium text-slate-400">No se registra ningún préstamo. El socio podrá enviar otra solicitud.</p>
                 </div>
                 <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-4">
-                    <button onClick={onClose} className="rounded-xl px-5 py-2.5 text-xs font-black text-slate-500 hover:bg-slate-50">CANCELAR</button>
+                    <button data-cash-exit onClick={onClose} className="rounded-xl px-5 py-2.5 text-xs font-black text-slate-500 hover:bg-slate-50">CANCELAR</button>
                     <button onClick={submit} disabled={!valid || saving}
                         className="flex items-center gap-2 rounded-xl bg-rose-600 px-6 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50">
                         <XCircle className="h-4 w-4" /> {saving ? 'Rechazando…' : 'Rechazar'}

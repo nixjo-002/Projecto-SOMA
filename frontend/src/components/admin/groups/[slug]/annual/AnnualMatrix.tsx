@@ -49,6 +49,7 @@ const ecuadorDue = (value: string | Date) => {
 };
 
 interface AnnualMatrixProps {
+    onMonthChange?: (month: number) => void;
     cycleYear?: number;
     members: Member[];              // roster (group.members)
     fees: Fee[];                 // todos los cargos de todos los periodos
@@ -92,6 +93,7 @@ export default function AnnualMatrix({
     loanColoring = false,
     spanTypes = [],
     cycleYear,
+    onMonthChange,
 }: AnnualMatrixProps) {
     const year = cycleYear ?? currentTime.getFullYear();
     const [search, setSearch] = useState('');
@@ -327,7 +329,7 @@ export default function AnnualMatrix({
                             type="button"
                             role="tab"
                             aria-selected={mobileMonth === index}
-                            onClick={() => setMobileMonth(index)}
+                            onClick={() => { setMobileMonth(index); onMonthChange?.(index); }}
                             className={`min-h-11 min-w-12 shrink-0 rounded-xl px-3 text-sm font-bold ${mobileMonth === index ? 'bg-[#1E4D2B] text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
                         >
                             {month}

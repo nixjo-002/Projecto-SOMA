@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord, GroupConfig, ChargeVoucher } from '@/app/admin/groups/[slug]/types';
 import React, { useState, useMemo } from 'react';
 import { ADVANCE_FEE_LABEL, isAdvanceFee } from '@/lib/advanceFee';
@@ -143,7 +144,8 @@ export default function CellDetailPopover({
     // el posicionamiento `fixed` y lo empuje "hacia arriba" cuando el socio está abajo.
     return createPortal(
         <>
-            <div className="soma-sheet fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
+            <div data-cash-screen className="soma-sheet fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] flex items-center justify-center p-4" onClick={onClose}>
+                <CashStep onBack={onClose} />
                 <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
                     {/* Header */}
                     <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
@@ -152,7 +154,7 @@ export default function CellDetailPopover({
                             <h3 className="text-lg font-black text-slate-800 capitalize leading-tight">{memberName.toLowerCase()}</h3>
                             <p className="text-xs font-bold text-slate-400 mt-0.5">{MONTHS[monthIndex]} {year}</p>
                         </div>
-                        <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-all shrink-0">
+                        <button data-cash-exit onClick={onClose} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-all shrink-0">
                             <X className="w-5 h-5" />
                         </button>
                     </div>
@@ -248,8 +250,9 @@ export default function CellDetailPopover({
 
             {/* Lightbox de la imagen del comprobante */}
             {lightbox && (
-                <div className="fixed inset-0 bg-black/80 z-[80] flex items-center justify-center p-6" onClick={() => setLightbox(null)}>
-                    <button onClick={() => setLightbox(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all">
+                <div data-cash-image className="fixed inset-0 bg-black/80 z-[80] flex items-center justify-center p-6" onClick={() => setLightbox(null)}>
+                    <CashStep onBack={() => setLightbox(null)} />
+                    <button data-cash-exit onClick={() => setLightbox(null)} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all">
                         <X className="w-6 h-6" />
                     </button>
                     {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,5 +1,6 @@
 'use client';
 
+import { CashStep } from '@/components/ui/CashStep';
 import { useEffect, useMemo, useState } from 'react';
 import { PiggyBank, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -91,11 +92,12 @@ export default function PayWithSavingsDialog({ groupId, memberId, memberName, pe
     const covered = new Map((preview?.paid ?? []).map((p) => [p.id, p.covered]));
 
     return (
-        <div className="soma-sheet fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={busy ? undefined : onClose}>
+        <div data-cash-screen className="soma-sheet fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={busy ? undefined : onClose}>
+            <CashStep onBack={onClose} busy={busy} />
             <div role="dialog" aria-modal="true" aria-labelledby="pay-savings-title" onClick={(e) => e.stopPropagation()}
                 className="relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-[26px] bg-white shadow-2xl">
                 <div className="border-b border-slate-100 p-5 pr-14">
-                    <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+                    <button data-cash-exit type="button" onClick={onClose} disabled={busy} aria-label="Cerrar" className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
                     <h2 id="pay-savings-title" className="flex items-center gap-2 font-display text-xl font-extrabold text-[#1E4D2B]"><PiggyBank className="h-5 w-5 text-[#C9A24A]" aria-hidden="true" />Pagar con ahorro</h2>
                     <p className="mt-1 text-sm text-slate-600">Valores pendientes de <b>{memberName}</b>, pagados con ahorro de cuota. No entra dinero a la caja: en el cierre se le devuelve menos a quien pone el ahorro.</p>
                 </div>
@@ -137,7 +139,7 @@ export default function PayWithSavingsDialog({ groupId, memberId, memberName, pe
                     </div>
                 </div>
                 <div className="flex flex-col-reverse gap-2 border-t border-slate-100 p-4 sm:flex-row sm:justify-end">
-                    <button type="button" onClick={onClose} disabled={busy} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
+                    <button data-cash-exit type="button" onClick={onClose} disabled={busy} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600 ring-1 ring-slate-200">Cancelar</button>
                     <button type="button" onClick={() => void pay()} disabled={busy || loading || !preview || preview.applied <= 0}
                         className="min-h-11 rounded-xl bg-[#1E4D2B] px-5 text-sm font-bold text-white disabled:opacity-50">
                         {busy ? 'Pagando…' : preview && preview.applied > 0 ? `Pagar ${money(preview.applied)}` : 'Pagar'}

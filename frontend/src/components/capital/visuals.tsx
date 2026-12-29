@@ -3,6 +3,7 @@
 // Piezas visuales de las pantallas de capital 2027 (docs/ahorro-extra.md), con la paleta de la
 // marca: verde bosque y dorado de la vasija de SOMA. Solo dibujan lo que reciben; los cálculos
 // viven en lib/capitalBooks.ts.
+import { CashStep } from '@/components/ui/CashStep';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { BRAND, BUCKET_STYLE, jarLayers, ringSegments, type BucketMoney, type CapitalBucket } from '@/lib/capitalBooks';
@@ -125,8 +126,9 @@ export function CapitalDialog({ title, subtitle, onClose, busy, children, footer
         return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
     }, [busy, onClose]);
     return (
-        <div className="soma-sheet fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
-            <button type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="absolute inset-0 bg-[#10301B]/60 backdrop-blur-sm" />
+        <div data-cash-screen className="soma-sheet fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
+            <CashStep onBack={onClose} busy={busy} />
+            <button data-cash-exit type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="absolute inset-0 bg-[#10301B]/60 backdrop-blur-sm" />
             <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
                 className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-[28px] bg-[#F6F5F0] text-[#13251A] shadow-2xl outline-none">
                 <div className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-6">
@@ -134,7 +136,7 @@ export function CapitalDialog({ title, subtitle, onClose, busy, children, footer
                         <h2 id={titleId} className="font-display text-2xl font-extrabold tracking-tight">{title}</h2>
                         {subtitle && <p className="mt-1 text-sm text-[#4B5A50]">{subtitle}</p>}
                     </div>
-                    <button type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[#13251A] hover:bg-[#EFEDE6] disabled:opacity-50"><X className="h-5 w-5" /></button>
+                    <button data-cash-exit type="button" aria-label="Cerrar" disabled={busy} onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[#13251A] hover:bg-[#EFEDE6] disabled:opacity-50"><X className="h-5 w-5" /></button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">{children}</div>
                 {footer && <div className="flex gap-3 border-t border-[#E4E1D6] bg-white px-5 py-4 sm:px-6">{footer}</div>}

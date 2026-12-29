@@ -82,7 +82,7 @@ export function PaymentPanelHeader({
                     {selectedMemberId ? 'Deudas Pendientes' : 'Seleccionar Miembro'}
                 </h2>
             </div>
-            <button onClick={handleClose} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center hover:bg-white rounded-xl transition-colors">
+            <button data-cash-exit onClick={handleClose} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center hover:bg-white rounded-xl transition-colors">
                 <X className="w-5 h-5 text-slate-400" />
             </button>
         </div>

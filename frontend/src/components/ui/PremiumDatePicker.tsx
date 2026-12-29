@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from './CashStep';
 import React, { useState, useRef, useEffect } from 'react';
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -10,11 +11,12 @@ interface PremiumDatePickerProps {
     value: string; // Expected format: YYYY-MM-DD
     onChange: (date: string) => void;
     label?: string;
+    initialPeriod?: string;
 }
 
-export default function PremiumDatePicker({ value, onChange, label }: PremiumDatePickerProps) {
+export default function PremiumDatePicker({ value, onChange, label, initialPeriod }: PremiumDatePickerProps) {
     const [isOpen, setIsOpen] = useState(false);
-    const [currentMonth, setCurrentMonth] = useState(value ? parseISO(value) : new Date());
+    const [currentMonth, setCurrentMonth] = useState(() => value ? parseISO(value) : initialPeriod ? parseISO(initialPeriod + '-01') : new Date());
     const containerRef = useRef<HTMLDivElement>(null);
 
     // Close on click outside
@@ -90,9 +92,9 @@ export default function PremiumDatePicker({ value, onChange, label }: PremiumDat
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.2 }}
-                        className="absolute z-50 mt-3 w-full bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden p-5"
+                        data-cash-calendar className="absolute z-50 mt-3 w-full bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden p-5"
                     >
-                        {/* Header */}
+                        <CashStep onBack={() => setIsOpen(false)} />
                         <div className="flex items-center justify-between mb-4">
                             <button
                                 onClick={prevMonth}

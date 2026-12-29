@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import { InlineNotice, MoneyInput } from '@/components/ui/BrandForm';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, Landmark, X } from 'lucide-react';
@@ -90,14 +91,15 @@ export default function LoanChangesCard({ groupId, onChanged }: { groupId?: stri
             </ul>
 
             {open && (
-                <div className="soma-sheet fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md" onClick={close}>
+                <div data-cash-screen className="soma-sheet fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md" onClick={close}>
+                    <CashStep onBack={close} />
                     <div role="dialog" aria-modal="true" aria-labelledby="loan-change-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
                         <div className="mb-4 flex items-start justify-between gap-3">
                             <div>
                                 <h3 id="loan-change-title" className="text-xl font-black text-slate-900">{rejecting ? '¿Rechazar solicitud?' : loanChangeTitle(open)}</h3>
                                 <p className="text-sm text-slate-600">{open.name}</p>
                             </div>
-                            <button type="button" aria-label="Cerrar" onClick={close} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"><X className="h-5 w-5" /></button>
+                            <button data-cash-exit type="button" aria-label="Cerrar" onClick={close} className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"><X className="h-5 w-5" /></button>
                         </div>
                         <p className="text-xs text-slate-500">Solicitó {open.requester}</p>
                         <p className="mt-1 font-display text-4xl font-extrabold text-slate-900">{fmtMoney2(open.total / 100)}</p>

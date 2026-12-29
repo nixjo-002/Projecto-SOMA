@@ -91,8 +91,8 @@ export default function AdminWorkspace({
   const nativeGroups = location?.path === "/admin/groups";
   // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
   // panel web de ese socio en la misma WebView y al cerrarlo se vuelve aquí.
-  const [tool, setTool] = useState<{ back: () => void } | null>(null);
-  const toolBack = isCashTools(location) ? tool?.back : undefined;
+  const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
+  const toolBack = isCashTools(location) || location?.tab === "capital" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
@@ -102,7 +102,8 @@ export default function AdminWorkspace({
   const tabs = location?.group ? groupPanels.map(item => ({...item, path: groupPath(location.group!, item.id)})) : managementPanels;
   const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
   const detail = new URLSearchParams(location?.path.split("?")[1]);
-  const title = toolBack || location?.tab === "capital" ? "Volver a herramientas"
+  const title = toolBack && tool?.nested ? "Volver"
+    : toolBack || location?.tab === "capital" ? "Volver a herramientas"
     : isCashTools(location) ? "Volver a Caja"
     : detail.has("profile") || detail.has("member")
     ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")

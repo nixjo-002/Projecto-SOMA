@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import { CashMonthContext } from './annual/AnnualMatrix';
 import { CashTools, NativeCashBack, useCashToolBack, type CashTool } from './CashTools';
 import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
@@ -69,7 +70,7 @@ interface PagosTabProps {
     selectedDueDateTypes?: string[];
     setSelectedDueDateTypes?: (t: string[]) => void;
     updatingDueDate?: boolean;
-    handleUpdateDueDate?: () => void;
+    handleUpdateDueDate?: (period: string) => void;
     showEditDueDateModal?: boolean;
     setShowEditDueDateModal?: (s: boolean) => void;
     handleLoanRequest?: (data: LoanRequestInput) => Promise<boolean | void>;
@@ -1029,6 +1030,7 @@ export default function PagosTab({
                 groupConfig={groupConfig}
             />
 
+            {showEventsModal && showHistoryModal && <CashStep onBack={() => setShowHistoryModal(false)} />}
             {groupId && (
                 <VoucherHistoryModal
                     isOpen={showHistoryModal}
@@ -1041,13 +1043,13 @@ export default function PagosTab({
 
             {groupId && (
                 <EventsModal
-                    isOpen={showEventsModal}
+                    isOpen={showEventsModal && !showHistoryModal}
                     onClose={() => setShowEventsModal(false)}
                     groupId={groupId}
                     selectedMonthDate={toolsOnly ? new Date(cycleYear ?? selectedMonthDate.getFullYear(), eventMonth ?? initialMonth, 1) : selectedMonthDate}
                     navigateMonth={toolsOnly ? direction => setEventMonth(previous =>
                         Math.min(11, Math.max(0, (previous ?? initialMonth) + (direction === 'next' ? 1 : -1)))) : navigateMonth}
-                    onHistory={toolsOnly ? () => { setShowEventsModal(false); setShowHistoryModal(true); } : undefined}
+                    onHistory={toolsOnly ? () => setShowHistoryModal(true) : undefined}
                     refreshTrigger={voucherRefreshTrigger}
                 />
             )}
@@ -1077,6 +1079,8 @@ export default function PagosTab({
             />
 
             {/* ─── Modales anuales por concepto ─── */}
+            {showCycleCharges && (showAportesModal || showGestionModal) &&
+                <CashStep onBack={() => setShowCycleCharges(false)} />}
             {showCycleCharges && canCreateValues && (
                 <CycleChargesPanel
                     groupSlug={slug!}
@@ -1089,7 +1093,7 @@ export default function PagosTab({
                 />
             )}
 
-            {handleDeleteMonthlyCharges && setShowUnifiedConfig && rosterMembers && (
+            {showAportesModal && handleDeleteMonthlyCharges && setShowUnifiedConfig && rosterMembers && (
                 <AportesAnnualModal
                     cycleYear={cycleYear}
                     isOpen={showAportesModal}

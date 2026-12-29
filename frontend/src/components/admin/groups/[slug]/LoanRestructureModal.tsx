@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord } from '@/app/admin/groups/[slug]/types';
 import type { Fee } from '@/app/admin/groups/[slug]/types';
 import React, { useState, useMemo } from 'react';
@@ -138,7 +139,8 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
     if (!isOpen || !simulation) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm sm:p-4">
+        <div data-cash-screen className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm sm:p-4">
+            <CashStep onBack={onClose} busy={loading} />
             <div className="flex h-[100dvh] w-full max-w-7xl flex-col overflow-hidden bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-300 sm:h-auto sm:max-h-[95vh] sm:rounded-3xl">
 
                 {/* Header System Style */}
@@ -150,7 +152,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                         </h3>
                         <p className="text-sm text-slate-500 font-medium mt-1">Ajuste de condiciones y refinanciamiento</p>
                     </div>
-                    <button onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-600">
+                    <button data-cash-exit onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-all hover:bg-slate-100 hover:text-slate-600">
                         <XCircle className="w-6 h-6" />
                     </button>
                 </div>
@@ -397,7 +399,7 @@ export function LoanRestructureModal({ isOpen, onClose, loan, cycleYear, paidCha
                         </p>
                     </div>
                     <div className="flex w-full gap-2 sm:w-auto sm:gap-4">
-                        <button
+                        <button data-cash-exit
                             onClick={onClose}
                             className="min-h-11 flex-1 rounded-xl border border-transparent px-3 py-3 text-xs font-black tracking-wide text-slate-500 transition-all hover:border-slate-200 hover:bg-slate-50 hover:text-slate-800 sm:flex-none sm:px-6"
                         >

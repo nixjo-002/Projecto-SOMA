@@ -1,5 +1,6 @@
 'use client';
 
+import { useCashToolBack } from '../CashTools';
 import { useCallback, useEffect, useState } from 'react';
 import { apiErrorMessage } from '@/lib/apiPayloads';
 import type { AdminWithdrawal, GroupBooksResponse } from '@/lib/capitalBooks';
@@ -37,6 +38,7 @@ async function fetchCapital(groupId: string): Promise<CapitalData> {
  * y ahorro extra. Trae sus propios datos (como GeneralSummaryTab) y se refresca tras cada acción.
  */
 export default function CapitalTab({ groupId }: { groupId: string }) {
+    useCashToolBack(false, () => {}, true);
     const [data, setData] = useState<CapitalData | null>(null);
     const [error, setError] = useState('');
     const [version, setVersion] = useState(0);

@@ -1,4 +1,5 @@
 
+import { CashStep } from '@/components/ui/CashStep';
 import React, { useState } from 'react';
 import { Trash2, AlertCircle, X, Check, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
@@ -88,7 +89,8 @@ export default function DeleteFeesModal({ isOpen, onClose, onDelete, availableMo
     return (
         <>
             <AnimatePresence>
-                <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center p-4" key="delete-fees-modal-container">
+                <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center p-4" key="delete-fees-modal-container">
+                    <CashStep onBack={onClose} />
                     {/* Backdrop */}
                     <motion.div
                         key="backdrop"
@@ -108,7 +110,7 @@ export default function DeleteFeesModal({ isOpen, onClose, onDelete, availableMo
                         className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] font-sans"
                     >
                         <div className="absolute top-4 right-4 z-10">
-                            <button
+                            <button data-cash-exit
                                 onClick={onClose}
                                 className="p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
                             >
@@ -204,7 +206,7 @@ export default function DeleteFeesModal({ isOpen, onClose, onDelete, availableMo
                             </div>
 
                             <div className="flex gap-4 pt-2">
-                                <button
+                                <button data-cash-exit
                                     type="button"
                                     onClick={onClose}
                                     className="flex-1 py-3.5 px-4 rounded-2xl font-bold text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"

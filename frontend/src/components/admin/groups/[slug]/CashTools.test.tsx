@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CashStep } from '@/components/ui/CashStep';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AdminAccessProvider } from '@/context/AdminAccessContext';
@@ -124,8 +125,41 @@ it('mantiene una sola pantalla al pasar de eventos a anticipos y volver', () => 
     expect(screen.getByRole('dialog')).toHaveClass('fixed', 'inset-0', 'bg-white');
     expect(screen.queryByText('Lista de alertas')).toBeNull();
     fireEvent(window, new Event('soma.cashBack'));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Eventos y alertas');
+    fireEvent(window, new Event('soma.cashBack'));
     expect(screen.getByRole('button', { name: 'Historial de pagos' })).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('Atrás atiende solo el último paso, respeta el guardado y recupera la herramienta', () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal('ReactNativeWebView', { postMessage });
+  try {
+    render(tools('main', true));
+    fireEvent.click(screen.getByText('Crear cargos del ciclo'));
+    fireEvent(window, new Event('soma.cashReady'));
+    const drawer = vi.fn();
+    const form = vi.fn();
+    const parent = render(<CashStep onBack={drawer} />);
+    const child = render(<CashStep onBack={form} busy />);
+    expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({ type: 'soma.cashTool', open: true, nested: true }));
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(form).not.toHaveBeenCalled();
+    child.rerender(<CashStep onBack={form} />);
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(form).toHaveBeenCalledTimes(1);
+    expect(drawer).not.toHaveBeenCalled();
+    child.unmount();
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(drawer).toHaveBeenCalledTimes(1);
+    parent.unmount();
+    expect(screen.getByRole('dialog')).toBeVisible();
+    fireEvent(window, new Event('soma.cashBack'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.documentElement).not.toHaveAttribute('data-cash-native');
   } finally {
     vi.unstubAllGlobals();
   }

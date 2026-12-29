@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord, Member, Fee } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useMemo } from 'react';
@@ -121,7 +122,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                                 <div className="flex items-center gap-1 shrink-0">
                                     {isActive && (
                                         <button
-                                            onClick={() => { onClose(); onRestructure(loan); }}
+                                            onClick={() => onRestructure(loan)}
                                             className="flex h-11 w-11 items-center justify-center rounded-xl text-blue-400 transition-all hover:bg-blue-50 hover:text-blue-600"
                                             title="Reestructurar"
                                             aria-label="Reestructurar préstamo"
@@ -147,7 +148,8 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
     };
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4" onClick={onClose}>
+        <div data-cash-screen className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4" onClick={onClose}>
+            <CashStep onBack={onClose} />
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-4 sm:px-6 sm:py-5">
                     <div className="min-w-0">
@@ -159,7 +161,7 @@ export default function LoanHistoryModal({ isOpen, onClose, loans, fees, members
                         </h2>
                         <p className="text-xs font-bold text-slate-400 mt-1 ml-12">{sortedLoans.length} préstamo{sortedLoans.length !== 1 ? 's' : ''} registrado{sortedLoans.length !== 1 ? 's' : ''}</p>
                     </div>
-                    <button onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-slate-100">
+                    <button data-cash-exit onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-slate-100">
                         <XCircle className="w-6 h-6 text-slate-400" />
                     </button>
                 </div>

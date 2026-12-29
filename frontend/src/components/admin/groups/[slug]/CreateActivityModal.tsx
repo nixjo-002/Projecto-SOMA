@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import { cashField, cashNumber } from './cashFields';
 import type { Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -121,7 +122,8 @@ export default function CreateActivityModal({
     const nextMonthLabel = nextMonth.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+        <div data-cash-screen className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:p-4" onClick={onClose}>
+            <CashStep onBack={onClose} busy={saving} />
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 flex h-dvh w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl" onClick={e => e.stopPropagation()}>
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4 py-4 sm:px-8 sm:py-5">
@@ -135,7 +137,7 @@ export default function CreateActivityModal({
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-full transition-all text-slate-400 hover:text-slate-600"><XCircle className="w-6 h-6" /></button>
+                        <button data-cash-exit onClick={onClose} className="p-2 hover:bg-slate-50 rounded-full transition-all text-slate-400 hover:text-slate-600"><XCircle className="w-6 h-6" /></button>
                     </div>
                 </div>
 
@@ -352,7 +354,7 @@ export default function CreateActivityModal({
                 {/* Footer */}
                 <div className="px-3 py-3 sm:px-8 sm:py-4 border-t border-slate-100 bg-white flex items-center justify-end shrink-0">
                     <div className="flex items-center gap-3">
-                        <button onClick={onClose} className="px-2 sm:px-5 py-2.5 text-slate-600 hover:text-slate-700 font-bold rounded-xl hover:bg-slate-100 transition-all">Cancelar</button>
+                        <button data-cash-exit onClick={onClose} className="px-2 sm:px-5 py-2.5 text-slate-600 hover:text-slate-700 font-bold rounded-xl hover:bg-slate-100 transition-all">Cancelar</button>
                         <button onClick={handleCreate} disabled={saving || !canProceed}
                             className="flex items-center gap-2 bg-[#1E4D2B] hover:bg-emerald-900 text-white px-3 sm:px-6 min-h-12 py-2.5 rounded-2xl font-black shadow-lg transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100">
                             <CheckCircle2 className="w-5 h-5" />{saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Crear actividad'}

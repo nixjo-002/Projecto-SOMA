@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Wallet, CalendarPlus, Trash2, CalendarClock, Settings } from 'lucide-react';
 import { Fee } from '@/app/admin/groups/[slug]/types';
 import ConceptModalShell from './annual/ConceptModalShell';
-import AnnualMatrix from './annual/AnnualMatrix';
+import AnnualMatrix, { CashMonthContext } from './annual/AnnualMatrix';
 import DeleteFeesModal from '@/components/admin/DeleteFeesModal';
 import EditDueDateModal from './EditDueDateModal';
 import { useAdminAccess } from '@/context/AdminAccessContext';
@@ -30,7 +30,7 @@ interface AportesAnnualModalProps {
     selectedDueDateTypes: string[];
     setSelectedDueDateTypes: (t: string[]) => void;
     updatingDueDate: boolean;
-    handleUpdateDueDate: () => void;
+    handleUpdateDueDate: (period: string) => void;
     showEditDueDateModal: boolean;
     setShowEditDueDateModal: (s: boolean) => void;
 }
@@ -49,6 +49,11 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
         handleUpdateDueDate, showEditDueDateModal, setShowEditDueDateModal,
     } = props;
 
+    const initialMonth = React.useContext(CashMonthContext);
+    const [selectedMonth, setSelectedMonth] = useState<number>();
+    const year = cycleYear ?? currentTime.getFullYear();
+    const month = selectedMonth ?? initialMonth ?? (year > currentTime.getFullYear() ? 0 : year < currentTime.getFullYear() ? 11 : currentTime.getMonth());
+    const period = `${year}-${String(month + 1).padStart(2, '0')}`;
     const [showDelete, setShowDelete] = useState(false);
 
     const { manageYearValues } = useAdminAccess();
@@ -63,7 +68,7 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
                 </button>
             )}
             {manageYearValues && <><button
-                onClick={() => setShowEditDueDateModal(true)}
+                onClick={() => { setNewDueDate(''); setShowEditDueDateModal(true); }}
                 className="flex items-center gap-2 bg-white text-slate-700 border border-slate-200 px-4 py-2 rounded-xl font-bold text-sm hover:bg-slate-50 transition-all active:scale-95"
             >
                 <CalendarClock className="w-4 h-4 text-slate-400" /> Vencimiento
@@ -94,6 +99,7 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
                 actions={actions}
             >
                 <AnnualMatrix
+                    onMonthChange={setSelectedMonth}
                     cycleYear={cycleYear}
                     members={members}
                     fees={fees}
@@ -126,7 +132,8 @@ export default function AportesAnnualModal(props: AportesAnnualModalProps) {
                 selectedDueDateTypes={selectedDueDateTypes}
                 setSelectedDueDateTypes={setSelectedDueDateTypes}
                 updatingDueDate={updatingDueDate}
-                onSave={handleUpdateDueDate}
+                period={period}
+                onSave={() => handleUpdateDueDate(period)}
             />
         </>
     );

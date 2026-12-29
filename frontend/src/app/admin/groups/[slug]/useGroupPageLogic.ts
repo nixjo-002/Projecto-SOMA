@@ -256,11 +256,14 @@ export const useGroupPageLogic = () => {
     };
 
     // Fees Handlers
-    const handleUpdateDueDate = async () => {
+    const handleUpdateDueDate = async (period: string) => {
         if (!newDueDate) return;
         setUpdatingDueDate(true);
         try {
-            const period = `${selectedMonthDate.getFullYear()}-${String(selectedMonthDate.getMonth() + 1).padStart(2, '0')}`;
+            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || (group?.cycle_year && Number(period.slice(0, 4)) !== group.cycle_year)) {
+                toast.error('Revisa el mes del ciclo antes de guardar.');
+                return;
+            }
             const res = await fetch(`/api/admin/groups/${params.slug}/fees/${period}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },

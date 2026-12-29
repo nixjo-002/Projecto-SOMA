@@ -8,7 +8,7 @@ export type ManagementViewProps = {
   requestKey: string;
   onNavigate: (url: string) => void;
   onSessionEnd: () => void;
-  onCashTool?: (tool: { back: () => void } | null) => void;
+  onCashTool?: (tool: { back: () => void; nested: boolean } | null) => void;
   onRootBack?: () => void;
   /** Solo para la sesión de administración limitada a un grupo. */
   onGroupDenied?: () => void;

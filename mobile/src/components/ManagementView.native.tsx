@@ -23,7 +23,7 @@ export type ManagementViewProps = {
   requestKey: string;
   onNavigate: (url: string) => void;
   onSessionEnd: () => void;
-  onCashTool?: (tool: { back: () => void } | null) => void;
+  onCashTool?: (tool: { back: () => void; nested: boolean } | null) => void;
   onRootBack?: () => void;
   /** Solo para la sesión de administración limitada a un grupo. */
   onGroupDenied?: () => void;
@@ -48,6 +48,10 @@ const navigationScript = `(function(){
   ['pushState','replaceState'].forEach(function(method){var original=history[method];history[method]=function(){var result=original.apply(this,arguments);notify();return result;};});
   window.addEventListener('popstate',notify);notify();
 })();true;`;
+function inCashWorkspace(url: string) {
+  const location = managementLocation(url, apiOrigin);
+  return !!location?.group && (isCashTools(location) || location.tab === "capital");
+}
 export default function ManagementView({
   session,
   target,
@@ -169,7 +173,7 @@ export default function ManagementView({
     try {
       const parsed = new URL(url);
       currentPage.current = url;
-      if (toolBack.current && !isCashTools(managementLocation(url, apiOrigin))) {
+      if (toolBack.current && !inCashWorkspace(url)) {
         toolBack.current = null;
         onCashTool?.(null);
       }
@@ -227,10 +231,10 @@ export default function ManagementView({
             if (message.type === "soma.cashTool" && onCashTool && active &&
                 typeof message.open === "boolean" &&
                 new URL(event.nativeEvent.url).origin === new URL(apiOrigin).origin &&
-                isKnownLocation(currentPage.current) && isCashTools(managementLocation(currentPage.current, apiOrigin))) {
+                isKnownLocation(currentPage.current) && inCashWorkspace(currentPage.current)) {
               const back = () => web.current?.injectJavaScript("window.dispatchEvent(new Event('soma.cashBack'));true;");
               toolBack.current = message.open ? back : null;
-              onCashTool(message.open ? { back } : null);
+              onCashTool(message.open ? { back, nested: message.nested === true } : null);
               if (message.open) web.current?.injectJavaScript("window.dispatchEvent(new Event('soma.cashReady'));true;");
               return;
             }

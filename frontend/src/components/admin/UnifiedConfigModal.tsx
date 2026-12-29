@@ -1,5 +1,6 @@
 "use client";
 
+import { CashStep } from '@/components/ui/CashStep';
 import React, { useState, useMemo } from 'react';
 import { X, Save, Calculator } from 'lucide-react';
 import { MODULES } from '@/app/admin/groups/[slug]/constants';
@@ -134,7 +135,8 @@ export default function UnifiedConfigModal({ onClose, groupConfig, onSave, savin
     const isEnabled = activeModuleConfig.enabled ?? false;
 
     return (
-        <div className="soma-config-dialog fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-md font-sans antialiased">
+        <div data-cash-screen className="soma-config-dialog fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-md font-sans antialiased">
+            <CashStep onBack={onClose} />
             <div role="dialog" aria-modal="true" aria-label="Configuración del grupo" className={`bg-white rounded-none sm:rounded-[2rem] shadow-2xl w-full overflow-hidden animate-in fade-in zoom-in duration-300 flex flex-col md:flex-row
                 ${simulation && (activeModuleConfig.fineType !== 'none') ? 'max-w-[84rem]' : 'max-w-4xl'} transition-all ease-in-out border border-white/20`}
                 style={{ maxHeight: '85vh' }}>
@@ -185,7 +187,7 @@ export default function UnifiedConfigModal({ onClose, groupConfig, onSave, savin
                                 <h3 className="text-2xl font-bold text-slate-800 tracking-tight">Configuración del grupo</h3>
                                 <p className="text-slate-500 text-sm mt-1 font-medium">{readOnly ? 'Consulta las reglas de cada módulo.' : 'Elige un módulo para editar sus reglas.'}</p>
                             </div>
-                            <button aria-label="Cerrar configuración" onClick={onClose} className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors">
+                            <button data-cash-exit aria-label="Cerrar configuración" onClick={onClose} className="min-h-11 min-w-11 flex items-center justify-center p-2 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors">
                                     <X className="w-6 h-6" />
                                 </button>
                         </div>
@@ -300,7 +302,7 @@ export default function UnifiedConfigModal({ onClose, groupConfig, onSave, savin
                         <div className="px-8 py-5 bg-white border-t border-slate-100 flex justify-between items-center mt-auto shrink-0 z-10">
                             <span className="hidden sm:block text-xs font-bold tracking-tight text-slate-500">Editando: <span className="text-slate-700">{activeModule.title}</span></span>
                             <div className="flex w-full sm:w-auto justify-end gap-2 sm:gap-4">
-                                <button onClick={onClose} className="min-h-11 text-slate-400 hover:text-slate-800 font-bold px-4 transition-colors text-sm">
+                                <button data-cash-exit onClick={onClose} className="min-h-11 text-slate-400 hover:text-slate-800 font-bold px-4 transition-colors text-sm">
                                     {readOnly ? 'Cerrar' : 'Cancelar'}
                                 </button>
                                 {!readOnly && <button
@@ -326,7 +328,7 @@ export default function UnifiedConfigModal({ onClose, groupConfig, onSave, savin
 
                         {/* Close Button for Desktop Layout */}
                         <div className="hidden md:block absolute top-6 right-6 z-20">
-                            <button onClick={onClose} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-400 hover:text-white transition-colors">
+                            <button data-cash-exit onClick={onClose} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-400 hover:text-white transition-colors">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>

@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import React from 'react';
 import { PartyPopper, XCircle, CheckCircle2, Calendar, Pencil, Archive, History as HistoryIcon } from 'lucide-react';
 import { ExtraActivity } from './annual/activityTypes';
@@ -46,7 +47,7 @@ export default function ActivityHistoryModal({ isOpen, onClose, activities, onEd
                             </span>
                             {isActive && (
                                 <button
-                                    onClick={() => { onClose(); onEdit(activity); }}
+                                    onClick={() => onEdit(activity)}
                                     className="p-2 text-blue-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
                                     title="Editar"
                                 >
@@ -88,7 +89,8 @@ export default function ActivityHistoryModal({ isOpen, onClose, activities, onEd
     };
 
     return (
-        <div className="soma-sheet fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={onClose}>
+        <div data-cash-screen className="soma-sheet fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={onClose}>
+            <CashStep onBack={onClose} />
             <div className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-white">
                     <div>
@@ -100,7 +102,7 @@ export default function ActivityHistoryModal({ isOpen, onClose, activities, onEd
                         </h2>
                         <p className="text-xs font-bold text-slate-400 mt-1 ml-12">{activities.length} actividad{activities.length !== 1 ? 'es' : ''} registrada{activities.length !== 1 ? 's' : ''}</p>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-colors">
+                    <button data-cash-exit onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-colors">
                         <XCircle className="w-6 h-6 text-slate-400" />
                     </button>
                 </div>

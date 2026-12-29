@@ -1,5 +1,6 @@
 'use client';
 
+import { CashStep } from '@/components/ui/CashStep';
 import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { ADVANCE_FEE_LABEL, carriesForward, isAdvanceFee } from '@/lib/advanceFee';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
@@ -686,7 +687,8 @@ export default function MemberPaymentPanel({
 
     return (
         <>
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 backdrop-blur-sm sm:p-4" onClick={handleClose}>
+        <div data-cash-screen className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 backdrop-blur-sm sm:p-4" onClick={handleClose}>
+            <CashStep onBack={handleClose} busy={isSubmitting} />
             <div
                 className="animate-in fade-in slide-in-from-bottom-4 duration-300 flex h-dvh w-full max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl"
                 onClick={e => e.stopPropagation()}

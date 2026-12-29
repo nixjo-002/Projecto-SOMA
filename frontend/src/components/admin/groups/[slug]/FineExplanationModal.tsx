@@ -1,3 +1,4 @@
+import { CashStep } from '@/components/ui/CashStep';
 import type { GroupConfig } from '@/app/admin/groups/[slug]/types';
 import React from 'react';
 import { X } from 'lucide-react';
@@ -27,7 +28,8 @@ export default function FineExplanationModal({
             : (groupConfig.fees || {});
 
     return (
-        <div className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4" onClick={onClose}>
+        <div data-cash-screen className="soma-sheet fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4" onClick={onClose}>
+            <CashStep onBack={onClose} />
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -38,7 +40,7 @@ export default function FineExplanationModal({
             >
                 <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                     <h3 className="text-xl font-black text-slate-800">Detalle de Multa</h3>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2 hover:bg-white rounded-full transition-all shadow-sm">
+                    <button data-cash-exit onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2 hover:bg-white rounded-full transition-all shadow-sm">
                         <X className="w-6 h-6" />
                     </button>
                 </div>
@@ -175,7 +177,7 @@ export default function FineExplanationModal({
                 </div>
 
                 <div className="p-6 pt-0">
-                    <button
+                    <button data-cash-exit
                         onClick={onClose}
                         className="w-full py-3.5 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 transition-all active:scale-[0.98] shadow-lg shadow-slate-200"
                     >

@@ -38,8 +38,8 @@ export default function GroupAdminScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
   // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView se monta solo
   // para Miembros, Reportes, Configuración y para registrar cada pago.
-  const [tool, setTool] = useState<{ back: () => void } | null>(null);
-  const toolBack = isCashTools(location) ? tool?.back : undefined;
+  const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
+  const toolBack = isCashTools(location) || location?.tab === "capital" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
 
   const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable" }>();
@@ -108,7 +108,8 @@ export default function GroupAdminScreen() {
   const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
-  const backLabel = toolBack || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+  const backLabel = toolBack && tool?.nested ? "Volver"
+    : toolBack || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
   const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
   return (
     <View style={st.fill}>

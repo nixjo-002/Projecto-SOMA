@@ -1,3 +1,4 @@
+import { useCashStep } from '@/components/ui/CashStep';
 import { createContext, useEffect, useEffectEvent, useState } from 'react';
 import { CalendarDays, ChevronRight, type LucideIcon } from 'lucide-react';
 
@@ -59,27 +60,40 @@ export function CashTools({ tools, month }: { tools: CashTool[]; month?: string 
 // Keep the web close button until the installed app acknowledges its back control.
 export const NativeCashBack = createContext(false);
 
-export function useCashToolBack(open: boolean, close: () => void) {
+export function useCashToolBack(open: boolean, close: () => void, capital = false) {
+  const step = useCashStep();
+  const active = open || (capital && !!step);
+  const nested = !!step;
   const [ready, setReady] = useState(false);
-  const handleBack = useEffectEvent(close);
+  const handleBack = useEffectEvent(step ?? close);
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const bridge = (window as Window & {
       ReactNativeWebView?: { postMessage: (data: string) => void };
     }).ReactNativeWebView;
     if (!bridge) return;
-    const notify = (open: boolean) => bridge.postMessage(JSON.stringify({ type: 'soma.cashTool', open }));
     const acknowledge = () => setReady(true);
     const back = () => handleBack();
     window.addEventListener('soma.cashReady', acknowledge);
     window.addEventListener('soma.cashBack', back);
-    notify(true);
     return () => {
       window.removeEventListener('soma.cashReady', acknowledge);
       window.removeEventListener('soma.cashBack', back);
       setReady(false);
-      notify(false);
+      bridge.postMessage(JSON.stringify({ type: 'soma.cashTool', open: false }));
     };
-  }, [open]);
-  return open && ready;
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    const bridge = (window as Window & {
+      ReactNativeWebView?: { postMessage: (data: string) => void };
+    }).ReactNativeWebView;
+    bridge?.postMessage(JSON.stringify({ type: 'soma.cashTool', open: true, ...(nested && { nested }) }));
+  }, [active, nested]);
+  useEffect(() => {
+    if (!active || !ready) return;
+    document.documentElement.setAttribute('data-cash-native', '');
+    return () => document.documentElement.removeAttribute('data-cash-native');
+  }, [active, ready]);
+  return active && ready;
 }
