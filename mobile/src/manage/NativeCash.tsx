@@ -1,4 +1,4 @@
-import { cashMonth, cashRows, periodDetail } from "./cashMonths";
+import { cashMonth, cashRows, periodDetail, rowStatus } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
@@ -59,13 +59,13 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const { query, setQuery, filter, setFilter } = search;
   const [focused, setFocused] = useState(false);
   const list = React.useRef<FlatList<CashMemberRow>>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(!!query);
   const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
-  const compact = (width - 48) / fontScale < ((data?.totals.members ?? 0) >= 100 ? 400 : 340);
+  const narrow = (width - 32) / fontScale < 300;
   const month = data && cashMonth(data, search.period);
   const period = month?.period;
-  const stacked = compact || (!!period && (width - 48) / fontScale < 465);
+
   const ordered = useMemo(() => data ? cashRows(data, filter, period) : [], [data, filter, period]);
   const rows = useMemo(() => query.trim() ? filterCash(ordered, query, "all") : ordered, [ordered, query]);
   const today = data?.today ?? "";
@@ -177,70 +177,40 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
           ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
-            <View style={{ gap: 14, marginBottom: 12 }}>
+            <View>
               <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
-              <View style={{ display: searching ? "none" : "flex", gap: 14 }}>
-              {verified && (
-                <Tap accessibilityRole="button" onPress={onTools}
-                  style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
-                  <Ionicons name="grid-outline" size={22} color={brand.forest} />
-                  <Text style={[ui.label, { flex: 1 }]}>Herramientas de Caja</Text>
-                  <Ionicons name="chevron-forward" size={20} color={brand.forest} />
-                </Tap>
-              )}
-                {verified && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
-                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
-
-                <Tap accessibilityRole="button" onPress={() => showMovements(true)}
-                  style={[ui.row, { padding: 16, borderRadius: 16, backgroundColor: "white" }]}>
-                  <Ionicons name="swap-vertical-outline" size={22} color={brand.forest} />
-                  <Text style={[ui.label, { flex: 1 }]}>Movimientos del ciclo</Text>
-                  <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-                </Tap>
-              </View>
-              {!!months.length && (
-                <View style={st.chips}>
-                  {(["Por mes", "Todo el ciclo"] as const).map((label, i) => {
-                    const active = !!month === (i === 0);
-                    return (
-                      <Tap key={label} accessibilityRole="tab" accessibilityState={{ selected: active }}
-                        style={[st.chip, active && st.chipOn]}
-                        onPress={() => { if (!active) search.setPeriod(i ? "cycle" : cashMonth(data)!.period); }}>
-                        <Text style={[st.chipText, active && st.chipTextOn]}>{label}</Text>
-                      </Tap>
-                    );
-                  })}
-                </View>
-              )}
-              {month ? (
-                <View style={st.hero}>
-                  <DotTexture />
-                  <View style={ui.row}>
-                    <Tap accessibilityRole="button" accessibilityLabel="Mes anterior" disabled={!index}
-                      style={st.iconButton} onPress={() => search.setPeriod(months[index - 1].period)}>
-                      <Ionicons name="chevron-back" size={24} color={index ? "white" : "#ffffff50"} />
-                    </Tap>
-                    <Text style={[st.statValue, { flex: 1, textAlign: "center", textTransform: "capitalize" }]}>{periodName(month.period)}</Text>
-                    <Tap accessibilityRole="button" accessibilityLabel="Mes siguiente" disabled={!months[index + 1]}
-                      style={st.iconButton} onPress={() => search.setPeriod(months[index + 1].period)}>
-                      <Ionicons name="chevron-forward" size={24} color={months[index + 1] ? "white" : "#ffffff50"} />
-                    </Tap>
+              {!searching && <View style={st.tools}>
+                {!!months.length && (
+                  <View style={st.mode} accessibilityRole="tablist">
+                    {(["Mes", "Ciclo"] as const).map((label, i) => {
+                      const active = !!month === (i === 0);
+                      return (
+                        <Tap key={label} accessibilityRole="tab" accessibilityState={{ selected: active }}
+                          accessibilityLabel={i ? "Todo el ciclo" : "Por mes"} style={st.modeTap}
+                          onPress={() => { if (!active) search.setPeriod(i ? "cycle" : cashMonth(data)!.period); }}>
+                          <Text style={[st.modeText, active && st.modeActive]}>{label}</Text>
+                        </Tap>
+                      );
+                    })}
                   </View>
-                  {!searching && <>
-                    <Text style={[st.heroText, { textAlign: "center" }]}>{month.assigned
-                      ? month.complete + " de " + month.assigned + " al día en el mes" + (month.partial ? " · " + month.partial + " con abonos" : "")
-                      : "Sin cargos este mes"}</Text>
-                    <View style={st.heroStats}>
-                      <Stat label="Aplicado al mes" value={money(month.applied)} />
-                      <Stat label="Falta por pagar" value={money(month.pending)} />
-                    </View>
-                  </>}
-                </View>
-              ) : !searching && <CashSummary totals={t} verified={verified} />}
+                )}
+                <View style={{ flex: 1 }} />
+                <Tap accessibilityRole="button" accessibilityLabel="Buscar socio" style={st.iconButton} onPress={() => setSearching(true)}>
+                  <Ionicons name="search" size={22} color={brand.forest} />
+                </Tap>
+                <Tap accessibilityRole="button" accessibilityLabel="Movimientos del ciclo" style={st.iconButton} onPress={() => showMovements(true)}>
+                  <Ionicons name="time-outline" size={24} color={brand.forest} />
+                </Tap>
+                {verified && <Tap accessibilityRole="button" accessibilityLabel="Herramientas de Caja" style={st.iconButton} onPress={onTools}>
+                  <Ionicons name="grid-outline" size={21} color={brand.forest} />
+                </Tap>}
+              </View>}
+              {searching && (
               <View style={[field.frame, st.search, focused && field.active]}>
                 <Ionicons name="search" size={20} color={brand.muted} />
                 <TextInput
+                  autoFocus
                   onFocus={() => {
                     setFocused(true);
                     setSearching(true);
@@ -266,24 +236,49 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                   </Tap>
                 ) : null}
               </View>
-              {searching && <Text style={ui.small} accessibilityLiveRegion="polite">
-                {plural(rows.length, "resultado", "resultados")}
-              </Text>}
-              <View style={st.chips} accessibilityRole="tablist">
+              )}
+              {month ? (
+                <View style={[st.month, searching && st.searchMonth]}>
+                  <View style={st.calendar}>
+                    <Tap accessibilityRole="button" accessibilityLabel="Mes anterior" disabled={!index}
+                      style={st.iconButton} onPress={() => search.setPeriod(months[index - 1].period)}>
+                      <Ionicons name="chevron-back" size={22} color={index ? "white" : "#ffffff50"} />
+                    </Tap>
+                    <Text accessibilityLiveRegion="polite" style={st.monthTitle}>{periodName(month.period)}</Text>
+                    <Tap accessibilityRole="button" accessibilityLabel="Mes siguiente" disabled={!months[index + 1]}
+                      style={st.iconButton} onPress={() => search.setPeriod(months[index + 1].period)}>
+                      <Ionicons name="chevron-forward" size={22} color={months[index + 1] ? "white" : "#ffffff50"} />
+                    </Tap>
+                  </View>
+                  {!searching && <View style={st.monthNumbers}>
+                    <View style={[st.balance, narrow && { flexDirection: "column" }]}>
+                      <Stat label="Pagado" value={money(month.applied)} />
+                      <Stat label="Pendiente" value={money(month.pending)} right={!narrow} />
+                    </View>
+                    <PaymentMeter paid={month.applied} pending={month.pending} />
+                  </View>}
+                </View>
+              ) : !searching && <CashSummary totals={t} verified={verified} />}
+              <View style={{ display: searching ? "none" : "flex" }}>
+                {verified && <LoanChanges key={slug+":"+reload+":"+refreshKey} session={session} group={data.group.id} reload={reloadBalances} />}
+                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+              </View>
+              <View style={st.filters} accessibilityRole="tablist">
                 {filters.map(([key, label, count]) => {
                   const active = filter === key;
                   return (
                     <Tap key={key} accessibilityRole="tab" accessibilityLabel={`${label}, ${count}`}
                       accessibilityState={{ selected: active }} onPress={() => setFilter(key)}
-                      style={[st.chip, stacked && st.stacked, active && st.chipOn]}>
-                      <Text style={[st.chipText, active && st.chipTextOn]}>
-                        {stacked ? label : `${label} · ${count}`}
-                      </Text>
-                      {stacked && <Text style={[st.count, active && st.chipTextOn]}>{count}</Text>}
+                      style={[st.filter, narrow && { flexBasis: "50%" }, active && st.selectedFilter]}>
+                      <Text style={[st.count, active && st.selectedText]}>{count}</Text>
+                      <Text style={[st.filterText, active && st.selectedText]}>{label}</Text>
                     </Tap>
                   );
                 })}
               </View>
+              {searching && <Text style={ui.small} accessibilityLiveRegion="polite">
+                {plural(rows.length, "resultado", "resultados")}
+              </Text>}
             </View>
           }
           ListEmptyComponent={
@@ -307,9 +302,19 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function PaymentMeter({ paid, pending }: { paid: number; pending: number }) {
+  const fraction = paid + pending > 0 ? paid / (paid + pending) : 0;
   return (
-    <View style={{ flex: 1, gap: 2 }}>
+    <View style={st.track} accessible accessibilityLabel="Proporción pagada" accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}>
+      <View style={[st.fill, { width: `${fraction * 100}%` }]} />
+    </View>
+  );
+}
+
+function Stat({ label, value, right }: { label: string; value: string; right?: boolean }) {
+  return (
+    <View style={{ flexGrow: 1, flexShrink: 1, gap: 2, alignItems: right ? "flex-end" : "flex-start" }}>
       <Text style={st.statLabel}>{label}</Text>
       <Text style={st.statValue}>{value}</Text>
     </View>
@@ -346,10 +351,10 @@ const MemberRow = React.memo(function MemberRow({ row, today, onOpen, period }: 
     <Tap accessibilityRole="button" accessibilityLabel={[row.name, detail, entry ? (entry.pending ? "Falta " : "Pagado ") + money(amount) : !period && state !== "clear" && money(amount),
       row.status === "suspended" && "Suspendido", row.status === "settled" && "Liquidado",
       row.isSoma && "SOMA"].filter(Boolean).join(". ")} onPress={() => onOpen(row)} style={st.row}>
-      <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={46} />
+      <Avatar avatar={row.avatar} initials={row.isSoma ? "S" : initials(row.name)} size={38} />
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={st.name}>{row.name}</Text>
-        <Text style={[st.detail, state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{detail}</Text>
+        <Text style={st.name} numberOfLines={2}>{row.name}</Text>
+        <Text style={[st.detail, state === "overdue" && { color: tone.color, fontWeight: "700" }]}>{period ? rowStatus(entry) : detail}</Text>
         {row.status !== "active" || row.isSoma ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {row.status === "suspended" ? <Badge text="Suspendido" /> : row.status === "settled" ? <Badge text="Liquidado" /> : null}
@@ -359,15 +364,15 @@ const MemberRow = React.memo(function MemberRow({ row, today, onOpen, period }: 
       </View>
       {period ? entry ? (
         <View style={{ maxWidth: "38%", alignItems: "flex-end" }}>
-          {entry.pending ? <Text style={ui.small}>Falta</Text> : <Ionicons name="checkmark-circle" size={19} color={tone.color} />}
           <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, { maxWidth: "100%", color: state === "due" ? brand.ink : tone.color }]}>{money(amount)}</Text>
+          <Text style={st.detail}>{entry.pending ? "Falta" : "Pagado"}</Text>
         </View>
       ) : null : row.state === "clear" ? (
         <Ionicons name="checkmark-circle" size={24} color={tone.color} accessibilityLabel="al día" />
       ) : (
         <Text numberOfLines={1} adjustsFontSizeToFit style={[st.amount, state === "overdue" && { color: tone.color }]}>{money(amount)}</Text>
       )}
-      <Ionicons name="chevron-forward" size={18} color="#A8B0AA" />
+      <Ionicons name="chevron-forward" size={15} color="#829086" />
     </Tap>
   );
 });
@@ -404,6 +409,7 @@ function MemberSheet({
   const insets = useSafeAreaInsets();
   const [tab, choose] = useState<"due" | "history" | "loans">(row?.tab ?? "due");
   const [version, reload] = useState(0);
+  const [showCycle, setShowCycle] = useState(false);
   const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
   const view = data && data.member.id === row?.id ? data.view : null;
   const attemptKey = view && row ? paymentKey(view.group.id, row.id) : null;
@@ -419,6 +425,8 @@ function MemberSheet({
   const unresolved = !!attemptKey && pendingKey === attemptKey;
   const summary = view && homeSummary(view);
   const entry = period && data?.periods?.[period];
+  const monthly = !!(entry && period);
+  const pendingLines = monthly ? view?.due.groups.flatMap(g => g.lines.filter(line => line.period === period)) ?? [] : [];
   const paidLines = view?.paid.flatMap(group => group.lines.filter(line => line.period === period)) ?? [];
   const update = () => {
     refresh();
@@ -466,38 +474,36 @@ function MemberSheet({
                   <LoanAccount key={loan.id} loan={loan} today={view.today} />
                 )) : <Empty pose="coffee" title="Sin préstamos registrados" text="Cuando este socio tenga un préstamo en el grupo, aquí verás sus cuotas y vencimientos." />
               ) : <>
-                <View style={st.hero}>
-                  <DotTexture />
-                  {entry && period ? <>
+                {entry && period ? (
+                  <View style={st.hero}>
                     <Text style={st.heroEyebrow}>{periodName(period).toUpperCase()}</Text>
-                    <Text style={st.heroText}>{periodDetail(entry)}</Text>
-                    {entry.pending > 0 && entry.applied > 0 && !!entry.total && (
-                      <View accessible accessibilityRole="progressbar" accessibilityLabel="Pago del mes"
-                        accessibilityValue={{ min: 0, max: 100, now: Math.round(entry.applied / entry.total * 100) }}
-                        style={{ height: 6, backgroundColor: "#ffffff38", borderRadius: 3, overflow: "hidden" }}>
-                        <View style={{ height: 6, backgroundColor: brand.goldSoft, width: `${entry.applied / entry.total * 100}%` }} />
-                      </View>
-                    )}
-                    <View style={st.heroStats}>
+                    <View style={st.balance}>
                       <Stat label="Pagado" value={money(entry.applied)} />
-                      <Stat label="Falta" value={money(entry.pending)} />
+                      <Stat label="Falta" value={money(entry.pending)} right />
                     </View>
-                  </> : <>
+                    <PaymentMeter paid={entry.applied} pending={entry.pending} />
+                    {entry.lastDay && <Text style={st.heroText}>Último pago · {longDay(entry.lastDay, period + "-01")}</Text>}
+                  </View>
+                ) : <View style={st.hero}>
+                  <DotTexture />
                   <Text style={st.heroEyebrow}>{summary.label.toUpperCase()}</Text>
                   {summary.amount !== null && <BigMoney value={summary.amount} light />}
                   {summary.overdue && <Text style={st.heroText}>
                     Desde el {longDay(view.due.overdueSince ?? view.today, view.today)}
                     {view.due.finePerDay > 0 ? " · La multa sube " + money(view.due.finePerDay) + " por día" : ""}
                   </Text>}
-                  </>}
                   <View style={st.heroStats}>
                     <Stat label="Ahorrado" value={money(view.savings.saved)} />
                     <Stat label="Pendiente del ciclo" value={money(view.due.total)} />
                   </View>
-                </View>
+                </View>}
+                {!!pendingLines.length && <Card>
+                  <Text style={ui.label}>Por pagar</Text>
+                  {pendingLines.map(line => <Line key={line.id} line={line} monthly />)}
+                </Card>}
                 {!!paidLines.length && period && (
                   <Card>
-                    <Text style={ui.label}>Pagos aplicados a {periodName(period)}</Text>
+                    <Text style={ui.label}>Ya pagado</Text>
                     {paidLines.map(line => (
                       <React.Fragment key={line.id}>
                         {line.amount > 0 && <Row>
@@ -512,8 +518,20 @@ function MemberSheet({
                     ))}
                   </Card>
                 )}
-                {period && !!view.due.groups.length && <Text style={ui.label}>Pendientes de todo el ciclo</Text>}
-                {view.due.groups.length === 0 ? (
+                {monthly && <Tap accessibilityRole="button" accessibilityState={{ expanded: showCycle }}
+                  style={[ui.row, { minHeight: 48 }]} onPress={() => setShowCycle(v => !v)}>
+                  <Ionicons name="calendar-outline" size={20} color={brand.forest} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={ui.label}>Todo el ciclo</Text>
+                    {!!view.due.overdueTotal && <Text style={ui.fine}>{money(view.due.overdueTotal)} vencidos</Text>}
+                  </View>
+                  <Ionicons name={showCycle ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
+                </Tap>}
+                {monthly && showCycle && <Card>
+                  <Row><Text style={[ui.label, { flex: 1 }]}>Ahorrado</Text><Text style={ui.amount}>{money(view.savings.saved)}</Text></Row>
+                  <Row><Text style={[ui.label, { flex: 1 }]}>Pendiente</Text><Text style={ui.amount}>{money(view.due.total)}</Text></Row>
+                </Card>}
+                {(!monthly || showCycle) && (view.due.groups.length === 0 ? (
                   <Empty pose="success" title="Sin saldo pendiente" text="Este socio está al día con sus pagos en el grupo." />
                 ) : (
                   view.due.groups.map((group) => (
@@ -529,7 +547,7 @@ function MemberSheet({
                       ))}
                     </Card>
                   ))
-                )}
+                ))}
               </>}
             </ScrollView>
           </>
@@ -582,15 +600,15 @@ export function loanLeftText(capital: number, interest: number) {
   return parts.length ? `Le falta ${parts.join(" y ")}` : "Préstamo pagado";
 }
 
-function Line({ line }: { line: ChargeLine }) {
+function Line({ line, monthly }: { line: ChargeLine; monthly?: boolean }) {
   return (
     <View style={st.line}>
       <View style={[st.tag, { backgroundColor: line.color }]} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={ui.label}>{line.label}</Text>
         <Text style={ui.small}>
-          {periodName(line.period)}
-          {line.partial ? " · abonado en parte" : ""}
+          {monthly ? (line.status === "overdue" ? "Vencido · " : "Vence · ") + shortDay(line.dueDay) : periodName(line.period)}
+          {line.partial ? " · Parcial" : ""}
         </Text>
         {line.fine > 0 ? <Text style={ui.fine}>+{money(line.fine)} de multa · {plural(line.daysOverdue, "día", "días")} de atraso</Text> : null}
       </View>
@@ -601,7 +619,7 @@ function Line({ line }: { line: ChargeLine }) {
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.paper },
-  list: { padding: 16, paddingBottom: 28 },
+  list: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 28 },
   closeSearch: { minHeight: 48, minWidth: 44, alignItems: "center", justifyContent: "center" },
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24, backgroundColor: brand.paper },
@@ -614,18 +632,30 @@ const st = StyleSheet.create({
   statValue: { color: "#FFFFFF", fontFamily: display, fontSize: 18 },
   search: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   searchInput: { flex: 1, fontSize: 16, color: brand.ink, paddingVertical: 10 },
-  chips: { flexDirection: "row", gap: 6 },
-  stacked: { borderRadius: 16, gap: 2, flex: 1 },
-  count: { fontFamily: display, color: brand.forest, fontSize: 17 },
-  chip: { flexGrow: 1, flexShrink: 1, alignItems: "center", borderRadius: 999, paddingHorizontal: 4, paddingVertical: 6, minHeight: 48, justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: brand.line },
-  chipOn: { backgroundColor: brand.forest, borderColor: brand.forest },
-  chipText: { textAlign: "center", fontSize: 14, fontWeight: "700", color: brand.muted },
-  chipTextOn: { color: "#FFFFFF" },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: brand.line, marginLeft: 58 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 14, minHeight: 78 },
+  tools: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginBottom: 5 },
+  mode: { flexDirection: "row", alignItems: "center" },
+  modeTap: { minHeight: 48, justifyContent: "center" },
+  modeText: { color: brand.muted, fontSize: 15, fontWeight: "700", paddingHorizontal: 13, paddingVertical: 7 },
+  modeActive: { color: brand.forestDeep, backgroundColor: "#DCE9DD", borderRadius: 18, overflow: "hidden" },
+  month: { backgroundColor: brand.forest, borderRadius: 20, paddingHorizontal: 4 },
+  searchMonth: { marginTop: 6, borderRadius: 14 },
+  calendar: { flexDirection: "row", alignItems: "center" },
+  monthTitle: { flex: 1, color: "white", textAlign: "center", textTransform: "capitalize", fontSize: 17, fontFamily: display },
+  monthNumbers: { gap: 12, paddingHorizontal: 14, paddingBottom: 16 },
+  balance: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  track: { height: 5, borderRadius: 3, overflow: "hidden", backgroundColor: "#ffffff38" },
+  fill: { height: 5, backgroundColor: brand.goldSoft },
+  filters: { flexDirection: "row", flexWrap: "wrap", borderBottomColor: brand.line, borderBottomWidth: 1, marginTop: 5 },
+  filter: { flex: 1, minHeight: 62, gap: 2, paddingVertical: 6, alignItems: "center", justifyContent: "center", borderBottomWidth: 3, borderBottomColor: "transparent" },
+  selectedFilter: { borderBottomColor: brand.forest },
+  count: { fontFamily: display, color: brand.muted, fontSize: 19 },
+  filterText: { textAlign: "center", fontSize: 13, fontWeight: "600", color: brand.muted },
+  selectedText: { color: brand.forestDeep, fontWeight: "800" },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: brand.line, marginLeft: 48 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, minHeight: 68 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: display, fontSize: 16 },
-  name: { fontSize: 16, fontWeight: "700", color: brand.ink },
+  name: { fontSize: 15, fontWeight: "700", color: brand.ink },
   detail: { fontSize: 13, lineHeight: 18, color: brand.muted },
   amount: { maxWidth: "38%", fontFamily: display, fontSize: 18, color: brand.ink },
   badge: { backgroundColor: "#EFEDE5", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },

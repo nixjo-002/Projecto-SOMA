@@ -65,7 +65,7 @@ export function PendingQueue({
         <Text style={s.link}>No se pudieron consultar los pendientes. Reintentar</Text>
       </Tap>
     );
-  if (!data) return <Text style={s.note}>Consultando pendientes…</Text>;
+  if (!data) return null;
   return (
     <QueueRows
       session={session}
@@ -128,12 +128,13 @@ function QueueRows({
       open: () => show([r]),
     })),
   ];
+  if (!rows.length && !message) return null;
   if (!rows.length) return (
     <View style={s.empty} accessibilityLiveRegion="polite">
       <Ionicons name="checkmark-circle-outline" color={brand.forest} size={24} />
       <View style={s.copy}>
         {!!message && <Text style={s.name}>{message}</Text>}
-        <Text style={s.note}>Sin comprobantes ni solicitudes por revisar.</Text>
+
       </View>
     </View>
   );

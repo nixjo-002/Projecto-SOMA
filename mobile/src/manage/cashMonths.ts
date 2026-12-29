@@ -34,3 +34,13 @@ export function periodDetail(p?: CashPeriod) {
   return label + " · " + money(p.applied) + (p.total ? " de " + money(p.total) : "") +
     "\n" + due + (day ? "\nÚltimo pago" + day : "");
 }
+
+/** La fila identifica el estado. Las fechas y el reparto se consultan en la ficha. */
+export function rowStatus(entry?: CashPeriod) {
+  if (!entry) return "Sin cargos";
+  if (!entry.pending) return "Mes cubierto";
+  if (entry.overdue) return entry.applied ? "Parcial · En mora" : "En mora";
+  if (!entry.applied) return "Sin pago";
+  const concept = entry.adminApplied === entry.applied ? "Gestión" : "Abono";
+  return concept + " · " + money(entry.applied);
+}

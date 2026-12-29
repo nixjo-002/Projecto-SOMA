@@ -47,3 +47,13 @@ it("distingue abono de cuota, saldo vencido y ausencia de pagos", () => {
   expect(periodDetail(early)).not.toContain("Vencido");
   expect(periodDetail({ ...early, overdue: 10.5 })).toContain("Vencido $10.50");
 });
+
+it("resume cada estado en una línea sin mostrar todo el historial", async () => {
+  const { rowStatus } = await import("./cashMonths");
+  expect(rowStatus()).toBe("Sin cargos");
+  expect(rowStatus(paid)).toBe("Mes cubierto");
+  expect(rowStatus(partial)).toBe("Gestión · $0.50");
+  expect(rowStatus({ ...partial, applied: 0 })).toBe("Sin pago");
+  expect(rowStatus({ ...partial, applied: 10 })).toBe("Abono · $10.00");
+  expect(rowStatus({ ...partial, overdue: 5 })).toBe("Parcial · En mora");
+});

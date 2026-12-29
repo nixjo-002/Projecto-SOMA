@@ -81,6 +81,7 @@ export function ManualPayment(props: Props) {
     saveUndo(null);
     edit(next);
   };
+  const [editingLine, setEditingLine] = useState("");
   const [future, expand] = useState<string[]>([]);
   const [zoom, enlarge] = useState(false);
   const [reload, retry] = useState(0);
@@ -204,6 +205,7 @@ export function ManualPayment(props: Props) {
   }
   const choose = (id?: string) => {
     if (id === selected) return;
+    setEditingLine("");
     select(id);
     show("");
     imageFailure(false);
@@ -453,7 +455,7 @@ export function ManualPayment(props: Props) {
             <View style={s.card}>
               <Text style={s.name}>
                 {!total
-                  ? "Distribución"
+                  ? (props.period ? "Cargos · " + periodName(props.period) : "Distribución")
                   : plan.invalid
                     ? "Revisa los importes"
                     : plan.left === 0
@@ -462,9 +464,9 @@ export function ManualPayment(props: Props) {
                         ? `Falta asignar ${dollars(plan.left)}`
                         : `Exceso de ${dollars(-plan.left)}`}
               </Text>
-              <Text style={s.caption}>
-                Se sugieren primero los cargos vencidos y los de hoy. Los anticipos los eliges tú.
-              </Text>
+              {!edits && total > 0 && plan.items.length > 0 && (
+                <Text style={s.caption}>Se priorizan los cargos vencidos y los de hoy.</Text>
+              )}
               {edits && <GhostButton label="Restablecer sugerencia" onPress={() => ask({ title: "¿Restablecer la sugerencia?", message: "Se reemplazará el reparto manual por los cargos exigibles del remitente.", actions: [{ label: "Restablecer", onPress: () => change(null) }, { label: "Cancelar", tone: "cancel" }] })} />}
               {plan.duplicate && <FormError text="Hay cargos repetidos. Cierra y vuelve a abrir el comprobante antes de continuar." />}
               {sections.length > 1 && !plan.linked && <FormError text="No se pudo verificar el vínculo familiar. Actualiza los datos antes de repartir." />}
@@ -516,49 +518,68 @@ export function ManualPayment(props: Props) {
                       {window.focus ? "Sin saldo pendiente en " + periodName(window.focus) + "." : "Sin cargos exigibles hoy."}
                     </Text>}
                     {open && visible.some(l => l.day > data.today) && plan.left > 0 && !plan.invalid &&
-                      <Text style={s.caption}>Para pagar antes del vencimiento, elige el cargo y toca Añadir. Puedes abonar solo una parte.</Text>}
+                      <Text style={s.caption}>Elige un cargo para abonar por adelantado.</Text>}
                     {open && visible.map((l) => {
                         const value = values[l.id] ?? "";
                         const assigned = cents(value);
                         const target = quickAmount(l, value, plan.left);
                         const problem = lineError(l, value);
                         const add = !problem && target > assigned && (!index || (plan.linked && !sections[0].due));
+                        const editing = editingLine === l.id;
+                        const description = section.name + " · " + l.label + " · " + periodName(l.period);
                         return <View key={l.id}>
-                        <View style={s.line}>
-                          <View style={{ flex: 1, gap: 3 }}>
-                            <Text style={s.name}>{l.label}</Text>
-                            <Text style={s.caption}>
-                              {periodName(l.period)} · {dollars(l.base + l.fine)}{"\n"}Vence el {shortDay(l.day)}
-                              {l.day > data.today ? " · Futuro" : ""}
-                            </Text>
-                            {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
+                          <View style={s.line}>
+                            <View style={{ flex: 1, gap: 3 }}>
+                              <Text style={s.name}>{l.label}</Text>
+                              <Text style={s.caption}>{dollars(l.base + l.fine)} · {shortDay(l.day)}</Text>
+                              {(expanded || l.period !== window.focus || l.day.slice(0, 7) !== l.period) &&
+                                <Text style={s.caption}>{periodName(l.period)}</Text>}
+                              {l.fine > 0 && <Text style={s.caption}>Incluye {dollars(l.fine)} de multa</Text>}
+                            </View>
+                            {editing ? (
+                              <TextBox autoFocus accessibilityLabel={description + " · Importe"}
+                                style={{ width: 108, textAlign: "right" }} value={value} keyboardType="decimal-pad"
+                                selectTextOnFocus placeholder="0.00" onChangeText={v => change({ ...values, [l.id]: v })}
+                                onSubmitEditing={() => setEditingLine("")} />
+                            ) : assigned > 0 || problem ? (
+                              <Tap accessibilityRole="button" accessibilityLabel={description + " · Editar " + value}
+                                style={s.quick} onPress={() => setEditingLine(l.id)}>
+                                <Text style={problem ? s.warning : s.name}>{problem ? "Corregir" : dollars(assigned)}</Text>
+                              </Tap>
+                            ) : add ? (
+                              <Tap accessibilityRole="button" accessibilityLabel={description + " · Añadir " + dollars(target)}
+                                style={s.quick} onPress={() => {
+                                  Keyboard.dismiss();
+                                  setEditingLine("");
+                                  change({ ...values, [l.id]: (target / 100).toFixed(2) });
+                                }}>
+                                <Text style={s.fillText}>+ {dollars(target)}</Text>
+                              </Tap>
+                            ) : null}
+                            <Tap accessibilityRole="button" style={s.imageButton}
+                              accessibilityLabel={description + (editing ? " · Listo" : " · Escribir importe")}
+                              onPress={() => {
+                                if (editing) Keyboard.dismiss();
+                                setEditingLine(editing ? "" : l.id);
+                              }}>
+                              <Ionicons name={editing ? "checkmark" : "pencil-outline"} size={19} color={brand.forest} />
+                            </Tap>
                           </View>
-                          <TextBox
-                            accessibilityLabel={section.name + " · " + l.label + " " + l.day}
-                            style={{ width: 110, textAlign: "right" }}
-                            value={values[l.id] ?? ""}
-                            keyboardType="decimal-pad"
-                            selectTextOnFocus
-                            placeholder="0.00"
-                            onChangeText={(v) => change({ ...values, [l.id]: v })}
-                          />
-                        </View>
-                        {problem && <Text accessibilityRole="alert" style={s.warning}>
-                          {problem === "limit" ? "Máximo " + dollars(l.base + l.fine) : "Usa un valor positivo con hasta dos decimales."}
-                        </Text>}
-                        {(add || !!value) && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
-                          {add && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · " + l.label + " · añadir " + dollars(target - assigned)}
-                            style={s.quick} onPress={() => {
+                          {problem && <Text accessibilityRole="alert" style={s.warning}>
+                            {problem === "limit" ? "Máximo " + dollars(l.base + l.fine) : "Usa un valor positivo con hasta dos decimales."}
+                          </Text>}
+                          {editing && !!value && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+                            {add && <GhostButton label={"Añadir " + dollars(target - assigned)} onPress={() => {
                               Keyboard.dismiss();
+                              setEditingLine("");
                               change({ ...values, [l.id]: (target / 100).toFixed(2) });
-                            }}>
-                            <Text style={s.name}>Añadir {dollars(target - assigned)}</Text>
-                          </Tap>}
-                          {!!value && <Tap accessibilityRole="button" accessibilityLabel={section.name + " · quitar abono de " + l.label}
-                            style={s.quick} onPress={() => change({ ...values, [l.id]: "" })}>
-                            <Text style={s.caption}>Quitar</Text>
-                          </Tap>}
-                        </View>}
+                            }} />}
+                            <GhostButton label="Quitar" onPress={() => {
+                              Keyboard.dismiss();
+                              setEditingLine("");
+                              change({ ...values, [l.id]: "" });
+                            }} />
+                          </View>}
                         </View>;
                       })}
                     {open && preview(section)}
