@@ -14,6 +14,8 @@ export function VersionWatcher() {
     const notifiedRef = useRef(false);
 
     useEffect(() => {
+        // Las pantallas integradas tienen su propio ciclo de navegación y actualización.
+        if (/\bSomaApp\//i.test(navigator.userAgent)) return;
         let cancelled = false;
 
         const fetchBuildId = async (): Promise<string | null> => {

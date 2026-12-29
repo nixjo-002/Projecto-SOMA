@@ -22,7 +22,7 @@ import { DISMISS_REASONS, filterReceipts, nextPending, pendingLists, type Pendin
 // resolver primero, con su foto, y las tres decisiones del administrador: registrar el pago,
 // reintentar la lectura o descartarlo. El servidor dice
 // qué se puede hacer con cada uno (lib/mobileReceiptsView.ts); la app no decide nada.
-type Props = { session: Session; onPay: (groupSlug: string, memberId: string, intake: string) => void; onSessionEnd: () => void; refreshKey: number };
+type Props = { session: Session; onSessionEnd: () => void; refreshKey: number };
 
 const TONE: Record<MobileReceipt["outcome"]["tone"], { color: string; wash: string }> = {
   green: { color: "#2E7D4F", wash: "#E6F2EA" },
@@ -35,7 +35,7 @@ const TONE: Record<MobileReceipt["outcome"]["tone"], { color: string; wash: stri
 const received = (iso: string) =>
   new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
-export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKey }: Props) {
+export default function NativeReceipts({ session, onSessionEnd, refreshKey }: Props) {
   const [payment, pay] = useState<MobileReceipt | null>(null);
   const [query, search] = useState("");
   const [filter, setFilter] = useState<PendingFilter>("all");
@@ -161,7 +161,6 @@ export default function NativeReceipts({ session, onPay, onSessionEnd, refreshKe
       {payment?.group?.slug && payment.member && (
         <ManualPayment key={payment.id} session={session} slug={payment.group.slug} member={payment.member.id}
           initial={payment.id} context={payment} onSessionEnd={onSessionEnd}
-          onAdvanced={() => { pay(null); onPay(payment.group!.slug!, payment.member!.id, payment.id); }}
           onClose={() => { pay(null); setOpen(payment); }}
           onDone={(id, total) => {
             void forgetCash(session.user.id, payment.group!.slug!).catch(() => undefined);

@@ -4,10 +4,11 @@ export type PaymentInfo = {
   groupId?: string;
   family?: { head: string; people: { id: string; name: string; lines: Line[] }[] };
   savings?: SavingsOptions;
+  deposits?: { year: number; december: boolean; extraMin?: number; extraUntil?: string };
   name: string;
   today: string;
   lines: Line[];
-  receipts: { id: string; amount: number | null; bank?: string; reference?: string }[];
+  receipts: { id: string; amount: number | null; day?: string; bank?: string; reference?: string }[];
 };
 export const cents = (value: string) => Math.round((parseAmount(value) ?? 0) * 100);
 // El total exigible no cambia al editar el reparto ni incluye anticipos.
@@ -151,4 +152,13 @@ export function initialPhotoSource(source: PaymentSource | undefined, info: Paym
   hasAttempt: boolean, hasReceipt: boolean) {
   if (!source || source === "manual" || !info?.groupId || hasAttempt || hasReceipt) return null;
   return info.lines.length || info.family?.people.some(person => person.lines.length) ? source : null;
+}
+
+export function depositChoices(options: PaymentInfo["deposits"], amount: number, day: string) {
+  const valid = Number.isSafeInteger(amount) && amount > 0;
+  return {
+    extra: valid && options?.extraMin !== undefined && amount >= options.extraMin &&
+      !!options.extraUntil && day.startsWith(options.year + "-") && day.slice(0, 7) <= options.extraUntil,
+    december: valid && !!options?.december && day.startsWith(options.year + "-12-"),
+  };
 }

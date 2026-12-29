@@ -1,3 +1,4 @@
+import { depositOptions, receiptDeposit, savingsActions } from './mobilePaymentOptions';
 import { mobileServices } from './mobileServices';
 import type { CashStatementData } from './cashStatement';
 import { cashPaymentDetail, reversalHistory, historyConcept, mobileMemberHistory, type MemberReport } from './mobileMemberHistory';
@@ -454,6 +455,47 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
       })) });
     }
+    if (parts.length === 6 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
+        && ['deposit', 'operations'].includes(parts[5]) && UUID.test(parts[4]) && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
+      if (request.method !== 'POST' && !(parts[5] === 'operations' && request.method === 'GET'))
+        return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const member = parts[4];
+      if (!group.members?.some(m => m.id === member)) return json({ message: 'Socio no encontrado.' }, 404);
+      const id = encodeURIComponent(group.id);
+      let body: Record<string, unknown> = {};
+      if (request.method === 'POST') {
+        try {
+          const input = await readJsonLimited(request, 4096);
+          if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ message:'Solicitud inválida.' },400);
+          body = input as Record<string, unknown>;
+        } catch (e) {
+          const response = bodyErrorResponse(e);
+          if (response) return json(await response.json(), response.status);
+          throw e;
+        }
+      }
+      if (parts[5] === 'deposit') {
+        const list = await upstream('/receipt-review/pending-for-member/' + id + '/' + member);
+        const payload = receiptDeposit(group, member, list, body);
+        if (!payload) return json({ message:'Revisa el monto, la fecha y el estado del comprobante.' },409);
+        const route = body.kind === 'extra' ? '/extra-savings/group/' + id + '/deposits' : '/charges/group/' + id + '/voluntary-savings';
+        const saved = await upstream(route, { method:'POST', body:JSON.stringify(payload) });
+        return json({ voucherId:saved.voucherId, surplus:saved.surplus });
+      }
+      const base = '/charges/group/' + id + '/member/' + member + '/actions';
+      const actions = savingsActions(group, await upstream(base));
+      if (request.method === 'GET') return json({ actions, notify:claims.role === 'admin' });
+      const action = actions.find(a => !a.undone && a.id === body.id && UUID.test(a.id));
+      if (!action) return json({ message:'El pago ya no está disponible.' },409);
+      if (body.kind === 'notify' && claims.role === 'admin') {
+        const sent = await upstream('/charges/actions/' + action.id + '/notify-savings-payment', {method:'POST'});
+        return json({ queued:sent.queued });
+      }
+      if (body.kind !== 'undo') return json({ message:'Operación no permitida.' },403);
+      await upstream(base + '/' + action.id + '/undo', {method:'POST'});
+      return json({ undone:true });
+    }
     if (parts.length === 7 && parts[0] === 'manage' && parts[1] === 'groups' && parts[3] === 'payment'
         && parts[5] === 'check' && UUID.test(parts[6]) && UUID.test(parts[4]) && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])) {
       if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
@@ -556,6 +598,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const family = paymentFamily(group.members ?? [], member.id, linesFor);
       if (request.method === 'GET') return json({
         groupId: group.id, name: formatMemberName(member), today: ecuadorDay(now), lines, family,
+        deposits: depositOptions(group),
         savings: savings?.allowed === true ? {
           people: group.members?.map(m => ({ id: m.id, name: formatMemberName(m) })),
           ids: (raw as (RawCharge & { user_id: string })[]).filter(c => c.user_id === member.id
@@ -563,7 +606,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
             && ['pending', 'partial'].includes(c.status)).map(c => c.id),
         } : undefined,
         receipts: receipts.map(({ intakeId, parsed }) => ({ id: intakeId, bank: parsed.bankName,
-          reference: parsed.transactionId, amount: parsed.amount == null ? null : toCents(parsed.amount) })),
+          reference: parsed.transactionId, day: parsed.date, amount: parsed.amount == null ? null : toCents(parsed.amount) })),
       });
       let body: unknown;
       try {

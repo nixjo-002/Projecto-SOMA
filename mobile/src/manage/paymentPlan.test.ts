@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dueBreakdown, initialPhotoSource, paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
+import { depositChoices, dueBreakdown, initialPhotoSource, paymentWindow, periodBalances, fillDue, lineError, quickAmount, paymentDistribution, allocation, cents, savingsLines, suggest } from "./paymentPlan";
 const today = "2027-01-15";
 const line = { id: "a", label: "Cuota", day: today, period: "2027-01", base: 2000, fine: 100 };
 const lines = [line, { ...line, id: "b", day: "2027-02-15" }];
@@ -167,4 +167,13 @@ it("incluye la multa una sola vez en el total y en el cobro, sin adelantar cuota
   expect(paymentDistribution(info, "nora", 10500, null).sections[0].due).toBe(600);
   expect(dueBreakdown([{ ...interest, type: "fine", base: 600, fine: 0 }], info.today))
     .toEqual({ total: 600, fines: 600 });
+});
+
+it("respeta mínimo, cierre de depósitos y diciembre del grupo", () => {
+  const config = { year: 2026, extraMin: 2000, extraUntil: "2026-11", december: true };
+  expect(depositChoices(config, 1999, "2026-11-01").extra).toBe(false);
+  expect(depositChoices(config, 2000, "2026-11-30").extra).toBe(true);
+  expect(depositChoices(config, 2000, "2026-12-01")).toEqual({ extra: false, december: true });
+  expect(depositChoices(config, 2000, "2027-12-01").december).toBe(false);
+  expect(depositChoices(undefined, 2000, "2026-11-01").extra).toBe(false);
 });

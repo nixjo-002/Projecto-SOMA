@@ -1,3 +1,4 @@
+import { PaymentOptions } from "./PaymentOptions";
 import { FineReceipt } from "../member/FineReceipt";
 import { receiptImage } from "./receiptImage";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -40,7 +41,6 @@ type Props = {
   onClose: () => void;
   onDone: (id?: string, totalCents?: number) => void;
   onSessionEnd?: () => void;
-  onAdvanced?: (intake?: string) => void;
   onSavingsDone?: (amount?: number) => void;
 };
 export function ManualPayment(props: Props) {
@@ -250,6 +250,7 @@ export function ManualPayment(props: Props) {
     expand([]);
     fail("");
   };
+  const [options, showOptions] = useState(false);
   const [savings, setSavingsMode] = useState(false);
   const eligible = data?.savings ? savingsLines(data) : [];
   const allowSavings = !initial && !selected && !photo && !text && !locked && !picking &&
@@ -274,6 +275,10 @@ export function ManualPayment(props: Props) {
     const finish = props.onSavingsDone;
     return <SavingsPayment session={session} member={member} lines={eligible} people={data.savings.people}
       today={data.today} path={path} back={() => setSavingsMode(false)} close={() => finish()} done={finish} end={end} />;
+  }
+  if (options && session && slug && data) {
+    return <PaymentOptions session={session} slug={slug} data={data} path={path} receipt={receipt} draft={text}
+      back={() => showOptions(false)} end={end} refresh={props.onSavingsDone ?? onClose} done={props.onDone} />;
   }
   const context = selected && selected === props.context?.id ? props.context : undefined;
   const source = receipt && session ? receiptImage(session, `manage/groups/${slug}/review/${receipt.id}/image`) : undefined;
@@ -344,7 +349,12 @@ export function ManualPayment(props: Props) {
         (selected && !receipt ? (
           <Note>El comprobante ya no está pendiente. Actualiza la bandeja.</Note>
         ) : !lines.length && !data.family?.people.length ? (
-          <Note>El socio no tiene cargos pendientes.</Note>
+          <>
+            <Note>El socio no tiene cargos pendientes.</Note>
+            {!initial && data.deposits && data.receipts.map(r =>
+              <GhostButton key={r.id} label={[r.bank || "Comprobante", r.reference, r.amount == null ? "" : dollars(r.amount)].filter(Boolean).join(" · ")}
+                onPress={() => choose(r.id)} />)}
+          </>
         ) : confirm ? (
           <>
             <View style={s.card}>
@@ -644,9 +654,11 @@ export function ManualPayment(props: Props) {
             </View>
             {!receipt && reviewButton}
             {allowSavings && <GhostButton label="Pagar con ahorro" onPress={() => setSavingsMode(true)} />}
-            {props.onAdvanced && <GhostButton label="Otras opciones de pago" onPress={() => leave(() => props.onAdvanced?.(selected), "Abrir otras opciones")} />}
           </>
         ))}
+      {session && data && !confirm && !photo && !locked && !busy && !picking &&
+        (receipt && data.deposits ? <GhostButton label="Guardar en ahorro" onPress={() => showOptions(true)} />
+          : !selected && props.onSavingsDone && <GhostButton label="Historial de pagos con ahorro" onPress={() => showOptions(true)} />)}
     </Sheet>
   );
 }

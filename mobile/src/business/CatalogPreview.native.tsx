@@ -132,6 +132,7 @@ function Preview({ retry, input }: { input: PreviewProps; retry: () => void }) {
         }}
       >
         <WebView
+          applicationNameForUserAgent="SomaApp/catalog"
           ref={web}
           source={source}
           nestedScrollEnabled

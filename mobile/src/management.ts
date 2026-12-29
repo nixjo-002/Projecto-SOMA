@@ -149,3 +149,11 @@ export function groupTabScript(origin: string, target: string) {
     if (window.dispatchEvent(event)) location.replace(${JSON.stringify(target)});
   })();true;`;
 }
+
+export function nativePaymentTarget(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group || location.tab !== "pagos" || !location.pay) return null;
+  const valid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+  const intake = new URLSearchParams(location.path.split("?")[1]).get("intake");
+  if (!valid.test(location.pay) || (intake !== null && !valid.test(intake))) return null;
+  return { slug: location.group, member: location.pay, initial: intake ?? undefined, key: location.path };
+}

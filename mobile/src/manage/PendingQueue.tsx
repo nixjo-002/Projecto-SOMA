@@ -15,16 +15,13 @@ type Queue = {
   receipts: Receipt[];
   loans: Loan[];
 };
-type Actions = { onPay: (member: string, intake: string) => void; onReview: (id: string) => void };
 
 export function PendingQueue({
   session,
   slug,
-  onPay,
-  onReview,
   onSessionEnd,
   onRefresh,
-}: Actions & {
+}: {
   session: Session;
   slug: string;
   onSessionEnd: () => void;
@@ -73,16 +70,12 @@ export function PendingQueue({
       onSessionEnd={onSessionEnd}
       onRefresh={onRefresh}
       data={data}
-      onPay={onPay}
-      onReview={onReview}
     />
   );
 }
 
 function QueueRows({
   data,
-  onPay,
-  onReview,
   session,
   slug,
   onSessionEnd,
@@ -93,7 +86,7 @@ function QueueRows({
   slug?: string;
   onSessionEnd?: () => void;
   onRefresh?: () => void;
-} & Partial<Actions>) {
+}) {
   const [limit, more] = useState(4);
   const [selected, show] = useState<(Loan | Receipt)[]>([]);
   const [resolved, resolve] = useState<string[]>([]);
@@ -149,11 +142,6 @@ function QueueRows({
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => show([])}
-          onManual={(r) => {
-            show([]);
-            if ("member" in r) onPay?.(r.member, r.id);
-            else onReview?.(r.id);
-          }}
           onDone={(id, text) => {
             show([]);
             resolve((ids) => [...ids, id]);

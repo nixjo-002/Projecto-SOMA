@@ -15,7 +15,7 @@ import { api, type Group, apiOrigin, type Session } from "../api";
 import {
   cashToolsPath,
   isCashTools,
-  paymentPath,
+  nativePaymentTarget,
   groupPanels, groupTabs,
   groupPath,
   managementBackPath,
@@ -26,6 +26,7 @@ import {
   validManagementPath,
 } from "../management";
 import { useUpdates } from "./UpdateProvider";
+import { DirectPayment } from "../manage/DirectPayment";
 import ManagementView from "./ManagementView";
 import { appUserAgent } from "../webPanel";
 import AdminGroupsHome from "./AdminGroupsHome";
@@ -65,39 +66,24 @@ export default function AdminWorkspace({
   // Solo una acción nativa inicia una sesión de navegación. Los enlaces internos
   // actualizan observed sin volver a enviar las credenciales ni desmontar el formulario.
   const [page, setPage] = useState({ target, revision: 0 });
-  // Un pago abierto desde los comprobantes vuelve a ellos (Atrás, la X o al registrarlo), no a
-  // la Caja del grupo: `payFrom` recuerda de dónde se abrió mientras el panel de pago siga abierto.
-  const [payFrom, setPayFrom] = useState<string | null>(null);
-  function observeWeb(url: string) {
-    // La web quitó `pay` (la X o el pago registrado): de vuelta a donde se abrió. Al volver a la
-    // bandeja se desmonta la página de pago.
-    if (payFrom && location?.pay && !managementLocation(url, apiOrigin)?.pay) {
-      setPayFrom(null);
-      setObserved(apiOrigin + payFrom);
-      router.setParams({ workspace: payFrom });
-      return;
-    }
-    setObserved(url);
-  }
   function navigate(path: string) {
     if (samePanel(location, path)) { setMore(false); return; }
-    setPayFrom(null);
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
     setPage(previous => nextManagementPage(previous, location?.path, path));
   }
   const nativeGroups = location?.path === "/admin/groups";
-  // La Caja del grupo es nativa (docs/app-nativa.md → «Caja nativa»); registrar un pago abre el
-  // panel web de ese socio en la misma WebView y al cerrarlo se vuelve aquí.
+  // Caja y los pagos directos comparten el formulario nativo.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
   const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
-  const native = nativeServices || nativeGroups || cash.visible || nativeReceipts;
-  const backPath = managementBackPath(location, payFrom);
+  const payment = nativePaymentTarget(location);
+  const native = !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
   const configuring = location?.tab === "config";
@@ -146,8 +132,6 @@ export default function AdminWorkspace({
           search={cash.search}
           onTools={(period) => navigate(cashToolsPath(location.group!, period))}
           refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
-          onReview={(id) => navigate(groupPath(location.group!, loans ? "prestamos" : "pagos", id))}
-          onPay={(memberId, intake) => navigate(paymentPath(location.group!, memberId, intake))}
           onSessionEnd={onSessionEnd}
         />
       ) : null}
@@ -155,20 +139,17 @@ export default function AdminWorkspace({
         <NativeReceipts
           session={session}
           refreshKey={0}
-          onPay={(slug, memberId, intake) => {
-            navigate(paymentPath(slug, memberId, intake));
-            setPayFrom("/admin/receipt-review");
-          }}
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {payment && <DirectPayment key={payment.key} target={payment} session={session} navigate={navigate} end={onSessionEnd} />}
       {!native && (
         <ManagementView
           session={session}
           key={session.sessionId + ":" + page.revision}
           target={page.target}
           requestKey="panel"
-          onNavigate={observeWeb}
+          onNavigate={setObserved}
           onSessionEnd={onSessionEnd}
           onCashTool={setTool}
           onRootBack={() => navigate(backPath || "/admin/groups")}

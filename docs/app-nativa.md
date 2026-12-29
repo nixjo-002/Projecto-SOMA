@@ -215,11 +215,23 @@ La pasarela admite JPG, PNG y WebP de hasta 5 MB y 50 megapíxeles. Ajusta orien
 
 La variante local de iOS usa el identificador `site.bancasoma.app.local`. La exportación de Expo para iOS verifica el paquete JavaScript y los recursos. Para comprobar la integración nativa y los permisos se necesita ejecutar una compilación iOS.
 
-**Otras opciones de pago** conserva el acceso a la web para operaciones especiales. El botón abre en la misma WebView
-`/admin/groups/<slug>?tab=pagos&pay=<id>` (`managementTarget`/`groupAdminTarget` lo permiten solo
-con un UUID) y `PagosTab` abre directamente el panel de pago de ese socio; al cerrarlo la web quita
-`pay` de la dirección, la app lo ve (`showsNativeCash`, `useNativeCash`) y vuelve a su Caja
-pidiendo la lista de nuevo. Atrás dentro del panel hace lo mismo.
+**Pagos y ahorro en la aplicación.** Desde Caja, la bandeja de comprobantes y los enlaces
+`?tab=pagos&pay=<uuid>&intake=<uuid>`, la aplicación abre `ManualPayment`. El parámetro
+`intake` es opcional. Con un comprobante pendiente, incluso sin cuotas abiertas, se puede
+guardar el depósito si la configuración del grupo lo permite. El servidor vuelve a consultar
+el comprobante, el socio y las reglas del grupo. El ahorro extra recibe el importe completo.
+En diciembre el servidor liquida las deudas y guarda el excedente según las reglas del ciclo.
+
+Desde el registro sin comprobante en Caja, el historial muestra los pagos con ahorro entre
+las últimas 50 acciones del socio. Deshacer un pago requiere confirmación y una nueva
+validación del servidor. El envío de avisos está reservado al administrador de SOMA.
+Si falla la consulta de un préstamo pendiente en Caja, se puede repetir en la misma hoja.
+
+**Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
+incluyen usuarios, gestión de grupos, miembros, herramientas de Caja, préstamos, reportes,
+capital, configuración y administración personal. La vista previa del sitio de un negocio
+usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
+de entrada y comprobar la navegación, permisos y operaciones de cada panel.
 
 **Sensación de app, no de sitio (2026-12-18).** Todos los botones de la app usan
 `components/Tap.tsx` (el `Pressable` de React Native no da ninguna señal al tocarlo; este se

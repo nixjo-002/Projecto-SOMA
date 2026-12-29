@@ -68,7 +68,6 @@ export function ReviewSheet({
   session,
   slug,
   onClose,
-  onManual,
   onDone,
   onSessionEnd,
 }: {
@@ -76,7 +75,6 @@ export function ReviewSheet({
   session?: Session;
   slug?: string;
   onClose: () => void;
-  onManual: (item: Receipt | Loan) => void;
   onDone: (id: string, message: string) => void;
   onSessionEnd?: () => void;
 }) {
@@ -85,6 +83,7 @@ export function ReviewSheet({
   const receipt = "member" in item;
   const base = `manage/groups/${slug}/review/${item.id}/`;
   const [preview, setPreview] = useState<Preview | null>(session ? null : sample);
+  const [retry, reload] = useState(0);
   const [action, choose] = useState<Action | null>(null);
   const [reason, write] = useState("");
   const [error, fail] = useState("");
@@ -107,7 +106,7 @@ export function ReviewSheet({
     return () => {
       active = false;
     };
-  }, [session, base, receipt, end]);
+  }, [session, base, receipt, end, retry]);
   const negative = action === "reject" || action === "dismiss";
   const start = (a: Action | null) => {
     loaded(false);
@@ -192,7 +191,6 @@ export function ReviewSheet({
         slug={slug}
         member={item.member}
         initial={item.id}
-        onAdvanced={session ? () => onManual(item) : undefined}
         onClose={() => assign(false)}
         onSessionEnd={onSessionEnd}
         onDone={(id) => onDone(id ?? item.id, (session ? "" : "Simulación · ") + "Pago registrado")}
@@ -358,7 +356,7 @@ export function ReviewSheet({
               {preview && Number.isInteger(preview.maxTerm) ? (
                 <GhostButton label="Modificar condiciones" onPress={() => edit(true)} />
               ) : session && error ? (
-                <GhostButton label="Abrir revisión web" onPress={() => onManual(item)} />
+                <GhostButton label="Volver a consultar el préstamo" onPress={() => { fail(""); setPreview(null); reload(v => v + 1); }} />
               ) : null}
               <GhostButton label={labels.reject} onPress={() => start("reject")} />
             </>

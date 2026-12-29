@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -164,4 +164,13 @@ it("reserva el primer destino para préstamos solo si el grupo los utiliza", () 
   const url = groupPath("sol", "prestamos");
   expect(managementLocation(origin + url, origin)?.tab).toBe("prestamos");
   expect(managementHandoff(groupPath("sol", "prestamos", "12345678-1234-1234-1234-123456789012"))).toBe(url);
+});
+
+it("abre el pago nativo con el comprobante correcto", () => {
+  const member = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+  const intake = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb";
+  const at = (path: string) => nativePaymentTarget(managementLocation(origin + path, origin));
+  expect(at(paymentPath("sol", member, intake))).toMatchObject({ slug: "sol", member, initial: intake });
+  expect(at(paymentPath("sol", member, "inválido"))).toBeNull();
+  expect(at(groupPath("sol", "pagos"))).toBeNull();
 });

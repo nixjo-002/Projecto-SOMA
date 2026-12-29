@@ -5,9 +5,7 @@ import { isCashTools, showsNativeCash } from "../management";
 import type { CashFilter } from "./cashMonths";
 
 /**
- * Cuándo se ve la Caja nativa en vez de la web, y cuándo pedirla de nuevo: al volver del panel
- * web de pago (la web quita `pay` de la dirección al cerrarlo) la lista se refresca, porque ese
- * pago acaba de cambiar lo que se debe.
+ * Al regresar del pago, la revisión o las herramientas, consulta los saldos de nuevo.
  */
 export function useNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null, sessionId?: string) {
   const visible = showsNativeCash(location);

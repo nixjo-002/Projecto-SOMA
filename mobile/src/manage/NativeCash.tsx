@@ -44,13 +44,11 @@ type Props = {
   remember: (selection?: MovementSelection) => void;
   /** Cambia cuando la lista debe pedirse de nuevo (al volver del panel de pago). */
   refreshKey: number;
-  onReview: (id: string) => void;
-  onPay: (memberId: string, intake?: string) => void;
   onSessionEnd: () => void;
 };
 
 
-export default function NativeCash({ search, onTools, returnTo, remember, session, slug, refreshKey, onReview, onPay, onSessionEnd }: Props) {
+export default function NativeCash({ search, onTools, returnTo, remember, session, slug, refreshKey, onSessionEnd }: Props) {
   const { data, savedAt, verified, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
@@ -161,7 +159,6 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           slug={slug}
           onSessionEnd={onSessionEnd}
           onClose={() => pay(null)}
-          onAdvanced={(intake) => { pay(null); onPay(payment, intake); }}
           onSavingsDone={amount => {
             pay(null);
             notify(amount ? "Pago con ahorro registrado · " + money(amount) : "");
@@ -274,7 +271,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
                 </View>
               ) : !searching && <CashSummary totals={t} verified={verified} />}
               <View style={{ display: searching ? "none" : "flex" }}>
-                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onPay={onPay} onReview={onReview} onSessionEnd={onSessionEnd} />}
+                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onSessionEnd={onSessionEnd} />}
               </View>
               <View style={st.filters} accessibilityRole="tablist">
                 {filters.map(([key, label, count]) => {

@@ -1053,3 +1053,38 @@ describe('lectura de comprobante desde Caja', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('operaciones nativas con ahorro', () => {
+  const member = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const id = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  const base = 'manage/groups/group/payment/' + member;
+  const config = { ...group, members: [{ ...group.members[0], id: member }],
+    modules_config: { extraSavings: { enabled: true }, fees: { skipDecember: true } } };
+  const post = (suffix: string, body: unknown, third: unknown) => {
+    for (const value of [{ active: true }, config, third, { voucherId: 'v' }])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const path = base + suffix;
+    const req = new Request(request(path), { method: 'POST', body: JSON.stringify(body),
+      headers: { authorization: 'Bearer ' + token(), 'content-type': 'application/json' } });
+    return mobileGateway(req, path.split('/'));
+  };
+  const receipt = [{ intakeId: id, parsed: { amount: 20, transactionId: 'ABC' } }];
+  const deposit = { kind: 'extra', cents: 2000, day: '2026-11-30', intakeId: id };
+  it.each([{ day: '2026-11-31' }, { cents: 2001 }, { intakeId: member }, { kind: 'december' },
+    { day: '2026-12-01' }, { day: '2027-01-01' }])('rechaza datos inválidos %j', async patch => {
+    expect((await post('/deposit', { ...deposit, ...patch }, receipt)).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it.each([['extra', '2026-11-30', '/extra-savings/group/group-1/deposits'],
+    ['december', '2026-12-01', '/charges/group/group-1/voluntary-savings']])('aplica %s', async (kind, day, route) => {
+    expect((await post('/deposit', { ...deposit, kind, day, userId: 'otro' }, receipt)).status).toBe(200);
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe(route);
+    expect(JSON.parse(String(init?.body))).toMatchObject({ userId: member, amount: 20, transactionId: 'ABC', intakeId: id });
+  });
+  it.each([['undo', 'ayer', 409], ['notify', null, 403], ['undo', null, 200]])('valida %s y estado %s', async (kind, undone, status) => {
+    const response = await post('/operations', { id, kind }, [{ id, undone_at: undone, snapshot: { kind: 'pay_with_savings' } }]);
+    expect(response.status).toBe(status);
+    expect(fetchMock).toHaveBeenCalledTimes(status === 200 ? 4 : 3);
+  });
+});

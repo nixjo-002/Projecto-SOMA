@@ -8,10 +8,11 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, paymentPath } from "../../../management";
+import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativePaymentTarget } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, typography } from "../../../brand";
+import { DirectPayment } from "../../../manage/DirectPayment";
 import ManagementView from "../../../components/ManagementView";
 import { appUserAgent } from "../../../webPanel";
 import { useUpdates } from "../../../components/UpdateProvider";
@@ -35,8 +36,7 @@ export default function GroupAdminScreen() {
   // Solo su grupo: cualquier otra pantalla de gestión no cuenta como conocida.
   const ownGroup = (url: string) => managementLocation(url, apiOrigin)?.group === safeSlug;
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
-  // La Caja se dibuja nativa (docs/app-nativa.md → «Caja nativa»); la WebView se monta solo
-  // para Miembros, Reportes, Configuración y para registrar cada pago.
+  // Caja y los pagos directos comparten el formulario nativo.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
   const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
@@ -109,7 +109,7 @@ export default function GroupAdminScreen() {
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
   const backLabel = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
     : toolBack || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
-  const pay = (memberId: string, intake?: string) => open(paymentPath(safeSlug, memberId, intake));
+  const payment = nativePaymentTarget(location);
   return (
     <View style={st.fill}>
       <StatusBar style="light" />
@@ -118,9 +118,10 @@ export default function GroupAdminScreen() {
         members={access?.loans && location?.tab !== "overview" ? () => open(groupPath(safeSlug, "overview")) : undefined}
         back={{ label: backLabel, onPress: toolBack ?? handleBack }} />
       {cash.visible ? (
-        <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onReview={(id) => open(groupPath(safeSlug, access?.loans ? "prestamos" : "pagos", id))} onPay={pay} onSessionEnd={end} />
+        <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
       ) : null}
-      {!cash.visible && (
+      {payment && payment.slug === safeSlug && <DirectPayment key={payment.key} target={payment} session={session} navigate={open} end={end} />}
+      {!cash.visible && !payment && (
         <ManagementView
           key={session.sessionId + ":" + page.revision}
           session={session}
