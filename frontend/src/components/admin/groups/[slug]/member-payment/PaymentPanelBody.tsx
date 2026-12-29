@@ -1,5 +1,6 @@
 "use client";
 
+import { cashField, cashNumber } from '../cashFields';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { Users, ChevronRight, ChevronDown, CheckCircle2, Search, Calendar, Check, Pencil } from 'lucide-react';
 import { Fee, Member } from '@/app/admin/groups/[slug]/types';
@@ -78,7 +79,7 @@ export function PaymentPanelBody({
                             placeholder="Buscar miembro..."
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
-                            className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-base font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-300 placeholder:text-slate-300"
+                            className={`${cashField} w-full pl-11 pr-4`}
                         />
                     </div>
                 </div>
@@ -285,7 +286,8 @@ export function PaymentPanelBody({
                                                                 onChange={e => setEditAmount(e.target.value)}
                                                                 onKeyDown={e => { if (e.key === 'Enter') confirmEdit(charge.fee.id); if (e.key === 'Escape') setEditingFeeId(null); }}
                                                                 inputMode="decimal"
-                                                                className="w-24 px-2 py-2 text-base sm:text-sm font-bold text-right border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                                                                aria-label="Importe del cargo en dólares"
+                                                                className={`${cashNumber} w-28 px-2 text-right`}
                                                                 autoFocus
                                                                 min="0"
                                                                 max={charge.totalWithFine}

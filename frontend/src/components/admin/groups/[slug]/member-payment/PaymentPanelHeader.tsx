@@ -1,5 +1,6 @@
 "use client";
 
+import { cashNumber } from '../cashFields';
 import { X, Users, ArrowLeft, Loader2, Upload, MessageCircle, ZoomIn, AlertTriangle, PiggyBank } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { RECEIPT_COLORS } from './paymentPanelShared';
@@ -162,7 +163,7 @@ export function PaymentPanelHeader({
                                         inputMode="decimal"
                                         placeholder="0.00"
                                         aria-label="Monto del comprobante"
-                                        className="w-full rounded-lg border border-amber-300 bg-amber-50 py-1 pl-6 pr-2 text-sm font-black text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
+                                        className={`${cashNumber} w-full pl-7 pr-2`}
                                     />
                                 </div>
                             )}
@@ -206,7 +207,8 @@ export function PaymentPanelHeader({
                                     step="0.01"
                                     inputMode="decimal"
                                     placeholder="0.00"
-                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-7 pr-3 text-base sm:text-sm font-black text-slate-800 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15"
+                                    aria-label="Monto recibido en dólares"
+                                    className={`${cashNumber} w-full pl-7 pr-3`}
                                 />
                             </div>
                             <span className="block text-[11px] text-slate-400 font-medium mt-1">Ingresa el valor antes de seleccionar los cargos.</span>

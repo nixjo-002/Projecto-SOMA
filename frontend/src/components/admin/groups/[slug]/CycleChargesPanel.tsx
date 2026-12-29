@@ -1,5 +1,6 @@
 'use client';
 
+import { cashField } from './cashFields';
 import { useMemo, useState } from 'react';
 import { CalendarRange, Check, Gift, Landmark, PiggyBank, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -249,7 +250,7 @@ export default function CycleChargesPanel({ groupSlug, cycleYear, groupConfig, r
                         <div className="relative w-full sm:w-64">
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7C8A80]" aria-hidden="true" />
                             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar socio…" aria-label="Buscar socio"
-                                className="min-h-11 w-full rounded-xl border border-[#DCE3DD] bg-white pl-9 pr-3 text-base focus:border-[#1E4D2B] focus:outline-none sm:min-h-10 sm:text-sm" />
+                                className={`${cashField} w-full pl-10 pr-3`} />
                         </div>
                     </div>
 

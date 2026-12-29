@@ -1,3 +1,4 @@
+import { cashField, cashNumber } from './cashFields';
 import type { Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import React, { useState, useMemo } from 'react';
@@ -120,7 +121,7 @@ export default function CreateActivityModal({
                         <div>
                             <h3 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-3">
                                 <div className="p-2 bg-emerald-50 rounded-lg"><PartyPopper className="w-6 h-6 text-emerald-600" /></div>
-                                {isEditing ? 'Editar Actividad' : 'Nueva Actividad'}
+                                {isEditing ? 'Editar Actividad' : 'Nueva actividad'}
                             </h3>
                             <p className="text-sm text-slate-500 font-medium mt-1 ml-1">{isEditing ? 'Editar nombre y etiqueta' : 'Configura la actividad y asigna miembros'}</p>
                         </div>
@@ -132,7 +133,7 @@ export default function CreateActivityModal({
 
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto bg-slate-50/50">
-                    <div className="p-6 space-y-4">
+                    <div className="p-3 sm:p-6 space-y-4">
                         {/* Capital Card */}
                         <div className="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl p-4 border border-emerald-200/60 shadow-sm">
                             <div className="flex items-center justify-between">
@@ -145,19 +146,20 @@ export default function CreateActivityModal({
                         </div>
 
                         {/* Config Fields */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Nombre de Actividad</label>
-                                    <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ej: Venta de Chancho..." autoFocus
-                                        className="w-full px-4 py-3 bg-white border-2 border-slate-200 focus:border-emerald-500 rounded-xl text-base font-bold text-slate-800 focus:outline-none transition-all placeholder:text-slate-300 shadow-sm focus:ring-4 focus:ring-emerald-500/10" />
+                                    <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Nombre de la actividad</label>
+                                    <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Ej. Venta de boletos" autoFocus
+                                        aria-label="Nombre de la actividad"
+                                        className={`${cashField} w-full px-4`} />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Tipo de Unidad</label>
-                                    <div className="flex gap-2 mt-1">
+                                    <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Unidad de venta</label>
+                                    <div className="grid grid-cols-3 gap-1.5 mt-1">
                                         {unitPresets.map(p => (
-                                            <button key={p.label} onClick={() => setUnitLabel(p.label)}
-                                                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl font-bold text-xs transition-all border-2 ${unitLabel === p.label ? 'bg-emerald-50 text-emerald-700 border-emerald-400 shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
+                                            <button key={p.label} aria-pressed={unitLabel === p.label} onClick={() => setUnitLabel(p.label)}
+                                                className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 rounded-xl font-semibold text-xs transition-colors border ${unitLabel === p.label ? 'bg-emerald-50 text-emerald-700 border-emerald-400 shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
                                                 {p.icon}{p.label}
                                             </button>
                                         ))}
@@ -166,28 +168,31 @@ export default function CreateActivityModal({
                             </div>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Plazo de Pago</label>
+                                    <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Plazo de pago</label>
                                     <div className="relative">
                                         <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                         <input disabled={isEditing} type="number" value={termMonths} onChange={e => setTermMonths(e.target.value)} min="1" max="24"
-                                            className="w-full pl-10 pr-16 py-3 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                            aria-label="Plazo en meses" inputMode="numeric"
+                                            className={`${cashNumber} w-full pl-10 pr-16`} />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">meses</span>
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Día Límite</label>
+                                    <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Día límite</label>
                                     <div className="relative">
                                         <input disabled={isEditing} type="number" value={paymentDeadlineDay} onChange={e => setPaymentDeadlineDay(e.target.value)} min="1" max="31"
-                                            className="w-full px-4 py-3 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                            aria-label="Día límite del mes" inputMode="numeric"
+                                            className={`${cashNumber} w-full pl-4 pr-20`} />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">del mes</span>
                                     </div>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Inversión ($)</label>
+                                    <label className="text-sm font-semibold text-[#344C3A] mb-1.5 block">Inversión ($)</label>
                                     <div className="relative">
                                         <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                         <input disabled={isEditing} type="number" value={investmentCost} onChange={e => setInvestmentCost(e.target.value)} placeholder="0.00" step="0.01"
-                                            className={`w-full pl-9 pr-4 py-3 bg-white border-2 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-4 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${exceedsCapital ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10' : 'border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/10'}`} />
+                                            aria-label="Inversión en dólares" aria-invalid={exceedsCapital} inputMode="decimal"
+                                            className={`${cashNumber} w-full pl-9 pr-4`} />
                                     </div>
                                     {exceedsCapital && (
                                         <p className="text-xs font-bold text-rose-500 mt-1 flex items-center gap-1">
@@ -200,32 +205,34 @@ export default function CreateActivityModal({
 
                         {/* Bulk Controls + Stats */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
-                            <div className="flex items-center justify-between mb-3">
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Asignar en masa a seleccionados</p>
-                                <div className="flex items-center gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <p className="text-sm font-bold text-[#13251A]">Aplicar a la selección</p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                     <span className="text-[10px] font-black text-slate-400 uppercase">{assignments.length} miembros</span>
                                     <span className="text-sm font-black text-emerald-700">Total: ${totalRevenue.toFixed(2)}</span>
                                     <span className="text-[10px] font-bold text-slate-400 italic">Cobro en {nextMonthLabel}</span>
                                 </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 <div className="flex gap-2 items-end">
                                     <div className="flex-1">
-                                        <label className="text-[9px] font-bold text-slate-400 uppercase mb-1 block">Cantidad ({unitLabel})</label>
+                                        <label className="text-sm font-semibold text-[#344C3A] mb-1 block">Cantidad ({unitLabel})</label>
                                         <input disabled={isEditing} type="number" value={bulkQuantity} onChange={e => setBulkQuantity(e.target.value)} placeholder="Ej: 2" min="0" step="0.5"
-                                            className="w-full px-3 py-2.5 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                            aria-label="Cantidad para los socios seleccionados" inputMode="decimal"
+                                            className={`${cashNumber} w-full px-3`} />
                                     </div>
                                     <button onClick={applyBulkQuantity} disabled={isEditing || !bulkQuantity || assignments.length === 0}
-                                        className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
+                                        className="min-h-12 px-4 py-2.5 bg-[#1E4D2B] text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
                                 </div>
                                 <div className="flex gap-2 items-end">
                                     <div className="flex-1">
-                                        <label className="text-[9px] font-bold text-slate-400 uppercase mb-1 block">Precio por Unidad ($)</label>
+                                        <label className="text-sm font-semibold text-[#344C3A] mb-1 block">Precio unitario ($)</label>
                                         <input disabled={isEditing} type="number" value={bulkPrice} onChange={e => setBulkPrice(e.target.value)} placeholder="Ej: 2.50" min="0" step="0.01"
-                                            className="w-full px-3 py-2.5 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                            aria-label="Precio por unidad para los socios seleccionados" inputMode="decimal"
+                                            className={`${cashNumber} w-full px-3`} />
                                     </div>
                                     <button onClick={applyBulkPrice} disabled={isEditing || !bulkPrice || assignments.length === 0}
-                                        className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
+                                        className="min-h-12 px-4 py-2.5 bg-[#1E4D2B] text-white rounded-xl text-xs font-black hover:bg-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap shadow-sm hover:shadow-md active:scale-95">Aplicar</button>
                                 </div>
                             </div>
                         </div>
@@ -236,57 +243,63 @@ export default function CreateActivityModal({
                                 <div className="relative flex-1">
                                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                                     <input type="text" placeholder="Buscar por nombre..." value={memberSearch} onChange={e => setMemberSearch(e.target.value)}
-                                        className="w-full pl-12 pr-6 py-3 bg-white border border-slate-200 rounded-2xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all shadow-sm" />
+                                        aria-label="Buscar socio por nombre"
+                                        className={`${cashField} w-full pl-12 pr-4`} />
                                 </div>
                             </div>
                             <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
-                                <table className="w-full text-left">
-                                    <thead className="sticky top-0 z-10">
-                                        <tr className="bg-slate-50/50 border-y border-slate-100">
-                                            <th className="py-4 px-6 w-14">
-                                                <button disabled={isEditing} onClick={toggleAll} className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${allSelected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
+                                <table className="block w-full text-left md:table">
+                                    <thead className="sticky top-0 z-10 block bg-white md:table-header-group">
+                                        <tr className="flex items-center gap-2 border-y border-slate-100 bg-white px-3 md:table-row">
+                                            <th className="md:w-14 md:py-4 md:px-6">
+                                                <button type="button" aria-pressed={allSelected} aria-label="Seleccionar a todos" disabled={isEditing} onClick={toggleAll} className={`size-11 my-1 md:size-7 rounded-xl border-2 flex items-center justify-center transition-all ${allSelected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
                                                     {allSelected && <CheckCircle2 className="w-4 h-4 text-white" />}
                                                 </button>
                                             </th>
-                                            <th className="py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest">Miembro</th>
-                                            <th className="py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center w-28">{unitLabel}</th>
-                                            <th className="py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center w-32">Precio/Unid</th>
-                                            <th className="py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right w-28">Total</th>
+                                            <th className="text-sm font-semibold text-[#4B5A50] md:py-4 md:px-6">Socios</th>
+                                            <th className="hidden md:table-cell py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center w-28">{unitLabel}</th>
+                                            <th className="hidden md:table-cell py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center w-32">Precio/Unid</th>
+                                            <th className="hidden md:table-cell py-4 px-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right w-28">Total</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-50">
+                                    <tbody className="block divide-y divide-slate-200 md:table-row-group">
                                         {filteredMembers.map(member => {
                                             const sel = selectedIds.has(member.id);
                                             const a = assignments.find(x => x.memberId === member.id);
                                             const tot = a ? a.quantity * a.pricePerUnit : 0;
                                             return (
-                                                <tr key={member.id} className={`hover:bg-slate-50/80 transition-all cursor-default group ${sel ? 'bg-emerald-50/30' : ''}`}>
-                                                    <td className="py-4 px-6">
-                                                        <button disabled={isEditing} onClick={() => toggleMember(member.id)} className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${sel ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
+                                                <tr key={member.id} className={`grid grid-cols-2 items-center gap-x-3 px-3 py-2 md:table-row hover:bg-slate-50/80 cursor-default group ${sel ? 'bg-emerald-50/30' : ''}`}>
+                                                    <td className="col-start-1 row-start-1 md:py-4 md:px-6">
+                                                        <button type="button" aria-pressed={sel} aria-label={formatMemberName(member)} disabled={isEditing} onClick={() => toggleMember(member.id)} className={`size-11 my-1 md:size-7 rounded-xl border-2 flex items-center justify-center transition-all ${sel ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'}`}>
                                                             {sel && <CheckCircle2 className="w-4 h-4 text-white" />}
                                                         </button>
                                                     </td>
-                                                    <td className="py-4 px-6">
-                                                        <div className="flex items-center gap-4">
+                                                    <td className="col-span-2 col-start-1 row-start-1 ml-14 min-w-0 md:ml-0 md:py-4 md:px-6">
+                                                        <div className="flex items-center gap-2 [overflow-wrap:anywhere]">
                                                             <GroupAvatar member={member} size={40} />
                                                             <div className="font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
                                                                 {formatMemberName(member)}
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-4 px-6 text-center">
+                                                    <td className={`min-w-0 md:table-cell md:py-4 md:px-4 ${sel ? 'block' : 'hidden'}`}>
+                                                        <span className="mb-1 block text-sm font-medium text-[#4B5A50] md:hidden">Cantidad</span>
                                                         {sel ? (
                                                             <input disabled={isEditing} type="number" value={a?.quantity || ''} onChange={e => updateAssignment(member.id, 'quantity', parseFloat(e.target.value) || 0)} min="0" step="0.5"
-                                                                className="w-20 mx-auto px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 text-center focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                                                aria-label={'Cantidad de ' + formatMemberName(member)} inputMode="decimal"
+                                                                className={`${cashNumber} w-full px-3 text-right sm:w-24`} />
                                                         ) : <span className="text-slate-200">—</span>}
                                                     </td>
-                                                    <td className="py-4 px-6 text-center">
+                                                    <td className={`min-w-0 md:table-cell md:py-4 md:px-4 ${sel ? 'block' : 'hidden'}`}>
+                                                        <span className="mb-1 block text-sm font-medium text-[#4B5A50] md:hidden">Precio unitario ($)</span>
                                                         {sel ? (
                                                             <input disabled={isEditing} type="number" value={a?.pricePerUnit || ''} onChange={e => updateAssignment(member.id, 'pricePerUnit', parseFloat(e.target.value) || 0)} min="0" step="0.01" placeholder="0.00"
-                                                                className="w-20 mx-auto px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-base font-bold text-slate-800 text-center focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                                                                aria-label={'Precio por unidad de ' + formatMemberName(member)} inputMode="decimal"
+                                                                className={`${cashNumber} w-full px-3 text-right sm:w-28`} />
                                                         ) : <span className="text-slate-200">—</span>}
                                                     </td>
-                                                    <td className="py-4 px-6 text-right">
+                                                    <td className={`col-span-2 text-right pt-2 md:table-cell md:py-4 md:px-6 ${sel ? 'block' : 'hidden'}`}>
+                                                        <span className="text-sm text-[#4B5A50] md:hidden">Total </span>
                                                         {sel ? <span className={`text-sm font-black ${tot > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>${tot.toFixed(2)}</span> : <span className="text-slate-200">—</span>}
                                                     </td>
                                                 </tr>
@@ -321,12 +334,12 @@ export default function CreateActivityModal({
                 </div>
 
                 {/* Footer */}
-                <div className="px-8 py-4 border-t border-slate-100 bg-white flex items-center justify-end shrink-0">
+                <div className="px-3 py-3 sm:px-8 sm:py-4 border-t border-slate-100 bg-white flex items-center justify-end shrink-0">
                     <div className="flex items-center gap-3">
-                        <button onClick={onClose} className="px-5 py-2.5 text-slate-500 hover:text-slate-700 font-bold rounded-xl hover:bg-slate-100 transition-all">Cancelar</button>
+                        <button onClick={onClose} className="px-2 sm:px-5 py-2.5 text-slate-600 hover:text-slate-700 font-bold rounded-xl hover:bg-slate-100 transition-all">Cancelar</button>
                         <button onClick={handleCreate} disabled={saving || !canProceed}
-                            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-2xl font-black shadow-lg transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100">
-                            <CheckCircle2 className="w-5 h-5" />{saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Crear Actividad'}
+                            className="flex items-center gap-2 bg-[#1E4D2B] hover:bg-emerald-900 text-white px-3 sm:px-6 min-h-12 py-2.5 rounded-2xl font-black shadow-lg transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100">
+                            <CheckCircle2 className="w-5 h-5" />{saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Crear actividad'}
                         </button>
                     </div>
                 </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { cashField } from './cashFields';
 import React, { useState, useEffect, useEffectEvent } from 'react';
 import { FileText, ChevronDown, ChevronRight, Calendar, User, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -189,7 +190,8 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
                         placeholder="Buscar por miembro, N° o banco..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-white border-2 border-slate-100 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all shadow-sm"
+                        aria-label="Buscar por socio, número o banco"
+                        className={`${cashField} w-full pl-10 pr-4`}
                     />
                 </div>
             </div>
@@ -376,7 +378,8 @@ export default function VoucherHistory({ groupId, refreshTrigger, onVoucherDelet
                                     value={deleteReasonCustom}
                                     onChange={(e) => setDeleteReasonCustom(e.target.value)}
                                     placeholder="Describe el motivo..."
-                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-200"
+                                    aria-label="Motivo de la anulación"
+                                    className={`${cashField} w-full px-3`}
                                 />
                             )}
                         </div>

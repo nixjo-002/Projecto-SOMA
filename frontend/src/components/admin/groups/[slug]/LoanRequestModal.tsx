@@ -1,3 +1,4 @@
+import { cashField, cashNumber } from './cashFields';
 import type { LoanRequestInput, Member, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { buildLoanSchedule, maxLoanTermForCycle } from '@/lib/loanSchedule';
@@ -154,7 +155,8 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                             value={memberSearch}
                                             onChange={(e) => setMemberSearch(e.target.value)}
                                             autoFocus
-                                            className="w-full pl-14 pr-4 py-4 bg-white border-2 border-slate-200 focus:border-emerald-500 rounded-2xl text-lg font-bold text-slate-800 focus:outline-none transition-all placeholder:text-slate-400 shadow-sm focus:ring-4 focus:ring-emerald-500/10"
+                                            aria-label="Buscar socio"
+                                            className={`${cashField} w-full pl-14 pr-4`}
                                         />
                                     </div>
                                 </div>
@@ -206,7 +208,7 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
 
                                     <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-6">
                                         <div>
-                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Monto Solicitado</label>
+                                            <label className="text-sm font-semibold text-[#344C3A] mb-2 block">Monto Solicitado</label>
                                             <div className="relative group">
                                                 <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-black text-xl group-focus-within:text-emerald-500 transition-colors">$</div>
                                                 <input
@@ -217,14 +219,15 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                                     value={requestData.amount}
                                                     onChange={(e) => setRequestData({ ...requestData, amount: e.target.value })}
                                                     autoFocus
-                                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 hover:bg-white border focus:bg-white border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 rounded-xl text-3xl font-black text-slate-800 focus:outline-none transition-all placeholder:text-slate-300 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                    aria-label="Monto solicitado en dólares" inputMode="decimal"
+                                                    className={`${cashNumber} w-full pl-10 pr-4`}
                                                 />
                                             </div>
                                         </div>
 
                                         <div>
                                             <div className="flex justify-between items-center mb-2">
-                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Plazo (Meses)</label>
+                                                <label className="text-sm font-semibold text-[#344C3A] block">Plazo (Meses)</label>
                                                 <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
                                                     {rate.toFixed(1)}% Mensual
                                                 </span>
@@ -251,7 +254,8 @@ export default function LoanRequestModal({ isOpen, onClose, members, groupConfig
                                                     min="1"
                                                     value={requestData.termMonths}
                                                     onChange={(e) => setRequestData({ ...requestData, termMonths: e.target.value })}
-                                                    className={`w-full px-4 py-3 bg-slate-50 border focus:bg-white border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 rounded-xl font-bold text-slate-800 focus:outline-none transition-all text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${![1, 2, 3, 6].includes(termN) && termN > 0 ? 'border-indigo-500 bg-white' : ''}`}
+                                                    aria-label="Plazo en meses" aria-invalid={termTooLong} inputMode="numeric"
+                                                    className={`${cashNumber} w-full px-4 text-center`}
                                                 />
                                             </div>
                                             {termTooLong && (

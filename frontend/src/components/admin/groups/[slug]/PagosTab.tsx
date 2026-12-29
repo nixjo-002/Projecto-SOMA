@@ -1,3 +1,4 @@
+import { CashTools, type CashTool } from './CashTools';
 import type { LoanDeletion, LoanRequestInput } from '@/app/admin/groups/[slug]/types';
 import type { LoanRecord, GroupConfig } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
@@ -524,23 +525,22 @@ export default function PagosTab({
 
     const totalCollected = monthlySummary.cuotas + monthlySummary.gestion + monthlySummary.agasajo + monthlySummary.capital + monthlySummary.interes + monthlySummary.actividad + monthlySummary.multas;
 
+    const tools: CashTool[] = [
+        { on: canCreateValues, section: 'Cobros del grupo', title: 'Crear cargos del ciclo', label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
+        { on: groupConfig?.fees?.enabled, section: 'Cobros del grupo', title: 'Revisar aportes', label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
+        { on: groupConfig?.loans?.enabled, section: 'Financiamiento', title: 'Préstamos y solicitudes', label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
+        { on: groupConfig?.adminFee?.enabled, section: 'Cobros del grupo', title: 'Cuotas de gestión', label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
+        { on: groupConfig?.extraActivity?.enabled, section: 'Cobros del grupo', title: 'Actividades del grupo', label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
+        { on: toolsOnly && capitalBooks, section: 'Financiamiento', title: 'Consultar capital', label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital`) },
+        { on: true, section: 'Consultas', title: 'Historial de pagos', label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
+        { on: true, section: 'Consultas', title: 'Eventos y alertas', label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },
+    ];
     const toolbar = (
-        <div className={toolsOnly ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden"} role="toolbar" aria-label="Herramientas de Caja">
-            {([
-                { on: canCreateValues, label: 'Crear valores', icon: CalendarPlus, onClick: () => setShowCycleCharges(true) },
-                { on: groupConfig?.fees?.enabled, label: 'Aportes', icon: Wallet, onClick: () => setShowAportesModal(true) },
-                { on: groupConfig?.loans?.enabled, label: 'Préstamos', icon: Landmark, badge: pendingLoanRequests, onClick: () => { setPrestamosView(pendingLoanRequests > 0 ? 'requests' : 'summary'); setShowPrestamosModal(true); } },
-                { on: groupConfig?.adminFee?.enabled, label: 'Gestión', icon: Briefcase, onClick: () => setShowGestionModal(true) },
-                { on: groupConfig?.extraActivity?.enabled, label: 'Actividad', icon: PartyPopper, onClick: () => setShowActividadModal(true) },
-                { on: toolsOnly && capitalBooks, label: 'Capital', icon: DollarSign, onClick: () => navigation.replace(`${pathname}?tab=capital`) },
-                { on: true, label: 'Historial', icon: FileText, onClick: () => setShowHistoryModal(true) },
-                { on: true, label: 'Eventos', icon: Activity, onClick: () => setShowEventsModal(true) },
-            ]).filter(b => b.on).map(b => {
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden" role="toolbar" aria-label="Herramientas de Caja">
+            {tools.filter(b => b.on).map(b => {
                 const Icon = b.icon;
                 return (
-                    <button key={b.label} type="button" onClick={b.onClick} className={toolsOnly
-                        ? "press flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-sm font-bold text-slate-800 shadow-sm active:bg-emerald-50"
-                        : "press flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm active:bg-emerald-50"}>
+                    <button key={b.label} type="button" onClick={b.onClick} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm active:bg-emerald-50">
                         <Icon className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                         {b.label}
                         {'badge' in b && b.badge ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-black text-white">{b.badge}</span> : null}
@@ -553,10 +553,7 @@ export default function PagosTab({
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
             {toolsOnly ? (
-                <section className="space-y-4">
-                    <h2 className="text-xl font-bold text-slate-900">Herramientas de Caja</h2>
-                    {toolbar}
-                </section>
+                <CashTools tools={tools} />
             ) : <>
             {/* Header Actions */}
             <div className="flex flex-col gap-3 sm:gap-5 sm:mb-2 w-full">

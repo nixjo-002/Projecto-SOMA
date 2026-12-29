@@ -1,0 +1,3 @@
+// Place spacing for leading icons and trailing units at each call site.
+export const cashField = 'min-h-12 min-w-0 rounded-[14px] border border-[#89998D] bg-white py-2.5 text-base text-[#13251A] outline-none placeholder:text-[#64746A] focus:border-[#1E4D2B] focus:ring-[3px] focus:ring-[#1E4D2B]/15 aria-invalid:border-[#B42318] aria-invalid:focus:ring-[#B42318]/15 disabled:border-[#D5DED8] disabled:bg-[#F6F5F0] disabled:text-[#4B5A50]';
+export const cashNumber = cashField + ' font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none';

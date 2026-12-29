@@ -4,6 +4,10 @@ import { expect, it, vi } from 'vitest';
 import { AdminAccessProvider } from '@/context/AdminAccessContext';
 import PagosTab from './PagosTab';
 
+import { Wallet } from 'lucide-react';
+import { CashTools } from './CashTools';
+import CreateActivityModal from './CreateActivityModal';
+
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
@@ -27,14 +31,42 @@ function tools(mode: 'main' | 'group', capitalBooks: boolean) {
 
 it('muestra solo módulos habilitados y respeta el permiso de crear valores', () => {
   const { rerender } = render(tools('group', false));
-  expect(screen.queryByText('Crear valores')).toBeNull();
-  expect(screen.queryByText('Préstamos')).toBeNull();
-  expect(screen.queryByText('Capital')).toBeNull();
+  expect(screen.queryByText('Crear cargos del ciclo')).toBeNull();
+  expect(screen.queryByText('Préstamos y solicitudes')).toBeNull();
+  expect(screen.queryByText('Consultar capital')).toBeNull();
   expect(screen.queryByLabelText('Buscar socio')).toBeNull();
   rerender(tools('main', true));
-  expect(screen.getByText('Crear valores')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Capital'));
+  expect(screen.getByText('Crear cargos del ciclo')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Consultar capital'));
   expect(replace).toHaveBeenCalledWith('/admin/groups/sol?tab=capital');
-  fireEvent.click(screen.getByText('Aportes'));
+  fireEvent.click(screen.getByText('Revisar aportes'));
   expect(screen.getByText('Aportes del año')).toBeInTheDocument();
+});
+
+it('oculta secciones sin permisos y lleva directamente a las solicitudes', () => {
+  const onClick = vi.fn();
+  render(<CashTools tools={[
+    { section: 'Cobros del grupo', title: 'Revisar aportes', label: 'Aportes', icon: Wallet, on: false, onClick },
+    { section: 'Financiamiento', title: 'Préstamos y solicitudes', label: 'Préstamos', icon: Wallet, on: true, badge: 2, onClick },
+  ]} />);
+  expect(screen.queryByText('Cobros del grupo')).toBeNull();
+  expect(screen.queryByText('Revisar aportes')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Préstamos y solicitudes.*2.*solicitudes pendientes/ }));
+  expect(onClick).toHaveBeenCalledTimes(1);
+});
+
+it('identifica los importes por socio y los oculta al quitar la selección', () => {
+  const onCreate = vi.fn();
+  const members = [{ id: 'a', first_name: 'Ana', last_name: 'Vera' }] as React.ComponentProps<typeof CreateActivityModal>['members'];
+  render(<CreateActivityModal members={members} currentTime={new Date(2026, 1, 1)} capitalDisponible={200}
+    getAvatarColor={() => ''} onClose={vi.fn()} onCreate={onCreate} saving={false} />);
+  const toggle = screen.getByRole('button', { name: /Vera.*Ana/i });
+  fireEvent.click(toggle);
+  const price = screen.getByRole('spinbutton', { name: /Precio por unidad de Vera.*Ana/i });
+  expect(price.getAttribute('inputmode')).toBe('decimal');
+  fireEvent.change(price, { target: { value: '12.50' } });
+  expect((price as HTMLInputElement).valueAsNumber).toBe(12.5);
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('spinbutton', { name: /Precio por unidad de Vera/i })).toBeNull();
+  expect(onCreate).not.toHaveBeenCalled();
 });

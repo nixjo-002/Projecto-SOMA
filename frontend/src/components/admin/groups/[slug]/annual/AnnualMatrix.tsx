@@ -1,3 +1,4 @@
+import { cashField } from '../cashFields';
 import type { LoanRecord, GroupConfig, Member } from '@/app/admin/groups/[slug]/types';
 import { GroupAvatar } from '@/components/user/profile/MemberAvatar';
 import { roundMoney } from '@/utils/money';
@@ -305,7 +306,7 @@ export default function AnnualMatrix({
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Buscar miembro..."
                             aria-label="Buscar miembro"
-                            className="w-full min-h-11 rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-4 text-base sm:min-h-0 sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:w-56"
+                            className={`${cashField} w-full pl-10 pr-4 sm:w-56`}
                         />
                     </div>
                 </div>
