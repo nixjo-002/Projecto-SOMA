@@ -3,7 +3,7 @@ import { editor, themes } from "../catalog";
 import { previewShop } from "../draftShop";
 import { catalogCards } from "./catalogVariants";
 import { priceOffer } from "./catalogOffer";
-import { design, rgba, searchTerm } from "./design";
+import { design, featuredItem, rgba, searchTerm } from "./design";
 import { coverScore } from "./coverScore";
 import { logoPalette } from "./logoPalette";
 import { previewFocus } from "./previewFocus";
@@ -122,4 +122,28 @@ it("Ébano muestra fotos cuadradas en móvil y arcos más anchos en escritorio",
   const ebony = { ...shop, theme: "ebano" as const };
   expect(design(ebony, false)).toMatchObject({ columns: 2, photoRatio: 1 });
   expect(design(ebony, true)).toMatchObject({ columns: 3, photoRatio: 1.12 });
+});
+it("destaca el primer producto con foto salvo que haya portada propia o menú de repostería", () => {
+  const products = [
+    { id: "sin", pictured: false },
+    { id: "con", pictured: true },
+  ];
+  expect(featuredItem(products, undefined, false)?.id).toBe("con");
+  expect(featuredItem(products.slice(0, 1), undefined, false)?.id).toBe("sin");
+  expect(featuredItem([], undefined, false)).toBeUndefined();
+  expect(featuredItem(products, "propia", false)).toBeUndefined();
+  expect(featuredItem(products, undefined, true)).toBeUndefined();
+});
+it("ajusta el número de columnas de escritorio al diseño y respeta las elecciones manuales", () => {
+  for (const { id } of themes) {
+    const page = { ...shop, theme: id };
+    expect(design(page, true).columns).toBe(
+      ["bosque", "estudio"].includes(id) ? 1 : ["lino", "brasa"].includes(id) ? 2 : 3,
+    );
+    for (const desktop of ["list", "grid"] as const) {
+      expect(design({ ...page, profile: { ...shop.profile, desktop } }, true).columns).toBe(
+        desktop === "list" ? 1 : 4,
+      );
+    }
+  }
 });

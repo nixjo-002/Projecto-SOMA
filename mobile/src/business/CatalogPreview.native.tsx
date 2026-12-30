@@ -8,7 +8,7 @@ import { money } from "./model";
 import { previewShop } from "./draftShop";
 import type { PreviewProps } from "./CatalogPreview";
 import { Ionicons } from "@expo/vector-icons";
-import { design, searchTerm, type Shop, type Item } from "./storefront/design";
+import { design, featuredItem, searchTerm, type Shop, type Item } from "./storefront/design";
 import { catalogCards, variantLabel } from "./storefront/catalogVariants";
 import { priceOffer } from "./storefront/catalogOffer";
 import { previewFocus, type Snapshot } from "./storefront/previewFocus";
@@ -81,6 +81,14 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
   } = design(shop, desktop);
   const linen = shop.theme === "lino";
   const dark = shop.theme === "ebano";
+  const forest = shop.theme === "bosque",
+    fire = shop.theme === "brasa",
+    coast = shop.theme === "costa",
+    pop = shop.theme === "tinta",
+    studio = shop.theme === "estudio";
+  const inverted = forest || fire;
+  const headingInk = inverted ? "#fff8df" : ink;
+  const actionBg = forest ? "#e6f6b7" : fire ? "#ffcf48" : accent;
   const splitHeading = linen && compact && desktop;
   const full = desktop && zoom && !live ? Math.max(width, 850) : width;
   const scale = Math.min(1.15, full / (desktop ? 1280 : live ? 480 : 390));
@@ -106,7 +114,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
   const items = priceOffer(shop.items, shop.offer, cart, coupon);
   const nameOf = (item: Item) => variantLabel(item);
   const imageOf = (item?: Item) => (item?.pictured ? uri(item.image || item.id) : undefined);
-  const hero = items.find((i) => i.pictured);
+  const hero = featuredItem(items, cover, bakery);
   const main = cover ? uri(cover) : imageOf(hero);
   const groups = [...new Set(items.map((i) => i.category).filter(Boolean))];
   const infer = bakery && !editing;
@@ -140,6 +148,13 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
     if (editing) input.edit({ target: "product", id });
     else open(id);
   }
+  function jumpToProduct(id: string) {
+    if (!editing && !live) {
+      pick("");
+      find("");
+    }
+    product(id);
+  }
   function picture(url: string | undefined, w: number, ratio: number, title: string, arch = false) {
     const curve = arch && shop.theme === "ebano" ? w / 2 : u(radius);
     return (
@@ -169,6 +184,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
   const pad = u(desktop ? 64 : 16),
     gap = u(desktop ? 20 : 12),
     inner = full - 2 * pad;
+  const heroWidth = desktop ? (inner - gap) * (forest ? 0.42 : 0.49) : inner;
   const cardWidth = (inner - gap * (columns - 1)) / columns - 0.5;
   const photoWidth = sidePhoto ? cardWidth * sidePhoto : list ? u(desktop ? 108 : 92) : cardWidth;
   const info = [
@@ -225,9 +241,17 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
         onLayout={(e) => resize(e.nativeEvent.layout.width)}
         style={{ height: dimension, overflow: "hidden", borderRadius: 16, backgroundColor: bg }}
       >
-        <ScrollView horizontal nestedScrollEnabled scrollEnabled={full > width} style={{ flex: 1 }}>
+        <ScrollView
+          key={shop.theme + "-" + device}
+          horizontal
+          removeClippedSubviews={false}
+          nestedScrollEnabled
+          scrollEnabled={full > width}
+          style={{ flex: 1 }}
+        >
           <ScrollView
             ref={scroll}
+            removeClippedSubviews={false}
             nestedScrollEnabled
             style={{ width: full, height: "100%" }}
             keyboardShouldPersistTaps="handled"
@@ -320,16 +344,29 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                 </View>
                 <View
                   style={{
-                    flexDirection: desktop && !compact ? "row" : "column",
+                    flexDirection:
+                      forest && hero
+                        ? desktop
+                          ? "row-reverse"
+                          : "column-reverse"
+                        : desktop && !compact
+                          ? "row"
+                          : "column",
                     alignItems: "center",
                     gap,
                     backgroundColor: framed
                       ? "#fae9cd"
-                      : shop.theme === "tinta"
-                        ? "#ffaace"
-                        : shop.theme === "costa"
-                          ? wash
-                          : bg,
+                      : inverted
+                        ? accent
+                        : pop
+                          ? "#ffaace"
+                          : coast
+                            ? "#c5eaf0"
+                            : bg,
+                    borderRadius: u(inverted ? radius : 0),
+                    ...(pop && { borderWidth: 1, borderColor: ink }),
+                    ...(coast && { borderBottomRightRadius: u(65) }),
+                    ...(studio && { borderTopWidth: 1, borderBottomWidth: 1, borderColor: ink }),
                     ...((linen || dark) && {
                       borderTopWidth: 1,
                       borderBottomWidth: 1,
@@ -347,14 +384,15 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                     ref={(node) => anchor("copy", node)}
                     collapsable={false}
                     style={{
-                      width: compact ? "100%" : desktop ? (inner - gap) * 0.51 : inner,
+                      width:
+                        compact || (!hero && !cover && !editing)
+                          ? "100%"
+                          : desktop
+                            ? inner - gap - heroWidth
+                            : inner,
                       gap,
                       ...(compact && { alignItems: "center", padding: u(desktop ? 30 : 15) }),
-                      ...((linen || dark) && {
-                        borderTopWidth: 1,
-                        borderBottomWidth: 1,
-                        borderColor: dark ? "#bb965c80" : ink,
-                      }),
+                      ...(!bakery && { padding: u(desktop ? 40 : 22) }),
                       ...(framed && { borderRadius: u(radius - 5), borderColor: rule, borderWidth: 1 }),
                     }}
                   >
@@ -368,7 +406,12 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                       }}
                     >
                       {!!tagline && (
-                        <Text style={[copy, { fontWeight: "700", letterSpacing: u(1.3), width: "100%" }]}>
+                        <Text
+                          style={[
+                            copy,
+                            { fontWeight: "700", color: headingInk, letterSpacing: u(1.3), width: "100%" },
+                          ]}
+                        >
                           {tagline.toUpperCase()}
                         </Text>
                       )}
@@ -391,7 +434,9 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                                     : 66
                                   : 43,
                           ),
-                          linen && serif && { fontWeight: "normal", fontStyle: "italic" },
+                          { color: headingInk },
+                          fire && { textTransform: "uppercase" },
+                          (linen || coast) && serif && { fontWeight: "normal", fontStyle: "italic" },
                           dark && {
                             color: "#ffe4b8",
                             fontWeight: "normal",
@@ -408,6 +453,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                       <Text
                         style={[
                           copy,
+                          { color: headingInk },
                           compact && { textAlign: "center" },
                           splitHeading && { textAlign: "left", flex: 1 },
                         ]}
@@ -421,6 +467,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                           onPress={() => jump("catalogo")}
                           style={[
                             button,
+                            { backgroundColor: actionBg },
                             dark && menuAction,
                             linen && {
                               backgroundColor: "transparent",
@@ -429,7 +476,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                             },
                           ]}
                         >
-                          <Text style={[label, { color: menuLabel }]}>
+                          <Text style={[label, { color: inverted ? ink : menuLabel }]}>
                             Ver{" "}
                             {shop.theme === "brasa"
                               ? "la carta"
@@ -442,19 +489,73 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                       </View>
                     )}
                   </View>
-                  {(!compact || editing) && (
+                  {(!!cover || !!hero || editing) && (
                     <View ref={(node) => anchor("cover", node)} collapsable={false}>
-                      <Tap disabled={!editing} onPress={() => input.edit({ target: "cover", device })}>
-                        {compact ? (
+                      <Tap
+                        disabled={!editing && (!hero || !!live)}
+                        onPress={() =>
+                          editing ? input.edit({ target: "cover", device }) : hero && jumpToProduct(hero.id)
+                        }
+                      >
+                        {!cover && !hero ? (
                           <Text style={[copy, { padding: u(10), fontWeight: "700" }]}>+ Añadir portada</Text>
+                        ) : hero ? (
+                          <View
+                            style={{
+                              width: heroWidth,
+                              alignItems: "center",
+                              paddingVertical: u(12),
+                              backgroundColor: studio ? accent : "transparent",
+                            }}
+                          >
+                            <View
+                              style={{
+                                width: "82%",
+                                height: heroWidth / (desktop ? 1.55 : 1.9),
+                                overflow: "hidden",
+                                justifyContent: "center",
+                                alignItems: "center",
+                                backgroundColor: pop || studio ? "#fdf167" : coast ? "#fff9df" : wash,
+                                borderRadius: u(forest ? 105 : coast ? 120 : radius),
+                                ...(forest && { borderTopRightRadius: u(10), borderBottomLeftRadius: u(10) }),
+                                ...(pop && {
+                                  borderColor: ink,
+                                  borderWidth: 1,
+                                  transform: [{ rotate: "5deg" }],
+                                }),
+                              }}
+                            >
+                              {main ? (
+                                <Image
+                                  source={{ uri: main }}
+                                  resizeMode="contain"
+                                  style={{ width: "100%", height: "100%" }}
+                                />
+                              ) : (
+                                <Text style={h(42)}>{hero.name.slice(0, 1)}</Text>
+                              )}
+                            </View>
+                            {!editing && (
+                              <Text
+                                style={[
+                                  copy,
+                                  {
+                                    marginTop: -u(10),
+                                    backgroundColor: fire ? actionBg : paper,
+                                    padding: u(9),
+                                    maxWidth: "90%",
+                                    textAlign: "center",
+                                    fontWeight: "700",
+                                    borderRadius: u(radius),
+                                  },
+                                ]}
+                              >
+                                {nameOf(hero)} · {money(hero.price)} ↗
+                              </Text>
+                            )}
+                          </View>
                         ) : (
-                          picture(
-                            main,
-                            desktop ? (inner - gap) * 0.49 : inner,
-                            desktop ? 1.25 : 1.64,
-                            shop.name,
-                            true,
-                          )
+                          picture(main, heroWidth, desktop ? 1.25 : 1.64, shop.name, true)
                         )}
                       </Tap>
                     </View>
@@ -484,7 +585,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                           <Tap
                             key={id}
                             disabled={!item}
-                            onPress={() => product(id)}
+                            onPress={() => jumpToProduct(id)}
                             style={{ width: w, gap: u(4) }}
                           >
                             {picture(
@@ -506,7 +607,13 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                 ))}
                 <View ref={(node) => anchor("catalogo", node)} collapsable={false} style={{ gap }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap }}>
-                    <Text style={h(desktop ? 36 : 26)}>{title}</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[h(desktop ? 36 : 26), { minWidth: "45%", flexShrink: 1 }]}
+                    >
+                      {fire ? title.toUpperCase() : title}
+                    </Text>
                     <View style={{ height: 1, backgroundColor: rule, flex: 1 }} />
                     <Text style={[copy, { fontSize: u(11), fontWeight: "bold" }]}>
                       {bakery ? "PRECIOS EN USD" : "USD · " + cards.length}
@@ -537,9 +644,10 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                     {cards.map((c) => {
                       const item = c.product;
                       const plain = bakery && !item.pictured && !editing;
-                      const beside = !!sidePhoto && item.pictured;
-                      const inline = plain && desktop;
-                      const photo = item.pictured && (
+                      const beside =
+                        (!!sidePhoto || (!desktop && list && !bakery)) && (item.pictured || !bakery);
+                      const inline = desktop && (plain || (list && columns === 1));
+                      const photo = item.pictured ? (
                         <MenuPhoto
                           url={imageOf(item)}
                           width={photoWidth}
@@ -548,8 +656,11 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                           bakery={bakery}
                           radius={u(radius)}
                           fallback={wash}
+                          coast={coast}
                         />
-                      );
+                      ) : !bakery ? (
+                        picture(undefined, photoWidth, 1, item.name)
+                      ) : null;
                       const options = c.labels.join(" · ");
                       const description = c.grouped
                         ? bakery && options.length <= 36
@@ -566,9 +677,14 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                             flexDirection: beside || inline ? "row" : "column",
                             ...((beside || inline) && { gap, alignItems: "center" }),
                             ...(plain && { borderTopWidth: 1, borderColor: rule, paddingTop: gap }),
-                            backgroundColor: bakery ? bg : paper,
+                            backgroundColor: bg,
+                            ...(fire && { borderWidth: 1, borderColor: ink, padding: u(10) }),
+                            ...((forest || studio) && {
+                              borderTopWidth: 1,
+                              borderColor: rule,
+                              paddingTop: gap,
+                            }),
                             borderRadius: bakery ? 0 : u(radius),
-                            overflow: "hidden",
                           }}
                         >
                           {beside && (
@@ -599,7 +715,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                               {!beside && photo}
                               <View
                                 style={{
-                                  padding: bakery && (!list || beside || plain) ? 0 : gap,
+                                  padding: beside || (bakery && (!list || plain)) ? 0 : gap,
                                   paddingTop: beside || plain ? 0 : gap,
                                   gap: u(6),
                                   flexShrink: 1,
@@ -806,6 +922,7 @@ function MenuPhoto({
   bakery,
   radius,
   fallback,
+  coast,
 }: {
   url?: string;
   width: number;
@@ -814,17 +931,18 @@ function MenuPhoto({
   bakery: boolean;
   radius: number;
   fallback: string;
+  coast: boolean;
 }) {
   const [thumbnail, setThumbnail] = useState<string>();
   const small = !!url && bakery && thumbnail === url;
   const height = width / (small && dark && ratio > 1 ? 1.4 : ratio);
-  const arch = dark ? height * 0.32 : radius;
+  const arch = coast ? width / 2 : dark ? height * 0.32 : radius;
   return (
     <View
       style={{
         width,
         height,
-        borderRadius: radius,
+        borderRadius: coast ? 0 : radius,
         borderTopLeftRadius: arch,
         borderTopRightRadius: arch,
         overflow: "hidden",

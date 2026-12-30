@@ -31,6 +31,9 @@ export function design(shop: Shop, desktop: boolean) {
     layout === "list" || (layout === "auto" && ["lino", "brasa", "bosque", "estudio"].includes(shop.theme));
   const bakery = ["miel", "lino", "ebano"].includes(shop.theme);
   const cover = desktop ? p.cover || p.mobileCover : p.mobileCover || p.cover;
+  const automatic = layout === "auto";
+  const beside = automatic && (shop.theme === "lino" || shop.theme === "brasa");
+  const columns = desktop ? (list ? (beside ? 2 : 1) : layout === "grid" ? 4 : 3) : list ? 1 : 2;
   const brand = shop.accent || color;
   return {
     bg,
@@ -47,10 +50,10 @@ export function design(shop: Shop, desktop: boolean) {
     bakery,
     compact: bakery && !cover,
     title: titles[shop.theme],
-    sidePhoto: shop.theme === "lino" && layout === "auto" ? (desktop ? 0.43 : 0.38) : 0,
+    sidePhoto: beside ? (shop.theme === "lino" ? (desktop ? 0.43 : 0.38) : 0.3) : 0,
     photoRatio: desktop && bakery && !list ? (shop.theme === "ebano" ? 1.12 : 1.45) : 1,
     list,
-    columns: list ? (desktop ? 2 : 1) : desktop ? 3 : 2,
+    columns,
   };
 }
 export function rgba(values: number[]) {
@@ -71,4 +74,13 @@ export function searchTerm(value: string) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+}
+
+export function featuredItem<T extends { pictured: boolean }>(
+  items: T[],
+  cover: string | undefined,
+  bakery: boolean,
+) {
+  if (cover || bakery) return undefined;
+  return items.find((i) => i.pictured) ?? items[0];
 }
