@@ -64,6 +64,14 @@ En Administración cada fila agrupa una categoría. Muestra el primer pendiente 
 
 ## Identidad visual de Android
 
-Los avisos locales de Expo usan el isotipo monocromo de SOMA en la barra y la mascota con libreta como imagen grande. Las alarmas de vencimientos usan la ilustración del calendario. Gradle toma los dos WebP de `mobile/assets/mascot` al compilar el módulo Android. No se descargan imágenes al recibir el aviso. El sistema decide cómo presentar la imagen según el dispositivo, la agrupación y la privacidad de la pantalla bloqueada.
+La barra usa el monograma S. En la bandeja, los avisos generales llevan la tarjeta de SOMA y las alarmas de vencimiento llevan un calendario. Android adapta el tamaño y la visibilidad de la imagen según el dispositivo, el agrupamiento y el bloqueo de pantalla. Los recursos están incluidos en la APK.
 
-La configuración de Firebase incluye el icono pequeño y el color predeterminados. Una notificación gestionada directamente por Firebase en segundo plano puede verse distinta de una generada por la aplicación. Antes de sustituir la compilación local hay que comprobar la inscripción del dispositivo y la entrega remota. El JSON de Android identifica al cliente y no autoriza envíos desde el servidor. Mantener aislada la API conectada a la copia de datos reales.
+Para regenerar los PNG desde los originales, ejecutar desde la raíz del repositorio.
+
+```sh
+for name in account calendar; do
+  rsvg-convert "mobile/assets/notifications/$name.svg" -o "mobile/modules/soma-updater/android/src/main/res/drawable-nodpi/soma_notice_$name.png"
+done
+```
+
+El emisor de SOMA usa mensajes de datos FCM con título, texto, canal y etiqueta. Expo en Android presenta estos mensajes con la imagen incluida en la APK. Probar este comportamiento al actualizar Expo. Los mensajes enviados con el editor de Firebase Console pueden usar la plantilla del sistema sin imagen grande. Mantener aislada la API conectada a la copia de datos reales.

@@ -38,32 +38,30 @@ export function envelope(row: Notice) {
   return {
     message: {
       token: row.token,
-      notification: {
+      // Expo Android renders data messages with the bundled SOMA artwork.
+      // A notification payload would bypass the app while it is in the background.
+      data: {
         title:
           row.category === 'payments'
             ? 'Pago registrado'
             : row.state === 'approved'
               ? 'Préstamo aprobado'
               : 'Solicitud de préstamo rechazada',
-        body:
+        message:
           row.category === 'payments'
             ? 'Consulta el desglose en SOMA.'
             : row.state === 'approved'
               ? 'Revisa tus cuotas y fechas de pago.'
               : 'Abre SOMA para revisar la respuesta.',
-      },
-      data: {
+        channelId: row.category,
+        tag: 'soma-' + row.id,
         category: row.category,
         club: row.club,
         registration: row.registration,
       },
       android: {
         ttl: '3600s',
-        notification: {
-          channel_id: row.category,
-          tag: 'soma-' + row.id,
-          visibility: 'PRIVATE',
-        },
+        priority: 'HIGH',
       },
     },
   };

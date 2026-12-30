@@ -107,7 +107,17 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
       >;
       expect(message.token).toBe(a);
       expect(message.data.club).toBe(club);
-      expect(JSON.stringify(message.notification)).not.toContain(a);
+      expect(message).not.toHaveProperty('notification');
+      expect(message.android).toEqual({ priority: 'HIGH', ttl: '3600s' });
+      expect(message.data.channelId).toBe(message.data.category);
+      expect(message.data.tag).toMatch(/^soma-/);
+      expect(message.data.title).toBe(
+        message.data.category === 'payments'
+          ? 'Pago registrado'
+          : 'Préstamo aprobado',
+      );
+      expect(message.data.message).toBeTruthy();
+      expect(JSON.stringify(message.data)).not.toContain(a);
     }
     await db.exec(
       "UPDATE loan_requests SET status='rejected'; DELETE FROM loan_requests",

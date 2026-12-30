@@ -105,8 +105,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.soma_notice)
-      .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.soma_notice_due,
-        android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }))
+      .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.soma_notice_calendar))
       .setColor(context.getColor(R.color.soma_notice_green))
       .setContentTitle(when {
         service && group -> "Vencimientos de grupos y servicios"
