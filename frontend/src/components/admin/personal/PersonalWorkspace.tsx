@@ -216,7 +216,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       }
       case "unlink":
         return { type: "danger" as const, title: "Desvincular grupo", text: "Desvincular",
-          message: `El capital de ${confirm.group.name} dejará de formar parte de los valores personales.` };
+          message: `Solo se quitará la caja de ${confirm.group.name}. Se conservan los abonos a Fondos de SOMA y los pagos de gestión que ya recibiste.` };
     }
   })();
 

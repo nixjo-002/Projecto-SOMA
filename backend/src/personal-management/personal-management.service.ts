@@ -10,7 +10,7 @@ import { PersonalPlansService } from './personal-plans.service';
 import { PersonalGoalsService } from './personal-goals.service';
 import { nextPersonalObligationDueDate } from './personal-planning';
 import { rowsOf } from '../capital/group-cash';
-import { listSomaFineMovements } from '../capital/soma-fines';
+import { fundEntries, personalFunds, UNLINK_GROUP_SQL } from './fund-custody';
 import { fromCents, roundMoney, toCents } from '../common/money';
 import { CashStatementService } from '../charges/cash-statement.service';
 import { buildAccountStatement } from './account-statement';
@@ -50,34 +50,17 @@ export class PersonalManagementService {
     constructor(private readonly db: DatabaseService, private readonly reports: ChargesReportsService, private readonly interest?: PersonalInterestService, private readonly plans?: PersonalPlansService, private readonly goals?: PersonalGoalsService, private readonly cashStatement?: CashStatementService) {}
 
     /**
-     * Estado de cuenta de los Fondos de SOMA (docs/multas-al-fondo-soma.md): cada multa de los grupos
-     * vinculados con la opción encendida, como un ingreso, con el saldo que dejó (en centavos, del
-     * más antiguo al más reciente). No toca el dinero propio: es dinero de SOMA.
-     */
-    private async somaFundMovements(groups: { id: string; name: string }[]) {
-        const lists = await Promise.all(groups.map(async (group) =>
-            (await listSomaFineMovements(this.db, group.id)).map((m) => ({ ...m, groupId: group.id, groupName: group.name }))));
-        let balance = 0;
-        return lists.flat()
-            .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
-            .map((m) => {
-                balance += toCents(m.amount);
-                return { ...m, balanceAfter: fromCents(balance) };
-            });
-    }
-
-    /**
      * Estado de cuenta de la cuenta del banco (`account-statement.ts`): lo personal y la caja de los
      * grupos vinculados, con el saldo de toda la cuenta. null sin grupos vinculados (entonces el
      * estado de cuenta personal ya es el de la cuenta).
      */
-    private async accountStatement(userId: string, openingBalance: number | string, groups: { id: string; name: string }[], month: string, historySince: string) {
+    private async accountStatement(userId: string, openingBalance: number | string, groups: Awaited<ReturnType<typeof personalFunds>>['funds'], month: string, historySince: string) {
         if (!groups.length || !this.cashStatement) return null;
         const cash = this.cashStatement;
         const [personal, entries] = await Promise.all([
             this.db.query(`SELECT id, to_char(occurred_on, 'YYYY-MM-DD') AS day, CASE WHEN kind = 'income' THEN amount ELSE -amount END AS amount
                 FROM personal_transactions x WHERE user_id = $1 AND voided_at IS NULL AND ${bankOnlySql('x')} ORDER BY occurred_on, created_at, id`, [userId]),
-            Promise.all(groups.map((group) => cash.allEntries(group.id))),
+            Promise.all(groups.map(async group => fundEntries(group, group.active ? await cash.allEntries(group.id) : []))),
         ]);
         return buildAccountStatement({
             openingBalance,
@@ -212,7 +195,9 @@ export class PersonalManagementService {
                 WHERE b.user_id = $1 AND b.period = $2
                 ORDER BY lower(c.name), c.name`, [userId, period]),
         ]);
-        const linkedGroups = await Promise.all(rowsOf<{ id: string; name: string; slug?: string }>(linked).map(async (group) => {
+        const sources = rowsOf<{ id: string; name: string; slug?: string }>(linked);
+        const { funds, movements: somaFundMovements, total: somaFund } = await personalFunds(this.db, userId, sources);
+        const linkedGroups = await Promise.all(sources.map(async (group) => {
             const metrics = await this.reports.getMonthlyMetrics(group.id, currentPeriod);
             // El panel de Reportes etiqueta como "Capital disponible" al efectivo físico
             // (recaudado - prestado - actividades + movimientos). `availableLiquidity`
@@ -220,17 +205,13 @@ export class PersonalManagementService {
             // por lo que no debe incorporarse como dinero disponible del administrador.
             // Multas al Fondo SOMA (docs/multas-al-fondo-soma.md): ya no son caja del grupo; se
             // muestran aparte como «Fondos de SOMA».
-            return { ...group, capital_available: metrics.global.physicalCash, soma_fund: metrics.global.somaFinesAllTime || 0 };
+            return { ...group, capital_available: metrics.global.physicalCash, soma_fund: funds.find(f => f.id === group.id)?.amount ?? 0 };
         }));
         // «Dinero propio» = banco + efectivo (docs/efectivo.md). El interés y el estado de cuenta
         // solo ven el banco; las metas ven los dos.
         const { bankBalance, cashBalance, personalBalance } = await this.ownBalances(userId, profile.rows[0].opening_balance, cashOpening);
         const linkedCapital = linkedGroups.reduce((sum, group) => sum + Number(group.capital_available || 0), 0);
-        const somaFund = linkedGroups.reduce((sum, group) => sum + Number(group.soma_fund || 0), 0);
-        const [somaFundMovements, accountStatement] = await Promise.all([
-            this.somaFundMovements(linkedGroups),
-            this.accountStatement(userId, openingBalance, linkedGroups, period, historySince),
-        ]);
+        const accountStatement = await this.accountStatement(userId, openingBalance, funds, period, historySince);
         // Interés de la cuenta flexible: se pasa el capital ya calculado para no consultarlo dos veces.
         // No es fatal: si el interés falla (p. ej. la migración aún no se aplicó tras un despliegue), la
         // gestión personal debe seguir funcionando sin ese bloque.
@@ -607,7 +588,7 @@ export class PersonalManagementService {
     }
 
     async unlinkGroup(userId: string, groupId: string) {
-        const result = await this.db.query('DELETE FROM personal_group_links WHERE user_id = $1 AND group_id = $2 RETURNING group_id', [userId, groupId]);
+        const result = await this.db.query(UNLINK_GROUP_SQL, [groupId, userId]);
         if (!result.rowCount) throw new NotFoundException('Vinculación no encontrada');
         return { success: true };
     }

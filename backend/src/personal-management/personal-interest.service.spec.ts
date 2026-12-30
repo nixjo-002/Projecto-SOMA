@@ -30,6 +30,7 @@ function makeFakeDb(opts: { settings?: Row | null; opening?: number; holidays?: 
             return { rows: [{ last }], rowCount: 1 };
         }
         if (sql.includes('FROM bank_holidays')) return { rows: state.holidays.map((h) => ({ holiday_on: h })), rowCount: state.holidays.length };
+        if (sql.includes('FROM personal_soma_custody') || sql.includes('SELECT modules_config')) return { rows: [], rowCount: 0 };
         if (sql.includes('FROM personal_group_links')) return { rows: opts.capital ? [{ id: 'g-1' }] : [], rowCount: opts.capital ? 1 : 0 };
         if (sql.includes('FROM personal_categories')) return { rows: [{ id: 'cat-1' }], rowCount: 1 };
         if (sql.includes('FROM personal_profiles WHERE user_id = $1 AND is_active')) return { rows: [{ '?column?': 1 }], rowCount: 1 };

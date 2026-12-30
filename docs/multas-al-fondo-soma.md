@@ -41,10 +41,21 @@ libres); con la opción salen también de ahí y se ven en la gestión personal.
 ## Gestión personal
 
 El total bajo gestión del administrador se separa en **Dinero propio**, **Grupos gestionados**
-(caja de los grupos vinculados, ya sin multas) y **Fondos de SOMA** (Σ multas de los grupos
-vinculados con la opción). El total no cambia: el dinero sigue en la misma cuenta, así que la base
-del interés de la cuenta flexible incluye los Fondos de SOMA (`PersonalInterestService.linkedCapital`).
-«Grupos vinculados» muestra el Fondo SOMA de cada grupo.
+(caja de los grupos vinculados, ya sin multas) y **Fondos de SOMA**. Al quitar un grupo
+se retira su caja. Los abonos al fondo permanecen en la cuenta receptora. Los pagos
+de gestión ya recibidos permanecen en las transacciones personales. La proyección y la
+base de interés, cuando incluye capital administrado, usan el mismo reparto.
+
+La migración `1798333800000_personal-soma-custody` crea el registro de destinatarios.
+Al desvincular, la misma sentencia guarda el destinatario de cada multa activa por
+grupo e identificador de origen. La primera asignación prevalece. El importe sigue
+saliendo del libro original y respeta anulaciones y la configuración del fondo.
+Reasignar la caja a otra cuenta no transfiere los fondos anteriores. Sin la caja,
+el estado de cuenta muestra el abono al fondo en su fecha original.
+
+Las desvinculaciones anteriores a la migración requieren verificar el destinatario y
+los movimientos de origen antes de asociarlos. El rol de administrador por sí solo
+no acredita la recepción. La migración no asigna fondos históricos automáticamente.
 
 La pestaña **Fondos de SOMA** (solo cuando hay multas en el fondo; también se abre tocando el
 monto en el resumen) es su estado de cuenta: el saldo del fondo en el tiempo, de dónde vino
@@ -59,7 +70,7 @@ Con grupos vinculados, «Movimientos» es el estado de cuenta de **toda la cuent
 lo ve el banco (decisión del usuario, 2026-12-16): los movimientos propios y cada entrada y salida
 de la caja de cada grupo vinculado (pagos de los socios con su nombre completo, préstamos, salidas,
 gestión, cierre), con la etiqueta del grupo y el saldo de la cuenta que dejó (dinero propio + caja
-de los grupos + Fondos de SOMA = el «Total bajo gestión»). Debajo de cada pago va su multa: «De este
+de los grupos + Fondos de SOMA = el «Total bajo gestión»). En la web, debajo de cada pago va su multa: «De este
 pago, $X de multa → Fondos de SOMA». Esa multa es un traspaso dentro de la misma cuenta: se ve, pero
 no mueve el saldo ni cuenta como entrada o salida. El filtro «Grupos» deja solo lo de los grupos.
 

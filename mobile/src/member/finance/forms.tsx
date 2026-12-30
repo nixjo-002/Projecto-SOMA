@@ -551,7 +551,7 @@ function ConfirmForm({ dialog, send, onClose, onDone, today }: Props) {
     copy = { title: "¿Cancelar este plan?", subject: p.description, detail: money(Number(p.amount)) + " · " + longDay(dateOnly(p.planned_on), today), text: "Tu saldo no cambia.", button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
   } else if (dialog.type === "unlinkGroup") {
     const g = dialog.group;
-    copy = { title: "¿Desvincular grupo?", subject: g.name, text: "La caja del grupo dejará de sumarse a tu total administrado. Los datos del grupo se conservan.", button: "Sí, quitarlo", danger: true, go: () => send(`groups/${g.id}/unlink`, {}), done: "Grupo quitado de tu total." };
+    copy = { title: "¿Desvincular grupo?", subject: g.name, text: "Solo se quitará la caja del grupo. Se conservan los abonos a Fondos de SOMA y los pagos de gestión que ya recibiste.", button: "Sí, quitarlo", danger: true, go: () => send(`groups/${g.id}/unlink`, {}), done: "Grupo quitado de tu total." };
   } else if (dialog.type === "archiveGoal") {
     const g = dialog.goal;
     copy = { title: "¿Archivar meta?", subject: g.name, text: g.plan.saved > 0 ? `Los ${money(g.plan.saved)} apartados vuelven a quedar libres.` : "Deja de aparecer en tus metas.", button: "Sí, archivarla", danger: true, go: () => send(`goals/${g.id}/archive`, {}), done: "Meta archivada." };

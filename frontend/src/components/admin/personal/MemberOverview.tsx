@@ -20,7 +20,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
   const cashEnabled = Boolean(summary.cash_enabled);
   const own = cashEnabled ? Number(summary.bank_balance ?? summary.personal_balance) : Number(summary.personal_balance);
   const bank = data.outlook?.bank ?? (cashEnabled ? undefined : Number(summary.balance));
-  const managed = data.linked_groups.length > 0;
+  const managed = data.linked_groups.length > 0 || (summary.soma_fund ?? 0) > 0;
   const free = goals?.free ?? Number(summary.personal_balance);
   return (
     <>

@@ -103,6 +103,7 @@ export async function listSomaFines(q: Queryable, groupId: string, from: string,
 }
 
 export interface SomaFineMovement {
+    refId: string;
     id: string;
     day: string;
     at: string;
@@ -118,13 +119,13 @@ export interface SomaFineMovement {
 export async function listSomaFineMovements(q: Queryable, groupId: string): Promise<SomaFineMovement[]> {
     if (!(await isEnabled(q, groupId))) return [];
     const res = await q.query(
-        `SELECT s.id, s.amount, s.charge_type, s.via, INITCAP(LOWER(${fullNameSql('u')})) AS member_name,
+        `SELECT s.id, s.ref_id, s.amount, s.charge_type, s.via, INITCAP(LOWER(${fullNameSql('u')})) AS member_name,
                 to_char(s.at, 'YYYY-MM-DD') AS day, to_char(s.at, 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at
            FROM (${SOMA_FINES_ROWS_SQL}) s
            LEFT JOIN users u ON u.id = s.user_id
           ORDER BY s.at, s.id`,
         [groupId],
     );
-    return rowsOf<{ id: string; amount: string; charge_type: string; via: 'payment' | 'savings'; member_name: string | null; day: string; at: string }>(res)
-        .map((r) => ({ id: r.id, day: r.day, at: r.at, amount: Number(r.amount), memberName: r.member_name, chargeType: r.charge_type, via: r.via }));
+    return rowsOf<{ id: string; ref_id: string; amount: string; charge_type: string; via: 'payment' | 'savings'; member_name: string | null; day: string; at: string }>(res)
+        .map((r) => ({ id: r.id, refId: r.ref_id, day: r.day, at: r.at, amount: Number(r.amount), memberName: r.member_name, chargeType: r.charge_type, via: r.via }));
 }

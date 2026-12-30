@@ -22,7 +22,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
   const personal = data.summary.personal_balance;
   const capital = data.summary.linked_capital;
   const total = data.summary.balance;
-  const withGroups = data.linked_groups.length > 0;
+  const withGroups = data.linked_groups.length > 0 || (data.summary.soma_fund ?? 0) > 0;
   // Con grupos vinculados la gráfica es la de TODA la cuenta (lo que dice el banco), no solo lo propio.
   const accountHistory = data.account_statement?.history;
   const wholeAccount = Boolean(accountHistory?.length);

@@ -1,0 +1,72 @@
+import { Queryable, rowsOf } from '../capital/group-cash';
+import { listSomaFineMovements, SOMA_FINES_ROWS_SQL, SomaFineMovement } from '../capital/soma-fines';
+import { fromCents, toCents } from '../common/money';
+import type { CashEntryInput } from '../charges/cash-statement';
+
+// Una sola sentencia. Si falla la custodia tampoco se elimina el vínculo.
+// Solo se fija el destinatario. El importe y las anulaciones siguen en el libro original.
+export const UNLINK_GROUP_SQL = `
+  WITH removed AS (
+    DELETE FROM personal_group_links WHERE group_id = $1 AND user_id = $2 RETURNING *
+  ), retained AS (
+    INSERT INTO personal_soma_custody (group_id, movement_id, user_id)
+    SELECT r.group_id, f.id, r.user_id FROM removed r
+    JOIN savings_groups g ON g.id = r.group_id
+    CROSS JOIN (${SOMA_FINES_ROWS_SQL}) f
+    WHERE g.modules_config #> '{finesToSomaFund,enabled}' = 'true'::jsonb
+    ON CONFLICT (group_id, movement_id) DO NOTHING
+  )
+  SELECT group_id FROM removed`;
+
+type Group = { id: string; name: string };
+type Custody = Group & { movement_id: string; mine: boolean };
+
+export async function personalFunds(db: Queryable, userId: string, linked: Group[]) {
+  const held = rowsOf<Custody>(await db.query(`
+    SELECT g.id, g.name, c.movement_id, c.user_id = $1 AS mine
+    FROM personal_soma_custody c JOIN savings_groups g ON g.id = c.group_id
+    WHERE c.user_id = $1 OR c.group_id = ANY($2::uuid[])`, [userId, linked.map(g => g.id)]));
+  const sources = new Map(linked.map(g => [g.id, g]));
+  const owners = new Map<string, boolean>();
+  for (const row of held) {
+    owners.set(row.id + ':' + row.movement_id, row.mine);
+    if (row.mine) sources.set(row.id, { id: row.id, name: row.name });
+  }
+  const funds = await Promise.all([...sources.values()].map(async group => {
+    const active = linked.some(g => g.id === group.id);
+    const rows = await listSomaFineMovements(db, group.id);
+    const mine = (m: SomaFineMovement) => owners.get(group.id + ':' + m.id) ?? active;
+    const movements = rows.filter(mine).map(m => ({ ...m, groupId: group.id, groupName: group.name }));
+    const external = new Map<string, number>();
+    if (active) for (const m of rows) {
+      if (mine(m)) continue;
+      const key = (m.via === 'payment' ? 'sf:v:' : 'sf:a:') + m.refId;
+      external.set(key, (external.get(key) ?? 0) + toCents(m.amount));
+    }
+    return { id: group.id, name: group.name, active, movements, external,
+      amount: fromCents(movements.reduce((sum, m) => sum + toCents(m.amount), 0)) };
+  }));
+  let balance = 0;
+  const movements = funds.flatMap(f => f.movements)
+    .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+    .map(m => ({ ...m, balanceAfter: fromCents(balance += toCents(m.amount)) }));
+  return { funds, movements, total: fromCents(balance) };
+}
+
+// Sin la caja, solo queda el abono al fondo en su fecha original. Con la caja,
+// únicamente las multas que recibió otra cuenta son una salida real del banco.
+export function fundEntries(fund: Awaited<ReturnType<typeof personalFunds>>['funds'][number], entries: CashEntryInput[]): CashEntryInput[] {
+  if (!fund.active) return fund.movements.map(m => ({
+    id: 'fund:' + m.id, day: m.day, at: m.at, month: m.day.slice(0, 7),
+    kind: 'movement_in', amount: m.amount, title: 'Abono a Fondos de SOMA',
+  }));
+  if (!fund.external.size) return entries;
+  return entries.flatMap(entry => {
+    const outside = fund.external.get(entry.id);
+    if (!outside || entry.kind !== 'soma_fines') return [entry];
+    const internal = toCents(entry.amount) + outside;
+    const out: CashEntryInput = { ...entry, id: 'out:' + entry.id, kind: 'movement_out',
+      parentId: undefined, amount: -fromCents(outside), title: 'Fondos de SOMA en otra cuenta', detail: null };
+    return internal ? [{ ...entry, amount: fromCents(internal) }, out] : [out];
+  });
+}

@@ -230,7 +230,7 @@ export function buildMobilePersonalOverview(data: Dashboard, today: string): Mob
   const personal = Number(data.summary.personal_balance) || 0;
   const capital = Number(data.summary.linked_capital) || 0;
   const somaFund = Number(data.summary.soma_fund ?? 0) || 0;
-  const withGroups = (data.linked_groups ?? []).length > 0;
+  const withGroups = (data.linked_groups ?? []).length > 0 || somaFund > 0;
   const rawParts = [
     { key: 'own' as const, label: 'Dinero propio', value: personal },
     { key: 'groups' as const, label: 'Grupos que administras', value: capital },

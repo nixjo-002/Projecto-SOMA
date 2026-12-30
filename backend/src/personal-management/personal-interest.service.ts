@@ -1,3 +1,4 @@
+import { personalFunds } from './fund-custody';
 // El interés solo lo paga el banco: el efectivo no entra en la base (docs/efectivo.md).
 import { bankOnlySql } from './personal-cash';
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
@@ -131,15 +132,14 @@ export class PersonalInterestService implements OnApplicationBootstrap {
     async linkedCapital(userId: string): Promise<number> {
         const ec = ecuadorYMD(new Date());
         const period = `${ec.y}-${String(ec.m + 1).padStart(2, '0')}`;
-        const linked = await this.db.query(`SELECT g.id FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id WHERE l.user_id = $1`, [userId]);
-        let total = 0;
+        const linked = await this.db.query(`SELECT g.id, g.name FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id WHERE l.user_id = $1`, [userId]);
+        const { total } = await personalFunds(this.db, userId, linked.rows);
+        let cents = toCents(total);
         for (const group of linked.rows) {
             const metrics = await this.reports.getMonthlyMetrics(group.id, period);
-            // Las multas al Fondo SOMA salen de la caja del grupo pero siguen en la misma cuenta del
-            // banco: la base del interés no cambia (docs/multas-al-fondo-soma.md).
-            total += Number(metrics.global.physicalCash || 0) + Number(metrics.global.somaFinesAllTime || 0);
+            cents += toCents(metrics.global.physicalCash || 0);
         }
-        return total;
+        return fromCents(cents);
     }
 
     private async balanceAsOf(runner: QueryRunner, userId: string, on: string): Promise<number> {

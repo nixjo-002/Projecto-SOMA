@@ -24,7 +24,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
   const { summary, goals, cash_view: cash } = data;
   const own = cash?.bank ?? summary.personal_balance;
   const bank = data.outlook?.bank ?? (cash ? undefined : summary.balance);
-  const managed = data.linked_groups.length > 0;
+  const managed = data.linked_groups.length > 0 || (summary.soma_fund ?? 0) > 0;
   const free = goals?.free ?? summary.personal_balance;
   return (
     <>
