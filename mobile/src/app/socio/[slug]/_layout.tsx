@@ -1,3 +1,4 @@
+import { ModuleBar } from "../../../components/ModuleBar";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -96,23 +97,17 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
       </Sheet>}
       <Tabs
         backBehavior="none"
-        screenOptions={({ route }) => {
-          const tab = tabs.find((item) => item.name === route.name) ?? tabs[0];
-          return {
-            headerShown: false,
-            title: tab.title,
-            tabBarActiveTintColor: brand.forest,
-            tabBarInactiveTintColor: "#6B776F",
-            tabBarLabelStyle: { fontSize: 13, fontWeight: "700", lineHeight: 17 },
-            tabBarStyle: { backgroundColor: "#FFFFFF", borderTopColor: brand.line, height: 72 + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom + 8 },
-            tabBarIcon: ({ focused, color }) => (
-              <View style={[st.pill, focused && { backgroundColor: brand.goldWash }]}>
-                <Ionicons name={focused ? tab.active : tab.icon} size={22} color={color} />
-              </View>
-            ),
-            sceneStyle: { backgroundColor: brand.paper },
-          };
-        }}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: brand.paper } }}
+        tabBar={({ state, navigation }) => (
+          <ModuleBar bar="member" bottom={insets.bottom} active={state.routes[state.index].name}
+            items={tabs.map(tab => [tab.name, tab.title, tab.icon, tab.active] as const)}
+            select={id => {
+              const target = state.routes.find(route => route.name === id);
+              if (!target) return;
+              const event = navigation.emit({ type: "tabPress", target: target.key, canPreventDefault: true });
+              if (!event.defaultPrevented && id !== state.routes[state.index].name) navigation.navigate(target.name, target.params);
+            }} />
+        )}
       >
         {tabs.map((tab) => (
           <Tabs.Screen key={tab.name} name={tab.name} />
@@ -128,5 +123,4 @@ const st = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: brand.forest, paddingHorizontal: 10, paddingBottom: 8 },
   back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start", paddingRight: 8 },
   backText: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
-  pill: { width: 56, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

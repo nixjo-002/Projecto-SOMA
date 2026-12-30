@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { memberEntry } from "../tabOrder";
 import { useCallback, useState } from "react";
 import { Image, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
@@ -17,6 +19,7 @@ import { replaceReminders } from "./reminders";
 
 export function useManaged(offline: boolean, groups?: PanelGroup[] | null, enabled = true) {
   const { session } = useSession();
+  const [ready, markReady] = useState(false);
   const [managed, update] = useState<PanelGroup[]>([]);
   const [failed, fail] = useState(false);
   useFocusEffect(
@@ -36,7 +39,7 @@ export function useManaged(offline: boolean, groups?: PanelGroup[] | null, enabl
               update([]);
               fail(true);
             }
-          });
+          }).finally(() => { if (active) markReady(true); });
       }
       return () => {
         active = false;
@@ -44,7 +47,7 @@ export function useManaged(offline: boolean, groups?: PanelGroup[] | null, enabl
       };
     }, [session, offline, groups, enabled]),
   );
-  return { managed, failed: failed && !offline && enabled };
+  return { ready: ready || offline || !enabled, managed, failed: failed && !offline && enabled };
 }
 
 export function AccountIcon({ label, avatar }: { label: string; avatar?: string | null }) {
@@ -68,10 +71,11 @@ export function Managed({
   failed,
   choose,
   roster,
-}: ReturnType<typeof useManaged> & {
+}: Pick<ReturnType<typeof useManaged>, "managed" | "failed"> & {
   choose?: (item: AccountChoice) => void;
   roster?: { id: string; avatar?: string | null }[];
 }) {
+  const { orders } = useTabPreferences();
   if (failed) return <Text style={s.fine}>No se pudieron consultar las cuentas a tu cargo.</Text>;
   if (!managed.length) return null;
   return (
@@ -86,7 +90,7 @@ export function Managed({
             key={g.id + account.id}
             accessibilityRole="button"
             onPress={() =>
-              choose ? choose({ ...account, managed: true }) : router.push("/socio/" + g.slug + accountQuery(g))
+              choose ? choose({ ...account, managed: true }) : router.push(memberEntry(g.slug, orders.member) + accountQuery(g))
             }
           >
             <Card style={{ padding: 0, overflow: "hidden", gap: 0 }}>

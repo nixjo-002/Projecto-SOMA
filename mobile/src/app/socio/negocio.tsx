@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../../components/TabPreferences";
+import { ordered } from "../../tabOrder";
 import { FirstAction, FirstProductAction } from "../../business/FirstAction";
 import { purchasedUnits } from "../../business/counterSale";
 import { todayEcuador } from "../../member/finance/input";
@@ -46,6 +48,8 @@ import { collectionDetail, type CollectionNotice } from "../../business/collecti
 import { latest, money, recipeName, type Workshop } from "../../business/model";
 
 function Business({ session }: { session: Session }) {
+  const { orders } = useTabPreferences();
+  const [preferred] = useState(orders.business);
   const [identityOpen, personalize] = useState(false);
   const [settingCosts, configureCosts] = useState(false);
   const [batch, prepareBatch] = useState<boolean | string>(false);
@@ -119,6 +123,8 @@ function Business({ session }: { session: Session }) {
                       <GhostButton label={readingHistory ? "Cargando…" : "Cargar cotizaciones anteriores"} disabled={readingHistory} onPress={earlierQuotes} />
                     </>
                   );
+  const [menu, toggleMenu] = useState(false);
+  const landed = useRef(!!entry);
   const loadId = useRef(0);
   const refresh = useCallback(async () => {
     if (editing.current) return;
@@ -131,6 +137,12 @@ function Business({ session }: { session: Session }) {
       setSavedDays(undefined);
       setHistoryError("");
       const fresh = result.shop ? (result as Workshop) : null;
+      if (fresh && !landed.current) {
+        landed.current = true;
+        const [first] = ordered(businessTabs(fresh).map(([id]) => id), preferred);
+        if (first === "more") toggleMenu(true);
+        else setPage(first);
+      }
       setData(fresh);
       return fresh;
     } catch (e) {
@@ -139,14 +151,14 @@ function Business({ session }: { session: Session }) {
     } finally {
       if (request === loadId.current) setLoading(false);
     }
-  }, [session, setLoading, setError, setSavedDays, setHistoryError, setData]);
+  }, [session, setLoading, setError, setSavedDays, setHistoryError, setData, preferred, setPage, toggleMenu]);
   const load = useCallback(async () => { await refresh(); }, [refresh]);
   useFocusEffect(
     useCallback(() => {
       void load();
     }, [load]),
   );
-  const [menu, toggleMenu] = useState(false);
+
   const [optionsOpen, showOptions] = useState(false);
   const [teamOpen, showTeam] = useState(false);
   const active =
@@ -438,7 +450,7 @@ function Business({ session }: { session: Session }) {
         )}
       </Screen>
       {data && (
-        <ModuleBar
+        <ModuleBar bar="business"
           colors={colors}
           items={tabs}
           active={menu ? "more" : !section ? "results" : tabs.some(([key]) => key === section) ? section : "more"}

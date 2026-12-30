@@ -1,3 +1,4 @@
+import { SortableBar } from "./SortableBar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -43,27 +44,25 @@ export function ManagementHeader({ title, section, back, members, menu, top = 0 
 
 type Tab = { id: string; label: string; icon: ComponentProps<typeof Ionicons>["name"]; path: string };
 
-export function ManagementNav({ tabs, active, open, bottom = 0 }: {
+export function ManagementNav({ bar, tabs, active, open, bottom = 0 }: {
+  bar: "admin" | "manage";
   tabs: readonly Tab[];
   active?: string;
   open: (path: string) => void;
   bottom?: number;
 }) {
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: bottom + 7 }]}>
-      {tabs.map(item => {
-        const selected = item.id === active;
-        return (
-          <Tap key={item.id} accessibilityRole="tab" android_ripple={{ color: "#204B2820" }} accessibilityLabel={item.label}
-            accessibilityState={{ selected }} onPress={() => open(item.path)} style={styles.tab}>
-            <View style={[styles.icon, selected && styles.selected]}>
-              <Ionicons name={item.icon} size={22} color={selected ? brand.forest : brand.muted} />
-            </View>
-            <Text style={[styles.label, selected && styles.active]}>{item.label}</Text>
-          </Tap>
-        );
-      })}
-    </View>
+    <SortableBar bar={bar} items={tabs} active={active ?? ""} select={item => open(item.path)}
+      style={[styles.bar, { paddingBottom: bottom + 7 }]} tabStyle={styles.tab}>
+      {(item, selected) => (
+        <>
+          <View style={[styles.icon, selected && styles.selected]}>
+            <Ionicons name={item.icon} size={22} color={selected ? brand.forest : brand.muted} />
+          </View>
+          <Text style={[styles.label, selected && styles.active]}>{item.label}</Text>
+        </>
+      )}
+    </SortableBar>
   );
 }
 

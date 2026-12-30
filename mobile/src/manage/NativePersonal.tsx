@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { ordered } from "../tabOrder";
 import { useState, useEffect, useRef } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Text, View, type ScrollView } from "react-native";
 import { api, ApiError } from "../api";
@@ -20,7 +22,7 @@ import {
 } from "../member/finance/kit";
 import { todayEcuador, requestId, shiftPeriod } from "../member/finance/input";
 import { FinanceDialog, type Dialog } from "../member/finance/forms";
-import { FinanceNav } from "../member/finance/FinanceNav";
+import { FinanceNav, financeTabs } from "../member/finance/FinanceNav";
 import MemberFinance, { ALL_MOVES, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
 import type { MyFinance } from "../member/finance/types";
 import { personalPanel, personalRoot, openingAmount, type InterestDetails } from "./personal";
@@ -236,7 +238,10 @@ export function PersonalDetail(props: Props & { id: string }) {
   const [month, change] = useState(todayEcuador().slice(0, 7));
   const root = personalRoot + "/" + props.id;
   const { data, refresh, loading } = useFinance<Dashboard>(props, root + "?month=" + month);
-  const [tab, select] = useState<FinanceTab>("summary");
+  const { orders } = useTabPreferences();
+  const [first] = ordered(financeTabs.map(item => item.id), orders.finance);
+  const [more, setMore] = useState(first === "more");
+  const [tab, select] = useState<FinanceTab>(first === "more" ? "summary" : first);
   const [account, choose] = useState<"cash" | "bank">("bank");
   const [moves, filter] = useState<MoveFilter>(ALL_MOVES);
   const [dialog, open] = useState<Dialog | null>(null);
@@ -315,7 +320,7 @@ export function PersonalDetail(props: Props & { id: string }) {
         <Text style={[s.label, { paddingHorizontal: 18, paddingVertical: 10, backgroundColor: brand.surface }]}>
           {data.ownerName}
         </Text>
-        <FinanceNav data={data} tab={tab} select={go} />
+        <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={go} />
         <Screen
           scrollRef={scroll}
           onRefresh={() => {

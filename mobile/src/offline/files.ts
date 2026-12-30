@@ -73,3 +73,14 @@ export async function clearUser(userId: string): Promise<void> {
     // Nada que borrar.
   }
 }
+
+// Solo para las preferencias pequeñas necesarias antes del primer dibujo.
+export function readPreference(userId: string, name: string): string | null {
+  if (web) return memory.get(`${folderName(userId)}/${fileName(name)}`) ?? null;
+  try {
+    const file = new File(Paths.document, "soma-offline", folderName(userId), fileName(name));
+    return file.exists ? file.textSync() : null;
+  } catch {
+    return null;
+  }
+}

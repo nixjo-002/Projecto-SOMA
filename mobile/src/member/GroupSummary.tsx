@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { memberEntry } from "../tabOrder";
 import { FineSummary } from "./LoanFine";
 import { useState, useEffect } from "react";
 import { SomaMascot, useSetting } from "../components/SomaMascot";
@@ -21,6 +23,7 @@ type Props = {
 };
 
 export function GroupSummary({ group, data, savedAt, unavailable, onOpen }: Props) {
+  const { orders } = useTabPreferences();
   const path = `/socio/${group.slug}` as const;
   const payment = data && homeSummary(data);
   const closeout = data?.closeout;
@@ -36,7 +39,7 @@ export function GroupSummary({ group, data, savedAt, unavailable, onOpen }: Prop
     : pose === "success" ? ["¡Ciclo cerrado!", "El detalle del cierre está en Grupo."]
     : pose === "calendar" ? ["En Pagos puedes ver cada cuota.", "Toca el monto pendiente para ver los detalles."]
     : ["¡Estás al día!", "Cada aporte suma. ¡Buen trabajo!"];
-  const open = () => { onOpen(); router.push(path); };
+  const open = () => { onOpen(); router.push(memberEntry(group.slug, orders.member)); };
   return (
     <Card style={styles.card}>
       <View style={styles.header}>

@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { barOrder, ordered } from "../tabOrder";
 import { createTabReads, TabReads } from "../manage/tabReads";
 import { GroupLists } from "../manage/GroupLists";
 import { useManagementBack } from "../manage/useManagementBack";
@@ -58,10 +60,15 @@ export default function AdminWorkspace({
   busy,
 }: Props) {
   const params = useLocalSearchParams<{ workspace?: string }>();
+  const { orders } = useTabPreferences();
+  const [landing] = useState(() => {
+    const [first] = ordered(managementPanels.map(tab => tab.id), barOrder("admin", orders));
+    return managementPanels.find(tab => tab.id === first)!.path;
+  });
   const target =
     params.workspace && validManagementPath(params.workspace)
       ? params.workspace
-      : "/admin/groups";
+      : landing;
   const [observed, setObserved] = useState<string | null>(null);
   const location = managementLocation(
     observed || apiOrigin + target,
@@ -161,7 +168,7 @@ export default function AdminWorkspace({
       {!native && (
         <ActionButton label="Volver a grupos" onPress={() => navigate("/admin/groups")} />
       )}
-      <ManagementNav tabs={tabs} active={activeTab} open={navigate} />
+      <ManagementNav bar={slug ? "manage" : "admin"} tabs={tabs} active={activeTab} open={navigate} />
       <Sheet visible={more || logout} title={logout ? "¿Cerrar sesión?" : "Paneles de gestión"}
         busy={busy} pageKey={logout ? "logout" : "menu"}
         onClose={() => { setMore(false); setLogout(false); }}>

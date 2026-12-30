@@ -1,3 +1,4 @@
+import { TabPreferences } from "../components/TabPreferences";
 import { UpdateAccess } from "../updateAccess";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
@@ -20,11 +21,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <UpdateAccess>
-          <UpdateProvider>
-            <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
-          </UpdateProvider>
-        </UpdateAccess>
+        <TabPreferences>
+          <UpdateAccess>
+            <UpdateProvider>
+              <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
+            </UpdateProvider>
+          </UpdateAccess>
+        </TabPreferences>
       </SessionProvider>
     </SafeAreaProvider>
   );

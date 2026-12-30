@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { memberEntry } from "../tabOrder";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -50,6 +52,7 @@ export function PanelScreen({ title, children }: { title: string; children: Reac
 }
 
 export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "group" | "payment" | "loan" }) {
+  const { orders } = useTabPreferences();
   const { summaries, setRecent } = usePanel();
   const summary = summaries[group.id];
   const data = summary?.data;
@@ -61,7 +64,7 @@ export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "grou
   function open() {
     setRecent(group.id);
     const path = `/socio/${group.slug}` as const;
-    router.push(loan ? `${path}/prestamo` : mode === "payment" ? `${path}/pagos` : path);
+    router.push(loan ? `${path}/prestamo` : mode === "payment" ? `${path}/pagos` : memberEntry(group.slug, orders.member));
   }
   return (
     <Tap accessibilityRole="button" onPress={open}
@@ -80,6 +83,7 @@ export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "grou
 export function GroupCard({ group }: { group: Group }) {
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 350;
+  const { orders } = useTabPreferences();
   const { offline, summaries, setRecent } = usePanel();
   const access = managementAccess(group, offline);
   const summary = summaries[group.id];
@@ -94,7 +98,7 @@ export function GroupCard({ group }: { group: Group }) {
     <View style={{ backgroundColor: "white", borderRadius: 22, borderWidth: 1, borderColor: brand.line, overflow: "hidden" }}>
       <Tap accessibilityRole="button" accessibilityHint="Abrir resumen del grupo" onPress={() => {
         setRecent(group.id);
-        router.push(`/socio/${group.slug}`);
+        router.push(memberEntry(group.slug, orders.member));
       }}>
         <View style={{ backgroundColor: close ? "#E5EFE6" : brand.forest, padding: 18, gap: 12, overflow: "hidden" }}>
           {[132, 176, 220].map(size => (

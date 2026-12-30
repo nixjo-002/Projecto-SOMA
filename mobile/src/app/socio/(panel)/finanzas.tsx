@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../../../components/TabPreferences";
+import { ordered } from "../../../tabOrder";
 import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -10,7 +12,7 @@ import { api, ApiError } from "../../../api";
 import Tap from "../../../components/Tap";
 import { brand, display } from "../../../brand";
 import { useSession } from "../../../sessionContext";
-import { FinanceNav } from "../../../member/finance/FinanceNav";
+import { FinanceNav, financeTabs } from "../../../member/finance/FinanceNav";
 import MemberFinanceView, { ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
@@ -31,7 +33,10 @@ export default function MemberFinance() {
   const [month, setMonth] = useState(today.slice(0, 7));
   // Lo último que se vio de este mes aparece al instante.
   const [data, setData] = useState<MyFinance | null>(() => peekCopy<MyFinance>(session?.user.id, personalRequest(today.slice(0, 7)).key)?.data ?? null);
+  const { orders } = useTabPreferences();
   const [tab, setTab] = useState<FinanceTab>("summary");
+  const [more, setMore] = useState(false);
+  const first = ordered(financeTabs.map(item => item.id), orders.finance)[0];
   const scroll = useRef<ScrollView>(null);
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
@@ -50,8 +55,16 @@ export default function MemberFinance() {
   }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { action } = useLocalSearchParams<{action?:string}>();
+  const landing = useRef(first);
+  useEffect(() => { landing.current = first; }, [first]);
+  useFocusEffect(useCallback(() => {
+    const initial = landing.current;
+    setMore(initial === "more");
+    selectTab(initial === "more" ? "summary" : initial);
+  }, [selectTab]));
   useFocusEffect(useCallback(() => {
     if (!action) return;
+    setMore(false);
     router.setParams({ action: undefined });
     selectTab(action === "agenda" ? "agenda" : "summary");
     if (action === "expense" || action === "income") setDialog({ type: "movement", kind: action, account });
@@ -269,7 +282,7 @@ export default function MemberFinance() {
         ) : null}
       </Screen>
       <View style={{paddingBottom:insets.bottom,backgroundColor:"white"}}>
-        {data ? <FinanceNav data={data} tab={tab} select={selectTab} /> : null}
+        {data ? <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={selectTab} /> : null}
       </View>
       {notice ? (
         <View pointerEvents="none" style={[st.notice, { bottom: insets.bottom + 76 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">

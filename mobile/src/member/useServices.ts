@@ -9,6 +9,7 @@ import { personalRequest } from "./personalRequest";
 import { availableModules, type ServiceCatalog } from "./serviceNavigation";
 
 export function useServices(session: Session | null, groups: number, managed: number) {
+  const [ready, markReady] = useState(false);
   const [data, set] = useState<ServiceCatalog>();
   const [failed, fail] = useState(false);
   const [savedFinance, remember] = useState(false);
@@ -31,8 +32,8 @@ export function useServices(session: Session | null, groups: number, managed: nu
                 (!permission.data.until || permission.data.until > todayEcuador()))),
         );
     }
-    if (session.offline) return offlineFinance();
     try {
+      if (session.offline) return await offlineFinance();
       const catalog = await api<ServiceCatalog>("renewals", session);
       if (!current()) return;
       set(catalog);
@@ -45,6 +46,8 @@ export function useServices(session: Session | null, groups: number, managed: nu
     } catch (error) {
       if (current() && isConnectionError(error)) await offlineFinance();
       if (current()) fail(true);
+    } finally {
+      if (current()) markReady(true);
     }
   }, [session]);
   const refreshIfChanged = useCallback(() => {
@@ -64,7 +67,7 @@ export function useServices(session: Session | null, groups: number, managed: nu
     }, [refreshIfChanged, reload]),
   );
   return {
-    data,
+    ready, data,
     failed,
     reload,
     refreshIfChanged,

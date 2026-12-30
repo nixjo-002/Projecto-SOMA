@@ -1,3 +1,5 @@
+import { useTabPreferences } from "../../../components/TabPreferences";
+import { barOrder, ordered } from "../../../tabOrder";
 import { GroupLists } from "../../../manage/GroupLists";
 import { createTabReads, TabReads } from "../../../manage/tabReads";
 import { useManagementBack } from "../../../manage/useManagementBack";
@@ -27,16 +29,19 @@ export default function GroupAdminScreen() {
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
   const [reads] = useState(createTabReads);
-  const target = groupPath(safeSlug, "pagos");
-  const [observed, setObserved] = useState(apiOrigin + target);
-  const requested = managementLocation(observed, apiOrigin);
+  const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable"; loans?: boolean }>();
+  const { orders } = useTabPreferences();
+  const [preferred] = useState(() => barOrder("manage", orders));
+  const [first] = ordered(groupTabs(safeSlug, !!access?.loans).map(tab => tab.id), preferred);
+  const target = groupPath(safeSlug, first);
+  const [observed, setObserved] = useState<string>();
+  const requested = managementLocation(observed ?? apiOrigin + target, apiOrigin);
   const location = requested?.group === safeSlug ? requested : managementLocation(apiOrigin + target, apiOrigin);
   const ownGroup = (url: string) => managementLocation(url, apiOrigin)?.group === safeSlug;
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
   // Caja y los pagos directos comparten el formulario nativo.
   const cash = useNativeCash(location, session?.sessionId);
 
-  const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable"; loans?: boolean }>();
   const scope = JSON.stringify([session?.user.id, session?.sessionId, safeSlug]);
   const [retry, setRetry] = useState(0);
   const end = useCallback(() => void signOut("Vuelve a ingresar."), [signOut]);
@@ -130,7 +135,7 @@ export default function GroupAdminScreen() {
           <ActionButton label="Volver a Caja" onPress={() => open(groupPath(safeSlug, "pagos"))} />
         )}
       </TabReads.Provider>
-      <ManagementNav bottom={insets.bottom} active={location?.tab === "capital" ? "pagos" : location?.tab} tabs={tabs} open={open} />
+      <ManagementNav bar="manage" bottom={insets.bottom} active={location?.tab === "capital" ? "pagos" : location?.tab} tabs={tabs} open={open} />
     </View>
   );
 }

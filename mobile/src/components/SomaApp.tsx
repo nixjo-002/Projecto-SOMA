@@ -1,3 +1,6 @@
+import { SortableBar } from "./SortableBar";
+import { useTabPreferences } from "../components/TabPreferences";
+import { barOrder, ordered } from "../tabOrder";
 import { LaunchScreen } from "./access/AccessArt";
 import AdminWorkspace from "./AdminWorkspace";
 import AccessFlow from "./access/AccessFlow";
@@ -171,11 +174,12 @@ function Soma() {
         : !!summaryData?.members))
       ? summaryData
       : null;
-  const tab = ["Resumen", "Aportes", "Préstamos", "Movimientos"].includes(
-    params.view || "",
-  )
-    ? params.view!
-    : "Resumen";
+  const { orders } = useTabPreferences();
+  const [choice, remember] = useState<{ key: string; id: string }>();
+  const key = JSON.stringify([session?.sessionId, params.group, params.member]);
+  const preferred = ordered(consultTabs.map(item => item.id), barOrder("consult", orders))[0];
+  if (choice?.key !== key) remember({ key, id: preferred });
+  const tab = consultTabs.some(item => item.id === params.view) ? params.view! : choice?.id ?? preferred;
   const setSelected = useCallback(
     (group: Group | null) =>
       router.setParams({
@@ -703,37 +707,18 @@ function Soma() {
         )}
       </ScrollView>
       {summary?.kpis && (
-        <View style={s.tabs}>
-          {(
-            [
-              { name: "Resumen", icon: "grid-outline" },
-              { name: "Aportes", icon: "wallet-outline" },
-              { name: "Préstamos", icon: "business-outline" },
-              { name: "Movimientos", icon: "receipt-outline" },
-            ] as { name: string; icon: Icon }[]
-          ).map((item) => (
-            <Tap
-              accessibilityRole="tab"
-              accessibilityLabel={item.name}
-              accessibilityState={{ selected: tab === item.name }}
-              key={item.name}
-              onPress={() => {
-                setTab(item.name);
-                scroll.current?.scrollTo({ y: 0, animated: false });
-              }}
-              style={s.tab}
-            >
-              <Ionicons
-                name={item.icon}
-                size={23}
-                color={tab === item.name ? green : "#8594a6"}
-              />
-              <Text style={[s.tabText, tab === item.name && { color: green }]}>
-                {item.name}
-              </Text>
-            </Tap>
-          ))}
-        </View>
+        <SortableBar bar="consult" items={consultTabs} active={tab} style={s.tabs} tabStyle={s.tab}
+          select={item => {
+            setTab(item.id);
+            scroll.current?.scrollTo({ y: 0, animated: false });
+          }}>
+          {(item, selected) => (
+            <>
+              <Ionicons name={item.icon} size={23} color={selected ? green : "#8594a6"} />
+              <Text style={[s.tabText, selected && { color: green }]}>{item.label}</Text>
+            </>
+          )}
+        </SortableBar>
       )}
       <Modal
         visible={!!charge || logoutDialog}
@@ -1178,3 +1163,10 @@ const s = StyleSheet.create({
     marginVertical: 16,
   },
 });
+
+const consultTabs = [
+  { id: "Resumen", label: "Resumen", icon: "grid-outline" },
+  { id: "Aportes", label: "Aportes", icon: "wallet-outline" },
+  { id: "Préstamos", label: "Préstamos", icon: "business-outline" },
+  { id: "Movimientos", label: "Movimientos", icon: "receipt-outline" },
+] as const;

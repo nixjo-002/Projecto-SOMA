@@ -1,3 +1,6 @@
+import { useTabPreferences } from "../components/TabPreferences";
+import { barOrder, ordered } from "../tabOrder";
+import { groupTabs } from "../management";
 import { GroupEditor,groupIcon } from "../manage/GroupEditor";
 import { brand } from "../brand";
 import { field } from "./FieldInput";
@@ -12,6 +15,12 @@ import Tap from "./Tap";
 export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
   session: Session; onOpen: (path: string) => void; onSessionEnd: () => void;
 }) {
+  const { orders } = useTabPreferences();
+  const openGroup = (group: Group) => {
+    const tabs = groupTabs(group.slug, !!group.loansEnabled);
+    const [first] = ordered(tabs.map(tab => tab.id), barOrder("manage", orders));
+    onOpen(tabs.find(tab => tab.id === first)!.path);
+  };
   const { data, savedAt, error, refreshing, refresh } = useCopy<Group[]>(session,
     { path: "groups", key: "admin-groups" }, 0, onSessionEnd);
   const groups = data ?? [];
@@ -58,7 +67,7 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
       {!!error && <View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{error}</Text><Tap accessibilityRole="button" onPress={refresh} style={s.manage}><Text style={s.manageText}>Reintentar</Text></Tap></View>}
     </View>}
     ListEmptyComponent={busy ? <ActivityIndicator color={brand.forest} style={s.loading} /> : !error ? <View style={s.empty}><Ionicons name="wallet-outline" size={34} color={brand.forest} /><Text style={s.sectionTitle}>{search ? "Sin coincidencias" : "Todavía no tienes grupos"}</Text><Text style={s.muted}>{search ? "Prueba con otro nombre." : "Pulsa Crear grupo para comenzar."}</Text></View> : null}
-    renderItem={({item}) => <View style={s.card}><Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => onOpen(`/admin/groups/${item.slug}?tab=pagos`)} style={({pressed}) => [{flex:1,flexDirection:"row",alignItems:"center",gap:12,minHeight:48}, pressed && s.pressed]}>
+    renderItem={({item}) => <View style={s.card}><Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => openGroup(item)} style={({pressed}) => [{flex:1,flexDirection:"row",alignItems:"center",gap:12,minHeight:48}, pressed && s.pressed]}>
       <View style={s.symbol}><Ionicons name={groupIcon(item)} size={22} color={brand.forest} /></View>
       <View style={s.cardCopy}>
         <Text style={s.groupTitle}>{item.name}</Text>

@@ -1,17 +1,18 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import Tap from "./Tap";
+import { SortableBar } from "./SortableBar";
 import { brand } from "../brand";
 
 type Icon = ComponentProps<typeof Ionicons>["name"];
 export function ModuleBar<T extends string>({
-  items,
+  bar, items,
   active,
   select,
   bottom = 0,
   colors,
 }: {
+  bar: "main" | "member" | "business";
   items: readonly (readonly [T, string, Icon, Icon])[];
   active: string;
   select: (id: T) => void;
@@ -29,31 +30,17 @@ export function ModuleBar<T extends string>({
   }, []);
   if (typing) return null;
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: bottom + 7 }]}>
-      {items.map(([id, title, icon, filled]) => {
-        const on = id === active;
-        return (
-          <Tap
-            key={id}
-            accessibilityRole="tab"
-            android_ripple={{ color: "#204B2820" }}
-            accessibilityLabel={title}
-            accessibilityState={{ selected: on }}
-            onPress={() => select(id)}
-            style={styles.tab}
-          >
-            <View style={[styles.icon, on && { backgroundColor: colors?.wash ?? brand.goldWash }]}>
-              <Ionicons
-                name={on ? filled : icon}
-                size={22}
-                color={on ? (colors?.color ?? brand.forest) : brand.muted}
-              />
-            </View>
-            <Text style={[styles.label, on && { color: colors?.color ?? brand.forest }]}>{title}</Text>
-          </Tap>
-        );
-      })}
-    </View>
+    <SortableBar bar={bar} items={items.map(([id, label, icon, filled]) => ({ id, label, icon, filled }))}
+      active={active} select={item => select(item.id)} style={[styles.bar, { paddingBottom: bottom + 7 }]} tabStyle={styles.tab}>
+      {({ label, icon, filled }, on) => (
+        <>
+          <View style={[styles.icon, on && { backgroundColor: colors?.wash ?? brand.goldWash }]}>
+            <Ionicons name={on ? filled : icon} size={22} color={on ? (colors?.color ?? brand.forest) : brand.muted} />
+          </View>
+          <Text style={[styles.label, on && { color: colors?.color ?? brand.forest }]}>{label}</Text>
+        </>
+      )}
+    </SortableBar>
   );
 }
 const styles = StyleSheet.create({
