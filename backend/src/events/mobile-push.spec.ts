@@ -25,9 +25,10 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
  CREATE TABLE group_members(user_id uuid,group_id uuid);
  CREATE TABLE auth_active_sessions(subject text primary key,session_id uuid,expires_at timestamptz);
  CREATE TABLE charges(id uuid primary key,user_id uuid,group_id uuid);
+ ALTER TABLE charges ADD COLUMN type text DEFAULT 'fee', ADD COLUMN due_date date, ADD COLUMN loan_id uuid;
  CREATE TABLE vouchers(id uuid primary key,group_id uuid,created_at timestamp default now());
- CREATE TABLE voucher_allocations(voucher_id uuid,charge_id uuid,amount numeric);
- CREATE TABLE loan_requests(id uuid primary key,user_id uuid,group_id uuid,status text,created_at timestamptz default now(),resolved_at timestamptz);
+ CREATE TABLE voucher_allocations(voucher_id uuid,charge_id uuid,amount numeric,fine_amount numeric);
+ CREATE TABLE loan_requests(id uuid primary key,user_id uuid,group_id uuid,status text,amount numeric,term_months int,approved_amount numeric,approved_term_months int,loan_id uuid,created_at timestamptz default now(),resolved_at timestamptz);
  CREATE TABLE whatsapp_receipt_intakes(id uuid default gen_random_uuid(),voucher_id uuid,message_id text,false_positive boolean default false,
  dismissed_at timestamp,processed_at timestamp,received_at timestamp default now(),processing_attempts int,processing_error text,processing_lease_until timestamp);
  ` + ddl,
@@ -63,7 +64,9 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
  INSERT INTO voucher_allocations SELECT '${v}',id,1 FROM charges;
  INSERT INTO whatsapp_receipt_intakes(voucher_id,message_id) VALUES ('${v}','mobile:${a}:${club}:xyz');
  INSERT INTO loan_requests(id,user_id,group_id,status) SELECT gen_random_uuid(),id,'${club}','pending' FROM users;
- UPDATE loan_requests SET status='approved';
+ UPDATE loan_requests SET status='approved',approved_amount=500,approved_term_months=4,loan_id=gen_random_uuid();
+ UPDATE charges SET type='fine' WHERE user_id='${b}';
+ UPDATE voucher_allocations SET fine_amount=0.25 WHERE charge_id IN (SELECT id FROM charges WHERE user_id='${a}');
  UPDATE auth_active_sessions SET expires_at=now() WHERE subject='${b}';`);
     const activity = async (id: string) =>
       (
@@ -72,6 +75,25 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
           [id],
         )
       ).rows.map((r) => r.kind);
+    const entries = async (id: string) =>
+      (
+        await db.query<{ entries: { kind: string; parts: unknown }[] }>(
+          memberActivitySql + ' SELECT entries FROM activity',
+          [id],
+        )
+      ).rows[0].entries;
+    const own = await entries(a);
+    expect(own.find((e) => e.kind === 'receipt_registered')?.parts).toEqual([
+      { type: 'fee', amount: 2.25 },
+      { type: 'fine', amount: 0.75 },
+    ]);
+    expect(own.find((e) => e.kind === 'loan_approved')).toMatchObject({
+      amount: 500,
+      months: 4,
+    });
+    expect(
+      (await entries(b)).find((e) => e.kind === 'payment_registered')?.parts,
+    ).toEqual([{ type: 'fine', amount: 3 }]);
     expect(await activity(a)).toEqual(['loan_approved', 'receipt_registered']);
     expect(await activity(b)).toEqual(['loan_approved', 'payment_registered']);
     expect(

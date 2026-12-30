@@ -1,3 +1,4 @@
+import { NoticeDetail } from "../../../member/NoticeDetail";
 import { FineReceipt } from "../../../member/FineReceipt";
 import { FineLinks } from "../../../member/LoanFine";
 import { PaymentDue } from "../../../member/PaymentDetails";
@@ -25,6 +26,7 @@ export default function MemberPayments() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
+      {!data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
       {data.january && data.january.pending > 0 && !data.due.overdueTotal ? (
         <JanuaryCard data={data} />
       ) : data.due.groups[0] ? (

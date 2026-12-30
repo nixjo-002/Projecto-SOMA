@@ -35,7 +35,7 @@ private fun alarm(context: Context, account: String, time: Long): PendingIntent 
 // Keep both opt-ins independent. Existing installations only have the combined key,
 // which contained group dates before subscription reminders were introduced.
 @Synchronized
-private fun schedule(context: Context, account: String, dates: List<String>, services: Boolean) {
+private fun schedule(context: Context, account: String, dates: List<String>, services: Boolean, due: List<String> = emptyList()) {
   val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
   val manager = context.getSystemService(AlarmManager::class.java)
   val now = System.currentTimeMillis()
@@ -47,6 +47,10 @@ private fun schedule(context: Context, account: String, dates: List<String>, ser
   val group = future(if (services) prefs.getStringSet(groupKey, old).orEmpty() else dates)
   val plans = future(if (services) dates else prefs.getStringSet(serviceKey, emptySet()).orEmpty())
   val next = group + plans
+  if (!services) {
+    val deadlines = dates.zip(due).filter { it.first in group }.map { it.first + "/" + it.second }.toSet()
+    prefs.edit().putStringSet("deadlines:$account", deadlines).apply()
+  }
   for (time in old - next) manager.cancel(alarm(context, account, time.toLong()))
   // Identical intents replace earlier alarms, even when two plans are due together.
   for (time in next) manager.set(AlarmManager.RTC, time.toLong(), alarm(context, account, time.toLong()))
@@ -60,6 +64,9 @@ class SomaRemindersModule : Module() {
     AsyncFunction("enabled") { allowed(requireNotNull(appContext.reactContext)) }
     AsyncFunction("replace") { account: String, dates: List<String> ->
       schedule(requireNotNull(appContext.reactContext), account, dates, false)
+    }
+    AsyncFunction("replaceDated") { account: String, dates: List<String>, due: List<String> ->
+      schedule(requireNotNull(appContext.reactContext), account, dates, false, due)
     }
     AsyncFunction("replaceServices") { account: String, dates: List<String> ->
       schedule(requireNotNull(appContext.reactContext), account, dates, true)
@@ -86,14 +93,25 @@ class ReminderReceiver : BroadcastReceiver() {
     val open = PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
     val service = time in prefs.getStringSet("services:$account", emptySet()).orEmpty()
     val group = time in prefs.getStringSet("groups:$account", emptySet()).orEmpty()
+    val deadline = prefs.getStringSet("deadlines:$account", emptySet()).orEmpty()
+      .firstOrNull { it.startsWith("$time/") }?.substringAfter("/")?.toLongOrNull()
+    // Ecuador continental (UTC-5). Android puede entregar la alarma al día siguiente.
+    fun day(ms: Long) = (ms - 18000000L) / 86400000L
+    val days = deadline?.let { day(it) - day(System.currentTimeMillis()) }
     val message = when {
       service && group -> "Revisa los vencimientos de tus grupos y servicios."
       service -> "Revisa tus suscripciones en Perfil · Mis servicios."
-      else -> "Entra a la aplicación y revisa tus próximos vencimientos."
+      else -> "Consulta el importe y los conceptos pendientes en SOMA."
     }
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_popup_reminder)
-      .setContentTitle("Recordatorio de SOMA")
+      .setContentTitle(when {
+        service && group -> "Vencimientos de grupos y servicios"
+        service -> "Renovación de servicios"
+        days == 0L -> "Tu pago vence hoy"
+        days == 1L -> "Tu pago vence mañana"
+        else -> "Vencimiento de tu grupo"
+      })
       .setContentText(message)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setAutoCancel(true).setContentIntent(open).build()

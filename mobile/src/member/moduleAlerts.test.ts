@@ -89,3 +89,21 @@ it("respeta recordatorios aplazados y préstamos saldados, separa gastos e ingre
   expect(newAlerts(rows, [], ["loans"])).toEqual([rows[2]]);
   expect(newAlerts(rows, [], [])).toEqual([]);
 });
+it("explica el pedido web sin confundir centavos y dólares", () => {
+  const [item] = businessAlerts(
+    {
+      ...data,
+      products: [{ id: "cake", name: "Torta" }] as Workshop["products"],
+      latestInquiry: {
+        name: "Ana",
+        product: "cake",
+        quantity: 2,
+        total: 3600,
+        delivery: "2027-01-02",
+        lines: 1,
+      },
+    },
+    day,
+  );
+  expect(item.detail).toBe("Ana · 2 × Torta · $36.00 · Entrega el 2 ene");
+});

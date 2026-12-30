@@ -124,6 +124,18 @@ export function pickFields(body: Record<string, unknown>, fields: string[]): Rec
   return out;
 }
 
+type PanelEvent = {
+  id: string; kind: string; at: string;
+  amount?: number; months?: number; firstDue?: string;
+  parts?: { type: string; amount: number }[];
+};
+function panelEvents(events: PanelEvent[] = []) {
+  return (events ?? []).slice(0, 6).map(({ id, kind, at, amount, months, firstDue, parts }) => ({
+    id, kind, at, amount, months, firstDue,
+    parts: parts?.map(({ type, amount }) => ({ type, amount })),
+  }));
+}
+
 function groupLabel(group: Group) {
   // canManage: el socio administra este grupo (docs/admin-de-grupo.md) y la app le muestra «Administrar grupo».
   return { id: group.id, name: group.name, icon: group.icon, slug: group.slug, cycleYear: group.cycle_year, memberCount: group.member_count, canManage: group.can_manage === true, loansEnabled: group.loans_enabled ?? (group.modules_config?.loans as { enabled?: boolean } | undefined)?.enabled };
@@ -1248,7 +1260,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (path === 'member/responsibilities') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       const accounts: (Group & { account: string; label: string; notify: boolean; frozen: boolean;
-        activity?: {id: string; kind: string; at: string}[] })[] = await upstream('/groups/mine/responsibilities');
+        activity?: PanelEvent[] })[] = await upstream('/groups/mine/responsibilities');
       if (!accounts.length) return json([]);
       const now = new Date((await upstream('/time')).systemTime);
       return json(await Promise.all(accounts.map(async g => {
@@ -1261,9 +1273,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         const view = buildMemberGroupView({ group, config: g.modules_config ?? {}, roster: [], now, closeout, raw, loans });
         const { today, january, savings, due } = view;
         return { ...group, account: {id: g.account, label: g.label}, notify: g.notify,
-          activity: g.notify ? g.activity ?? [] : [], card: {
+          activity: g.notify ? panelEvents(g.activity) : [], card: {
             today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next,
               overdueFines: due.overdueFines,
+              nextParts: due.groups.find(g => !g.overdue && g.dueDay === due.next?.dueDay)?.composition,
+              overdueParts: due.groups.find(g => g.overdue)?.composition,
               fineLines: due.groups.find(g => g.overdue)?.lines.filter(l => l.fine > 0 || l.concept === 'fine') ?? [] },
             loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
             closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },
@@ -1272,7 +1286,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     }
     if (path === 'member/panel') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
-      const groups: (Group & { frozen: boolean; activity?: { id: string; kind: string; at: string }[] })[] = await upstream('/groups/mine/panel');
+      const groups: (Group & { frozen: boolean; activity?: PanelEvent[] })[] = await upstream('/groups/mine/panel');
       if (!groups.length) return json([]);
       const [charges, loans, time] = await Promise.all([
         upstream('/charges/mine/panel'), upstream('/loans/mine/panel'), upstream('/time'),
@@ -1297,10 +1311,12 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           raw: raw.get(g.id) ?? [], loans: contracts.get(g.id) ?? [],
         });
         const { today, january, savings, due } = view;
-        const activity = (g.activity ?? []).slice(0, 6).map(({ id, kind, at }) => ({ id, kind, at }));
+        const activity = panelEvents(g.activity);
         return { ...group, activity, card: {
           today, january, savings, due: { overdueTotal: due.overdueTotal, overdueSince: due.overdueSince, next: due.next,
               overdueFines: due.overdueFines,
+              nextParts: due.groups.find(g => !g.overdue && g.dueDay === due.next?.dueDay)?.composition,
+              overdueParts: due.groups.find(g => g.overdue)?.composition,
               fineLines: due.groups.find(g => g.overdue)?.lines.filter(l => l.fine > 0 || l.concept === 'fine') ?? [] },
           loans: view.loans.filter(l => l.remaining > 0).map(l => ({ remaining: l.remaining })),
           closeout: view.closeout && { entitlement: view.closeout.entitlement, paid: view.closeout.paid, remaining: view.closeout.remaining },

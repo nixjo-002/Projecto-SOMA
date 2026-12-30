@@ -57,6 +57,20 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
       live = false;
     };
   }, [user, key]);
+  const remember = useCallback(
+    (items: AlertRow[]) => {
+      if (!prefs) return;
+      const read = Array.from(new Set([...items.flatMap(alertKeys), ...prefs.read])).slice(
+        0,
+        Math.max(500, current.length),
+      );
+      set({ ...prefs, read });
+      void writeText(user, key + "-read", JSON.stringify(read)).catch(() =>
+        fail("No se pudo guardar la lectura."),
+      );
+    },
+    [prefs, current.length, user, key],
+  );
   useFocusEffect(
     useCallback(() => {
       if (!android) return;
@@ -66,36 +80,40 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
           if (focused) set((current) => current && { enabled: parse(enabled), read: parse(read) });
         },
       );
+      return () => {
+        focused = false;
+      };
+    }, [key, user]),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!android) return;
       function tap(r: Notifications.NotificationResponse | null) {
         const data = r?.notification.request.content.data;
         if (data?.moduleAlert !== area || data?.scope !== scope || data?.account !== user) return;
+        if (!prefs) return;
         Notifications.clearLastNotificationResponse();
+        const match = active.find((row) => row.key === data.topic);
+        if (match) {
+          remember([match]);
+          show(false);
+          visit(match.page, match.key);
+          return;
+        }
         configure(false);
         show(true);
       }
       const subscription = Notifications.addNotificationResponseReceivedListener(tap);
       tap(Notifications.getLastNotificationResponse());
       return () => {
-        focused = false;
         subscription.remove();
       };
-    }, [area, scope, user, key]),
+    }, [area, scope, user, active, prefs, remember, visit]),
   );
   useEffect(() => {
     if (!prefs || !synced || AppState.currentState !== "active") return;
     void syncModule(user, area, scope, rows).catch(() => fail("No se pudieron actualizar los avisos."));
   }, [prefs, synced, area, scope, user, rows]);
-  function remember(items: AlertRow[]) {
-    if (!prefs) return;
-    const read = Array.from(new Set([...items.flatMap(alertKeys), ...prefs.read])).slice(
-      0,
-      Math.max(500, current.length),
-    );
-    set({ ...prefs, read });
-    void writeText(user, key + "-read", JSON.stringify(read)).catch(() =>
-      fail("No se pudo guardar la lectura."),
-    );
-  }
   return (
     <>
       <Tap

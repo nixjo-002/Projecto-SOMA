@@ -1,3 +1,4 @@
+import { money as planPrice } from "../business/model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -160,7 +161,7 @@ export function useNoticeHub(
           scope: snap.scope,
           source: title(snap),
           title: row.title,
-          detail: row.ids.length + " · " + row.detail,
+          detail: (row.ids.length > 1 ? row.ids.length + " pendientes · " : "") + row.detail,
           path:
             snap.area === "finance"
               ? "/socio/finanzas?action=alert-" + row.key
@@ -187,10 +188,10 @@ export function useNoticeHub(
       result.push({
         key,
         source: "Servicios",
-        title: p.title,
+        title: p.title + (p.trial && p.days > 0 ? "" : " · " + planPrice(p.cents) + (p.months === 1 ? " al mes" : " por " + p.months + " meses")),
         detail:
           p.reason && !p.pending ? "Revisa tu comprobante en Mis servicios" : renewalStatus(p, catalog.today),
-        path: "/socio/perfil",
+        path: "/socio/perfil?service=" + encodeURIComponent(p.plan),
         file: hubFile,
         ids: [key],
       });

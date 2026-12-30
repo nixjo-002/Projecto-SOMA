@@ -17,7 +17,7 @@ import Tap from "../components/Tap";
 import { Sheet, GhostButton, Chips } from "../member/finance/kit";
 import { Card, Eyebrow, Row, s } from "../member/ui";
 import { readText, writeText } from "../offline/files";
-import { additions, labels, noticeKey, unread, type Notice, type Topic } from "./inbox";
+import { additions, labels, preview, noticeKey, unread, type Notice, type Topic } from "./inbox";
 
 const icons = {
   cash: "wallet-outline",
@@ -101,7 +101,7 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
       ) {
         void Notifications.scheduleNotificationAsync({
           identifier: "admin-inbox",
-          content: { title: "SOMA", body: "Tienes novedades en Administración.", data: { adminInbox: true } },
+          content: { title: "Administración", body: [...new Set(fresh.filter(n => enabled.current.includes(n.topic)).map(n => labels[n.topic]))].join(" · "), data: { adminInbox: true } },
           trigger: { channelId: channel },
         }).catch(() => warn("Revisa los permisos de avisos en Android."));
       }
@@ -224,6 +224,7 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
                   <Text style={s.small}>
                     {n.name ?? (n.topic === "services" ? "Altas y renovaciones" : "Últimos 100 recibidos")}
                   </Text>
+                  <Text style={s.small}>{preview(n)}</Text>
                 </View>
                 {isNew && <View style={st.dot} />}
                 <Text style={s.label}>{n.total}</Text>

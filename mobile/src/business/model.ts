@@ -86,6 +86,7 @@ export type Workshop = {
   salePayments?: import("./sales").Payment[];
   localCatalog?: boolean;
   inquiryIds?: string[];
+  latestInquiry?: { name: string; product: string; quantity: number; total: number; delivery: string | null; lines: number } | null;
   closedDays?: string[];
   stock: import("./inventory").Stock;
   purchases: Record<string, NonNullable<Quote["shopping"]> & { count: number }>;

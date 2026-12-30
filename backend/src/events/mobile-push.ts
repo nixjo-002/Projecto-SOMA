@@ -28,6 +28,7 @@ export class PushOptions {
 type Notice = {
   id: string;
   category: 'payments' | 'loans';
+  state?: string;
   club: string;
   registration: string;
   token: string;
@@ -38,8 +39,18 @@ export function envelope(row: Notice) {
     message: {
       token: row.token,
       notification: {
-        title: 'SOMA',
-        body: 'Hay novedades en tu grupo. Toca para revisarlas.',
+        title:
+          row.category === 'payments'
+            ? 'Pago registrado'
+            : row.state === 'approved'
+              ? 'Préstamo aprobado'
+              : 'Solicitud de préstamo rechazada',
+        body:
+          row.category === 'payments'
+            ? 'Consulta el desglose en SOMA.'
+            : row.state === 'approved'
+              ? 'Revisa tus cuotas y fechas de pago.'
+              : 'Abre SOMA para revisar la respuesta.',
       },
       data: {
         category: row.category,
@@ -123,7 +134,7 @@ export class MobilePush {
         )
         UPDATE mobile_push_queue q SET attempts=attempts+1,
           retry_at=now()+interval '1 minute'*power(2,attempts)
-        FROM claim WHERE q.id=claim.id RETURNING q.id,q.registration,q.club,q.category,claim.token`);
+        FROM claim WHERE q.id=claim.id RETURNING q.id,q.registration,q.club,q.category,q.state,claim.token`);
       if (!result.rowCount) return;
       const token = await this.auth.getAccessToken();
       if (!token) return;

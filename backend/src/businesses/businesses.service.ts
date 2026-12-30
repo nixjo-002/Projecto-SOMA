@@ -235,6 +235,7 @@ export class BusinessesService {
           activity: 'preparations' | null;
           identity: PanelIdentity | null;
           inquiryIds: string[];
+          latestInquiry: {name:string;product:string;quantity:number;total:number;delivery:string;lines:number} | null;
           catalogLogo: string | null;
           catalogVersion: number | null;
           closed: string[] | null;
@@ -245,7 +246,12 @@ export class BusinessesService {
           `SELECT b.activity,b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web,
            ARRAY(SELECT DISTINCT coalesce(i.cart,i.id)::text
              FROM business_inquiries i LEFT JOIN business_orders o USING(business_id,quote)
-             WHERE i.business_id=b.id AND NOT i.archived AND o.quote IS NULL) AS "inquiryIds"
+             WHERE i.business_id=b.id AND NOT i.archived AND o.quote IS NULL) AS "inquiryIds",
+           (SELECT json_build_object('name',max(i.name),'product',min(i.product::text),'quantity',sum(i.quantity),
+              'total',sum(i.price::bigint*i.quantity),'delivery',to_char(min(i.delivery),'YYYY-MM-DD'),'lines',count(*))
+             FROM business_inquiries i LEFT JOIN business_orders o USING(business_id,quote)
+             WHERE i.business_id=b.id AND NOT i.archived AND o.quote IS NULL
+             GROUP BY coalesce(i.cart,i.id) ORDER BY max(i.created_at) DESC LIMIT 1) AS "latestInquiry"
            FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
@@ -276,6 +282,8 @@ export class BusinessesService {
         revision: calendar[0].revision,
         values: calendar[0].defaults,
       },
+      latestInquiry: process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web
+        ? calendar[0].latestInquiry : undefined,
       inquiryIds: process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web
         ? calendar[0].inquiryIds : undefined,
       localCatalog:

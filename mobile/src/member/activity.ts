@@ -1,4 +1,4 @@
-import { daysBetween, money, shortDay } from "./format";
+import { daysBetween, longDay, money, shortDay } from "./format";
 import { compareDue, type PanelGroup } from "./panelGroups";
 
 const titles = {
@@ -12,7 +12,47 @@ const titles = {
   receipt_review: "Comprobante en revisión",
   receipt_dismissed: "Comprobante descartado",
 };
-export type EventItem = { id: string; kind: keyof typeof titles; at: string };
+export type EventItem = {
+  id: string;
+  kind: keyof typeof titles;
+  at: string;
+  amount?: number;
+  months?: number;
+  firstDue?: string;
+  parts?: { type: string; amount: number }[];
+};
+const concepts: Record<string, string> = {
+  fee: "Cuota",
+  adminFee: "Administración",
+  agasajo: "Agasajo",
+  fine: "Multa",
+  loan_capital: "Capital",
+  loan_interest: "Interés",
+  loan_payment: "Préstamo",
+  extra_activity: "Actividad",
+  extra_savings: "Ahorro extra",
+};
+
+function breakdown(parts?: { label: string; amount: number }[]) {
+  return parts?.map((p) => p.label + " " + money(p.amount)).join(" · ");
+}
+
+export function eventSummary(event: EventItem) {
+  const local = new Date(Date.parse(event.at) - 5 * 3600000).toISOString();
+  const at = shortDay(local.slice(0, 10)) + " " + local.slice(0, 4) + " · " + local.slice(11, 16);
+  const parts = event.parts?.map((p) => ({ label: concepts[p.type] ?? "Otro", amount: p.amount }));
+  const total = parts?.length
+    ? parts.reduce((n, p) => n + Math.round(p.amount * 100), 0) / 100
+    : event.amount;
+  const terms = event.months ? event.months + (event.months === 1 ? " mes" : " meses") : "";
+  const first = event.firstDue ? "Primera cuota el " + longDay(event.firstDue, local.slice(0, 10)) : "";
+  const detail = breakdown(parts) || [terms, first].filter(Boolean).join(" · ");
+  return {
+    title: titles[event.kind] + (total && total > 0 ? " · " + money(total) : ""),
+    detail: detail || at,
+    at: detail ? at : undefined,
+  };
+}
 export type Activity = {
   key: string;
   group: PanelGroup;
@@ -21,17 +61,24 @@ export type Activity = {
   priority: boolean;
   target: "pagos" | "prestamo" | "grupo";
   receiptId?: string;
+  at?: string;
+  paymentId?: string;
+  loanRequest?: string;
   order: number;
 };
 
 export function activityPath(item: Activity) {
   const path = `/socio/${item.group.slug}/${item.target}`;
   if (item.group.account) return path + accountQuery(item.group);
+  if (item.loanRequest) return path + "?request=" + encodeURIComponent(item.loanRequest);
+  if (item.paymentId) return path + "?payment=" + encodeURIComponent(item.paymentId);
   return item.receiptId ? path + "?receipt=" + encodeURIComponent(item.receiptId) : path;
 }
 
 export function accountQuery(group: PanelGroup) {
-  return group.account ? "?cuenta=" + encodeURIComponent(group.account.id) + "&nombre=" + encodeURIComponent(group.account.label) : "";
+  return group.account
+    ? "?cuenta=" + encodeURIComponent(group.account.id) + "&nombre=" + encodeURIComponent(group.account.label)
+    : "";
 }
 
 export function activityFor(groups: PanelGroup[]) {
@@ -57,8 +104,17 @@ export function activityFor(groups: PanelGroup[]) {
           items.push({
             key: id + "/overdue/" + due.overdueTotal,
             group,
-            title: "Tienes pagos atrasados",
-            detail: money(due.overdueTotal) + (due.overdueSince ? " · Desde el " + shortDay(due.overdueSince) : " pendientes"),
+            title: due.overdueParts?.length
+              ? "Pago vencido · " + money(due.overdueTotal)
+              : "Tienes pagos atrasados",
+            at:
+              due.overdueParts?.length && due.overdueSince
+                ? "Desde el " + shortDay(due.overdueSince)
+                : undefined,
+            detail:
+              breakdown(due.overdueParts) ||
+              money(due.overdueTotal) +
+                (due.overdueSince ? " · Desde el " + shortDay(due.overdueSince) : " pendientes"),
             priority: true,
             target: "pagos",
             order: -1,
@@ -70,8 +126,11 @@ export function activityFor(groups: PanelGroup[]) {
             items.push({
               key: [id, next.dueDay, next.total, days <= 1 ? days : "week"].join("/"),
               group,
-              title: days === 0 ? "Tu pago vence hoy" : days === 1 ? "Tu pago vence mañana" : "Pago próximo",
-              detail: money(next.total) + " · " + shortDay(next.dueDay),
+              title:
+                (days === 0 ? "Tu pago vence hoy" : days === 1 ? "Tu pago vence mañana" : "Pago próximo") +
+                (due.nextParts?.length ? " · " + money(next.total) : ""),
+              at: due.nextParts?.length ? shortDay(next.dueDay) : undefined,
+              detail: breakdown(due.nextParts) || money(next.total) + " · " + shortDay(next.dueDay),
               priority: true,
               target: "pagos",
               order: days,
@@ -83,13 +142,13 @@ export function activityFor(groups: PanelGroup[]) {
       if (!Object.hasOwn(titles, event.kind)) continue;
       const time = Date.parse(event.at);
       if (!Number.isFinite(time)) continue;
-      const date = new Date(time - 5 * 3600000).toISOString().slice(0, 10);
       const loan = event.kind.startsWith("loan_");
       items.push({
         key: [id, event.id, event.kind].join("/"),
         group,
-        title: titles[event.kind],
-        detail: shortDay(date) + " " + date.slice(0, 4),
+        ...eventSummary(event),
+        loanRequest: loan && event.amount ? event.id : undefined,
+        paymentId: event.kind === "payment_registered" && event.parts?.length ? event.id : undefined,
         priority: false,
         target: loan ? "prestamo" : "pagos",
         receiptId: event.kind.startsWith("receipt_") ? event.id : undefined,
@@ -97,15 +156,19 @@ export function activityFor(groups: PanelGroup[]) {
       });
     }
   }
-  return items.sort((a, b) => Number(b.priority) - Number(a.priority) || a.order - b.order ||
-    (a.priority && a.order === -1
-      ? compareDue(a.group, b.group, a.group.card?.due.overdueSince, b.group.card?.due.overdueSince)
-      : a.group.id.localeCompare(b.group.id)));
+  return items.sort(
+    (a, b) =>
+      Number(b.priority) - Number(a.priority) ||
+      a.order - b.order ||
+      (a.priority && a.order === -1
+        ? compareDue(a.group, b.group, a.group.card?.due.overdueSince, b.group.card?.due.overdueSince)
+        : a.group.id.localeCompare(b.group.id)),
+  );
 }
 
 // Una sola alarma por fecha y cuenta. Solo se usa el próximo vencimiento confirmado de cada grupo.
-export function reminderTimes(groups: PanelGroup[], now: number) {
-  const times = new Set<number>();
+export function reminderSchedule(groups: PanelGroup[], now: number) {
+  const times = new Map<number, number>();
   for (const { card, account, notify } of groups) {
     if (account && !notify) continue;
     if (!card || card.closeout || !card.due.next) continue;
@@ -114,12 +177,16 @@ export function reminderTimes(groups: PanelGroup[], now: number) {
     const morning = Date.parse(dueDay + "T09:00:00-05:00");
     const prior = morning - 86400000;
     const time = prior > now ? prior : morning;
-    if (time > now) times.add(time);
+    if (time > now) times.set(time, Math.min(times.get(time) ?? morning, morning));
   }
-  return [...times]
-    .sort((a, b) => a - b)
+  return [...times.entries()]
+    .sort(([a], [b]) => a - b)
     .slice(0, 32)
-    .map(String);
+    .map(([time, due]) => ({ time: String(time), due: String(due) }));
+}
+
+export function reminderTimes(groups: PanelGroup[], now: number) {
+  return reminderSchedule(groups, now).map((r) => r.time);
 }
 
 export function parseRead(text: string | null): string[] {

@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import type { Session } from "../api";
 import { readPreference, readText, writeText } from "../offline/files";
-import { changes, type Settings } from "./noticeModel";
+import { publicNotice, changes, type Settings } from "./noticeModel";
 import { silent } from "./noticeHistory";
 import type { PanelGroup } from "./panelGroups";
 import { alertKeys, newAlerts, type AlertRow } from "./moduleAlerts";
@@ -26,13 +26,12 @@ export async function syncLocalNotices(session: Session, groups: PanelGroup[]) {
   const { keys, alerts } = changes(groups, settings, raw ? JSON.parse(raw) : null);
   await writeText(user, history, JSON.stringify(keys));
   if (silent(readPreference(user, "quiet-hours"), new Date())) return;
-  for (const { category, club } of alerts) {
+  for (const { category, club, kind, event } of alerts) {
     await Notifications.scheduleNotificationAsync({
       identifier: "soma-" + category + "-" + club,
       content: {
-        title: "SOMA",
-        body: "Hay novedades en tu grupo. Toca para revisarlas.",
-        data: { category, club, registration: session.sessionId },
+        ...publicNotice(kind),
+        data: { category, club, event, registration: session.sessionId },
       },
       trigger: { channelId: category },
     });
@@ -67,18 +66,14 @@ export async function syncModule(
   await writeText(user, key + "-rows", JSON.stringify(rows));
   if (current === last) return;
   const before = [...parse(last), ...parse(readPreference(user, key + "-read"))];
-  if (
-    android &&
-    last &&
-    !silent(readPreference(user, "quiet-hours"), new Date()) &&
-    newAlerts(rows, before, enabled(user, scope)).length
-  ) {
+  const fresh = newAlerts(rows, before, enabled(user, scope));
+  if (android && last && !silent(readPreference(user, "quiet-hours"), new Date()) && fresh.length) {
     await Notifications.scheduleNotificationAsync({
       identifier: "soma-" + key,
       content: {
-        title: "SOMA",
-        body: area === "finance" ? "Hay novedades en Finanzas personales." : "Hay novedades en Mi negocio.",
-        data: { moduleAlert: area, scope, account: user },
+        title: area === "finance" ? "Finanzas personales" : "Mi negocio",
+        body: fresh.map((row) => row.title).join(" · "),
+        data: { moduleAlert: area, scope, account: user, topic: fresh.length === 1 ? fresh[0].key : "" },
       },
       trigger: { channelId: area },
     });

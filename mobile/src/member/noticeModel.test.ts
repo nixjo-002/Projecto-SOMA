@@ -19,7 +19,7 @@ it("no convierte el historial en avisos y agrupa las novedades por categoría", 
   expect(changes([group], prefs, initial.keys).alerts).toEqual([]);
   expect(changes([group], prefs, []).alerts).toHaveLength(2);
   expect(changes([group], { ...prefs, payments: false }, []).alerts).toEqual([
-    { category: "loans", club: group.id },
+    { category: "loans", club: group.id, event: "3", kind: "loan_approved" },
   ]);
   expect(changes([group], none, []).alerts).toEqual([]);
 });
@@ -31,4 +31,19 @@ it("solo abre una ruta propia del grupo autorizado con registro vigente", () => 
   expect(noticeRoute([group], prefs, { ...data, registration: "b" })).toBeUndefined();
   expect(noticeRoute([], prefs, data)).toBeUndefined();
   expect(noticeRoute([{ ...group, account: { id: "other", label: "Otra" } }], prefs, data)).toBeUndefined();
+});
+it("abre únicamente el evento del grupo y categoría actuales", () => {
+  const data = { category: "payments", club: group.id, registration: "a", event: "1" };
+  expect(noticeRoute([group], prefs, data)).toContain("/pagos?payment=1");
+  expect(noticeRoute([group], prefs, { ...data, event: "2" })).toContain("/pagos?receipt=2");
+  expect(noticeRoute([group], prefs, { ...data, event: "3" })).toBe("/socio/" + group.slug + "/pagos");
+});
+it("diferencia decisiones en Android sin importes ni nombres", async () => {
+  const { publicNotice } = await import("./noticeModel");
+  expect(publicNotice("loan_approved").title).toBe("Préstamo aprobado");
+  expect(publicNotice("loan_rejected").title).toContain("rechazada");
+  expect(publicNotice("payment_registered")).toEqual({
+    title: "Pago registrado",
+    body: "Consulta el desglose en SOMA.",
+  });
 });

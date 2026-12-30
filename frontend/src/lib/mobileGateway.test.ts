@@ -382,7 +382,7 @@ it('consulta el historial con la identidad de sesión, sin reenviar un titular e
 });
 
 it('incluye actividad acotada sin textos internos ni peticiones por grupo', async () => {
-  const entry = { id: 'r', kind: 'loan_approved', at: '2027-06-10T10:00:00Z' };
+  const entry = { id: 'r', kind: 'loan_approved', amount: 500, months: 4, firstDue: '2027-07-10', at: '2027-06-10T10:00:00Z' };
   const activity = Array.from({length: 9}, () => ({ ...entry, resolution_note: 'privado' }));
   for (const value of [{active:true}, [{...group,activity}], [], [], {systemTime:'2027-06-10T12:00:00Z'}])
     fetchMock.mockResolvedValueOnce(Response.json(value));

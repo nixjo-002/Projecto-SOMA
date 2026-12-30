@@ -1,7 +1,7 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { readText, writeText } from "../offline/files";
-import { reminderTimes } from "./activity";
+import { reminderSchedule } from "./activity";
 import type { PanelGroup } from "./panelGroups";
 import type { Renewal } from "./renewals";
 import { subscriptionAlarms } from "./subscriptionSchedule";
@@ -9,6 +9,7 @@ import { subscriptionAlarms } from "./subscriptionSchedule";
 const native = requireOptionalNativeModule<{
   enabled(): Promise<boolean>;
   replace(user: string, dates: string[]): Promise<void>;
+  replaceDated?(user: string, dates: string[], due: string[]): Promise<void>;
   replaceServices?(user: string, dates: string[]): Promise<void>;
 }>("SomaReminders");
 export const canSchedule = Platform.OS === "android" && !!native;
@@ -20,9 +21,20 @@ export async function hasReminders(user: string, services = false) {
     !!native && (await readText(user, services ? subscriptions : pref)) !== "off" && (await native.enabled())
   );
 }
+async function scheduleGroup(user: string, groups: PanelGroup[]) {
+  const entries = reminderSchedule(groups, Date.now());
+  const times = entries.map((e) => e.time);
+  if (native?.replaceDated)
+    await native.replaceDated(
+      user,
+      times,
+      entries.map((e) => e.due),
+    );
+  else await native?.replace(user, times);
+}
 export async function replaceReminders(user: string, groups: PanelGroup[]) {
   if (!native || !(await hasReminders(user))) return;
-  await native.replace(user, reminderTimes(groups, Date.now()));
+  await scheduleGroup(user, groups);
 }
 export async function replaceServiceAlarms(user: string, plans: Renewal[]) {
   if (!native?.replaceServices || !(await hasReminders(user, true))) return;
@@ -38,7 +50,7 @@ export async function toggleReminders(user: string, groups: PanelGroup[], on: bo
     if (!(await native.enabled())) return false;
   }
   if (plans) await native.replaceServices?.(user, on ? subscriptionAlarms(plans, Date.now()) : []);
-  else await native.replace(user, on ? reminderTimes(groups, Date.now()) : []);
+  else await scheduleGroup(user, on ? groups : []);
   await writeText(user, plans ? subscriptions : pref, on ? "on" : "off");
   return true;
 }

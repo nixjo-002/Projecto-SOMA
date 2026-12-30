@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { ReminderSettings } from "./ReminderSettings";
 import { canScheduleServices } from "./reminders";
 import { WebOption } from "../components/WebOption";
@@ -25,12 +26,15 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
   const [preview, select] = useState("");
   const [choice, choose] = useState("");
   const [busy, lock] = useState(false);
+  const { service } = useLocalSearchParams<{service?:string}>();
+  const focused = !home && service;
   if (failed) return home ? null : <GhostButton label="Volver a consultar mis planes" onPress={reload} />;
   if (!data) return null;
   const offers = data.offers ?? [];
   const plans = [...data.plans, ...offers.filter((p) => p.pending || p.reason)].filter(
     (p) => !home || showRenewal(p),
   );
+  if (focused) plans.sort((a,b)=>Number(b.plan===focused)-Number(a.plan===focused));
   const available = storePlans(offers);
   const current = available.find((p) => p.plan === choice);
   function close() {

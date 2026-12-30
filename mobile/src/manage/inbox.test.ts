@@ -33,3 +33,18 @@ it("resolver el pendiente más reciente no vuelve a marcar como nuevo uno anteri
   expect(unread([earlier], [noticeKey(row)])).toEqual([]);
   expect(unread([row], [noticeKey(earlier)])).toEqual([row]);
 });
+
+it("etiqueta el importe de la primera solicitud y la hora local", async () => {
+  const { preview } = await import("./inbox");
+  expect(
+    preview({
+      ...row,
+      total: 3,
+      topic: "loans",
+      amount: 250,
+      operation: "request",
+      person: "Luna - Ana",
+      preview_at: "2026-12-31T01:45:00Z",
+    }),
+  ).toBe("Primero · Luna - Ana · Préstamo · $250.00 · 30 dic · 20:45");
+});

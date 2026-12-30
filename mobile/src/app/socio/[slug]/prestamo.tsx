@@ -1,3 +1,4 @@
+import { NoticeDetail } from "../../../member/NoticeDetail";
 import { useContext, useState } from "react";
 import { LoanRequests } from "../../../member/LoanRequests";
 import { GroupResults } from "../../../member/GroupResults";
@@ -25,6 +26,7 @@ export default function MemberLoans() {
     >
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
+      {!data.selectedAccount && <NoticeDetail group={data.group.id} area="prestamo" />}
       {data.loans.length ? (
         <LoanPanel
           data={data}

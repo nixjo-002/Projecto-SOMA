@@ -1,8 +1,9 @@
+import { money, shortDay } from "./format";
 import { dueThroughToday, expiryWindow } from "../business/dailyBrief";
 import { replenishment } from "../business/replenishment";
 import { openOrder } from "../business/orders";
 import { saleRows } from "../business/sales";
-import type { Workshop } from "../business/model";
+import { money as cents, type Workshop } from "../business/model";
 import type { MyFinance } from "./finance/types";
 
 export type AlertRow = {
@@ -14,20 +15,44 @@ export type AlertRow = {
 };
 export function businessAlerts(data: Workshop, today: string): AlertRow[] {
   const rows: AlertRow[] = [];
+  const inquiry = data.latestInquiry;
+  const product = inquiry && data.products?.find((p) => p.id === inquiry.product);
   if (data.localCatalog)
     rows.push({
       key: "web",
       title: "Solicitudes web",
-      detail: "Por revisar en la bandeja",
+      detail: inquiry
+        ? [
+            (data.inquiryIds?.length === 1 ? "" : "Última solicitud de ") + inquiry.name,
+            inquiry.lines === 1 && product
+              ? inquiry.quantity + " × " + product.name
+              : inquiry.quantity + " uds.",
+            cents(inquiry.total),
+            inquiry.delivery && "Entrega el " + shortDay(inquiry.delivery.slice(0, 10)),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "Por revisar en la bandeja",
       page: "catalog",
       ids: data.inquiryIds ?? [],
     });
   const deliveries = saleRows(data.orders.filter((o) => openOrder(o) && o.delivery.slice(0, 10) <= today));
+  const delivery = deliveries.length === 1 ? deliveries[0] : undefined;
+  const client = delivery && data.customers?.find((c) => c.id === delivery.customer);
   const late = deliveries.some((o) => o.delivery.slice(0, 10) < today);
   rows.push({
     key: "deliver",
     title: "Entregas pendientes",
-    detail: late ? "Incluye entregas de días anteriores" : "Para hoy",
+    detail:
+      delivery && client
+        ? client.name +
+          " · " +
+          shortDay(delivery.delivery.slice(0, 10)) +
+          " · " +
+          delivery.delivery.slice(11, 16)
+        : late
+          ? "Incluye entregas de días anteriores"
+          : "Para hoy",
     page: late ? "order" : "order/today",
     ids: deliveries.map((o) => (o.cart ?? o.quote) + "/" + o.delivery),
   });
@@ -75,28 +100,43 @@ export function businessAlerts(data: Workshop, today: string): AlertRow[] {
 export function financeAlerts(data: MyFinance, today: string): AlertRow[] {
   const rows: AlertRow[] = [];
   for (const kind of ["expense", "income"] as const) {
-    const ids = data.obligations
-      .filter((o) => o.kind === kind && o.reminder_due)
-      .map((o) => o.id + "/" + o.due_on);
-    for (const p of data.plans ?? [])
-      if (p.kind === kind && p.status === "planned" && p.planned_on.slice(0, 10) <= today)
-        ids.push("plan/" + p.id + "/" + p.planned_on);
+    const reminders = [
+      ...data.obligations
+        .filter((o) => o.kind === kind && o.reminder_due)
+        .map((o) => ({ ...o, day: o.due_on, id: o.id + "/" + o.due_on })),
+      ...(data.plans ?? [])
+        .filter((p) => p.kind === kind && p.status === "planned" && p.planned_on.slice(0, 10) <= today)
+        .map((p) => ({ ...p, day: p.planned_on, id: "plan/" + p.id + "/" + p.planned_on })),
+    ];
+    const ids = reminders.map((r) => r.id);
+    const total = reminders.reduce((sum, r) => sum + Math.round(Number(r.amount) * 100), 0);
+    const only = reminders.length === 1 ? reminders[0] : undefined;
+    const detail =
+      Number.isFinite(total) && total > 0
+        ? [only?.description, money(total / 100), only && shortDay(only.day.slice(0, 10))]
+            .filter(Boolean)
+            .join(" · ")
+        : "Revisa tu agenda hasta hoy";
     rows.push({
       key: kind,
       title: kind === "expense" ? "Pagos pendientes" : "Ingresos previstos",
-      detail: "Revisa tu agenda hasta hoy",
+      detail,
       page: "agenda",
       ids,
     });
   }
+  const loans = data.loans.filter((l) => l.reminder_due && Number(l.outstanding_amount) > 0);
   rows.push({
     key: "loans",
     title: "Préstamos por cobrar",
-    detail: "Recordatorios de hoy",
+    detail:
+      loans.length === 1
+        ? [loans[0].borrower_name, "Saldo " + money(Number(loans[0].outstanding_amount))]
+            .filter(Boolean)
+            .join(" · ")
+        : "Recordatorios de hoy",
     page: "loans",
-    ids: data.loans
-      .filter((l) => l.reminder_due && Number(l.outstanding_amount) > 0)
-      .map((l) => l.id + "/" + today),
+    ids: loans.map((l) => l.id + "/" + today),
   });
   return rows;
 }

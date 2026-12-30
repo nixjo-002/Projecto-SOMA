@@ -23,21 +23,37 @@ it('separa pendientes de actividad reciente y respeta el ciclo y las bajas', asy
       CREATE TABLE liquidity_movements(id text,group_id uuid,period text,created_at timestamp);
       INSERT INTO liquidity_movements SELECT 'out',id,'2027-02',now()-interval '1 hour' FROM savings_groups WHERE slug='activo';
       INSERT INTO liquidity_movements SELECT 'past',id,'2027-02',now()-interval '25 hours' FROM savings_groups;
+      CREATE TABLE users(id uuid,first_name text,middle_name text,second_name text,second_last_name text);
+      INSERT INTO users(id,first_name,second_name) VALUES(gen_random_uuid(),'Ana','Luna');
+      ALTER TABLE soma_renewals ADD COLUMN target uuid, ADD COLUMN cents int DEFAULT 375, ADD COLUMN plan text DEFAULT 'business';
+      ALTER TABLE loan_requests ADD COLUMN user_id uuid, ADD COLUMN amount numeric DEFAULT 250;
+      UPDATE loan_requests SET user_id=(SELECT id FROM users);
+      ALTER TABLE vouchers ADD COLUMN amount numeric DEFAULT 30;
+      ALTER TABLE liquidity_movements ADD COLUMN amount numeric DEFAULT 7, ADD COLUMN owner_id uuid, ADD COLUMN type text DEFAULT 'out';
     `);
     const { rows } = await db.query(adminInboxSql);
     expect(rows).toHaveLength(4);
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ topic: 'cash', total: 2, slug: 'activo' }),
+        expect.objectContaining({
+          topic: 'cash',
+          total: 2,
+          slug: 'activo',
+          amount: 30,
+          operation: 'payment',
+        }),
         expect.objectContaining({ topic: 'receipts', first: 'open', total: 1 }),
         expect.objectContaining({
           topic: 'services',
           first: 'check',
+          amount: 3.75,
           total: 1,
         }),
         expect.objectContaining({
           topic: 'loans',
           first: 'old',
+          person: 'Luna - Ana',
+          amount: 250,
           newest: 'new',
           total: 2,
         }),

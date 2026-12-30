@@ -33,6 +33,7 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
         item.title,
         item.group.account?.label,
         item.group.name,
+        item.at,
         item.detail,
       ]
         .filter(Boolean)
@@ -65,7 +66,7 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
         <Text style={[s.label, { fontWeight: unread ? "800" : "500" }]}>{item.title}</Text>
         <Text style={s.small}>
           {item.group.account ? item.group.account.label + " · " : ""}
-          {item.group.name}
+          {item.group.name}{item.at ? " · " + item.at : ""}
         </Text>
         <Text style={[s.small, item.priority && styles.due]}>{item.detail}</Text>
       </View>

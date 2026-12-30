@@ -3,7 +3,7 @@ import type { Group } from "../api";
 import type { MemberGroupView, ChargeLine } from "./types";
 
 export type PanelCard = Pick<MemberGroupView, "today" | "savings" | "january"> & {
-  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null; overdueFines?: number; fineLines?: ChargeLine[] };
+  due: Pick<MemberGroupView["due"], "overdueTotal" | "next"> & { overdueSince?: string | null; overdueFines?: number; fineLines?: ChargeLine[]; nextParts?: import("./types").CompositionPart[]; overdueParts?: import("./types").CompositionPart[] };
   closeout: Pick<NonNullable<MemberGroupView["closeout"]>, "entitlement" | "paid" | "remaining"> | null;
   loans: { remaining: number }[];
 };

@@ -47,3 +47,11 @@ En Mi negocio las entregas y los saldos se agrupan por venta. La bandeja web inc
 En Finanzas personales los avisos separan ingresos, pagos y préstamos por cobrar. La agenda se abre filtrada y permite volver a ver todos los movimientos previstos. Los recordatorios aplazados dependen del estado que envía el servidor.
 
 Los interruptores de Android son opcionales y se guardan por cuenta y negocio en el dispositivo. La primera sincronización establece el historial sin enviar avisos. Las siguientes pueden emitir un aviso agrupado al detectar pendientes nuevos en las categorías elegidas.
+
+## Detalles y privacidad
+
+El texto visible en Android distingue un pago, un comprobante y la decisión sobre un préstamo. En Mi negocio, Finanzas y Administración muestra la categoría. Los nombres de personas, importes y desgloses se consultan con sesión iniciada. Si Android retrasa la alarma, la fecha de vencimiento se compara con el día de entrega en Ecuador continental.
+
+En el panel del socio cada pago muestra solo las asignaciones de esa cuenta en ese grupo. Se separa la multa incluida en una asignación antes de sumar los conceptos. Las solicitudes aprobadas muestran el importe y el plazo aprobados y la primera cuota si consta en el calendario. Al tocar un movimiento reciente de la cuenta propia, Pagos o Préstamos recupera el detalle desde el panel de esa cuenta. Si el evento salió de los seis más recientes, se abre la sección sin atribuirle otro movimiento. Los avisos de cuentas a cargo conservan su selector de cuenta.
+
+En Administración cada fila agrupa una categoría. Muestra el primer pendiente que se va a revisar. En Caja se indica el último movimiento, cuyo importe corresponde únicamente a ese movimiento. En Mi negocio, si se agrupan varias solicitudes web, los datos corresponden a la última solicitud y el contador representa los carritos abiertos.
