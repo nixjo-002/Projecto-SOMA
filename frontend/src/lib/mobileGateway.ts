@@ -129,6 +129,18 @@ function groupLabel(group: Group) {
   return { id: group.id, name: group.name, icon: group.icon, slug: group.slug, cycleYear: group.cycle_year, memberCount: group.member_count, canManage: group.can_manage === true, loansEnabled: group.loans_enabled ?? (group.modules_config?.loans as { enabled?: boolean } | undefined)?.enabled };
 }
 
+function personalView(dashboard: Parameters<typeof buildMobilePersonalOverview>[0]) {
+  return {
+    ...dashboard,
+    statement_view: buildMobilePersonalStatement(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
+    overview_view: buildMobilePersonalOverview(dashboard, ecuadorToday()),
+    soma_fund_view: buildMobileSomaFund(dashboard),
+    account_view: buildMobileAccountStatement(dashboard),
+    flows_view: buildMobileFlows(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
+    cash_view: buildMobileCash(dashboard),
+  };
+}
+
 // Every protected call is verified by Nest's JWT and single-session guards.
 // Token claims only choose a route; they never grant access in this gateway.
 export async function mobileGateway(request: Request, parts: string[]): Promise<Response> {
@@ -205,6 +217,75 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts[0] === 'manage' && parts[1] === 'personal') {
+      if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
+      const base = '/personal-management';
+      const method = request.method;
+      if (parts.length === 2 && method === 'GET') {
+        const rows: (Member & { balance: string; opening_balance_date: string })[] = await upstream(base);
+        return json(rows.map(p => ({
+          id: p.id, name: formatMemberName(p), balance: Number(p.balance), since: p.opening_balance_date.slice(0, 10),
+        })).sort((a,b) => a.name.localeCompare(b.name, 'es')));
+      }
+      const owner = parts[2];
+      if (!owner || !UUID.test(owner)) return json({ message: 'Cuenta no válida.' }, 400);
+      const root = base + '/' + owner;
+      const action = parts.slice(3);
+      const suffix = action.join('/');
+      if (method === 'GET') {
+        const query = new URL(request.url).searchParams;
+        if (!action.length) {
+          const month = query.get('month');
+          if (month !== null && !/^\d{4}-(0[1-9]|1[012])$/.test(month)) return json({ message: 'Mes inválido.' }, 400);
+          const dashboard = await upstream(root + (month ? '?month=' + month : ''));
+          if (dashboard.profile?.user_id !== owner || (month && dashboard.month !== month)) {
+            return json({ message: 'La cuenta o el mes no coinciden.' }, 409);
+          }
+          return json({ ...personalView(dashboard), ownerName: formatMemberName(dashboard.profile) });
+        }
+        if (suffix === 'groups') return json(await upstream(root + '/groups'));
+        if (suffix === 'interest/projection') {
+          const months = query.get('months') ?? '12';
+          const deposit = query.get('monthlyDeposit') ?? '0';
+          if (!['6', '12', '24'].includes(months) || !/^\d{1,10}(\.\d{1,2})?$/.test(deposit)) {
+            return json({ message: 'Revisa el plazo y el aporte mensual.' }, 400);
+          }
+          return json(await upstream(root + '/interest/projection?months=' + months + '&monthlyDeposit=' + deposit));
+        }
+      }
+      let route = personalWriteRoute(method, action)?.replace('/personal-management/me/', root + '/');
+      if (method === 'POST' && ['profile', 'remove'].includes(suffix)) route = root + '/' + suffix;
+      if (method === 'PUT' && suffix === 'interest') route = root + '/interest';
+      if (method === 'POST' && action.length === 4 && action[0] === 'interest' && action[1] === 'accruals' &&
+          UUID.test(action[2]) && action[3] === 'reconcile') route = root + '/' + suffix;
+      if (method === 'POST' && suffix === 'interest/holidays') route = base + '/interest/holidays';
+      if (method === 'DELETE' && /^interest\/holidays\/\d{4}-\d{2}-\d{2}$/.test(suffix)) route = base + '/' + suffix;
+      if (!route) return json({ message: 'Operación no disponible.' }, 404);
+      let body: unknown;
+      try {
+        body = await readJsonLimited(request);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body) || 'userId' in body || 'user_id' in body) {
+        return json({ message: 'Datos no válidos.' }, 400);
+      }
+      if (suffix === 'remove' && (!('confirmOwner' in body) || body.confirmOwner !== owner)) {
+        return json({ message: 'Confirma la cuenta que deseas desactivar.' }, 400);
+      }
+      if (suffix === 'profile') {
+        const { openingBalance: value, openingBalanceDate: date } = body as Record<string, unknown>;
+        if (typeof value !== 'number' || !Number.isSafeInteger(Math.round(value * 100)) ||
+            Math.round(value * 100) / 100 !== value || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+          return json({ message: 'Revisa el saldo y la fecha inicial.' }, 400);
+        }
+        body = { openingBalance: value, openingBalanceDate: date };
+      }
+      return json(await upstream(route, { method, body: JSON.stringify(suffix === 'remove' ? {} : body) }));
+    }
     if (parts.length === 2 && parts[0] === 'manage' && parts[1] === 'clock') {
       if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
       if (request.method === 'GET') return json(await upstream('/time', { cache: 'no-store' }));
@@ -1140,15 +1221,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (path === 'personal') {
       const month = new URL(request.url).searchParams.get('month');
       const dashboard = await upstream(`/personal-management/me${month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : ''}`);
-      return json({
-        ...dashboard,
-        statement_view: buildMobilePersonalStatement(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
-        overview_view: buildMobilePersonalOverview(dashboard, ecuadorToday()),
-        soma_fund_view: buildMobileSomaFund(dashboard),
-        account_view: buildMobileAccountStatement(dashboard),
-        flows_view: buildMobileFlows(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
-        cash_view: buildMobileCash(dashboard),
-      });
+      return json(personalView(dashboard));
     }
     if (path === 'personal/groups') return json(await upstream('/personal-management/me/groups'));
     if (path === 'member/responsibilities') {

@@ -354,7 +354,17 @@ anterior antes de guardar y cambia su reloj solo tras persistir la configuració
 La simulación afecta a las funciones que consultan ese reloj. Las operaciones
 siguen siendo efectivas y restaurar la hora real no las deshace.
 
-**Alcance pendiente.** La administración personal sigue usando `ManagementView.native`.
+**Gestión personal.** El listado en `/admin/personal` y la ficha de cada titular
+se abren en componentes nativos. Las operaciones de administración usan
+`manage/personal/<uuid>` con sesión de administrador, sin consultar la copia
+local ni encolar movimientos del socio. La ficha y las hojas de edición
+muestran el titular. Se reutilizan las vistas financieras y los formularios
+del socio. El panel de interés añade ajustes, proyección, conciliación y
+feriados globales. La desactivación conserva el historial. Al reactivar se
+actualiza el saldo inicial. Un alta repetida sobre un perfil activo devuelve
+un conflicto y conserva el saldo.
+
+**Alcance pendiente.** Queda verificar y retirar el respaldo de `ManagementView.native`.
 La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

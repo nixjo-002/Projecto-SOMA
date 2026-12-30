@@ -13,8 +13,10 @@ import Tap from "../../components/Tap";
 // Piezas de los formularios de «Mis finanzas»: hoja que sube desde abajo, campos grandes
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
+export const FinanceOwner = React.createContext("");
 export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onBack, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const owner = React.useContext(FinanceOwner);
   if (!visible && Platform.OS === "android") return null;
   const close = () => {
     if (!busy) onClose();
@@ -36,6 +38,7 @@ export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fu
             )}
             <View style={{ flex: 1, gap: 4 }}>
               <Text accessibilityRole="header" style={k.title}>{title}</Text>
+              {!!owner && <Text style={k.subtitle}>{owner}</Text>}
               {subtitle ? <Text numberOfLines={pinned ? 1 : undefined} style={k.subtitle}>{subtitle}</Text> : null}
             </View>
             <Tap disabled={busy} accessibilityState={{ disabled: !!busy }} onPress={close} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10} style={[k.close, busy && { opacity: 0.4 }]}>

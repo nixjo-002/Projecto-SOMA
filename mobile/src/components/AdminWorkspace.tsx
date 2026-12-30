@@ -11,6 +11,8 @@ import { nativeClosing,
   samePanel,
   validManagementPath,
 } from "../management";
+import { PersonalList, PersonalDetail } from "../manage/NativePersonal";
+import { accountId } from "../manage/personal";
 import { NativeClock } from "../manage/NativeClock";
 import { clockPath } from "../manage/clock";
 import { NativeClosing } from "../manage/NativeClosing";
@@ -87,6 +89,8 @@ export default function AdminWorkspace({
     setMore(false);
     setPage(previous => nextManagementPage(previous, location?.path, path));
   }
+  const personal = location?.panel === "personal";
+  const owner = personal ? accountId(location.path) : undefined;
   const nativeUsers = location?.path === "/admin";
   const nativeGroups = location?.path === "/admin/groups" || location?.path === "/admin/groups?view=manage";
   // Caja y los pagos directos comparten el formulario nativo.
@@ -104,7 +108,7 @@ export default function AdminWorkspace({
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = clock || !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = personal || clock || !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -145,6 +149,7 @@ export default function AdminWorkspace({
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
+      {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
       {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}

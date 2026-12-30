@@ -340,7 +340,7 @@ function InterestSnapshot({ interest, today, onMore }: { interest: InterestView;
           <Text style={[st.statValue, { color: COLOR.interest, fontSize: 28 }]}>+{money(interest.next.amount)}</Text>
         </>
       ) : (
-        <Text style={ui.text}>{interest.enabled ? "Calculando el próximo interés." : "El interés diario se activa desde la web."}</Text>
+        <Text style={ui.text}>{interest.enabled ? "Calculando el próximo interés." : "El interés diario está desactivado."}</Text>
       )}
       <Row style={{ gap: 12 }}>
         <MiniFigure label="Este mes" value={interest.monthTotal} tinted />
@@ -377,7 +377,7 @@ export function InterestTab({ data, today }: { data: MyFinance; today: string })
             </Text>
           </>
         ) : (
-          <Text style={ui.text}>{interest.enabled ? "Todavía no hay un próximo interés calculado." : "Aún no está activado. Se activa y se configura desde la web."}</Text>
+          <Text style={ui.text}>{interest.enabled ? "Todavía no hay un próximo interés calculado." : "Aún no está activado."}</Text>
         )}
         <Text style={ui.small}>{interest.rateLabel}</Text>
       </Card>

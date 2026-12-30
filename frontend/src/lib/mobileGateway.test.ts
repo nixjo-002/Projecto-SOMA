@@ -1342,3 +1342,39 @@ describe('reloj de administración', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ ...expected, targetDate });
   });
 });
+
+describe('administración nativa de finanzas personales', () => {
+  const owner = '12345678-1234-4123-9123-123456789abc';
+  const call = (suffix: string, method = 'GET', body?: object, role = 'admin') => {
+    const path = 'manage/personal' + suffix;
+    const req = new Request('https://example.test/api/mobile/' + path, {
+      method, headers: { Authorization: 'Bearer ' + token('actor', role), 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return mobileGateway(req, path.split('?')[0].split('/'));
+  };
+  beforeEach(() => { fetchMock.mockImplementation(async () => Response.json({ active: true })); });
+  it('deniega a socios incluso si conocen al titular y valida la cuenta', async () => {
+    expect((await call('/' + owner, 'GET', undefined, 'user')).status).toBe(403);
+    expect((await call('/me')).status).toBe(400);
+    expect((await call('/' + owner + '/transactions', 'POST', { userId: owner })).status).toBe(400);
+    expect((await call('/' + owner + '/remove', 'POST', {})).status).toBe(400);
+    expect((await call('/' + owner + '/profile', 'POST', {openingBalance: 9,openingBalanceDate:'2027-02-29'})).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+  it('dirige cada escritura a la persona indicada sin usar me', async () => {
+    expect((await call('/' + owner + '/transactions', 'POST', { amount: 2 })).status).toBe(200);
+    expect(fetchMock.mock.calls[1][0]).toBe('/personal-management/' + owner + '/transactions');
+    expect((await call('/' + owner + '/loans/other/payments', 'POST', {})).status).toBe(404);
+    expect((await call('/' + owner + '/remove', 'POST', { confirmOwner: owner })).status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/personal-management/' + owner + '/remove');
+  });
+  it('omite datos privados innecesarios en la lista y bloquea un panel ajeno', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json([
+      {id:owner, first_name:'Ana',last_name:'Vera',balance:'20.50',telefono:'privado',opening_balance_date:'2026-01-10'},
+    ]));
+    expect(await (await call('')).json()).toEqual([{id:owner,name:'Vera - Ana',balance:20.5,since:'2026-01-10'}]);
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({profile:{user_id:'other'}}));
+    expect((await call('/' + owner + '?month=2026-12')).status).toBe(409);
+  });
+});
