@@ -1,9 +1,9 @@
 import { SuggestedLoans } from "./GroupResults";
-import { sameLoanQuote, type LoanDraft, type LoanQuote as Quote } from "./loanDraft";
+import { loanRequestBody, loanQuoteKey, sameLoanQuote, type LoanDraft, type LoanQuote as Quote } from "./loanDraft";
 import { LoanEditor } from "./LoanEditor";
 import { useEffect, useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
 import Tap from "../components/Tap";
@@ -13,13 +13,14 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { BigMoney, Card, Eyebrow, Hero, Row, s } from "./ui";
 import { FormError, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
 import { parseAmount } from "./finance/input";
-import { money, periodName, plural } from "./format";
+import { longDay, money, periodName, plural } from "./format";
 import type { MemberGroupView } from "./types";
 
 type Requests = {
   eligibility: {
     canRequest: boolean;
     reason: string | null;
+    minAmount: number;
     maxTerm: number;
     maxAmount: number;
     interestRate: number;
@@ -30,6 +31,9 @@ type Requests = {
     term: number;
     date: string;
     pending: boolean;
+    status: string;
+    rate: number;
+    approved?: { amount: number; term: number; rate?: number | null };
     label: string;
     detail: string | null;
   }[];
@@ -86,297 +90,274 @@ function ClosingImpact({
   );
 }
 
-export function LoanRequests({ data, closing = false }: { data: MemberGroupView; closing?: boolean }) {
+const blank: LoanDraft = { amount: "", term: 1, reason: "" };
+type RequestItem = Requests["requests"][number];
+
+function terms(value: { amount: number; term: number; rate?: number | null }) {
+  return [money(value.amount), plural(value.term, "mes", "meses"),
+    value.rate != null ? value.rate + "% mensual" : null].filter(Boolean).join(" · ");
+}
+
+function RequestStatus({ item }: { item: RequestItem }) {
+  const approved = item.approved;
+  const changed = approved && (approved.amount !== item.amount || approved.term !== item.term ||
+    (approved.rate != null && approved.rate !== item.rate));
+  const color = item.pending ? "#845200" : item.status === "rejected" ? "#A33223" : brand.forest;
+  return (
+    <View style={{ gap: 6 }}>
+      <Row>
+        <Ionicons name={item.pending ? "time-outline" : approved ? "checkmark-circle" : "information-circle-outline"} size={21} color={color} />
+        <Text style={[s.label, { flex: 1, color }]}>{item.label}</Text>
+        <Text style={s.small}>{new Date(item.date).toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" })}</Text>
+      </Row>
+      {changed && <Text style={s.small}>Pediste {terms(item)}</Text>}
+      <Text style={s.label}>{changed ? "Se aprobó " : ""}{terms(approved ?? item)}</Text>
+      {item.pending ? <Text style={s.small}>La administración está revisando tu solicitud.</Text>
+        : !approved && !!item.detail && <Text style={s.text}>{item.detail}</Text>}
+    </View>
+  );
+}
+
+// Se monta por monto, plazo y propuesta. Editar el motivo no reinicia el cálculo.
+function LivePlan({ draft, path, busy, onSend }: {
+  draft: LoanDraft; path: string; busy: boolean;
+  onSend: (draft: LoanDraft, quote: Quote, changed: (quote: Quote) => void) => Promise<void>;
+}) {
   const { session } = useSession();
-  const previousPending = useRef<string | undefined>(undefined);
-  const submitting = useRef(false);
-  const [info, setInfo] = useState<Requests>();
-  const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
-  const [suggestions, showSuggestions] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<LoanDraft>({ amount: "", term: 1, reason: "" });
-  const lastDraft = useRef(draft);
-  const save = useCallback((value: LoanDraft) => {
-    lastDraft.current = value;
-  }, []);
-  const { amount, term, reason } = draft;
-  const [error, setError] = useState("");
   const [quote, setQuote] = useState<Quote>();
+  const [error, fail] = useState("");
+  const [impact, toggle] = useState(false);
+  const [retry, reload] = useState(0);
+  const { amount, term, proposal } = draft;
+  useEffect(() => {
+    if (!session || session.offline) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void api<Quote>(path + "/preview", session, loanRequestBody({ amount, term, proposal, reason: "" }))
+        .then(result => { if (active) setQuote(result); })
+        .catch(e => { if (active) fail(e instanceof Error ? e.message : "No se pudieron calcular las cuotas."); });
+    }, 350);
+    return () => { active = false; clearTimeout(timer); };
+  }, [path, session, amount, term, proposal, retry]);
+  if (!session || session.offline) return <Text style={s.small}>Conéctate para calcular las cuotas.</Text>;
+  if (!quote) return error ? (
+    <>
+      <FormError text={error} />
+      <GhostButton label="Volver a calcular" onPress={() => { fail(""); reload(n => n + 1); }} />
+    </>
+  ) : <Text accessibilityLiveRegion="polite" style={s.small}>Calculando tus cuotas…</Text>;
+  const first = quote.rows[0];
+  if (!first) return <FormError text="No hay cuotas disponibles para este plazo." />;
+  const send = async () => {
+    fail("");
+    try {
+      await onSend(draft, quote, current => {
+        setQuote(current);
+        toggle(false);
+        fail("Las condiciones cambiaron. Revisa las nuevas cuotas antes de enviar.");
+      });
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "No se pudo enviar. Consulta el estado antes de volver a intentarlo.");
+    }
+  };
+  return (
+    <>
+      <Hero dots={false} style={{ padding: 18, gap: 8 }}>
+        <Eyebrow light>{term === 1 ? "Cuota única" : "Primera cuota"}</Eyebrow>
+        <BigMoney light value={first.total} size={34} />
+        <Text style={s.heroText}>{first.dueDay ? "Vence el " + longDay(first.dueDay) + " de " + first.dueDay.slice(0, 4) : periodName(first.period)}</Text>
+        {quote.rate != null && <Text style={s.heroText}>{quote.rate}% mensual</Text>}
+        <View style={st.line} />
+        <Row>
+          <View style={{ flex: 1 }}>
+            <Text style={s.heroText}>Interés total</Text>
+            <Text style={st.figure}>{money(quote.totalInterest)}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.heroText}>A devolver</Text>
+            <Text style={st.figure}>{money(quote.total)}</Text>
+          </View>
+        </Row>
+      </Hero>
+      {quote.rows.length > 1 && <View>
+        <Text style={s.label}>Calendario estimado</Text>
+        {quote.rows.map((row, index) => (
+          <Row key={row.period} style={st.installment}>
+            <View style={st.number}><Text style={st.editLabel}>{index + 1}</Text></View>
+            <Text style={[s.text, { flex: 1 }]}>{row.dueDay ? longDay(row.dueDay) : periodName(row.period)}</Text>
+            <Text style={s.amount}>{money(row.total)}</Text>
+          </Row>
+        ))}
+      </View>}
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: impact }} onPress={() => toggle(!impact)}
+        style={[s.row, { minHeight: 46 }]}>
+        <Ionicons name="trending-up" size={20} color={brand.forest} />
+        <Text style={[s.label, { flex: 1 }]}>¿Cómo afecta a mi reparto?</Text>
+        <Ionicons name={impact ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
+      </Tap>
+      {impact && <ClosingImpact path={path} amount={parseAmount(amount)!} termMonths={term} cost={quote.totalInterest} />}
+      <Text style={s.small}>La administración puede ajustar el monto o el plazo. La tasa y las fechas se fijan al aprobar.</Text>
+      {!!error && <FormError text={error} />}
+      <PrimaryButton label={"Enviar solicitud de " + money(parseAmount(amount)!)} busy={busy} onPress={send} />
+    </>
+  );
+}
+
+export function LoanRequests({ data, refreshVersion, onResolved }: {
+  data: MemberGroupView; refreshVersion: number; onResolved: () => void;
+}) {
+  const { session } = useSession();
+  const [info, setInfo] = useState<Requests>();
+  const [open, setOpen] = useState(false);
+  const [history, showHistory] = useState(false);
+  const [suggestions, showSuggestions] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [error, fail] = useState("");
+  const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);
+  const draft = useRef(blank);
+  const [initial, setInitial] = useState(blank);
+  const submitting = useRef(false);
+  const generation = useRef(0);
+  const lastPending = useRef<string | undefined>(undefined);
+  const refresh = useRef(onResolved);
+  useEffect(() => { refresh.current = onResolved; }, [onResolved]);
   const path = "member/requests/" + data.group.id;
   const load = useCallback(async () => {
     if (!session || session.offline) return;
+    const id = ++generation.current;
     try {
       const next = await api<Requests>(path, session);
-      const resolved = next.requests.find((r) => r.id === previousPending.current && !r.pending);
-      if (resolved) setNotice("Solicitud · " + resolved.label);
-      previousPending.current = next.requests.find((r) => r.pending)?.id;
+      if (generation.current !== id) return;
+      const resolved = next.requests.find(r => r.id === lastPending.current && !r.pending);
+      if (resolved) setNotice("");
+      if (resolved?.approved) refresh.current();
+      lastPending.current = next.requests.find(r => r.pending)?.id;
       setInfo(next);
-      setError("");
+      fail("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
+      if (generation.current === id) fail(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
     }
   }, [path, session]);
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => {
+    if (refreshVersion > 0) setNotice("");
+    void load();
+    return () => { generation.current++; };
+  }, [load, refreshVersion]));
   const rules = info?.eligibility;
-  async function submit(action: "preview" | "create" | "cancel", id?: string, request = draft) {
+  const pending = info?.requests.find(r => r.pending);
+  const resolved = info?.requests.filter(r => !r.pending) ?? [];
+  const start = (value: LoanDraft) => {
+    draft.current = value;
+    setInitial(value);
+    setNotice("");
+    fail("");
+    showSuggestions(false);
+    setOpen(true);
+  };
+  const send = async (request: LoanDraft, quote: Quote, changed: (quote: Quote) => void) => {
     if (!session || session.offline || submitting.current) return;
     submitting.current = true;
-    Keyboard.dismiss();
-    setError("");
     setBusy(true);
+    Keyboard.dismiss();
     try {
-      const body = {
-        amount: parseAmount(request.amount),
-        termMonths: request.term,
-        reason: request.reason.trim(),
-        proposal: request.proposal,
-      };
-      if (action === "preview") {
-        setDraft(request);
-        setQuote(await api<Quote>(path + "/preview", session, body));
+      const body = loanRequestBody(request);
+      const current = await api<Quote>(path + "/preview", session, body);
+      if (!sameLoanQuote(quote, current)) {
+        changed(current);
         return;
       }
-      if (action === "create") {
-        const current = await api<Quote>(path + "/preview", session, body);
-        if (!quote || !sameLoanQuote(quote, current)) {
-          setQuote(current);
-          setError("El plan de pagos cambió. Revisa las nuevas cuotas antes de enviar.");
-          return;
-        }
-        await api(path, session, body);
-      } else await api(`member/requests/${id}/cancel`, session, {});
-      setNotice(action === "create" ? "Solicitud enviada a la administración." : "Solicitud cancelada.");
+      await api(path, session, { ...body, reason: request.reason.trim() });
+      draft.current = blank;
       setOpen(false);
-      setQuote(undefined);
-      setDraft({ amount: "", term: 1, reason: "" });
+      setInfo(undefined);
+      setNotice("Solicitud enviada.");
       await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
     } finally {
       submitting.current = false;
       setBusy(false);
     }
-  }
-
+  };
+  const cancel = async (id: string) => {
+    if (!session || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    try {
+      await api("member/requests/" + id + "/cancel", session, {});
+      lastPending.current = undefined;
+      setNotice("Solicitud cancelada.");
+      setInfo(undefined);
+      await load();
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "No se pudo cancelar.");
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  };
+  if (session?.offline) return <Text style={s.small}>Conéctate para consultar tus solicitudes.</Text>;
   return (
     <Card>
-      <Eyebrow>{closing ? "Simular el efecto de un préstamo" : "Solicitudes de préstamo"}</Eyebrow>
-      {closing && <Text style={s.small}>La simulación no mueve dinero. Solo se enviará una solicitud si la confirmas.</Text>}
-      {session?.offline ? (
-        <Text style={s.text}>Conéctate para consultar tus solicitudes.</Text>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
+      {pending ? (
+        <>
+          <RequestStatus item={pending} />
+          <Row>
+            <GhostButton label="Actualizar" disabled={busy} onPress={load} />
+            <Tap accessibilityRole="button" disabled={busy} style={st.edit} onPress={() => setDialog({
+              title: "¿Cancelar solicitud?", message: data.group.name + " · " + terms(pending),
+              actions: [
+                { label: "Sí, cancelar", tone: "danger", onPress: () => void cancel(pending.id) },
+                { label: "Conservar", tone: "cancel" },
+              ],
+            })}><Text style={{ color: "#A33223", fontWeight: "700" }}>Cancelar solicitud</Text></Tap>
+          </Row>
+        </>
       ) : rules?.canRequest ? (
-        <PrimaryButton
-          label={closing ? "Simular cuotas y cierre" : "Solicitar préstamo"}
-          onPress={() => {
-            setNotice("");
-            setError("");
-            const next = { ...draft, proposal: undefined };
-            save(next);
-            setDraft(next);
-            setOpen(true);
-          }}
-        />
-      ) : (
-        <Text style={s.text}>{rules?.reason || (error ? "" : "Consultando condiciones…")}</Text>
-      )}
-      {session && !session.offline && rules?.canRequest && !data.closeout && (
         <>
-          <GhostButton
-            label={suggestions ? "Ocultar propuestas" : "Consultar propuestas"}
-            onPress={() => showSuggestions(!suggestions)}
-          />
-          {suggestions && (
-            <SuggestedLoans
-              id={data.group.id}
-              session={session}
-              choose={(o) => {
-                if (o.termMonths > rules.maxTerm || (rules.maxAmount > 0 && o.amount > rules.maxAmount)) {
-                  setError("La propuesta supera tus condiciones actuales. Actualiza las solicitudes.");
-                  return;
-                }
-                setError("");
-                setQuote(undefined);
-                const next = {
-                  ...draft,
-                  amount: String(o.amount),
-                  term: o.termMonths,
-                  proposal: { expiresAt: o.expiresAt, interest: o.interest, monthly: o.monthly },
-                };
-                save(next);
-                setDraft(next);
-                setOpen(true);
-              }}
-            />
-          )}
+          <Eyebrow>Nuevo préstamo</Eyebrow>
+          <Text style={s.text}>{rules.interestRate}% mensual · Hasta {plural(rules.maxTerm, "mes", "meses")}</Text>
+          <PrimaryButton label="Solicitar préstamo" disabled={busy} onPress={() => start({ ...draft.current, proposal: undefined })} />
+          <Text style={s.small}>Revisa las cuotas antes de enviar.</Text>
+          <GhostButton label={suggestions ? "Ocultar propuestas" : "Ver propuestas"} onPress={() => showSuggestions(!suggestions)} />
+          {suggestions && session && <SuggestedLoans id={data.group.id} session={session} choose={o => {
+            if (o.termMonths > rules.maxTerm || o.amount < rules.minAmount || (rules.maxAmount > 0 && o.amount > rules.maxAmount)) {
+              fail("La propuesta supera las condiciones actuales. Actualiza las solicitudes.");
+              return;
+            }
+            start({ ...draft.current, amount: String(o.amount), term: o.termMonths,
+              proposal: { expiresAt: o.expiresAt, interest: o.interest, monthly: o.monthly } });
+          }} />}
+        </>
+      ) : rules ? (
+        <Row>
+          <Ionicons name="information-circle-outline" size={22} color={brand.muted} />
+          <Text style={[s.small, { flex: 1 }]}>{rules.reason || "No puedes solicitar un préstamo en este momento."}</Text>
+        </Row>
+      ) : !error ? <Text style={s.small}>Consultando condiciones…</Text> : null}
+      {!!error && <><FormError text={error} /><GhostButton label="Actualizar solicitudes" onPress={load} /></>}
+      {!pending && resolved.length > 0 && <RequestStatus item={resolved[0]} />}
+      {resolved.length > (pending ? 0 : 1) && (
+        <>
+          <GhostButton label={history ? "Ocultar anteriores" : "Solicitudes anteriores"} onPress={() => showHistory(!history)} />
+          {history && resolved.slice(pending ? 0 : 1).map(item => <RequestStatus key={item.id} item={item} />)}
         </>
       )}
-      {!closing && data.loans.some((l) => l.remaining > 0) && (
-        <GhostButton
-          label="Enviar comprobante de pago"
-          onPress={() => router.navigate(`/socio/${data.group.slug}/pagos`)}
-        />
-      )}
-      {!!notice && (
-        <Text accessibilityLiveRegion="polite" style={s.label}>
-          {notice}
-        </Text>
-      )}
-      {!!error && !open && (
-        <>
-          <FormError text={error} />
-          <GhostButton label="Actualizar solicitudes" onPress={load} />
-        </>
-      )}
-      {!closing && info?.requests.some((r) => r.pending) && (
-        <GhostButton label="Actualizar estado" disabled={busy || session?.offline} onPress={load} />
-      )}
-      {!closing && info?.requests.map((r) => (
-        <View key={r.id} style={{ gap: 6 }}>
-          <View style={s.divider} />
-          <Text style={s.small}>
-            {new Date(r.date).toLocaleDateString("es-EC")} · {r.label}
-          </Text>
-          <Text style={s.label}>
-            {money(r.amount)} · {plural(r.term, "mes", "meses")}
-          </Text>
-          {!!r.detail && <Text style={s.text}>{r.detail}</Text>}
-          {r.pending && (
-            <GhostButton
-              label="Cancelar solicitud"
-              disabled={busy || session?.offline}
-              onPress={() =>
-                setDialog({
-                  title: "¿Cancelar solicitud?",
-                  message: `${data.group.name} · ${money(r.amount)}`,
-                  actions: [
-                    { label: "Sí, cancelar", tone: "danger", onPress: () => void submit("cancel", r.id) },
-                    { label: "Conservar", tone: "cancel" },
-                  ],
-                })
-              }
-            />
-          )}
-        </View>
-      ))}
       <SomaDialog spec={dialog} onClose={() => setDialog(null)} />
-      {open && rules && (
-        <Sheet
-          visible
-          title={quote ? "Revisa tu préstamo" : closing ? "Simular préstamo" : "Solicitar préstamo"}
-          subtitle={data.group.name}
-          busy={busy}
-          onClose={() => {
-            setDraft(lastDraft.current);
-            setOpen(false);
-            setQuote(undefined);
-            setError("");
-          }}
-        >
-          {draft.proposal && quote && <Text style={s.small}>Propuesta válida hasta {new Date(draft.proposal.expiresAt).toLocaleString("es-EC")}</Text>}
-          {quote ? (
-            <>
-              <Hero style={st.summary}>
-                <Eyebrow light>Monto solicitado</Eyebrow>
-                <BigMoney value={parseAmount(amount)!} light size={38} />
-                <View style={st.line} />
-                <Row style={{ flexWrap: "wrap" }}>
-                  <View style={st.metric}>
-                    <Text style={s.heroText}>Interés estimado</Text>
-                    <Text style={st.figure}>{money(quote.totalInterest)}</Text>
-                  </View>
-                  <View style={st.metric}>
-                    <Text style={s.heroText}>Total a devolver</Text>
-                    <Text style={st.figure}>{money(quote.total)}</Text>
-                  </View>
-                </Row>
-              </Hero>
-              <View style={st.schedule}>
-                <Row>
-                  <Text style={[s.label, { flex: 1 }]}>Plan de pagos</Text>
-                  <Tap
-                    accessibilityRole="button"
-                    accessibilityLabel="Modificar monto y plazo"
-                    style={st.edit}
-                    disabled={busy}
-                    onPress={() => setQuote(undefined)}
-                  >
-                    <Ionicons name="pencil-outline" size={16} color={brand.forest} />
-                    <Text style={st.editLabel}>Modificar</Text>
-                  </Tap>
-                </Row>
-                {quote.rows.map((row, index) => {
-                  const month = periodName(row.period);
-                  return (
-                    <Row key={row.period} style={st.installment}>
-                      <View style={st.number}>
-                        <Text style={st.editLabel}>{index + 1}</Text>
-                      </View>
-                      <Text style={[s.text, { flex: 1 }]}>
-                        {month.charAt(0).toUpperCase() + month.slice(1)}
-                      </Text>
-                      <Text style={s.amount}>{money(row.total)}</Text>
-                    </Row>
-                  );
-                })}
-              </View>
-              {!data.closeout && (
-                <ClosingImpact
-                  key={JSON.stringify(quote.rows)}
-                  path={path}
-                  amount={parseAmount(amount)!}
-                  termMonths={term}
-                  cost={quote.totalInterest}
-                />
-              )}
-              {!!reason.trim() && <Text style={s.text}>{reason.trim()}</Text>}
-              <Text style={s.small}>
-                La administración revisará tu solicitud y podrá ajustar el monto o el plazo.
-              </Text>
-              {!!error && <FormError text={error} />}
-              <PrimaryButton label="Enviar solicitud" busy={busy} onPress={() => submit("create")} />
-            </>
-          ) : (
-            <LoanEditor
-              initial={draft}
-              rules={rules}
-              busy={busy}
-              save={save}
-              onPreview={(value) => submit("preview", undefined, value)}
-            />
-          )}
-          {!!error && !quote && <FormError text={error} />}
-        </Sheet>
-      )}
+      {open && rules?.canRequest && !pending && <Sheet visible title="Solicitar préstamo" subtitle={data.group.name} busy={busy}
+        onClose={() => setOpen(false)}>
+        <LoanEditor initial={initial} rules={rules} busy={busy} save={value => { draft.current = value; }}
+          plan={value => <LivePlan key={loanQuoteKey(value)} draft={value} path={path} busy={busy} onSend={send} />} />
+      </Sheet>}
     </Card>
   );
 }
 
 const st = StyleSheet.create({
-  summary: { padding: 18, gap: 4, borderRadius: 22 },
   line: { height: 1, backgroundColor: "rgba(255,255,255,0.24)", marginVertical: 6 },
-  metric: { flexGrow: 1, flexBasis: 120, gap: 2 },
-  figure: { fontFamily: display, fontSize: 22, color: "#FFFFFF" },
-  schedule: { backgroundColor: "#FFFFFF", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 },
-  installment: {
-    minHeight: 52,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: brand.line,
-    paddingVertical: 9,
-  },
-  number: {
-    backgroundColor: brand.goldWash,
-    width: 29,
-    height: 29,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  edit: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 48 },
+  figure: { fontFamily: display, fontSize: 21, color: "#FFFFFF" },
+  installment: { minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: brand.line },
+  number: { backgroundColor: brand.goldWash, width: 29, height: 29, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  edit: { flexShrink: 1, justifyContent: "center", minHeight: 48 },
   editLabel: { fontSize: 14, color: brand.forest, fontWeight: "700" },
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { editLoan, validateLoanAmount, sameLoanQuote } from "./loanDraft";
+import { editLoan, validateLoanAmount, sameLoanQuote, loanQuoteKey, loanRequestBody } from "./loanDraft";
 
 it("acepta centavos hasta el máximo y distingue la edición de un monto inválido", () => {
   expect(validateLoanAmount("", 500)).toBe("empty");
@@ -31,4 +31,21 @@ it("requiere otra revisión si cambia el mes, el costo o el reparto de centavos"
   expect(sameLoanQuote(quote, { ...quote, rows: quote.rows.slice(1) })).toBe(false);
   expect(sameLoanQuote(quote, { ...quote, rows: [{ period: "2026-04", total: 51 }, quote.rows[1]] })).toBe(false);
   expect(sameLoanQuote(quote, { ...quote, rows: quote.rows.map((r, i) => ({ ...r, total: i ? 51.01 : 50.99 })) })).toBe(false);
+});
+
+it("respeta el mínimo del grupo y no envía el motivo a la simulación", () => {
+  expect(validateLoanAmount("0,99", 0)).toBe("below");
+  expect(validateLoanAmount("4", 100, 5)).toBe("below");
+  expect(validateLoanAmount("5", 100, 5)).toBe("valid");
+  const draft = { amount: "5,01", term: 2, reason: "Compras" };
+  expect(loanRequestBody(draft)).toEqual({ amount: 5.01, termMonths: 2 });
+  expect(loanQuoteKey(draft)).toBe(loanQuoteKey({ ...draft, reason: "Otro" }));
+  expect(loanQuoteKey(draft)).not.toBe(loanQuoteKey({ ...draft, term: 3 }));
+});
+
+it("pide revisar si cambia el día o la tasa aun con el mismo total", () => {
+  const row = { period: "2027-01", total: 105, dueDay: "2027-01-15" };
+  const quote = { rate: 5, total: 105, totalInterest: 5, rows: [row] };
+  expect(sameLoanQuote(quote, { ...quote, rate: 5.001 })).toBe(false);
+  expect(sameLoanQuote(quote, { ...quote, rows: [{ ...row, dueDay: "2027-01-16" }] })).toBe(false);
 });

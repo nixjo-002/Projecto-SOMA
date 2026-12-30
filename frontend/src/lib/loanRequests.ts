@@ -12,6 +12,7 @@ export interface LoanRequestRecord {
     reason: string | null;
     status: LoanRequestStatus;
     approved_amount: number | null;
+    approved_rate?: number | null;
     approved_term_months: number | null;
     resolution_note: string | null;
     resolved_at: string | null;
@@ -61,9 +62,10 @@ export interface LoanRequestStatusView {
     detail: string | null;
 }
 
-export function wasAdjusted(r: Pick<LoanRequestRecord, 'status' | 'amount' | 'term_months' | 'approved_amount' | 'approved_term_months'>): boolean {
+export function wasAdjusted(r: Pick<LoanRequestRecord, 'status' | 'amount' | 'term_months' | 'approved_amount' | 'approved_term_months'> & Partial<Pick<LoanRequestRecord, 'interest_rate' | 'approved_rate'>>): boolean {
     return r.status === 'approved'
-        && (Number(r.approved_amount) !== Number(r.amount) || Number(r.approved_term_months) !== Number(r.term_months));
+        && (Number(r.approved_amount) !== Number(r.amount) || Number(r.approved_term_months) !== Number(r.term_months)
+            || (r.approved_rate != null && r.interest_rate != null && Number(r.approved_rate) !== Number(r.interest_rate)));
 }
 
 /**
@@ -79,7 +81,7 @@ export function memberStatusView(r: LoanRequestRecord): LoanRequestStatusView {
                 label: wasAdjusted(r) ? 'Aprobada con cambios' : 'Aprobada',
                 tone: 'emerald',
                 detail: r.loan_id
-                    ? `${wasAdjusted(r) ? 'Se aprobó con otro monto o plazo. ' : ''}Tu plan de pago está en "Mi préstamo".`
+                    ? `${wasAdjusted(r) ? 'Se ajustaron las condiciones. ' : ''}Tu plan de pago está en "Mi préstamo".`
                     : 'El préstamo se anuló después de aprobarse; consulta con la administración.',
             };
         case 'rejected':

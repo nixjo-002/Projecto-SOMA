@@ -103,7 +103,9 @@ export class LoanRequestsService {
         const requests = await this.db.query(
             `SELECT id, amount::float AS amount, term_months, interest_rate::float AS interest_rate, reason, status,
                     approved_amount::float AS approved_amount, approved_term_months, resolution_note,
-                    resolved_at, loan_id, created_at
+                    resolved_at, loan_id, created_at,
+                    (SELECT l.interest_rate::float FROM loans l
+                      WHERE l.id = loan_requests.loan_id AND l.group_id = $1 AND l.user_id = $2) AS approved_rate
              FROM loan_requests
              WHERE group_id = $1 AND user_id = $2
              ORDER BY created_at DESC

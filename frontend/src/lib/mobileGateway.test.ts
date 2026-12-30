@@ -253,7 +253,7 @@ describe('operaciones de socio móvil', () => {
     const offer = { expiresAt: '2027-02-10' };
     const body = { amount: 100, termMonths: 2, proposal: { ...offer, interest: 10, monthly: 55 } };
     const current = { available: true, member: { offer, options: [option] } };
-    const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
+    const eligibility = { canRequest: true, firstPeriod: '2027-01', paymentDay: 31, minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
     for (const value of [{}, current, { eligibility }, {}, { available:true, member:{ offer:null, options:[] } }])
       fetchMock.mockResolvedValueOnce(Response.json(value));
     const preview = await send('member/requests/' + id + '/preview', body);
@@ -261,13 +261,26 @@ describe('operaciones de socio móvil', () => {
     expect((await send('member/requests/' + id, body)).status).toBe(409);
     expect(fetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
   });
+  it('muestra el cambio de tasa aunque se aprueben el mismo monto y plazo', async () => {
+    const path = 'member/requests/' + id;
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({
+      eligibility: {}, requests: [{ id, amount: 100, term_months: 2, interest_rate: 5, status: 'approved',
+        loan_id: 'loan', approved_amount: 100, approved_term_months: 2, approved_rate: 4 }],
+    }));
+    const response = await mobileGateway(request(path), path.split('/'));
+    expect((await response.json()).requests[0]).toMatchObject({
+      label: 'Aprobada con cambios', rate: 5, approved: { amount: 100, term: 2, rate: 4 },
+    });
+  });
   it('simula sin crear y respeta el plazo máximo del servidor', async () => {
-    const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
+    const eligibility = { canRequest: true, firstPeriod: '2027-01', paymentDay: 31, minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
     for (const termMonths of [2, 3]) {
       fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ eligibility }));
       const response = await send('member/requests/' + id + '/preview', { amount: 100, termMonths });
       expect(response.status).toBe(termMonths === 2 ? 200 : 400);
-      if (termMonths === 2) expect((await response.json()).rows[0].period).toBe('2027-01');
+      if (termMonths === 2) expect(await response.json()).toMatchObject({
+        rate: 5, rows: [{ dueDay: '2027-01-31', total: 55 }, { dueDay: '2027-02-28', total: 55 }],
+      });
     }
     expect(fetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
   });

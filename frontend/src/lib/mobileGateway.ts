@@ -550,7 +550,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (post && !action && proposed === undefined) return await createRequest();
       const info: MemberLoanRequests = await upstream('/loan-requests/mine/group/' + id);
       if (!post) return json({ eligibility: info.eligibility, requests: info.requests.map(r => ({
-        id: r.id, amount: r.amount, term: r.term_months, date: r.created_at, pending: r.status === 'pending', ...memberStatusView(r),
+        id: r.id, amount: r.amount, term: r.term_months, rate: r.interest_rate, date: r.created_at,
+        pending: r.status === 'pending', status: r.status, ...memberStatusView(r),
+        approved: r.status === 'approved' && r.loan_id ? {
+          amount: r.approved_amount ?? r.amount, term: r.approved_term_months ?? r.term_months, rate: r.approved_rate,
+        } : undefined,
       })) });
       const { amount, termMonths } = body;
       const e = info.eligibility;
@@ -572,7 +576,15 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json(impact && schedule.totalInterest === impact.cost
           ? { difference: impact.difference, cost: impact.cost } : null);
       }
-      return json(schedule);
+      const paymentDay = e.paymentDay ?? 15;
+      if (!Number.isInteger(paymentDay) || paymentDay < 1 || paymentDay > 31) {
+        return json({ message: 'La administración debe revisar el día de pago del grupo.' }, 400);
+      }
+      return json({ ...schedule, rate: e.interestRate, rows: schedule.rows.map(row => {
+        const [y, m] = row.period.split('-').map(Number);
+        const day = Math.min(paymentDay, new Date(Date.UTC(y, m, 0)).getUTCDate());
+        return { ...row, dueDay: row.period + '-' + String(day).padStart(2, '0') };
+      }) });
     }
     // «Mis finanzas» desde la app (docs/app-nativa.md): las mismas escrituras que la web del
     // socio (/api/user/personal), solo las de la lista y siempre sobre la gestión del propio

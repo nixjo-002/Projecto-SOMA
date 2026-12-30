@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { NoticeDetail } from "../../../member/NoticeDetail";
 import { useContext, useState } from "react";
 import { LoanRequests } from "../../../member/LoanRequests";
@@ -27,14 +28,20 @@ export default function MemberLoans() {
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
       {!data.selectedAccount && <NoticeDetail group={data.group.id} area="prestamo" />}
+      {!selected && !data.selectedAccount && !data.closeout && (
+        <LoanRequests key={data.group.id} data={data} refreshVersion={tick} onResolved={refresh} />
+      )}
       {data.loans.length ? (
         <LoanPanel
           data={data}
           account={selected?.label ?? "Mi cuenta"}
           offline={!!savedAt || !!error || refreshing}
         />
-      ) : (
+      ) : selected || data.closeout ? (
         <Empty pose="rest" title="Sin préstamos" text="Aquí aparecerán los préstamos de esta cuenta." />
+      ) : null}
+      {!selected && !data.selectedAccount && !data.closeout && data.loans.some(l => l.remaining > 0) && (
+        <GhostButton label="Ir a Pagos" onPress={() => router.navigate(`/socio/${data.group.slug}/pagos`)} />
       )}
       <GhostButton
         label={
@@ -47,7 +54,6 @@ export default function MemberLoans() {
         onPress={() => setDetails(!details)}
       />
       {details && <GroupResults data={data} page={page} refresh={tick} onPage={() => setDetails(false)} />}
-      {!selected && !data.closeout && <LoanRequests data={data} />}
     </Screen>
   );
 }

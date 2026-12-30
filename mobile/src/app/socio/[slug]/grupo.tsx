@@ -1,6 +1,5 @@
 import { FieldInput } from "../../../components/FieldInput";
 import { Avatar } from "../../../member/Avatar";
-import { LoanRequests } from "../../../member/LoanRequests";
 import { GroupResults } from "../../../member/GroupResults";
 import { Segmented } from "../../../member/finance/kit";
 import React from "react";
@@ -79,7 +78,6 @@ export default function MemberGroupInfo() {
             ]}
           />
           <GroupResults data={data} page={currentPage} refresh={version} onPage={setPage} />
-          {!data.selectedAccount && page === "projection" && !data.closeout && <LoanRequests key={data.group.id} data={data} closing />}
         </>
       ) : (
         <>
