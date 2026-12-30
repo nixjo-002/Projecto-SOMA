@@ -135,8 +135,8 @@ export type CashView = {
 export type ForecastMonth = {
   month: string; opening: number; income: number; expense: number;
   bank: number; ownBank: number; free: number; reserved: number; reservedDebt?: number;
-  savings: { name: string; amount: number }[];
-  movements: { description: string; date: string; amount: number; balance: number }[];
+  savings: { goalId?: string; name: string; amount: number }[];
+  movements: { futureSeries?: boolean; obligationId?: string; description: string; date: string; amount: number; balance: number }[];
   groups: { id: string; name: string; amount: number; details: { concept: string; amount: number }[] }[];
 };
 

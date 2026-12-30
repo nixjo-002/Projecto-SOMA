@@ -1,7 +1,7 @@
 import { fromCents, toCents } from '../common/money';
 import { paymentOccurrences } from './personal-planning';
 
-type Flow = { kind: 'income' | 'expense'; description: string; amount: string };
+type Flow = { id?: string; kind: 'income' | 'expense'; description: string; amount: string };
 export type Recurring = Flow & {
   partial_paid?: string;
   due_on: string | Date;
@@ -16,6 +16,7 @@ export type Collection = {
   amount: string;
 };
 type Goal = {
+  id?: string;
   name: string;
   plan: { remaining: number; perMonth: number | null; late: boolean };
 };
@@ -39,7 +40,7 @@ export function forecast(
   const entries = [
     ...plans
       .filter((p) => p.status === 'planned')
-      .map((p) => ({ ...p, date: dateKey(p.planned_on) })),
+      .map((p) => ({ ...p, date: dateKey(p.planned_on), futureSeries: false })),
     ...recurring.flatMap((p) =>
       paymentOccurrences(
         {
@@ -49,7 +50,7 @@ export function forecast(
         },
         today,
         until,
-      ).map((date, index) => ({ ...p, date,
+      ).map((date, index) => ({ ...p, date, futureSeries: index > 0,
         amount: index ? String(fromCents(toCents(p.amount) + toCents(p.partial_paid ?? 0))) : p.amount,
       })),
     ),
@@ -86,6 +87,7 @@ export function forecast(
         own += e.kind === 'income' ? cents : -cents;
         return {
           date: e.date,
+          ...(e.futureSeries ? { futureSeries: true, obligationId: e.id } : {}),
           description: e.description,
           amount: fromCents(e.kind === 'income' ? cents : -cents),
           balance: fromCents(own),
@@ -107,12 +109,12 @@ export function forecast(
       group.details.push({ concept: c.concept, amount: fromCents(amount) });
       groups.set(c.id, group);
     }
-    const savings = goals.flatMap(({ name, plan }, j) => {
+    const savings = goals.flatMap(({ id, name, plan }, j) => {
       if (plan.late || !plan.perMonth || !remaining[j]) return [];
       const amount = Math.min(remaining[j], toCents(plan.perMonth));
       remaining[j] -= amount;
       reserved += amount;
-      return [{ name, amount: fromCents(amount) }];
+      return [{ goalId: id, name, amount: fromCents(amount) }];
     });
     return {
       month: key,

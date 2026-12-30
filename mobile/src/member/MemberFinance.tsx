@@ -1,17 +1,18 @@
+import { agendaItems } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
-import { longDay, money, monthLong, plural } from "./format";
+import { longDay, money, monthLong, monthShort, plural } from "./format";
 import type { Dialog } from "./finance/forms";
-import type { AccountView, CashView, FlowBreakdown, FlowFields, Goal, MyFinance, Obligation, PersonalLoan, Plan, StatementRow } from "./finance/types";
+import type { AccountView, CashView, FlowBreakdown, FlowFields, Goal, MyFinance, PersonalLoan, StatementRow } from "./finance/types";
 import { Bar, Card, Empty, Row, s as ui } from "./ui";
 import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overview";
 import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { Chips, FinanceOwner, GhostButton, Segmented, Sheet } from "./finance/kit";
+import { Chips, FinanceOwner, GhostButton, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -460,120 +461,94 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
 }
 
 // ------------------------------------------------------------------ planes
-type Upcoming = { key: string; date: string; kind: "income" | "expense"; description: string; amount: number; repeats: boolean; plan?: Plan; obligation?: Obligation; goal?: Goal };
-
 const concepts: Record<string, string> = {
   fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos",
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
 function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; initialKind?: Props["agendaKind"] }) {
-  const [section, setSection] = useState<"month" | "agenda">("agenda");
-  const [index, setIndex] = useState(0);
+  const [period, setPeriod] = useState("");
+  const [details, toggle] = useState(false);
   const [expanded, expand] = useState("");
-  const m = data.outlook?.months[index];
-  return (
-    <>
-      <Segmented<"month" | "agenda"> value={section} onChange={setSection} options={[
-        { value: "agenda", label: "Agenda" }, { value: "month", label: "Proyección" },
-      ]} />
-      {section === "agenda" ? <Plans data={data} today={today} open={open} initialKind={initialKind} goals={goals} /> :
-        !m ? <Empty title="Proyección no disponible" text="Actualiza el panel con conexión." /> : (
-          <>
-            <Row style={{ justifyContent: "space-between" }}>
-              <Tap accessibilityLabel="Mes anterior" accessibilityRole="button" disabled={!index} onPress={() => setIndex(index - 1)} style={[st.monthArrow, !index && { opacity: 0.3 }]}>
-                <Ionicons name="chevron-back" size={22} color={brand.ink} />
-              </Tap>
-              <Text style={st.monthTitle}>{monthTitle(m.month)}</Text>
-              <Tap accessibilityLabel="Mes siguiente" accessibilityRole="button" disabled={index === 11} onPress={() => setIndex(index + 1)} style={[st.monthArrow, index === 11 && { opacity: 0.3 }]}>
-                <Ionicons name="chevron-forward" size={22} color={brand.ink} />
-              </Tap>
-            </Row>
-            <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
-              <Text style={ui.heroText}>¿Cuánto te quedaría al terminar el mes?</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={{ fontFamily: display, color: m.free < 0 ? "#FFC1B7" : "#FFFFFF", fontSize: 34 }}>{money(m.free)}</Text>
-              {[
-                ["Mi parte en banco", money(m.ownBank)],
-                ["Efectivo", money(data.cash_view?.cash ?? 0)],
-                ["Reservado para metas", reservedAmount(m.reserved)],
-                ["Deudas pendientes", reservedAmount(m.reservedDebt ?? 0)],
-              ].map(([label, value]) => (
-                <Row key={label} style={{ justifyContent: "space-between" }}>
-                  <Text style={[ui.heroText, { flex: 1 }]}>{label}</Text><Text style={ui.heroText}>{value}</Text>
-                </Row>
-              ))}
-              <Row style={{ justifyContent: "space-between", paddingTop: 10, borderTopWidth: 1, borderColor: "#ffffff40" }}>
-                <Text style={[ui.heroText, { flex: 1 }]}>Banco con grupos y SOMA</Text>
-                <Text style={{ color: brand.gold, fontWeight: "800" }}>{money(m.bank)}</Text>
-              </Row>
-            </View>
-            <Text style={ui.small}>Estimación con tus ingresos previstos, pagos pendientes y aportes a metas. No mueve dinero ni anticipa intereses.</Text>
-            <Row style={{ gap: 10 }}>
-              <ActionButton icon="arrow-up" label="Planear gasto" onPress={() => open({ type: "plan", kind: "expense", month: m.month })} />
-              <ActionButton icon="arrow-down" label="Planear ingreso" onPress={() => open({ type: "plan", kind: "income", month: m.month })} />
-            </Row>
-            <Card>
-              <Text style={ui.label}>Mi banco · desde {money(m.opening)}</Text>
-              {m.movements.some(v => v.balance < 0) ? <Text style={ui.fine}>Tu parte en banco queda en negativo durante el mes. Revisa las fechas de pago.</Text> : null}
-              <Row style={{ justifyContent: "space-between" }}>
-                <Text style={{ color: COLOR.income }}>Entra {money(m.income)}</Text>
-                <Text style={{ color: COLOR.expense }}>Sale {money(m.expense)}</Text>
-              </Row>
-              {m.movements.map((v,i) => <Line key={i} title={v.description} subtitle={`${longDay(v.date, today)} · saldo ${money(v.balance)}`} value={`${v.amount < 0 ? "−" : "+"}${money(Math.abs(v.amount))}`} color={v.amount < 0 ? COLOR.expense : COLOR.income} />)}
-              {m.savings.map((v,i) => <Line key={i} title={v.name} subtitle="Reserva sugerida para este mes" value={money(v.amount)} color={brand.gold} />)}
-              <GhostButton label="Confirmar o revisar pendientes" onPress={() => setSection("agenda")} />
-            </Card>
-            {data.linked_groups.length ? (
-              <Card>
-                <Text style={ui.label}>Cobros previstos de grupos</Text>
-                {m.groups.map(g => (
-                  <View key={g.id}>
-                    <Tap accessibilityRole="button" accessibilityState={{ expanded: expanded === g.id }} onPress={() => expand(expanded === g.id ? "" : g.id)}>
-                      <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose ⌃" : "Ver desglose ⌄"} color="#467FA3" value={`+${money(g.amount)}`} />
-                    </Tap>
-                    {expanded === g.id ? g.details.map(v => (
-                      <Row key={v.concept} style={{ justifyContent: "space-between", padding: 8 }}>
-                        <Text style={ui.small}>{concepts[v.concept] ?? v.concept}</Text><Text style={ui.label}>{money(v.amount)}</Text>
-                      </Row>
-                    )) : null}
-                  </View>
-                ))}
-                <Text style={ui.small}>{!m.groups.length ? "Sin cobros próximos registrados. " : ""}Solo cargos pendientes desde hoy. Sin multas futuras, atrasos ni salidas de caja. No se suman a tu dinero libre.</Text>
-              </Card>
-            ) : null}
-
-          </>
-        )}
-    </>
-  );
-}
-
-function Plans({ data, today, open, initialKind, goals }: { goals: boolean; initialKind?: Props["agendaKind"]; data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
+  const months = data.outlook?.months ?? [];
+  const m = months.find(month => month.month === period);
   const [kind, filter] = useState(initialKind);
   const [show, select] = useState(goals ? "goal" : "all");
   const block = data.goals;
-  const all: Upcoming[] = [
-    ...(block?.goals ?? []).map((goal) => ({ key: "g" + goal.id, date: goal.target_on ? dateOnly(goal.target_on) : "9999-12-31", kind: "expense" as const, description: goal.name, amount: Number(goal.target_amount), repeats: false, goal })),
-    ...data.obligations.map((o) => ({ key: `o${o.id}`, date: dateOnly(o.due_on), kind: o.kind, description: o.description, amount: Number(o.amount), repeats: o.frequency !== "one_time", obligation: o })),
-    ...(data.plans ?? []).filter((p) => p.status === "planned").map((p) => ({ key: `p${p.id}`, date: dateOnly(p.planned_on), kind: p.kind, description: p.description, amount: Number(p.amount), repeats: false, plan: p })),
-  ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const all = agendaItems(data, today, m);
+  const free = m?.free ?? block?.free;
+  const risk = m?.movements.find(v => v.balance < 0);
+  const choose = (month: string) => {
+    setPeriod(month);
+    toggle(false);
+    expand("");
+    filter(undefined);
+  };
   const items = all.filter(i => kind
     ? !i.goal && i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)
     : show === "all" || (i.goal ? show === "goal" : i.kind === show));
   return (
     <>
-      {block && (
-        <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
-          <Text style={ui.heroText}>{block.shortfall ? "Te falta cubrir" : "Libre para usar"}</Text>
-          <Text style={{ fontFamily: display, fontSize: 32, color: block.shortfall ? "#FFC1B7" : "#FFFFFF" }}>{money(block.shortfall || block.free)}</Text>
-          <Row style={{ gap: 12, borderTopWidth: 1, borderColor: "#ffffff40", paddingTop: 12 }}>
-            <View style={{ flex: 1 }}><Text style={ui.heroText}>Para deudas</Text><Text style={[ui.amount, { color: "#FFFFFF" }]}>{money(block.reservedDebt ?? 0)}</Text></View>
-            <View style={{ flex: 1 }}><Text style={ui.heroText}>En metas</Text><Text style={[ui.amount, { color: "#FFFFFF" }]}>{money(block.totalSaved)}</Text></View>
+      {!!months.length && (
+        <Row style={{ gap: 8 }}>
+          <Tap accessibilityRole="button" accessibilityLabel="Todas las fechas" accessibilityState={{ selected: !m }}
+            onPress={() => choose("")} style={[st.period, !m && st.periodOn]}>
+            <Ionicons name="calendar-outline" size={17} color={!m ? "white" : brand.forest} />
+            <Text style={[st.periodName, !m && st.periodTextOn]}>Todas</Text>
+          </Tap>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 7 }}>
+            {months.map(({ month }) => {
+              const active = month === m?.month;
+              return <Tap key={month} accessibilityRole="button" accessibilityState={{ selected: active }}
+                accessibilityLabel={monthTitle(month)} onPress={() => choose(month)} style={[st.period, active && st.periodOn]}>
+                <Text style={[st.periodName, active && st.periodTextOn]}>{monthShort(Number(month.slice(5)) - 1)}</Text>
+                <Text style={[ui.small, active && st.periodTextOn]}>{month.slice(0, 4)}</Text>
+              </Tap>;
+            })}
+          </ScrollView>
+        </Row>
+      )}
+      {free != null && (
+        <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 10 }}>
+          <Tap accessibilityRole="button" disabled={!m} accessibilityState={{ expanded: details }}
+            onPress={() => toggle(!details)} style={st.agendaBetween}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.heroText}>{m ? `${free < 0 ? "Faltaría" : "Libre estimado"} al cerrar ${monthTitle(m.month)}` : free < 0 ? "Te falta cubrir" : "Libre para usar hoy"}</Text>
+              <Text accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: display, fontSize: 32, color: free < 0 ? "#FFC1B7" : "#FFFFFF" }}>{money(Math.abs(free))}</Text>
+            </View>
+            {m && <Ionicons name={details ? "chevron-up-circle-outline" : "chevron-down-circle-outline"} size={26} color="white" />}
+          </Tap>
+          <Row style={{ gap: 12, borderTopWidth: 1, borderColor: "#ffffff40", paddingTop: 10 }}>
+            {[
+              [m ? "Por pagar" : "Para deudas", money(m?.expense ?? block?.reservedDebt ?? 0)],
+              [m ? "Por recibir" : "En metas", money(m?.income ?? block?.totalSaved ?? 0)],
+            ].map(([label, value]) => (
+              <View key={label} style={{ flex: 1 }}>
+                <Text style={ui.heroText}>{label}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.amount, { color: "#FFFFFF" }]}>{value}</Text>
+              </View>
+            ))}
           </Row>
+          {m && details && (
+            <>
+              {[
+                ["Mi banco al cierre", money(m.ownBank)],
+                ["Efectivo", money(data.cash_view?.cash ?? 0)],
+                ["Apartado en metas", reservedAmount(m.reserved)],
+                ["Para pagos posteriores", reservedAmount(m.reservedDebt ?? 0)],
+              ].map(([label, value]) => (
+                <Row key={label} style={st.agendaBetween}>
+                  <Text style={[ui.heroText, { flex: 1 }]}>{label}</Text><Text style={ui.heroText}>{value}</Text>
+                </Row>
+              ))}
+              <Text style={ui.heroText}>Incluye aportes sugeridos a metas. Los pagos del mes ya están descontados del banco estimado.</Text>
+            </>
+          )}
         </View>
       )}
+      {risk && <Text style={ui.fine}>El {longDay(risk.date, today)} tu parte del banco podría quedar en negativo. Revisa las fechas de pago.</Text>}
       <Row>
-        <ActionButton icon="add-circle-outline" label="Agregar a la agenda" onPress={() => open({ type: "plan", kind: show === "income" ? "income" : "expense", savingGoal: show === "goal" })} />
+        <ActionButton icon="add-circle-outline" label="Agregar a la agenda" onPress={() => open({ type: "plan", kind: show === "income" ? "income" : "expense", month: m?.month, savingGoal: show === "goal" })} />
       </Row>
       {kind ? <GhostButton label="Ver toda la agenda" onPress={() => filter(undefined)} /> :
         <Chips items={[{ key: "all", label: "Todo" }, { key: "expense", label: "Deudas" }, { key: "goal", label: "Metas" }, { key: "income", label: "Ingresos" }]} selected={show} onPick={select} />}
@@ -581,7 +556,17 @@ function Plans({ data, today, open, initialKind, goals }: { goals: boolean; init
         <Empty pose="calendar" title="Sin pendientes aquí" text="Agrega una deuda, una meta de ahorro o un ingreso previsto." />
       ) : (
         items.map((item) => {
-          if (item.goal) return <GoalCard key={item.key} goal={item.goal} today={today} open={open} />;
+          if (item.goal) return <GoalCard key={item.key} goal={item.goal} suggested={item.suggested} today={today} open={open} />;
+          if (item.future) return (
+            <Card key={item.key}>
+              <Line title={item.description} color={item.kind === "income" ? COLOR.income : COLOR.payable}
+                subtitle={`${longDay(item.date, today)} · ${item.kind === "income" ? "Ingreso previsto" : "Cuota prevista"}`}
+                value={`${item.kind === "income" ? "+" : "−"}${money(item.amount)}`} />
+              <Tap accessibilityRole="button" onPress={() => choose("")} style={{ paddingVertical: 10 }}>
+                <Text style={{ color: brand.forest, fontWeight: "700" }}>Ver vencimientos activos</Text>
+              </Tap>
+            </Card>
+          );
           const late = item.date < today;
           const income = item.kind === "income";
           const paid = Number((item.plan ?? item.obligation)?.partial_paid ?? 0);
@@ -624,12 +609,30 @@ function Plans({ data, today, open, initialKind, goals }: { goals: boolean; init
           );
         })
       )}
+      {m && details && m.groups.length > 0 && (
+        <Card>
+          <Text style={ui.label}>Cobros de grupos · fuera de tu dinero libre</Text>
+          {m.groups.map(g => (
+            <View key={g.id}>
+              <Tap accessibilityRole="button" accessibilityState={{ expanded: expanded === g.id }} onPress={() => expand(expanded === g.id ? "" : g.id)}>
+                <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose" : "Ver desglose"} color="#467FA3" value={`+${money(g.amount)}`} />
+              </Tap>
+              {expanded === g.id && g.details.map(v => (
+                <Row key={v.concept} style={st.agendaBetween}>
+                  <Text style={ui.small}>{concepts[v.concept] ?? v.concept}</Text><Text style={ui.label}>{money(v.amount)}</Text>
+                </Row>
+              ))}
+            </View>
+          ))}
+          <Text style={ui.small}>Banco con grupos y SOMA al cierre · {money(m.bank)}</Text>
+        </Card>
+      )}
     </>
   );
 }
 
 // ------------------------------------------------------------------ metas
-function GoalCard({ goal, today, open }: { goal: Goal; today: string; open: (dialog: Dialog) => void }) {
+function GoalCard({ goal, suggested, today, open }: { goal: Goal; suggested?: number; today: string; open: (dialog: Dialog) => void }) {
   const p = goal.plan;
   const pct = Math.round(p.progress * 100);
   return (
@@ -647,7 +650,7 @@ function GoalCard({ goal, today, open }: { goal: Goal; today: string; open: (dia
       <Bar pct={Math.min(pct, 100)} color={brand.gold} track="#EFE7D1" />
       <Text style={ui.text}>
         {money(p.saved)} de {money(Number(goal.target_amount))}
-        {!p.achieved && p.perMonth ? ` · aparta ${money(p.perMonth)} al mes` : ""}
+        {suggested ? ` · aporte sugerido ${money(suggested)}` : !p.achieved && p.perMonth ? ` · aparta ${money(p.perMonth)} al mes` : ""}
       </Text>
       {p.late ? <Text style={ui.fine}>La fecha ya pasó: puedes cambiarla en Editar.</Text> : null}
       <Row style={{ gap: 8, flexWrap: "wrap" }}>
@@ -772,6 +775,11 @@ function SmallButton({ label, onPress, primary, danger, wide }: { wide?: boolean
 }
 
 const st = StyleSheet.create({
+  period: { minWidth: 62, minHeight: 56, paddingHorizontal: 10, paddingVertical: 6, alignItems: "center", justifyContent: "center", backgroundColor: "white", borderRadius: 15, borderWidth: 1, borderColor: brand.line },
+  periodOn: { backgroundColor: brand.forest, borderColor: brand.forest },
+  periodName: { color: brand.ink, fontSize: 15, fontWeight: "700" },
+  periodTextOn: { color: "white" },
+  agendaBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   accountCard: { flex: 1, minHeight: 64, gap: 4, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "rgba(19,37,26,0.08)" },
   accountCardOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   accountValue: { fontFamily: display, fontSize: 19, color: brand.ink },

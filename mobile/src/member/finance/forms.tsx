@@ -232,12 +232,12 @@ const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes
 function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, plan }: Props & { initialKind: Kind; plan?: Plan }) {
   const [kind, setKind] = useState<Kind>(plan?.kind ?? initialKind);
   const [goal, setGoal] = useState(dialog.type === "plan" && !!dialog.savingGoal);
-  const [targetOn, setTargetOn] = useState("");
+  const first = dialog.type === "plan" && dialog.month && dialog.month > today.slice(0, 7) ? dialog.month + "-01" : today;
+  const [targetOn, setTargetOn] = useState(dialog.type === "plan" && dialog.month ? first : "");
   const [initial, setInitial] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("one_time");
   const [description, setDescription] = useState(plan?.description ?? "");
   const [amount, setAmount] = useState(plan ? String(Number(plan.amount)) : "");
-  const first = dialog.type === "plan" && dialog.month && dialog.month > today.slice(0, 7) ? dialog.month + "-01" : today;
   const [plannedOn, setPlannedOn] = useState(plan ? dateOnly(plan.planned_on) : first);
   const [categoryId, setCategoryId] = useState(plan?.category_id ?? "");
   const [notes, setNotes] = useState(plan?.notes ?? "");

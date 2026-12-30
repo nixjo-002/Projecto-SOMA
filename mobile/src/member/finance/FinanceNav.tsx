@@ -11,7 +11,7 @@ import { s as ui } from "../ui";
 export const financeTabs = [
   { id: "summary", label: "Resumen", icon: "pie-chart-outline" },
   { id: "movements", label: "Movimientos", icon: "swap-horizontal-outline" },
-  { id: "plans", label: "Planificar", icon: "calendar-outline" },
+  { id: "plans", label: "Agenda", icon: "calendar-outline" },
   { id: "more", label: "Más", icon: "grid-outline" },
 ] as const;
 

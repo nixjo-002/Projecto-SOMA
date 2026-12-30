@@ -110,3 +110,15 @@ it('proyecta solo el resto abonado y recupera el importe de las siguientes cuota
   expect(months[1]).toMatchObject({ expense: 7.32, reservedDebt: 12.32 });
   expect(months[2]).toMatchObject({ expense: 12.32, reservedDebt: 12.32 });
 });
+
+it('identifica repeticiones futuras sin duplicar la cuota activa y conserva la meta de cada aporte', () => {
+  const { months } = forecast('2026-12-22', balances, [], [{
+    id: 'weekly', description: 'Curso', amount: '9.50', partial_paid: '0.50',
+    due_on: '2026-12-23', frequency: 'weekly', kind: 'expense',
+  }], [{ id: 'g', name: 'Curso', plan: { remaining: 12, perMonth: 6, late: false } }], []);
+  expect(months[0].movements).toHaveLength(2);
+  expect(months[0].movements[0].futureSeries).toBeUndefined();
+  expect(months[0].movements[1]).toMatchObject({ date: '2026-12-30', amount: -10, futureSeries: true, obligationId: 'weekly' });
+  expect(months[1].savings).toEqual([{ goalId: 'g', name: 'Curso', amount: 6 }]);
+  expect(months[1].movements.every(m => m.futureSeries)).toBe(true);
+});
