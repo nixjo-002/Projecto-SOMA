@@ -97,3 +97,39 @@ it('separa multas de cuota, interés y multa congelada sin sumarlas dos veces', 
     expect(lines.find(l => l.concept === 'interest')).toMatchObject({ amount: 15, breakdown: [{ amount: 5 }] });
     expect(lines.find(l => l.concept === 'fine')).toMatchObject({ amount: 3, fine: 0, breakdown: [] });
 });
+
+it('distingue dos abonos el mismo día y conserva el desglose del pago mixto', () => {
+    const first = { id: 'a', at: '2027-01-02T02:00:00Z', kind: 'voucher' as const, amount: 5, fine: 0 };
+    const last = { ...first, id: 'b', amount: 7, fine: 2 };
+    const raw = [
+        { ...fee(0), status: 'partial', paid_amount: 12, fine_amount: 2, payment_entries: [first, last] },
+        { ...fee(0), id: 'g', type: 'adminFee', amount: 0.5, status: 'paid', paid_amount: 0.5,
+            payment_entries: [{ ...last, fine: 0, amount: 0.5 }] },
+    ];
+    const view = buildMemberGroupView({ ...input, raw });
+    expect(view.paid.map(p => [p.day, p.total])).toEqual([['2027-01-01', 5], ['2027-01-01', 7.5]]);
+    expect(view.paid[1].lines[0]).toMatchObject({ amount: 5, fine: 2 });
+    expect(view.due.groups[0].lines[0]).toMatchObject({ original: 20, applied: 10, amount: 10 });
+    expect(view.months[0].lines.find(l => l.id === '0')).toMatchObject({ paid: 10, finePaid: 2, pending: 10 });
+});
+
+it('respeta las transferencias y no duplica cobros sin respaldo completo ni anulados', () => {
+    const entry = { id: 't', at: '2027-01-10T17:00:00Z', kind: 'transfer' as const, amount: 8, fine: 0 };
+    const charge = { ...fee(0), status: 'partial', paid_amount: 8, payment_entries: [entry] };
+    const history = (paid_amount: number) => buildMemberGroupView({ ...input, raw: [{ ...charge, paid_amount }] }).paid;
+    expect(history(8)).toMatchObject([{ source: 'transfer', total: 8 }]);
+    expect(history(12)).toMatchObject([{ source: 'summary', total: 12 }]);
+    expect(history(0)).toEqual([]);
+});
+
+it('un anticipo de capital y una multa pagada no se suman otra vez al saldo del préstamo', () => {
+    const raw = ['loan_capital', 'loan_interest'].map((type, i) => ({
+        ...fee(0), id: String(i), loan_id: 'l', type, amount: i ? 20 : 100, status: 'partial',
+        paid_amount: i ? 7 : 40, fine_amount: i ? 2 : 0, period: '2027-09', due_date: '2027-09-16T04:59:59.999Z',
+        payment_entries: [{ id: 'v', kind: 'voucher' as const, at: '2027-09-10T17:00:00Z', amount: i ? 7 : 40, fine: i ? 2 : 0 }],
+    }));
+    const view = buildMemberGroupView({ ...input, raw, loans: [{ id: 'l', amount: 400, interest_rate: 5 }],
+        config: { loans: { fineType: 'none' } }, now: new Date('2027-09-12T15:00:00Z') });
+    expect(view.loans[0].installments[0]).toMatchObject({ total: 120, applied: 45, finePaid: 2, pending: 75, status: 'partial' });
+    expect(view.paid).toMatchObject([{ total: 47 }]);
+});

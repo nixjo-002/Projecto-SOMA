@@ -105,20 +105,25 @@ function YearCard({ data, selected, onSelect }: { data: MemberGroupView; selecte
           <Text style={ui.label}>{periodName(detail.period).replace(/^./, (c) => c.toUpperCase())}</Text>
           {detail.lines.length === 0 ? <Text style={ui.text}>Este mes no tiene valores.</Text> : null}
           {detail.lines.map((line) => (
-            <Row key={line.id} style={{ justifyContent: "space-between" }}>
-              <Row style={{ flex: 1 }}>
+            <View key={line.id} style={{ gap: 4 }}>
+              <Row>
                 <Dot color={line.color} />
-                <Text style={ui.text}>{line.label}</Text>
+                <Text style={[ui.text, { flex: 1 }]}>{line.label}</Text>
+                {line.status === "paid" ? (
+                  <>
+                    <Text style={ui.label}>{money(line.paid)}</Text>
+                    <Ionicons name="checkmark-circle" size={18} color="#2E7D4F" accessibilityLabel="pagado" />
+                  </>
+                ) : (
+                  <Text style={[ui.label, { color: "#B42318" }]}>Falta {money(line.pending)}</Text>
+                )}
               </Row>
-              {line.status === "paid" ? (
-                <Row style={{ gap: 4, flexShrink: 0 }}>
-                  <Text style={ui.label}>{money(line.paid)}</Text>
-                  <Ionicons name="checkmark-circle" size={18} color="#2E7D4F" accessibilityLabel="pagado" />
-                </Row>
-              ) : (
-                <Text style={[ui.label, { flexShrink: 0, color: "#B42318" }]}>Falta {money(line.pending)}</Text>
+              {line.status !== "paid" && line.paid > 0 && (
+                <Text style={ui.small}>Abonado {money(line.paid)} de {money(line.amount)}</Text>
               )}
-            </Row>
+              {!!line.finePaid && <FineReceipt fine={line.finePaid} base={line.paid} />}
+              {!!line.finePending && <Text style={ui.small}>El saldo incluye {money(line.finePending)} de multa.</Text>}
+            </View>
           ))}
         </View>
       ) : (
@@ -137,13 +142,20 @@ function LineRow({ line, showDue }: { line: ChargeLine; showDue: boolean }) {
         <Text style={ui.label}>{line.label}</Text>
         <Text style={ui.small}>
           {periodName(line.period)}
-          {line.partial ? " · ya abonaste una parte" : ""}
         </Text>
+        {line.partial && <Text style={[ui.small, { color: brand.forest, fontWeight: "700" }]}>
+          {line.applied != null && line.original != null
+            ? `Abonado ${money(line.applied)} de ${money(line.original)}`
+            : "Abono parcial"}
+        </Text>}
         {line.fine > 0 ? <Text style={ui.small}>Sin multa {money(line.pendingBase)}</Text> : showDue && line.daysOverdue > 0 && line.concept !== "fine" ? (
           <Text style={ui.small}>Venció el {shortDay(line.dueDay)} · sin multa</Text>
         ) : null}
       </View>
-      <Text style={ui.amount}>{money(line.amount)}</Text>
+      <View style={{ alignItems: "flex-end" }}>
+        {line.partial && <Text style={ui.small}>Falta</Text>}
+        <Text style={ui.amount}>{money(line.amount)}</Text>
+      </View>
     </View>
   );
 }
@@ -182,10 +194,12 @@ function PaidList({ data }: { data: MemberGroupView }) {
           <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
             <Row style={{ flex: 1 }}>
               <Ionicons name="checkmark-circle" size={20} color="#2E7D4F" />
-              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{group.day ? `Pagado el ${longDay(group.day, data.today)}` : periodName(group.period)}</Text>
+              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{group.source === "summary" ? "Acumulado" : group.source === "transfer" ? "Transferencia" : "Pago"}
+                {group.day ? ` · ${longDay(group.day, data.today)}` : ` · ${periodName(group.period)}`}</Text>
             </Row>
             <Text style={st.total}>{money(group.total)}</Text>
           </Row>
+          {group.source === "summary" && <Text style={ui.small}>Sin detalle de abonos individuales.</Text>}
           {group.lines.map((line) => (
             <View key={line.id} style={st.line}>
               <View style={[st.tag, { backgroundColor: line.color }]} />
@@ -197,7 +211,10 @@ function PaidList({ data }: { data: MemberGroupView }) {
                 </Text>
                 {line.concept === "fine" ? <FineReceipt fine={line.amount} /> : line.fine > 0 ? <FineReceipt fine={line.fine} base={line.amount} /> : null}
               </View>
-              <Text style={ui.amount}>{money(line.amount)}</Text>
+              <View style={{ alignItems: "flex-end" }}>
+                {line.fine > 0 && <Text style={ui.small}>Sin multa</Text>}
+                <Text style={ui.amount}>{money(line.amount)}</Text>
+              </View>
             </View>
           ))}
         </Card>

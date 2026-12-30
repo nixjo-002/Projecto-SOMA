@@ -9,6 +9,8 @@ export type ChargeLine = {
   period: string;
   dueDay: string;
   amount: number;
+  original?: number;
+  applied?: number;
   pendingBase: number;
   fine: number;
   daysOverdue: number;
@@ -20,6 +22,7 @@ export type ChargeLine = {
 export type CompositionPart = { key: string; label: string; color: string; amount: number };
 export type DueGroup = { key: string; overdue: boolean; dueDay: string | null; total: number; composition: CompositionPart[]; lines: ChargeLine[] };
 export type PaidGroup = {
+  source?: "voucher" | "transfer" | "summary";
   key: string;
   day: string | null;
   period: string;
@@ -33,7 +36,7 @@ export type Month = {
   total: number;
   paid: number;
   pending: number;
-  lines: { id: string; label: string; color: string; amount: number; paid: number; pending: number; status: string }[];
+  lines: { id: string; label: string; color: string; amount: number; paid: number; finePaid?: number; finePending?: number; pending: number; status: string }[];
 };
 export type MemberLoan = {
   id: string;
@@ -51,7 +54,7 @@ export type MemberLoan = {
   interestLeft: number;
   installmentsLeft: number;
   overdueInstallments: number;
-  installments: { period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; fine?: number; daysOverdue?: number; growth?: number; breakdown?: {label:string; formula:string; amount:number}[]; status: string }[];
+  installments: { period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; applied?: number; finePaid?: number; fine?: number; daysOverdue?: number; growth?: number; breakdown?: {label:string; formula:string; amount:number}[]; status: string }[];
 };
 export type GroupRule = { key: string; badge: string; title: string; text: string };
 export type MemberCloseout = {

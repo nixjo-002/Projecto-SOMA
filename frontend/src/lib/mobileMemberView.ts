@@ -26,6 +26,8 @@ export interface MobileChargeLine {
     period: string;
     dueDay: string;
     amount: number;       // lo que hay que pagar hoy (base pendiente + multa viva)
+    original: number;
+    applied: number;
     pendingBase: number;
     fine: number;
     daysOverdue: number;
@@ -52,7 +54,7 @@ export interface MobileMonth {
     total: number;
     paid: number;
     pending: number;
-    lines: Array<{ id: string; label: string; color: string; amount: number; paid: number; pending: number; status: string }>;
+    lines: Array<{ id: string; label: string; color: string; amount: number; paid: number; finePaid: number; finePending: number; pending: number; status: string }>;
 }
 
 export interface MobileLoan {
@@ -71,7 +73,7 @@ export interface MobileLoan {
     interestLeft: number;
     installmentsLeft: number;
     overdueInstallments: number;
-    installments: Array<{ period: string; label: string; dueDay: string; capital: number; interest: number; total: number; pending: number; fine: number; daysOverdue: number; growth: number; breakdown: FineStep[]; status: string }>;
+    installments: Array<{ period: string; label: string; dueDay: string; capital: number; interest: number; total: number; applied?: number; finePaid?: number; pending: number; fine: number; daysOverdue: number; growth: number; breakdown: FineStep[]; status: string }>;
 }
 
 function receiptDetail(member: NonNullable<MemberCloseout['member']>, thresholdPercent: number) {
@@ -122,7 +124,7 @@ export interface MobileMemberGroupView {
         next: { dueDay: string; total: number; count: number } | null;
         groups: MobileDueGroup[];
     };
-    paid: PaidGroup[];
+    paid: MemberPayment[];
     year: number;
     months: MobileMonth[];
     loans: MobileLoan[];
@@ -131,11 +133,51 @@ export interface MobileMemberGroupView {
     closeout: MobileCloseout | null;
 }
 
+type MemberPayment = PaidGroup & { source: 'voucher' | 'transfer' | 'summary' };
+
+// Only replace a charge's accumulated balance when every cent has supporting entries.
+function paymentHistory(charges: EnrichedCharge[]): MemberPayment[] {
+    const cents = (value: number) => Math.round(value * 100);
+    const payments = new Map<string, MemberPayment>();
+    const fallback: EnrichedCharge[] = [];
+    for (const charge of charges) {
+        const entries = charge.payment_entries;
+        const paid = cents(charge.paidNum);
+        const fine = cents(Number(charge.fine_amount) || 0);
+        if (!paid && !fine) continue;
+        if (!entries?.length || entries.some(e => !e.id || !Number.isFinite(Date.parse(e.at)) ||
+            e.amount <= 0 || e.fine < 0 || e.fine > e.amount) ||
+            entries.reduce((sum, e) => sum + cents(e.amount), 0) !== paid + fine ||
+            entries.reduce((sum, e) => sum + cents(e.fine), 0) !== fine) {
+            fallback.push(charge);
+            continue;
+        }
+        const meta = CONCEPTS[charge.conceptKey];
+        for (const entry of entries) {
+            const key = entry.kind + ':' + entry.id;
+            const payment: MemberPayment = payments.get(key) ?? {
+                key, source: entry.kind, day: ecuadorDay(entry.at), period: charge.period, total: 0, lines: [],
+            };
+            payment.lines.push({
+                id: charge.id + ':' + payment.lines.length, concept: charge.conceptKey,
+                label: charge.shownLabel ?? meta.label, color: meta.color, period: charge.period,
+                amount: roundMoney(entry.amount - entry.fine), fine: entry.fine,
+                partial: entries.length > 1 || charge.liveStatus !== 'paid',
+            });
+            payment.total = roundMoney(payment.total + entry.amount);
+            payments.set(key, payment);
+        }
+    }
+    const summaries = buildPaidHistory(fallback).map(group => ({ ...group, source: 'summary' as const }));
+    return [...payments.values(), ...summaries].sort((a, b) =>
+        (b.day ?? b.period).localeCompare(a.day ?? a.period) || a.key.localeCompare(b.key));
+}
+
 function chargeLine(c: EnrichedCharge, config: unknown, tomorrow: EnrichedCharge[], now: Date): MobileChargeLine {
     const meta = CONCEPTS[c.conceptKey];
     return {
         id: c.id, concept: c.conceptKey, label: c.shownLabel ?? meta.label, color: meta.color, period: c.period,
-        dueDay: ecuadorDay(c.shownDue ?? c.due_date), amount: c.totalPending, pendingBase: c.pendingBase, fine: c.fine,
+        dueDay: ecuadorDay(c.shownDue ?? c.due_date), amount: c.totalPending, original: c.amountNum, applied: c.paidNum, pendingBase: c.pendingBase, fine: c.fine,
         breakdown: fineSteps([c], config), growth: fineGrowthPerDay([c], () => tomorrow, now),
         daysOverdue: c.daysOverdue, partial: c.paidNum > 0 && c.liveStatus !== 'paid', status: c.liveStatus,
     };
@@ -153,6 +195,8 @@ function loanView(loan: LoanView, charges: EnrichedCharge[], tomorrow: EnrichedC
         installments: loan.installments.map((i) => {
             const parts = mine.filter(c => c.period === i.period);
             return {
+                applied: roundMoney(parts.reduce((sum, c) => sum + c.paidNum, 0)),
+                finePaid: roundMoney(parts.reduce((sum, c) => sum + Number(c.fine_amount || 0), 0)),
                 breakdown: fineSteps(parts, config),
                 fine: roundMoney(parts.reduce((sum, c) => sum + c.fine, 0)),
                 daysOverdue: Math.max(0, ...parts.map(c => c.daysOverdue)),
@@ -233,13 +277,13 @@ export function buildMemberGroupView(input: {
             next: due.next,
             groups: due.groups.map((g) => ({ key: g.key, overdue: g.overdue, dueDay: g.dueDay, total: g.total, composition: dueComposition(g.lines), lines: g.lines.map((l) => chargeLine(l.charge, config, tomorrow, now)) })),
         },
-        paid: buildPaidHistory(charges),
+        paid: paymentHistory(charges),
         year,
         months: months.map((m) => ({
             index: m.index, period: m.period, state: m.state, total: m.total, paid: m.paid, pending: m.pending,
             lines: m.charges.map((c) => {
                 const meta = CONCEPTS[c.conceptKey];
-                return { id: c.id, label: c.shownLabel ?? meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
+                return { id: c.id, label: c.shownLabel ?? meta.label, color: meta.color, amount: c.amountNum, paid: c.paidNum, finePaid: Number(c.fine_amount || 0), finePending: c.fine, pending: c.liveStatus === 'paid' ? 0 : c.totalPending, status: c.liveStatus };
             }),
         })),
         loans: buildLoanViews(loans, charges).map(loan => loanView(loan, charges, tomorrow, now, config)),

@@ -26,6 +26,7 @@ export type ChargeType =
 export type LiveStatus = 'paid' | 'partial' | 'overdue' | 'pending';
 
 export interface RawCharge {
+    payment_entries?: { id: string; kind: 'voucher' | 'transfer'; at: string; amount: number; fine: number }[] | null;
     rules_config?: import('@/utils/financialUtils').FineRules;
     id: string;
     type: ChargeType | string;

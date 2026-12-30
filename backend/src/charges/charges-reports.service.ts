@@ -1275,7 +1275,20 @@ export class ChargesReportsService {
 
     async getChargesByUserInGroup(userId: string, groupId: string) {
         const result = await this.db.query(
-            `SELECT c.*, g.name as group_name
+            `SELECT c.*, g.name as group_name,
+                (SELECT json_agg(json_build_object(
+                    'id', m.id, 'kind', m.kind, 'at', m.paid_on AT TIME ZONE 'UTC',
+                    'amount', m.amount, 'fine', coalesce(m.fine, 0)
+                ) ORDER BY m.paid_on, m.id)
+                 FROM (
+                    SELECT v.id, 'voucher' AS kind, v.date AS paid_on, a.amount, a.fine_amount AS fine
+                    FROM voucher_allocations a JOIN vouchers v ON v.id = a.voucher_id
+                    WHERE a.charge_id = c.id AND v.group_id = c.group_id
+                    UNION ALL
+                    SELECT t.id, 'transfer', t.date, t.amount, t.fine_amount
+                    FROM internal_transfers t
+                    WHERE t.to_charge_id = c.id AND t.to_user_id = c.user_id AND t.group_id = c.group_id
+                 ) m) AS payment_entries
              FROM charges c
              LEFT JOIN savings_groups g ON c.group_id = g.id
              WHERE c.user_id = $1 AND c.group_id = $2

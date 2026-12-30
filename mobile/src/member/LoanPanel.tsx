@@ -1,3 +1,4 @@
+import { FineReceipt } from "./FineReceipt";
 import { LoanFine } from "./LoanFine";
 import { api } from "../api";
 import { useSession } from "../sessionContext";
@@ -351,12 +352,16 @@ function LoanDetail({
                   )[row.status] ?? "Pendiente"}
                 </Text>
                 <Text style={st.figure}>
-                  {money(row.status === "overdue" ? row.pending : row.total)}
+                  {money(row.status === "paid" ? row.total : row.pending)}
                 </Text>
               </Row>
               <Text style={s.small}>
                 Capital {money(row.capital)} · Interés {money(row.interest)}
               </Text>
+              {row.status !== "paid" && !!row.applied && (
+                <Text style={s.label}>Abonado {money(row.applied)} de {money(row.total)}</Text>
+              )}
+              {!!row.finePaid && <FineReceipt fine={row.finePaid} base={row.applied} />}
               {row.status === "overdue" && (row.fine ?? 0) > 0 ? (
                 <LoanFine
                   compact
@@ -366,10 +371,10 @@ function LoanDetail({
                   offline={offline}
                 />
               ) : (
-                row.pending > 0 &&
+                !row.applied && row.pending > 0 &&
                 row.pending !== row.total && (
                   <Text style={s.fine}>
-                    Por pagar con ajustes {money(row.pending)}
+                    Cuota original {money(row.total)}
                   </Text>
                 )
               )}
