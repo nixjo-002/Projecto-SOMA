@@ -11,8 +11,12 @@ export function cashMonth(data: CashView, selection?: string) {
   return data.months.find(m => m.period === selection) ?? data.months.find(m => m.period === base);
 }
 
+// Hermes puede preparar las reglas del idioma en cada llamada a localeCompare.
+let names: Intl.Collator | undefined;
+
 export function cashRows(data: CashView, filter: CashFilter, period?: string) {
   if (!period) return filterCash(data.members, "", filter === "overdue" || filter === "clear" ? filter : "all");
+  const compare = (names ??= new Intl.Collator("es")).compare;
   const rank = (p?: CashPeriod) => !p ? 4 : p.overdue ? 0 : !p.pending ? 3 : p.applied ? 1 : 2;
   return data.members.filter(row => {
     const p = row.periods?.[period];
@@ -20,7 +24,7 @@ export function cashRows(data: CashView, filter: CashFilter, period?: string) {
     if (filter === "partial") return !!p?.pending && p.applied > 0;
     if (filter === "complete") return !!p && !p.pending;
     return true;
-  }).sort((a, b) => rank(a.periods?.[period]) - rank(b.periods?.[period]) || a.name.localeCompare(b.name, "es"));
+  }).sort((a, b) => rank(a.periods?.[period]) - rank(b.periods?.[period]) || compare(a.name, b.name));
 }
 
 export function periodDetail(p?: CashPeriod) {

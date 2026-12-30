@@ -57,3 +57,16 @@ it("resume cada estado en una línea sin mostrar todo el historial", async () =>
   expect(rowStatus({ ...partial, applied: 10 })).toBe("Abono · $10.00");
   expect(rowStatus({ ...partial, overdue: 5 })).toBe("Parcial · En mora");
 });
+
+it("ordena por estado y luego por apellido en español sin modificar el listado original", () => {
+  const row = data.members[0];
+  const members = ["Ochoa", "Ñúñez", "Núñez", "Álvarez"].map(name => ({ ...row, name }));
+  members.push({ ...row, name: "Zamora", periods: { "2027-01": { ...partial, overdue: 10 } } });
+  const group = { ...data, members };
+  for (const period of ["2027-01", "2027-02", "2027-01"]) {
+    const names = cashRows(group, "all", period).map(member => member.name);
+    const sorted = ["Álvarez", "Núñez", "Ñúñez", "Ochoa"];
+    expect(names).toEqual(period === "2027-01" ? ["Zamora", ...sorted] : [...sorted, "Zamora"]);
+  }
+  expect(members[0].name).toBe("Ochoa");
+});
