@@ -1,5 +1,5 @@
 import { forecast, type Collection, type Recurring } from './personal-forecast';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateProfileDto, CreateTransactionDto } from './dto/personal.dto';
 import { CreateRecurrenceDto, LinkGroupDto, SetPersonalCategoryBudgetDto } from './dto/personal.dto';
@@ -112,7 +112,9 @@ export class PersonalManagementService {
                 VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE
                 SET opening_balance = EXCLUDED.opening_balance, opening_balance_date = EXCLUDED.opening_balance_date,
                     is_active = true, updated_at = NOW()
+                WHERE NOT personal_profiles.is_active
                 RETURNING *`, [userId, dto.openingBalance, dto.openingBalanceDate]);
+            if (!profile.rowCount) throw new ConflictException('La gestión ya está activa. Actualiza la lista de cuentas.');
             for (const [kind, name, color] of DEFAULT_CATEGORIES) {
                 await client.query(`INSERT INTO personal_categories (user_id, kind, name, color) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, kind, name) DO NOTHING`, [userId, kind, name, color]);
             }
