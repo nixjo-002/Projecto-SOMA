@@ -221,3 +221,10 @@ it('limita la entrega de sesión a las herramientas de Caja que todavía usan la
     expect(groupAdminTarget(base + name)).toBeNull();
   }
 });
+
+it('permite abrir el cierre anual sin aceptar otros destinos de Reportes', async () => {
+  const path = '/admin/groups/sol?tab=reportes&view=closeout';
+  expect((await mobileSession(request(path))).status).toBe(303);
+  expect(managementTarget(path + '&redirect=otro')).toBe(false);
+  expect(managementTarget(path + '-otro')).toBe(false);
+});

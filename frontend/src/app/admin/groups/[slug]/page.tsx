@@ -32,6 +32,7 @@ const tabSkeleton = <TabSkeleton />;
 const OverviewTab = lazyComponent(() => import('@/components/admin/groups/[slug]/OverviewTab'), tabSkeleton);
 const LoansTab = lazyComponent(() => import('@/components/admin/groups/[slug]/LoansTab'), tabSkeleton);
 const PagosTab = lazyComponent(() => import('@/components/admin/groups/[slug]/PagosTab'), tabSkeleton);
+const AnnualReport = lazyComponent(() => import('@/components/admin/groups/[slug]/AnnualCloseoutTab'), tabSkeleton);
 const ReportsTab = lazyComponent(() => import('@/components/admin/groups/[slug]/ReportsTab'), tabSkeleton);
 const GroupConfigTab = lazyComponent(() => import('@/components/admin/groups/[slug]/GroupConfigTab'), tabSkeleton);
 const MemberReportPanel = lazyComponent(() => import('@/components/admin/groups/[slug]/MemberReportPanel'), tabSkeleton);
@@ -251,6 +252,8 @@ export default function GroupDetailPage() {
                         />
                     ) : activeTab === 'capital' ? (
                         <CapitalTab groupId={group.id} />
+                    ) : activeTab === 'reportes' && searchParams.get('view') === 'closeout' ? (
+                        <AnnualReport groupId={group.id} cycleYear={group.cycle_year} onOpenSuspensionDetails={openSuspensionDetails} showInterest={enabledModules.includes('loans')} />
                     ) : activeTab === 'reportes' ? (
                         <ReportsTab
                             groupId={group.id}

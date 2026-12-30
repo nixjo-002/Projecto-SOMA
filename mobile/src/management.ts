@@ -96,12 +96,19 @@ export function managementLocation(url: string, origin: string) {
   }
 }
 
+export function nativeReportSlug(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group || location.tab !== "reportes") return null;
+  const query = new URLSearchParams(location.path.split("?")[1]);
+  return query.has("member") || query.get("view") === "closeout" ? null : location.group;
+}
+
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
   if (isCashTools(location) && new URLSearchParams(location.path.split("?")[1]).has("tool")) return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (location.tab === "capital") return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (isCashTools(location) || location.pay || location.review) return groupPath(location.group, "pagos");
   const query = new URLSearchParams(location.path.split("?")[1]);
+  if (location.tab === "reportes" && query.get("view") === "closeout") return groupPath(location.group, "reportes");
   if (query.has("member")) {
     return groupPath(location.group, location.tab === "reportes" || location.tab === "pagos" ? location.tab : "overview");
   }

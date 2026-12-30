@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -187,4 +187,13 @@ it("el menú y los eventos son nativos y vuelven al mes seleccionado", () => {
     expect(groupBackPath(at(menu + "&tool=" + tool))).toBe(menu);
   }
   expect(groupBackPath(at(menu))).toBe(groupPath("sol", "pagos"));
+});
+
+it("abre Reportes nativo sin interceptar la ficha ni el cierre anual", () => {
+  const root = groupPath("sol", "reportes");
+  const at = (suffix: string) => managementLocation(origin + root + suffix, origin);
+  expect(nativeReportSlug(at(""))).toBe("sol");
+  expect(nativeReportSlug(at("&member=abc"))).toBeNull();
+  expect(nativeReportSlug(at("&view=closeout"))).toBeNull();
+  expect(groupBackPath(at("&view=closeout"))).toBe(root);
 });

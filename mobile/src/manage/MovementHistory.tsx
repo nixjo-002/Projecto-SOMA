@@ -62,11 +62,12 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
 }
 
 type Props = MovementContext & {
+  backLabel?: string;
   initial?: MovementSelection;
   message: React.ReactNode;
   remember: (selection: MovementSelection) => void;
   today: string; onClose: () => void; children?: React.ReactNode };
-export function MovementHistory({ initial, remember, message, today, onClose, children, ...context }: Props) {
+export function MovementHistory({ backLabel = "Volver a Caja", initial, remember, message, today, onClose, children, ...context }: Props) {
   const { session, slug, onSessionEnd } = context;
   const insets = useSafeAreaInsets();
   const [data, show] = useState<Statement>();
@@ -119,7 +120,7 @@ export function MovementHistory({ initial, remember, message, today, onClose, ch
       <View style={{ flex: 1, backgroundColor: brand.paper, paddingTop: insets.top + 6 }}>
         <View style={{ paddingHorizontal: 16, gap: 10 }}>
           <Row>
-            <Tap accessibilityRole="button" accessibilityLabel="Volver a Caja" onPress={onClose} style={{ paddingVertical: 12, paddingRight: 10 }}>
+            <Tap accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={{ paddingVertical: 12, paddingRight: 10 }}>
               <Ionicons name="arrow-back" size={24} color={brand.forest} />
             </Tap>
             <Text style={{ flex: 1, fontFamily: display, color: brand.ink, fontSize: 23 }}>Movimientos</Text>

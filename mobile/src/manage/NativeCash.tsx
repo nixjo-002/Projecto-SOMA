@@ -453,7 +453,7 @@ function Badge({ text }: { text: string }) {
   );
 }
 
-function MemberSheet({
+export function MemberSheet({
   period,
   session,
   slug,

@@ -1,3 +1,4 @@
+import {mobileReports,reportRead,reportWrite} from './mobileReports';
 import { mobilePortfolio } from './mobilePortfolio';
 import { mobileActivities } from './mobileActivities';
 import { adminFeePayoutConfigBody } from './apiPayloads';
@@ -895,6 +896,27 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json(await upstream(`/receipt-review/${intake}/dismiss`, { method: 'PATCH', body: JSON.stringify(reason ? { reason } : {}) }));
       }
       return json({ message: 'Operación no disponible.' }, 404);
+    }
+    if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
+        && parts[3] === 'reports' && parts.length === 5) {
+      const action = parts[4];
+      const list = reportRead.includes(action);
+      if (!(list && request.method === 'GET') && !(request.method === 'POST' && reportWrite.includes(action)))
+        return json({ message: 'Operación no disponible.' }, 405);
+      let input: unknown = {};
+      if (!list) {
+        try {
+          input = await readJsonLimited(request, 131072);
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+        if (!input || typeof input !== 'object' || Array.isArray(input)) return json({message:'Revisa el reporte.'},400);
+      }
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const result = await mobileReports(group, action, input as Record<string,unknown>, upstream);
+      return json(result.data, result.status);
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
         && parts[3] === 'portfolio' && parts.length === 5) {
