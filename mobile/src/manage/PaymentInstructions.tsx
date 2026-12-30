@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import { api, type Session } from "../api";
 import { FieldInput } from "../components/FieldInput";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
-import { Field, FormError, PrimaryButton, Sheet } from "../member/finance/kit";
+import { Field, FormError, GhostButton, PrimaryButton, Sheet } from "../member/finance/kit";
 import { s } from "../member/ui";
 import { sessionEndMessage } from "../member/useMemberGroup";
 import type { Services } from "./services";
@@ -26,12 +26,12 @@ export function PaymentInstructions({
   const [dialog, show] = useState<SomaDialogSpec | null>(null);
   const lock = useRef(false);
   const instructions = value.trim();
-  async function save() {
+  async function save(text: string) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
-      await api("manage/services/instructions", session, { revision: settings.revision, instructions });
+      await api("manage/services/instructions", session, { revision: settings.revision, instructions: text });
       done();
     } catch (e) {
       if (sessionEndMessage(e)) onSessionEnd();
@@ -45,7 +45,7 @@ export function PaymentInstructions({
     <Sheet
       visible
       title="Cómo pagar a SOMA"
-      subtitle="Visible para los socios en todos los planes individuales"
+      subtitle="Datos que verá el cliente al contratar"
       onClose={close}
       busy={busy}
     >
@@ -62,25 +62,42 @@ export function PaymentInstructions({
         />
       </Field>
       <Text style={s.small}>
-        Incluye solo los datos necesarios para recibir pagos. Si dejas el texto vacío se detienen las nuevas
-        contrataciones. Las renovaciones y solicitudes enviadas siguen disponibles.
+        Publica solo los datos necesarios para recibir pagos. Los verán los clientes de todos los planes
+        individuales.
       </Text>
       {!!error && <FormError text={error} />}
       <PrimaryButton
         label="Revisar instrucciones"
-        disabled={instructions === settings.instructions}
+        disabled={!instructions || instructions === settings.instructions.trim()}
         busy={busy}
         onPress={() =>
           show({
-            title: instructions ? "¿Publicar estas instrucciones?" : "¿Pausar nuevas contrataciones?",
-            message: instructions || "Se ocultarán las instrucciones de pago.",
+            title: "¿Publicar estas instrucciones?",
+            message: instructions,
             actions: [
               { label: "Volver", tone: "cancel" },
-              { label: instructions ? "Publicar" : "Pausar", onPress: save },
+              { label: "Publicar", onPress: () => save(instructions) },
             ],
           })
         }
       />
+      {!!settings.instructions.trim() && (
+        <GhostButton
+          label="Pausar nuevas contrataciones"
+          disabled={busy}
+          onPress={() =>
+            show({
+              title: "¿Pausar nuevas contrataciones?",
+              message:
+                "Se borrarán los datos de pago publicados. Para volver a aceptar clientes tendrás que publicarlos otra vez. Las renovaciones y solicitudes enviadas seguirán disponibles.",
+              actions: [
+                { label: "Volver", tone: "cancel" },
+                { label: "Pausar contrataciones", tone: "danger", onPress: () => save("") },
+              ],
+            })
+          }
+        />
+      )}
       <SomaDialog spec={dialog} onClose={() => show(null)} />
     </Sheet>
   );

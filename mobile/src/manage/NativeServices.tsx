@@ -1,3 +1,4 @@
+import { ServicePlans } from "./ServicePlans";
 import { ServiceClients, ServiceIcon } from "./ServiceClients";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -16,7 +17,6 @@ import { Card, s, Eyebrow } from "../member/ui";
 import { sessionEndMessage } from "../member/useMemberGroup";
 import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import {
-  conversions,
   benefit,
   type Offer,
   paymentOptions,
@@ -35,7 +35,7 @@ type Props = {
   onGroup: (slug: string) => void;
 };
 type Selection = { id: string; review?: Review };
-type Tab = "collections" | "summary" | "users";
+type Tab = "collections" | "plans" | "users";
 const date = (day: string) => day.split("-").reverse().join("/");
 const term = (n: number) => (n === 1 ? "1 mes" : n + " meses");
 const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo conectar con SOMA.");
@@ -47,7 +47,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
   const [notice, notify] = useState("");
   const [tab, change] = useState<Tab>("users");
   const [month, chooseMonth] = useState("");
-  const [stats, showStats] = useState(false);
   const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
@@ -86,7 +85,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
         <GhostButton label="Reintentar" onPress={load} />
       </Card>
     );
-  const r = data.summary;
   const open = (id: string, review?: Review) => {
     if (!loading) {
       notify("");
@@ -102,7 +100,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           options={[
             { value: "users", label: "Clientes" },
             { value: "collections", label: "Cobros" },
-            { value: "summary", label: "Planes" },
+            { value: "plans", label: "Planes" },
           ]}
           onChange={change}
         />
@@ -125,87 +123,13 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
         {!!error && <FormError text={"No se pudo actualizar. " + error} />}
         {tab === "collections" ? (
           <Collections month={month} choose={chooseMonth} data={data} open={open} onGroup={onGroup} />
-        ) : tab === "summary" ? (
-          <>
-            <Card>
-              {data.settings && (
-                <Row
-                  title="Cómo pagar a SOMA"
-                  detail={
-                    data.settings.instructions
-                      ? "Instrucciones publicadas · Editar"
-                      : "Configura el pago para habilitar nuevas contrataciones"
-                  }
-                  open={loading ? undefined : () => editInstructions(true)}
-                />
-              )}
-              <View style={s.divider} />
-              <Eyebrow>Tarifas y condiciones</Eyebrow>
-              {data.plans.map((p) => (
-                <Row
-                  key={p.code}
-                  open={loading ? undefined : () => configure(p)}
-                  title={p.title}
-                  detail={
-                    money(p.cents) +
-                    " por " +
-                    term(p.months) +
-                    (p.promo && p.promo_end && p.promo_end >= data.today
-                      ? "\nOferta · " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
-                      : "")
-                  }
-                />
-              ))}
-            </Card>
-            <Card>
-              <Row
-                title="Suscripciones"
-                detail={
-                  r.active +
-                  " activas · " +
-                  r.grace +
-                  " en gracia · " +
-                  r.paused +
-                  " pausadas · " +
-                  r.expired +
-                  " vencidas"
-                }
-                open={() => showStats(!stats)}
-                value={stats ? "Ocultar" : "Ver más"}
-              />
-              {stats && (
-                <>
-                  <View style={s.divider} />
-                  <Eyebrow>De prueba a pago</Eyebrow>
-                  <Text style={s.small}>
-                    Porcentaje de titulares que pagaron el mismo plan tras probarlo. Se cuentan todas las
-                    pruebas, incluidas las que siguen activas.
-                  </Text>
-                  {data.plans.map((p) => {
-                    const result = conversions(data.events, p.code);
-                    return (
-                      <Row
-                        key={p.code}
-                        title={p.title}
-                        detail={
-                          result.trials
-                            ? result.converted + " de " + result.trials + " pasaron a pago"
-                            : "Sin pruebas registradas"
-                        }
-                        value={result.percent === null ? "—" : result.percent + " %"}
-                      />
-                    );
-                  })}
-                  <View style={s.divider} />
-                  <Row title="Proyección a 30 días" value={money(r.forecast)} />
-                  <Text style={s.small}>
-                    Si cada suscripción de pago activa que vence en ese plazo se renueva una vez. Se usa la
-                    tarifa actual o el importe en revisión.
-                  </Text>
-                </>
-              )}
-            </Card>
-          </>
+        ) : tab === "plans" ? (
+          <ServicePlans
+            data={data}
+            loading={loading}
+            configure={configure}
+            instructions={() => editInstructions(true)}
+          />
         ) : (
           <ServiceClients data={data} open={open} />
         )}
