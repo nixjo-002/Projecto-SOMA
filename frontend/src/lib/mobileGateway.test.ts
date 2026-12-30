@@ -1399,3 +1399,11 @@ it('aísla la bandeja global de las cuentas de socios y rechaza escrituras', asy
   expect((await get(token('admin','admin'))).status).toBe(200);
   expect(fetchMock).toHaveBeenLastCalledWith('/events/inbox',expect.anything(),token('admin','admin'));
 });
+
+it('consulta las vinculaciones sin aceptar una cuenta en la ruta', async () => {
+  fetchMock.mockImplementation(async () => Response.json([]));
+  const route = 'notifications/security';
+  expect((await mobileGateway(request(route), route.split('/'))).status).toBe(200);
+  expect(fetchMock).toHaveBeenLastCalledWith('/events/security', expect.anything(), token());
+  expect((await mobileGateway(request(route + '/otro'), [...route.split('/'), 'otro'])).status).toBe(404);
+});

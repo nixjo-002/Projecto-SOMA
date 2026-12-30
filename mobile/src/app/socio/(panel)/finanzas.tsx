@@ -72,7 +72,9 @@ export default function MemberFinance() {
     if (!action) return;
     setMore(false);
     router.setParams({ action: undefined });
-    selectTab(action === "agenda" ? "agenda" : "summary");
+    const kind=action==="alert-income"?"income":action==="alert-expense"?"expense":undefined;
+    selectTab(action==="alert-loans"?"loans":action === "agenda" || kind ? "agenda" : "summary");
+    if(kind)filterAgenda(kind);
     if (action === "expense" || action === "income") setDialog({ type: "movement", kind: action, account });
   }, [action, account, selectTab]));
   useMovementDraft(dialog?.type === "movement");

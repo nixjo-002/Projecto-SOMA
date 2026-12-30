@@ -1,3 +1,4 @@
+import {isQuiet} from "./NoticeSettings";
 import { useEffect, useState } from "react";
 import { AppState, Platform, Switch, Text } from "react-native";
 import { router } from "expo-router";
@@ -168,6 +169,7 @@ export async function syncLocalNotices(session: Session, groups: PanelGroup[]) {
   const raw = await readText(user, history);
   const { keys, alerts } = changes(groups, settings, raw ? JSON.parse(raw) : null);
   await writeText(user, history, JSON.stringify(keys));
+  if(isQuiet(user))return;
   for (const { category, club } of alerts) {
     await Notifications.scheduleNotificationAsync({
       identifier: "soma-" + category + "-" + club,

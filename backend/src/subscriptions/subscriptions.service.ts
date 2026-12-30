@@ -204,6 +204,7 @@ export class SubscriptionsService {
     } = await this.db.getPool().query<{
       personal: boolean;
       business: boolean;
+      id: string | null;
       name: string | null;
       identity: import('../businesses/panel-identity').PanelIdentity | null;
       reminders: number | null;
@@ -216,7 +217,7 @@ export class SubscriptionsService {
         WHEN 'legacy' THEN b.id IS NOT NULL
         WHEN 'off' THEN false
         ELSE true END AS business,b.name,b.panel_identity AS identity FROM (SELECT ${currentBusinessId} AS shop) u LEFT JOIN businesses b ON b.id=u.shop)
-      SELECT personal,business,name,identity,
+      SELECT personal,business,id,name,identity,
         CASE WHEN personal THEN (
           SELECT count(*)::int FROM personal_obligations
           WHERE user_id=$1 AND is_active AND due_on<=${today}
@@ -238,6 +239,7 @@ export class SubscriptionsService {
       access: { personal: modules.personal, business: modules.business },
       home: { reminders: modules.reminders, deliveries: modules.deliveries },
       identity: modules.business ? modules.identity : null,
+      shopId: modules.business ? modules.id : null,
       shopName: modules.business ? modules.name : null,
       plans: rows.filter((p) => p.previous !== '0'),
       offers: rows.filter((p) => p.previous === '0'),

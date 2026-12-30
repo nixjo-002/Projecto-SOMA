@@ -89,7 +89,7 @@ function Business({ session }: { session: Session }) {
   }, [data]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const { section: entry } = useLocalSearchParams<{ section?: string }>();
+  const { section: entry, alert } = useLocalSearchParams<{ section?: string; alert?:string }>();
   const { page, setPage, scrollRef } = useGroupPage(initialSection(entry));
   const editing = useRef(false);
   const onEditing = useCallback((value: boolean) => {
@@ -129,7 +129,13 @@ function Business({ session }: { session: Session }) {
                     </>
                   );
   const [menu, toggleMenu] = useState(false);
-  const landed = useRef(!!entry);
+  const landed = useRef(!!entry || !!alert);
+  useEffect(()=>{
+    if(!data||!alert)return;
+    const destination=alerts.find(row=>row.page===alert&&row.ids.length);
+    router.setParams({alert:undefined});
+    if(destination)go(destination.page);
+  },[data,alert,alerts,go]);
   const loadId = useRef(0);
   const refresh = useCallback(async () => {
     if (editing.current) return;

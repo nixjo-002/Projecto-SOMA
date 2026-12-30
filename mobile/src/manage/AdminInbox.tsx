@@ -1,3 +1,11 @@
+import {
+  history,
+  eventLabels,
+  securityKey,
+  type DeviceEvent,
+  type HistoryLine,
+} from "../member/noticeHistory";
+import { QuietHours, isQuiet } from "../member/NoticeSettings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, StyleSheet, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -5,7 +13,7 @@ import * as Notifications from "expo-notifications";
 import { api, type Session } from "../api";
 import { brand, control } from "../brand";
 import Tap from "../components/Tap";
-import { Sheet, GhostButton } from "../member/finance/kit";
+import { Sheet, GhostButton, Chips } from "../member/finance/kit";
 import { Card, Eyebrow, Row, s } from "../member/ui";
 import { readText, writeText } from "../offline/files";
 import { additions, labels, noticeKey, unread, type Notice, type Topic } from "./inbox";
@@ -34,6 +42,9 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
   const [seen, mark] = useState<string[]>([]);
   const [topics, choose] = useState<string[]>([]);
   const [open, show] = useState(false);
+  const [panel, pick] = useState("pending");
+  const [devices, links] = useState<DeviceEvent[]>([]);
+  const [log, save] = useState<HistoryLine[]>([]);
   const [settings, configure] = useState(false);
   const [ready, start] = useState(false);
   const [error, fail] = useState(false);
@@ -56,11 +67,35 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
       if (!live.current) return;
       const fresh = last.current ? additions(last.current, result) : [];
       last.current = result;
+      const raw = await readText(session.user.id, "admin-notice-log");
+      if (!live.current) return;
+      let previous: HistoryLine[] = [];
+      try {
+        const parsed: unknown = JSON.parse(raw ?? "[]");
+        if (Array.isArray(parsed)) previous = parsed;
+      } catch {
+        previous = [];
+      }
+      const current = history(
+        previous,
+        result.map((n) => ({
+          key: noticeKey(n),
+          at: Date.parse(n.latest),
+          title: labels[n.topic],
+          source: n.name ?? "SOMA",
+        })),
+      );
+      save(current.filter((line) => !result.some((n) => noticeKey(n) === line.key)));
+      if (current[0]?.key !== previous[0]?.key)
+        void writeText(session.user.id, "admin-notice-log", JSON.stringify(current)).catch(() =>
+          warn("No se pudo guardar el historial."),
+        );
       set(result);
       fail(false);
       if (
         android &&
         AppState.currentState === "active" &&
+        !isQuiet(session.user.id) &&
         fresh.some((n) => enabled.current.includes(n.topic))
       ) {
         void Notifications.scheduleNotificationAsync({
@@ -99,6 +134,7 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
       if (response?.notification.request.content.data?.adminInbox !== true) return;
       Notifications.clearLastNotificationResponse();
       configure(false);
+      pick("pending");
       show(true);
       void load();
     }
@@ -111,7 +147,23 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
       listener?.remove();
     };
   }, [user, load]);
+  useEffect(() => {
+    if (session.offline) return;
+    let active = true;
+    void api<DeviceEvent[]>("notifications/security", session)
+      .then((result) => {
+        if (active) links(result);
+      })
+      .catch(() => {
+        if (active && open) warn("No se pudo actualizar Seguridad.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, session]);
+  const securityCount = devices.filter((d) => !seen.includes(securityKey(d))).length;
   const fresh = unread(rows, seen);
+  const total = fresh.length + securityCount;
   function remember(items: Notice[]) {
     const keys = Array.from(new Set([...items.map(noticeKey), ...seen])).slice(0, 300);
     mark(keys);
@@ -185,30 +237,79 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
     <>
       <Tap
         style={st.bell}
-        accessibilityLabel={`Avisos de administración, ${fresh.length} sin leer`}
+        accessibilityLabel={`Avisos de administración, ${total} sin leer`}
         accessibilityRole="button"
         onPress={() => {
           configure(false);
+          pick("pending");
           show(true);
           void load();
         }}
       >
         <Ionicons name="notifications-outline" size={23} color={brand.surface} />
-        {!!fresh.length && (
+        {!!total && (
           <View style={st.badge}>
-            <Text style={st.number}>{fresh.length > 99 ? "99+" : fresh.length}</Text>
+            <Text style={st.number}>{total > 99 ? "99+" : total}</Text>
           </View>
         )}
       </Tap>
       <Sheet
         visible={open}
         title={settings ? "Avisos del teléfono" : "Avisos"}
-        pageKey={String(settings)}
+        pageKey={settings ? "settings" : panel}
         onClose={() => show(false)}
         onBack={settings ? () => configure(false) : undefined}
       >
-        {settings ? (
+        {!settings && (
+          <Chips
+            selected={panel}
+            items={[
+              { key: "pending", label: "Actividad" },
+              { key: "history", label: "Historial" },
+              { key: "security", label: securityCount ? "Seguridad · " + securityCount : "Seguridad" },
+            ]}
+            onPick={(key) => {
+              pick(key);
+              if (key === "security") {
+                const next = Array.from(new Set([...devices.map(securityKey), ...seen])).slice(0, 300);
+                mark(next);
+                void writeText(user, read, JSON.stringify(next)).catch(() =>
+                  warn("No se guardó la lectura."),
+                );
+              }
+            }}
+          />
+        )}
+        {!settings && panel === "security" ? (
           <>
+            {!devices.length && <Text style={s.small}>Sin vinculaciones recientes.</Text>}
+            {devices.map((d) => (
+              <Card key={securityKey(d)}>
+                <Text style={s.label}>{eventLabels[d.kind]}</Text>
+                <Text style={s.small}>
+                  {d.device ?? "Dispositivo"} · {new Date(d.at).toLocaleString("es-EC")}
+                </Text>
+              </Card>
+            ))}
+          </>
+        ) : !settings && panel === "history" ? (
+          <>
+            {!log.length && <Text style={s.small}>Sin avisos anteriores.</Text>}
+            {log.map((item) => (
+              <View key={item.key} style={st.line}>
+                <Ionicons name="time-outline" color={brand.muted} size={20} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.label}>{item.title}</Text>
+                  <Text style={s.small}>
+                    {item.source} · {new Date(item.at).toLocaleString("es-EC")}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </>
+        ) : settings ? (
+          <>
+            <QuietHours user={user} />
             <Card>
               {(Object.keys(labels) as Topic[]).map((t) => (
                 <Row key={t}>

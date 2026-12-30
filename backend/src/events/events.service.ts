@@ -22,6 +22,21 @@ export interface GroupEvent {
 export class EventsService {
     constructor(private readonly db: DatabaseService) { }
 
+    async security(subject: string) {
+        const result = await this.db.query(
+            `SELECT e.kind, e.at, d.device_name AS device
+               FROM auth_device_links d
+               CROSS JOIN LATERAL (VALUES
+                 ('linked', d.created_at),
+                 (CASE WHEN d.revoked_reason='PIN fallido 5 veces' THEN 'blocked' ELSE 'revoked' END, d.revoked_at)
+               ) e(kind,at)
+              WHERE d.subject=$1 AND e.at IS NOT NULL
+              ORDER BY e.at DESC, e.kind LIMIT 20`,
+            [subject],
+        );
+        return result.rows;
+    }
+
     async inbox() {
         return (await this.db.query(adminInboxSql)).rows;
     }

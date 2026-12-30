@@ -1,3 +1,4 @@
+import { useNoticeHub, HubRows, HubSettings, type HubAccess } from "./NoticeHub";
 import { GroupNotices } from "./GroupNotices";
 import type { Session } from "../api";
 import { feedback, SomaMascot } from "../components/SomaMascot";
@@ -9,7 +10,7 @@ import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { readText, writeText } from "../offline/files";
 import { activityFor, activityPath, parseRead, type Activity } from "./activity";
-import {ReminderSettings} from "./ReminderSettings";
+import { ReminderSettings } from "./ReminderSettings";
 import { canSchedule } from "./reminders";
 import type { PanelGroup } from "./panelGroups";
 import { Card, Eyebrow, s } from "./ui";
@@ -27,9 +28,15 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel={[unread ? "Sin leer" : "Leído", item.title, item.group.account?.label, item.group.name, item.detail].filter(Boolean).join(
-        ", ",
-      )}
+      accessibilityLabel={[
+        unread ? "Sin leer" : "Leído",
+        item.title,
+        item.group.account?.label,
+        item.group.name,
+        item.detail,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onPress={onPress}
       style={styles.item}
     >
@@ -43,14 +50,23 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
           justifyContent: "center",
         }}
       >
-        {item.target === "grupo" && item.group.card?.closeout
-          ? <SomaMascot pose="success" size={40} fallback={<Ionicons name={icon} color={brand.forest} size={22} />} />
-          : <Ionicons name={icon} color={brand.forest} size={22} />}
+        {item.target === "grupo" && item.group.card?.closeout ? (
+          <SomaMascot
+            pose="success"
+            size={40}
+            fallback={<Ionicons name={icon} color={brand.forest} size={22} />}
+          />
+        ) : (
+          <Ionicons name={icon} color={brand.forest} size={22} />
+        )}
         {unread && <View style={styles.dot} />}
       </View>
       <View style={{ gap: 3, flex: 1 }}>
         <Text style={[s.label, { fontWeight: unread ? "800" : "500" }]}>{item.title}</Text>
-        <Text style={s.small}>{item.group.account ? item.group.account.label + " · " : ""}{item.group.name}</Text>
+        <Text style={s.small}>
+          {item.group.account ? item.group.account.label + " · " : ""}
+          {item.group.name}
+        </Text>
         <Text style={[s.small, item.priority && styles.due]}>{item.detail}</Text>
       </View>
       <Ionicons name="chevron-forward" size={16} color={brand.muted} />
@@ -62,12 +78,14 @@ export function ActivityBell({
   groups,
   user,
   session,
+  access,
   offline = false,
   refresh,
 }: {
   groups: PanelGroup[];
   user?: string;
   session?: Session;
+  access?: HubAccess;
   offline?: boolean;
   refresh?: () => void;
 }) {
@@ -80,7 +98,9 @@ export function ActivityBell({
   const items = useMemo(() => activityFor(groups), [groups]);
   const read = useMemo(() => new Set(seen ?? []), [seen]);
   const unread = items.filter((i) => !read.has(i.key));
-  const rows = filter === "new" ? unread : items;
+  const hub = useNoticeHub(session, access, open, items, groups, offline);
+  const total = unread.length + hub.extra.filter(hub.unread).length;
+  const rows = filter === "history" ? [] : filter === "new" ? unread : items;
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -110,7 +130,8 @@ export function ActivityBell({
     set(false);
   }
   function visit(item: Activity) {
-    if (user && seen && !read.has(item.key) && item.target === "grupo" && item.group.card?.closeout) feedback("close");
+    if (user && seen && !read.has(item.key) && item.target === "grupo" && item.group.card?.closeout)
+      feedback("close");
     visible.current.add(item.key);
     remember([...visible.current]);
     if (!user) {
@@ -130,7 +151,7 @@ export function ActivityBell({
     <>
       <Tap
         accessibilityRole="button"
-        accessibilityLabel={`Actividad, ${unread.length} sin leer`}
+        accessibilityLabel={`Actividad, ${total} sin leer`}
         onPress={() => {
           visible.current.clear();
           centers.current.clear();
@@ -150,7 +171,7 @@ export function ActivityBell({
         }}
       >
         <Ionicons name="notifications-outline" color={brand.forest} size={25} />
-        {seen && unread.length > 0 && (
+        {seen && total > 0 && (
           <View
             style={{
               position: "absolute",
@@ -166,7 +187,7 @@ export function ActivityBell({
             }}
           >
             <Text style={{ color: "white", fontSize: 12, fontWeight: "800" }}>
-              {unread.length > 99 ? "99+" : unread.length}
+              {total > 99 ? "99+" : total}
             </Text>
           </View>
         )}
@@ -175,13 +196,13 @@ export function ActivityBell({
         <Sheet
           visible
           fullHeight
-          title="Actividad"
+          title="Notificaciones"
           subtitle={
             !user
               ? "Demostración · Datos ficticios"
               : offline
                 ? "Última copia · Sin conexión"
-                : "Avisos de tus grupos"
+                : "Tu actividad en SOMA"
           }
           viewport={viewport}
           onClose={closeActivity}
@@ -196,23 +217,29 @@ export function ActivityBell({
             }}
             items={[
               { key: "all", label: "Todos" },
-              { key: "new", label: "Sin leer · " + unread.length },
-              ...(user && canSchedule ? [{ key: "phone", label: "Avisos" }] : []),
+              { key: "new", label: "Sin leer · " + total },
+              ...(user ? [{ key: "history", label: "Historial" }] : []),
+              ...(user && canSchedule ? [{ key: "phone", label: "Ajustes" }] : []),
             ]}
           />
           {filter === "phone" && user ? (
             <>
-              {session && <GroupNotices session={session} groups={groups} offline={offline} />}
-              <ReminderSettings user={user} groups={groups} offline={offline} />
+              <HubSettings user={user} hub={hub} catalog={access?.catalog} />
+              {!!groups.length && <Eyebrow>Grupos</Eyebrow>}
+              {session && !!groups.length && (
+                <GroupNotices session={session} groups={groups} offline={offline} />
+              )}
+              {!!groups.length && <ReminderSettings user={user} groups={groups} offline={offline} />}
             </>
           ) : (
             <>
-              {seen && unread.length > 0 && (
+              {seen && total > 0 && filter !== "history" && (
                 <GhostButton
                   label="Marcar todos como leídos"
                   onPress={() => {
                     explain("");
                     remember(items.map((i) => i.key));
+                    hub.remember(hub.extra);
                   }}
                 />
               )}
@@ -222,26 +249,49 @@ export function ActivityBell({
                   {example}
                 </Text>
               )}
-              {!rows.length && (
-                <Card style={{alignItems:"center"}}>
-                  <SomaMascot pose="coffee" size={104} />
-                  <Text style={s.label}>{filter === "new" ? "Sin avisos por leer" : "Sin avisos recientes"}</Text>
-                  <Text style={[s.text,{textAlign:"center"}]}>{filter === "new" ? "Puedes consultar los anteriores en Todos." : "Aquí verás vencimientos, comprobantes y solicitudes de préstamo."}</Text>
-                </Card>
-              )}
+              {user && <HubRows key={filter} hub={hub} filter={filter} close={() => set(false)} />}
+              {filter !== "history" &&
+                !hub.loading &&
+                !rows.length &&
+                !(filter === "new" ? total : hub.extra.length) && (
+                  <Card style={{ alignItems: "center" }}>
+                    <SomaMascot pose="coffee" size={104} />
+                    <Text style={s.label}>
+                      {filter === "new" ? "Sin avisos por leer" : "Sin avisos recientes"}
+                    </Text>
+                    <Text style={[s.text, { textAlign: "center" }]}>
+                      {filter === "new"
+                        ? "Puedes consultar los anteriores en Todos."
+                        : "Aquí aparecerán las novedades de tus servicios."}
+                    </Text>
+                  </Card>
+                )}
               {rows.slice(0, limit).map((item, i) => (
-                <View key={filter + item.key} onLayout={({nativeEvent:{layout}}) => {
-                  centers.current.set(item.key, layout.y + layout.height / 2);
-                  viewport(range.current[0], range.current[1]);
-                }}>
+                <View
+                  key={filter + item.key}
+                  onLayout={({ nativeEvent: { layout } }) => {
+                    centers.current.set(item.key, layout.y + layout.height / 2);
+                    viewport(range.current[0], range.current[1]);
+                  }}
+                >
                   {(i === 0 || rows[i - 1].priority !== item.priority) && (
-                    <View style={styles.section}><Eyebrow>{item.priority ? "Pagos por atender" : "Novedades"}</Eyebrow></View>
+                    <View style={styles.section}>
+                      <Eyebrow>{item.priority ? "Pagos por atender" : "Novedades"}</Eyebrow>
+                    </View>
                   )}
                   <Item item={item} unread={!read.has(item.key)} onPress={() => visit(item)} />
                 </View>
               ))}
               {rows.length > limit && <GhostButton label="Ver más" onPress={() => show(limit + 12)} />}
-              {refresh && <GhostButton label="Actualizar actividad" onPress={refresh} />}
+              {refresh && (
+                <GhostButton
+                  label="Actualizar actividad"
+                  onPress={() => {
+                    refresh();
+                    hub.refresh();
+                  }}
+                />
+              )}
             </>
           )}
         </Sheet>
@@ -252,13 +302,24 @@ export function ActivityBell({
 
 const styles = StyleSheet.create({
   item: {
-    flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 14,
-    borderBottomColor: brand.line, borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 14,
+    borderBottomColor: brand.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   section: { marginBottom: 14 },
   dot: {
-    position: "absolute", right: 0, top: 0, width: 13, height: 13, borderRadius: 7,
-    borderWidth: 2, borderColor: brand.paper, backgroundColor: brand.forest,
+    position: "absolute",
+    right: 0,
+    top: 0,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: brand.paper,
+    backgroundColor: brand.forest,
   },
   due: { fontSize: 15, lineHeight: 21, fontWeight: "700", color: brand.forest },
 });

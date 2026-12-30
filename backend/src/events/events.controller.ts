@@ -1,3 +1,4 @@
+import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { EventsService } from './events.service';
@@ -7,6 +8,12 @@ import { GroupAdmin, groupParam } from '../common/group-admin/group-admin.decora
 @Controller('events')
 export class EventsController {
     constructor(private readonly eventsService: EventsService) { }
+
+    @Roles('admin', 'user')
+    @Get('security')
+    security(@CurrentUser() user: AuthUser) {
+        return this.eventsService.security(user.sub);
+    }
 
     @Roles('admin')
     @Get('inbox')

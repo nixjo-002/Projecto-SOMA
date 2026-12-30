@@ -47,12 +47,13 @@ export default function Home() {
           <Text style={s.small}>{weekdayLong(todayEcuador())}</Text>
           <Text style={[s.title, { fontSize: 30 }]}>{name ? `Hola, ${name}` : "Hola"}</Text>
         </View>
-        {session && groups && modules.grupos && (
+        {session && (
           <ActivityBell
             key={session.user.id}
             session={session}
             user={session.user.id}
-            groups={[...groups, ...managed]}
+            access={{modules,catalog}}
+            groups={[...(groups??[]), ...managed]}
             offline={offline}
             refresh={refresh}
           />

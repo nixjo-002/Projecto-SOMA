@@ -1,5 +1,6 @@
+import { isQuiet, ModuleSwitches } from "./NoticeSettings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Notifications from "expo-notifications";
@@ -44,7 +45,7 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
   const [prefs, set] = useState<{ enabled: string[]; read: string[] }>();
   const [open, show] = useState(false);
   const [settings, configure] = useState(false);
-  const [busy, wait] = useState(false);
+
   const [error, fail] = useState("");
   const active = useMemo(() => rows.filter((r) => r.ids.length), [rows]);
   const current = useMemo(() => active.flatMap(alertKeys), [active]);
@@ -68,6 +69,12 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
   useFocusEffect(
     useCallback(() => {
       if (!android) return;
+      let focused = true;
+      void Promise.all([readText(user, key + "-enabled"), readText(user, key + "-read")]).then(
+        ([enabled, read]) => {
+          if (focused) set((current) => current && { enabled: parse(enabled), read: parse(read) });
+        },
+      );
       function tap(r: Notifications.NotificationResponse | null) {
         const data = r?.notification.request.content.data;
         if (data?.moduleAlert !== area || data?.scope !== scope || data?.account !== user) return;
@@ -77,24 +84,40 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
       }
       const subscription = Notifications.addNotificationResponseReceivedListener(tap);
       tap(Notifications.getLastNotificationResponse());
-      return () => subscription.remove();
-    }, [area, scope, user]),
+      return () => {
+        focused = false;
+        subscription.remove();
+      };
+    }, [area, scope, user, key]),
   );
   useEffect(() => {
     if (!prefs || !synced || AppState.currentState !== "active") return;
+    void writeText(user, key + "-rows", JSON.stringify(rows)).catch(() =>
+      fail("No se pudo guardar el resumen."),
+    );
     const before = previous.current;
     if (before && before.length === current.length && current.every((id, i) => id === before[i])) return;
     previous.current = current;
     void writeText(user, key + "-last", JSON.stringify(current)).catch(() =>
       fail("No se pudo guardar el historial."),
     );
-    if (!android || !before || !newAlerts(active, before, prefs.enabled).length) return;
+    if (
+      !android ||
+      !before ||
+      isQuiet(user) ||
+      !newAlerts(active, [...before, ...prefs.read], prefs.enabled).length
+    )
+      return;
     void Notifications.scheduleNotificationAsync({
       identifier: "soma-" + key,
-      content: { title: "SOMA", body: "Hay novedades en " + title + ".", data: { moduleAlert: area, scope, account: user } },
+      content: {
+        title: "SOMA",
+        body: "Hay novedades en " + title + ".",
+        data: { moduleAlert: area, scope, account: user },
+      },
       trigger: { channelId: area },
     }).catch(() => fail("Revisa los permisos de Android."));
-  }, [active, current, prefs, synced, area, scope, title, key, user]);
+  }, [active, current, prefs, synced, area, scope, title, key, user, rows]);
   function remember(items: AlertRow[]) {
     if (!prefs) return;
     const read = Array.from(new Set([...items.flatMap(alertKeys), ...prefs.read])).slice(
@@ -105,31 +128,6 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
     void writeText(user, key + "-read", JSON.stringify(read)).catch(() =>
       fail("No se pudo guardar la lectura."),
     );
-  }
-  async function toggle(topic: string, on: boolean) {
-    if (busy || !prefs) return;
-    wait(true);
-    fail("");
-    try {
-      if (on) {
-        await Notifications.setNotificationChannelAsync(area, {
-          name: title,
-          importance: Notifications.AndroidImportance.DEFAULT,
-          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
-        });
-        if (!(await Notifications.requestPermissionsAsync()).granted) {
-          fail("Permite las notificaciones de SOMA en Android.");
-          return;
-        }
-      }
-      const enabled = on ? [...prefs.enabled, topic] : prefs.enabled.filter((id) => id !== topic);
-      await writeText(user, key + "-enabled", JSON.stringify(enabled));
-      set({ ...prefs, enabled });
-    } catch {
-      fail("No se pudo guardar la preferencia.");
-    } finally {
-      wait(false);
-    }
   }
   return (
     <>
@@ -155,20 +153,13 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
       >
         {settings ? (
           <>
-            <Card>
-              {rows.map((row) => (
-                <Row key={row.key}>
-                  <Text style={[s.label, { flex: 1 }]}>{row.title}</Text>
-                  <Switch
-                    accessibilityLabel={row.title}
-                    trackColor={{ true: brand.forest }}
-                    disabled={busy || !prefs}
-                    value={!!prefs?.enabled.includes(row.key)}
-                    onValueChange={(value) => void toggle(row.key, value)}
-                  />
-                </Row>
-              ))}
-            </Card>
+            <ModuleSwitches
+              user={user}
+              scope={scope}
+              area={area}
+              rows={rows}
+              changed={(enabled) => set((current) => current && { ...current, enabled })}
+            />
             <Text style={s.small}>
               Recibe un aviso al actualizar este módulo si hay nuevos pendientes. Se ocultan los nombres y los
               importes.

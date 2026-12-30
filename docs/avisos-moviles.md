@@ -1,6 +1,10 @@
-# Avisos de grupos en Android
+# Avisos en Android
 
-El socio activa Pagos registrados y Decisiones de préstamos por separado en Inicio → campana → Avisos. Los recordatorios de vencimientos mantienen su propia configuración.
+La campana de Inicio reúne los avisos de grupos, servicios, Finanzas personales, Mi negocio y seguridad según el acceso de la cuenta. Al abrir la bandeja se actualizan los datos de finanzas y negocio. Marcar un aviso como leído actualiza el contador del módulo en el mismo teléfono y deja la tarea pendiente hasta que se resuelva.
+
+Historial conserva hasta 120 entradas por cuenta en el dispositivo, con la fecha en que se detectaron. Los avisos activos se muestran en Todos. El historial y las lecturas no se sincronizan entre teléfonos. Seguridad muestra vinculaciones, desvinculaciones y bloqueos por intentos de PIN dentro de la aplicación.
+
+En Inicio → campana → Ajustes se pueden activar Pagos registrados y Decisiones de préstamos por separado. El silencio está desactivado inicialmente. Los horarios de 22:00 a 07:00 y de 20:00 a 08:00 usan la hora del teléfono y silencian los avisos locales inmediatos al usar SOMA. La bandeja sigue recibiendo novedades. Los recordatorios programados y los envíos remotos mantienen su propia configuración.
 
 ## Copia local
 
