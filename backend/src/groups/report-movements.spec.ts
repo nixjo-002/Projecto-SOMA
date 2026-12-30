@@ -2,8 +2,11 @@ import { GroupsService } from './groups.service';
 
 function fixture() {
   const query = jest.fn().mockResolvedValue({ rows: [{ id: 'm' }] });
+  const getClient = jest.fn().mockResolvedValue({ query, release: jest.fn() });
   const service = new GroupsService(
-    { query } as unknown as ConstructorParameters<typeof GroupsService>[0],
+    { query, getClient } as unknown as ConstructorParameters<
+      typeof GroupsService
+    >[0],
     {} as ConstructorParameters<typeof GroupsService>[1],
     {} as ConstructorParameters<typeof GroupsService>[2],
   );
@@ -24,15 +27,23 @@ const movement = {
 it('valida el día en Ecuador y nunca considera recuperable un ingreso', async () => {
   const { service, query } = fixture();
   await service.addLiquidityMovement('g', { ...movement, recoverable: false });
-  await service.addLiquidityMovement('g', movement);
+  await service.addLiquidityMovement('g', { ...movement, externalId: 'm' });
   await service.addLiquidityMovement('g', {
     ...movement,
     type: 'in',
     recoverable: true,
   });
   expect(
-    query.mock.calls.map(([, values]: [string, unknown[]]) => values[7]),
-  ).toEqual([false, true, false]);
+    query.mock.calls
+      .filter(([sql]: [string]) =>
+        sql.includes('INSERT INTO liquidity_movements'),
+      )
+      .map(([, values]: [string, unknown[]]) => values.slice(7)),
+  ).toEqual([
+    [false, null],
+    [true, 'm'],
+    [false, null],
+  ]);
 });
 
 it('rechaza otro período, otro ciclo y conceptos vacíos antes de guardar', async () => {
@@ -47,4 +58,12 @@ it('rechaza otro período, otro ciclo y conceptos vacíos antes de guardar', asy
     ).rejects.toThrow();
   }
   expect(query).not.toHaveBeenCalled();
+});
+
+it('revierte una salida recuperable sin responsable', async () => {
+  const { service, query } = fixture();
+  await expect(service.addLiquidityMovement('g', movement)).rejects.toThrow(
+    'Elige quién debe devolver el dinero.',
+  );
+  expect(query.mock.calls).toEqual([['BEGIN'], ['ROLLBACK']]);
 });
