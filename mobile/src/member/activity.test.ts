@@ -74,3 +74,10 @@ it("separa avisos del responsable por cuenta y respeta avisos solo al titular", 
   expect(new Set(items.map(i => i.key)).size).toBe(2);
   expect(activityPath(items.find(i => i.group.account)!)).toContain("/pagos?cuenta=soma");
 });
+
+it("abre Caja en Pagos sin tratar el identificador del pago como un comprobante móvil", () => {
+  const [item] = activityFor([{ ...sample, card: undefined, activity: [
+    { id: "abc", kind: "payment_registered", at: "2026-12-30T15:00:00Z" },
+  ] }]);
+  expect(activityPath(item)).toBe(`/socio/${sample.slug}/pagos`);
+});

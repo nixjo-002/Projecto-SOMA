@@ -1,0 +1,16 @@
+# Avisos de grupos en Android
+
+El socio activa Pagos registrados y Decisiones de préstamos por separado en Inicio → campana → Avisos. Los recordatorios de vencimientos mantienen su propia configuración.
+
+## Copia local
+
+Sin configuración de Firebase, el teléfono compara la última actividad de cada grupo al sincronizar el panel. Al activar una categoría se toma el historial como punto de partida. El panel conserva los seis eventos más recientes de cada grupo, por lo que pueden faltar novedades si hay mucha actividad entre dos aperturas. El modo local no recibe eventos con la aplicación cerrada.
+
+## Entorno con entrega remota
+
+1. Aplicar la migración 1798333600000_mobile-notices en el entorno de destino. Los disparadores solo encolan eventos futuros para cuentas inscritas.
+2. Configurar en el servidor SOMA_FCM_PROJECT y GOOGLE_APPLICATION_CREDENTIALS con una identidad autorizada para enviar por FCM HTTP v1. El archivo privado debe quedar fuera del repositorio y del paquete móvil.
+3. Antes de generar Android con Expo, indicar la ruta absoluta al archivo de configuración de la app Android mediante SOMA_GOOGLE_SERVICES para site.bancasoma.app o SOMA_LOCAL_GOOGLE_SERVICES para site.bancasoma.app.local. Usar proyectos separados. Regenerar la parte nativa y compilar. No basta con recargar JavaScript.
+4. Validar con una cuenta de pruebas en un entorno autorizado. Comprobar el permiso del sistema, la llegada en primer y segundo plano y con la app cerrada. Abrir el aviso, verificar el grupo y la sección, desactivar la categoría y repetir. Cambiar de sesión y verificar que el dispositivo anterior no recibe nuevos envíos.
+
+La cola agrupa por socio, operación y estado. Cada 15 segundos el servidor comprueba la sesión, la pertenencia al grupo y la vigencia del evento. El texto público omite nombres e importes. El toque se resuelve contra los grupos de la cuenta abierta. La entrega depende de Android y la conexión. El servidor reintenta hasta seis veces y descarta las entradas con más de 24 horas al procesar la cola.

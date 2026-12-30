@@ -1,3 +1,4 @@
+import { useGroupNotices, syncLocalNotices } from "./GroupNotices";
 import { useManaged } from "./Managed";
 import { useServices } from "./useServices";
 import { replaceReminders } from "./reminders";
@@ -66,6 +67,7 @@ function usePanelData() {
         display(list.data, list.savedAt);
         if (!list.savedAt && scheduled.current !== list.data) {
           scheduled.current = list.data;
+          void syncLocalNotices(session, list.data).catch(() => {});
           void replaceReminders(session.user.id, list.data).catch(() => { scheduled.current = null; });
         }
         // Una copia anterior a las tarjetas compactas puede seguir disponible sin conexión.
@@ -96,6 +98,7 @@ function usePanelData() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [load, syncVersion]),
   );
+  useGroupNotices(session, groups, load);
   const accounts = useManaged(!!session?.offline || !!savedAt, groups);
   const services = useServices(session, groups?.length ?? 0, accounts.managed.length);
   const [recent, setRecent] = useState<string>();

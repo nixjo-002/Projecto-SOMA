@@ -50,6 +50,7 @@ export default function Home() {
         {session && groups && modules.grupos && (
           <ActivityBell
             key={session.user.id}
+            session={session}
             user={session.user.id}
             groups={[...groups, ...managed]}
             offline={offline}

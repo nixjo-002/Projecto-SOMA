@@ -4,7 +4,15 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 // la app se instala aparte como «SOMA local» (otro paquete), así convive en el emulador con la
 // versión que habla con producción sin reemplazarla ni borrar sus cuentas vinculadas.
 export default ({ config }: ConfigContext): ExpoConfig => {
-  if (process.env.SOMA_VARIANT !== "local") return config as ExpoConfig;
+  const local = process.env.SOMA_VARIANT === "local";
+  const file = local ? process.env.SOMA_LOCAL_GOOGLE_SERVICES : process.env.SOMA_GOOGLE_SERVICES;
+  if (file)
+    config = {
+      ...config,
+      android: { ...config.android, googleServicesFile: file },
+      extra: { ...config.extra, groupPush: true },
+    };
+  if (!local) return config as ExpoConfig;
   return {
     ...config,
     name: "SOMA local",

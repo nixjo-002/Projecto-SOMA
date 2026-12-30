@@ -369,6 +369,18 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       return json({ message: 'Operación no disponible.' }, 404);
     }
+    if (path === 'notifications/device') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      try {
+        const body = await readJsonLimited(request, 8192);
+        return json(await upstream('/events/device', { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (path === 'renewals') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       if (request.method === 'GET') return json(await upstream('/subscriptions/me'));

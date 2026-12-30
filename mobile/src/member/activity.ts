@@ -2,6 +2,7 @@ import { daysBetween, money, shortDay } from "./format";
 import { compareDue, type PanelGroup } from "./panelGroups";
 
 const titles = {
+  payment_registered: "Pago registrado en Caja",
   loan_pending: "Solicitud de préstamo en revisión",
   loan_approved: "Préstamo aprobado",
   loan_rejected: "Solicitud de préstamo rechazada",
@@ -91,7 +92,7 @@ export function activityFor(groups: PanelGroup[]) {
         detail: shortDay(date) + " " + date.slice(0, 4),
         priority: false,
         target: loan ? "prestamo" : "pagos",
-        receiptId: loan ? undefined : event.id,
+        receiptId: event.kind.startsWith("receipt_") ? event.id : undefined,
         order: -time,
       });
     }

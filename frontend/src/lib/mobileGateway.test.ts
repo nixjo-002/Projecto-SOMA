@@ -1378,3 +1378,14 @@ describe('administración nativa de finanzas personales', () => {
     expect((await call('/' + owner + '?month=2026-12')).status).toBe(409);
   });
 });
+
+it('vincula los avisos solo por POST con la sesión del socio', async () => {
+  fetchMock.mockImplementation(async () => Response.json({ registration: 'ok' }));
+  const path = 'notifications/device';
+  const send = (auth: string, method = 'POST') => mobileGateway(
+    new Request(request(path,auth), { method, body: method === 'POST' ? '{}' : undefined }), path.split('/'));
+  expect((await send(token('admin','admin'))).status).toBe(403);
+  expect((await send(token(),'GET')).status).toBe(405);
+  expect((await send(token())).status).toBe(200);
+  expect(fetchMock).toHaveBeenLastCalledWith('/events/device',expect.objectContaining({method:'POST'}),token());
+});

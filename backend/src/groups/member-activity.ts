@@ -7,6 +7,18 @@ WITH events AS (
     FROM loan_requests
    WHERE user_id=$1 AND status IN ('pending','approved','rejected','cancelled')
   UNION ALL
+  SELECT v.group_id::text, v.id::text, 'payment_registered',
+         v.created_at AT TIME ZONE 'UTC'
+    FROM vouchers v
+   WHERE EXISTS (
+     SELECT 1 FROM voucher_allocations a JOIN charges c ON c.id=a.charge_id
+      WHERE a.voucher_id=v.id AND c.user_id=$1 AND c.group_id=v.group_id AND a.amount>0
+   ) AND NOT EXISTS (
+     SELECT 1 FROM whatsapp_receipt_intakes i
+      WHERE i.voucher_id=v.id AND NOT i.false_positive
+        AND i.message_id LIKE 'mobile:' || $1::uuid::text || ':' || v.group_id::text || ':%'
+   )
+  UNION ALL
   SELECT split_part(message_id,':',3), id::text,
          CASE WHEN voucher_id IS NOT NULL THEN 'receipt_registered'
               WHEN dismissed_at IS NOT NULL THEN 'receipt_dismissed'

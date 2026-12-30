@@ -1,3 +1,5 @@
+import { GroupNotices } from "./GroupNotices";
+import type { Session } from "../api";
 import { feedback, SomaMascot } from "../components/SomaMascot";
 import { useRef, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -59,11 +61,13 @@ function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPr
 export function ActivityBell({
   groups,
   user,
+  session,
   offline = false,
   refresh,
 }: {
   groups: PanelGroup[];
   user?: string;
+  session?: Session;
   offline?: boolean;
   refresh?: () => void;
 }) {
@@ -193,11 +197,14 @@ export function ActivityBell({
             items={[
               { key: "all", label: "Todos" },
               { key: "new", label: "Sin leer · " + unread.length },
-              ...(user && canSchedule ? [{ key: "phone", label: "Recordatorios" }] : []),
+              ...(user && canSchedule ? [{ key: "phone", label: "Avisos" }] : []),
             ]}
           />
           {filter === "phone" && user ? (
-            <ReminderSettings user={user} groups={groups} offline={offline} />
+            <>
+              {session && <GroupNotices session={session} groups={groups} offline={offline} />}
+              <ReminderSettings user={user} groups={groups} offline={offline} />
+            </>
           ) : (
             <>
               {seen && unread.length > 0 && (
