@@ -1,3 +1,4 @@
+import { PersonalInterest } from "../../../manage/PersonalInterest";
 import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBell } from "../../../member/ModuleBell";
 import { financeAlerts } from "../../../member/moduleAlerts";
@@ -267,6 +268,18 @@ export default function MemberFinance() {
             <Text style={{ color: brand.forest, fontWeight: "700", flexShrink: 1 }}>Volver al mes actual</Text>
           </Tap>
         ) : null}
+        {tab === "interest" && data?.interest && !session?.offline && !savedAt && (
+          <PersonalInterest
+            interest={data.interest}
+            today={today}
+            hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund}
+            request={async (path, body, method) => {
+              if (method === "DELETE") throw new Error("Operación no disponible.");
+              return body ? send(path, body, method) : get(path);
+            }}
+            done={done}
+          />
+        )}
         {data ? (
           <MemberFinanceView
             data={data}

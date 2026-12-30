@@ -20,6 +20,8 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 
 type Props = {
   interest: InterestDetails;
+  manageHolidays?: boolean;
+  hasManagedCapital: boolean;
   today: string;
   request: (path: string, body?: object, method?: "POST" | "PUT" | "DELETE") => Promise<unknown>;
   done: (message: string) => void;
@@ -47,6 +49,8 @@ export function PersonalInterest(props: Props) {
 }
 function SheetContent({
   interest,
+  manageHolidays,
+  hasManagedCapital,
   today,
   request,
   done,
@@ -146,12 +150,12 @@ function SheetContent({
               onPress={() => go("reconcile")}
             />
           )}
-          <Option
+          {manageHolidays && <Option
             title="Feriados"
             sub="Calendario compartido por todas las cuentas"
             icon="calendar-outline"
             onPress={() => go("holidays")}
-          />
+          />}
         </>
       )}
       {page === "settings" && (
@@ -165,11 +169,11 @@ function SheetContent({
           <Field label="Días que usa el banco para el cálculo">
             <Chips items={["360", "365"].map((key) => ({ key, label: key }))} selected={basis} onPick={base} />
           </Field>
-          <Option
-            title="Incluir capital de los grupos vinculados"
+          {hasManagedCapital && <Option
+            title="Incluir capital administrado"
             checked={include}
             onPress={() => toggle(!include)}
-          />
+          />}
           {!current.enabled && (
             <Field label="Primer día de interés">
               <DateField value={start} min={today} today={today} onChange={date} />
@@ -188,7 +192,7 @@ function SheetContent({
                   " % anual sobre " +
                   basis +
                   " días. " +
-                  (include ? "Incluye capital de los grupos." : "Solo saldo personal.") +
+                  (hasManagedCapital && include ? "Incluye capital administrado." : "Solo saldo personal.") +
                   (current.enabled ? "" : " Desde el " + longDay(start, "0000") + "."),
                 "interest",
                 {
@@ -314,7 +318,7 @@ function SheetContent({
             />
           ))
         ))}
-      {page === "holidays" && (
+      {manageHolidays && page === "holidays" && (
         <>
           <Note>Estos cambios afectan al cálculo del interés de todas las cuentas.</Note>
           <DateField today={today} value={holidayDay} onChange={choose} />

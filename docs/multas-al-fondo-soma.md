@@ -40,6 +40,18 @@ libres); con la opción salen también de ahí y se ven en la gestión personal.
 
 ## Gestión personal
 
+Antes de activar esta versión, configurar en el servidor `SOMA_FUND_OWNER_USER_ID`
+con el UUID verificado del único titular del fondo en ese entorno. La autorización
+se evalúa sobre el perfil consultado. El nombre, el rol del operador y la
+administración de una caja no conceden acceso. Sin configuración, ningún perfil
+muestra ni suma el fondo y queda excluido de la base de interés administrado.
+Verificar el saldo del titular antes de reanudar el cálculo diario de intereses.
+
+Para los demás titulares, las multas transferidas se restan como salidas de
+la caja en el estado bancario. La vista personal exige el vínculo y la
+administración vigente del grupo. No reasigna fondos ni modifica los registros
+de custodia al consultar otra cuenta.
+
 El total bajo gestión del administrador se separa en **Dinero propio**, **Grupos gestionados**
 (caja de los grupos vinculados, ya sin multas) y **Fondos de SOMA**. Al quitar un grupo
 se retira su caja. Los abonos al fondo permanecen en la cuenta receptora. Los pagos
@@ -57,7 +69,7 @@ Las desvinculaciones anteriores a la migración requieren verificar el destinata
 los movimientos de origen antes de asociarlos. El rol de administrador por sí solo
 no acredita la recepción. La migración no asigna fondos históricos automáticamente.
 
-La pestaña **Fondos de SOMA** (solo cuando hay multas en el fondo; también se abre tocando el
+La pestaña **Fondos de SOMA** (exclusiva del titular autorizado, también se abre tocando el
 monto en el resumen) es su estado de cuenta: el saldo del fondo en el tiempo, de dónde vino
 (multa de cuota, de agasajo, de préstamo, fijada al suspender; cuánto se pagó con ahorro) y cada
 multa como un ingreso, por mes, con el socio (nombre completo), el grupo y el saldo que dejó.

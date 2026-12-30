@@ -40,7 +40,7 @@ const projection = {
 };
 
 const baseData = {
-  profile: { first_name: "Nixon", middle_name: "José", last_name: "Andrade", second_last_name: "Velez", opening_balance: "100" },
+  profile: { can_view_soma_fund: false, first_name: "Nixon", middle_name: "José", last_name: "Andrade", second_last_name: "Velez", opening_balance: "100" },
   month,
   interest: interestOn as unknown,
   summary: { personal_balance: 100, linked_capital: 200, balance: 300, income: "30", loan_recovered: "10", expense: "5", loaned: "24", pending_expenses: "5" },
@@ -103,7 +103,7 @@ describe("gestión personal: resumen", () => {
     expect(screen.getByText("Total bajo gestión")).toBeInTheDocument();
     expect(screen.getByText(/Dinero propio/)).toBeInTheDocument();
     expect(screen.getByText(/Grupos gestionados/)).toBeInTheDocument();
-    expect(screen.getByText(/Fondos de SOMA/)).toBeInTheDocument();
+    expect(screen.queryByText(/Fondos de SOMA/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/300,00/).length).toBeGreaterThan(0);
   });
 
@@ -151,7 +151,7 @@ describe("gestión personal: requiere atención y movimientos anotados a mano", 
 });
 
 describe("gestión personal: Fondos de SOMA", () => {
-  it("sin multas en el fondo no muestra la pestaña", async () => {
+  it("sin permiso del titular oculta la pestaña aunque administre grupos", async () => {
     await open();
     expect(screen.queryByRole("button", { name: "Fondos de SOMA" })).not.toBeInTheDocument();
   });
@@ -159,6 +159,7 @@ describe("gestión personal: Fondos de SOMA", () => {
   it("lista las multas del fondo con el socio completo, el concepto y el saldo", async () => {
     current = {
       ...baseData,
+      profile: { ...baseData.profile, can_view_soma_fund: true },
       soma_fund_movements: [
         { id: "v:1", day: "2026-02-19", at: "2026-02-19T10:00:00.000", amount: 9.75, memberName: "Pérez Gómez - Ana María", chargeType: "fee", via: "payment", groupId: "g1", groupName: "Grupo 2026", balanceAfter: 9.75 },
         { id: "t:2", day: "2026-05-22", at: "2026-05-22T10:00:00.000", amount: 12, memberName: "Ruiz Mora - Luis Alberto", chargeType: "loan_interest", via: "savings", groupId: "g1", groupName: "Grupo 2026", balanceAfter: 21.75 },

@@ -50,9 +50,9 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
                 <Text style={[st.light, { flex: 1 }]}>{g.name}</Text><Text style={st.light}>{money(g.capital_available)}</Text>
               </View>
             ))}
-            <Tap accessibilityRole="button" onPress={onSomaFund} style={[st.between, st.interactive]}>
+            {data.profile.can_view_soma_fund && <Tap accessibilityRole="button" onPress={onSomaFund} style={[st.between, st.interactive]}>
               <Text style={st.light}>Fondos de SOMA ›</Text><Text style={st.light}>{money(summary.soma_fund ?? 0)}</Text>
-            </Tap>
+            </Tap>}
           </View>
         ) : null}
         {actions}

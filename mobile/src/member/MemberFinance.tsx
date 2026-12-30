@@ -12,7 +12,7 @@ import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overvi
 import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { Chips, FinanceOwner, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
+import { Chips, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -47,7 +47,6 @@ type Props = {
 
 export default function MemberFinance({ data, today, tab, agendaKind, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
 
-  const managed = React.useContext(FinanceOwner);
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
@@ -87,8 +86,7 @@ export default function MemberFinance({ data, today, tab, agendaKind, onTab, acc
       {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
-      {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
-      {current === "interest" && !managed ? <Text style={[ui.small, { textAlign: "center", paddingHorizontal: 16 }]}>La tasa y la cuenta del interés se configuran en la web.</Text> : null}
+      {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
     </ManualActions.Provider>
   );
 }

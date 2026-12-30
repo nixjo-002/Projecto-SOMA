@@ -216,7 +216,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       }
       case "unlink":
         return { type: "danger" as const, title: "Desvincular grupo", text: "Desvincular",
-          message: `Solo se quitará la caja de ${confirm.group.name}. Se conservan los abonos a Fondos de SOMA y los pagos de gestión que ya recibiste.` };
+          message: `Solo se quitará la caja de ${confirm.group.name}. Los abonos y pagos de gestión que ya recibiste se conservan.` };
     }
   })();
 
@@ -267,12 +267,11 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
 
             {app ? (
               <>
-                <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={(data.soma_fund_movements?.length ?? 0) > 0} />
+                <MemberTabs tab={tab} onTab={actions.goTo} showSomaFund={data.profile.can_view_soma_fund === true} />
               </>
             ) : (
             <nav aria-label="Secciones de gestión personal" className="sticky top-14 z-30 -mx-1 flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1.5 shadow-sm lg:static lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {/* «Fondos de SOMA» solo aparece cuando algún grupo vinculado manda sus multas al fondo. */}
-              {TABS.filter(({ id }) => id !== "somaFund" || (data.soma_fund_movements?.length ?? 0) > 0).map(({ id, label }) => (
+              {TABS.filter(({ id }) => id !== "somaFund" || data.profile.can_view_soma_fund).map(({ id, label }) => (
                 <button
                   key={id}
                   type="button"
@@ -294,7 +293,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                 {tab === "interest" && <MemberInterest userId={userId} data={data} onChanged={load} />}
                 {tab === "receivables" && <MemberReceivables data={data} actions={actions} />}
                 {tab === "movements" && <MemberMovements key={`${flowPreset?.kind ?? "all"}:${flowPreset?.category ?? ""}`} data={data} month={month} onMonth={(delta) => setMonth(shiftMonthKey(month, delta))} preset={flowPreset} />}
-                {tab === "somaFund" && <MemberSomaFund data={data} />}
+                {tab === "somaFund" && data.profile.can_view_soma_fund && <MemberSomaFund data={data} />}
               </>
             ) : (
               <>
@@ -302,7 +301,7 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                 {tab === "interest" && <InterestPanel userId={userId} data={data} onChanged={load} canEditHolidays={!member} />}
                 {tab === "receivables" && <ReceivablesPanel data={data} actions={actions} />}
                 {tab === "movements" && <MovementsPanel data={data} actions={actions} preset={flowPreset} />}
-                {tab === "somaFund" && <SomaFundPanel data={data} />}
+                {tab === "somaFund" && data.profile.can_view_soma_fund && <SomaFundPanel data={data} />}
               </>
             )}
           </>

@@ -40,7 +40,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
   const parts = [
     { key: "own", label: "Dinero propio", value: personal, dot: "bg-[#F6F5F0]" },
     { key: "groups", label: "Grupos gestionados", value: capital, dot: "bg-[#C9A24A]" },
-    { key: "soma", label: "Fondos de SOMA", value: somaFund, dot: "bg-[#9FD3AE]" },
+    ...(data.profile?.can_view_soma_fund ? [{ key: "soma", label: "Fondos de SOMA", value: somaFund, dot: "bg-[#9FD3AE]" }] : []),
   ];
   const positive = parts.reduce((sum, part) => sum + Math.max(part.value, 0), 0);
   return (
@@ -50,7 +50,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C9A24A]">{withGroups ? "Total bajo gestión" : "Tu saldo"}</p>
         <p className="mt-2 font-display text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{fmtBalance(total)}</p>
         <p className="mt-1 text-sm text-white/65">
-          {withGroups ? "Tu dinero, la caja de los grupos que administras y los fondos de SOMA." : "Lo que tienes hoy, según tus movimientos."}
+          {withGroups ? (data.profile.can_view_soma_fund ? "Tu dinero, las cajas vinculadas y los Fondos de SOMA." : "Tu dinero y las cajas vinculadas.") : "Lo que tienes hoy, según tus movimientos."}
         </p>
 
         {history.length > 1 && (

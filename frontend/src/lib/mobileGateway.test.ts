@@ -123,6 +123,16 @@ describe('mobile gateway authorization and finance', () => {
 });
 
 describe('mobile gateway — Mis finanzas', () => {
+  it('simula interés solo en la cuenta del socio y valida el horizonte', async () => {
+    const path = 'personal/interest/projection';
+    const get = (months: number) => mobileGateway(request(path + '?months=' + months + '&monthlyDeposit=12.50&userId=otro'), path.split('/'));
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ months: [] }));
+    expect((await get(6)).status).toBe(200);
+    expect(fetchMock.mock.calls[1][0]).toBe('/personal-management/me/interest/projection?months=6&monthlyDeposit=12.50');
+    fetchMock.mockResolvedValueOnce(Response.json({}));
+    expect((await get(7)).status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
   const id = '3f2a1c4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b';
   const write = (path: string, body: unknown, method = 'POST', bearer = token()) =>
     new Request(`https://bancasoma.online/api/mobile/${path}`, { method, body: JSON.stringify(body), headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' } });
@@ -138,7 +148,10 @@ describe('mobile gateway — Mis finanzas', () => {
     expect(personalWriteRoute('PUT', ['plans', id])).toBe(`/personal-management/me/plans/${id}`);
     expect(personalWriteRoute('POST', ['remove'])).toBeNull();
     expect(personalWriteRoute('POST', ['profile'])).toBeNull();
-    expect(personalWriteRoute('PUT', ['interest'])).toBeNull();
+    expect(personalWriteRoute('PUT', ['interest'])).toBe('/personal-management/me/interest');
+    expect(personalWriteRoute('POST', ['interest', 'accruals', id, 'reconcile'])).toBe('/personal-management/me/interest/accruals/' + id + '/reconcile');
+    expect(personalWriteRoute('POST', ['interest', 'holidays'])).toBeNull();
+    expect(personalWriteRoute('DELETE', ['interest', 'holidays', '2027-01-01'])).toBeNull();
     expect(personalWriteRoute('POST', ['groups'])).toBe('/personal-management/me/groups');
     expect(personalWriteRoute('POST', ['groups', id, 'unlink'])).toBe(`/personal-management/me/groups/${id}/unlink`);
     expect(personalWriteRoute('DELETE', ['groups', id])).toBeNull();

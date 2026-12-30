@@ -231,7 +231,7 @@ export function PersonalDetail(props: Props & { id: string }) {
         >
           {!!notice && <Note>{notice}</Note>}
           {tab === "interest" && data.interest && (
-            <PersonalInterest interest={data.interest} today={today} request={request} done={done} />
+            <PersonalInterest manageHolidays hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund} interest={data.interest} today={today} request={request} done={done} />
           )}
           <MemberFinance
             data={data}

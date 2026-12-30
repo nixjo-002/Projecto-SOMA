@@ -253,7 +253,7 @@ function AccountMovementsPanel({ data, actions, preset }: { data: Dashboard; act
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C9A24A]">Estado de cuenta</p>
             <h2 className="mt-1 font-display text-xl font-semibold tracking-tight">{monthLabel(data.month)}</h2>
-            <p className="mt-0.5 text-xs text-white/65">Toda la cuenta: tu dinero, la caja de los grupos y los Fondos de SOMA.</p>
+            <p className="mt-0.5 text-xs text-white/65">{data.profile.can_view_soma_fund ? "Tu dinero, las cajas vinculadas y los Fondos de SOMA." : "Tu dinero y las cajas vinculadas."}</p>
           </div>
           <button type="button" onClick={() => actions.newMovement()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#C9A24A] px-4 text-sm font-bold text-[#13251A] transition hover:bg-[#D6B25C]">
             <Plus className="h-4 w-4" /> Registrar

@@ -132,7 +132,8 @@ export class PersonalInterestService implements OnApplicationBootstrap {
     async linkedCapital(userId: string): Promise<number> {
         const ec = ecuadorYMD(new Date());
         const period = `${ec.y}-${String(ec.m + 1).padStart(2, '0')}`;
-        const linked = await this.db.query(`SELECT g.id, g.name FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id WHERE l.user_id = $1`, [userId]);
+        const linked = await this.db.query(`SELECT g.id, g.name FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id
+            JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = l.user_id AND gm.is_group_admin WHERE l.user_id = $1`, [userId]);
         const { total } = await personalFunds(this.db, userId, linked.rows);
         let cents = toCents(total);
         for (const group of linked.rows) {

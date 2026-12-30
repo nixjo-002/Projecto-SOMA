@@ -3,7 +3,7 @@ import { loadWithCopy } from "../offline/store";
 import type { MyFinance } from "./finance/types";
 
 // Cada mes de finanzas personales tiene su propia copia local.
-export const personalRequest = (month: string) => ({ path: `personal?month=${month}`, key: `personal-${month}` });
+export const personalRequest = (month: string) => ({ path: `personal?month=${month}`, key: `personal-v2-${month}` });
 
 // Una navegación rápida reutiliza el mes. El gesto de actualizar siempre consulta al servidor.
 export async function loadPersonalMonth(

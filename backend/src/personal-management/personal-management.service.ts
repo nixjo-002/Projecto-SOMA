@@ -11,7 +11,7 @@ import { PersonalPlansService } from './personal-plans.service';
 import { PersonalGoalsService } from './personal-goals.service';
 import { nextPersonalObligationDueDate } from './personal-planning';
 import { rowsOf } from '../capital/group-cash';
-import { fundEntries, personalFunds, UNLINK_GROUP_SQL } from './fund-custody';
+import { fundEntries, ownsSomaFund, personalFunds, UNLINK_GROUP_SQL } from './fund-custody';
 import { fromCents, roundMoney, toCents } from '../common/money';
 import { CashStatementService } from '../charges/cash-statement.service';
 import { buildAccountStatement } from './account-statement';
@@ -185,7 +185,8 @@ export class PersonalManagementService {
                 SELECT to_char(day, 'YYYY-MM-DD'), balance, 1 FROM cumulative WHERE day >= $2::date
                 ORDER BY date, ord`, [userId, historySince, openingBalance]),
             this.db.query(`SELECT * FROM personal_categories WHERE user_id = $1 ORDER BY kind, name`, [userId]),
-            this.db.query(`SELECT g.id, g.name, g.slug, l.created_at FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id WHERE l.user_id = $1 ORDER BY g.name`, [userId]),
+            this.db.query(`SELECT g.id, g.name, g.slug, l.created_at FROM personal_group_links l JOIN savings_groups g ON g.id = l.group_id
+            JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = l.user_id AND gm.is_group_admin WHERE l.user_id = $1 ORDER BY g.name`, [userId]),
             this.db.query(`SELECT r.*, c.name AS category_name FROM personal_recurrences r LEFT JOIN personal_categories c ON c.id = r.category_id WHERE r.user_id = $1 AND r.is_active ORDER BY r.description, r.start_on`, [userId]),
             this.db.query(`SELECT h.*, r.description, r.kind, r.frequency, r.amount, r.start_on,
                 COALESCE(NULLIF(CONCAT_WS(' ', actor_user.first_name, actor_user.middle_name, actor_user.second_name, actor_user.second_last_name), ''), 'Administrador') AS actor_name
@@ -204,6 +205,7 @@ export class PersonalManagementService {
                 ORDER BY lower(c.name), c.name`, [userId, period]),
         ]);
         const sources = rowsOf<{ id: string; name: string; slug?: string }>(linked);
+        const canSeeFund = ownsSomaFund(userId);
         const { funds, movements: somaFundMovements, total: somaFund } = await personalFunds(this.db, userId, sources);
         const linkedGroups = await Promise.all(sources.map(async (group) => {
             const metrics = await this.reports.getMonthlyMetrics(group.id, currentPeriod);
@@ -213,7 +215,7 @@ export class PersonalManagementService {
             // por lo que no debe incorporarse como dinero disponible del administrador.
             // Multas al Fondo SOMA (docs/multas-al-fondo-soma.md): ya no son caja del grupo; se
             // muestran aparte como «Fondos de SOMA».
-            return { ...group, capital_available: metrics.global.physicalCash, soma_fund: funds.find(f => f.id === group.id)?.amount ?? 0 };
+            return { ...group, capital_available: metrics.global.physicalCash, soma_fund: canSeeFund ? funds.find(f => f.id === group.id)?.amount ?? 0 : undefined };
         }));
         // «Dinero propio» = banco + efectivo (docs/efectivo.md). El interés y el estado de cuenta
         // solo ven el banco; las metas ven los dos.
@@ -259,7 +261,7 @@ export class PersonalManagementService {
         const outlook = plans && goals ? forecast(today, {
             bank: bankBalance, cash: cashBalance, managed: roundMoney(linkedCapital + somaFund), saved: goals.totalSaved,
         }, plans, rowsOf<Recurring>(obligations), goals.goals, collections) : null;
-        return { outlook, profile: profile.rows[0], month: period, interest, plans, goals, summary: { ...summary.rows[0], personal_balance: personalBalance, bank_balance: bankBalance, cash_balance: cashBalance, cash_enabled: cashEnabled, linked_capital: linkedCapital, soma_fund: somaFund, balance: personalBalance + linkedCapital + somaFund }, soma_fund_movements: somaFundMovements, account_statement: accountStatement, statement: { month_start: statementRow?.month_start ?? null, month_end: statementRow?.month_end ?? null }, cash_statement: cashEnabled ? { month_start: statementRow?.cash_month_start ?? null, month_end: statementRow?.cash_month_end ?? null } : null, balance_history: balanceHistory.rows, transactions: transactions.rows, categories: categories.rows, linked_groups: linkedGroups, recurrences: recurrences.rows, recurrence_history: recurrenceHistory.rows, obligations: obligations.rows, loans: loans.rows, descriptions: descriptions.rows.map(row => row.description), budgets: budgets.rows };
+        return { outlook, profile: { ...profile.rows[0], can_view_soma_fund: canSeeFund }, month: period, interest, plans, goals, summary: { ...summary.rows[0], personal_balance: personalBalance, bank_balance: bankBalance, cash_balance: cashBalance, cash_enabled: cashEnabled, linked_capital: linkedCapital, soma_fund: canSeeFund ? somaFund : undefined, balance: personalBalance + linkedCapital + somaFund }, soma_fund_movements: canSeeFund ? somaFundMovements : undefined, account_statement: accountStatement, statement: { month_start: statementRow?.month_start ?? null, month_end: statementRow?.month_end ?? null }, cash_statement: cashEnabled ? { month_start: statementRow?.cash_month_start ?? null, month_end: statementRow?.cash_month_end ?? null } : null, balance_history: balanceHistory.rows, transactions: transactions.rows, categories: categories.rows, linked_groups: linkedGroups, recurrences: recurrences.rows, recurrence_history: recurrenceHistory.rows, obligations: obligations.rows, loans: loans.rows, descriptions: descriptions.rows.map(row => row.description), budgets: budgets.rows };
     }
 
     async createTransaction(userId: string, dto: CreateTransactionDto, actor: string) {

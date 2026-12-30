@@ -21,7 +21,21 @@ export const UNLINK_GROUP_SQL = `
 type Group = { id: string; name: string };
 type Custody = Group & { movement_id: string; mine: boolean };
 
+// El permiso depende del titular del perfil, nunca del operador que abre el panel.
+export function ownsSomaFund(userId: string) {
+  const owner = process.env.SOMA_FUND_OWNER_USER_ID?.trim().toLowerCase();
+  return !!owner && owner === userId.toLowerCase();
+}
+
 export async function personalFunds(db: Queryable, userId: string, linked: Group[]) {
+  if (!ownsSomaFund(userId)) {
+    // La caja sigue en el estado de cuenta, pero sus multas salen del banco del titular.
+    const funds = linked.map(group => ({
+      ...group, active: true, externalOnly: true, amount: 0,
+      movements: [] as SomaFineMovement[], external: new Map<string, number>(),
+    }));
+    return { funds, movements: [], total: 0 };
+  }
   const held = rowsOf<Custody>(await db.query(`
     SELECT g.id, g.name, c.movement_id, c.user_id = $1 AS mine
     FROM personal_soma_custody c JOIN savings_groups g ON g.id = c.group_id
@@ -56,6 +70,9 @@ export async function personalFunds(db: Queryable, userId: string, linked: Group
 // Sin la caja, solo queda el abono al fondo en su fecha original. Con la caja,
 // únicamente las multas que recibió otra cuenta son una salida real del banco.
 export function fundEntries(fund: Awaited<ReturnType<typeof personalFunds>>['funds'][number], entries: CashEntryInput[]): CashEntryInput[] {
+  if ('externalOnly' in fund) return entries.map(entry => entry.kind === 'soma_fines' ? {
+    ...entry, kind: 'movement_out', title: 'Salida por multas del grupo', detail: null, parentId: undefined,
+  } : entry);
   if (!fund.active) return fund.movements.map(m => ({
     id: 'fund:' + m.id, day: m.day, at: m.at, month: m.day.slice(0, 7),
     kind: 'movement_in', amount: m.amount, title: 'Abono a Fondos de SOMA',

@@ -2,6 +2,26 @@ import { buildAccountStatement } from './account-statement';
 import { fundEntries, personalFunds } from './fund-custody';
 import type { CashEntryInput } from '../charges/cash-statement';
 
+const initialOwner = process.env.SOMA_FUND_OWNER_USER_ID;
+beforeEach(() => { process.env.SOMA_FUND_OWNER_USER_ID = 'owner'; });
+afterEach(() => {
+  if (initialOwner === undefined) delete process.env.SOMA_FUND_OWNER_USER_ID;
+  else process.env.SOMA_FUND_OWNER_USER_ID = initialOwner;
+});
+
+it('una caja ajena conserva sus pagos y descuenta multas sin consultar la custodia', async () => {
+  const db = { query: jest.fn() };
+  for (const user of ['another', 'owner']) {
+    if (user === 'owner') delete process.env.SOMA_FUND_OWNER_USER_ID;
+    const result = await personalFunds(db, user, [group]);
+    expect(result.total).toBe(0);
+    expect(result.movements).toEqual([]);
+    expect(balance(result)).toBe(10);
+    expect(fundEntries(result.funds[0], entries)[1]).toMatchObject({ kind: 'movement_out', amount: -2.35 });
+  }
+  expect(db.query).not.toHaveBeenCalled();
+});
+
 const group = { id: 'g', name: 'Ahorro' };
 const day = '2026-03-09';
 const movement = { id: 'v:allocation', ref_id: 'voucher', day, at: day, amount: '2.35', via: 'payment' };

@@ -229,12 +229,12 @@ export type MobilePersonalOverview = {
 export function buildMobilePersonalOverview(data: Dashboard, today: string): MobilePersonalOverview {
   const personal = Number(data.summary.personal_balance) || 0;
   const capital = Number(data.summary.linked_capital) || 0;
-  const somaFund = Number(data.summary.soma_fund ?? 0) || 0;
+  const somaFund = data.profile?.can_view_soma_fund ? Number(data.summary.soma_fund ?? 0) || 0 : 0;
   const withGroups = (data.linked_groups ?? []).length > 0 || somaFund > 0;
   const rawParts = [
     { key: 'own' as const, label: 'Dinero propio', value: personal },
     { key: 'groups' as const, label: 'Grupos que administras', value: capital },
-    { key: 'soma' as const, label: 'Fondos de SOMA', value: somaFund },
+    ...(data.profile?.can_view_soma_fund ? [{ key: 'soma' as const, label: 'Fondos de SOMA', value: somaFund }] : []),
   ];
   const positive = rawParts.reduce((total, part) => total + Math.max(part.value, 0), 0);
   // Con grupos vinculados la gráfica es la de TODA la cuenta (Overview.tsx de la web), no solo lo propio.
@@ -309,7 +309,7 @@ export function buildMobilePersonalOverview(data: Dashboard, today: string): Mob
       since: history[0]?.date ?? null,
     },
     recent: recentMovements(data),
-    groups: (data.linked_groups ?? []).map((g) => ({ id: g.id, name: g.name, capital: Number(g.capital_available) || 0, somaFund: Number(g.soma_fund ?? 0) || 0 })),
+    groups: (data.linked_groups ?? []).map((g) => ({ id: g.id, name: g.name, capital: Number(g.capital_available) || 0, somaFund: data.profile?.can_view_soma_fund ? Number(g.soma_fund ?? 0) || 0 : 0 })),
     month: {
       income,
       expense,

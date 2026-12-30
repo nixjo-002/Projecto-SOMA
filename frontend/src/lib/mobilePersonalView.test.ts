@@ -53,7 +53,7 @@ describe('gastos e ingresos del mes (filtros de Movimientos en la app)', () => {
 describe('Resumen y Fondos de SOMA de Mis finanzas en la app', () => {
   const dashboard = {
     month: '2026-12',
-    profile: { first_name: 'Ana', last_name: 'Vera', opening_balance: '0', opening_balance_date: '2026-01-01' },
+    profile: { can_view_soma_fund: true, first_name: 'Ana', last_name: 'Vera', opening_balance: '0', opening_balance_date: '2026-01-01' },
     interest: null,
     balance_history: [{ date: '2026-11-01', balance: '900.00' }, { date: '2026-12-15', balance: '1000.15' }],
     transactions: [
@@ -73,6 +73,14 @@ describe('Resumen y Fondos de SOMA de Mis finanzas en la app', () => {
     plans: [{ id: 'p1', kind: 'expense', amount: '20.00', planned_on: '2026-12-20', description: 'Regalo', status: 'planned' }],
     summary: { income: '1060.15', expense: '60.00', loaned: '0', loan_recovered: '0', pending_expenses: '0', balance: 1512.65, personal_balance: 1000.15, linked_capital: 500, soma_fund: 12.5 },
   } as unknown as import('@/components/admin/personal/types').Dashboard;
+
+  it('administrar una caja no da acceso al fondo', () => {
+    const view = buildMobilePersonalOverview({ ...dashboard,
+      profile: { ...dashboard.profile, can_manage_groups: true, can_view_soma_fund: false },
+    }, '2026-12-16');
+    expect(view.hero.parts.map(p => p.key)).toEqual(['own', 'groups']);
+    expect(view.groups[0]).toMatchObject({ capital: 500, somaFund: 0 });
+  });
 
   it('arma el total bajo gestión en tres partes, el mes y lo que pide atención', () => {
     const view = buildMobilePersonalOverview(dashboard, '2026-12-16');

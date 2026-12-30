@@ -44,6 +44,8 @@ type Group = { icon?: string; managed?: { id: string; label: string }[]; extraAc
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
+  { method: 'PUT', shape: ['interest'] },
+  { method: 'POST', shape: ['interest', 'accruals', null, 'reconcile'] },
   { method: 'POST', shape: ['transactions'] },
   { method: 'POST', shape: ['transactions', null, 'void'] },
   { method: 'POST', shape: ['obligations'] },
@@ -149,7 +151,7 @@ function personalView(dashboard: Parameters<typeof buildMobilePersonalOverview>[
     ...dashboard,
     statement_view: buildMobilePersonalStatement(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
     overview_view: buildMobilePersonalOverview(dashboard, ecuadorToday()),
-    soma_fund_view: buildMobileSomaFund(dashboard),
+    soma_fund_view: dashboard.profile?.can_view_soma_fund ? buildMobileSomaFund(dashboard) : undefined,
     account_view: buildMobileAccountStatement(dashboard),
     flows_view: buildMobileFlows(Array.isArray(dashboard.transactions) ? dashboard.transactions : []),
     cash_view: buildMobileCash(dashboard),
@@ -180,6 +182,14 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     const data = await response.json();
     if (!response.ok) throw new UpstreamError(response.status, data);
     return data;
+  }
+  async function interestProjection(root: string, query: URLSearchParams) {
+    const months = query.get('months') ?? '12';
+    const deposit = query.get('monthlyDeposit') ?? '0';
+    if (!['6', '12', '24'].includes(months) || !/^\d{1,10}(\.\d{1,2})?$/.test(deposit)) {
+      return json({ message: 'Revisa el plazo y el aporte mensual.' }, 400);
+    }
+    return json(await upstream(root + '/interest/projection?months=' + months + '&monthlyDeposit=' + deposit));
   }
   try {
     if (request.method === 'POST' && path === 'auth/login') {
@@ -298,19 +308,9 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
           return json({ ...personalView(dashboard), ownerName: formatMemberName(dashboard.profile) });
         }
         if (suffix === 'groups') return json(await upstream(root + '/groups'));
-        if (suffix === 'interest/projection') {
-          const months = query.get('months') ?? '12';
-          const deposit = query.get('monthlyDeposit') ?? '0';
-          if (!['6', '12', '24'].includes(months) || !/^\d{1,10}(\.\d{1,2})?$/.test(deposit)) {
-            return json({ message: 'Revisa el plazo y el aporte mensual.' }, 400);
-          }
-          return json(await upstream(root + '/interest/projection?months=' + months + '&monthlyDeposit=' + deposit));
-        }
+        if (suffix === 'interest/projection') return await interestProjection(root, query);
       }
       let route = personalWriteRoute(method, action)?.replace('/personal-management/me/', root + '/');
-      if (method === 'PUT' && suffix === 'interest') route = root + '/interest';
-      if (method === 'POST' && action.length === 4 && action[0] === 'interest' && action[1] === 'accruals' &&
-          UUID.test(action[2]) && action[3] === 'reconcile') route = root + '/' + suffix;
       if (method === 'POST' && suffix === 'interest/holidays') route = base + '/interest/holidays';
       if (method === 'DELETE' && /^interest\/holidays\/\d{4}-\d{2}-\d{2}$/.test(suffix)) route = base + '/' + suffix;
       if (!route) return json({ message: 'Operación no disponible.' }, 404);
@@ -1274,6 +1274,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         && ['loans', 'activities'].includes(parts[2]) && UUID.test(parts[3])) {
       const detail = await upstream(`/capital/${parts[2]}/${parts[3]}/fundings`);
       return json(detail.shares ?? []);
+    }
+    if (path === 'personal/interest/projection') {
+      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
+      return await interestProjection('/personal-management/me', new URL(request.url).searchParams);
     }
     if (path === 'personal') {
       const month = new URL(request.url).searchParams.get('month');

@@ -237,6 +237,8 @@ export interface Dashboard {
    *  y `months` la proyección mes a mes de Planificar (`forecast` en el backend). */
   outlook?: { bank: number; months?: ForecastMonth[] } | null;
   profile: {
+    can_view_soma_fund?: boolean;
+    can_manage_groups?: boolean;
     first_name: string;
     middle_name?: string;
     last_name: string;

@@ -143,7 +143,8 @@ export type ForecastMonth = {
 export type MyFinance = {
   outlook?: { bank: number; months: ForecastMonth[] } | null;
   month: string;
-  profile: { first_name: string; can_manage_groups?: boolean };
+  profile: { first_name: string; can_manage_groups?: boolean; can_view_soma_fund?: boolean };
+  interest?: import("../../manage/personal").InterestDetails | null;
   summary: { income: string; expense: string; personal_balance: number; balance: number; linked_capital: number; soma_fund?: number };
   transactions: Transaction[];
   categories: Category[];

@@ -44,11 +44,11 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
             {data.linked_groups.map((g) => (
               <div key={g.id} className="flex justify-between gap-3"><dt className="min-w-0">{g.name}</dt><dd className="tabular-nums">{money(g.capital_available)}</dd></div>
             ))}
-            <div>
+            {data.profile.can_view_soma_fund && <div>
               <button type="button" onClick={() => actions.goTo("somaFund")} className="flex min-h-11 w-full items-center justify-between gap-3 text-left">
                 <span>Fondos de SOMA ›</span><span className="tabular-nums">{money(summary.soma_fund ?? 0)}</span>
               </button>
-            </div>
+            </div>}
           </dl>
         )}
         <div className="mt-5 grid grid-cols-2 gap-2.5">
@@ -290,7 +290,7 @@ export function MemberOverview({ data, actions }: { data: Dashboard; actions: Pa
         </Card>
       )}
 
-      <Card>
+      {(data.profile.can_manage_groups || view.groups.length > 0) && <Card>
         <Eyebrow>Grupos que administras</Eyebrow>
         {view.groups.length === 0 ? (
           <p className="mt-2 text-[15px] text-[#4B5A50]">Si administras un grupo, súmalo para ver su caja dentro de tu total.</p>
@@ -311,12 +311,12 @@ export function MemberOverview({ data, actions }: { data: Dashboard; actions: Pa
         <button type="button" onClick={actions.manageGroups} className="press mt-4 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#1E4D2B] text-base font-bold text-[#1E4D2B]">
           <Link2 className="h-5 w-5" aria-hidden /> {view.groups.length ? "Sumar o quitar grupos" : "Sumar un grupo que administro"}
         </button>
-        {(data.soma_fund_movements?.length ?? 0) > 0 && (
+        {data.profile.can_view_soma_fund && (data.soma_fund_movements?.length ?? 0) > 0 && (
           <button type="button" onClick={() => actions.goTo("somaFund")} className={`mt-2 inline-flex w-full items-center justify-center gap-1.5 ${link}`}>
             <Building2 className="h-4 w-4" aria-hidden /> Ver Fondos de SOMA
           </button>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }
