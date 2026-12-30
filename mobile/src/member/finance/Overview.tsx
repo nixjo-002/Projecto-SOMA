@@ -1,4 +1,4 @@
-import { reservedAmount } from "./amountLabels";
+import { groupVisibility, reservedAmount } from "./amountLabels";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -24,14 +24,14 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
   const { summary, goals, cash_view: cash } = data;
   const own = cash?.bank ?? summary.personal_balance;
   const bank = data.outlook?.bank ?? (cash ? undefined : summary.balance);
-  const managed = data.linked_groups.length > 0 || (summary.soma_fund ?? 0) > 0;
+  const managed = groupVisibility(data.profile?.can_manage_groups, data.linked_groups.length, summary.soma_fund ?? 0).showBreakdown;
   const free = goals?.free ?? summary.personal_balance;
   return (
     <>
       <Hero dots={false} style={{ gap: 10 }}>
         <View style={st.between}>
           <View style={{ flex: 1 }}>
-            <Eyebrow light>{bank == null ? "Mi parte en banco" : "Total en banco"}</Eyebrow>
+            <Eyebrow light>{bank == null && managed ? "Mi parte en banco" : "Total en banco"}</Eyebrow>
             <BigMoney value={bank ?? own} light size={38} />
           </View>
           {managed ? (
@@ -62,7 +62,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
           <Eyebrow>{goals ? "Mi dinero libre" : "Mi dinero"}</Eyebrow>
           <Text style={[st.free, free < 0 && { color: COLOR.expense }]}>{money(free)}</Text>
         </View>
-        <View style={st.between}><Text style={ui.text}>Mi parte en banco</Text><Text style={ui.label}>{money(own)}</Text></View>
+        <View style={st.between}><Text style={ui.text}>{managed ? "Mi parte en banco" : "En banco"}</Text><Text style={ui.label}>{money(own)}</Text></View>
         <Tap accessibilityRole="button" accessibilityLabel={cash ? `Efectivo ${money(cash.cash)}, retirar o depositar` : "Configurar efectivo"} style={[st.between, st.interactive]}
           onPress={() => open(cash ? { type: "cashTransfer" } : { type: "cashSetup" })}>
           <Text style={st.link}>{cash ? "Efectivo" : "Agregar efectivo"} ›</Text>
@@ -70,9 +70,9 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
         </Tap>
         {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>{reservedAmount(goals.totalSaved)}</Text></View> : null}
         {goals?.reservedDebt ? <View style={st.between}><Text style={ui.text}>Deudas pendientes</Text><Text style={ui.label}>{reservedAmount(goals.reservedDebt)}</Text></View> : null}
-        <View style={[st.between, st.divider]}>
+        {managed && <View style={[st.between, st.divider]}>
           <Text style={[ui.small, { flex: 1 }]}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
-        </View>
+        </View>}
       </Card>
     </>
   );
@@ -206,7 +206,9 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
       ) : null}
 
 
-      <GroupsCard view={view} open={open} />
+      {groupVisibility(data.profile?.can_manage_groups, data.linked_groups.length, data.summary.soma_fund ?? 0).showSelector && (
+        <GroupsCard view={view} open={open} />
+      )}
     </>
   );
 }

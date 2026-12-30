@@ -12,7 +12,7 @@ export function ModuleBar<T extends string>({
   bottom = 0,
   colors,
 }: {
-  bar: "main" | "member" | "business";
+  bar: "main" | "member" | "business" | "admin" | "manage";
   items: readonly (readonly [T, string, Icon, Icon])[];
   active: string;
   select: (id: T) => void;
@@ -37,7 +37,7 @@ export function ModuleBar<T extends string>({
           <View style={[styles.icon, on && { backgroundColor: colors?.wash ?? brand.goldWash }]}>
             <Ionicons name={on ? filled : icon} size={22} color={on ? (colors?.color ?? brand.forest) : brand.muted} />
           </View>
-          <Text style={[styles.label, on && { color: colors?.color ?? brand.forest }]}>{label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.label, on && { fontWeight: "800", color: colors?.color ?? brand.forest }]}>{label}</Text>
         </>
       )}
     </SortableBar>
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 6,
   },
-  tab: { flex: 1, minHeight: 54, alignItems: "center", gap: 3 },
+  tab: { flex: 1, minWidth: 0, minHeight: 54, alignItems: "center", gap: 3 },
   icon: { width: 48, height: 30, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   label: { fontSize: 12, fontWeight: "700", textAlign: "center", color: brand.muted },
 });

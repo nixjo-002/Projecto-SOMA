@@ -1,3 +1,4 @@
+import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBell } from "../../../member/ModuleBell";
 import { financeAlerts } from "../../../member/moduleAlerts";
 import { useTabPreferences } from "../../../components/TabPreferences";
@@ -12,7 +13,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../../api";
 import Tap from "../../../components/Tap";
-import { brand, display } from "../../../brand";
+import { brand } from "../../../brand";
 import { useSession } from "../../../sessionContext";
 import { FinanceNav, financeTabs } from "../../../member/finance/FinanceNav";
 import MemberFinanceView, { ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
@@ -21,7 +22,7 @@ import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/in
 import type { MyFinance } from "../../../member/finance/types";
 import { loadPersonalMonth, personalRequest } from "../../../member/personalRequest";
 import { sessionEndMessage } from "../../../member/useMemberGroup";
-import { ErrorBanner, OfflineBanner } from "../../../member/parts";
+import { DataLoading, ErrorBanner, OfflineBanner } from "../../../member/parts";
 import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued, watchQueue } from "../../../offline/store";
 import type { QueuedMovement } from "../../../offline/queue";
 import { Empty, Screen } from "../../../member/ui";
@@ -241,26 +242,17 @@ export default function MemberFinance() {
   return (
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
-      <View style={[st.top, { paddingTop: insets.top + 6 }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Tap accessibilityRole="button" accessibilityLabel="Volver a SOMA" onPress={()=>router.navigate("/socio")} style={{width:44,minHeight:48,justifyContent:"center",alignItems:"center"}}><Ionicons name="arrow-back" color="white" size={23}/></Tap>
-          <Text accessibilityRole="header" style={[st.heading,{flex:1}]}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
-          {session && data && <ModuleBell key={session.user.id} user={session.user.id} scope="personal" module="finance"
+      <ModuleHeader top={insets.top} color={brand.finance} section="Mis finanzas"
+        title={financeTabs.find(item => item.id === tab)?.label ?? (tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Agenda")}
+        back={{ label: "Volver a SOMA", onPress: () => router.navigate("/socio") }}
+        actions={session && data && <ModuleBell key={session.user.id} user={session.user.id} scope="personal" module="finance"
             rows={alerts} synced={data === verified && !savedAt && !session.offline && !error}
             visit={(page, category) => {
               setMore(false);
               selectTab(page === "loans" ? "loans" : "agenda");
               if (category === "income" || category === "expense") filterAgenda(category);
             }} />}
-          {data && tab === "movements" ? (
-            <Tap accessibilityRole="button" accessibilityLabel="Registrar movimiento" onPress={() => setDialog({ type: "movement", kind: "expense", account })}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 8 }}>
-              <Ionicons name="add-circle-outline" color={brand.goldSoft} size={21} />
-              <Text style={{ color: brand.goldSoft, fontWeight: "700" }}>Registrar</Text>
-            </Tap>
-          ) : null}
-        </View>
-      </View>
+      />
       <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
         {typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
@@ -302,7 +294,7 @@ export default function MemberFinance() {
             }}
           />
         ) : !error ? (
-          <Text style={st.loading}>Cargando…</Text>
+          <DataLoading label="Consultando tus finanzas…" />
         ) : null}
       </Screen>
       <View style={{paddingBottom:insets.bottom,backgroundColor:"white"}}>
@@ -320,10 +312,7 @@ export default function MemberFinance() {
 }
 
 const st = StyleSheet.create({
-  top: { backgroundColor: brand.finance, paddingHorizontal: 10, paddingBottom: 8 },
-  heading: { flexShrink: 1, fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   returnMonth: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48 },
-  loading: { textAlign: "center", color: brand.muted, marginTop: 24 },
   // Flota sobre el contenido: si empujara la pantalla, un toque podría caer en otro botón.
   waiting: { color: "#754600", paddingLeft: 12, paddingVertical: 4, borderLeftWidth: 3, borderLeftColor: brand.gold, fontWeight: "600" },
   notice: { position: "absolute", left: 16, right: 16, zIndex: 10, elevation: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#E4F1E7", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, shadowColor: brand.forestDeep, shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },

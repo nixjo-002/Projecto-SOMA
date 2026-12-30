@@ -1,3 +1,4 @@
+import { ModuleHeader } from "../components/ModuleHeader";
 import { useTabPreferences } from "../components/TabPreferences";
 import { memberEntry } from "../tabOrder";
 import { router } from "expo-router";
@@ -20,9 +21,8 @@ export function PanelFrame({ title, children }: { title: string; children: React
   return (
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
-      <View style={{ backgroundColor: brand.forest, paddingTop: top + 6, paddingBottom: 8, paddingHorizontal: 16 }}>
-        <Text accessibilityRole="header" style={{ fontFamily: display, fontSize: 22, color: "white", lineHeight: 44 }}>{title}</Text>
-      </View>
+      <ModuleHeader top={top} section="SOMA" title={title === "SOMA" ? "Inicio" : title}
+        icon={title === "Mis grupos" ? "people-outline" : "home-outline"} />
       {children}
     </View>
   );
@@ -59,7 +59,7 @@ export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "grou
   const payment = data && homeSummary(data);
   const loan = mode === "loan";
   const detail = loan ? "Ver cuotas del préstamo" :
-    payment ? payment.label + (payment.amount === null ? "" : ` · ${money(payment.amount)}`) :
+    payment ? payment.label :
       summary === null ? "Resumen no disponible" : "Consultar grupo";
   function open() {
     setRecent(group.id);
@@ -69,10 +69,16 @@ export function GroupRow({ group, mode = "group" }: { group: Group; mode?: "grou
   return (
     <Tap accessibilityRole="button" onPress={open}
       style={[s.row, { padding: 16, borderRadius: 18, backgroundColor: "white" }]}>
+      <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: brand.goldWash, alignItems: "center", justifyContent: "center" }}>
+        <Ionicons name={loan ? "business-outline" : mode === "payment" ? "wallet-outline" : "people-outline"} color={brand.forest} size={22} />
+      </View>
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={s.small}>Ciclo {group.cycleYear}</Text>
         <Text style={s.label}>{group.name}</Text>
         <Text style={[s.text, !loan && payment?.overdue && { color: "#B42318" }]}>{detail}</Text>
+        {!loan && payment?.amount != null && (
+          <Text style={{ fontFamily: display, fontSize: 21, color: payment.overdue ? "#B42318" : brand.forest }}>{money(payment.amount)}</Text>
+        )}
         {!!summary?.savedAt && <Text style={s.small}>Copia del {new Date(summary.savedAt).toLocaleString("es-EC")}</Text>}
       </View>
       <Ionicons name="chevron-forward" color={brand.forest} size={21} />

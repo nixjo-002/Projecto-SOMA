@@ -14,7 +14,6 @@ import {
   Segmented,
   FormError,
   Note,
-  PrimaryButton,
   GhostButton,
 } from "../member/finance/kit";
 import { todayEcuador, requestId, shiftPeriod } from "../member/finance/input";
@@ -231,12 +230,6 @@ export function PersonalDetail(props: Props & { id: string }) {
           }}
         >
           {!!notice && <Note>{notice}</Note>}
-          {tab === "movements" && (
-            <PrimaryButton
-              label="Registrar movimiento"
-              onPress={() => start({ type: "movement", kind: "expense", account })}
-            />
-          )}
           {tab === "interest" && data.interest && (
             <PersonalInterest interest={data.interest} today={today} request={request} done={done} />
           )}

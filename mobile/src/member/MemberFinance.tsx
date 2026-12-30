@@ -12,7 +12,7 @@ import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overvi
 import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { Chips, FinanceOwner, GhostButton, Sheet } from "./finance/kit";
+import { Chips, FinanceOwner, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -80,6 +80,9 @@ export default function MemberFinance({ data, today, tab, agendaKind, onTab, acc
           }
         />
       ) : null}
+      {current === "movements" && (
+        <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
+      )}
       {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
       {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}

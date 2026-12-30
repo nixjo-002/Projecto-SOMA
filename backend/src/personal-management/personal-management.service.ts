@@ -47,6 +47,12 @@ function rejectFutureDate(value: string, label: string): void {
     if (value.slice(0, 10) > ecuadorDateKey()) throw new BadRequestException(`${label} no puede estar en el futuro`);
 }
 
+// El resumen y el selector deben ofrecer exactamente los mismos grupos al titular.
+const personalGroupsSql = `FROM savings_groups g
+            JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = $1 AND gm.is_group_admin = true
+            LEFT JOIN personal_group_links l ON l.group_id = g.id
+            WHERE l.user_id IS NULL OR l.user_id = $1`;
+
 @Injectable()
 export class PersonalManagementService {
     constructor(private readonly db: DatabaseService, private readonly reports: ChargesReportsService, private readonly interest?: PersonalInterestService, private readonly plans?: PersonalPlansService, private readonly goals?: PersonalGoalsService, private readonly cashStatement?: CashStatementService) {}
@@ -135,7 +141,7 @@ export class PersonalManagementService {
         const ec = ecuadorYMD(new Date());
         const currentPeriod = `${ec.y}-${String(ec.m + 1).padStart(2, '0')}`;
         const period = month && /^\d{4}-\d{2}$/.test(month) ? month : currentPeriod;
-        const profile = await this.db.query(`SELECT p.*, ${cashEnabledSql('p')} AS cash_enabled, ${cashOpeningSql('p')} AS cash_opening_balance, u.first_name, u.middle_name, u.second_name AS last_name, u.second_last_name, u.telefono FROM personal_profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND p.is_active`, [userId]);
+        const profile = await this.db.query(`SELECT p.*, EXISTS (SELECT 1 ${personalGroupsSql}) AS can_manage_groups, ${cashEnabledSql('p')} AS cash_enabled, ${cashOpeningSql('p')} AS cash_opening_balance, u.first_name, u.middle_name, u.second_name AS last_name, u.second_last_name, u.telefono FROM personal_profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND p.is_active`, [userId]);
         if (!profile.rowCount) throw new NotFoundException('La gestión personal no está habilitada para este usuario');
         const opening = rowsOf<{ opening_balance: string | null; opening_balance_date: string | Date | null }>(profile)[0];
         const openingBalance = opening.opening_balance ?? 0;
@@ -585,10 +591,7 @@ export class PersonalManagementService {
         const profile = await this.db.query('SELECT 1 FROM personal_profiles WHERE user_id = $1 AND is_active', [userId]);
         if (!profile.rowCount) throw new NotFoundException('La gestión personal no está habilitada para este usuario');
         const result = await this.db.query(`SELECT g.id, g.name, (l.user_id = $1) AS linked
-            FROM savings_groups g
-            JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = $1 AND gm.is_group_admin = true
-            LEFT JOIN personal_group_links l ON l.group_id = g.id
-            WHERE l.user_id IS NULL OR l.user_id = $1
+            ${personalGroupsSql}
             ORDER BY g.name`, [userId]);
         return result.rows;
     }

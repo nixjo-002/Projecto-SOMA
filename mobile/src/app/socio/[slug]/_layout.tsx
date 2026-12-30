@@ -1,6 +1,7 @@
+import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBar } from "../../../components/ModuleBar";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { StatusBar } from "expo-status-bar";
@@ -29,6 +30,7 @@ export default function GroupLayout() {
 
 function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | null }) {
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const [accounts, options] = React.useState<AccountChoice[]>([]);
   const [selected, choose] = React.useState<AccountChoice | null>(initial);
   const [open, show] = React.useState(false);
@@ -38,30 +40,15 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
     <MemberGroupSlug.Provider value={slug}>
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
-      <View style={[st.top, { paddingTop: insets.top + 6 }]}>
-        <Tap
-          accessibilityRole="button"
-          accessibilityLabel="Volver al panel"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/socio"))}
-          style={st.back}
-          hitSlop={8}
-        >
-          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-          <Text style={st.backText}>Volver</Text>
-        </Tap>
-        {!accounts.length && !selected && (
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexShrink: 1, paddingRight: 8 }}>
-            <Ionicons name="people-outline" size={20} color={brand.goldSoft} />
-            <Text style={[st.backText, { flexShrink: 1 }]}>Mi grupo</Text>
-          </View>
-        )}
-        {accounts.length === 1 && accounts[0].label.length <= 12 && (!selected || selected.id === accounts[0].id) ? (
+      <ModuleHeader top={insets.top} section="SOMA" title="Mi grupo"
+        back={{ label: "Volver al panel", onPress: () => router.canGoBack() ? router.back() : router.replace("/socio") }}
+        actions={width / fontScale >= 400 && accounts.length === 1 && accounts[0].label.length <= 12 && (!selected || selected.id === accounts[0].id) ? (
           <View style={{ flexDirection: "row", flexShrink: 1, backgroundColor: brand.forestDeep, borderRadius: 24, padding: 3 }}>
             {[null, accounts[0]].map(item => {
               const active = item?.id === selected?.id;
               return (
                 <Tap key={item?.id ?? "own"} accessibilityRole="tab" accessibilityState={{ selected: active }}
-                  onPress={() => choose(item)} style={{ flexShrink: 1, justifyContent: "center", paddingHorizontal: 14, minHeight: 40,
+                  onPress={() => choose(item)} style={{ flexShrink: 1, justifyContent: "center", paddingHorizontal: 14, minHeight: 44,
                     backgroundColor: active ? brand.goldWash : "transparent", borderRadius: 21 }}>
                   <Text numberOfLines={1} style={{ fontWeight: "700", color: active ? brand.forestDeep : "white" }}>
                     {item?.label ?? "Mi cuenta"}
@@ -70,15 +57,15 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
               );
             })}
           </View>
-        ) : (accounts.length > 0 || selected) && (
+        ) : (accounts.length > 0 || !!selected) && (
           <Tap accessibilityRole="button" accessibilityLabel="Cambiar de cuenta" onPress={() => show(true)}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor: "#FFFFFF20" }}>
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, maxWidth: "55%", paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor: "#FFFFFF20" }}>
             <Ionicons name="person-circle-outline" size={20} color="white" />
             <Text numberOfLines={1} style={{ color: "white", fontWeight: "700", flexShrink: 1 }}>{selected?.label ?? "Mi cuenta"}</Text>
             <Ionicons name="chevron-down" size={18} color="white" />
           </Tap>
         )}
-      </View>
+      />
       {open && <Sheet visible title="Cambiar de cuenta" subtitle="La selección se aplica a este grupo." onClose={() => show(false)}>
         {[null, ...accounts].map(item => {
           const active = item?.id === selected?.id;
@@ -118,9 +105,3 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
     </GroupAccount.Provider>
   );
 }
-
-const st = StyleSheet.create({
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: brand.forest, paddingHorizontal: 10, paddingBottom: 8 },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start", paddingRight: 8 },
-  backText: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
-});

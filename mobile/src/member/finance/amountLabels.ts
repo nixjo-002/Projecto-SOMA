@@ -10,3 +10,10 @@ export function reversalEffect(t: Pick<Transaction, "kind" | "account" | "amount
   const change = t.kind === "income" ? "bajará" : "subirá";
   return `Tu saldo en ${account} ${change} ${money(Number(t.amount))}.`;
 }
+
+export function groupVisibility(canManage: boolean | undefined, linked: number, fund: number) {
+  return {
+    showSelector: linked > 0 || canManage === true,
+    showBreakdown: linked > 0 || fund > 0,
+  };
+}
