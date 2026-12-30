@@ -37,6 +37,7 @@ const titles = {
 };
 type Page = keyof typeof titles;
 type Props = {
+  initial?: "family" | "alerts" | "guarantee" | "soma";
   person?: Person;
   queue?: string[];
   data: Directory;
@@ -80,9 +81,21 @@ function Link({
     </Tap>
   );
 }
-export function RosterSheet({ person: p, queue, data, session, end, path, close, done, detail, advanced }: Props) {
+export function RosterSheet({
+  initial,
+  person: p,
+  queue,
+  data,
+  session,
+  end,
+  path,
+  close,
+  done,
+  detail,
+  advanced,
+}: Props) {
   const admin = session.role === "admin";
-  const [page, go] = useState<Page>(queue ? "charges" : p ? "main" : "add");
+  const [page, go] = useState<Page>(initial ?? (queue ? "charges" : p ? "main" : "add"));
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
   const [query, search] = useState("");
   const [limit, more] = useState(10);
@@ -238,7 +251,7 @@ export function RosterSheet({ person: p, queue, data, session, end, path, close,
       pageKey={page}
       busy={busy}
       onClose={close}
-      onBack={back}
+      onBack={initial ? close : back}
       title={page === "main" && p ? p.name : titles[page]}
       subtitle={
         p

@@ -1,3 +1,4 @@
+import { mobileNotices, noticeReads, noticeWrites } from './mobileNotices';
 import {mobileSettings} from './mobileSettings';
 import {mobileRoster,rosterActions} from './mobileRoster';
 import {mobileCapital,capitalWrites} from './mobileCapital';
@@ -901,18 +902,19 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
-        && ['reports','capital','roster','settings'].includes(parts[3]) && parts.length === 5) {
+        && ['reports','capital','roster','settings','notices'].includes(parts[3]) && parts.length === 5) {
       const capital = parts[3] === 'capital';
       const action = parts[4];
       const roster = parts[3] === 'roster';
       const settings = parts[3] === 'settings';
-      const list = settings ? ['summary','history'].includes(action) : roster ? ['list','candidates'].includes(action) : capital ? action === "summary" : reportRead.includes(action);
-      if (!(list && request.method === 'GET') && !(request.method === 'POST' && (settings ? ['read','save'] : roster ? rosterActions : capital ? capitalWrites : reportWrite).includes(action)))
+      const notices = parts[3] === 'notices';
+      const list = notices ? noticeReads.includes(action) : settings ? ['summary','history'].includes(action) : roster ? ['list','candidates','families'].includes(action) : capital ? action === "summary" : reportRead.includes(action);
+      if (!(list && request.method === 'GET') && !(request.method === 'POST' && (notices ? noticeWrites : settings ? ['read','save'] : roster ? rosterActions : capital ? capitalWrites : reportWrite).includes(action)))
         return json({ message: 'Operación no disponible.' }, 405);
       let input: unknown = {};
       if (!list) {
         try {
-          input = await readJsonLimited(request, 131072);
+          input = await readJsonLimited(request, notices && action === 'attach' ? 7100000 : 131072);
         } catch (error) {
           const response = bodyErrorResponse(error);
           if (response) return json(await response.json(), response.status);
@@ -921,6 +923,15 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         if (!input || typeof input !== 'object' || Array.isArray(input)) return json({message:'Revisa los datos.'},400);
       }
       const group: Group = await upstream('/groups/' + parts[2]);
+      if (notices) {
+        if (action === 'document') {
+          const response = await backendFetch('/groups/' + group.id + '/welcome/document', { signal: AbortSignal.timeout(15000) }, token);
+          if (!response.ok) return json({ message: 'No se pudo abrir el documento.' }, response.status);
+          return json({ pdf: Buffer.from(await response.arrayBuffer()).toString('base64') });
+        }
+        const result = await mobileNotices(group.id,action,input as Record<string,unknown>,upstream,claims.role === 'admin');
+        return json(result.data,result.status);
+      }
       if (settings) {
         const result = await mobileSettings(group, action, input as Record<string,unknown>, upstream, claims.role === 'admin');
         return json(result.data, result.status);

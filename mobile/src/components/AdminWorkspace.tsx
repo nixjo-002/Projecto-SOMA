@@ -154,7 +154,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
-      {settings && <NativeSettings key={session.sessionId + settings} session={session} slug={settings} navigate={navigate} end={onSessionEnd} />}
+      {settings && <NativeSettings route={location?.path} key={session.sessionId + settings} session={session} slug={settings} navigate={navigate} end={onSessionEnd} />}
       {roster && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={navigate} end={onSessionEnd} />}
       {capital && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={onSessionEnd} />}
       {reports && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={navigate} end={onSessionEnd} />}

@@ -322,12 +322,16 @@ en la pantalla web de estado, accesible desde la ficha.
 y préstamos del ciclo. Al abrir una opción consulta su versión y presenta las
 diferencias antes de guardar. El administrador delegado solo consulta. Las reglas
 anuales, las bolsas y el destino de multas usan sus servicios propios. El pago
-de gestión reutiliza AdminPayouts. Bienvenida y documento, Familias y avales y
-Recordatorios de pago conservan sus editores web y vuelven a Configuración.
+de gestión reutiliza AdminPayouts. Los tres editores de comunicación también son nativos.
+Bienvenida permite consultar el PDF y revisar los mensajes agrupados por teléfono.
+Familias usa los controles de la ficha del socio para responsables, avisos y avales.
+Recordatorios distingue el horario en edición de la simulación con saldos del día
+y reglas guardadas. La vista previa no ejecuta el envío. Las rutas de detalle web
+se conservan para versiones anteriores.
 
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, liquidaciones individuales, cierre anual,
-los tres editores indicados y administración personal. La vista previa del sitio de un negocio
+incluyen usuarios, gestión de grupos, liquidaciones individuales, cierre anual
+y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
 

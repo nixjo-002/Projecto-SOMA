@@ -91,3 +91,17 @@ it('distingue al aval de la familia y vuelve a comprobar su elegibilidad', async
   detail.members[1].canGuarantee.eligible = false;
   expect((await mobileRoster(group, 'guarantor', input, fetch, true)).status).toBe(400);
 });
+
+it('separa sugerencias de responsables y limita los datos del panel de familias', async () => {
+  const fetch = vi.fn().mockResolvedValue({
+    group: { id: 'g' },
+    members: [{ id: 'a', isNew: true, guarantorId: null }],
+    suggestions: [{ userId: 'a', headId: 'b' }],
+  });
+  const { data } = await mobileRoster(group, 'families', {}, fetch, false);
+  expect(data).toMatchObject({
+    people: expect.arrayContaining([expect.objectContaining({ id: 'a', suggestion: 'b', head: null, isNew: true })]),
+  });
+  expect(JSON.stringify(data)).not.toContain(owner.telefono);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/groups/g/responsibilities');
+});

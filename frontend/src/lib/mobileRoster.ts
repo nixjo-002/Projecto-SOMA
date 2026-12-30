@@ -80,7 +80,8 @@ export async function mobileRoster(
   fetch: (url: string, options?: RequestInit) => Promise<unknown>,
   admin: boolean,
 ) {
-  if (!admin && !['list', 'status'].includes(action)) return bad('Solo para la administración de SOMA.', 403);
+  if (!admin && !['list', 'status', 'families'].includes(action))
+    return bad('Solo para la administración de SOMA.', 403);
   const people = group.members;
   if (!Array.isArray(people)) return bad('No se pudo consultar la lista.', 502);
   const base = '/groups/' + group.id;
@@ -96,6 +97,26 @@ export async function mobileRoster(
     if (r?.success === false) return stale();
     return ok({ success: true, created: r?.created, userId: r?.userId, welcomeSent: r?.welcomeSent });
   };
+  if (action === 'families') {
+    const detail = (await fetch(base + '/responsibilities')) as ResponsibilitiesResponse;
+    if (detail.group.id !== group.id) return stale();
+    const members = new Map(detail.members.map((m) => [m.id, m]));
+    return ok({
+      year: group.cycle_year,
+      people: people
+        .map((m) => {
+          const r = members.get(m.id);
+          return {
+            ...member(m, false),
+            guarantor: r?.guarantorId,
+            isNew: r?.isNew,
+            hasPhone: r?.hasPhone,
+            suggestion: detail.suggestions.find((x) => x.userId === m.id)?.headId,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    });
+  }
   if (action === 'list') {
     const rows = nestUnderOwner(
       [...people].sort((a, b) => formatMemberName(a).localeCompare(formatMemberName(b), 'es')),

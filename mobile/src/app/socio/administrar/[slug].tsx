@@ -133,7 +133,7 @@ export default function GroupAdminScreen() {
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
       ) : null}
       {payment && payment.slug === safeSlug && <DirectPayment key={payment.key} target={payment} session={session} navigate={open} end={end} />}
-      {settings && settings === safeSlug && <NativeSettings key={session.sessionId + settings} session={session} slug={settings} navigate={open} end={end} />}
+      {settings && settings === safeSlug && <NativeSettings route={location?.path} key={session.sessionId + settings} session={session} slug={settings} navigate={open} end={end} />}
       {roster && roster.slug === safeSlug && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={open} end={end} />}
       {capital && capital === safeSlug && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={end} />}
       {reports && reports === safeSlug && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={open} end={end} />}

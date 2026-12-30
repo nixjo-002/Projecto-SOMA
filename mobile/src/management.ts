@@ -98,8 +98,7 @@ export function managementLocation(url: string, origin: string) {
 
 export function nativeSettings(location: ReturnType<typeof managementLocation>) {
   if (!location?.group || location.tab !== "config") return null;
-  const detail = new URLSearchParams(location.path.split("?")[1]).get("detail");
-  return detail && ["notifications", "family", "welcome"].includes(detail) ? null : location.group;
+  return location.group;
 }
 
 export function nativeRoster(location: ReturnType<typeof managementLocation>) {
@@ -118,7 +117,7 @@ export function nativeReportSlug(location: ReturnType<typeof managementLocation>
 export function groupBackPath(location: ReturnType<typeof managementLocation>) {
   if (!location?.group) return null;
   if (isCashTools(location) && new URLSearchParams(location.path.split("?")[1]).has("tool")) return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
-  if (location.tab === "config" && !nativeSettings(location)) return groupPath(location.group, "config");
+  if (location.tab === "config" && location.path.includes("&detail=")) return groupPath(location.group, "config");
   if (location.tab === "capital") return cashToolsPath(location.group, new URLSearchParams(location.path.split("?")[1]).get("period"));
   if (isCashTools(location) || location.pay || location.review) return groupPath(location.group, "pagos");
   const query = new URLSearchParams(location.path.split("?")[1]);

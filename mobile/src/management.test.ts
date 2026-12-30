@@ -215,7 +215,7 @@ it("vuelve al panel nativo desde los detalles especializados de configuración",
   expect(nativeSettings(managementLocation(origin + path, origin))).toBe("sol");
   for (const detail of ["welcome", "family", "notifications"]) {
     const location = managementLocation(origin + path + "&detail=" + detail, origin);
-    expect(nativeSettings(location)).toBeNull();
+    expect(nativeSettings(location)).toBe("sol");
     expect(groupBackPath(location)).toBe(path);
   }
 });

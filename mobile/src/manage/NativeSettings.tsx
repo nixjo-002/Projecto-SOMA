@@ -1,3 +1,5 @@
+import { Families } from "./Families";
+import { Notices } from "./Notices";
 import { useEffect, useState, useRef } from "react";
 import { ActivityIndicator, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -27,7 +29,7 @@ import {
   type History,
 } from "./groupSettings";
 
-type Props = { slug: string; session: Session; end: () => void; navigate: (path: string) => void };
+type Props = { route?: string; slug: string; session: Session; end: () => void; navigate: (path: string) => void };
 const guides: Record<string, string> = {
   fees: "El ahorro se cobra cada mes. Si eliges un día que no existe en un mes, vence el último día.",
   adminFee:
@@ -130,7 +132,7 @@ function ChangeList({ rows }: { rows: History[] }) {
     </>
   );
 }
-export function NativeSettings({ slug, session, navigate, end }: Props) {
+export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   const [finish] = useState(() => end);
   const [data, set] = useState<Summary>();
   const [current, open] = useState("");
@@ -139,7 +141,9 @@ export function NativeSettings({ slug, session, navigate, end }: Props) {
   const [notice, notify] = useState("");
   const [loading, wait] = useState(true);
   const path = "manage/groups/" + slug + "/settings/";
-  const close = () => open("");
+  const detail = new URLSearchParams(route?.split("?")[1]).get("detail");
+  const panel = detail || current;
+  const close = () => (detail ? navigate(groupPath(slug, "config")) : open(""));
   function refresh() {
     wait(true);
     fail("");
@@ -198,11 +202,7 @@ export function NativeSettings({ slug, session, navigate, end }: Props) {
                         : "Desactivadas"
                       : undefined
               }
-              open={() =>
-                ["family", "welcome", "notifications"].includes(id)
-                  ? navigate(groupPath(slug, "config") + "&detail=" + id)
-                  : open(id)
-              }
+              open={() => open(id)}
             />
           </View>
         ))}
@@ -233,7 +233,11 @@ export function NativeSettings({ slug, session, navigate, end }: Props) {
         ...(data.capital && data.modules.loans.enabled ? ["suggestions"] : []),
       ])}
       {section("Supervisión", ["family", "history"])}
-      {current === "payouts" ? (
+      {panel === "family" ? (
+        <Families session={session} slug={slug} close={close} end={finish} />
+      ) : panel === "welcome" || panel === "notifications" ? (
+        <Notices id={panel} year={data.year} session={session} slug={slug} close={close} end={finish} />
+      ) : current === "payouts" ? (
         <AdminPayouts session={session} slug={slug} end={finish} changed={refresh} close={close} />
       ) : (
         !!current && (
