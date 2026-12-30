@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 
 @Injectable()
@@ -44,26 +44,6 @@ export class TimeService implements OnModuleInit {
         }
     }
 
-    // Save configuration to database
-    private async saveConfig() {
-        try {
-            const value = JSON.stringify({
-                isSimulated: this.isSimulated,
-                offset: this.offset
-            });
-
-            await this.db.query(
-                `INSERT INTO system_config (key, value, updated_at) 
-                 VALUES ('time_simulation', $1::jsonb, NOW())
-                 ON CONFLICT (key) 
-                 DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
-                [value]
-            );
-        } catch (error) {
-            console.error('❌ Failed to save time config to DB:', error.message);
-        }
-    }
-
     // Get the current "System Time" (Real or Simulated)
     now(): Date {
         if (!this.isSimulated) {
@@ -72,26 +52,32 @@ export class TimeService implements OnModuleInit {
         return new Date(Date.now() + this.offset);
     }
 
-    // Set Time Configuration
-    async setTime(targetDate: string | null) {
-        if (!targetDate) {
-            this.isSimulated = false;
-            this.offset = 0;
-            await this.saveConfig();
-            console.log('🕒 Time System: Reset to REAL TIME (saved to DB)');
-            return;
-        }
+    private saving = false;
 
-        const target = new Date(targetDate);
-        if (isNaN(target.getTime())) {
-            throw new Error('Invalid date format');
+    async setTime(targetDate: string | null, expectedOffset?: number, expectedSimulated?: boolean) {
+        if (this.saving || (expectedOffset !== undefined && expectedOffset !== this.offset) ||
+            (expectedSimulated !== undefined && expectedSimulated !== this.isSimulated)) {
+            throw new ConflictException('El reloj cambió. Actualiza la hora antes de continuar.');
         }
-
-        const realNow = Date.now();
-        this.offset = target.getTime() - realNow;
-        this.isSimulated = true;
-        await this.saveConfig();
-        console.log(`🕒 Time System: Set to SIMULATED TIME: ${target.toISOString()} (Offset: ${this.offset}ms) (saved to DB)`);
+        if (targetDate !== null && (typeof targetDate !== 'string' || !Number.isFinite(Date.parse(targetDate)))) {
+            throw new BadRequestException('Fecha de simulación inválida.');
+        }
+        const offset = targetDate === null ? 0 : Date.parse(targetDate) - Date.now();
+        const isSimulated = targetDate !== null;
+        this.saving = true;
+        try {
+            await this.db.query(
+                `INSERT INTO system_config (key, value, updated_at)
+                 VALUES ('time_simulation', $1::jsonb, NOW())
+                 ON CONFLICT (key)
+                 DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
+                [JSON.stringify({ isSimulated, offset })]
+            );
+            this.isSimulated = isSimulated;
+            this.offset = offset;
+        } finally {
+            this.saving = false;
+        }
     }
 
     // Get Configuration

@@ -15,8 +15,12 @@ export class TimeController {
 
     @Roles('admin')
     @Post()
-    async setTime(@Body('targetDate') targetDate: string | null) {
-        await this.timeService.setTime(targetDate);
+    async setTime(
+        @Body('targetDate') targetDate: string | null,
+        @Body('expectedOffset') expectedOffset?: number,
+        @Body('expectedSimulated') expectedSimulated?: boolean,
+    ) {
+        await this.timeService.setTime(targetDate, expectedOffset, expectedSimulated);
         return this.timeService.getConfig();
     }
 }
