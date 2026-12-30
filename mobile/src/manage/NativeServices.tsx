@@ -1,5 +1,5 @@
 import { ServiceClients, ServiceIcon } from "./ServiceClients";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
 import { PaymentInstructions } from "./PaymentInstructions";
 import PlanEditor from "./PlanEditor";
@@ -11,8 +11,8 @@ import { money } from "../business/model";
 import Collections from "./Collections";
 import { FieldInput } from "../components/FieldInput";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
-import { Card, Hero, s, Eyebrow } from "../member/ui";
-import { monthLong } from "../member/format";
+import { Card, s, Eyebrow } from "../member/ui";
+
 import { sessionEndMessage } from "../member/useMemberGroup";
 import { Field, FormError, GhostButton, PrimaryButton, Segmented, Sheet } from "../member/finance/kit";
 import {
@@ -46,6 +46,8 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [tab, change] = useState<Tab>("users");
+  const [month, chooseMonth] = useState("");
+  const [stats, showStats] = useState(false);
   const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
@@ -74,7 +76,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
     setLoading(true);
     refresh((previous) => previous + 1);
   }
-  const groups = useMemo(() => new Map(data?.groups.map((g) => [g.id, g])), [data]);
   if (!data)
     return loading ? (
       <ActivityIndicator style={{ flex: 1 }} color={brand.forest} />
@@ -101,7 +102,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           options={[
             { value: "users", label: "Clientes" },
             { value: "collections", label: "Cobros" },
-            { value: "summary", label: "Resumen" },
+            { value: "summary", label: "Planes" },
           ]}
           onChange={change}
         />
@@ -123,18 +124,9 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
         )}
         {!!error && <FormError text={"No se pudo actualizar. " + error} />}
         {tab === "collections" ? (
-          <Collections data={data} open={open} onGroup={onGroup} />
+          <Collections month={month} choose={chooseMonth} data={data} open={open} onGroup={onGroup} />
         ) : tab === "summary" ? (
           <>
-            <Hero>
-              <Eyebrow light>
-                Ingresos · {monthLong(Number(data.today.slice(5, 7)) - 1)} {data.today.slice(0, 4)}
-              </Eyebrow>
-              <Text style={s.heroTitle}>{money(r.total)}</Text>
-              <Text style={s.heroText}>
-                Suscripciones {money(r.individual)} · Grupos {money(r.groups)}
-              </Text>
-            </Hero>
             <Card>
               {data.settings && (
                 <Row
@@ -148,8 +140,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                 />
               )}
               <View style={s.divider} />
-              <Eyebrow>Ingresos por plan</Eyebrow>
-              <Text style={s.small}>Toca un plan para cambiar sus condiciones.</Text>
+              <Eyebrow>Tarifas y condiciones</Eyebrow>
               {data.plans.map((p) => (
                 <Row
                   key={p.code}
@@ -163,68 +154,56 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                       ? "\nOferta · " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
                       : "")
                   }
-                  value={money(r.amounts[p.code] ?? 0)}
                 />
               ))}
-              <View style={s.divider} />
-              <Text style={s.text}>
-                {r.active} activas · {r.grace} en gracia{"\n"}
-                {r.paused} pausadas · {r.expired} vencidas
-              </Text>
             </Card>
             <Card>
-              <Eyebrow>De prueba a pago</Eyebrow>
-              <Text style={s.small}>
-                Porcentaje de titulares que pagaron el mismo plan tras probarlo. Se cuentan todas las pruebas,
-                incluidas las que siguen activas.
-              </Text>
-              {data.plans.map((p) => {
-                const result = conversions(data.events, p.code);
-                return (
-                  <Row
-                    key={p.code}
-                    title={p.title}
-                    detail={
-                      result.trials
-                        ? result.converted + " de " + result.trials + " pasaron a pago"
-                        : "Sin pruebas registradas"
-                    }
-                    value={result.percent === null ? "—" : result.percent + " %"}
-                  />
-                );
-              })}
-            </Card>
-            <Card>
-              <Text style={s.title}>Renovaciones</Text>
-              <Row title="Proyección a 30 días" value={money(r.forecast)} />
-              <Text style={s.small}>
-                Si cada suscripción de pago activa que vence en ese plazo se renueva una vez. Se usa la tarifa
-                actual o el importe en revisión.
-              </Text>
-            </Card>
-            <Card>
-              <Text style={s.title}>Transferencias de grupos</Text>
-              <Text style={s.small}>Solo transferencias del mes. Los anticipos ya están incluidos.</Text>
-              {!data.payouts.length && <Text style={s.text}>Sin transferencias este mes.</Text>}
-              <Browse
-                items={data.payouts}
-                hint="Grupo o destinatario"
-                label={(x) => groups.get(x.groupId)?.name + " " + x.name}
-              >
-                {(x) => (
-                  <Row
-                    key={x.id}
-                    title={groups.get(x.groupId)?.name ?? "Grupo"}
-                    value={money(x.cents)}
-                    detail={
-                      date(x.day) +
-                      " · " +
-                      x.name +
-                      (x.reconciliation === "matched" ? "" : " · Revisar en Cobros")
-                    }
-                  />
-                )}
-              </Browse>
+              <Row
+                title="Suscripciones"
+                detail={
+                  r.active +
+                  " activas · " +
+                  r.grace +
+                  " en gracia · " +
+                  r.paused +
+                  " pausadas · " +
+                  r.expired +
+                  " vencidas"
+                }
+                open={() => showStats(!stats)}
+                value={stats ? "Ocultar" : "Ver más"}
+              />
+              {stats && (
+                <>
+                  <View style={s.divider} />
+                  <Eyebrow>De prueba a pago</Eyebrow>
+                  <Text style={s.small}>
+                    Porcentaje de titulares que pagaron el mismo plan tras probarlo. Se cuentan todas las
+                    pruebas, incluidas las que siguen activas.
+                  </Text>
+                  {data.plans.map((p) => {
+                    const result = conversions(data.events, p.code);
+                    return (
+                      <Row
+                        key={p.code}
+                        title={p.title}
+                        detail={
+                          result.trials
+                            ? result.converted + " de " + result.trials + " pasaron a pago"
+                            : "Sin pruebas registradas"
+                        }
+                        value={result.percent === null ? "—" : result.percent + " %"}
+                      />
+                    );
+                  })}
+                  <View style={s.divider} />
+                  <Row title="Proyección a 30 días" value={money(r.forecast)} />
+                  <Text style={s.small}>
+                    Si cada suscripción de pago activa que vence en ese plazo se renueva una vez. Se usa la
+                    tarifa actual o el importe en revisión.
+                  </Text>
+                </>
+              )}
             </Card>
           </>
         ) : (
