@@ -1,3 +1,4 @@
+import { NativePortfolio } from "../manage/NativePortfolio";
 import { NativeTools } from "../manage/NativeTools";
 import { ManagementHeader, ManagementNav } from "./ManagementNav";
 import { ActionButton } from "./ActionButton";
@@ -82,9 +83,10 @@ export default function AdminWorkspace({
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
+  const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -144,6 +146,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {portfolio && <NativePortfolio key={session.sessionId + location!.path} session={session} slug={portfolio} review={location!.review} end={onSessionEnd} />}
       {tools && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={navigate} end={onSessionEnd} />}
       {payment && <DirectPayment key={payment.key} target={payment} session={session} navigate={navigate} end={onSessionEnd} />}
       {!native && (

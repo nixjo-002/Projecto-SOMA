@@ -1275,3 +1275,26 @@ describe('actividades en herramientas de Caja', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('cartera administrativa nativa', () => {
+  const base = 'manage/groups/group/portfolio/';
+  const enabled = { ...group, modules_config: { loans: { enabled: true, interestRate: 5 } } };
+  it('abre el ciclo correcto sin exponer datos de otros módulos y separa intereses de capital', async () => {
+    const path = base + 'list';
+    for (const value of [{ active: true }, enabled, [], [], { systemTime: '2027-01-02T14:00:00Z' },
+      { availableLiquidity: 90 }, { year: 2026, loans: { interest: 15, expected: 12 } }])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const response = await mobileGateway(request(path, token('actor','admin')), path.split('/'));
+    expect(await response.json()).toMatchObject({ period:'2026-12', max:0, available:90, capital:0,
+      interest:{paid:15,expected:12}, loans:[], lines:[] });
+  });
+  it('no ejecuta una eliminación mediante lectura y conserva los permisos del servidor', async () => {
+    const path = base + 'delete';
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+    expect((await mobileGateway(request(path),path.split('/'))).status).toBe(405);
+    const queue = base + 'requests';
+    for (const value of [{ active: true }, enabled]) fetchMock.mockResolvedValueOnce(Response.json(value));
+    fetchMock.mockResolvedValueOnce(Response.json({message:'Sin acceso'},{status:403})).mockResolvedValueOnce(Response.json([]));
+    expect((await mobileGateway(request(queue),queue.split('/'))).status).toBe(403);
+  });
+});

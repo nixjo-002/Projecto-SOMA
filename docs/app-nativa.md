@@ -279,8 +279,24 @@ selección y el capital antes de delegar en el servicio de actividades. Esta
 comprobación no garantiza exclusión entre dos altas simultáneas desde dispositivos
 distintos. La edición conserva los importes originales y solo cambia nombre y unidad.
 
+**Préstamos y cartera.** Las dos entradas de administración abren la pestaña
+`prestamos` en React Native. Cartera comparte con la web el cálculo de vencidos,
+multas y regularización por socio en `loanPortfolio.ts`. Los intereses anuales se
+consultan en Resultados del ciclo. Cuotas agrupa los cargos por socio, contrato,
+mes y fecha de vencimiento. La recaudación del mes usa la fecha de Caja y excluye
+multas, incluso si el abono se aplicó a otra cuota. El detalle permite revisar
+el pago en Caja antes de registrarlo.
+
+Solicitudes reutiliza la aprobación y el ajuste de importes de Caja. Los cambios
+de plazo pedidos por socios y las liquidaciones anticipadas usan el servicio de
+cambios de préstamo, que recibe centavos. En la creación directa y los cambios
+administrativos se revisan los datos del contrato antes de guardar. La pasarela
+no mantiene un bloqueo entre la revisión y la escritura. El servicio de préstamos
+conserva la validación transaccional de plazos y solapamientos. Las proyecciones
+de intereses por socio se consultan en los grupos con bolsas de capital.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

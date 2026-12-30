@@ -1,0 +1,482 @@
+import { useEffect, useState, useMemo, useRef } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { api, ApiError, type Session } from "../api";
+import { brand, typography } from "../brand";
+import Tap from "../components/Tap";
+import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
+import { FormError, GhostButton, Note, PrimaryButton, Segmented, Sheet, TextBox } from "../member/finance/kit";
+import { money, shortDay, periodName, monthShort } from "../member/format";
+import { Card, Row, s } from "../member/ui";
+import { FineReceipt } from "../member/FineReceipt";
+import { forgetCash } from "../offline/store";
+import { ManualPayment } from "./ManualPayment";
+import { LoanFundingDetail } from "./LoanFundingDetail";
+import { PortfolioEditor } from "./PortfolioEditor";
+import { LoanGoals, PortfolioRequests, type Queue } from "./PortfolioRequests";
+import { normalized } from "./cycle";
+import { installments, loanStatus, type Installment, type Portfolio } from "./portfolio";
+
+type Props = { session: Session; slug: string; end: () => void; review?: string | null };
+type Tab = "summary" | "calendar" | "requests";
+function Due({ row }: { row: Installment }) {
+  return (
+    <Card>
+      <Row>
+        <Text style={[s.label, st.fill]}>{periodName(row.period)}</Text>
+        <Text style={s.small}>Vence {shortDay(row.due)}</Text>
+      </Row>
+      {row.lines.map((l) => (
+        <View key={l.id} style={{ gap: 5 }}>
+          {l.type !== "fine" && (
+            <Row>
+              <Text style={[s.text, st.fill]}>
+                {l.type === "loan_capital" ? "Capital" : l.type === "loan_interest" ? "Interés" : "Cuota"}
+              </Text>
+              <Text style={s.label}>{l.waived ? "Condonado" : money(l.paid + l.pending)}</Text>
+            </Row>
+          )}
+          {l.paid > 0 && l.pending > 0 && (
+            <Text style={s.small}>
+              Abono {money(l.paid)} · Faltan {money(l.pending)}
+            </Text>
+          )}
+          {l.fine && (
+            <>
+              <FineReceipt fine={l.fine.paid} base={l.paid} />
+              <FineReceipt fine={l.fine.pending} base={l.pending} pending />
+              {l.fine.steps.map((a, i) => (
+                <Text key={i} style={s.small}>
+                  {a.label} · {a.formula} = {money(a.amount)}
+                </Text>
+              ))}
+            </>
+          )}
+        </View>
+      ))}
+      <Row>
+        <Text style={s.small}>Cobrado {money(row.paid)}</Text>
+        <Text style={[s.label, row.pending > 0 && st.warn]}>
+          {row.pending ? "Faltan " + money(row.pending) : "Al día"}
+        </Text>
+      </Row>
+    </Card>
+  );
+}
+export function NativePortfolio({ session, slug, end, review }: Props) {
+  const path = "manage/groups/" + slug + "/portfolio/";
+  const [onEnd] = useState(() => end);
+  const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
+  const [data, set] = useState<Portfolio>();
+  const [queue, load] = useState<Queue>();
+  const [queueError, warn] = useState("");
+  const [query, search] = useState("");
+  const [history, archive] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [refreshing, wait] = useState(false);
+  const [error, fail] = useState("");
+  const [message, notify] = useState("");
+  const [current, pick] = useState("");
+  const [selected, select] = useState("");
+  const [item, focus] = useState("");
+  const [paying, pay] = useState("");
+  const [goals, project] = useState(false);
+  const [edit, editor] = useState<"new" | "change">();
+  const [busy, working] = useState(false);
+  const [dialog, ask] = useState<SomaDialogSpec | null>(null);
+  const lock = useRef(false);
+  const close = () => {
+    select("");
+    focus("");
+    pay("");
+    editor(undefined);
+    fail("");
+  };
+  const refresh = () => {
+    wait(true);
+    close();
+    notify("");
+    load(undefined);
+    warn("");
+    retry((v) => v + 1);
+  };
+  const done = (text: string) => {
+    void forgetCash(session.user.id, slug).catch(() => undefined);
+    refresh();
+    notify(text);
+  };
+  const paid = () => done("Caja actualizada.");
+  useEffect(() => {
+    let live = true;
+    api<Portfolio>(path + "list", session)
+      .then((d) => {
+        if (live) set(d);
+      })
+      .catch((e) => {
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 401) onEnd();
+        else fail(e.message);
+      })
+      .finally(() => {
+        if (live) wait(false);
+      });
+    api<Queue>(path + "requests", session)
+      .then((d) => {
+        if (live) load(d);
+      })
+      .catch((e) => {
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 401) onEnd();
+        else warn(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [session, path, onEnd, attempt]);
+  const all = useMemo(() => installments(data?.lines ?? []), [data]);
+  const list = useMemo(
+    () => [...(data?.loans ?? [])].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name)),
+    [data],
+  );
+  if (!data || (error && !selected))
+    return error ? (
+      <View style={st.body}>
+        <FormError text={error} />
+        <GhostButton label="Reintentar" onPress={refresh} />
+      </View>
+    ) : (
+      <ActivityIndicator style={st.fill} color={brand.forest} />
+    );
+  const loan = data.loans.find((l) => l.id === selected);
+  const installment = all.find((i) => i.id === item);
+  const period = current || data.period;
+  const month = Number(period.slice(5, 7));
+  const scheduled = all.filter((i) => i.period === period);
+  const due = scheduled.reduce((n, i) => n + Math.round(i.pending * 100), 0) / 100;
+  const find = (name: string) => normalized(name).includes(normalized(query));
+  const shown = list.filter((l) => (history || l.active) && find(l.name));
+  const rows = scheduled.filter((i) => find(i.name));
+  const count = queue ? queue.requests.filter((r) => r.status === "pending").length + queue.changes.length : 0;
+  const details = loan ? all.filter((i) => i.loan === loan.id) : [];
+  const overdue = details.filter((i) => i.due < data.today && i.pending > 0);
+  const other = details.filter((i) => !overdue.includes(i));
+  async function remove() {
+    if (!loan || lock.current) return;
+    lock.current = true;
+    working(true);
+    fail("");
+    try {
+      await api(path + "delete", session, { id: loan.id, revision: loan.revision });
+      done("Préstamo eliminado.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) onEnd();
+      else fail(e instanceof Error ? e.message : "Actualiza la cartera.");
+    } finally {
+      lock.current = false;
+      working(false);
+    }
+  }
+  return (
+    <>
+      <View style={st.tabs}>
+        <Segmented<Tab>
+          value={tab}
+          onChange={(v) => {
+            choose(v);
+            search("");
+            notify("");
+          }}
+          options={[
+            { value: "summary", label: "Cartera" },
+            { value: "calendar", label: "Cuotas" },
+            { value: "requests", label: "Solicitudes" + (count ? " · " + count : "") },
+          ]}
+        />
+      </View>
+      <ScrollView
+        key={tab}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        contentContainerStyle={st.body}
+        keyboardShouldPersistTaps="handled"
+      >
+        {!!message && <Note>{message}</Note>}
+        {tab === "requests" ? (
+          queue ? (
+            <PortfolioRequests
+              data={queue}
+              session={session}
+              end={onEnd}
+              slug={slug}
+              initial={!attempt ? review : null}
+              done={done}
+            />
+          ) : queueError ? (
+            <>
+              <FormError text={queueError} />
+              <GhostButton label="Reintentar" onPress={refresh} />
+            </>
+          ) : (
+            <ActivityIndicator />
+          )
+        ) : tab === "summary" ? (
+          <>
+            <View style={st.hero}>
+              <Text style={st.light}>Intereses cobrados · {data.year}</Text>
+              <Text style={st.big}>{data.interest ? money(data.interest.paid) : "Sin datos"}</Text>
+              {data.interest && (
+                <Text style={st.light}>Por cobrar en intereses · {money(data.interest.expected)}</Text>
+              )}
+              <Row style={st.rule}>
+                <View style={st.fill}>
+                  <Text style={st.light}>Capital pendiente</Text>
+                  <Text style={st.metric}>{money(data.capital)}</Text>
+                </View>
+                <View style={st.fill}>
+                  <Text style={st.light}>Disponible</Text>
+                  <Text style={st.metric}>{money(data.available)}</Text>
+                </View>
+              </Row>
+            </View>
+            <Row style={{ gap: 10 }}>
+              {data.max > 0 && data.available > 0 && (
+                <View style={{ flex: 2 }}>
+                  <PrimaryButton label="Nuevo préstamo" onPress={() => editor("new")} />
+                </View>
+              )}
+              <View style={st.fill}>
+                <GhostButton
+                  label={history ? "Activos" : "Historial"}
+                  onPress={() => {
+                    archive(!history);
+                    search("");
+                  }}
+                />
+              </View>
+            </Row>
+            {!data.max ? (
+              <Text style={s.small}>No hay plazo para nuevas cuotas dentro del ciclo {data.year}.</Text>
+            ) : data.available <= 0 ? (
+              <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
+            ) : null}
+            {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
+            <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />
+            <Text style={s.label}>
+              {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
+            </Text>
+            {!shown.length && (
+              <Text style={s.small}>{query ? "No hay coincidencias." : "No hay préstamos para mostrar."}</Text>
+            )}
+            {shown.map((l) => (
+              <Tap key={l.id} style={st.card} accessibilityRole="button" onPress={() => select(l.id)}>
+                <Row>
+                  <Text style={[s.label, st.fill]}>{l.name}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+                </Row>
+                <Text style={s.small}>
+                  {money(l.original)} · {l.months} meses · {shortDay(l.start)} de {l.start.slice(0, 4)}
+                </Text>
+                {l.active ? (
+                  <>
+                    <Row>
+                      <Text style={[s.small, st.fill]}>Capital pendiente</Text>
+                      <Text style={s.amount}>{money(l.capital)}</Text>
+                    </Row>
+                    {l.overdue > 0 ? (
+                      <Row>
+                        <Text style={[s.label, st.warn]}>Vencido</Text>
+                        <Text style={[s.label, st.warn]}>{money(l.overdue)} ›</Text>
+                      </Row>
+                    ) : l.next ? (
+                      <Text style={s.small}>Próximo vencimiento · {shortDay(l.next)}</Text>
+                    ) : null}
+                    {l.regular?.owner && (
+                      <Text style={s.small}>
+                        Regularización del socio · mínimo {money(l.regular.minimum)} en {periodName(data.period)}
+                      </Text>
+                    )}
+                  </>
+                ) : (
+                  <Text style={s.label}>{loanStatus(l.status)}</Text>
+                )}
+              </Tap>
+            ))}
+          </>
+        ) : (
+          <>
+            <Row>
+              <Tap
+                style={st.arrow}
+                accessibilityRole="button"
+                accessibilityLabel="Mes anterior"
+                disabled={month === 1}
+                onPress={() => pick(data.year + "-" + String(month - 1).padStart(2, "0"))}
+              >
+                <Ionicons name="chevron-back" size={21} color={month === 1 ? brand.line : brand.forest} />
+              </Tap>
+              <Text style={s.title}>{periodName(period)}</Text>
+              <Tap
+                style={st.arrow}
+                accessibilityRole="button"
+                accessibilityLabel="Mes siguiente"
+                disabled={month === 12}
+                onPress={() => pick(data.year + "-" + String(month + 1).padStart(2, "0"))}
+              >
+                <Ionicons name="chevron-forward" size={21} color={month === 12 ? brand.line : brand.forest} />
+              </Tap>
+            </Row>
+            <View style={st.hero}>
+              <Text style={st.light}>Pendiente de estas cuotas</Text>
+              <Text style={st.big}>{money(due)}</Text>
+              <Text style={st.light}>
+                Cobrado en {monthShort(month - 1)} sin multas · {money(data.collections[month - 1])}
+              </Text>
+            </View>
+            <Text style={s.small}>Lo cobrado en Caja incluye abonos a cuotas de otros meses.</Text>
+            {!!scheduled.length && <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />}
+            {!rows.length && (
+              <Note>{scheduled.length ? "Sin coincidencias." : "No hay cuotas asignadas este mes."}</Note>
+            )}
+            {rows.map((r) => (
+              <Tap key={r.id} style={st.card} accessibilityRole="button" onPress={() => focus(r.id)}>
+                <Row>
+                  <Text style={[s.label, st.fill]}>{r.name}</Text>
+                  <Text style={[s.label, r.pending > 0 && r.due < data.today && st.warn]}>
+                    {r.pending ? money(r.pending) : "Pagada"}
+                  </Text>
+                </Row>
+                <Text style={s.small}>
+                  {r.pending && r.due < data.today ? "Venció" : "Vencimiento"} · {shortDay(r.due)} · Cobrado{" "}
+                  {money(r.paid)}
+                </Text>
+                {r.lines.some((l) => l.fine && l.fine.pending > 0) && (
+                  <Text style={st.warn}>Incluye multa · Ver desglose</Text>
+                )}
+              </Tap>
+            ))}
+          </>
+        )}
+      </ScrollView>
+      {goals && <LoanGoals session={session} end={onEnd} path={path} close={() => project(false)} />}
+      {paying ? (
+        <ManualPayment
+          session={session}
+          slug={slug}
+          member={paying}
+          period={installment?.period}
+          onSessionEnd={onEnd}
+          onClose={() => pay("")}
+          onDone={paid}
+          onSavingsDone={paid}
+        />
+      ) : edit ? (
+        <PortfolioEditor
+          session={session}
+          path={path}
+          data={data}
+          loan={edit === "change" ? loan : undefined}
+          close={() => editor(undefined)}
+          end={onEnd}
+          done={done}
+        />
+      ) : installment ? (
+        <Sheet visible fullHeight title={installment.name} onClose={close}>
+          <Due row={installment} />
+          {installment.pending > 0 && (
+            <PrimaryButton label="Revisar pago en Caja" onPress={() => pay(installment.member)} />
+          )}
+          {data.loans.some((l) => l.id === installment.loan) && (
+            <GhostButton
+              label="Ver préstamo completo"
+              onPress={() => {
+                select(installment.loan!);
+                focus("");
+              }}
+            />
+          )}
+        </Sheet>
+      ) : (
+        loan && (
+          <Sheet
+            visible
+            fullHeight
+            title={loan.name}
+            subtitle={loanStatus(loan.status) + " · " + money(loan.original) + " · " + loan.rate + " % mensual"}
+            busy={busy}
+            onClose={close}
+          >
+            {loan.active && loan.overdue > 0 && (
+              <Text style={[s.title, st.warn]}>Vencido · {money(loan.overdue)}</Text>
+            )}
+            {overdue.map((i) => (
+              <Due key={i.id} row={i} />
+            ))}
+            {loan.regular && (
+              <Note>
+                Socio suspendido. Mínimo de {money(loan.regular.minimum)} entre todos sus préstamos en{" "}
+                {periodName(data.period)}. Pagado {money(loan.regular.paid)}.
+              </Note>
+            )}
+            {details.some((i) => i.pending > 0) && (
+              <PrimaryButton label="Revisar pago en Caja" onPress={() => pay(loan.member)} />
+            )}
+            {other.length > 0 && <Text style={s.label}>Calendario · {loan.months} meses</Text>}
+            {other.map((i) => (
+              <Due key={i.id} row={i} />
+            ))}
+            {data.books && (
+              <LoanFundingDetail
+                id={loan.id}
+                principal={loan.original}
+                context={{ session, slug, onSessionEnd: onEnd }}
+              />
+            )}
+            {loan.active &&
+              (loan.partial ? (
+                <Note>Hay abonos parciales. Completa la cuota para cambiar el plazo.</Note>
+              ) : (
+                loan.max > loan.paidCount + 1 && (
+                  <GhostButton label="Cambiar plazo" onPress={() => editor("change")} />
+                )
+              ))}
+            {loan.active && !loan.hasPayments && (
+              <GhostButton
+                label="Eliminar préstamo"
+                disabled={busy}
+                onPress={() =>
+                  ask({
+                    title: "¿Eliminar el préstamo?",
+                    tone: "danger",
+                    message:
+                      loan.name +
+                      " · " +
+                      money(loan.original) +
+                      ". Se eliminarán el préstamo y sus cargos. Esta acción no se puede deshacer.",
+                    actions: [
+                      { label: "Eliminar préstamo", tone: "danger", onPress: () => void remove() },
+                      { label: "Cancelar", tone: "cancel" },
+                    ],
+                  })
+                }
+              />
+            )}
+            <FormError text={error} />
+            <SomaDialog spec={dialog} onClose={() => ask(null)} />
+          </Sheet>
+        )
+      )}
+    </>
+  );
+}
+const st = StyleSheet.create({
+  fill: { flex: 1 },
+  tabs: { paddingHorizontal: 14, paddingTop: 12 },
+  body: { padding: 16, gap: 12, paddingBottom: 44 },
+  card: { padding: 16, gap: 9, borderRadius: 18, backgroundColor: brand.surface },
+  hero: { padding: 20, gap: 7, borderRadius: 22, backgroundColor: brand.forestDeep },
+  light: { color: "#E0F1E7", fontSize: 14 },
+  metric: { color: "white", fontSize: 18, fontWeight: "700" },
+  big: { ...typography.title, color: "white", fontSize: 34 },
+  rule: { borderTopWidth: 1, borderTopColor: "#FFFFFF40", paddingTop: 13, marginTop: 8, gap: 14 },
+  warn: { color: "#925119", fontWeight: "600" },
+  arrow: { alignItems: "center", justifyContent: "center", width: 46, height: 46 },
+});
