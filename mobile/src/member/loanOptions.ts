@@ -101,3 +101,27 @@ export function loanArrears(loans: Pick<MemberLoan, "installments">[]) {
     growth: sum("growth") / 100,
   };
 }
+
+/** La mora ya incluye las multas. Las cuotas de hoy todavía no están vencidas. */
+export function loanSchedule(loans: MemberLoan[], today: string) {
+  const late = loanArrears(loans);
+  const totals = loanTotals(loans);
+  const future = new Map<string, number>();
+  let todayCents = 0;
+  for (const loan of loans) {
+    for (const row of loan.installments) {
+      if (row.status === "paid" || row.status === "overdue" || row.pending <= 0) continue;
+      if (row.dueDay === today) todayCents += cents(row.pending);
+      if (row.dueDay > today) future.set(row.dueDay, (future.get(row.dueDay) ?? 0) + cents(row.pending));
+    }
+  }
+  const nextDay = [...future.keys()].sort()[0];
+  return {
+    totals, late,
+    dueToday: todayCents / 100,
+    immediate: (cents(late.due) + todayCents) / 100,
+    upcoming: [...future.values()].reduce((sum, value) => sum + value, 0) / 100,
+    next: nextDay ? { day: nextDay, amount: future.get(nextDay)! / 100 } : null,
+    balance: (cents(totals.balance) + (late.known ? cents(late.fine) : 0)) / 100,
+  };
+}

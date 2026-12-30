@@ -10,7 +10,7 @@ import Tap from "../components/Tap";
 import { money, periodName, shortDay } from "./format";
 import { Card, Row, Hero, Bar, BigMoney, Eyebrow, s } from "./ui";
 import { GhostButton, PrimaryButton, Sheet, Segmented } from "./finance/kit";
-import { loanArrears, loanTotals, repaymentOptions } from "./loanOptions";
+import { loanArrears, loanSchedule, repaymentOptions } from "./loanOptions";
 import type { MemberGroupView, MemberLoan } from "./types";
 
 function Line({ label, value }: { label: string; value: number }) {
@@ -31,8 +31,11 @@ export function LoanPanel({
   offline: boolean;
 }) {
   const [showInterest, setShowInterest] = useState(false);
-  const totals = loanTotals(data.loans);
-  const late = loanArrears(data.loans);
+  const [showBalance, setShowBalance] = useState(false);
+  const { totals, late, immediate, dueToday, upcoming, next, balance } = loanSchedule(data.loans, data.today);
+  const headline = late.count ? (dueToday ? "Para ponerte al día hoy" : "Total vencido")
+    : dueToday ? "Vence hoy" : next ? `Próximo pago · ${shortDay(next.day)}`
+    : balance ? "Saldo pendiente" : "Préstamos pagados";
   const mixed = data.loans.some(
     (l) => l.rate > 0 && !l.interestTotal && l.capitalTotal > l.original,
   );
@@ -46,41 +49,51 @@ export function LoanPanel({
         <Text style={st.tag}>
           {account} · {data.group.cycleYear}
         </Text>
-        <Text style={s.heroText}>
-          {late.known
-            ? totals.balance + late.fine > 0 ? "Total por pagar" : "Préstamos pagados"
-            : "Saldo de préstamos sin multas"}
-        </Text>
-        <BigMoney
-          light
-          value={totals.balance + (late.known ? late.fine : 0)}
-          size={40}
-        />
-        <View style={st.divider} />
-        <Row>
-          {[
-            [
-              mixed ? "Saldo combinado" : "Capital pendiente",
-              mixed ? totals.balance : totals.capital,
-            ],
-            [mixed ? "Interés desglosado" : "Interés pendiente", totals.future],
-          ].map(([label, value]) => (
-            <View key={label} style={{ flex: 1 }}>
-              <Text style={s.heroText}>{label}</Text>
-              <Text style={st.light}>{money(Number(value))}</Text>
-            </View>
-          ))}
-        </Row>
-        {late.known && late.fine > 0 && (
-          <Text style={s.heroText}>Incluye {money(late.fine)} de multas</Text>
+        <Text style={s.heroText}>{headline}</Text>
+        <BigMoney light value={immediate || next?.amount || balance} size={40} />
+        {late.count > 0 && dueToday > 0 && (
+          <Text style={s.heroText}>{money(late.due)} vencidos · {money(dueToday)} vencen hoy</Text>
+        )}
+        {late.count > 0 && (
+          <LoanFine compact rows={loans.flatMap(l => l.installments)} today={data.today} account={account} offline={offline} />
+        )}
+        {late.growth > 0 && late.known && !offline && (
+          <Text style={s.heroText}>Si sigue pendiente, mañana aumenta {money(late.growth)}.</Text>
+        )}
+        {offline && <Text style={s.heroText}>Datos guardados. Actualiza antes de pagar.</Text>}
+        {immediate > 0 && next && (
+          <>
+            <View style={st.divider} />
+            <Row>
+              <Text style={[s.heroText, { flex: 1 }]}>Por vencer</Text>
+              <Text style={st.light}>{money(upcoming)}</Text>
+            </Row>
+            <Text style={s.heroText}>Próximo pago · {shortDay(next.day)}{upcoming !== next.amount ? ` · ${money(next.amount)}` : ""}</Text>
+          </>
+        )}
+        {balance > 0 && (
+          <>
+            <View style={st.divider} />
+            <Tap accessibilityRole="button" accessibilityState={{ expanded: showBalance }}
+              onPress={() => setShowBalance(value => !value)} style={[s.row, { minHeight: 46 }]}>
+              <Text style={[s.heroText, { flex: 1, fontWeight: "700" }]}>{late.known ? "Deuda total" : "Saldo sin multas"}</Text>
+              <Text style={st.light}>{money(balance)}</Text>
+              <Ionicons name={showBalance ? "chevron-up" : "chevron-down"} size={20} color="white" />
+            </Tap>
+            {showBalance && (
+              <View style={{ gap: 6 }}>
+                {mixed ? <Text style={s.heroText}>Capital e interés · {money(totals.balance)}</Text> : (
+                  <>
+                    <Text style={s.heroText}>Capital pendiente · {money(totals.capital)}</Text>
+                    <Text style={s.heroText}>Interés pendiente · {money(totals.future)}</Text>
+                  </>
+                )}
+                {late.known && late.fine > 0 && <Text style={s.heroText}>Multas incluidas · {money(late.fine)}</Text>}
+              </View>
+            )}
+          </>
         )}
       </Hero>
-      <LoanFine
-        rows={loans.flatMap((l) => l.installments)}
-        today={data.today}
-        account={account}
-        offline={offline}
-      />
       {mixed ? (
         <Card>
           <Text style={s.text}>

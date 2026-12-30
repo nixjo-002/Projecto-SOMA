@@ -1,3 +1,4 @@
+import { duesForPeriod, paymentsForPeriod } from "../../../member/paymentPeriods";
 import { NoticeDetail } from "../../../member/NoticeDetail";
 import { FineReceipt } from "../../../member/FineReceipt";
 import { FineLinks } from "../../../member/LoanFine";
@@ -27,6 +28,8 @@ function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
   const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
   if (!data) return <Loading error={error} onRetry={refresh} />;
+  const period = month === null ? undefined : data.months[month]?.period;
+  const groups = duesForPeriod(data.due.groups, period);
   const january = data.january;
   const splitJanuary = january && january.pending > 0 && !data.due.overdueTotal &&
     data.due.groups.filter(group => group.lines.some(line => line.period === january.period)).length > 1;
@@ -34,7 +37,7 @@ function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
-      {tab === "paid" && !data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
+      {tab === "paid" && !period && !data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
       <View style={st.segment} accessibilityRole="tablist">
         {(["due", "paid"] as const).map((key) => (
           <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentActive]}>
@@ -49,17 +52,25 @@ function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
         <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
       </Tap>
       {expanded && <YearCard data={data} selected={month} onSelect={(i) => setMonth(month === i ? null : i)} />}
-      {tab === "due" && splitJanuary && (
+      {period && (
+        <Tap accessibilityRole="button" accessibilityLabel="Quitar filtro de mes" onPress={() => setMonth(null)}
+          style={[ui.row, { minHeight: 48, paddingHorizontal: 12, backgroundColor: brand.goldWash, borderRadius: 16 }]}>
+          <Text style={[ui.label, { flex: 1 }]}>{tab === "paid" ? "Abonos de" : "Cargos de"} {periodName(period)}</Text>
+          <Text style={[ui.small, { color: brand.forest }]}>Ver todo</Text>
+          <Ionicons name="close-circle" color={brand.forest} size={20} />
+        </Tap>
+      )}
+      {tab === "due" && splitJanuary && (!period || period === january.period) && (
         <Text style={ui.text}>Enero suma {money(january.pending)} en varios vencimientos, incluido el adelanto de diciembre.</Text>
       )}
       {tab === "due" && (
-        data.due.groups[0] ? (
-          <DueCard group={data.due.groups[0]} today={data.today} offline={!!savedAt} first />
-        ) : <Empty pose="ok" title="Estás al día" text="No tienes pagos pendientes en este grupo." />
+        groups[0] ? (
+          <DueCard group={groups[0]} today={data.today} offline={!!savedAt} first />
+        ) : period ? <Text style={ui.text}>Sin cargos pendientes de {periodName(period)}.</Text> : <Empty pose="ok" title="Estás al día" text="No tienes pagos pendientes en este grupo." />
       )}
-      {tab === "paid" && <PaidList data={data} />}
+      {tab === "paid" && <PaidList data={data} period={period} />}
       {!data.selectedAccount && <MemberReceipts key={data.group.id} data={data} refresh={refresh} />}
-      {tab === "due" && data.due.groups.slice(1).map(group => (
+      {tab === "due" && groups.slice(1).map(group => (
         <DueCard key={group.key} group={group} today={data.today} offline={!!savedAt} />
       ))}
     </Screen>
@@ -115,7 +126,7 @@ function YearCard({ data, selected, onSelect }: { data: MemberGroupView; selecte
                     <Ionicons name="checkmark-circle" size={18} color="#2E7D4F" accessibilityLabel="pagado" />
                   </>
                 ) : (
-                  <Text style={[ui.label, { color: "#B42318" }]}>Falta {money(line.pending)}</Text>
+                  <Text style={[ui.label, { color: line.status === "overdue" ? "#B42318" : brand.forest }]}>{line.status === "overdue" ? "Vencido" : "Pendiente"} {money(line.pending)}</Text>
                 )}
               </Row>
               {line.status !== "paid" && line.paid > 0 && (
@@ -127,7 +138,7 @@ function YearCard({ data, selected, onSelect }: { data: MemberGroupView; selecte
           ))}
         </View>
       ) : (
-        <Text style={ui.small}>Toca un mes para ver qué tiene.</Text>
+        <Text style={ui.small}>Elige un mes para filtrar los cargos y pagos.</Text>
       )}
     </Card>
   );
@@ -161,7 +172,7 @@ function LineRow({ line, showDue }: { line: ChargeLine; showDue: boolean }) {
 }
 
 function DueCard({ group, today, offline, first }: {
-  group: MemberGroupView["due"]["groups"][number]; today: string; offline: boolean; first?: boolean;
+  group: ReturnType<typeof duesForPeriod>[number]; today: string; offline: boolean; first?: boolean;
 }) {
   const title = group.overdue ? "Pagos atrasados" : group.dueDay === today ? "Vence hoy"
     : group.dueDay ? "Vence el " + longDay(group.dueDay, today) : "Pendiente";
@@ -185,11 +196,13 @@ function DueCard({ group, today, offline, first }: {
   );
 }
 
-function PaidList({ data }: { data: MemberGroupView }) {
+function PaidList({ data, period }: { data: MemberGroupView; period?: string }) {
+  const payments = paymentsForPeriod(data.paid, period);
+  if (period && !payments.length) return <Text style={ui.text}>Sin pagos aplicados a {periodName(period)}.</Text>;
   if (data.paid.length === 0) return <Empty pose="notebook" title="Todavía no hay pagos" text="Aquí verás cada pago que registres." />;
   return (
     <>
-      {data.paid.map((group) => (
+      {payments.map((group) => (
         <Card key={group.key}>
           <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
             <Row style={{ flex: 1 }}>
@@ -199,6 +212,7 @@ function PaidList({ data }: { data: MemberGroupView }) {
             </Row>
             <Text style={st.total}>{money(group.total)}</Text>
           </Row>
+          {group.receiptTotal != null && <Text style={ui.small}>Parte de un pago de {money(group.receiptTotal)} para varios meses.</Text>}
           {group.source === "summary" && <Text style={ui.small}>Sin detalle de abonos individuales.</Text>}
           {group.lines.map((line) => (
             <View key={line.id} style={st.line}>
