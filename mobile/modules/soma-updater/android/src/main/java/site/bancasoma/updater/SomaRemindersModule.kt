@@ -104,7 +104,10 @@ class ReminderReceiver : BroadcastReceiver() {
       else -> "Consulta el importe y los conceptos pendientes en SOMA."
     }
     val notification = NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(android.R.drawable.ic_popup_reminder)
+      .setSmallIcon(R.drawable.soma_notice)
+      .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.soma_notice_due,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }))
+      .setColor(context.getColor(R.color.soma_notice_green))
       .setContentTitle(when {
         service && group -> "Vencimientos de grupos y servicios"
         service -> "Renovación de servicios"

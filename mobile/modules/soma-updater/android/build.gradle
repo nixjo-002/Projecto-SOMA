@@ -12,3 +12,17 @@ android {
   }
 }
 dependencies { testImplementation 'junit:junit:4.13.2' }
+
+// Reuse the same offline artwork as the app. Android resource names cannot contain hyphens.
+def noticeResources = layout.buildDirectory.dir('generated/somaNoticeRes')
+def prepareNoticeResources = tasks.register('prepareNoticeResources', Sync) {
+  from('../../../assets/mascot') {
+    include 'state-1.webp', '04-recordatorio.webp'
+    rename 'state-1.webp', 'soma_notice_mascot.webp'
+    rename '04-recordatorio.webp', 'soma_notice_due.webp'
+    into 'drawable-nodpi'
+  }
+  into noticeResources
+}
+android.sourceSets.main.res.srcDir(noticeResources)
+tasks.named('preBuild').configure { dependsOn prepareNoticeResources }

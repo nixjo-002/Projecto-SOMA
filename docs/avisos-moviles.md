@@ -55,3 +55,9 @@ El texto visible en Android distingue un pago, un comprobante y la decisión sob
 En el panel del socio cada pago muestra solo las asignaciones de esa cuenta en ese grupo. Se separa la multa incluida en una asignación antes de sumar los conceptos. Las solicitudes aprobadas muestran el importe y el plazo aprobados y la primera cuota si consta en el calendario. Al tocar un movimiento reciente de la cuenta propia, Pagos o Préstamos recupera el detalle desde el panel de esa cuenta. Si el evento salió de los seis más recientes, se abre la sección sin atribuirle otro movimiento. Los avisos de cuentas a cargo conservan su selector de cuenta.
 
 En Administración cada fila agrupa una categoría. Muestra el primer pendiente que se va a revisar. En Caja se indica el último movimiento, cuyo importe corresponde únicamente a ese movimiento. En Mi negocio, si se agrupan varias solicitudes web, los datos corresponden a la última solicitud y el contador representa los carritos abiertos.
+
+## Identidad visual de Android
+
+Los avisos locales de Expo usan el isotipo monocromo de SOMA en la barra y la mascota con libreta como imagen grande. Las alarmas de vencimientos usan la ilustración del calendario. Gradle toma los dos WebP de `mobile/assets/mascot` al compilar el módulo Android. No se descargan imágenes al recibir el aviso. El sistema decide cómo presentar la imagen según el dispositivo, la agrupación y la privacidad de la pantalla bloqueada.
+
+La configuración de Firebase incluye el icono pequeño y el color predeterminados. Una notificación gestionada directamente por Firebase en segundo plano puede verse distinta de una generada por la aplicación. Antes de sustituir la compilación local hay que comprobar la inscripción del dispositivo y la entrega remota. El JSON de Android identifica al cliente y no autoriza envíos desde el servidor. Mantener aislada la API conectada a la copia de datos reales.
