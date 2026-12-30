@@ -13,6 +13,16 @@ const themes = {
   costa: ["#f8faf5", "#123957", "#075667", "#d2eae6", 32],
   tinta: ["#fffdf4", "#251931", "#632794", "#f4dfff", 4],
 } as const satisfies Record<Catalog["theme"], readonly [string, string, string, string, number]>;
+const titles: Record<Catalog["theme"], string> = {
+  miel: "Menú",
+  lino: "Menú",
+  ebano: "Menú",
+  bosque: "El catálogo",
+  costa: "La tienda",
+  brasa: "La carta",
+  tinta: "Ediciones",
+  estudio: "Servicios",
+};
 export function design(shop: Shop, desktop: boolean) {
   const [bg, ink, color, wash, radius] = themes[shop.theme];
   const p = shop.profile;
@@ -36,17 +46,9 @@ export function design(shop: Shop, desktop: boolean) {
     cover,
     bakery,
     compact: bakery && !cover,
-    title: bakery
-      ? "Menú"
-      : ((
-          {
-            costa: "La tienda",
-            tinta: "Ediciones",
-            bosque: "El catálogo",
-            brasa: "La carta",
-            estudio: "Servicios",
-          } as Partial<Record<Catalog["theme"], string>>
-        )[shop.theme] ?? "Catálogo"),
+    title: titles[shop.theme],
+    sidePhoto: shop.theme === "lino" && layout === "auto" ? (desktop ? 0.43 : 0.38) : 0,
+    photoRatio: desktop && bakery && !list ? (shop.theme === "ebano" ? 1.12 : 1.45) : 1,
     list,
     columns: list ? (desktop ? 2 : 1) : desktop ? 3 : 2,
   };

@@ -110,3 +110,16 @@ it("deja el menú a la vista si la repostería no eligió una portada", () => {
 it("encuentra las mismas palabras con y sin tildes", () => {
   expect(searchTerm("  PORCIÓN de limón ")).toBe("porcion de limon");
 });
+it("Lino pone la foto a un lado solo en el diseño automático", () => {
+  const lino = { ...shop, theme: "lino" as const };
+  expect(design(lino, false)).toMatchObject({ sidePhoto: 0.38, columns: 1 });
+  expect(design(lino, true)).toMatchObject({ sidePhoto: 0.43, columns: 2 });
+  const custom = { ...lino, profile: { ...lino.profile, mobile: "grid" as const, desktop: "list" as const } };
+  expect(design(custom, false)).toMatchObject({ sidePhoto: 0, columns: 2 });
+  expect(design(custom, true)).toMatchObject({ sidePhoto: 0, list: true });
+});
+it("Ébano muestra fotos cuadradas en móvil y arcos más anchos en escritorio", () => {
+  const ebony = { ...shop, theme: "ebano" as const };
+  expect(design(ebony, false)).toMatchObject({ columns: 2, photoRatio: 1 });
+  expect(design(ebony, true)).toMatchObject({ columns: 3, photoRatio: 1.12 });
+});
