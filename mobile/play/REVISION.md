@@ -15,3 +15,10 @@ En la [declaración de funciones financieras](https://support.google.com/googlep
 - Preparar acceso de revisión con datos ficticios que no dependa de un código WhatsApp personal. La demostración del cliente de desarrollo no está incluida en producción. Probar el recorrido con una instalación limpia y aportar las instrucciones solo en el espacio privado de Play Console.
 - Añadir capturas reales de finanzas personales y del grupo con datos ficticios. El icono y la portada no sustituyen las capturas. Revisar los [requisitos de recursos gráficos](https://support.google.com/googleplay/android-developer/answer/9866151?hl=es).
 - Confirmar países, público objetivo, anuncios y clasificación de contenido. Revisar las declaraciones de titularidad y los términos aceptados antes del envío.
+
+## Versión 0.11.0 (24)
+
+- Generar con el cliente Firebase de producción para `site.bancasoma.app`. El servidor usa una credencial independiente. Ninguna clave privada debe ir en el paquete.
+- La variante de Play permite consultar el estado y la vigencia de los servicios contratados. Excluye la tienda y el envío de comprobantes para comprar servicios digitales. El registro de aportes y pagos de grupos sigue disponible.
+- Comprobar en el canal interno la actualización desde la versión publicada, el inicio de sesión, los recordatorios y la apertura de notificaciones con la aplicación cerrada. Usar una cuenta de prueba y verificar el permiso de notificaciones en Android.
+- Revisar la declaración de seguridad de los datos para la entrega de avisos por Firebase Cloud Messaging y el acceso a la cuenta de revisión antes de enviarla a Google.

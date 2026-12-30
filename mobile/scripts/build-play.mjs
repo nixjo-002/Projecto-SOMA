@@ -28,16 +28,20 @@ const run = (command, args, cwd = work, capture = false) => {
 const copy = (from, to = from) => cpSync(join(root, from), join(work, to), { recursive: true });
 try {
   // Lista explícita para excluir el instalador y las carpetas nativas de builds anteriores.
-  for (const item of ["app.json", "app.config.ts", "package.json", "package-lock.json", "tsconfig.json",
+  for (const item of ["index.js", "app.json", "app.config.ts", "package.json", "package-lock.json", "tsconfig.json",
     "assets", "plugins", "src", "play"]) copy(item);
   // El paquete de Play admite rotación y ventanas de tamaño variable.
   writeFileSync(join(work, "app.json"), JSON.stringify({
     expo: { ...config, orientation: "default" },
   }));
+  writeFileSync(join(work, "src/member/Renewals.tsx"), 'export { Renewals } from "../../play/Services";\n');
+  for (const file of ["package.json", "expo-module.config.json", "android/build.gradle", "android/src/main"]) {
+    copy("modules/soma-photo/" + file);
+  }
   const moduleDir = "modules/soma-updater";
   const kotlin = moduleDir + "/android/src/main/java/site/bancasoma/updater/";
   for (const file of ["ReceiptFileModule.kt", "SomaRemindersModule.kt", "SomaFeedbackModule.kt", "SomaGreetingView.kt"]) copy(kotlin + file);
-  for (const dir of ["drawable-nodpi", "raw"]) copy(moduleDir + "/android/src/main/res/" + dir);
+  for (const dir of ["drawable", "drawable-nodpi", "values", "raw"]) copy(moduleDir + "/android/src/main/res/" + dir);
   for (const file of ["package.json", "android/build.gradle"]) copy(moduleDir + "/" + file);
   copy("play/AndroidManifest.xml", moduleDir + "/android/src/main/AndroidManifest.xml");
   copy("play/PlayVersionModule.kt", kotlin + "PlayVersionModule.kt");
@@ -53,6 +57,10 @@ try {
     rmSync(join(work, "src", file));
   }
   run("npm", ["ci", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"]);
+  // Las pruebas cruzadas con la web corren en el monorepo. Esta copia aislada
+  // solo contiene la aplicación y sus módulos nativos para Play.
+  const tsconfig = join(work, "tsconfig.json");
+  writeFileSync(tsconfig, JSON.stringify({ ...json(tsconfig), exclude: ["node_modules", "**/*.test.ts", "**/*.test.tsx"] }));
   run("npm", ["run", "typecheck"]);
   run("npx", ["expo", "prebuild", "--platform", "android", "--no-install"]);
   const appGradle = join(work, "android/app/build.gradle");
@@ -69,7 +77,7 @@ try {
   const tool = ["-jar", env.BUNDLETOOL_JAR];
   run("java", [...tool, "validate", "--bundle=" + bundle]);
   const manifest = run("java", [...tool, "dump", "manifest", "--bundle=" + bundle], work, true);
-  for (const value of [config.android.package, "ReminderReceiver", 'android:versionCode="' + config.android.versionCode + '"']) {
+  for (const value of [config.android.package, "ReminderReceiver", "expo.modules.notifications.default_notification_icon", 'android:versionCode="' + config.android.versionCode + '"']) {
     if (!manifest.includes(value)) throw Error("Falta " + value);
   }
   if (/REQUEST_INSTALL_PACKAGES|soma_update_paths|\.soma\.updater|debuggable="true"/.test(manifest)) throw Error("Manifiesto no apto para Play");
@@ -86,7 +94,7 @@ try {
   if (!cert.toLowerCase().replaceAll(":", "").includes(fingerprint)) throw Error("Certificado de firma inesperado");
   const js = spawnSync("unzip", ["-p", bundle, "base/assets/index.android.bundle"], { maxBuffer: 32 * 1024 * 1024 });
   if (js.status !== 0 || !js.stdout.includes("play.google.com/store/apps/details") ||
-    js.stdout.includes("/api/mobile-release") || js.stdout.includes("SomaUpdater")) {
+    js.stdout.includes("/api/mobile-release") || js.stdout.includes("SomaUpdater") || js.stdout.includes("Tienda de servicios")) {
     throw Error("El paquete JavaScript no corresponde a Play");
   }
   const output = join(root, "release/play");
