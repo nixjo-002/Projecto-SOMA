@@ -183,3 +183,25 @@ describe('ChargesSuspensionService.settleMemberSavings (ledger, nivel 2)', () =>
         expect(loggedAction).toBe(false);
     });
 });
+
+it('simula con rollback y exige los mismos saldos y participantes para confirmar', async () => {
+    const client = makeClient({
+        linkedGroupMembers: [{ user_id: 'a' }],
+        charges: [
+            { id: 's', user_id: 'a', type: 'fee', status: 'paid', amount: '20', paid_amount: '20', period: '2026-01' },
+            { id: 'd', user_id: 'a', type: 'adminFee', status: 'pending', amount: '15', paid_amount: '0', period: '2026-02', due_date: '2026-02-15' },
+        ],
+    });
+    const service = makeService(client);
+    const run = (dryRun: boolean, revision?: string, ids = ['a']) =>
+        service.settleMemberSavings('g', 'a', '2026-03-01', 'admin', ['d'], ids, { dryRun, review: { revision } });
+    const preview = await run(true);
+    expect(preview.applied).toBe(15);
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+    await expect(run(false)).rejects.toThrow('cambiaron');
+    await expect(run(false, 'stale')).rejects.toThrow('cambiaron');
+    await expect(run(false, preview.revision, ['a', 'b'])).rejects.toThrow('participan');
+    expect(client.query).not.toHaveBeenCalledWith('COMMIT');
+    await run(false, preview.revision);
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});

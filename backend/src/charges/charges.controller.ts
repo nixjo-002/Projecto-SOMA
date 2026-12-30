@@ -14,7 +14,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { CreateBulkChargesDto, BatchPayDto, ConfirmReversalDto, DeleteVoucherReasonDto, UpdateDueDateByPeriodDto, SettleMemberSavingsDto, DeletePendingFeesDto, RecordCloseoutPayoutDto, CloseoutFundDebitDto, ReverseCloseoutPayoutDto, UploadCloseoutProofDto, CreateInterestSimulationAdjustmentDto, SetCloseoutAgasajoDto, SetCloseoutRewardsDto, SetCloseoutCoverageDto, SetFailedMonthsLimitDto, SetAdminFeePayoutDto, SetSomaFinesDto, ReverseAdminFeePayoutDto, RegisterVoluntarySavingsDto, PayWithSavingsDto } from './dto/charges.dto';
+import { CreateBulkChargesDto, BatchPayDto, ConfirmReversalDto, DeleteVoucherReasonDto, UpdateDueDateByPeriodDto, ReviewedSettlementDto, SettleMemberSavingsDto, DeletePendingFeesDto, RecordCloseoutPayoutDto, CloseoutFundDebitDto, ReverseCloseoutPayoutDto, UploadCloseoutProofDto, CreateInterestSimulationAdjustmentDto, SetCloseoutAgasajoDto, SetCloseoutRewardsDto, SetCloseoutCoverageDto, SetFailedMonthsLimitDto, SetAdminFeePayoutDto, SetSomaFinesDto, ReverseAdminFeePayoutDto, RegisterVoluntarySavingsDto, PayWithSavingsDto } from './dto/charges.dto';
 import { VoluntarySavingsService } from './voluntary-savings.service';
 import { SomaFinesService } from './soma-fines.service';
 import { MemberStatementService } from './member-statement.service';
@@ -509,6 +509,22 @@ export class ChargesController {
         @CurrentUser() currentUser: AuthUser,
     ) {
         return this.suspensionService.deletePendingFeesForMember(groupId, userId, body.chargeIds, currentUser.sub, body.asOfDate);
+    }
+
+    @Roles('admin')
+    @GroupAdmin('write', groupParam('groupId'), entityBody('charge', 'chargeIds', { many: true }))
+    @Post('group/:groupId/member/:userId/reviewed-settlement')
+    reviewedSettlement(
+        @Param('groupId') groupId: string,
+        @Param('userId', ParseUUIDPipe) userId: string,
+        @Body() body: ReviewedSettlementDto,
+        @CurrentUser() actor: AuthUser,
+    ) {
+        return this.suspensionService.settleMemberSavings(
+            groupId, userId, body.asOfDate, actor.sub, body.chargeIds, body.linkedUserIds,
+            { dryRun: body.step === 'preview', review: { revision: body.revision },
+              targetUserIds: [userId], sourceUserOrder: [userId, ...body.linkedUserIds.filter(id => id !== userId)] },
+        );
     }
 
     // Único endpoint de liquidación (Nivel 2): linkedUserIds opcional generaliza el caso

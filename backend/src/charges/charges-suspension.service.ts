@@ -28,6 +28,7 @@ export interface SettleOptions {
     sourceUserOrder?: string[];
     /** Calcula todo dentro de la transacción y la deshace: no mueve dinero. */
     dryRun?: boolean;
+    review?: { revision?: string };
     savingsPayment?: { source: string; expectedRevision?: string };
     /**
      * Solo deudas ya vencidas (día de Ecuador posterior al vencimiento). El cobro al aval lo
@@ -138,10 +139,13 @@ export class ChargesSuspensionService {
                 // con un user_id que no pertenece a este grupo, aunque el frontend ya
                 // filtre la lista al armar el picker.
                 const validRes = await client.query(
-                    `SELECT user_id FROM group_members WHERE group_id = $1 AND user_id = ANY($2::uuid[])`,
+                    `SELECT user_id FROM group_members WHERE group_id = $1 AND user_id = ANY($2::uuid[]) ${options.review ? 'ORDER BY user_id FOR SHARE' : ''}`,
                     [groupId, linkedUserIds]
                 );
                 familyIds = validRes.rows.map((r: any) => r.user_id);
+                if (options.review && (!familyIds.includes(anchorUserId) || familyIds.length !== linkedUserIds.length)) {
+                    throw new ConflictException('Revisa las personas que participan en la liquidación.');
+                }
                 if (!familyIds.includes(anchorUserId)) familyIds.push(anchorUserId);
             } else {
                 familyIds = await this.resolveFamilyMemberIds(client, groupId, anchorUserId);
@@ -295,6 +299,21 @@ export class ChargesSuspensionService {
                 ])).digest('hex');
                 if (options.savingsPayment.expectedRevision && options.savingsPayment.expectedRevision !== revision) {
                     throw new ConflictException('El ahorro o la deuda cambiaron. Revisa el pago de nuevo.');
+                }
+            }
+
+            if (options.review) {
+                if (!linkedUserIds?.length || !chargeIds?.length || targets.length !== chargeIds.length) {
+                    throw new ConflictException('Los cargos cambiaron. Vuelve a seleccionarlos.');
+                }
+                // Vincula la confirmación con cada origen, destino e importe bajo los bloqueos del libro.
+                revision = createHash('sha256').update(JSON.stringify([
+                    groupId, anchorUserId, asOfDate, [...familyIds].sort(),
+                    sources.map(({ charge, remaining }) => [charge.id, charge.user_id, remaining]),
+                    targets.map(({ charge, owed, fine }) => [charge.id, charge.user_id, owed, fine]),
+                ])).digest('hex');
+                if (!options.dryRun && revision !== options.review.revision) {
+                    throw new ConflictException('El ahorro o la deuda cambiaron. Revisa la liquidación de nuevo.');
                 }
             }
 

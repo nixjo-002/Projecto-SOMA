@@ -165,6 +165,28 @@ export class DeleteVoucherReasonDto {
     reason?: string;
 }
 
+export class ReviewedSettlementDto {
+    @IsISO8601()
+    asOfDate!: string;
+
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsUUID('4', { each: true })
+    chargeIds!: string[];
+
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsUUID('4', { each: true })
+    linkedUserIds!: string[];
+
+    @IsIn(['preview', 'confirm'])
+    step!: 'preview' | 'confirm';
+
+    @IsOptional()
+    @Matches(/^[a-f0-9]{64}$/)
+    revision?: string;
+}
+
 export class SettleMemberSavingsDto {
     @IsOptional()
     @IsISO8601()
