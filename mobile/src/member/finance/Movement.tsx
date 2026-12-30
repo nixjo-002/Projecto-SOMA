@@ -53,8 +53,21 @@ export function ManualEntry({ id, children }: { id: string; children: React.Reac
   );
 }
 
+export function InterestMovement({ amount, description, balance = null }: { amount: number; description: string; balance?: number | null }) {
+  return (
+    <View style={[st.row, { alignItems: "center" }]}>
+      <Icon name="trending-up" color="#0F766E" />
+      <View style={st.description}>
+        <Text style={ui.label}>{description || "Interés del banco"}</Text>
+      </View>
+      <Amount value={signed(amount)} color="#0F766E" balance={balance} />
+    </View>
+  );
+}
+
 export function MovementLine({ item }: { item: MovementItem }) {
   if (item.type === "personal") {
+    if (item.categoryKey === "bank-interest") return <InterestMovement amount={item.amount} description={item.description} balance={item.balanceAfter} />;
     const income = item.kind === "income";
     // Retirar o depositar efectivo (docs/efectivo.md): mueve dinero entre cuentas, no es gasto ni ingreso.
     const color = item.transfer ? brand.muted : income ? INCOME : EXPENSE;
@@ -81,13 +94,14 @@ export function MovementLine({ item }: { item: MovementItem }) {
         <View style={st.description}>
           <Text style={ui.label}>{item.title}</Text>
           <View style={st.chip}>
+            <Ionicons name="people" size={14} color={brand.forest} />
             <Text style={st.chipText}>{item.group}</Text>
           </View>
-          {item.transfer ? <Text style={ui.small}>Traspaso de la caja al Fondo SOMA</Text> : item.detail ? <Text style={ui.small}>{item.detail}</Text> : null}
+          {item.transfer ? <Text style={ui.small}>Traspaso de la caja al Fondo SOMA</Text> : item.kind !== "payment" && item.detail ? <Text style={ui.small}>{item.detail}</Text> : null}
         </View>
-        <Amount value={item.transfer ? money(Math.abs(item.amount)) : signed(item.amount)} color={item.transfer ? brand.forest : item.amount >= 0 ? INCOME : EXPENSE} balance={item.balanceAfter} />
+        <Amount value={item.transfer ? money(Math.abs(item.amount)) : signed(item.amount)} color={item.transfer ? brand.forest : item.amount >= 0 ? INCOME : EXPENSE} balance={item.kind === "payment" ? null : item.balanceAfter} />
       </View>
-      {item.fines.map((fine) => (
+      {item.kind !== "payment" && item.fines.map((fine) => (
         <View key={fine.id} style={st.fine}>
           <Ionicons name="business-outline" size={14} color={brand.forest} />
           <View style={{ flex: 1, gap: 1 }}>
@@ -124,8 +138,8 @@ const st = StyleSheet.create({
   description: { flexGrow: 1, flexBasis: 112, gap: 3 },
   amount: { alignItems: "flex-end", marginLeft: "auto", maxWidth: "100%" },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  chip: { alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: "rgba(201,162,74,0.16)" },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#7A5E1F" },
+  chip: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", maxWidth: "100%", gap: 5, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: "#E6F3EC" },
+  chipText: { flexShrink: 1, fontSize: 13, lineHeight: 17, fontWeight: "700", color: brand.forest },
   fine: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginLeft: 17, paddingLeft: 26, paddingVertical: 4, borderLeftWidth: 2, borderLeftColor: "rgba(201,162,74,0.6)" },
   fineText: { fontSize: 13, fontWeight: "700", color: brand.forest },
 });

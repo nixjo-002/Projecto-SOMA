@@ -8,7 +8,7 @@ import type { Dialog } from "./finance/forms";
 import type { AccountView, CashView, FlowBreakdown, FlowFields, Goal, MyFinance, Obligation, PersonalLoan, Plan, StatementRow } from "./finance/types";
 import { Bar, Card, Empty, Row, s as ui } from "./ui";
 import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overview";
-import { MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
+import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
 import { FinanceOwner, GhostButton, Segmented, Sheet } from "./finance/kit";
@@ -215,7 +215,7 @@ function FlowCard({ combined, breakdown, category, onCategory }: { combined: boo
       </Row>
       {!selected && breakdown.others > 0 ? (
         <Text style={ui.small}>
-          {income ? `Además entraron ${money(breakdown.others)} de interés del banco y abonos de préstamos.` : `Además salieron ${money(breakdown.others)} en préstamos a otros.`}
+          {income ? `Además entraron ${money(breakdown.others)} en abonos de préstamos.` : `Además salieron ${money(breakdown.others)} en préstamos a otros.`}
         </Text>
       ) : null}
       {(breakdown.categories.length > 1 || selected) && (
@@ -267,6 +267,7 @@ function rowSubtitle(row: StatementRow, account?: "bank" | "cash") {
 }
 
 function StatementLine({ row, account }: { row: StatementRow; account?: "bank" | "cash" }) {
+  if (row.categoryKey === "bank-interest") return <InterestMovement amount={row.amount} description={row.description} />;
   const color = row.transfer ? brand.muted : row.kind === "income" ? COLOR.income : COLOR.expense;
   return <ManualEntry id={row.id}><Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} /></ManualEntry>;
 }
@@ -379,7 +380,6 @@ function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
       <MonthlyTotals scope={data.cash_view ? "Banco y efectivo" : undefined} income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
       <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
       {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
-      {view?.interest && moves.filter === "all" ? <InterestLine interest={view.interest} /> : null}
       {flowDays ? (
         <FlowDays days={flowDays} today={today} />
       ) : days.length === 0 ? (
@@ -416,23 +416,6 @@ function MonthNav({ month, current, onMonth }: { month: string; current: boolean
   );
 }
 
-function InterestLine({ interest }: { interest: { total: number; count: number } }) {
-  return (
-    <Card style={{ paddingVertical: 14 }}>
-      <Row style={{ justifyContent: "space-between" }}>
-        <Row style={{ flex: 1 }}>
-          <Ionicons name="trending-up" size={20} color={COLOR.income} />
-          <View style={{ flex: 1 }}>
-            <Text style={ui.label}>Interés del banco</Text>
-            <Text style={ui.small}>{plural(interest.count, "día", "días")} este mes</Text>
-          </View>
-        </Row>
-        <Text style={[ui.amount, { color: COLOR.income }]}>+{money(interest.total)}</Text>
-      </Row>
-    </Card>
-  );
-}
-
 /**
  * Estado de cuenta de toda la cuenta del banco (AccountMovementsPanel de la web): lo propio y
  * cada pago de los grupos vinculados, con el saldo de la cuenta y la multa al Fondo SOMA debajo.
@@ -453,7 +436,6 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
         <Text style={ui.small}>Incluye grupos y SOMA. Los registros de grupo se corrigen en su origen.</Text>
         {view.somaFines > 0 ? <Text style={ui.small}>Multas a SOMA · {money(view.somaFines)} sin cambio de saldo</Text> : null}
       </MonthlyTotals>
-      {view.interest && filter === "all" ? <InterestLine interest={view.interest} /> : null}
       <MoveChips moves={moves} onMoves={onMoves} groups flows={!!flows} />
       {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
       {flowDays ? (

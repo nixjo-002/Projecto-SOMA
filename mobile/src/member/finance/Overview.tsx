@@ -80,6 +80,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
 // ------------------------------------------------------------------ últimos movimientos
 /** Como el Resumen de la web: con grupos vinculados, los de toda la cuenta (pagos de los grupos incluidos). */
 function Recent({ recent, onAll }: { recent: NonNullable<OverviewView["recent"]>; onAll: () => void }) {
+  if (!recent.items.length && recent.interest) return null;
   return (
     <Card>
       <Row style={st.between}>
@@ -88,23 +89,10 @@ function Recent({ recent, onAll }: { recent: NonNullable<OverviewView["recent"]>
           <Text style={st.link}>Ver todos</Text>
         </Tap>
       </Row>
-      <Text style={[ui.small, { marginTop: -6 }]}>{recent.wholeAccount ? "De toda la cuenta, con el saldo que dejó cada uno." : "Con el saldo que dejó cada uno."}</Text>
-      {recent.items.length === 0 && !recent.interest ? <Text style={ui.text}>Aún no hay movimientos este mes.</Text> : null}
+      {recent.items.length === 0 ? <Text style={ui.text}>Aún no hay movimientos este mes.</Text> : null}
       {recent.items.map((item) => (
         <MovementLine key={item.id} item={item} />
       ))}
-      {recent.interest ? (
-        <View style={st.recentInterest}>
-          <View style={[st.recentIcon, { backgroundColor: `${COLOR.interest}1A` }]}>
-            <Ionicons name="trending-up" size={18} color={COLOR.interest} />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={ui.label}>Interés del mes</Text>
-            <Text style={ui.small}>{plural(recent.interest.count, "día", "días")}</Text>
-          </View>
-          <Text style={[ui.amount, { color: COLOR.interest }]}>+{money(recent.interest.total)}</Text>
-        </View>
-      ) : null}
     </Card>
   );
 }
@@ -123,8 +111,8 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
       <Card>
         <Eyebrow>¿Cómo va tu mes?</Eyebrow>
         <Text style={[ui.small, { textTransform: "capitalize", marginTop: -6 }]}>{monthTitle(data.month)}</Text>
-        {/* Tocar «Entró», «Salió» o una categoría abre Movimientos con solo esos y su total. */}
-        <FlowRow label="Entró" hint={month.interest > 0 ? `con ${money(month.interest)} de interés` : null} value={month.income} share={month.incomeShare} color={COLOR.income} onPress={onFlow ? () => onFlow("income") : undefined} />
+        {/* Tocar «Entró» o «Salió» abre Movimientos con solo esos y su total. */}
+        <FlowRow label="Entró" value={month.income} share={month.incomeShare} color={COLOR.income} onPress={onFlow ? () => onFlow("income") : undefined} />
         <FlowRow label="Salió" value={month.expense} share={month.expenseShare} color={COLOR.expense} onPress={onFlow ? () => onFlow("expense") : undefined} />
         <View style={[st.net, { backgroundColor: month.net >= 0 ? "#E4F1E7" : "#FBE7E3" }]}>
           <Text style={{ fontSize: 15, color: month.net >= 0 ? brand.forest : "#9B2C1C" }}>
@@ -133,30 +121,6 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
             {month.net >= 0 ? " este mes." : "."}
           </Text>
         </View>
-        <Text style={[ui.label, { marginTop: 6 }]}>¿En qué se fue?</Text>
-        {month.categories.length ? (
-          month.categories.map((c) => (
-            <Tap
-              key={c.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${c.name}: ${money(c.amount)}. Ver estos gastos`}
-              disabled={!onFlow}
-              onPress={() => onFlow?.("expense", c.key)}
-              style={({ pressed }) => [{ gap: 4, paddingVertical: 2 }, pressed && { opacity: 0.6 }]}
-            >
-              <Row style={{ justifyContent: "space-between" }}>
-                <Text style={[ui.text, { flex: 1, color: brand.ink }]}>{c.name}</Text>
-                <Text style={ui.text}>
-                  <Text style={{ fontWeight: "800", color: brand.ink }}>{money(c.amount)}</Text> · {Math.round(c.share * 100)} %
-                </Text>
-                {onFlow ? <Ionicons name="chevron-forward" size={16} color={brand.muted} /> : null}
-              </Row>
-              <Bar pct={Math.max(c.width * 100, 2)} color="#E58A7A" track="#F3EFE6" height={8} />
-            </Tap>
-          ))
-        ) : (
-          <Text style={ui.text}>Aún no hay gastos este mes.</Text>
-        )}
       </Card>
 
       <Row style={{ gap: 12, alignItems: "stretch" }}>
@@ -240,14 +204,13 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
         </Card>
       ) : null}
 
-      {view.interest ? <InterestSnapshot interest={view.interest} today={today} onMore={() => onTab("interest")} /> : null}
 
       <GroupsCard view={view} open={open} />
     </>
   );
 }
 
-function FlowRow({ label, hint, value, share, color, onPress }: { label: string; hint?: string | null; value: number; share: number; color: string; onPress?: () => void }) {
+function FlowRow({ label, value, share, color, onPress }: { label: string; value: number; share: number; color: string; onPress?: () => void }) {
   return (
     <Tap
       accessibilityRole="button"
@@ -258,7 +221,7 @@ function FlowRow({ label, hint, value, share, color, onPress }: { label: string;
     >
       <Row style={{ justifyContent: "space-between" }}>
         <Text style={[ui.label, { flex: 1 }]}>
-          {label} {hint ? <Text style={ui.small}>{hint}</Text> : null}
+          {label}
         </Text>
         <Text style={[ui.amount, { color: brand.ink }]}>{money(value)}</Text>
         {onPress ? <Ionicons name="chevron-forward" size={18} color={brand.muted} /> : null}
@@ -303,11 +266,11 @@ function GroupsCard({ view, open }: { view: OverviewView; open: (dialog: Dialog)
       ) : (
         view.groups.map((group) => (
           <View key={group.id} style={st.groupRow}>
-            <View style={[st.attentionIcon, { backgroundColor: "#F4EEDC" }]}>
-              <Ionicons name="people-outline" size={19} color="#8A6A1F" />
+            <View style={[st.attentionIcon, { backgroundColor: "#E6F3EC" }]}>
+              <Ionicons name="people-outline" size={19} color={brand.forest} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={ui.label}>{group.name}</Text>
+              <Text style={[ui.label, { fontWeight: "700", color: brand.forest }]}>{group.name}</Text>
               <Text style={ui.small}>Caja disponible{group.somaFund > 0 ? ` · Fondos de SOMA ${money(group.somaFund)}` : ""}</Text>
             </View>
             <Text style={ui.amount}>{money(group.capital)}</Text>
@@ -323,37 +286,9 @@ function GroupsCard({ view, open }: { view: OverviewView; open: (dialog: Dialog)
 }
 
 // ------------------------------------------------------------------ interés
-type InterestView = NonNullable<OverviewView["interest"]>;
-
-function InterestSnapshot({ interest, today, onMore }: { interest: InterestView; today: string; onMore: () => void }) {
+function MiniFigure({ label, value }: { label: string; value: number }) {
   return (
-    <Card>
-      <Row style={{ justifyContent: "space-between" }}>
-        <Eyebrow>Interés del banco</Eyebrow>
-        <Tap accessibilityRole="button" onPress={onMore} hitSlop={10}>
-          <Text style={st.link}>Ver detalle</Text>
-        </Tap>
-      </Row>
-      {interest.enabled && interest.next ? (
-        <>
-          <Text style={ui.small}>Próximo interés · {longDay(interest.next.on, today)}</Text>
-          <Text style={[st.statValue, { color: COLOR.interest, fontSize: 28 }]}>+{money(interest.next.amount)}</Text>
-        </>
-      ) : (
-        <Text style={ui.text}>{interest.enabled ? "Calculando el próximo interés." : "El interés diario está desactivado."}</Text>
-      )}
-      <Row style={{ gap: 12 }}>
-        <MiniFigure label="Este mes" value={interest.monthTotal} tinted />
-        <MiniFigure label="Este año" value={interest.yearTotal} tinted />
-      </Row>
-    </Card>
-  );
-}
-
-/** `tinted` dentro de una tarjeta blanca: la cifra se ve como un recuadro, no como un margen suelto. */
-function MiniFigure({ label, value, tinted }: { label: string; value: number; tinted?: boolean }) {
-  return (
-    <View style={[st.mini, tinted && st.miniTinted]}>
+    <View style={st.mini}>
       <Text style={ui.small}>{label}</Text>
       <Text style={[st.miniValue, { color: COLOR.interest }]} numberOfLines={1} adjustsFontSizeToFit>
         +{money(value)}
@@ -513,14 +448,11 @@ const st = StyleSheet.create({
   link: { color: brand.forest, fontWeight: "800", fontSize: 14 },
   linkButton: { minHeight: 44, justifyContent: "center" },
   // Mismas medidas que una fila de MovementLine, para que los íconos queden en una columna.
-  recentInterest: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 6 },
-  recentIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   groupRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 },
   outline: { minHeight: 50, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1.5, borderColor: brand.forest, paddingHorizontal: 12 },
   outlineText: { fontFamily: display, fontSize: 16, color: brand.forest, textAlign: "center", flexShrink: 1 },
   mini: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 18, padding: 12, gap: 2 },
   miniValue: { fontFamily: display, fontSize: 18 },
-  miniTinted: { backgroundColor: "#F3F7F5" },
   interestBars: { height: 110, flexDirection: "row", alignItems: "stretch", gap: 3 },
   barLabel: { fontSize: 11, color: brand.muted },
   fundRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 5 },

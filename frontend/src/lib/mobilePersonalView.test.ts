@@ -6,16 +6,19 @@ const tx = (id: string, day: string, kind: 'income' | 'expense', amount: string,
   ({ id, kind, amount, occurred_on: `${day}T00:00:00.000Z`, description: id, balance_after: balance, ...extra });
 
 describe('estado de cuenta de Mis finanzas en la app', () => {
-  it('agrupa por día con el saldo de cierre y resume el interés diario en una cifra', () => {
+  it('conserva los abonos de interés en su fecha y el saldo de cierre', () => {
     const view = buildMobilePersonalStatement([
       tx('int-2', '2026-12-16', 'income', '0.15', '1000.30', { interest_accrual_id: 'a2' }),
       tx('super', '2026-12-15', 'expense', '50.00', '1000.15', { category_name: 'Comida' }),
       tx('int-1', '2026-12-15', 'income', '0.15', '1050.15', { interest_accrual_id: 'a1' }),
       tx('sueldo', '2026-12-01', 'income', '1050.00', '1050.00'),
     ]);
-    expect(view.interest).toEqual({ total: 0.3, count: 2 });
-    expect(view.days.map((d) => d.day)).toEqual(['2026-12-15', '2026-12-01']);
-    expect(view.days[0]).toEqual({ day: '2026-12-15', closing: 1000.15, rows: [{ id: 'super', kind: 'expense', amount: 50, description: 'super', category: 'Comida', notes: null, flow: 'expense', categoryKey: 'none', account: 'bank', transfer: false }] });
+    expect(view.interest).toBeNull();
+    expect(view.days.map(d => [d.day, d.closing, d.rows.map(r => [r.id, r.amount])])).toEqual([
+      ['2026-12-16', 1000.3, [['int-2', 0.15]]],
+      ['2026-12-15', 1000.15, [['super', 50], ['int-1', 0.15]]],
+      ['2026-12-01', 1050, [['sueldo', 1050]]],
+    ]);
   });
   it('sin interés no inventa la línea', () => {
     expect(buildMobilePersonalStatement([tx('a', '2026-12-01', 'income', '10', '10')]).interest).toBeNull();
@@ -24,7 +27,7 @@ describe('estado de cuenta de Mis finanzas en la app', () => {
 });
 
 describe('gastos e ingresos del mes (filtros de Movimientos en la app)', () => {
-  it('cada uno con total, cuántos y categorías; el préstamo y el interés van aparte', () => {
+  it('incluye cada interés en ingresos una vez y separa los préstamos', () => {
     const transactions = [
       tx('super', '2026-12-15', 'expense', '50.10', '900', { category_id: 'c1', category_name: 'Comida', category_color: '#f00' }),
       tx('pan', '2026-12-14', 'expense', '0.20', '950.10', { category_id: 'c1', category_name: 'Comida', category_color: '#f00' }),
@@ -36,11 +39,13 @@ describe('gastos e ingresos del mes (filtros de Movimientos en la app)', () => {
     const flows = buildMobileFlows(transactions);
     expect(flows.expense).toMatchObject({ total: 70.3, count: 3, others: 100 });
     expect(flows.expense.categories.map((c) => [c.key, c.name, c.amount, c.count])).toEqual([['c1', 'Comida', 50.3, 2], ['c2', 'Servicios', 20, 1]]);
-    expect(flows.income).toMatchObject({ total: 1070, count: 1, others: 0.3 });
+    expect(flows.income).toMatchObject({ total: 1070.3, count: 2, others: 0 });
+    expect(flows.income.categories.find(c => c.key === 'bank-interest')).toMatchObject({ amount: 0.3, count: 1 });
+    expect(flows.days?.flatMap(day => day.rows).filter(r => r.id === 'int')).toHaveLength(1);
     // Cada fila dice qué filtro pasa y su categoría: la app filtra sin sumar.
     const rows = buildMobilePersonalStatement(transactions).days.flatMap((d) => d.rows);
     expect(rows.map((r) => [r.id, r.flow, r.categoryKey])).toEqual([
-      ['super', 'expense', 'c1'], ['pan', 'expense', 'c1'], ['luz', 'expense', 'c2'], ['prestamo', null, 'none'], ['sueldo', 'income', 'none'],
+      ['super', 'expense', 'c1'], ['pan', 'expense', 'c1'], ['luz', 'expense', 'c2'], ['prestamo', null, 'none'], ['int', 'income', 'bank-interest'], ['sueldo', 'income', 'none'],
     ]);
   });
 });
@@ -118,7 +123,7 @@ describe('estado de cuenta de toda la cuenta (con grupos vinculados)', () => {
       rows: [
         { id: 'p:int', source: 'personal', transactionId: 'int', day: '2026-12-06', amount: 0.62, balanceAfter: 1085.62 },
         { id: 'p:mercado', source: 'personal', transactionId: 'mercado', day: '2026-12-05', amount: -40, balanceAfter: 1085 },
-        group('g:v:2', '2026-12-04', 25, 1125, { title: 'Pago de Pérez - Ana' }),
+        group('g:v:2', '2026-12-04', 25, 1125, { title: 'Pago de Pérez - Ana', detail: 'Cuota y administración' }),
         group('g:sf:v:2', '2026-12-04', -3, 1125, { kind: 'soma_fines', transfer: true, parentId: 'g:v:2', detail: 'Multa de Pérez - Ana' }),
         group('g:l:1', '2026-12-02', -100, 1100, { kind: 'loan' }),
       ],
@@ -126,18 +131,18 @@ describe('estado de cuenta de toda la cuenta (con grupos vinculados)', () => {
     },
   } as unknown as import('@/components/admin/personal/types').Dashboard;
 
-  it('lleva cada pago del grupo con su multa debajo y el saldo de la cuenta', () => {
+  it('conserva el total del pago y el saldo sin detallar conceptos', () => {
     const view = buildMobileAccountStatement(dashboard)!;
     expect(view).toMatchObject({ monthStart: 1200, monthEnd: 1085.62, income: 25.62, expense: 140, groupsIncome: 25, groupsExpense: 100, somaFines: 3 });
-    expect(view.interest).toEqual({ total: 0.62, count: 1 });
-    // El día que solo tuvo interés no aparece: el interés va en una sola cifra.
+    expect(view.interest).toBeNull();
     expect(view.days.map((d) => [d.day, d.closing, d.items.map((i) => i.id)])).toEqual([
+      ['2026-12-06', 1085.62, ['int']],
       ['2026-12-05', 1085, ['mercado']],
       ['2026-12-04', 1125, ['g:v:2']],
       ['2026-12-02', 1100, ['g:l:1']],
     ]);
-    expect(view.days[0].items[0]).toMatchObject({ type: 'personal', balanceAfter: 1085 });
-    expect(view.days[1].items[0]).toMatchObject({ type: 'group', group: 'Grupo 2026', amount: 25, fines: [{ id: 'g:sf:v:2', amount: 3, detail: 'Multa de Pérez - Ana', balanceAfter: 1125 }] });
+    expect(view.days[0].items[0]).toMatchObject({ type: 'personal', amount: 0.62, balanceAfter: 1085.62, flow: 'income' });
+    expect(view.days[2].items[0]).toMatchObject({ type: 'group', detail: null, group: 'Grupo 2026', amount: 25, fines: [{ id: 'g:sf:v:2', amount: 3, detail: 'Multa de Pérez - Ana', balanceAfter: 1125 }] });
   });
 
   it('el Resumen dibuja el saldo de toda la cuenta y sus últimos movimientos', () => {

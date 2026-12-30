@@ -4,12 +4,18 @@ import { accountDays, accountFlows, accountItems, accountSomaFines, recentAccoun
 import type { Dashboard, GroupCashKind, Transaction } from '@/components/admin/personal/types';
 import { fromCents, toCents } from '@/utils/money';
 
-/**
- * `flow`: si el movimiento pasa el filtro Gastos o Ingresos (null = interés o préstamo a otros), y
- * `categoryKey` su categoría ("none" = sin categoría). Con eso la app filtra sin calcular nada.
- */
+// En la app los abonos bancarios se pueden consultar también desde «Entró».
+// La clasificación es exclusiva de la vista. No modifica las transacciones ni sus saldos.
+function forIncomeFilter(t: Transaction): Transaction {
+  if (!t.interest_accrual_id) return t;
+  return { ...t, interest_accrual_id: undefined, category_id: 'bank-interest', category_name: 'Interés del banco', category_color: '#0F766E' };
+}
+
 type FlowFields = { flow: 'income' | 'expense' | null; categoryKey: string; account: 'bank' | 'cash'; transfer: boolean };
-const flowFields = (t: Transaction): FlowFields => ({ flow: ownFlow(t), categoryKey: categoryKey(t), account: accountOf(t), transfer: Boolean(t.transfer_id) });
+function flowFields(t: Transaction): FlowFields {
+  const row = forIncomeFilter(t);
+  return { flow: ownFlow(row), categoryKey: categoryKey(row), account: accountOf(t), transfer: Boolean(t.transfer_id) };
+}
 
 export type MobileStatementRow = { id: string; kind: 'income' | 'expense'; amount: number; description: string; category: string | null; notes: string | null } & FlowFields;
 export type MobileStatementDay = { day: string; closing: number | null; rows: MobileStatementRow[] };
@@ -18,8 +24,7 @@ export type MobilePersonalStatement = { days: MobileStatementDay[]; interest: { 
 /**
  * Estado de cuenta del mes para «Mis finanzas» en la app, con las mismas funciones puras de la
  * web (statement.ts): días del más reciente al más antiguo con el saldo con que cerró cada uno
- * (calculado por el backend), y el interés diario del banco resumido en una sola cifra, como en
- * el Resumen de la web. El teléfono solo dibuja (docs/app-nativa.md).
+ * (calculado por el backend). Cada abono de interés conserva su fecha y su importe.
  */
 export function buildMobilePersonalStatement(transactions: Transaction[], account: 'bank' | 'cash' = 'bank'): MobilePersonalStatement {
   // Cada cuenta (banco o efectivo, docs/efectivo.md) tiene su estado de cuenta y su saldo.
@@ -28,11 +33,10 @@ export function buildMobilePersonalStatement(transactions: Transaction[], accoun
       day: day.day,
       closing: day.closing,
       rows: day.rows
-        .filter((t) => !t.interest_accrual_id)
         .map((t) => ({ id: t.id, kind: t.kind, amount: Number(t.amount), description: t.description, category: t.category_name ?? null, notes: t.notes ?? null, ...flowFields(t) })),
     }))
     .filter((day) => day.rows.length > 0);
-  return { days, interest: account === 'bank' ? recentWithoutInterest(transactions, 0).interest : null };
+  return { days, interest: null };
 }
 
 export type MobileCashView = {
@@ -98,7 +102,7 @@ function movementItem(item: AccountItem): MobileMovementItem {
     id: row.id,
     kind: row.kind,
     title: row.title,
-    detail: row.detail,
+    detail: row.kind === 'payment' ? null : row.detail,
     group: row.groupName,
     amount: row.amount,
     transfer: row.transfer,
@@ -106,8 +110,6 @@ function movementItem(item: AccountItem): MobileMovementItem {
     fines: item.attached.map((fine) => ({ id: fine.id, amount: Math.abs(fine.amount), detail: fine.detail, balanceAfter: fine.balanceAfter })),
   };
 }
-
-const isInterestItem = (item: AccountItem) => item.type === 'personal' && Boolean(item.transaction.interest_accrual_id);
 
 /** Como el Resumen de la web: los últimos 6 sin el interés diario, que va en una sola línea. */
 function recentMovements(data: Dashboard): MobilePersonalOverview['recent'] {
@@ -138,7 +140,7 @@ export type MobileAccountStatement = {
 /**
  * «Movimientos» con grupos vinculados: el estado de cuenta de TODA la cuenta del banco
  * (MovementsPanel.tsx → AccountMovementsPanel en la web, con las funciones de `account.ts`). El
- * interés diario va en una sola cifra, como en el estado de cuenta propio de la app. `null` sin
+ * interés se muestra en la fecha del abono. `null` sin
  * grupos vinculados: entonces `statement_view` ya es el de la cuenta.
  */
 export function buildMobileAccountStatement(data: Dashboard): MobileAccountStatement | null {
@@ -147,7 +149,7 @@ export function buildMobileAccountStatement(data: Dashboard): MobileAccountState
   const items = accountItems(statement.rows, data.transactions ?? []);
   const flows = accountFlows(statement.rows);
   const days = accountDays(items)
-    .map((day) => ({ day: day.day, closing: day.closing, items: day.items.filter((item) => !isInterestItem(item)).map(movementItem) }))
+    .map((day) => ({ day: day.day, closing: day.closing, items: day.items.map(movementItem) }))
     .filter((day) => day.items.length > 0);
   return {
     monthStart: statement.month_start,
@@ -158,7 +160,7 @@ export function buildMobileAccountStatement(data: Dashboard): MobileAccountState
     groupsExpense: flows.groupsExpense,
     somaFines: accountSomaFines(statement.rows),
     days,
-    interest: recentAccountItems(items, 0).interest,
+    interest: null,
   };
 }
 
@@ -380,9 +382,10 @@ export type MobileFlows = {
  * la web. El teléfono solo elige cuál mostrar (docs/app-nativa.md).
  */
 export function buildMobileFlows(transactions: Transaction[]): MobileFlows {
-  const days = statementDays(transactions.filter((t) => ownFlow(t) !== null)).map((day) => ({
+  const classified = transactions.map(forIncomeFilter);
+  const days = statementDays(classified.filter((t) => ownFlow(t) !== null)).map((day) => ({
     day: day.day,
     rows: day.rows.map((t) => ({ id: t.id, kind: t.kind, amount: Number(t.amount), description: t.description, category: t.category_name ?? null, notes: t.notes ?? null, ...flowFields(t) })),
   }));
-  return { income: flowBreakdown(transactions, 'income'), expense: flowBreakdown(transactions, 'expense'), days };
+  return { income: flowBreakdown(classified, 'income'), expense: flowBreakdown(transactions, 'expense'), days };
 }
