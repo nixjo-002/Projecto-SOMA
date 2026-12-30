@@ -181,7 +181,7 @@ it("el menú y los eventos son nativos y vuelven al mes seleccionado", () => {
   expect(nativeToolsTarget(at(menu))).toMatchObject({ slug: "sol", period: "2026-06", events: false });
   expect(nativeToolsTarget(at(menu + "&tool=events"))?.events).toBe(true);
   expect(nativeToolsTarget(at(menu + "&tool=history"))?.history).toBe(true);
-  for (const tool of ["cycle", "contributions", "management"]) expect(nativeToolsTarget(at(menu + "&tool=" + tool))?.cycle).toBe(tool);
+  for (const tool of ["cycle", "contributions", "management", "activity"]) expect(nativeToolsTarget(at(menu + "&tool=" + tool))?.cycle).toBe(tool);
   expect(nativeToolsTarget(at(menu + "&tool=fees"))).toBeNull();
   for (const tool of ["history", "events", "admin", "fees", "activity", "cycle"]) {
     expect(groupBackPath(at(menu + "&tool=" + tool))).toBe(menu);

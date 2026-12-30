@@ -1257,3 +1257,21 @@ describe('entregas de gestión nativas', () => {
     expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('PUT');
   });
 });
+
+describe('actividades en herramientas de Caja', () => {
+  const path = 'manage/groups/group/activity/list';
+  const enabled = { ...group, modules_config: { extraActivity: { enabled: true } } };
+  it('consulta el ciclo del grupo incluso sin actividades y excluye suspendidos', async () => {
+    for (const value of [{ active: true }, enabled, [], { systemTime: '2026-12-12T12:00:00Z' }, []])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const result = await mobileGateway(request(path, token('actor', 'admin')), path.split('/'));
+    expect(await result.json()).toMatchObject({ year: 2026, months: 0, members: [], activities: [], lines: [] });
+    expect(fetchMock.mock.calls[2][0]).toBe('/extra-activities/group/group-1');
+  });
+  it('respeta la denegación del servidor para un socio sin permisos y no consulta cargos', async () => {
+    for (const value of [{ active: true }, enabled]) fetchMock.mockResolvedValueOnce(Response.json(value));
+    fetchMock.mockResolvedValueOnce(Response.json({ message: 'Sin acceso' }, { status: 403 }));
+    expect((await mobileGateway(request(path), path.split('/'))).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

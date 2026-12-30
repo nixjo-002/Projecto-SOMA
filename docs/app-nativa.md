@@ -266,8 +266,21 @@ El móvil envía la revisión de la consulta y el servidor verifica de nuevo los
 bajo bloqueo antes de ejecutar el corte manual. La programación automática se conserva.
 Actualizar primero la API y la pasarela antes de instalar esta versión de la aplicación.
 
+**Actividades del grupo.** En Caja → Herramientas → Actividades del grupo, la ruta
+`tool=activity` abre el historial nativo. La consulta conserva cargos sin actividad
+asociada, separa multas de abonos y abre Caja con el socio elegido para revisar la
+asignación del pago. Archivar mantiene los cargos y cobros. Las ventas externas
+pertenecen al detalle de Capital.
+
+La creación usa la hora del servidor en Ecuador. Se genera un cargo por socio
+desde el mes siguiente y su vencimiento debe quedar dentro del ciclo. El último
+paso calcula importes y origen de la inversión. La pasarela valida de nuevo la
+selección y el capital antes de delegar en el servicio de actividades. Esta
+comprobación no garantiza exclusión entre dos altas simultáneas desde dispositivos
+distintos. La edición conserva los importes originales y solo cambia nombre y unidad.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, actividades, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

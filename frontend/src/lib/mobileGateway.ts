@@ -1,3 +1,4 @@
+import { mobileActivities } from './mobileActivities';
 import { adminFeePayoutConfigBody } from './apiPayloads';
 import { cycleMonths, defaultSince, deliveredTotal, nextCutDay, payoutOutstanding, payoutSegments, type AdminFeePayoutOverview } from './adminFeePayouts';
 import { cycleBalances, cycleEditor, reviewCycle } from './mobileCycle';
@@ -893,6 +894,27 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         return json(await upstream(`/receipt-review/${intake}/dismiss`, { method: 'PATCH', body: JSON.stringify(reason ? { reason } : {}) }));
       }
       return json({ message: 'Operación no disponible.' }, 404);
+    }
+    if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
+        && parts[3] === 'activity' && parts.length === 5) {
+      const action = parts[4];
+      const list = action === 'list';
+      if (!(list && request.method === 'GET') && !(request.method === 'POST' && ['preview','create','rename','archive'].includes(action)))
+        return json({ message: 'Operación no disponible.' }, 405);
+      let input: unknown = {};
+      if (!list) {
+        try {
+          input = await readJsonLimited(request, 131072);
+        } catch (error) {
+          const response = bodyErrorResponse(error);
+          if (response) return json(await response.json(), response.status);
+          throw error;
+        }
+        if (!input || typeof input !== 'object' || Array.isArray(input)) return json({message:'Revisa la actividad.'},400);
+      }
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const result = await mobileActivities(group, action, input as Record<string,unknown>, upstream);
+      return json(result.data, result.status);
     }
     if (request.method !== 'GET') return json({ message: 'Operación no disponible.' }, 405);
     if (parts.length === 4 && parts[0] === 'manage' && parts[1] === 'groups'

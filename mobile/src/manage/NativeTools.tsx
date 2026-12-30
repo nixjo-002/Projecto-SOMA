@@ -1,3 +1,4 @@
+import { GroupActivities } from "./GroupActivities";
 import { CycleBalances } from "./CycleBalances";
 import { CycleEditor } from "./CycleEditor";
 import { NativeVouchers } from "./NativeVouchers";
@@ -66,6 +67,7 @@ export function NativeTools({ session, target, navigate, end }: Props) {
       live = false;
     };
   }, [root, session, onEnd, attempt, eventMonth, history, cycle]);
+  if (cycle === "activity") return <GroupActivities session={session} slug={slug} end={onEnd} />;
   if (cycle === "cycle") return <CycleEditor session={session} slug={slug} end={onEnd}
     close={() => navigate(cashToolsPath(slug, period))} />;
   if (cycle) return <CycleBalances session={session} slug={slug} period={period} admin={cycle === "management"} end={onEnd}

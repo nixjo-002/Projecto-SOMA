@@ -163,7 +163,7 @@ export function nativeToolsTarget(location: ReturnType<typeof managementLocation
   if (!location?.group || !isCashTools(location) || location.pay || location.review) return null;
   const query = new URLSearchParams(location.path.split("?")[1]);
   const tool = query.get("tool");
-  const cycle = tool === "cycle" || tool === "contributions" || tool === "management" ? tool : null;
+  const cycle = tool === "cycle" || tool === "contributions" || tool === "management" || tool === "activity" ? tool : null;
   if (tool && !cycle && tool !== "events" && tool !== "history") return null;
   return { slug: location.group, cycle, period: query.get("period"), history: tool === "history", events: tool === "events", key: location.path };
 }
