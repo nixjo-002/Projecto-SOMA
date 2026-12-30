@@ -75,6 +75,7 @@ function BalanceHero({ data, actions }: { data: Dashboard; actions: PageActions 
             </button>
           </div>
           {goals && <div className="flex justify-between gap-3"><dt className="text-[#4B5A50]">Apartado en metas</dt><dd className="font-semibold tabular-nums">− {money(goals.totalSaved)}</dd></div>}
+          {!!goals?.reservedDebt && <div className="flex justify-between gap-3"><dt className="text-[#4B5A50]">Deudas pendientes</dt><dd className="font-semibold tabular-nums">− {money(goals.reservedDebt)}</dd></div>}
           <div className="flex justify-between gap-3 border-t border-[#E4E1D6] pt-2.5 text-sm text-[#4B5A50]"><dt>Total administrado con efectivo</dt><dd className="tabular-nums">{money(summary.balance)}</dd></div>
         </dl>
       </Card>

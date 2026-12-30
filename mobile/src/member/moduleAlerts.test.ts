@@ -107,3 +107,18 @@ it("explica el pedido web sin confundir centavos y dólares", () => {
   );
   expect(item.detail).toBe("Ana · 2 × Torta · $36.00 · Entrega el 2 ene");
 });
+
+it("avisa del vencimiento de una deuda sin convertir las metas en pagos", () => {
+  const debt = { id: "d", kind: "expense", planned_on: day, amount: "40.11", description: "Curso", status: "planned" };
+  const finance = {
+    obligations: [], loans: [], plans: [debt],
+    goals: { goals: [{ name: "Ahorro", target_on: day, target_amount: "100" }] },
+  } as unknown as MyFinance;
+  expect(financeAlerts(finance, "2026-12-30")[0].ids).toEqual([]);
+  const due = financeAlerts(finance, day)[0];
+  expect(due.ids).toEqual(["plan/d/" + day]);
+  expect(due.page).toBe("agenda");
+  expect(due.detail).toContain("Curso");
+  debt.status = "completed";
+  expect(financeAlerts(finance, day)[0].ids).toEqual([]);
+});

@@ -138,6 +138,7 @@ export class CompletePersonalPlanDto {
 
 /** Meta de ahorro: nombre, cuánto juntar y (opcional) para cuándo. */
 export class PersonalGoalDto {
+    @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) initialAmount?: number;
     @IsString() @IsNotEmpty() @MaxLength(80) name!: string;
     @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) targetAmount!: number;
     @IsOptional() @IsDateString() targetOn?: string;

@@ -339,7 +339,7 @@ function Projection({ data, actions, onAgenda }: { data: Dashboard; actions: Pag
         <p className="text-sm text-white/85">Libre personal al cierre</p>
         <p aria-live="polite" className={`font-display text-[34px] font-extrabold tabular-nums ${m.free < 0 ? "text-[#FFC1B7]" : "text-white"}`}>{money(m.free)}</p>
         <dl className="mt-1 space-y-1.5 text-sm text-white/85">
-          {([["Mi parte en banco", money(m.ownBank)], ...(data.summary.cash_enabled ? [["Efectivo", money(data.summary.cash_balance ?? 0)]] : []), ["Reservado para metas", `−${money(m.reserved)}`]] as [string, string][]).map(([label, value]) => (
+          {([["Mi parte en banco", money(m.ownBank)], ...(data.summary.cash_enabled ? [["Efectivo", money(data.summary.cash_balance ?? 0)]] : []), ["Deudas pendientes", `−${money(m.reservedDebt ?? 0)}`], ["Reservado para metas", `−${money(m.reserved)}`]] as [string, string][]).map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3"><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
           ))}
           <div className="flex justify-between gap-3 border-t border-white/25 pt-2.5"><dt>Banco con grupos y SOMA</dt><dd className="font-extrabold tabular-nums text-[#C9A24A]">{money(m.bank)}</dd></div>
@@ -444,7 +444,8 @@ function Goals({ data, actions }: { data: Dashboard; actions: PageActions }) {
           <div className="min-w-0 flex-1"><p className={muted}>Apartado para metas</p><p className="font-display text-[22px] font-extrabold tabular-nums text-[#8A6A1F]">{money(block.totalSaved)}</p></div>
           <div className="min-w-0 flex-1"><p className={muted}>Libre para usar</p><p className="font-display text-[22px] font-extrabold tabular-nums text-[#1E4D2B]">{money(Math.max(block.free, 0))}</p></div>
         </div>
-        {block.shortfall > 0 && <p className="mt-2 text-sm font-semibold text-[#B42318]">Tu saldo bajó de lo apartado: faltan {money(block.shortfall)} para cubrir tus metas.</p>}
+        {!!block.reservedDebt && <p className={muted}>Reservado para deudas · {money(block.reservedDebt)}</p>}
+        {block.shortfall > 0 && <p className="mt-2 text-sm font-semibold text-[#B42318]">Tu saldo bajó de lo apartado: faltan {money(block.shortfall)} para cubrir tus metas y deudas.</p>}
       </Card>
       <ActionButton icon={<Flag className="h-[19px] w-[19px]" aria-hidden />} label="Nueva meta" onClick={actions.newGoal} />
       {block.goals.length === 0

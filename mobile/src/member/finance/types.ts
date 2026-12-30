@@ -64,7 +64,7 @@ export type Goal = {
   plan: { saved: number; remaining: number; progress: number; achieved: boolean; monthsLeft: number | null; perMonth: number | null; late: boolean };
 };
 
-export type GoalsBlock = { goals: Goal[]; totalSaved: number; free: number; shortfall: number };
+export type GoalsBlock = { goals: Goal[]; totalSaved: number; reservedDebt?: number; free: number; shortfall: number };
 
 /** Tipo de entrada de la caja de un grupo (frontend `lib/cashStatement.ts`). */
 export type GroupCashKind = "payment" | "loan" | "movement_in" | "movement_out" | "movement_recovery" | "closeout_payout" | "closeout_reversal" | "admin_fee_payout" | "admin_fee_reversal" | "soma_fines";
@@ -132,7 +132,7 @@ export type CashView = {
 
 export type ForecastMonth = {
   month: string; opening: number; income: number; expense: number;
-  bank: number; ownBank: number; free: number; reserved: number;
+  bank: number; ownBank: number; free: number; reserved: number; reservedDebt?: number;
   savings: { name: string; amount: number }[];
   movements: { description: string; date: string; amount: number; balance: number }[];
   groups: { id: string; name: string; amount: number; details: { concept: string; amount: number }[] }[];

@@ -46,15 +46,17 @@ export function goalSentence(goal: Goal) {
   return `Te faltan ${fmt(plan.remaining)}.`;
 }
 
-/** Tu saldo partido en dos: lo apartado para metas y lo libre para gastar. */
+/** Distribución del dinero personal. */
 export function SavedVsFree({ block, balance }: { block: GoalsBlock; balance: number }) {
   const saved = Math.max(0, block.totalSaved);
   const free = Math.max(0, block.free);
-  const total = saved + free || 1;
+  const debt = block.reservedDebt ?? 0;
+  const total = saved + debt + free || 1;
   return (
     <div>
-      <div role="img" aria-label={`De tu saldo de ${fmtBalance(balance)}: ${fmt(saved)} apartados para metas y ${fmt(free)} libres`} className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-slate-100">
+      <div role="img" aria-label={`De tu saldo de ${fmtBalance(balance)}: ${fmt(saved)} para metas, ${fmt(debt)} para deudas y ${fmt(free)} libres`} className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-slate-100">
         {saved > 0 && <div className="rounded-full" style={{ width: `${(saved / total) * 100}%`, background: GOLD }} />}
+        {debt > 0 && <div className="rounded-full bg-orange-600" style={{ width: `${(debt / total) * 100}%` }} />}
         {free > 0 && <div className="rounded-full" style={{ width: `${(free / total) * 100}%`, background: FOREST }} />}
       </div>
       <dl className="mt-2.5 grid grid-cols-2 gap-3 text-sm">
@@ -67,6 +69,7 @@ export function SavedVsFree({ block, balance }: { block: GoalsBlock; balance: nu
           <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{fmtBalance(block.free)}</dd>
         </div>
       </dl>
+      {debt > 0 && <p className="mt-2 text-sm">Reservado para deudas · {fmt(debt)}</p>}
       {block.shortfall > 0 && (
         <p className="mt-3 flex items-start gap-2 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

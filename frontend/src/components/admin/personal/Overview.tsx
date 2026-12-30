@@ -279,6 +279,7 @@ function FreeMoney({ data, actions }: { data: Dashboard; actions: PageActions })
           <dd className="font-semibold tabular-nums text-slate-900">+ {fmtBalance(summary.cash_balance ?? 0)}</dd>
         </div>
         {goals && <div className="flex justify-between gap-3"><dt className="text-slate-600">Apartado en metas</dt><dd className="font-semibold tabular-nums text-slate-900">− {fmtBalance(goals.totalSaved)}</dd></div>}
+        {!!goals?.reservedDebt && <div className="flex justify-between gap-3"><dt className="text-slate-600">Deudas pendientes</dt><dd className="font-semibold tabular-nums text-slate-900">− {fmtBalance(goals.reservedDebt)}</dd></div>}
       </dl>
     </div>
   );

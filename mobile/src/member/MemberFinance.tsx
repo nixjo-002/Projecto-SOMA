@@ -11,7 +11,7 @@ import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overvi
 import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
-import { FinanceOwner, GhostButton, Segmented, Sheet } from "./finance/kit";
+import { Chips, FinanceOwner, GhostButton, Segmented, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
@@ -80,7 +80,7 @@ export default function MemberFinance({ data, today, tab, agendaKind, onTab, acc
         />
       ) : null}
       {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
-      {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} agenda={tab==="agenda"} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
+      {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -460,25 +460,24 @@ function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<M
 }
 
 // ------------------------------------------------------------------ planes
-type Upcoming = { key: string; date: string; kind: "income" | "expense"; description: string; amount: number; repeats: boolean; plan?: Plan; obligation?: Obligation };
+type Upcoming = { key: string; date: string; kind: "income" | "expense"; description: string; amount: number; repeats: boolean; plan?: Plan; obligation?: Obligation; goal?: Goal };
 
 const concepts: Record<string, string> = {
   fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos",
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
-function Planner({ data, open, today, goals, agenda, initialKind }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; agenda:boolean; initialKind?: Props["agendaKind"] }) {
-  const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : agenda ? "agenda" : data.outlook ? "month" : "agenda");
+function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; initialKind?: Props["agendaKind"] }) {
+  const [section, setSection] = useState<"month" | "agenda">("agenda");
   const [index, setIndex] = useState(0);
   const [expanded, expand] = useState("");
   const m = data.outlook?.months[index];
   return (
     <>
-      <Segmented<"month" | "agenda" | "goals"> value={section} onChange={setSection} options={[
-        { value: "month", label: "Proyección" }, { value: "agenda", label: "Agenda" }, { value: "goals", label: "Metas" },
+      <Segmented<"month" | "agenda"> value={section} onChange={setSection} options={[
+        { value: "agenda", label: "Agenda" }, { value: "month", label: "Proyección" },
       ]} />
-      {section === "goals" ? <Goals data={data} today={today} open={open} /> :
-        section === "agenda" ? <Plans data={data} today={today} open={open} initialKind={initialKind} /> :
+      {section === "agenda" ? <Plans data={data} today={today} open={open} initialKind={initialKind} goals={goals} /> :
         !m ? <Empty title="Proyección no disponible" text="Actualiza el panel con conexión." /> : (
           <>
             <Row style={{ justifyContent: "space-between" }}>
@@ -497,6 +496,7 @@ function Planner({ data, open, today, goals, agenda, initialKind }: Pick<Props, 
                 ["Mi parte en banco", money(m.ownBank)],
                 ["Efectivo", money(data.cash_view?.cash ?? 0)],
                 ["Reservado para metas", reservedAmount(m.reserved)],
+                ["Deudas pendientes", reservedAmount(m.reservedDebt ?? 0)],
               ].map(([label, value]) => (
                 <Row key={label} style={{ justifyContent: "space-between" }}>
                   <Text style={[ui.heroText, { flex: 1 }]}>{label}</Text><Text style={ui.heroText}>{value}</Text>
@@ -547,24 +547,40 @@ function Planner({ data, open, today, goals, agenda, initialKind }: Pick<Props, 
   );
 }
 
-function Plans({ data, today, open, initialKind }: { initialKind?: Props["agendaKind"]; data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
+function Plans({ data, today, open, initialKind, goals }: { goals: boolean; initialKind?: Props["agendaKind"]; data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
   const [kind, filter] = useState(initialKind);
+  const [show, select] = useState(goals ? "goal" : "all");
+  const block = data.goals;
   const all: Upcoming[] = [
+    ...(block?.goals ?? []).map((goal) => ({ key: "g" + goal.id, date: goal.target_on ? dateOnly(goal.target_on) : "9999-12-31", kind: "expense" as const, description: goal.name, amount: Number(goal.target_amount), repeats: false, goal })),
     ...data.obligations.map((o) => ({ key: `o${o.id}`, date: dateOnly(o.due_on), kind: o.kind, description: o.description, amount: Number(o.amount), repeats: o.frequency !== "one_time", obligation: o })),
     ...(data.plans ?? []).filter((p) => p.status === "planned").map((p) => ({ key: `p${p.id}`, date: dateOnly(p.planned_on), kind: p.kind, description: p.description, amount: Number(p.amount), repeats: false, plan: p })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const items = kind ? all.filter(i => i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)) : all;
+  const items = all.filter(i => kind
+    ? !i.goal && i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)
+    : show === "all" || (i.goal ? show === "goal" : i.kind === show));
   return (
     <>
-      <Row style={{ gap: 10 }}>
-        <ActionButton icon="arrow-up" label="Por pagar" onPress={() => open({ type: "plan", kind: "expense" })} />
-        <ActionButton icon="arrow-down" label="Por recibir" onPress={() => open({ type: "plan", kind: "income" })} />
+      {block && (
+        <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
+          <Text style={ui.heroText}>{block.shortfall ? "Te falta cubrir" : "Libre para usar"}</Text>
+          <Text style={{ fontFamily: display, fontSize: 32, color: block.shortfall ? "#FFC1B7" : "#FFFFFF" }}>{money(block.shortfall || block.free)}</Text>
+          <Row style={{ gap: 12, borderTopWidth: 1, borderColor: "#ffffff40", paddingTop: 12 }}>
+            <View style={{ flex: 1 }}><Text style={ui.heroText}>Para deudas</Text><Text style={[ui.amount, { color: "#FFFFFF" }]}>{money(block.reservedDebt ?? 0)}</Text></View>
+            <View style={{ flex: 1 }}><Text style={ui.heroText}>En metas</Text><Text style={[ui.amount, { color: "#FFFFFF" }]}>{money(block.totalSaved)}</Text></View>
+          </Row>
+        </View>
+      )}
+      <Row>
+        <ActionButton icon="add-circle-outline" label="Agregar a la agenda" onPress={() => open({ type: "plan", kind: show === "income" ? "income" : "expense", savingGoal: show === "goal" })} />
       </Row>
-      {kind && <GhostButton label="Ver toda la agenda" onPress={() => filter(undefined)} />}
+      {kind ? <GhostButton label="Ver toda la agenda" onPress={() => filter(undefined)} /> :
+        <Chips items={[{ key: "all", label: "Todo" }, { key: "expense", label: "Deudas" }, { key: "goal", label: "Metas" }, { key: "income", label: "Ingresos" }]} selected={show} onPick={select} />}
       {!items.length && kind ? <Text style={ui.small}>Todo al día en esta categoría.</Text> : items.length === 0 ? (
-        <Empty pose="calendar" title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
+        <Empty pose="calendar" title="Sin pendientes aquí" text="Agrega una deuda, una meta de ahorro o un ingreso previsto." />
       ) : (
         items.map((item) => {
+          if (item.goal) return <GoalCard key={item.key} goal={item.goal} today={today} open={open} />;
           const late = item.date < today;
           const income = item.kind === "income";
           return (
@@ -575,7 +591,7 @@ function Plans({ data, today, open, initialKind }: { initialKind?: Props["agenda
                   <Text style={ui.label}>{item.description}</Text>
                   <Text style={[ui.small, late && { color: "#B42318", fontWeight: "700" }]}>
                     {late ? "Atrasado · " : ""}
-                    {income ? "Llega" : "Pagas"} el {longDay(item.date, today)}
+                    {income ? "Ingreso" : "Deuda"} · {longDay(item.date, today)}
                     {item.repeats ? " · se repite" : ""}
                   </Text>
                 </View>
@@ -605,34 +621,6 @@ function Plans({ data, today, open, initialKind }: { initialKind?: Props["agenda
 }
 
 // ------------------------------------------------------------------ metas
-function Goals({ data, today, open }: { data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
-  const block = data.goals;
-  if (!block) return <Empty title="Metas no disponibles" text="Intenta más tarde." />;
-  return (
-    <>
-      <Card>
-        <Row style={{ gap: 12, alignItems: "stretch" }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={ui.small}>Apartado para metas</Text>
-            <Text style={[st.metricValue, { color: "#8A6A1F" }]} numberOfLines={1} adjustsFontSizeToFit>{money(block.totalSaved)}</Text>
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={ui.small}>Libre para usar</Text>
-            <Text style={[st.metricValue, { color: brand.forest }]} numberOfLines={1} adjustsFontSizeToFit>{money(Math.max(block.free, 0))}</Text>
-          </View>
-        </Row>
-        {block.shortfall > 0 ? <Text style={ui.fine}>Tu saldo bajó de lo apartado: faltan {money(block.shortfall)} para cubrir tus metas.</Text> : null}
-      </Card>
-      <ActionButton icon="flag-outline" label="Nueva meta" onPress={() => open({ type: "goal" })} />
-      {block.goals.length === 0 ? (
-        <Empty pose="saving" title="Sin metas todavía" text="Aparta dinero para algo (Navidad, útiles, emergencias) sin sacarlo de tu cuenta." />
-      ) : (
-        block.goals.map((goal) => <GoalCard key={goal.id} goal={goal} today={today} open={open} />)
-      )}
-    </>
-  );
-}
-
 function GoalCard({ goal, today, open }: { goal: Goal; today: string; open: (dialog: Dialog) => void }) {
   const p = goal.plan;
   const pct = Math.round(p.progress * 100);
@@ -642,7 +630,7 @@ function GoalCard({ goal, today, open }: { goal: Goal; today: string; open: (dia
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={ui.label}>{goal.name}</Text>
           <Text style={ui.small}>
-            {p.achieved ? "¡Meta cumplida!" : `Te faltan ${money(p.remaining)}`}
+            {p.achieved ? "Meta completa" : `Meta · faltan ${money(p.remaining)}`}
             {goal.target_on ? ` · para el ${longDay(dateOnly(goal.target_on), today)}` : ""}
           </Text>
         </View>

@@ -89,3 +89,14 @@ describe('Proyección mensual personal', () => {
     expect(months[1].expense).toBe(0);
   });
 });
+
+it('reserva la deuda futura una sola vez y conserva la siguiente cuota mensual', () => {
+  const result = forecast('2026-12-22', balances, [
+    { kind: 'expense', amount: '22.01', status: 'planned', planned_on: '2027-01-10', description: 'Pago' },
+    { kind: 'expense', amount: '20', status: 'cancelled', planned_on: '2027-01-11', description: 'Cancelado' },
+    { kind: 'income', amount: '50', status: 'planned', planned_on: '2027-02-10', description: 'Ingreso' },
+  ], [{ kind: 'expense', amount: '5.25', frequency: 'monthly', due_on: '2027-02-02', description: 'Plan' }], [], []);
+  expect(result.months[0]).toMatchObject({ ownBank: 100, reservedDebt: 27.26, free: 77.74 });
+  expect(result.months[1]).toMatchObject({ ownBank: 77.99, reservedDebt: 5.25, free: 77.74 });
+  expect(result.months[2]).toMatchObject({ ownBank: 122.74, reservedDebt: 5.25, free: 122.49 });
+});

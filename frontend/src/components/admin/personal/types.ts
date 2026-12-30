@@ -226,7 +226,7 @@ export interface AccountStatement {
 /** Un mes de la proyección de Planificar, como la entrega el backend (`forecast`). */
 export interface ForecastMonth {
   month: string; opening: number; income: number; expense: number;
-  bank: number; ownBank: number; free: number; reserved: number;
+  bank: number; ownBank: number; free: number; reserved: number; reservedDebt?: number;
   savings: { name: string; amount: number }[];
   movements: { description: string; date: string; amount: number; balance: number }[];
   groups: { id: string; name: string; amount: number; details: { concept: string; amount: number }[] }[];
@@ -309,7 +309,7 @@ export interface Goal {
 
 export interface GoalsBlock {
   goals: Goal[];
-  totalSaved: number;
+  totalSaved: number; reservedDebt?: number;
   /** Saldo personal menos lo apartado. */
   free: number;
   /** Si el saldo bajó de lo apartado, cuánto falta para cubrirlo. */

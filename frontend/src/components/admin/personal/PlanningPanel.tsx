@@ -127,7 +127,7 @@ function FreeChart({ months, index, onPick }: { months: ForecastMonth[]; index: 
   const height = 180;
   const top = Math.round(height * split);
   return (
-    <Panel title="Tu dinero libre, mes a mes" description="Lo que te quedaría al cierre de cada mes, ya apartado lo de tus metas. Elige un mes para ver su detalle.">
+    <Panel title="Tu dinero libre, mes a mes" description="Lo que te quedaría al cierre de cada mes, descontando metas y deudas pendientes. Elige un mes para ver su detalle.">
       <div role="group" aria-label="Dinero libre al cierre de cada mes" className="flex items-stretch gap-1.5">
         {bars.map((bar, i) => {
           const on = i === index;
@@ -159,6 +159,7 @@ function MonthHero({ data, m }: { data: Dashboard; m: ForecastMonth }) {
   const rows: [string, string][] = [
     ["Mi parte en banco", fmtBalance(m.ownBank)],
     ...(data.summary.cash_enabled ? [["Efectivo", fmtBalance(data.summary.cash_balance ?? 0)] as [string, string]] : []),
+    ["Deudas pendientes", `−${fmtBalance(m.reservedDebt ?? 0)}`],
     ["Reservado para metas", `−${fmtBalance(m.reserved)}`],
   ];
   return (

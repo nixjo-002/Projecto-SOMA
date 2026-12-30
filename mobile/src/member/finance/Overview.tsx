@@ -69,6 +69,7 @@ export function BalanceHero({ data, onSomaFund, open, actions }: { data: MyFinan
           <Text style={ui.label}>+ {money(cash?.cash ?? 0)}</Text>
         </Tap>
         {goals ? <View style={st.between}><Text style={ui.text}>Apartado en metas</Text><Text style={ui.label}>{reservedAmount(goals.totalSaved)}</Text></View> : null}
+        {goals?.reservedDebt ? <View style={st.between}><Text style={ui.text}>Deudas pendientes</Text><Text style={ui.label}>{reservedAmount(goals.reservedDebt)}</Text></View> : null}
         <View style={[st.between, st.divider]}>
           <Text style={[ui.small, { flex: 1 }]}>Total administrado con efectivo</Text><Text style={ui.small}>{money(summary.balance)}</Text>
         </View>
@@ -199,7 +200,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
             </View>
           ))}
           <Text style={ui.small}>
-            Libre para gastar: <Text style={{ fontWeight: "800", color: brand.forest }}>{money(goals.free)}</Text> · apartado {money(goals.totalSaved)}
+            Libre para gastar: <Text style={{ fontWeight: "800", color: brand.forest }}>{money(goals.free)}</Text> · en metas {money(goals.totalSaved)}
           </Text>
         </Card>
       ) : null}

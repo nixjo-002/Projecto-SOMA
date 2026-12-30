@@ -63,6 +63,14 @@ export function forecast(
     const key = new Date(Date.UTC(year, month - 1 + i, 1))
       .toISOString()
       .slice(0, 7);
+    // Al cierre, los pagos de ese mes ya salieron del banco. Solo se
+    // mantienen apartados los pagos futuros y una cuota por serie activa.
+    const futureDebt = plans.reduce((sum, p) =>
+      p.status === 'planned' && p.kind === 'expense' && dateKey(p.planned_on).slice(0, 7) > key
+        ? sum + toCents(p.amount) : sum, 0)
+      + recurring.reduce((sum, p) => p.kind === 'expense' &&
+        (p.frequency !== 'one_time' || dateKey(p.due_on).slice(0, 7) > key)
+        ? sum + toCents(p.amount) : sum, 0);
     const opening = own;
     let income = 0,
       expense = 0;
@@ -119,7 +127,8 @@ export function forecast(
       reserved: fromCents(reserved),
       ownBank: fromCents(own),
       bank: fromCents(own + managed),
-      free: fromCents(own + toCents(balances.cash) - reserved),
+      reservedDebt: fromCents(futureDebt),
+      free: fromCents(own + toCents(balances.cash) - reserved - futureDebt),
     };
   });
   return {

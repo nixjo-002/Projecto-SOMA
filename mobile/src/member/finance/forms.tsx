@@ -18,13 +18,13 @@ export type Dialog =
   | { type: "movement"; kind: Kind; account?: "bank" | "cash" }
   | { type: "cashSetup" }
   | { type: "cashTransfer" }
-  | { type: "plan"; kind: Kind; month?: string; plan?: Plan }
+  | { type: "plan"; kind: Kind; savingGoal?: boolean; month?: string; plan?: Plan }
   | { type: "completePlan"; plan: Plan }
   | { type: "cancelPlan"; plan: Plan }
   | { type: "confirmObligation"; obligation: Obligation }
   | { type: "postponeObligation"; obligation: Obligation }
   | { type: "deleteObligation"; obligation: Obligation }
-  | { type: "goal"; goal?: Goal }
+  | { type: "goal"; goal: Goal }
   | { type: "goalMove"; goal: Goal; kind: "deposit" | "withdrawal" }
   | { type: "archiveGoal"; goal: Goal }
   | { type: "loan" }
@@ -223,6 +223,9 @@ const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes
 /** Lo que se repite (arriendo, celular, cuotas) es un pago por realizar; lo de una vez, una planificación. */
 function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, plan }: Props & { initialKind: Kind; plan?: Plan }) {
   const [kind, setKind] = useState<Kind>(plan?.kind ?? initialKind);
+  const [goal, setGoal] = useState(dialog.type === "plan" && !!dialog.savingGoal);
+  const [targetOn, setTargetOn] = useState("");
+  const [initial, setInitial] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("one_time");
   const [description, setDescription] = useState(plan?.description ?? "");
   const [amount, setAmount] = useState(plan ? String(Number(plan.amount)) : "");
@@ -232,14 +235,23 @@ function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, pla
   const [notes, setNotes] = useState(plan?.notes ?? "");
   const { saving, error, setError, run } = useSubmit(onDone);
   const income = kind === "income";
-  const recurring = !plan && repeat !== "one_time";
+  const recurring = !goal && !plan && repeat !== "one_time";
   const { dayOfMonth, dayOfWeek } = dayParts(plannedOn);
   const repeatHint =
     repeat === "weekly" ? `Cada ${WEEKDAYS[dayOfWeek]}.` : repeat === "monthly" ? `El día ${dayOfMonth} de cada mes.` : repeat === "yearly" ? `Cada ${longDay(plannedOn).replace(/ de \d{4}$/, "")}.` : undefined;
+  const reserve = goal && initial.trim() ? parseAmount(initial) : parseAmount(amount);
+  const free = data.goals?.free;
+  const after = free == null || !reserve ? null : (Math.round(free * 100) + Math.round(Number(plan?.amount ?? 0) * 100) - Math.round(reserve * 100)) / 100;
   const submit = () => {
     const value = parseAmount(amount);
     if (!description.trim()) return setError("Escribe qué es.");
     if (value === null) return setError("Escribe un monto válido, por ejemplo 12.50.");
+    if (goal) {
+      if (!reserve || reserve > value) return setError("Indica cuánto apartar hoy, hasta el monto de la meta.");
+      if (description.trim().length > 80) return setError("Usa un nombre de hasta 80 caracteres.");
+      if (after != null && after < 0) return setError("El apartado supera tu dinero libre. Reduce el aporte inicial.");
+      return void run(() => send("goals", { name: description.trim(), targetAmount: value, targetOn: targetOn || undefined, initialAmount: reserve }), "Meta creada y dinero apartado.");
+    }
     if (recurring) {
       return void run(
         () => send("obligations", { kind, frequency: repeat, description: description.trim(), amount: value, dueOn: plannedOn, dayOfMonth: repeat === "weekly" ? undefined : dayOfMonth, dayOfWeek: repeat === "weekly" ? dayOfWeek : undefined, categoryId: categoryId || undefined }),
@@ -252,24 +264,35 @@ function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, pla
   return (
     <Sheet
       visible
-      title={plan ? "Editar plan" : income ? "Planificar un ingreso" : "Planificar un gasto"}
-      subtitle={income ? "Dinero que esperas recibir. Tu saldo no cambia hasta que lo marques como recibido." : "Dinero que vas a pagar. Tu saldo no cambia hasta que lo marques como pagado."}
+      title={plan ? "Editar pendiente" : "Agregar a la agenda"}
+      subtitle={goal ? "El ahorro sigue en tu cuenta y queda separado para esta meta." : income ? "El dinero queda libre cuando confirmes que lo recibiste." : "El monto se aparta hoy. Al pagar, se registra una sola salida del banco."}
       busy={saving}
       onClose={onClose}
     >
-      {!plan ? <Segmented value={kind} onChange={(next) => { setKind(next); setCategoryId(""); }} options={[{ value: "expense", label: "Gasto" }, { value: "income", label: "Ingreso" }]} /> : null}
+      {!plan ? <Segmented<Kind | "goal"> value={goal ? "goal" : kind} onChange={(next) => {
+        setGoal(next === "goal");
+        setKind(next === "income" ? "income" : "expense");
+        setCategoryId("");
+      }} options={[{ value: "expense", label: "Deuda" }, { value: "goal", label: "Meta" }, { value: "income", label: "Ingreso" }]} /> : null}
       <Field label="¿Cuánto?">
         <MoneyBox value={amount} onChange={setAmount} />
       </Field>
-      <Field label="¿Qué es?">
-        <TextBox value={description} onChangeText={setDescription} placeholder={income ? "Ej.: Décimo tercero" : "Ej.: Matrícula del colegio"} maxLength={255} accessibilityLabel="Concepto" />
-        <Chips items={suggestions(data.descriptions, description)} onPick={setDescription} />
+      {goal && <Field label="Apartar hoy" hint="Déjalo vacío para apartar el monto completo.">
+        <MoneyBox value={initial} onChange={setInitial} />
+      </Field>}
+      {!income && after != null && <Text style={after < 0 ? ui.fine : ui.label}>{after < 0 ? "Faltaría cubrir" : "Te quedarían libres"} {money(Math.abs(after))}</Text>}
+      <Field label={goal ? "¿Para qué ahorras?" : "¿Qué es?"}>
+        <TextBox value={description} onChangeText={setDescription} placeholder={goal ? "Ej.: Viaje" : income ? "Ej.: Décimo tercero" : "Ej.: Matrícula del colegio"} maxLength={goal ? 80 : 255} accessibilityLabel="Concepto" />
+        <Chips items={suggestions(goal ? GOAL_IDEAS : data.descriptions, description)} onPick={setDescription} />
       </Field>
+      {goal ? <Field label="Fecha de la meta (opcional)">
+        <DateField value={targetOn} onChange={setTargetOn} today={today} min={today} optional />
+      </Field> : <>
       <Field label={income ? "¿Cuándo llega?" : recurring ? "Primer pago" : "¿Cuándo pagas?"}>
         <DateField value={plannedOn} onChange={setPlannedOn} today={today} />
       </Field>
       {!plan ? (
-        <Field label="¿Se repite?" hint={recurring ? `${repeatHint} Confirmas cada fecha por separado.` : undefined}>
+        <Field label="¿Se repite?" hint={recurring ? `${repeatHint} Confirmas cada fecha por separado.${income ? "" : " Se aparta una cuota a la vez."}` : undefined}>
           <Chips
             items={[{ key: "one_time", label: "Una vez" }, { key: "weekly", label: "Cada semana" }, { key: "monthly", label: "Cada mes" }, { key: "yearly", label: "Cada año" }]}
             selected={repeat}
@@ -283,9 +306,10 @@ function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, pla
           <TextBox value={notes} onChangeText={setNotes} multiline maxLength={2000} accessibilityLabel="Nota" />
         </Field>
       ) : null}
-      <Note>{!income || recurring ? "Recordatorio por WhatsApp el primer día del mes y en la fecha prevista. " : ""}Al confirmar se registra en banco.</Note>
+      {!income && <Note>Te avisaremos cuando toque pagar.</Note>}
+      </>}
       <FormError text={error} />
-      <PrimaryButton label={plan ? "Guardar cambios" : "Agregar a mis planes"} busy={saving} onPress={submit} />
+      <PrimaryButton label={plan ? "Guardar cambios" : goal ? "Crear meta y apartar" : income ? "Guardar ingreso previsto" : "Guardar deuda"} busy={saving} onPress={submit} />
     </Sheet>
   );
 }
@@ -320,7 +344,7 @@ function CompletePlanForm({ today, send, onClose, onDone, plan }: Props & { plan
 // ------------------------------------------------------------------ metas
 const GOAL_IDEAS = ["Navidad", "Útiles escolares", "Emergencias", "Viaje", "Arreglo de la casa"];
 
-function GoalForm({ today, send, onClose, onDone, goal }: Props & { goal?: Goal }) {
+function GoalForm({ today, send, onClose, onDone, goal }: Props & { goal: Goal }) {
   const [name, setName] = useState(goal?.name ?? "");
   const [target, setTarget] = useState(goal ? String(Number(goal.target_amount)) : "");
   const [targetOn, setTargetOn] = useState(goal?.target_on ? dateOnly(goal.target_on) : "");
@@ -330,13 +354,12 @@ function GoalForm({ today, send, onClose, onDone, goal }: Props & { goal?: Goal 
     if (!name.trim()) return setError("Escribe para qué estás ahorrando.");
     if (value === null) return setError("Escribe cuánto necesitas, por ejemplo 300.");
     const body = { name: name.trim(), targetAmount: value, targetOn: targetOn || undefined };
-    void run(() => (goal ? send(`goals/${goal.id}`, body, "PUT") : send("goals", body)), goal ? "Meta actualizada." : "Meta creada.");
+    void run(() => send(`goals/${goal.id}`, body, "PUT"), "Meta actualizada.");
   };
   return (
-    <Sheet visible title={goal ? "Editar meta" : "Nueva meta de ahorro"} subtitle="Lo que apartes sigue en tu cuenta y ganando interés; solo queda reservado para esto." busy={saving} onClose={onClose}>
+    <Sheet visible title="Editar meta" subtitle="Lo que apartes sigue en tu cuenta y ganando interés; solo queda reservado para esto." busy={saving} onClose={onClose}>
       <Field label="¿Para qué estás ahorrando?">
         <TextBox value={name} onChangeText={setName} placeholder="Ej.: Útiles escolares" maxLength={80} accessibilityLabel="Nombre de la meta" />
-        {!goal && !name ? <Chips items={GOAL_IDEAS.map((idea) => ({ key: idea, label: idea }))} onPick={setName} /> : null}
       </Field>
       <Field label="¿Cuánto necesitas?">
         <MoneyBox value={target} onChange={setTarget} />
@@ -345,7 +368,7 @@ function GoalForm({ today, send, onClose, onDone, goal }: Props & { goal?: Goal 
         <DateField value={targetOn} onChange={setTargetOn} today={today} min={today} optional />
       </Field>
       <FormError text={error} />
-      <PrimaryButton label={goal ? "Guardar" : "Crear meta"} busy={saving} onPress={submit} />
+      <PrimaryButton label="Guardar" busy={saving} onPress={submit} />
     </Sheet>
   );
 }
