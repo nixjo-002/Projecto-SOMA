@@ -66,7 +66,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const month = data && cashMonth(data, search.period);
   const period = month?.period;
 
-  const ordered = useMemo(() => data ? cashRows(data, filter, period) : [], [data, filter, period]);
+  const ordered = useMemo(() => data ? cashRows(data, filter, period, search.nameOrder) : [], [data, filter, period, search.nameOrder]);
   const rows = useMemo(() => query.trim() ? filterCash(ordered, query, "all") : ordered, [ordered, query]);
   const today = data?.today ?? "";
   const renderMember = React.useCallback(({ item }: { item: CashMemberRow }) => (
@@ -87,7 +87,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       </View>
     );
   if (choosing && verified) return (
-    <CashPaymentPicker data={data} period={period} initialQuery={query}
+    <CashPaymentPicker nameOrder={search.nameOrder} data={data} period={period} initialQuery={query}
       cancel={() => setChoosing(false)}
       select={row => {
         Keyboard.dismiss();
@@ -181,7 +181,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          initialNumToRender={8}
+          initialNumToRender={5}
           windowSize={5}
           maxToRenderPerBatch={5}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
@@ -319,7 +319,8 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   );
 }
 
-function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
+function CashPaymentPicker({ nameOrder, data, period, initialQuery, cancel, select }: {
+  nameOrder: Props["search"]["nameOrder"];
   data: CashView;
   period?: string;
   initialQuery: string;
@@ -328,8 +329,8 @@ function CashPaymentPicker({ data, period, initialQuery, cancel, select }: {
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [focused, setFocused] = useState(false);
-  const roster = useMemo(() => cashRows(data, "all", period)
-    .sort((a, b) => Number(b.state === "overdue") - Number(a.state === "overdue")), [data, period]);
+  const roster = useMemo(() => cashRows(data, "all", period, nameOrder)
+    .sort((a, b) => Number(b.state === "overdue") - Number(a.state === "overdue")), [data, period, nameOrder]);
   const rows = useMemo(() => filterCash(roster, query, "all"), [roster, query]);
   useEffect(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; });

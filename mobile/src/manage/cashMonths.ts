@@ -14,9 +14,24 @@ export function cashMonth(data: CashView, selection?: string) {
 // Hermes puede preparar las reglas del idioma en cada llamada a localeCompare.
 let names: Intl.Collator | undefined;
 
-export function cashRows(data: CashView, filter: CashFilter, period?: string) {
+// Solo se recuerda el orden alfabético del grupo. Los saldos y las prioridades
+// siempre se leen de la respuesta actual, incluso si cambió el orden del servidor.
+export function createCashNameOrder() {
+  let positions = new Map<string, number>();
+  return (members: CashView["members"]) => {
+    const unique = new Set(members.map(row => row.name));
+    if (positions.size !== unique.size || members.some(row => !positions.has(row.name))) {
+      const compare = (names ??= new Intl.Collator("es")).compare;
+      const sorted = [...unique].sort(compare);
+      positions = new Map(sorted.map((name, index) => [name, index]));
+    }
+    return positions;
+  };
+}
+
+export function cashRows(data: CashView, filter: CashFilter, period?: string, nameOrder = createCashNameOrder()) {
   if (!period) return filterCash(data.members, "", filter === "overdue" || filter === "clear" ? filter : "all");
-  const compare = (names ??= new Intl.Collator("es")).compare;
+  const positions = nameOrder(data.members);
   const rank = (p?: CashPeriod) => !p ? 4 : p.overdue ? 0 : !p.pending ? 3 : p.applied ? 1 : 2;
   return data.members.filter(row => {
     const p = row.periods?.[period];
@@ -24,7 +39,7 @@ export function cashRows(data: CashView, filter: CashFilter, period?: string) {
     if (filter === "partial") return !!p?.pending && p.applied > 0;
     if (filter === "complete") return !!p && !p.pending;
     return true;
-  }).sort((a, b) => rank(a.periods?.[period]) - rank(b.periods?.[period]) || compare(a.name, b.name));
+  }).sort((a, b) => rank(a.periods?.[period]) - rank(b.periods?.[period]) || positions.get(a.name)! - positions.get(b.name)!);
 }
 
 export function periodDetail(p?: CashPeriod) {

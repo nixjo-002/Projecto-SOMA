@@ -1,8 +1,8 @@
 import type { MovementSelection } from "./cashMovements";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isCashTools, showsNativeCash } from "../management";
 
-import type { CashFilter } from "./cashMonths";
+import { createCashNameOrder, type CashFilter } from "./cashMonths";
 
 /**
  * Al regresar del pago, la revisión o las herramientas, consulta los saldos de nuevo.
@@ -20,7 +20,10 @@ export function useNativeCash(location: { path?: string; group?: string; tab: st
     }
   }, [inWebCash, visible]);
   const [origin, setOrigin] = useState<{ scope: string; selection: MovementSelection }>();
-  const scope = JSON.stringify([sessionId, location?.group]);
+  const { scope, nameOrder } = useMemo(() => ({
+    scope: JSON.stringify([sessionId, location?.group]),
+    nameOrder: createCashNameOrder(),
+  }), [sessionId, location?.group]);
   const [search, setSearch] = useState<{ scope: string; query: string; filter: CashFilter; period?: string }>();
   if (search && search.scope !== scope) setSearch(undefined);
   const current = search?.scope === scope ? search : undefined;
@@ -28,6 +31,7 @@ export function useNativeCash(location: { path?: string; group?: string; tab: st
   return {
     visible, refreshKey,
     search: {
+      nameOrder,
       period: current?.period,
       setPeriod: (period: string) => setSearch({ scope, period, query: current?.query ?? "", filter: "all" }),
       query: current?.query ?? "",

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cashMonth, cashRows, periodDetail } from "./cashMonths";
+import { cashMonth, cashRows, createCashNameOrder, periodDetail } from "./cashMonths";
 import { filterCash, type CashView } from "./types";
 
 const paid = { applied: 40.5, pending: 0, lastDay: "2026-12-28", dueDay: null, overdue: 0, adminApplied: 0.5 };
@@ -69,4 +69,21 @@ it("ordena por estado y luego por apellido en español sin modificar el listado 
     expect(names).toEqual(period === "2027-01" ? ["Zamora", ...sorted] : [...sorted, "Zamora"]);
   }
   expect(members[0].name).toBe("Ochoa");
+});
+
+it("reutiliza solo el orden de nombres y actualiza pagos, altas, bajas y cambios de nombre", () => {
+  const order = createCashNameOrder();
+  const period = "2027-01";
+  const ana = data.members[0];
+  const luis = { ...data.members[1], periods: { [period]: paid } };
+  const first = order([ana, luis]);
+  const updated = { ...ana, periods: { [period]: partial } };
+  const view = { ...data, members: [luis, updated] };
+  expect(order(view.members)).toBe(first);
+  expect(cashRows(view, "all", period, order)).toEqual([updated, luis]);
+  expect(cashRows(view, "complete", period, order)).toEqual([luis]);
+  const renamed = { ...ana, name: "Álvarez - Ana" };
+  expect(cashRows({ ...data, members: [luis, renamed] }, "all", period, order)).toEqual([renamed, luis]);
+  expect(order([ana, luis, renamed]).size).toBe(3);
+  expect(order([luis]).size).toBe(1);
 });
