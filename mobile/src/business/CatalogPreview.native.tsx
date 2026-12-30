@@ -7,7 +7,8 @@ import { s, Row, Divider } from "../member/ui";
 import { money } from "./model";
 import { previewShop } from "./draftShop";
 import type { PreviewProps } from "./CatalogPreview";
-import { design, type Shop, type Item } from "./storefront/design";
+import { Ionicons } from "@expo/vector-icons";
+import { design, searchTerm, type Shop, type Item } from "./storefront/design";
 import { catalogCards, variantLabel } from "./storefront/catalogVariants";
 import { priceOffer } from "./storefront/catalogOffer";
 import { previewFocus, type Snapshot } from "./storefront/previewFocus";
@@ -45,7 +46,8 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
   };
   function jump(name: string) {
     const container = content.current;
-    if (name === "top") scroll.current?.scrollTo({ y: 0, animated: false });
+    if (name === "top" || ((name === "cover" || name === "action") && !anchors.current.has(name)))
+      scroll.current?.scrollTo({ y: 0, animated: false });
     else if (container)
       anchors.current.get(name)?.measureLayout(
         container,
@@ -60,21 +62,10 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
     if (target) requestAnimationFrame(() => jump(target));
   });
   const p = shop.profile;
-  const {
-    bg,
-    ink,
-    accent,
-    brand: color,
-    paper,
-    wash,
-    serif,
-    radius,
-    list,
-    columns,
-    cover,
-  } = design(shop, desktop);
+  const { bg, ink, accent, bakery, compact, title, paper, wash, serif, radius, list, columns, cover } =
+    design(shop, desktop);
   const full = desktop && zoom && !live ? Math.max(width, 850) : width;
-  const scale = Math.min(1.15, full / (desktop ? 1050 : live ? 480 : 365));
+  const scale = Math.min(1.15, full / (desktop ? 1280 : live ? 480 : 390));
   const u = (size: number) => Math.round(size * scale * 10) / 10;
   const h = (size: number): TextStyle => ({
     fontFamily: serif ? "serif" : display,
@@ -100,17 +91,25 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
   const hero = items.find((i) => i.pictured);
   const main = cover ? uri(cover) : imageOf(hero);
   const groups = [...new Set(items.map((i) => i.category).filter(Boolean))];
-  const cards = catalogCards(
-    items,
-    live || editing ? "" : category,
-    ["miel", "lino", "ebano"].includes(shop.theme) && !editing && !live,
+  const infer = bakery && !editing;
+  const allCards = catalogCards(items, "", infer);
+  const searchable = !live && !editing && (bakery ? allCards : items).length > 6;
+  const term = searchable ? searchTerm(search) : "";
+  const cards = (
+    category && groups.includes(category) && !live && !editing
+      ? catalogCards(items, category, infer)
+      : allCards
   ).filter(
     (c) =>
-      live ||
-      editing ||
-      [c.title, ...c.options.map(nameOf)].join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+      !term ||
+      c.options.some((i) => searchTerm([nameOf(i), i.description, i.category].join(" ")).includes(term)),
   );
   const chosen = items.find((i) => i.id === selected);
+  const addition =
+    chosen &&
+    priceOffer(shop.items, shop.offer, { ...cart, [chosen.id]: (cart[chosen.id] ?? 0) + 1 }, coupon).find(
+      (i) => i.id === chosen.id,
+    );
   const family = cards.find((c) => c.options.some((i) => i.id === selected));
   const lines = items.filter((i) => cart[i.id] > 0);
   const total = lines.reduce((n, i) => n + i.price * cart[i.id], 0);
@@ -133,7 +132,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
           borderTopLeftRadius: curve,
           borderTopRightRadius: curve,
           overflow: "hidden",
-          backgroundColor: wash,
+          backgroundColor: bakery && arch && url ? bg : wash,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -148,8 +147,8 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
       </View>
     );
   }
-  const pad = u(desktop ? 48 : 16),
-    gap = u(12),
+  const pad = u(desktop ? 64 : 16),
+    gap = u(desktop ? 20 : 12),
     inner = full - 2 * pad;
   const cardWidth = (inner - gap * (columns - 1)) / columns - 0.5;
   const photoWidth = list ? u(desktop ? 108 : 92) : cardWidth;
@@ -173,7 +172,15 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
       ))}
     </View>
   ) : null;
-  const wide = p.logoStyle === "wide";
+  const wide = !!logo && p.logoStyle === "wide";
+  const units = lines.reduce((sum, item) => sum + cart[item.id], 0);
+  const framed = compact && shop.theme === "miel";
+  const action = !compact || !!info.length || !!p.sections?.length;
+  const rule = ink + "30";
+  const mast = !wide ? (bakery ? p.tagline || "Pedidos por encargo" : shop.name) : "";
+  const tagline = bakery
+    ? wide && p.tagline
+    : p.tagline || (shop.theme === "estudio" ? "Proyectos por encargo" : "Pedidos por encargo");
   const dimension = input.previewHeight ?? Math.max(310, height - 385);
   const cartButton = !!lines.length && !editing && !live;
   return (
@@ -196,13 +203,13 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
           <ScrollView
             ref={scroll}
             nestedScrollEnabled
-            style={{ width: full, height: dimension }}
+            style={{ width: full, height: "100%" }}
             keyboardShouldPersistTaps="handled"
           >
             <View
               ref={content}
               collapsable={false}
-              style={{ width: full, gap: gap * 1.3, paddingBottom: cartButton ? 62 : gap }}
+              style={{ width: full, gap: gap * 1.3, paddingBottom: gap }}
             >
               {!!p.announcement && (
                 <Text style={[label, { padding: gap, textAlign: "center", backgroundColor: accent }]}>
@@ -211,7 +218,10 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
               )}
               {!!shop.offer && (
                 <Text
-                  style={[copy, { backgroundColor: wash, textAlign: "center", padding: gap, fontWeight: "700" }]}
+                  style={[
+                    copy,
+                    { backgroundColor: wash, textAlign: "center", padding: gap, fontWeight: "700" },
+                  ]}
                 >
                   {shop.offer.percent}%{" "}
                   {shop.offer.kind === "combo"
@@ -233,8 +243,8 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                     onPress={() => editing && input.edit({ target: "logo" })}
                     disabled={!editing}
                     style={{
-                      width: u(wide ? 138 : 54),
-                      height: u(54),
+                      width: u(wide ? 138 : bakery ? 32 : 54),
+                      height: u(bakery && !wide ? 32 : 54),
                       borderRadius: u(wide ? 5 : 27),
                       backgroundColor: !logo
                         ? accent
@@ -255,70 +265,134 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                         style={{ width: "100%", height: "100%" }}
                       />
                     ) : (
-                      <Text style={[h(28), { color: "white" }]}>{shop.name.slice(0, 1)}</Text>
+                      <Text style={[h(bakery ? 19 : 28), { color: "white" }]}>{shop.name.slice(0, 1)}</Text>
                     )}
                   </Tap>
-                  <Text numberOfLines={2} style={[h(19), { flex: 1 }]}>
-                    {wide && logo ? p.tagline : shop.name}
+                  <Text numberOfLines={2} style={[copy, { flex: 1, fontWeight: "700", fontSize: u(13) }]}>
+                    {mast}
                   </Text>
-                  <View style={{ width: u(30), height: u(5), backgroundColor: color }} />
+                  {!live && !editing && (
+                    <Tap
+                      accessibilityRole="button"
+                      accessibilityLabel={"Carrito · " + units}
+                      disabled={!units}
+                      onPress={() => show(true)}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: rule,
+                        borderRadius: u(25),
+                        padding: u(10),
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: u(5),
+                      }}
+                    >
+                      <Ionicons name="bag-outline" size={u(19)} color={ink} />
+                      <Text style={copy}>{units}</Text>
+                    </Tap>
+                  )}
                 </View>
                 <View
                   style={{
-                    flexDirection: desktop ? "row" : "column",
+                    flexDirection: desktop && !compact ? "row" : "column",
                     alignItems: "center",
                     gap,
-                    backgroundColor: shop.theme === "tinta" ? "#ffaace" : shop.theme === "costa" ? wash : bg,
+                    backgroundColor: framed
+                      ? "#fae9cd"
+                      : shop.theme === "tinta"
+                        ? "#ffaace"
+                        : shop.theme === "costa"
+                          ? wash
+                          : bg,
+                    ...(framed && {
+                      borderRadius: u(radius),
+                      borderWidth: 1,
+                      borderColor: rule,
+                      padding: u(5),
+                    }),
                   }}
                 >
                   <View
                     ref={(node) => anchor("copy", node)}
                     collapsable={false}
-                    style={{ width: desktop ? (inner - gap) * 0.51 : inner, gap }}
+                    style={{
+                      width: compact ? "100%" : desktop ? (inner - gap) * 0.51 : inner,
+                      gap,
+                      ...(compact && { alignItems: "center", padding: u(desktop ? 30 : 15) }),
+                      ...(framed && { borderRadius: u(radius - 5), borderColor: rule, borderWidth: 1 }),
+                    }}
                   >
-                    <Tap disabled={!editing} onPress={() => input.edit({ target: "text" })} style={{ gap }}>
-                      <Text style={[copy, { fontWeight: "700", letterSpacing: u(1.3) }]}>
-                        {(p.tagline || "Pedidos por encargo").toUpperCase()}
+                    <Tap
+                      disabled={!editing}
+                      onPress={() => input.edit({ target: "text" })}
+                      style={{ gap, width: "100%" }}
+                    >
+                      {!!tagline && (
+                        <Text style={[copy, { fontWeight: "700", letterSpacing: u(1.3) }]}>
+                          {tagline.toUpperCase()}
+                        </Text>
+                      )}
+                      <Text
+                        style={[
+                          h(desktop ? (compact ? 80 : 66) : 43),
+                          compact && { textAlign: "center" },
+                          framed && { color: accent, fontStyle: serif ? "italic" : "normal" },
+                        ]}
+                      >
+                        {shop.name}
                       </Text>
-                      <Text style={h(desktop ? 66 : 41)}>{shop.name}</Text>
-                      <Text style={copy}>
+                      <Text style={[copy, compact && { textAlign: "center" }]}>
                         {shop.intro || "Elige tus favoritos y solicita una fecha de entrega."}
                       </Text>
                     </Tap>
-                    <View ref={(node) => anchor("action", node)} collapsable={false}>
-                      <Tap onPress={() => jump("catalogo")} style={button}>
-                        <Text style={label}>
-                          Ver{" "}
-                          {shop.theme === "brasa"
-                            ? "la carta"
-                            : shop.theme === "estudio"
-                              ? "servicios"
-                              : "catálogo"}{" "}
-                          ↓
-                        </Text>
+                    {action && (
+                      <View ref={(node) => anchor("action", node)} collapsable={false}>
+                        <Tap onPress={() => jump("catalogo")} style={button}>
+                          <Text style={label}>
+                            Ver{" "}
+                            {shop.theme === "brasa"
+                              ? "la carta"
+                              : shop.theme === "estudio"
+                                ? "servicios"
+                                : "catálogo"}{" "}
+                            ↓
+                          </Text>
+                        </Tap>
+                      </View>
+                    )}
+                  </View>
+                  {(!compact || editing) && (
+                    <View ref={(node) => anchor("cover", node)} collapsable={false}>
+                      <Tap disabled={!editing} onPress={() => input.edit({ target: "cover", device })}>
+                        {compact ? (
+                          <Text style={[copy, { padding: u(10), fontWeight: "700" }]}>+ Añadir portada</Text>
+                        ) : (
+                          picture(
+                            main,
+                            desktop ? (inner - gap) * 0.49 : inner,
+                            desktop ? 1.25 : 1.64,
+                            shop.name,
+                            true,
+                          )
+                        )}
                       </Tap>
                     </View>
-                  </View>
-                  <View ref={(node) => anchor("cover", node)} collapsable={false}>
-                    <Tap disabled={!editing} onPress={() => input.edit({ target: "cover", device })}>
-                      {picture(
-                        main,
-                        desktop ? (inner - gap) * 0.49 : inner,
-                        desktop ? 1.25 : 1.64,
-                        shop.name,
-                        true,
-                      )}
-                    </Tap>
-                  </View>
+                  )}
                 </View>
                 {p.infoPosition === "top" && details}
                 {p.sections?.map((block, i) => (
-                  <View key={i} collapsable={false} ref={(node) => anchor("section-" + i, node)} style={{ gap }}>
+                  <View
+                    key={i}
+                    collapsable={false}
+                    ref={(node) => anchor("section-" + i, node)}
+                    style={{ gap }}
+                  >
                     {!!block.title && <Text style={h(24)}>{block.title}</Text>}
                     {!!block.text && <Text style={copy}>{block.text}</Text>}
                     <ScrollView horizontal nestedScrollEnabled contentContainerStyle={{ gap }}>
                       {block.refs.map((id) => {
-                        const item = block.kind === "featured" ? items.find((row) => row.id === id) : undefined;
+                        const item =
+                          block.kind === "featured" ? items.find((row) => row.id === id) : undefined;
                         const w =
                           block.kind === "banner"
                             ? inner
@@ -350,10 +424,14 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                   </View>
                 ))}
                 <View ref={(node) => anchor("catalogo", node)} collapsable={false} style={{ gap }}>
-                  <Text style={h(desktop ? 36 : 29)}>
-                    {shop.theme === "brasa" ? "La carta" : shop.theme === "estudio" ? "Servicios" : "Catálogo"}
-                  </Text>
-                  {!editing && !live && items.length > 6 && (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap }}>
+                    <Text style={h(desktop ? 36 : 26)}>{title}</Text>
+                    <View style={{ height: 1, backgroundColor: rule, flex: 1 }} />
+                    <Text style={[copy, { fontSize: u(11), fontWeight: "bold" }]}>
+                      {bakery ? "PRECIOS EN USD" : "USD · " + cards.length}
+                    </Text>
+                  </View>
+                  {searchable && (
                     <TextBox
                       value={search}
                       onChangeText={find}
@@ -377,32 +455,47 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
                     {cards.map((c) => {
                       const item = c.product;
+                      const plain = bakery && !item.pictured && !editing;
+                      const options = c.labels.join(" · ");
+                      const description = c.grouped
+                        ? bakery && options.length <= 36
+                          ? options
+                          : c.options.length + " opciones"
+                        : item.description;
                       return (
                         <View
                           key={item.id}
                           ref={(node) => anchor("item-" + item.id, node)}
                           collapsable={false}
                           style={{
-                            width: cardWidth,
-                            backgroundColor: paper,
-                            borderRadius: u(radius),
+                            width: plain ? inner : cardWidth,
+                            backgroundColor: bakery ? bg : paper,
+                            borderRadius: bakery ? 0 : u(radius),
                             overflow: "hidden",
                           }}
                         >
                           <Tap
                             onPress={() => product(item.id)}
                             style={{
+                              flexGrow: 1,
                               flexDirection: list ? "row" : "column",
                               alignItems: list ? "center" : "stretch",
                             }}
                           >
                             {item.pictured && picture(imageOf(item), photoWidth, 1, item.name, true)}
-                            <View style={{ padding: gap, gap: u(6), flexShrink: 1 }}>
+                            <View
+                              style={{
+                                padding: bakery && !list ? 0 : gap,
+                                paddingTop: gap,
+                                gap: u(6),
+                                flexShrink: 1,
+                              }}
+                            >
                               {!!item.category && <Text style={copy}>{item.category}</Text>}
-                              <Text style={h(desktop ? 24 : 19)}>{c.title}</Text>
-                              {!!item.description && (
+                              <Text style={h(desktop ? 24 : 18)}>{c.title}</Text>
+                              {!!description && (
                                 <Text style={copy} numberOfLines={3}>
-                                  {item.description}
+                                  {description}
                                 </Text>
                               )}
                               {!c.grouped && item.price < item.listPrice && (
@@ -414,19 +507,39 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
                                 {c.grouped ? "Desde " : ""}
                                 {money(c.minimum)}
                               </Text>
-                              {!live && (
-                                <Text style={[label, { color: shop.theme === "ebano" ? ink : accent }]}>
-                                  {editing
-                                    ? "Editar"
-                                    : c.grouped
-                                      ? "Ver opciones"
-                                      : cart[item.id]
-                                        ? "En carrito · " + cart[item.id]
-                                        : "Agregar +"}
-                                </Text>
-                              )}
                             </View>
                           </Tap>
+                          {!live && (
+                            <Tap
+                              accessibilityRole="button"
+                              disabled={!editing && !c.grouped && cart[item.id] >= 10000}
+                              onPress={() => (editing || c.grouped ? product(item.id) : change(item.id, 1))}
+                              style={[
+                                button,
+                                {
+                                  marginTop: gap,
+                                  marginHorizontal: bakery ? 0 : gap,
+                                  marginBottom: gap,
+                                  alignSelf: "stretch",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  minHeight: u(46),
+                                  paddingHorizontal: u(6),
+                                  borderRadius: u(bakery ? 26 : radius),
+                                },
+                              ]}
+                            >
+                              <Text style={label}>
+                                {editing
+                                  ? "Editar ficha"
+                                  : c.grouped
+                                    ? "Elegir opción ›"
+                                    : cart[item.id]
+                                      ? "En carrito · " + cart[item.id] + " +"
+                                      : "Agregar  +"}
+                              </Text>
+                            </Tap>
+                          )}
                         </View>
                       );
                     })}
@@ -447,17 +560,14 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
             accessibilityRole="button"
             onPress={() => show(true)}
             style={{
-              position: "absolute",
-              left: 8,
-              bottom: 8,
-              right: 8,
+              margin: 8,
               padding: 12,
               backgroundColor: accent,
               borderRadius: 16,
             }}
           >
             <Text style={{ color: "#fff", fontWeight: "700", textAlign: "center" }}>
-              Ver carrito · {money(total)}
+              Ver carrito · {units} {units === 1 ? "ud." : "uds."} · {money(total)}
             </Text>
           </Tap>
         )}
@@ -485,7 +595,11 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
               <Tap
                 key={item.id}
                 onPress={() => open(item.id)}
-                style={{ padding: 14, borderRadius: 12, backgroundColor: item.id === selected ? wash : paper }}
+                style={{
+                  padding: 14,
+                  borderRadius: 12,
+                  backgroundColor: item.id === selected ? wash : paper,
+                }}
               >
                 <Text style={[s.label, { color: ink }]}>
                   {family.labels[i]} · {money(item.price)}
@@ -494,7 +608,7 @@ function Store({ input, shop }: { input: PreviewProps; shop: Shop }) {
             ))}
           {!!chosen.description && <Text style={s.text}>{chosen.description}</Text>}
           <PrimaryButton
-            label={"Agregar · " + money(chosen.price)}
+            label={"Agregar · " + money(addition?.price ?? chosen.price)}
             onPress={() => {
               change(chosen.id, 1);
               open("");

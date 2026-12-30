@@ -19,6 +19,8 @@ export function design(shop: Shop, desktop: boolean) {
   const layout = desktop ? p.desktop : p.mobile;
   const list =
     layout === "list" || (layout === "auto" && ["lino", "brasa", "bosque", "estudio"].includes(shop.theme));
+  const bakery = ["miel", "lino", "ebano"].includes(shop.theme);
+  const cover = desktop ? p.cover || p.mobileCover : p.mobileCover || p.cover;
   const brand = shop.accent || color;
   return {
     bg,
@@ -31,7 +33,20 @@ export function design(shop: Shop, desktop: boolean) {
     serif:
       p.titleFont === "serif" ||
       (p.titleFont !== "sans" && ["miel", "lino", "ebano", "costa"].includes(shop.theme)),
-    cover: desktop ? p.cover || p.mobileCover : p.mobileCover || p.cover,
+    cover,
+    bakery,
+    compact: bakery && !cover,
+    title: bakery
+      ? "Menú"
+      : ((
+          {
+            costa: "La tienda",
+            tinta: "Ediciones",
+            bosque: "El catálogo",
+            brasa: "La carta",
+            estudio: "Servicios",
+          } as Partial<Record<Catalog["theme"], string>>
+        )[shop.theme] ?? "Catálogo"),
     list,
     columns: list ? (desktop ? 2 : 1) : desktop ? 3 : 2,
   };
@@ -46,4 +61,12 @@ export function rgba(values: number[]) {
     pixels[start + 3] = argb >>> 24;
   });
   return pixels;
+}
+
+export function searchTerm(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }

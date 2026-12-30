@@ -3,7 +3,7 @@ import { editor, themes } from "../catalog";
 import { previewShop } from "../draftShop";
 import { catalogCards } from "./catalogVariants";
 import { priceOffer } from "./catalogOffer";
-import { design, rgba } from "./design";
+import { design, rgba, searchTerm } from "./design";
 import { coverScore } from "./coverScore";
 import { logoPalette } from "./logoPalette";
 import { previewFocus } from "./previewFocus";
@@ -93,4 +93,20 @@ it("convierte píxeles Android sin perder transparencia y puntúa como la web", 
   expect(logoPalette(pixels)).toEqual(webPalette(pixels));
   expect(logoPalette(pixels).colors).toEqual(["#123456"]);
   expect(coverScore(pixels, 2, 1)).toBe(webScore(pixels, 2, 1));
+});
+it("deja el menú a la vista si la repostería no eligió una portada", () => {
+  for (const theme of ["miel", "lino", "ebano"] as const) {
+    for (const desktop of [false, true]) {
+      const bakery = { ...shop, theme };
+      expect(design(bakery, desktop)).toMatchObject({ compact: true, title: "Menú" });
+      expect(design({ ...bakery, profile: { ...shop.profile, cover: "foto" } }, desktop)).toMatchObject({
+        compact: false,
+        cover: "foto",
+      });
+    }
+  }
+  expect(design({ ...shop, theme: "brasa" }, false)).toMatchObject({ compact: false, title: "La carta" });
+});
+it("encuentra las mismas palabras con y sin tildes", () => {
+  expect(searchTerm("  PORCIÓN de limón ")).toBe("porcion de limon");
 });
