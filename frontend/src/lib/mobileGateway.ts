@@ -1,3 +1,4 @@
+import { mobileDirectory, directoryReads, directoryWrites } from './mobileDirectory';
 import { mobileNotices, noticeReads, noticeWrites } from './mobileNotices';
 import {mobileSettings} from './mobileSettings';
 import {mobileRoster,rosterActions} from './mobileRoster';
@@ -38,7 +39,7 @@ class UpstreamError extends Error {
 }
 
 type Member = MemberNameParts & { id: string; avatar?: string | null; status: string; family_head_id?: string | null };
-type Group = { managed?: { id: string; label: string }[]; extraAccounts?: { id: string; label: string }[]; id: string; name: string; slug: string; cycle_year: number; member_count: number; can_manage?: boolean; loans_enabled?: boolean; failed_months_limit?: number; members?: Member[]; modules_config?: Record<string, unknown> };
+type Group = { icon?: string; managed?: { id: string; label: string }[]; extraAccounts?: { id: string; label: string }[]; id: string; name: string; slug: string; cycle_year: number; member_count: number; can_manage?: boolean; loans_enabled?: boolean; failed_months_limit?: number; members?: Member[]; modules_config?: Record<string, unknown> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
@@ -124,7 +125,7 @@ export function pickFields(body: Record<string, unknown>, fields: string[]): Rec
 
 function groupLabel(group: Group) {
   // canManage: el socio administra este grupo (docs/admin-de-grupo.md) y la app le muestra «Administrar grupo».
-  return { id: group.id, name: group.name, slug: group.slug, cycleYear: group.cycle_year, memberCount: group.member_count, canManage: group.can_manage === true, loansEnabled: group.loans_enabled ?? (group.modules_config?.loans as { enabled?: boolean } | undefined)?.enabled };
+  return { id: group.id, name: group.name, icon: group.icon, slug: group.slug, cycleYear: group.cycle_year, memberCount: group.member_count, canManage: group.can_manage === true, loansEnabled: group.loans_enabled ?? (group.modules_config?.loans as { enabled?: boolean } | undefined)?.enabled };
 }
 
 // Every protected call is verified by Nest's JWT and single-session guards.
@@ -203,6 +204,22 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts[0] === 'manage' && parts[1] === 'directory' && parts.length === 3) {
+      const action = parts[2];
+      if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
+      if (!(request.method === 'GET' && directoryReads.includes(action)) &&
+          !(request.method === 'POST' && directoryWrites.includes(action))) return json({ message: 'Opción no disponible.' }, 405);
+      try {
+        const body = request.method === 'GET' ? {} : await readJsonLimited(request, 131072);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Datos inválidos.' }, 400);
+        const result = await mobileDirectory(action, body as Record<string, unknown>, upstream, claims.role === 'admin');
+        return json(result.data, result.status);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts[0] === 'manage' && parts[1] === 'services') {
       if (claims.role !== 'admin') return json({ message: 'Solo para la administración de SOMA.' }, 403);
       if (request.method === 'GET') {

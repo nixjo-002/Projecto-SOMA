@@ -329,8 +329,21 @@ Recordatorios distingue el horario en edición de la simulación con saldos del 
 y reglas guardadas. La vista previa no ejecuta el envío. Las rutas de detalle web
 se conservan para versiones anteriores.
 
+**Usuarios y grupos.** El administrador de SOMA abre Usuarios desde la barra inferior.
+El directorio consulta cuentas y solicitudes por separado. Permite revisar perfiles,
+resolver solicitudes, gestionar acceso individual o en lote y vincular familiares.
+Los últimos cuatro dígitos de la cédula ayudan a distinguir homónimos. Los permisos
+por grupo se editan desde Miembros y permisos. Los parentescos no asignan avales.
+
+En Grupos se entra a Caja tocando la fila. El menú de tres puntos abre la gestión
+del grupo, el código de WhatsApp y la eliminación de grupos sin movimientos.
+Crear grupo requiere elegir el año. Los miembros iniciales son opcionales.
+La API `manage/directory` solo acepta administradores de SOMA. Comprueba las
+versiones de las cuentas antes de ejecutar los cambios y mantiene las reglas
+financieras de los servicios existentes.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, liquidaciones individuales, cierre anual
+incluyen el reloj de simulación, liquidaciones individuales, cierre anual
 y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

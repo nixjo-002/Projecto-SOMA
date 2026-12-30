@@ -1,3 +1,4 @@
+import { NativeUsers } from "../manage/NativeUsers";
 import { NativeSettings } from "../manage/NativeSettings";
 import { NativeRoster } from "../manage/NativeRoster";
 import { NativeCapital } from "../manage/NativeCapital";
@@ -79,7 +80,8 @@ export default function AdminWorkspace({
     setMore(false);
     setPage(previous => nextManagementPage(previous, location?.path, path));
   }
-  const nativeGroups = location?.path === "/admin/groups";
+  const nativeUsers = location?.path === "/admin";
+  const nativeGroups = location?.path === "/admin/groups" || location?.path === "/admin/groups?view=manage";
   // Caja y los pagos directos comparten el formulario nativo.
   const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
   const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
@@ -94,7 +96,7 @@ export default function AdminWorkspace({
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -135,6 +137,7 @@ export default function AdminWorkspace({
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
+      {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       {cash.visible && location?.group ? (
         <NativeCash

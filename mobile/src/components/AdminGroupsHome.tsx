@@ -1,3 +1,4 @@
+import { GroupEditor,groupIcon } from "../manage/GroupEditor";
 import { brand } from "../brand";
 import { field } from "./FieldInput";
 import React, { useState } from "react";
@@ -19,7 +20,8 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
   const [search, setSearch] = useState("");
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const visible = groups.filter(group => normalize(group.name).includes(normalize(search.trim())));
-  return <FlatList
+  const [editor,edit]=useState<Group|"new">();
+  return <><FlatList
     data={visible}
     keyExtractor={group => group.id}
     style={s.list}
@@ -32,9 +34,9 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
           <Text style={s.sectionTitle}>Tus grupos</Text>
           <Text style={s.muted}>{groups.length} {groups.length === 1 ? "grupo disponible" : "grupos disponibles"}</Text>
         </View>
-        <Tap accessibilityRole="button" accessibilityLabel="Administrar grupos" onPress={() => onOpen("/admin/groups?view=manage")} style={s.manage}>
-          <Ionicons name="settings-outline" size={17} color={brand.forest} />
-          <Text style={s.manageText}>Administrar</Text>
+        <Tap accessibilityRole="button" accessibilityLabel="Crear grupo" onPress={() => edit("new")} style={s.manage}>
+          <Ionicons name="add-circle-outline" size={17} color={brand.forest} />
+          <Text style={s.manageText}>Crear grupo</Text>
         </Tap>
       </View>
       <View style={[field.frame, s.search, focused && field.active]}>
@@ -55,16 +57,17 @@ export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
       <OfflineBanner savedAt={savedAt} manual />
       {!!error && <View accessibilityRole="alert" style={s.error}><Text style={s.errorText}>{error}</Text><Tap accessibilityRole="button" onPress={refresh} style={s.manage}><Text style={s.manageText}>Reintentar</Text></Tap></View>}
     </View>}
-    ListEmptyComponent={busy ? <ActivityIndicator color={brand.forest} style={s.loading} /> : !error ? <View style={s.empty}><Ionicons name="wallet-outline" size={34} color={brand.forest} /><Text style={s.sectionTitle}>{search ? "Sin coincidencias" : "Todavía no tienes grupos"}</Text><Text style={s.muted}>{search ? "Prueba con otro nombre." : "Crea tu primer grupo desde Administrar."}</Text></View> : null}
-    renderItem={({item}) => <Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => onOpen(`/admin/groups/${item.slug}?tab=pagos`)} style={({pressed}) => [s.card, pressed && s.pressed]}>
-      <View style={s.symbol}><Ionicons name="wallet-outline" size={22} color={brand.forest} /></View>
+    ListEmptyComponent={busy ? <ActivityIndicator color={brand.forest} style={s.loading} /> : !error ? <View style={s.empty}><Ionicons name="wallet-outline" size={34} color={brand.forest} /><Text style={s.sectionTitle}>{search ? "Sin coincidencias" : "Todavía no tienes grupos"}</Text><Text style={s.muted}>{search ? "Prueba con otro nombre." : "Pulsa Crear grupo para comenzar."}</Text></View> : null}
+    renderItem={({item}) => <View style={s.card}><Tap accessibilityRole="button" accessibilityLabel={`Abrir ${item.name}`} onPress={() => onOpen(`/admin/groups/${item.slug}?tab=pagos`)} style={({pressed}) => [{flex:1,flexDirection:"row",alignItems:"center",gap:12,minHeight:48}, pressed && s.pressed]}>
+      <View style={s.symbol}><Ionicons name={groupIcon(item)} size={22} color={brand.forest} /></View>
       <View style={s.cardCopy}>
         <Text style={s.groupTitle}>{item.name}</Text>
         <Text style={s.muted}>Ciclo {item.cycleYear} · {item.memberCount} {item.memberCount === 1 ? "miembro" : "miembros"}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={brand.muted} />
-    </Tap>}
-  />;
+    </Tap>
+    <Tap accessibilityRole="button" accessibilityLabel={"Administrar "+item.name} onPress={()=>edit(item)} style={{padding:11}}><Ionicons name="ellipsis-horizontal" size={22} color={brand.forest}/></Tap></View>}
+  />
+  {editor&&<GroupEditor session={session} end={onSessionEnd} group={editor==="new"?undefined:editor} close={()=>edit(undefined)} open={onOpen} refresh={refresh}/>}</>;
 }
 const s = StyleSheet.create({
   list: { flex: 1 },
