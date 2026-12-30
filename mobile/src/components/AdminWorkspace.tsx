@@ -1,6 +1,7 @@
+import { createTabReads, TabReads } from "../manage/tabReads";
+import { GroupLists } from "../manage/GroupLists";
 import { useManagementBack } from "../manage/useManagementBack";
 import { nativeClosing,
-  cashToolsPath,
   isCashTools,
   nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget,
   groupPanels, groupTabs,
@@ -18,11 +19,7 @@ import { NativeClock } from "../manage/NativeClock";
 import { clockPath } from "../manage/clock";
 import { NativeClosing } from "../manage/NativeClosing";
 import { NativeUsers } from "../manage/NativeUsers";
-import { NativeSettings } from "../manage/NativeSettings";
-import { NativeRoster } from "../manage/NativeRoster";
 import { NativeCapital } from "../manage/NativeCapital";
-import { NativeReports } from "../manage/NativeReports";
-import { NativePortfolio } from "../manage/NativePortfolio";
 import { NativeTools } from "../manage/NativeTools";
 import { ManagementHeader, ManagementNav } from "./ManagementNav";
 import { ActionButton } from "./ActionButton";
@@ -41,7 +38,6 @@ import { api, type Group, apiOrigin, type Session } from "../api";
 import { useUpdates } from "./UpdateProvider";
 import { DirectPayment } from "../manage/DirectPayment";
 import AdminGroupsHome from "./AdminGroupsHome";
-import NativeCash from "../manage/NativeCash";
 import NativeServices from "../manage/NativeServices";
 import NativeReceipts from "../manage/NativeReceipts";
 import { useNativeCash } from "../manage/useNativeCash";
@@ -77,9 +73,11 @@ export default function AdminWorkspace({
   const [more, setMore] = useState(false);
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
+  const [reads] = useState(createTabReads);
   function navigate(path: string) {
     if (samePanel(location, path)) { setMore(false); return; }
     if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
+    reads.navigate(location?.group, location?.tab, path, session);
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
@@ -146,17 +144,9 @@ export default function AdminWorkspace({
       {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
-      {cash.visible && location?.group ? (
-        <NativeCash
-          key={session.sessionId + ':' + location.group}
-          session={session}
-          slug={location.group}
-          search={cash.search}
-          onTools={(period) => navigate(cashToolsPath(location.group!, period))}
-          refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember}
-          onSessionEnd={onSessionEnd}
-        />
-      ) : null}
+      <TabReads.Provider value={reads}>
+        <GroupLists location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
+      </TabReads.Provider>
       {nativeReceipts ? (
         <NativeReceipts
           session={session}
@@ -165,11 +155,7 @@ export default function AdminWorkspace({
         />
       ) : null}
       {closing && <NativeClosing key={session.sessionId+location!.path} {...closing} session={session} end={onSessionEnd} close={()=>navigate(backPath!)} />}
-      {settings && <NativeSettings route={location?.path} key={session.sessionId + settings} session={session} slug={settings} navigate={navigate} end={onSessionEnd} />}
-      {roster && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={navigate} end={onSessionEnd} />}
       {capital && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={onSessionEnd} />}
-      {reports && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={navigate} end={onSessionEnd} />}
-      {portfolio && <NativePortfolio key={session.sessionId + location!.path} session={session} slug={portfolio} review={location!.review} end={onSessionEnd} />}
       {tools && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={navigate} end={onSessionEnd} />}
       {payment && <DirectPayment key={payment.key} target={payment} session={session} navigate={navigate} end={onSessionEnd} />}
       {!native && (

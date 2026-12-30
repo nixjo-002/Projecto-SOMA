@@ -1,24 +1,11 @@
 import type { MovementSelection } from "./cashMovements";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { isCashTools, showsNativeCash } from "../management";
+import { useMemo, useState } from "react";
+import { showsNativeCash } from "../management";
 
 import { createCashNameOrder, type CashFilter } from "./cashMonths";
 
-/**
- * Al regresar del pago, la revisión o las herramientas, consulta los saldos de nuevo.
- */
 export function useNativeCash(location: { path?: string; group?: string; tab: string; pay: string | null; review?: string | null } | null, sessionId?: string) {
   const visible = showsNativeCash(location);
-  const inWebCash = !!(location?.pay || location?.review || isCashTools(location) || location?.tab === "capital");
-  const [refreshKey, setRefreshKey] = useState(0);
-  const wasInWebCash = useRef(false);
-  useEffect(() => {
-    if (inWebCash) wasInWebCash.current = true;
-    else if (visible && wasInWebCash.current) {
-      wasInWebCash.current = false;
-      setRefreshKey((key) => key + 1);
-    }
-  }, [inWebCash, visible]);
   const [origin, setOrigin] = useState<{ scope: string; selection: MovementSelection }>();
   const { scope, nameOrder } = useMemo(() => ({
     scope: JSON.stringify([sessionId, location?.group]),
@@ -29,7 +16,7 @@ export function useNativeCash(location: { path?: string; group?: string; tab: st
   const current = search?.scope === scope ? search : undefined;
   if (origin && (origin.scope !== scope || (!visible && !location?.pay))) setOrigin(undefined);
   return {
-    visible, refreshKey,
+    visible,
     search: {
       nameOrder,
       period: current?.period,

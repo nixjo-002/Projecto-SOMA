@@ -1,3 +1,4 @@
+import { useGroupTab } from "./GroupTab";
 import { cashMonth, cashRows, periodDetail, rowStatus } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
@@ -31,10 +32,6 @@ import { type ChargeLine, type MemberLoan } from "../member/types";
 import { Avatar } from "../member/Avatar";
 import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
-// Caja nativa (docs/app-nativa.md → «Caja nativa»): a quién cobrar hoy, dibujado por la app en vez
-// de la web. Todo el dinero viene calculado del servidor (mobileCashView.ts, las mismas funciones
-// del panel del socio). Los pagos individuales son nativos. La gestión avanzada usa la web, que al
-// cerrarse devuelve aquí y la lista se refresca (`refreshKey`).
 type Props = {
   search: ReturnType<typeof import("./useNativeCash").useNativeCash>["search"];
   onTools: (period?: string) => void;
@@ -42,19 +39,15 @@ type Props = {
   slug: string;
   returnTo?: MovementSelection;
   remember: (selection?: MovementSelection) => void;
-  /** Cambia cuando la lista debe pedirse de nuevo (al volver del panel de pago). */
-  refreshKey: number;
   onSessionEnd: () => void;
 };
 
 
-export default function NativeCash({ search, onTools, returnTo, remember, session, slug, refreshKey, onSessionEnd }: Props) {
-  const { data, savedAt, verified, checking, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+export default function NativeCash({ search, onTools, returnTo, remember, session, slug, onSessionEnd }: Props) {
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  if (choosing && !verified) setChoosing(false);
   const [notice, notify] = useState("");
   const { query, setQuery, filter, setFilter } = search;
   const [focused, setFocused] = useState(false);
@@ -62,6 +55,9 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
   const [searching, setSearching] = useState(!!query);
   const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
+  const { number: refreshKey } = useGroupTab(!movements && !payment && !choosing && !open);
+  const { data, savedAt, verified, checking, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  if (choosing && !verified) setChoosing(false);
   const narrow = (width - 32) / fontScale < 300;
   const month = data && cashMonth(data, search.period);
   const period = month?.period;

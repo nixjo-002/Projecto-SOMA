@@ -1,3 +1,4 @@
+import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
@@ -51,6 +52,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     refresh(msg);
     void forgetCash(session.user.id, slug).catch(() => undefined);
   }
+  const visit = useGroupTab(!sheet && !financial && !paying && !profile);
   useEffect(() => {
     let live = true;
     read<Directory>(path + "list", session)
@@ -64,12 +66,15 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
         else fail(e.message || "No se pudo abrir Miembros.");
       })
       .finally(() => {
-        if (live) wait(false);
+        if (live) {
+          wait(false);
+          visit.finish();
+        }
       });
     return () => {
       live = false;
     };
-  }, [read, path, session, version, finish]);
+  }, [visit, read, path, session, version, finish]);
   if (!data)
     return (
       <View style={[s.content, { flex: 1, justifyContent: "center" }]}>

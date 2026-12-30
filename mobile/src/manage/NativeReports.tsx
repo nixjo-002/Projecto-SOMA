@@ -1,3 +1,4 @@
+import { useGroupTab } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState } from "react";
@@ -86,6 +87,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     });
     return () => sub.remove();
   }, []);
+  const visit = useGroupTab(!panel && !member && !paying);
   useEffect(() => {
     let live = true;
     read<Report>(path + "summary", session)
@@ -94,16 +96,20 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       })
       .catch((e) => {
         if (!live) return;
+        if (visit.number > 0) set(undefined);
         if (e instanceof ApiError && e.status === 401) onEnd();
         else fail(e.message);
       })
       .finally(() => {
-        if (live) wait(false);
+        if (live) {
+          wait(false);
+          visit.finish();
+        }
       });
     return () => {
       live = false;
     };
-  }, [read, session, path, version, onEnd]);
+  }, [visit, read, session, path, version, onEnd]);
   if (!data)
     return error ? (
       <View style={st.body}>

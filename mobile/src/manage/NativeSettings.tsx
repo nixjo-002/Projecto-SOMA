@@ -1,3 +1,4 @@
+import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { Families } from "./Families";
 import { Notices } from "./Notices";
@@ -154,6 +155,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
     notify("");
     update((n) => n + 1);
   }
+  const visit = useGroupTab(!current && !detail);
   useEffect(() => {
     let live = true;
     read<Summary>(path + "summary", session)
@@ -169,12 +171,15 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
         }
       })
       .finally(() => {
-        if (live) wait(false);
+        if (live) {
+          wait(false);
+          visit.finish();
+        }
       });
     return () => {
       live = false;
     };
-  }, [read, path, session, version, finish]);
+  }, [visit, read, path, session, version, finish]);
   if (!data)
     return loading ? (
       <ActivityIndicator style={{ flex: 1 }} color={brand.forest} />

@@ -2,6 +2,7 @@ import { createContext } from "react";
 import { api, type Session } from "../api";
 import { currentRevision } from "../offline/freshness";
 import { loadWithCopy, peekCopy } from "../offline/store";
+import { groupPanels, groupPath } from "../management";
 import { cashRequest } from "./types";
 
 const panels = {
@@ -48,7 +49,13 @@ export function createTabReads() {
   function read<T>(path: string, session: Session) {
     return take<T>(path, session) ?? api<T>(path, session);
   }
-  return { prepare, read, take, clear: () => pending.clear() };
+  function navigate(slug: string | undefined, previous: string | undefined, path: string, session: Session) {
+    pending.clear();
+    if (!slug) return;
+    const tab = groupPanels.find(item => groupPath(slug, item.id) === path);
+    if (tab && previous !== tab.id) prepare(tab.id, slug, session);
+  }
+  return { prepare, read, take, navigate, clear: () => pending.clear() };
 }
 
 export const TabReads = createContext<Pick<ReturnType<typeof createTabReads>, "read" | "take">>({

@@ -1,3 +1,4 @@
+import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { ActivityIndicator, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
@@ -108,9 +109,10 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     notify(text);
   };
   const paid = () => done("Caja actualizada.");
+  const visit = useGroupTab(!review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
   useEffect(() => {
     let live = true;
-    read<Portfolio>(path + "list", session)
+    const portfolio = read<Portfolio>(path + "list", session)
       .then((d) => {
         if (live) set(d);
       })
@@ -122,19 +124,20 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
       .finally(() => {
         if (live) wait(false);
       });
-    read<Queue>(path + "requests", session)
+    const requests = read<Queue>(path + "requests", session)
       .then((d) => {
-        if (live) load(d);
+        if (live) { load(d); warn(""); }
       })
       .catch((e) => {
         if (!live) return;
         if (e instanceof ApiError && e.status === 401) onEnd();
-        else warn(e.message);
+        else { load(undefined); warn(e.message); }
       });
+    void Promise.all([portfolio, requests]).then(() => { if (live) visit.finish(); });
     return () => {
       live = false;
     };
-  }, [read, session, path, onEnd, attempt]);
+  }, [visit, read, session, path, onEnd, attempt]);
   const needsCalendar = tab === "calendar" || !!selected || !!item;
   const all = useMemo(() => needsCalendar && data ? installments(data.lines) : [], [data, needsCalendar]);
   const list = useMemo(

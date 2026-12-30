@@ -64,3 +64,15 @@ it("entrega el error al panel y permite reintentar sin repetirlo", async () => {
   await expect(reads.read(path, session)).rejects.toThrow("sin acceso");
   expect(await reads.read(path, session)).toBe("respuesta");
 });
+
+it("solo anticipa pestañas del grupo actual y descarta lecturas al entrar a herramientas", () => {
+  const reads = createTabReads();
+  reads.navigate("sol", "pagos", "/admin/groups/luna?tab=reportes", session);
+  reads.navigate("sol", "reportes", "/admin/groups/sol?tab=reportes", session);
+  expect(api).not.toHaveBeenCalled();
+  reads.navigate("sol", "pagos", "/admin/groups/sol?tab=reportes", session);
+  expect(api).toHaveBeenCalledWith(reports, session);
+  reads.navigate("sol", "reportes", "/admin/groups/sol?tab=pagos&view=tools", session);
+  expect(reads.take(reports, session)).toBeUndefined();
+  expect(api).toHaveBeenCalledTimes(1);
+});
