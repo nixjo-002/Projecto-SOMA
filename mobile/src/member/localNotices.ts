@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import type { Session } from "../api";
 import { readPreference, readText, writeText } from "../offline/files";
-import { changes, none, type Settings } from "./noticeModel";
+import { changes, type Settings } from "./noticeModel";
 import { silent } from "./noticeHistory";
 import type { PanelGroup } from "./panelGroups";
 import { alertKeys, newAlerts, type AlertRow } from "./moduleAlerts";
@@ -14,7 +14,7 @@ export const history = key + "-seen";
 const android = Platform.OS === "android";
 export async function read(user: string): Promise<Settings> {
   const raw = await readText(user, key);
-  return raw ? JSON.parse(raw) : none;
+  return raw ? JSON.parse(raw) : { payments: true, loans: true };
 }
 
 export async function syncLocalNotices(session: Session, groups: PanelGroup[]) {
@@ -32,7 +32,7 @@ export async function syncLocalNotices(session: Session, groups: PanelGroup[]) {
       content: {
         title: "SOMA",
         body: "Hay novedades en tu grupo. Toca para revisarlas.",
-        data: { category, club, registration: settings.registration },
+        data: { category, club, registration: session.sessionId },
       },
       trigger: { channelId: category },
     });
@@ -48,7 +48,11 @@ export function parse(raw: string | null): string[] {
 }
 
 export function enabled(user: string, scope: string) {
-  return parse(readPreference(user, "alerts-" + scope + "-enabled"));
+  const saved = readPreference(user, "alerts-" + scope + "-enabled");
+  if (saved !== null) return parse(saved);
+  return scope === "personal"
+    ? ["income", "expense", "loans"]
+    : ["web", "deliver", "collect", "bills", "expiry", "low"];
 }
 
 export async function syncModule(

@@ -1,4 +1,4 @@
-import { replaceServiceAlarms } from "./reminders";
+import { writeText } from "../offline/files";
 import { nextServiceCheck } from "./subscriptionSchedule";
 import { currentRevision } from "../offline/freshness";
 import { useCallback, useRef, useState } from "react";
@@ -39,11 +39,13 @@ export function useServices(session: Session | null, groups: number, managed: nu
       const catalog = await api<ServiceCatalog>("renewals", session);
       if (!current()) return;
       set(catalog);
-      void replaceServiceAlarms(user, catalog.plans).catch(() => {});
+      const modules = availableModules(catalog, 0, 0, false, false);
+      void writeText(user, "notice-shop", modules.negocio ? catalog.shopId ?? null : null).catch(() => {});
+      void writeText(user, "notice-finance", modules.finanzas ? "on" : "off").catch(() => {});
       fail(false);
       const plan = catalog.plans.find((p) => p.plan === "personal");
       void saveCopy(user, "finance-access", {
-        enabled: availableModules(catalog, 0, 0, false, false).finanzas,
+        enabled: modules.finanzas,
         until: plan?.accessUntil ?? plan?.ends ?? null,
       });
     } catch (error) {

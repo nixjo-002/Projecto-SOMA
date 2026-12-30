@@ -1,8 +1,10 @@
+import { AppState } from "react-native";
+import { prepareNotices } from "./noticePermission";
 import { syncLocalNotices } from "./localNotices";
 import { useGroupNotices } from "./GroupNotices";
 import { useManaged } from "./Managed";
 import { useServices } from "./useServices";
-import { replaceReminders } from "./reminders";
+import { replaceReminders, replaceServiceAlarms } from "./reminders";
 import { restoreBackground } from "./backgroundNotices";
 import { useEffect, createContext, useCallback, useContext, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
@@ -70,7 +72,6 @@ function usePanelData() {
         if (!list.savedAt && scheduled.current !== list.data) {
           scheduled.current = list.data;
           void syncLocalNotices(session, list.data).catch(() => {});
-          void replaceReminders(session.user.id, list.data).catch(() => { scheduled.current = null; });
         }
         // Una copia anterior a las tarjetas compactas puede seguir disponible sin conexión.
         if (list.savedAt && list.data.some((group) => !group.card)) {
@@ -100,12 +101,32 @@ function usePanelData() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [load, syncVersion]),
   );
-  useGroupNotices(session, groups, load);
+  const [allowed, permit] = useState(false);
+  useGroupNotices(session, groups, load, allowed);
   const accounts = useManaged(!!session?.offline || !!savedAt, groups);
   const services = useServices(session, groups?.length ?? 0, accounts.managed.length);
   useEffect(() => {
-    if (session && !session.offline) void restoreBackground(session.user.id).catch(() => {});
+    if (!session || session.offline) return;
+    let live = true;
+    const prepare = () => void prepareNotices().then((ok) => {
+      if (!live) return;
+      permit(ok);
+      if (ok) void restoreBackground(session.user.id).catch(() => {});
+    }).catch(() => {});
+    prepare();
+    const listener = AppState.addEventListener("change", state => {
+      if (state === "active") prepare();
+    });
+    return () => { live = false; listener.remove(); };
   }, [session]);
+  useEffect(() => {
+    if (!allowed || !session || session.offline) return;
+    if (groups && !savedAt) void replaceReminders(session.user.id, groups).catch(() => {});
+  }, [allowed, session, groups, savedAt]);
+  useEffect(() => {
+    if (!allowed || !session || session.offline) return;
+    if (services.data) void replaceServiceAlarms(session.user.id, services.data.plans).catch(() => {});
+  }, [allowed, session, services.data]);
   const [recent, setRecent] = useState<string>();
   return {
     groups,

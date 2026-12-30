@@ -4,13 +4,17 @@ La campana de Inicio reúne los avisos de grupos, servicios, Finanzas personales
 
 Historial conserva hasta 120 entradas por cuenta en el dispositivo, con la fecha en que se detectaron. Los avisos activos se muestran en Todos. El historial y las lecturas no se sincronizan entre teléfonos. Seguridad muestra vinculaciones, desvinculaciones y bloqueos por intentos de PIN dentro de la aplicación.
 
-En Inicio → campana → Ajustes se pueden activar Pagos registrados y Decisiones de préstamos por separado. El silencio está desactivado inicialmente. Los horarios de 22:00 a 07:00 y de 20:00 a 08:00 usan la hora del teléfono y silencian los avisos locales inmediatos al usar SOMA. La bandeja sigue recibiendo novedades. Los recordatorios programados y los envíos remotos mantienen su propia configuración.
+Al entrar, SOMA prepara los canales y solicita una vez el permiso de Android si hace falta y el sistema lo permite. Los avisos de grupos, finanzas, negocio y administración y los calendarios de vencimiento vienen activos para las cuentas sin preferencias. Desde Inicio → campana → Ajustes se puede silenciar cada categoría. Si Android bloquea los avisos, allí aparece un acceso a los ajustes del sistema.
+
+Las preferencias guardadas por categoría se conservan. En versiones anteriores apagar un calendario o el trabajo en segundo plano borraba su preferencia. Al actualizar esas cuentas reciben el valor predeterminado porque no se pueden distinguir de una cuenta nueva. Desde esta versión se guarda el apagado explícito.
+
+El silencio está desactivado inicialmente. Los horarios de 22:00 a 07:00 y de 20:00 a 08:00 usan la hora del teléfono y silencian los avisos locales inmediatos al usar SOMA. La bandeja sigue recibiendo novedades. Los recordatorios programados y los envíos remotos mantienen su propia configuración.
 
 ## Copia local
 
 Sin configuración de Firebase, el teléfono compara la última actividad de cada grupo al sincronizar el panel. Al activar una categoría se toma el historial como punto de partida. El panel conserva los seis eventos más recientes de cada grupo, por lo que pueden faltar novedades si hay mucha actividad entre dos consultas.
 
-En Inicio → campana → Ajustes, «Con SOMA cerrada» permite al socio activar consultas periódicas en Android. Se guarda por cuenta y viene apagado. Requiere permiso de notificaciones, sesión vigente y conexión al servidor. En el Redmi con la copia local hay que mantener accesible el puerto 3010 por USB. Android decide cuándo ejecutar el trabajo, con un intervalo mínimo solicitado de 30 minutos. El ahorro de batería o el cierre forzado pueden impedir la entrega.
+En Inicio → campana → Ajustes, «Con SOMA cerrada» controla las consultas periódicas del socio en Android. Se guarda por cuenta y viene activo. Requiere permiso de notificaciones, sesión vigente y conexión al servidor. En el Redmi con la copia local hay que mantener accesible el puerto 3010 por USB. Android decide cuándo ejecutar el trabajo, con un intervalo mínimo solicitado de 30 minutos. El ahorro de batería o el cierre forzado pueden impedir la entrega.
 
 La tarea comparte con las pantallas la detección de pagos, decisiones de préstamos y novedades de Finanzas personales y Mi negocio. Solo consulta los módulos habilitados con categorías seleccionadas. Cuando corresponde, consulta el catálogo y vuelve a descargar el módulo completo. Conviene medir el consumo en negocios grandes. Si se habilita Firebase para grupos, omite esa consulta para evitar duplicados. Los avisos periódicos respetan el silencio nocturno. Los recordatorios de vencimiento ya programados funcionan por separado.
 
@@ -32,7 +36,7 @@ La sesión de administrador consulta una bandeja global de solo lectura al abrir
 - Servicios reúne comprobantes de altas y renovaciones pendientes de revisión.
 - Caja agrupa comprobantes registrados y entradas o salidas de liquidez creadas en las últimas 24 horas dentro del ciclo del grupo. Abre el historial del ciclo, que puede incluir otros movimientos.
 
-En Avisos del teléfono se puede activar cada categoría. La primera consulta crea la referencia para detectar novedades sin generar una notificación del sistema por el historial. La bandeja sigue disponible aunque se desactiven los avisos de Android.
+En Avisos del teléfono se puede silenciar cada categoría. La primera consulta crea la referencia para detectar novedades sin generar una notificación del sistema por el historial. La bandeja sigue disponible aunque se desactiven los avisos de Android.
 
 ## Campanas de Mi negocio y Finanzas personales
 

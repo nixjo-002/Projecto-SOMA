@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { AppState, Platform } from "react-native";
 import { api } from "../api";
 import { readSession } from "../session";
-import { localFiles, readPreference, writeText } from "../offline/files";
+import { readPreference, writeText } from "../offline/files";
 import type { Workshop } from "../business/model";
 import { todayEcuador } from "./finance/input";
 import type { MyFinance } from "./finance/types";
@@ -15,7 +15,7 @@ import type { PanelGroup } from "./panelGroups";
 import { availableModules, type ServiceCatalog } from "./serviceNavigation";
 
 const task = "soma-background-notices";
-export const optedIn = (user: string) => readPreference(user, task) === "on";
+export const optedIn = (user: string) => readPreference(user, task) !== "off";
 
 export async function restoreBackground(user: string) {
   if (
@@ -39,7 +39,7 @@ export async function configureBackground(user: string, on: boolean) {
   } else if (await Tasks.isTaskRegisteredAsync(task)) {
     await Background.unregisterTaskAsync(task);
   }
-  await writeText(user, task, on ? "on" : null);
+  await writeText(user, task, on ? "on" : "off");
 }
 
 export async function checkNotices() {
@@ -66,10 +66,9 @@ export async function checkNotices() {
       }),
     );
   }
-  const finance = enabled(user, "personal").length > 0;
-  const business = localFiles(user, "alerts-shop-").some(
-    (name) => name.endsWith("-enabled") && enabled(user, name.slice(7, -8)).length > 0,
-  );
+  const finance = readPreference(user, "notice-finance") === "on" && enabled(user, "personal").length > 0;
+  const shopId = readPreference(user, "notice-shop");
+  const business = !!shopId && enabled(user, "shop-" + shopId).length > 0;
   if (finance || business) {
     jobs.push(
       api<ServiceCatalog>("renewals", session).then(async (catalog) => {
@@ -85,7 +84,7 @@ export async function checkNotices() {
             }),
           );
         }
-        if (business && access.negocio && catalog.shopId && enabled(user, scope).length) {
+        if (business && access.negocio && catalog.shopId === shopId && enabled(user, scope).length) {
           modules.push(
             api<Workshop>("business", session).then(async (data) => {
               if (data.shop?.id === catalog.shopId && (await current()))

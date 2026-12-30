@@ -102,6 +102,7 @@ export function useGroupNotices(
   session: Session | null,
   groups: PanelGroup[] | null,
   reload: (manual: boolean) => Promise<void>,
+  allowed: boolean,
 ) {
   useEffect(() => {
     if (!android || !session || session.offline) return;
@@ -115,21 +116,21 @@ export function useGroupNotices(
     });
     const refresh = async (rotated?: string) => {
       const prefs = await read(session.user.id);
-      if (prefs.payments || prefs.loans) await register(session, prefs, rotated);
+      if ((prefs.payments || prefs.loans) && (await Notifications.getPermissionsAsync()).granted) await register(session, prefs, rotated);
     };
     const token = remote
       ? Notifications.addPushTokenListener((value) => {
           if (value.type === "android") void refresh(value.data).catch(() => {});
         })
       : null;
-    if (remote) void refresh().catch(() => {});
+    if (remote && allowed) void refresh().catch(() => {});
     const incoming = remote ? Notifications.addNotificationReceivedListener(() => void reload(true)) : null;
     return () => {
       app.remove();
       token?.remove();
       incoming?.remove();
     };
-  }, [session, reload]);
+  }, [session, reload, allowed]);
   useEffect(() => {
     if (!android || !session || session.offline || !groups) return;
     let active = true;
@@ -144,7 +145,7 @@ export function useGroupNotices(
       }
       if (!data?.registration) return;
       const prefs = await read(user);
-      const route = noticeRoute(groups!, prefs, data);
+      const route = noticeRoute(groups!, remote ? prefs : { ...prefs, registration: session!.sessionId }, data);
       if (!active || !route) return;
       Notifications.clearLastNotificationResponse();
       router.push(route);

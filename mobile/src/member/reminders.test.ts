@@ -23,14 +23,14 @@ beforeEach(() => {
   native.enabled.mockResolvedValue(true);
 });
 
-it("requiere autorización propia por cuenta y conserva los avisos de grupos", async () => {
-  await toggleReminders("a", [], true);
+it("activa ambos calendarios por defecto y permite silenciarlos por cuenta", async () => {
+  expect(await hasReminders("a")).toBe(true);
   native.replace.mockClear();
   await replaceServiceAlarms("a", []);
-  expect(native.replaceServices).not.toHaveBeenCalled();
+  expect(native.replaceServices).toHaveBeenCalledWith("a", []);
   await toggleReminders("a", [], true, []);
   expect(await hasReminders("a", true)).toBe(true);
-  expect(await hasReminders("b", true)).toBe(false);
+  expect(await hasReminders("b", true)).toBe(true);
   await toggleReminders("a", [], false, []);
   expect(await hasReminders("a", true)).toBe(false);
   expect(await hasReminders("a")).toBe(true);

@@ -17,7 +17,7 @@ const pref = "due-reminders";
 const subscriptions = "subscription-reminders";
 export async function hasReminders(user: string, services = false) {
   return (
-    !!native && (await readText(user, services ? subscriptions : pref)) === "on" && (await native.enabled())
+    !!native && (await readText(user, services ? subscriptions : pref)) !== "off" && (await native.enabled())
   );
 }
 export async function replaceReminders(user: string, groups: PanelGroup[]) {
@@ -25,7 +25,7 @@ export async function replaceReminders(user: string, groups: PanelGroup[]) {
   await native.replace(user, reminderTimes(groups, Date.now()));
 }
 export async function replaceServiceAlarms(user: string, plans: Renewal[]) {
-  if (!native?.replaceServices || (await readText(user, subscriptions)) !== "on") return;
+  if (!native?.replaceServices || !(await hasReminders(user, true))) return;
   await native.replaceServices(user, subscriptionAlarms(plans, Date.now()));
 }
 export async function toggleReminders(user: string, groups: PanelGroup[], on: boolean, plans?: Renewal[]) {
@@ -39,7 +39,7 @@ export async function toggleReminders(user: string, groups: PanelGroup[], on: bo
   }
   if (plans) await native.replaceServices?.(user, on ? subscriptionAlarms(plans, Date.now()) : []);
   else await native.replace(user, on ? reminderTimes(groups, Date.now()) : []);
-  await writeText(user, plans ? subscriptions : pref, on ? "on" : null);
+  await writeText(user, plans ? subscriptions : pref, on ? "on" : "off");
   return true;
 }
 

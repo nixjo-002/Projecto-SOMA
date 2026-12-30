@@ -1,3 +1,4 @@
+import { prepareNotices } from "../member/noticePermission";
 import {
   history,
   eventLabels,
@@ -113,10 +114,11 @@ export function AdminInbox({ session, visit }: { session: Session; visit: (n: No
   }, [session]);
   useEffect(() => {
     live.current = true;
+    void prepareNotices(true).catch(() => {});
     void Promise.all([readText(user, read), readText(user, pref)]).then(([done, alerts]) => {
       if (!live.current) return;
       mark(list(done));
-      enabled.current = list(alerts);
+      enabled.current = alerts === null ? Object.keys(labels) : list(alerts);
       choose(enabled.current);
       void load();
     });

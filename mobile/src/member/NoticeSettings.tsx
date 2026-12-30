@@ -1,36 +1,72 @@
+import { enabled as enabledTopics } from "./localNotices";
 import { configureBackground, optedIn } from "./backgroundNotices";
-import { useState } from "react";
-import { Switch, Text } from "react-native";
+import { useEffect, useState } from "react";
+import { AppState, Linking, Platform, Switch, Text } from "react-native";
 import * as Notifications from "expo-notifications";
 import { brand } from "../brand";
 import { readPreference, writeText } from "../offline/files";
 import { Card, Row, s } from "./ui";
-import { Chips } from "./finance/kit";
+import { Chips, GhostButton } from "./finance/kit";
 import { schedules, silent } from "./noticeHistory";
+
+function AndroidPermission() {
+  const [blocked, set] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    let live = true;
+    const check = () =>
+      void Notifications.getPermissionsAsync()
+        .then((p) => {
+          if (live) set(!p.granted);
+        })
+        .catch(() => {});
+    check();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => {
+      live = false;
+      listener.remove();
+    };
+  }, []);
+  if (!blocked) return null;
+  return (
+    <Card>
+      <Text style={s.label}>Android tiene los avisos bloqueados</Text>
+      <GhostButton
+        label="Abrir ajustes de Android"
+        onPress={() => void Linking.openSettings().catch(() => {})}
+      />
+    </Card>
+  );
+}
 
 export function QuietHours({ user }: { user: string }) {
   const [value, change] = useState(() => readPreference(user, "quiet-hours") ?? "off");
   const [error, fail] = useState(false);
   return (
-    <Card>
-      <Text style={s.label}>Silencio nocturno</Text>
-      <Chips
-        items={schedules}
-        selected={value}
-        onPick={(next) => {
-          void writeText(user, "quiet-hours", next)
-            .then(() => {
-              change(next);
-              fail(false);
-            })
-            .catch(() => fail(true));
-        }}
-      />
-      <Text style={s.small}>
-        Según la hora del teléfono. Los avisos locales se quedan en la bandeja durante ese horario.
-      </Text>
-      {error && <Text style={s.fine}>No se pudo guardar el horario.</Text>}
-    </Card>
+    <>
+      <AndroidPermission />
+      <Card>
+        <Text style={s.label}>Silencio nocturno</Text>
+        <Chips
+          items={schedules}
+          selected={value}
+          onPick={(next) => {
+            void writeText(user, "quiet-hours", next)
+              .then(() => {
+                change(next);
+                fail(false);
+              })
+              .catch(() => fail(true));
+          }}
+        />
+        <Text style={s.small}>
+          Según la hora del teléfono. Los avisos locales se quedan en la bandeja durante ese horario.
+        </Text>
+        {error && <Text style={s.fine}>No se pudo guardar el horario.</Text>}
+      </Card>
+    </>
   );
 }
 export function isQuiet(user: string) {
@@ -51,14 +87,7 @@ export function ModuleSwitches({
   changed?: (enabled: string[]) => void;
 }) {
   const key = "alerts-" + scope + "-enabled";
-  const [enabled, set] = useState<string[]>(() => {
-    try {
-      const raw: unknown = JSON.parse(readPreference(user, key) ?? "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch {
-      return [];
-    }
-  });
+  const [enabled, set] = useState(() => enabledTopics(user, scope));
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   async function toggle(topic: string, on: boolean) {
@@ -136,8 +165,7 @@ export function BackgroundSwitch({ user }: { user: string }) {
         />
       </Row>
       <Text style={s.small}>
-        Elige abajo qué recibir. Android revisará las novedades periódicamente con conexión. Pueden tardar en
-        llegar.
+        Android revisa las novedades periódicamente cuando hay conexión. Los avisos pueden tardar en llegar.
       </Text>
       {!!error && <Text style={s.fine}>{error}</Text>}
     </Card>
