@@ -1,3 +1,4 @@
+import {mobileCapital,capitalWrites} from './mobileCapital';
 import {mobileReports,reportRead,reportWrite} from './mobileReports';
 import { mobilePortfolio } from './mobilePortfolio';
 import { mobileActivities } from './mobileActivities';
@@ -898,10 +899,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       return json({ message: 'Operación no disponible.' }, 404);
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
-        && parts[3] === 'reports' && parts.length === 5) {
+        && (parts[3] === 'reports' || parts[3] === 'capital') && parts.length === 5) {
+      const capital = parts[3] === 'capital';
       const action = parts[4];
-      const list = reportRead.includes(action);
-      if (!(list && request.method === 'GET') && !(request.method === 'POST' && reportWrite.includes(action)))
+      const list = capital ? action === "summary" : reportRead.includes(action);
+      if (!(list && request.method === 'GET') && !(request.method === 'POST' && (capital ? capitalWrites : reportWrite).includes(action)))
         return json({ message: 'Operación no disponible.' }, 405);
       let input: unknown = {};
       if (!list) {
@@ -915,7 +917,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         if (!input || typeof input !== 'object' || Array.isArray(input)) return json({message:'Revisa el reporte.'},400);
       }
       const group: Group = await upstream('/groups/' + parts[2]);
-      const result = await mobileReports(group, action, input as Record<string,unknown>, upstream);
+      const result = capital ? await mobileCapital(group, action, input as Record<string,unknown>, upstream, claims.role === 'admin') : await mobileReports(group, action, input as Record<string,unknown>, upstream);
       return json(result.data, result.status);
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])

@@ -1,3 +1,4 @@
+import { NativeCapital } from "../manage/NativeCapital";
 import { NativeReports } from "../manage/NativeReports";
 import { NativePortfolio } from "../manage/NativePortfolio";
 import { NativeTools } from "../manage/NativeTools";
@@ -84,11 +85,12 @@ export default function AdminWorkspace({
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
+  const capital = location?.tab === "capital" ? location.group : undefined;
   const reports = nativeReportSlug(location);
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -148,6 +150,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {capital && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={onSessionEnd} />}
       {reports && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={navigate} end={onSessionEnd} />}
       {portfolio && <NativePortfolio key={session.sessionId + location!.path} session={session} slug={portfolio} review={location!.review} end={onSessionEnd} />}
       {tools && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={navigate} end={onSessionEnd} />}

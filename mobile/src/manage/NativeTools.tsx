@@ -17,7 +17,7 @@ const tools = {
   fees: ["Revisar aportes", "wallet-outline"],
   admin: ["Cuotas de gestión", "briefcase-outline"],
   activity: ["Actividades del grupo", "balloon-outline"],
-  capital: ["Consultar capital", "stats-chart-outline"],
+  capital: ["Capital y fondos", "stats-chart-outline"],
   history: ["Historial de pagos", "receipt-outline"],
   events: ["Eventos y alertas", "notifications-outline"],
 } as const;

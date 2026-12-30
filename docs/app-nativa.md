@@ -303,9 +303,16 @@ inversiones y retiros. Resultados, conciliación, simulación de intereses y ges
 de salidas por responsable se abren dentro de la app. El cierre anual conserva
 su pantalla web en `?tab=reportes&view=closeout`.
 
+**Capital y fondos.** Desde Caja → Herramientas, los grupos con bolsas abren
+NativeCapital. El periodo se conserva al volver a Caja. El libro del grupo
+proporciona los saldos por fondo y socio, y el detalle de préstamos y actividades
+reutiliza LoanFundingDetail. Los retiros admiten entregas parciales hasta el menor
+entre saldo libre y pendiente. Solo la administración de SOMA puede cambiar los
+ajustes. Un ciclo con cierre aprobado queda en consulta en este panel.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
 incluyen usuarios, gestión de grupos, miembros, cierre anual,
-capital, configuración y administración personal. La vista previa del sitio de un negocio
+configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
 

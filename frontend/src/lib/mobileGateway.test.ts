@@ -1095,6 +1095,24 @@ describe('herramientas nativas de Caja', () => {
     const url = path + suffix;
     return mobileGateway(request(url, token('admin-id', role)), url.split('/'));
   };
+  it.each(['admin', 'user'])('abre Capital del grupo en la sesión de %s', async role => {
+    const books = { enabled: true, cycleYear: 2026, members: [], ventures: [] };
+    for (const value of [{ active: true }, group, books, { enabled: true }, [], []])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const response = await load('capital/summary', role);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ books, deposits: [], withdrawals: [] });
+    expect(fetchMock.mock.calls.slice(2).map(call => call[0])).toEqual([
+      '/capital/group/group-1', '/extra-savings/group/group-1/settings',
+      '/extra-savings/group/group-1/withdrawals', '/extra-savings/group/group-1/deposits',
+    ]);
+  });
+  it('omite ahorro y retiros cuando el grupo no utiliza bolsas', async () => {
+    for (const value of [{ active: true }, group, { enabled: false, cycleYear: 2026 }])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    expect(await (await load('capital/summary')).json()).toEqual({ books: { enabled: false, cycleYear: 2026 } });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
   it.each(['admin', 'user'])('aplica permisos y respeta el año configurado para %s', async role => {
     for (const data of [{ active: true }, { ...group, capital_books: true, modules_config: { fees: { enabled: true } } },
       { systemTime: '2025-12-31T12:00:00Z' }]) fetchMock.mockResolvedValueOnce(Response.json(data));
