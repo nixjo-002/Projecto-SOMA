@@ -1,3 +1,4 @@
+import { ModuleHeader } from "../../../components/ModuleHeader";
 import { Renewals } from "../../../member/Renewals";
 
 import { MascotOptions } from "../../../components/SomaMascot";
@@ -142,9 +143,7 @@ export default function MemberProfileScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
-      <View style={[st.top, { paddingTop: insets.top + 8 }]}>
-        <Text accessibilityRole="header" style={st.heading}>Mi perfil</Text>
-      </View>
+      <ModuleHeader top={insets.top} section="SOMA" title="Mi perfil" icon="person-outline" />
       {!profile ? (
         <Loading error={offline ? "Tu perfil se ve con internet." : error} onRetry={offline ? undefined : () => void load()} />
       ) : (
@@ -464,8 +463,6 @@ function PasswordSheet({ profile, onClose, onDone }: { profile: ProfileView; onC
 }
 
 const st = StyleSheet.create({
-  top: { backgroundColor: brand.forest, paddingHorizontal: 12, paddingBottom: 12 },
-  heading: { fontFamily: display, fontSize: 22, color: "#FFFFFF", lineHeight: 44, marginLeft: 6 },
   avatarRing: { borderRadius: 60, borderWidth: 4, borderColor: "rgba(201,162,74,0.45)" },
   pencil: { position: "absolute", right: -4, bottom: -4, width: 34, height: 34, borderRadius: 17, backgroundColor: brand.gold, alignItems: "center", justifyContent: "center" },
   hello: { fontFamily: display, fontSize: 30, color: "#FFFFFF", textAlign: "center" },

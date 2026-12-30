@@ -2,7 +2,7 @@ import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBar } from "../../../components/ModuleBar";
 import React from "react";
 import { Text, useWindowDimensions, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -30,6 +30,8 @@ export default function GroupLayout() {
 
 function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | null }) {
   const insets = useSafeAreaInsets();
+  const path = usePathname();
+  const current = tabs.find(tab => path === `/socio/${slug}/${tab.name}`);
   const { width, fontScale } = useWindowDimensions();
   const [accounts, options] = React.useState<AccountChoice[]>([]);
   const [selected, choose] = React.useState<AccountChoice | null>(initial);
@@ -40,7 +42,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
     <MemberGroupSlug.Provider value={slug}>
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
-      <ModuleHeader top={insets.top} section="SOMA" title="Mi grupo"
+      <ModuleHeader top={insets.top} section="Mi grupo" title={current?.name === "grupo" ? "Resumen del grupo" : current?.title ?? "Inicio"}
         back={{ label: "Volver al panel", onPress: () => router.canGoBack() ? router.back() : router.replace("/socio") }}
         actions={width / fontScale >= 400 && accounts.length === 1 && accounts[0].label.length <= 12 && (!selected || selected.id === accounts[0].id) ? (
           <View style={{ flexDirection: "row", flexShrink: 1, backgroundColor: brand.forestDeep, borderRadius: 24, padding: 3 }}>

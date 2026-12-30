@@ -1,45 +1,40 @@
 import { NoticeDetail } from "../../../member/NoticeDetail";
 import { FineReceipt } from "../../../member/FineReceipt";
 import { FineLinks } from "../../../member/LoanFine";
-import { PaymentDue } from "../../../member/PaymentDetails";
+import { SomaMascot } from "../../../components/SomaMascot";
 import { MemberReceipts } from "../../../member/MemberReceipts";
-import { JanuaryCard } from "../../../member/JanuaryCard";
 import React, { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../../../brand";
 import { useMemberGroup } from "../../../member/useMemberGroup";
 import { longDay, money, monthLong, monthShort, periodName, shortDay } from "../../../member/format";
-import { Card, Dot, Empty, Row, Screen, s as ui } from "../../../member/ui";
+import { BigMoney, Eyebrow, Card, Dot, Empty, Row, Screen, s as ui } from "../../../member/ui";
 import { ErrorBanner, OfflineBanner, Loading, STATE_COLOR, STATE_LABEL } from "../../../member/parts";
 import { type ChargeLine, type MemberGroupView, type MonthState } from "../../../member/types";
 import Tap from "../../../components/Tap";
 
 // Pagos: su año mes a mes, lo que falta pagar (atrasado primero, cada multa explicada) y lo pagado.
 export default function MemberPayments() {
+  const { payment } = useLocalSearchParams<{ payment?: string }>();
+  return <PaymentScreen key={payment || "overview"} initialTab={payment ? "paid" : "due"} />;
+}
+
+function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
   const { data, savedAt, error, refreshing, refresh } = useMemberGroup();
-  const [tab, setTab] = useState<"due" | "paid">("due");
+  const [tab, setTab] = useState(initialTab);
   const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
   if (!data) return <Loading error={error} onRetry={refresh} />;
+  const january = data.january;
+  const splitJanuary = january && january.pending > 0 && !data.due.overdueTotal &&
+    data.due.groups.filter(group => group.lines.some(line => line.period === january.period)).length > 1;
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
-      {!data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
-      {data.january && data.january.pending > 0 && !data.due.overdueTotal ? (
-        <JanuaryCard data={data} />
-      ) : data.due.groups[0] ? (
-        <PaymentDue due={data.due.groups[0]} today={data.today} />
-      ) : null}
-      {!data.selectedAccount && <MemberReceipts key={data.group.id} data={data} refresh={refresh} />}
-      <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
-        style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
-        <Ionicons name="calendar-outline" size={22} color={brand.forest} />
-        <Text style={[ui.label, { flex: 1 }]}>Calendario de pagos · {data.year}</Text>
-        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
-      </Tap>
-      {expanded && <YearCard data={data} selected={month} onSelect={(i) => setMonth(month === i ? null : i)} />}
+      {tab === "paid" && !data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
       <View style={st.segment} accessibilityRole="tablist">
         {(["due", "paid"] as const).map((key) => (
           <Tap key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)} style={[st.segmentItem, tab === key && st.segmentActive]}>
@@ -47,7 +42,26 @@ export default function MemberPayments() {
           </Tap>
         ))}
       </View>
-      {tab === "due" ? <DueList key={data.selectedAccount??"mine"} data={data} offline={!!savedAt} /> : <PaidList data={data} />}
+      <Tap accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        style={[ui.row, { minHeight: 48, paddingHorizontal: 6 }]}>
+        <Ionicons name="calendar-outline" size={22} color={brand.forest} />
+        <Text style={[ui.label, { flex: 1 }]}>Calendario de pagos · {data.year}</Text>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={brand.forest} />
+      </Tap>
+      {expanded && <YearCard data={data} selected={month} onSelect={(i) => setMonth(month === i ? null : i)} />}
+      {tab === "due" && splitJanuary && (
+        <Text style={ui.text}>Enero suma {money(january.pending)} en varios vencimientos, incluido el adelanto de diciembre.</Text>
+      )}
+      {tab === "due" && (
+        data.due.groups[0] ? (
+          <DueCard group={data.due.groups[0]} today={data.today} offline={!!savedAt} first />
+        ) : <Empty pose="ok" title="Estás al día" text="No tienes pagos pendientes en este grupo." />
+      )}
+      {tab === "paid" && <PaidList data={data} />}
+      {!data.selectedAccount && <MemberReceipts key={data.group.id} data={data} refresh={refresh} />}
+      {tab === "due" && data.due.groups.slice(1).map(group => (
+        <DueCard key={group.key} group={group} today={data.today} offline={!!savedAt} />
+      ))}
     </Screen>
   );
 }
@@ -134,28 +148,28 @@ function LineRow({ line, showDue }: { line: ChargeLine; showDue: boolean }) {
   );
 }
 
-function DueList({ data, offline }: { data: MemberGroupView; offline:boolean }) {
-  if (data.due.groups.length === 0) return <Empty pose="ok" title="No tienes nada por pagar" text="Estás al día con todo lo de este grupo." />;
+function DueCard({ group, today, offline, first }: {
+  group: MemberGroupView["due"]["groups"][number]; today: string; offline: boolean; first?: boolean;
+}) {
+  const title = group.overdue ? "Pagos atrasados" : group.dueDay === today ? "Vence hoy"
+    : group.dueDay ? "Vence el " + longDay(group.dueDay, today) : "Pendiente";
   return (
-    <>
-      {data.due.groups.map((group) => (
-        <Card key={group.key} style={group.overdue ? { borderWidth: 1.5, borderColor: "#F2C4BC" } : undefined}>
-          <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-            <Row style={{ flex: 1 }}>
-              {group.overdue ? <Ionicons name="alert-circle" size={20} color="#C2412D" /> : <Ionicons name="calendar-outline" size={20} color={brand.forest} />}
-              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{group.overdue ? "Atrasado" : `Vence el ${longDay(group.dueDay!, data.today)}`}</Text>
-            </Row>
-            <Text style={st.total}>{money(group.total)}</Text>
-          </Row>
-          {group.lines.map((line) => (
-            <View key={line.id}>
-              <LineRow line={line} showDue={group.overdue} />
-              {(line.fine > 0 || line.concept === "fine") && <FineLinks lines={[line]} today={data.today} offline={offline} compact />}
-            </View>
-          ))}
-        </Card>
+    <Card style={group.overdue ? { borderWidth: 1.5, borderColor: "#F2C4BC" } : undefined}>
+      <Row>
+        {group.overdue && <Ionicons name="alert-circle" size={22} color="#C2412D" />}
+        <View style={{ flex: 1, gap: 6 }}>
+          <Eyebrow>{title}</Eyebrow>
+          {first && <BigMoney value={group.total} size={36} />}
+        </View>
+        {first ? !group.overdue && <SomaMascot pose="calendar" size={62} /> : <Text style={st.total}>{money(group.total)}</Text>}
+      </Row>
+      {group.lines.map(line => (
+        <View key={line.id}>
+          <LineRow line={line} showDue={group.overdue} />
+          {(line.fine > 0 || line.concept === "fine") && <FineLinks lines={[line]} today={today} offline={offline} compact />}
+        </View>
       ))}
-    </>
+    </Card>
   );
 }
 

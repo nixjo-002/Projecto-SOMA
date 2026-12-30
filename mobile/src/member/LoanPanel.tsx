@@ -29,6 +29,7 @@ export function LoanPanel({
   account: string;
   offline: boolean;
 }) {
+  const [showInterest, setShowInterest] = useState(false);
   const totals = loanTotals(data.loans);
   const late = loanArrears(data.loans);
   const mixed = data.loans.some(
@@ -46,7 +47,7 @@ export function LoanPanel({
         </Text>
         <Text style={s.heroText}>
           {late.known
-            ? "Saldo total de préstamos"
+            ? totals.balance + late.fine > 0 ? "Total por pagar" : "Préstamos pagados"
             : "Saldo de préstamos sin multas"}
         </Text>
         <BigMoney
@@ -58,7 +59,7 @@ export function LoanPanel({
         <Row>
           {[
             [
-              mixed ? "Saldo combinado" : "Capital",
+              mixed ? "Saldo combinado" : "Capital pendiente",
               mixed ? totals.balance : totals.capital,
             ],
             [mixed ? "Interés desglosado" : "Interés pendiente", totals.future],
@@ -86,44 +87,30 @@ export function LoanPanel({
             conocer el interés total.
           </Text>
         </Card>
-      ) : (
+      ) : totals.projected > 0 ? (
         <Card>
-          <Row>
+          <Tap accessibilityRole="button" accessibilityState={{ expanded: showInterest }}
+            onPress={() => setShowInterest(value => !value)} style={[s.row, { minHeight: 48 }]}>
             <Ionicons name="trending-up" size={22} color={brand.forest} />
-            <Text style={[s.title, { flex: 1 }]}>Intereses del ciclo</Text>
-          </Row>
-          <Text style={s.text}>Tus préstamos aportarían al grupo</Text>
-          <BigMoney value={totals.projected} size={32} />
-          <Bar
-            pct={pct}
-            height={10}
-            color={brand.forest}
-            track={brand.goldSoft}
-          />
-          <Row>
-            {(["Pagados", "Por pagar"] as const).map((label, i) => (
-              <View key={label} style={{ flex: 1, gap: 3 }}>
-                <Row>
-                  <View
-                    style={[
-                      st.dot,
-                      { backgroundColor: i ? brand.goldSoft : brand.forest },
-                    ]}
-                  />
-                  <Text style={s.small}>{label}</Text>
-                </Row>
-                <Text style={st.value}>
-                  {money(i ? totals.future : totals.paid)}
-                </Text>
-              </View>
-            ))}
-          </Row>
-          <Text style={s.small}>
-            Proyección si se cumple el calendario actual. El reparto que recibe
-            la cuenta se calcula por separado.
-          </Text>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={s.label}>Intereses del ciclo</Text>
+              <Text style={s.small}>{money(totals.paid)} pagados de {money(totals.projected)}</Text>
+            </View>
+            <Ionicons name={showInterest ? "chevron-up" : "chevron-down"} size={22} color={brand.forest} />
+          </Tap>
+          <Bar pct={pct} height={6} color={brand.forest} track={brand.goldSoft} />
+          {showInterest && (
+            <>
+              <Line label="Intereses pagados" value={totals.paid} />
+              <Line label="Incluidos en el saldo pendiente" value={totals.future} />
+              <Text style={s.small}>
+                Si cumples el calendario actual, tus préstamos aportarán {money(totals.projected)} en intereses al grupo.
+                El reparto que te corresponde se calcula por separado.
+              </Text>
+            </>
+          )}
         </Card>
-      )}
+      ) : null}
       {loans.map((loan, i) => (
         <LoanDetail
           key={loan.id}
@@ -225,8 +212,7 @@ function LoanDetail({
       >
         <View style={{ flex: 1, gap: 4 }}>
           <Eyebrow>
-            {done ? "Finalizado" : late.count ? "En mora" : "Activo"} · {count}{" "}
-            cuotas
+            {done ? "Finalizado" : late.count ? "En mora" : "Activo"} · {count} {count === 1 ? "cuota" : "cuotas"}
           </Eyebrow>
           <Text style={s.title}>Préstamo de {money(l.original)}</Text>
           <Text style={s.small}>
@@ -519,8 +505,6 @@ const st = StyleSheet.create({
   },
   divider: { height: 1, backgroundColor: "#FFFFFF40", marginVertical: 8 },
   light: { fontFamily: display, color: "white", fontSize: 20 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  value: { fontSize: 18, color: brand.forestDeep, fontFamily: display },
   band: {
     flexDirection: "row",
     alignItems: "center",
