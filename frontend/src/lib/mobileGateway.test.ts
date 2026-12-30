@@ -1316,3 +1316,29 @@ describe('cartera administrativa nativa', () => {
     expect((await mobileGateway(request(queue),queue.split('/'))).status).toBe(403);
   });
 });
+
+describe('reloj de administración', () => {
+  const path = ['manage', 'clock'];
+  const send = (body: object) => mobileGateway(new Request(request('manage/clock', token('owner', 'admin')), {
+    method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token('owner', 'admin') },
+  }), path);
+  const expected = { expectedOffset: 0, expectedSimulated: false };
+  it('no permite entrar con una cuenta de socio', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ active: true }));
+    expect((await mobileGateway(request('manage/clock'), path)).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('exige una fecha real o la restauración explícita', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    for (const body of [expected, { ...expected, targetDate: '2027-02-29T05:00:00.000Z' }, { targetDate: null }]) {
+      expect((await send(body)).status).toBe(400);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it.each([null, '2027-01-01T05:00:00.000Z'])('envía solo la revisión y la hora %s', async (targetDate) => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    expect((await send({ ...expected, targetDate, other: true })).status).toBe(200);
+    expect(fetchMock.mock.calls[1][0]).toBe('/time');
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ ...expected, targetDate });
+  });
+});

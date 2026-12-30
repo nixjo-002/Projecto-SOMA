@@ -346,9 +346,16 @@ La API `manage/directory` solo acepta administradores de SOMA. Comprueba las
 versiones de las cuentas antes de ejecutar los cambios y mantiene las reglas
 financieras de los servicios existentes.
 
-**Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen el reloj de simulación
-y administración personal. La vista previa del sitio de un negocio
+**Reloj global.** El menú de administración y el acceso `/admin?mobileAction=clock`
+abren el mismo panel nativo. Las horas se introducen en UTC−5. La app consulta
+el reloj al abrir el panel y al volver al primer plano. El administrador ve
+un indicador mientras la simulación está activa. El servidor verifica el desfase
+anterior antes de guardar y cambia su reloj solo tras persistir la configuración.
+La simulación afecta a las funciones que consultan ese reloj. Las operaciones
+siguen siendo efectivas y restaurar la hora real no las deshace.
+
+**Alcance pendiente.** La administración personal sigue usando `ManagementView.native`.
+La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
 

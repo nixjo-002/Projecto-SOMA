@@ -11,6 +11,8 @@ import { nativeClosing,
   samePanel,
   validManagementPath,
 } from "../management";
+import { NativeClock } from "../manage/NativeClock";
+import { clockPath } from "../manage/clock";
 import { NativeClosing } from "../manage/NativeClosing";
 import { NativeUsers } from "../manage/NativeUsers";
 import { NativeSettings } from "../manage/NativeSettings";
@@ -68,6 +70,9 @@ export default function AdminWorkspace({
     observed || apiOrigin + target,
     apiOrigin,
   );
+  const [simulated, indicate] = useState(false);
+  const [clockReturn, rememberClock] = useState("/admin/groups");
+  const clock = location?.path === clockPath;
   const [more, setMore] = useState(false);
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
@@ -76,6 +81,7 @@ export default function AdminWorkspace({
   const [page, setPage] = useState({ target, revision: 0 });
   function navigate(path: string) {
     if (samePanel(location, path)) { setMore(false); return; }
+    if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
@@ -98,7 +104,7 @@ export default function AdminWorkspace({
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = clock || !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -133,11 +139,12 @@ export default function AdminWorkspace({
   return (
     <View style={s.fill}>
       <ManagementHeader title={title}
-        section={location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
+        section={simulated ? "Simulación activa" : location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
         back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: toolBack ?? (() => navigate(backPath)) } : undefined}
         members={loans && activeTab !== "overview" ? () => navigate(groupPath(slug!, "overview")) : undefined}
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
+      <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
       {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
@@ -210,8 +217,8 @@ export default function AdminWorkspace({
             />
             <MenuItem
               icon="time-outline"
-              label="Reloj global"
-              onPress={() => navigate("/admin?mobileAction=clock")}
+              label={simulated ? "Reloj global · Simulación activa" : "Reloj global"}
+              onPress={() => navigate(clockPath)}
             />
             <MenuItem
               icon="search-outline"

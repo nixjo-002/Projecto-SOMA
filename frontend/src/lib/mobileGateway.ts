@@ -205,6 +205,27 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts.length === 2 && parts[0] === 'manage' && parts[1] === 'clock') {
+      if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
+      if (request.method === 'GET') return json(await upstream('/time', { cache: 'no-store' }));
+      if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);
+      try {
+        const body = await readJsonLimited(request, 512) as Record<string, unknown> | null;
+        const target = body?.targetDate;
+        if (!Number.isSafeInteger(body?.expectedOffset) || typeof body?.expectedSimulated !== 'boolean' ||
+          (target !== null && (typeof target !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(target) ||
+            !Number.isFinite(Date.parse(target)) || new Date(target).toISOString() !== target))) {
+          return json({ message: 'Revisa la fecha y la hora.' }, 400);
+        }
+        return json(await upstream('/time', { method: 'POST', body: JSON.stringify({
+          targetDate: target, expectedOffset: body.expectedOffset, expectedSimulated: body.expectedSimulated,
+        }) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts.length === 5 && parts[0] === 'manage' && parts[1] === 'groups' &&
         /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && parts[3] === 'closing') {
       const action = parts[4];
