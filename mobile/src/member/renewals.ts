@@ -1,4 +1,8 @@
 export type Renewal = {
+  webQuote?: import("../businessPricing").WebQuote | null;
+  webUntil?: string | null;
+  webChange?: string | null;
+  upgradeEnd?: string | null;
   trial?: number | null;
   promo?: number;
   promoEnd?: string | null;
@@ -49,7 +53,7 @@ export function renewalRequest(p: Renewal, reference: string, proof: string) {
 
 export function showRenewal(p: Renewal) {
   if (p.previous === "0") return p.pending || !!p.reason;
-  return p.pending || p.renewed || (!p.paused && p.days <= (p.reminder ?? 7));
+  return p.pending || !!(p.reason && p.upgradeEnd) || p.renewed || (!p.paused && p.days <= (p.reminder ?? 7));
 }
 
 export function canSubmit(p: Renewal) {

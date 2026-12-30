@@ -1,3 +1,4 @@
+import { WebOption } from "../components/WebOption";
 import { ServicePlans } from "./ServicePlans";
 import { ServiceClients, ServiceIcon } from "./ServiceClients";
 import React, { useEffect, useRef, useState } from "react";
@@ -335,10 +336,12 @@ function Details({
       {proof ? (
         <>
           <Text style={s.title}>
-            {proof.enrollment ? "Alta" : "Renovación"} · {title(proof.plan)} · {money(proof.cents)}
+            {proof.upgradeEnd ? "Web proporcional" : proof.enrollment ? "Alta" : "Renovación"} ·{" "}
+            {title(proof.plan)} · {money(proof.cents)}
           </Text>
           <Text style={s.text}>
-            {term(proof.months)} · Ref. {proof.reference}
+            {proof.upgradeEnd ? "Vence el " + date(proof.upgradeEnd) : term(proof.months)} · Ref.{" "}
+            {proof.reference}
           </Text>
           {photo ? (
             <Image
@@ -362,8 +365,9 @@ function Details({
                 title(proof.plan) +
                   " · " +
                   money(proof.cents) +
-                  " por " +
-                  term(proof.months) +
+                  (proof.upgradeEnd
+                    ? " · Web hasta el " + date(proof.upgradeEnd)
+                    : " por " + term(proof.months)) +
                   "\nRef. " +
                   proof.reference +
                   "\nSe registrará el pago y se habilitará el servicio.",
@@ -524,10 +528,23 @@ function Details({
                 ) : service === "personal" && user?.personal ? (
                   <Text style={s.small}>Perfil personal habilitado previamente.</Text>
                 ) : null}
+                {last?.webUntil && last.webUntil > data.today && (
+                  <Text style={s.label}>Web se ocultará el {date(last.webUntil)}. Gestión continúa.</Text>
+                )}
                 {pending ? (
                   <PrimaryButton label="Ver comprobante pendiente" onPress={() => review(pending)} />
                 ) : (
                   <>
+                    {last?.webQuote && (
+                      <WebOption
+                        key={last.id}
+                        admin={id}
+                        previous={last.id}
+                        quote={last.webQuote}
+                        busy={busy}
+                        confirm={confirm}
+                      />
+                    )}
                     {paymentOptions(plans, data.today, last).map((p) => (
                       <View key={p.code} style={{ gap: 6 }}>
                         <PrimaryButton
@@ -604,13 +621,17 @@ function Details({
                 detail={
                   date(x.recordedOn) +
                   " · " +
-                  (x.action === "payment"
-                    ? x.reference
-                    : x.action === "courtesy"
-                      ? "Cortesía"
-                      : x.action === "pause"
-                        ? "Pausa"
-                        : "Reanudación") +
+                  (x.webChange === "cancel"
+                    ? "Baja de Web programada"
+                    : x.webChange === "restore"
+                      ? "Baja de Web anulada"
+                      : x.action === "payment"
+                        ? (x.webChange === "upgrade" ? "Web proporcional · " : "") + x.reference
+                        : x.action === "courtesy"
+                          ? "Cortesía"
+                          : x.action === "pause"
+                            ? "Pausa"
+                            : "Reanudación") +
                   (x.trial
                     ? " · " + x.reason
                     : x.discount

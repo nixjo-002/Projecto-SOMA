@@ -150,7 +150,10 @@ export function ServiceClients({
                         <View style={{ flex: 1 }}>
                           <Text style={s.label}>Revisar {money(p.cents)}</Text>
                           <Text style={s.small}>
-                            {data.plans.find((x) => x.code === p.plan)?.title ?? p.plan} · Ref. {p.reference}
+                            {p.upgradeEnd
+                              ? "Web proporcional"
+                              : (data.plans.find((x) => x.code === p.plan)?.title ?? p.plan)}{" "}
+                            · Ref. {p.reference}
                           </Text>
                         </View>
                         <Ionicons name="chevron-forward" size={17} color={brand.muted} />

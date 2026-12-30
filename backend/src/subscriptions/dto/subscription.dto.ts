@@ -1,4 +1,5 @@
 import {
+  ValidateIf,
   IsBase64,
   IsOptional,
   IsIn,
@@ -16,7 +17,12 @@ export class PlanDto {
   @IsInt() @Min(1) @Max(10000000) cents: number;
   @IsInt() @Min(1) @Max(36) months: number;
 }
-export class SubscriptionDto extends PlanDto {
+class ChangeDto extends PlanDto {
+  @IsOptional() @IsIn(['upgrade', 'cancel', 'restore']) webAction?:
+    'upgrade' | 'cancel' | 'restore';
+  @IsOptional() @IsInt() @Min(0) @Max(10000000) webAmount?: number;
+}
+export class SubscriptionDto extends ChangeDto {
   @IsOptional() @IsIn([7, 14, 30]) trial?: number;
   @IsUUID() target: string;
   @IsIn(['payment', 'pause', 'resume', 'courtesy']) action:
@@ -39,11 +45,17 @@ export class InstructionsDto {
   @IsInt() @Min(0) revision: number;
   @IsString() @MaxLength(800) instructions: string;
 }
-export class RenewalDto extends PlanDto {
+export class RenewalDto extends ChangeDto {
+  @IsOptional() @Matches(/^20\d\d-\d\d-\d\d$/) today?: string;
   @IsOptional() @IsInt() @Min(1) instructionRevision?: number;
   @Matches(/^\d{1,19}$/) previous: string;
   @IsString() @MaxLength(100) reference: string;
-  @IsBase64() @MaxLength(900000) proof: string;
+  @ValidateIf(
+    (d: RenewalDto) => d.webAction !== 'cancel' && d.webAction !== 'restore',
+  )
+  @IsBase64()
+  @MaxLength(900000)
+  proof: string;
 }
 export class ReviewDto {
   @IsUUID() id: string;

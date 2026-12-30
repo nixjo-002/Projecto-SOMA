@@ -1,3 +1,4 @@
+import { WebOption } from "../components/WebOption";
 import { useRef, useState } from "react";
 import { Image, Text } from "react-native";
 import { ServiceStore, StoreEntry, Welcome } from "./ServiceStore";
@@ -15,7 +16,9 @@ import { canSubmit, showRenewal, renewalRequest, renewalStatus, type Renewal } f
 const price = (p: Renewal) => money(p.cents) + " por " + (p.months === 1 ? "un mes" : p.months + " meses");
 
 export function Renewals({ session, home = false }: { session: Session; home?: boolean }) {
-  const { services: { data, failed, reload } } = usePanel();
+  const {
+    services: { data, failed, reload },
+  } = usePanel();
   const [browse, show] = useState(false);
   const [preview, select] = useState("");
   const [choice, choose] = useState("");
@@ -118,15 +121,15 @@ function RenewalCard({
   const [busy, setBusy] = useState(false);
   const [sent, mark] = useState(false);
   const sending = useRef(false);
-  async function send() {
+  async function send(web?: object) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     onBusy?.(true);
     fail("");
     try {
-      await api("renewals", session, renewalRequest(p, reference, proof));
-      mark(true);
+      await api("renewals", session, web ?? renewalRequest(p, reference, proof));
+      if (!web) mark(true);
       attach("");
       reload();
     } catch (e) {
@@ -187,15 +190,51 @@ function RenewalCard({
       {p.days > 7 && !p.paused && !p.pending && p.days <= (p.reminder ?? 7) && (
         <Text style={s.small}>Podrás enviar tu comprobante desde 7 días antes del vencimiento.</Text>
       )}
+      {p.webUntil && p.webUntil > today && (
+        <Text style={s.label}>
+          Web se ocultará el {p.webUntil.split("-").reverse().join("/")}. Gestión continúa.
+        </Text>
+      )}
+      {p.webQuote && !p.pending && !sent && !open && (
+        <>
+          {p.reason && p.upgradeEnd && <FormError text={"Comprobante de Web · " + p.reason} />}
+          <WebOption
+            quote={p.webQuote}
+            previous={p.previous}
+            busy={busy}
+            instructions={p.instructions}
+            instructionRevision={p.instructionRevision}
+            confirm={(title, message, body, danger) =>
+              show({
+                title,
+                message,
+                tone: danger ? "danger" : "forest",
+                actions: [
+                  { label: "Volver", tone: "cancel" },
+                  { label: "Confirmar", tone: danger ? "danger" : "primary", onPress: () => void send(body) },
+                ],
+              })
+            }
+          />
+        </>
+      )}
+      {!open && <FormError text={error} />}
       {p.pending || sent ? (
         <>
-          <Text style={s.label}>Comprobante en revisión · {terms}</Text>
+          <Text style={s.label}>
+            {p.upgradeEnd
+              ? "Web en revisión · " +
+                money(p.cents) +
+                " hasta el " +
+                p.upgradeEnd.split("-").reverse().join("/")
+              : "Comprobante en revisión · " + terms}
+          </Text>
           <GhostButton label="Actualizar estado" onPress={reload} />
         </>
       ) : (
         canSubmit(p) && (
           <>
-            {p.reason && <FormError text={"Corrige el comprobante. " + p.reason} />}
+            {p.reason && !p.upgradeEnd && <FormError text={"Corrige el comprobante. " + p.reason} />}
             {!first && <Text style={s.label}>{terms}</Text>}
             {!!p.instructions && (
               <>

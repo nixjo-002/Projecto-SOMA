@@ -11,6 +11,10 @@ export type Plan = {
   promo_end?: string | null;
 };
 export type Entry = {
+  webQuote?: import("../businessPricing").WebQuote | null;
+  webUntil?: string | null;
+  webChange?: string | null;
+  upgradeEnd?: string | null;
   id: string;
   target: string;
   plan: string;
@@ -28,6 +32,7 @@ export type Entry = {
   reference: string | null;
 };
 export type Review = {
+  upgradeEnd?: string | null;
   enrollment?: boolean;
   id: string;
   target: string;

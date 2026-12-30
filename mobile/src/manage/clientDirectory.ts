@@ -31,7 +31,10 @@ export function clientDirectory(
       const status = alert?.status ?? serviceState(data.today, e);
       return {
         service: e.service,
-        title: plans.get(e.plan)?.title ?? e.plan,
+        title:
+          e.webUntil && e.webUntil > data.today
+            ? "Gestión · Web hasta el " + e.webUntil.split("-").reverse().join("/")
+            : (plans.get(e.plan)?.title ?? e.plan),
         status,
         attention: !!alert,
         date: status === "En gracia" ? e.accessUntil : e.ends,

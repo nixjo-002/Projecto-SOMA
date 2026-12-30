@@ -27,7 +27,7 @@ export function movementList(
     const e = events.get(id);
     if (!e || e.action !== "payment" || e.service === "group") return [];
     const name = users.get(e.target) ?? "Cliente sin ficha";
-    const label = plans.get(e.plan) ?? e.plan;
+    const label = e.webChange === "upgrade" ? "Web proporcional" : (plans.get(e.plan) ?? e.plan);
     return [
       {
         key: "p/" + id,

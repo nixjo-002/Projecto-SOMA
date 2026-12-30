@@ -1,3 +1,4 @@
+import { webQuote, type BusinessRate } from './web-change';
 import { currentBusinessId } from '../businesses/business-context';
 import type { Pool } from 'pg';
 import {
@@ -21,6 +22,9 @@ const promotion = `CASE WHEN e.id IS NULL AND p.promo_end>=${today} THEN p.promo
 const stale = () =>
   new ConflictException('Los datos cambiaron. Actualiza antes de confirmar.');
 type Event = {
+  target: string;
+  webUntil: string | null;
+  webQuote?: ReturnType<typeof webQuote>;
   id: string;
   plan: string;
   action: string;
@@ -32,7 +36,7 @@ type Event = {
   cents: number;
   months: number;
 };
-const fields = `id,target,service,plan,action,starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,trial,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
+const fields = `id,target,service,plan,action,web_change AS "webChange",web_until::text AS "webUntil",starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,trial,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
 export function subscriptionPayouts(pool: Pick<Pool, 'query'>) {
   return pool.query<{
@@ -86,7 +90,7 @@ export class SubscriptionsService {
       changes,
       settings,
     ] = await Promise.all([
-      pool.query(
+      pool.query<BusinessRate>(
         "SELECT *,promo_end::text AS promo_end FROM soma_plans WHERE service <> 'group' ORDER BY cents,code",
       ),
       pool.query(
@@ -107,7 +111,7 @@ export class SubscriptionsService {
       pool.query<{ day: string }>(`SELECT ${today}::text AS day`),
       subscriptionPayouts(pool),
       pool.query(
-        `SELECT id,target,plan,reference,cents,months,submitted,previous IS NULL AS enrollment FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
+        `SELECT id,target,plan,reference,cents,months,submitted,upgrade_end::text AS "upgradeEnd",previous IS NULL AS enrollment FROM soma_renewals WHERE reviewed IS NULL ORDER BY submitted`,
       ),
       pool.query(`SELECT plan, revision, actor, before_terms AS "before", after_terms AS "after",
           (created AT TIME ZONE 'America/Guayaquil')::date::text AS day
@@ -116,6 +120,14 @@ export class SubscriptionsService {
         'SELECT instructions,revision FROM soma_payment_instructions',
       ),
     ]);
+    const histories = new Map<string, Event[]>();
+    for (const event of events.rows) {
+      if (event.plan !== 'business' && event.plan !== 'web') continue;
+      if (!histories.has(event.target)) histories.set(event.target, []);
+      histories.get(event.target)!.push(event);
+    }
+    for (const history of histories.values())
+      history[0].webQuote = webQuote(date.rows[0].day, history, plans.rows);
     return {
       settings: settings.rows[0],
       changes: changes.rows,
@@ -143,7 +155,7 @@ export class SubscriptionsService {
       .getPool()
       .query<{ today: string; previous: string; plan: string; days: number }>(
         `
- SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,
+ SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,e.web_until::text AS "webUntil",r.upgrade_end::text AS "upgradeEnd",
  CASE WHEN r.reviewed IS NULL AND r.id IS NOT NULL THEN r.cents ELSE p.cents-${promotion} END AS cents,
  CASE WHEN r.id IS NULL OR r.reviewed IS NOT NULL THEN ${promotion} ELSE 0 END AS promo,
  p.promo_end::text AS "promoEnd",
@@ -157,16 +169,35 @@ export class SubscriptionsService {
  coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
  FROM soma_plans p CROSS JOIN (SELECT instructions,revision FROM soma_payment_instructions WHERE singleton LIMIT 1) s
- LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial FROM soma_service_events
+ LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial,web_until FROM soma_service_events
  WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
- LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months FROM soma_renewals
- WHERE target=$1 AND service=p.service AND (reviewed IS NULL OR (plan=p.code AND previous IS NOT DISTINCT FROM e.id))
+ LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months,upgrade_end FROM soma_renewals
+ WHERE target=$1 AND service=p.service AND (reviewed IS NULL OR ((plan=p.code OR upgrade_end IS NOT NULL) AND previous IS NOT DISTINCT FROM e.id))
  ORDER BY (reviewed IS NULL) DESC,submitted DESC LIMIT 1) r ON true
  WHERE p.service<>'group' AND (e.id IS NULL OR e.plan=p.code)
- AND (r.id IS NULL OR r.reviewed IS NOT NULL OR r.plan=p.code)
+ AND (r.id IS NULL OR r.reviewed IS NOT NULL OR r.plan=p.code OR r.upgrade_end IS NOT NULL)
  ORDER BY p.service DESC,p.cents,p.code`,
         [target],
       );
+    const shop = rows.find(
+      (row) => row.previous !== '0' && ['business', 'web'].includes(row.plan),
+    );
+    if (shop) {
+      const pool = this.db.getPool();
+      const [rates, history] = await Promise.all([
+        pool.query<BusinessRate>(
+          "SELECT code,months,cents,revision FROM soma_plans WHERE service='business'",
+        ),
+        pool.query<Event>(
+          `SELECT ${fields} FROM soma_service_events WHERE target=$1 AND service='business' AND ends>${today} ORDER BY id DESC`,
+          [target],
+        ),
+      ]);
+      if (history.rows[0]?.id === shop.previous)
+        Object.assign(shop, {
+          webQuote: webQuote(shop.today, history.rows, rates.rows),
+        });
+    }
     // Pre-store accounts retain only modules that were actually provisioned.
     const {
       rows: [modules],
@@ -214,6 +245,7 @@ export class SubscriptionsService {
     };
   }
   async submit(target: string, d: RenewalDto) {
+    if (d.webAction) return this.changeWeb(target, target, d, true);
     const reference = d.reference.trim();
     if (!reference)
       throw new ConflictException('Indica la referencia del pago.');
@@ -300,6 +332,18 @@ export class SubscriptionsService {
       if (!result.rowCount) throw stale();
       return { ok: true };
     }
+    const upgrade = await pool.query<{ target: string }>(
+      'SELECT target FROM soma_renewals WHERE id=$1 AND reviewed IS NULL AND upgrade_end IS NOT NULL',
+      [d.id],
+    );
+    if (upgrade.rows[0])
+      return this.changeWeb(
+        actor,
+        upgrade.rows[0].target,
+        undefined,
+        false,
+        d.id,
+      );
     const {
       rows: [pending],
     } = await pool.query<SubscriptionDto>(
@@ -357,6 +401,7 @@ export class SubscriptionsService {
     return { ok: true };
   }
   async record(actor: string, d: SubscriptionDto, renewal?: string) {
+    if (d.webAction) return this.changeWeb(actor, d.target, d, false);
     const c = await this.db.getPool().connect();
     try {
       await c.query('BEGIN');
@@ -414,7 +459,7 @@ export class SubscriptionsService {
         throw new ConflictException(
           'Revisa el descuento, el motivo y la referencia.',
         );
-      if (!renewal && proof && grant)
+      if (!renewal && proof && (grant || plan.service === 'business'))
         throw new ConflictException(
           'Revisa el comprobante pendiente antes de registrar otro cobro.',
         );
@@ -452,8 +497,8 @@ export class SubscriptionsService {
         throw stale();
       const starts = grant ? (active ? last.ends : d.today) : last.starts;
       const result = await c.query<{ id: string }>(
-        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason,trial)
- VALUES ($1,$2,$3,$4,$5,coalesce($6::date,$5::date+$15::int,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason,trial,web_until)
+ VALUES ($1,$2,$3,$4,$5,coalesce($6::date,$5::date+$15::int,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
         [
           d.target,
           plan.service,
@@ -470,6 +515,9 @@ export class SubscriptionsService {
           renewal ? proof?.promo : discount,
           renewal && proof?.promo ? 'Promoción de bienvenida' : reason,
           d.trial ?? null,
+          d.plan === 'business' && last?.webUntil && last.webUntil > d.today
+            ? last.webUntil
+            : null,
         ],
       );
       if (renewal)
@@ -479,6 +527,154 @@ export class SubscriptionsService {
         );
       await c.query('COMMIT');
       return result.rows[0];
+    } catch (e) {
+      await c.query('ROLLBACK');
+      if (
+        (e as { constraint?: string }).constraint === 'soma_payment_reference'
+      )
+        throw new ConflictException('Ese comprobante ya está registrado.');
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+  private async changeWeb(
+    actor: string,
+    target: string,
+    d: SubscriptionDto | RenewalDto | undefined,
+    member: boolean,
+    approval?: string,
+  ) {
+    const image =
+      member && d?.webAction === 'upgrade' && 'proof' in d
+        ? await proofImage(d.proof)
+        : null;
+    const c = await this.db.getPool().connect();
+    try {
+      await c.query('BEGIN');
+      const rates = await c.query<BusinessRate>(
+        "SELECT code,months,cents,revision FROM soma_plans WHERE service='business' ORDER BY code FOR SHARE",
+      );
+      const owner = await c.query<{ day: string }>(
+        `SELECT ${today}::text AS day FROM users WHERE id=$1 AND closed_at IS NULL AND account_owner_id IS NULL AND NOT coalesce(is_soma,false) FOR UPDATE`,
+        [target],
+      );
+      const day = owner.rows[0]?.day;
+      if (!day) throw stale();
+      const { rows: history } = await c.query<Event>(
+        `SELECT ${fields} FROM soma_service_events WHERE target=$1 AND service='business' ORDER BY id DESC`,
+        [target],
+      );
+      const last = history[0];
+      const {
+        rows: [pending],
+      } = await c.query<{
+        id: string;
+        previous: string;
+        cents: number;
+        reference: string;
+        end: string;
+      }>(
+        `SELECT id,previous,cents,reference,upgrade_end::text AS end FROM soma_renewals WHERE target=$1 AND service='business' AND reviewed IS NULL FOR UPDATE`,
+        [target],
+      );
+      if (approval && last && last.ends <= day)
+        throw new ConflictException(
+          'El período venció. Verifica el pago con el cliente antes de rechazar el comprobante o registrar una renovación.',
+        );
+      if (!last || last.action === 'pause' || last.ends <= day) throw stale();
+      let amount = 0,
+        reference: string | null = null;
+      const kind = approval ? 'upgrade' : d?.webAction;
+      if (approval) {
+        if (
+          !pending ||
+          pending.id !== approval ||
+          pending.previous !== last.id ||
+          pending.end !== last.ends ||
+          last.plan !== 'business'
+        )
+          throw stale();
+        amount = pending.cents;
+        reference = pending.reference;
+      } else {
+        const q = webQuote(day, history, rates.rows);
+        if (
+          !d ||
+          pending ||
+          !q ||
+          q.kind !== kind ||
+          q.plan !== d.plan ||
+          d.previous !== last.id ||
+          d.today !== day ||
+          q.revision !== d.revision ||
+          q.renewal !== d.cents ||
+          q.months !== d.months ||
+          q.cents !== d.webAmount
+        )
+          throw stale();
+        if (kind === 'upgrade') {
+          amount = q.cents;
+          reference = d.reference.trim();
+          if (!reference)
+            throw new ConflictException('Indica la referencia del pago.');
+          const duplicate = await c.query(
+            'SELECT 1 FROM soma_service_events WHERE lower(reference)=lower($1) UNION ALL SELECT 1 FROM soma_renewals WHERE reviewed IS NULL AND lower(reference)=lower($1)',
+            [reference],
+          );
+          if (duplicate.rowCount)
+            throw new ConflictException('Ese comprobante ya está registrado.');
+          if (member) {
+            if (!image) throw new ConflictException('Adjunta el comprobante.');
+            const config = await c.query(
+              "SELECT 1 FROM soma_payment_instructions WHERE revision=$1 AND instructions<>'' FOR SHARE",
+              ['instructionRevision' in d ? d.instructionRevision : null],
+            );
+            if (!config.rowCount) throw stale();
+            await c.query(
+              `INSERT INTO soma_renewals(target,plan,service,previous,cents,months,grace,reference,proof,upgrade_end) VALUES($1,'web','business',$2,$3,$4,$5,$6,$7,$8)`,
+              [
+                target,
+                last.id,
+                amount,
+                last.months,
+                last.grace,
+                reference,
+                image,
+                last.ends,
+              ],
+            );
+            await c.query('COMMIT');
+            return { ok: true };
+          }
+        }
+      }
+      const upgrade = kind === 'upgrade';
+      const result = await c.query<{ id: string }>(
+        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,web_change,web_until)
+ VALUES($1,'business',$2,$3,$4,$5,$6,1,$7,$8,$9,$10,$11,$12) RETURNING id`,
+        [
+          target,
+          kind === 'cancel' ? 'business' : 'web',
+          upgrade ? 'payment' : 'change',
+          upgrade ? day : last.starts,
+          last.ends,
+          upgrade ? amount : last.cents,
+          last.months,
+          reference,
+          actor,
+          last.grace,
+          kind,
+          kind === 'cancel' ? last.ends : null,
+        ],
+      );
+      if (approval)
+        await c.query(
+          'UPDATE soma_renewals SET payment=$2,actor=$3,reviewed=now() WHERE id=$1',
+          [approval, result.rows[0].id, actor],
+        );
+      await c.query('COMMIT');
+      return { ok: true };
     } catch (e) {
       await c.query('ROLLBACK');
       if (
