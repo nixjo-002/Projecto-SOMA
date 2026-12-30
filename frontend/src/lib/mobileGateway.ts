@@ -7,7 +7,7 @@ import {mobileCapital,capitalWrites} from './mobileCapital';
 import {mobileReports,reportRead,reportWrite} from './mobileReports';
 import { mobilePortfolio } from './mobilePortfolio';
 import { mobileActivities } from './mobileActivities';
-import { adminFeePayoutConfigBody } from './apiPayloads';
+import { adminFeePayoutConfigBody, loanRequestPayload } from './apiPayloads';
 import { cycleMonths, defaultSince, deliveredTotal, nextCutDay, payoutOutstanding, payoutSegments, type AdminFeePayoutOverview } from './adminFeePayouts';
 import { cycleBalances, cycleEditor, reviewCycle } from './mobileCycle';
 import { mobileVouchers } from './mobileVouchers';
@@ -544,9 +544,17 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         }
         offeredInterest = interest;
       }
-      const createRequest = async () => json(await upstream('/loan-requests', {
-        method: 'POST', body: JSON.stringify({ groupId: id, ...pickFields(body, ['amount', 'termMonths', 'reason']) }),
-      }));
+      const createRequest = async () => {
+        const { amount, termMonths, reason } = body;
+        if (typeof amount !== 'number' || typeof termMonths !== 'number') {
+          return json({ message: 'Revisa el monto y el plazo.' }, 400);
+        }
+        if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length > 500)) {
+          return json({ message: 'El motivo debe tener como máximo 500 caracteres.' }, 400);
+        }
+        const payload = loanRequestPayload({ groupId: id, amount, termMonths, reason });
+        return json(await upstream('/loan-requests', { method: 'POST', body: JSON.stringify(payload) }));
+      };
       if (post && !action && proposed === undefined) return await createRequest();
       const info: MemberLoanRequests = await upstream('/loan-requests/mine/group/' + id);
       if (!post) return json({ eligibility: info.eligibility, requests: info.requests.map(r => ({

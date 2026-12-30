@@ -248,6 +248,38 @@ describe('operaciones de socio móvil', () => {
     expect((await send('member/requests/' + id, {}, 'admin')).status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('envía monto y plazo numéricos, conserva el motivo y toma el grupo de la ruta', async () => {
+    const reason = 'a'.repeat(500);
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ status: 'pending' }));
+    const response = await send('member/requests/' + id, {
+      amount: 100.25, termMonths: 3, reason, groupId: 'otro', userId: 'otro', interestRate: 0,
+    });
+    expect(response.status).toBe(200);
+    const [path, options] = fetchMock.mock.calls[1];
+    expect(path).toBe('/loan-requests');
+    expect(options?.method).toBe('POST');
+    expect(JSON.parse(String(options?.body))).toEqual({ groupId: id, amount: 100.25, termMonths: 3, reason });
+  });
+  it('rechaza campos inválidos sin enviar solicitudes incompletas', async () => {
+    for (const patch of [{ amount: '100' }, { termMonths: null }, { reason: 'x'.repeat(501) }, { reason: {} }]) {
+      fetchMock.mockResolvedValueOnce(Response.json({}));
+      const response = await send('member/requests/' + id, { amount: 100, termMonths: 2, ...patch });
+      expect(response.status).toBe(400);
+    }
+    expect(fetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  });
+  it('envía una propuesta vigente sin copiar sus campos al préstamo', async () => {
+    const option = { amount: 100, termMonths: 2, monthly: 55, interest: 10 };
+    const offer = { expiresAt: '2027-02-10' };
+    const eligibility = { canRequest: true, firstPeriod: '2027-01', minAmount: 1, maxAmount: 400, maxTerm: 2, interestRate: 5 };
+    for (const value of [{}, { available: true, member: { offer, options: [option] } }, { eligibility }, { status: 'pending' }])
+      fetchMock.mockResolvedValueOnce(Response.json(value));
+    const response = await send('member/requests/' + id, {
+      amount: 100, termMonths: 2, reason: ' ', proposal: { ...offer, interest: 10, monthly: 55 },
+    });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ groupId: id, amount: 100, termMonths: 2 });
+  });
   it('revalida propuesta al simular y bloquea la confirmación tras vencer', async () => {
     const option = { amount: 100, termMonths: 2, monthly: 55, interest: 10 };
     const offer = { expiresAt: '2027-02-10' };
