@@ -1,6 +1,6 @@
-import { accountOf, accrualMonths, balanceHistory, categoryKey, expensesByCategory, flowBreakdown, monthFlows, ownFlow, recentWithoutInterest, statementDays, type FlowBreakdown } from '@/components/admin/personal/statement';
+import { accountOf, accrualMonths, balanceHistory, categoryKey, expensesByCategory, flowBreakdown, monthFlows, ownFlow, statementDays, type FlowBreakdown } from '@/components/admin/personal/statement';
 import { somaFineConcept, somaFundMonths, somaFundSeries, somaFundTotals } from '@/components/admin/personal/somaFund';
-import { accountDays, accountFlows, accountItems, accountSomaFines, recentAccountItems, type AccountItem } from '@/components/admin/personal/account';
+import { accountDays, accountFlows, accountItems, accountSomaFines, type AccountItem } from '@/components/admin/personal/account';
 import type { Dashboard, GroupCashKind, Transaction } from '@/components/admin/personal/types';
 import { fromCents, toCents } from '@/utils/money';
 
@@ -111,15 +111,15 @@ function movementItem(item: AccountItem): MobileMovementItem {
   };
 }
 
-/** Como el Resumen de la web: los últimos 6 sin el interés diario, que va en una sola línea. */
+/** Los seis movimientos más recientes, incluidos los abonos diarios, en el orden del estado de cuenta. */
 function recentMovements(data: Dashboard): MobilePersonalOverview['recent'] {
   const transactions = data.transactions ?? [];
-  if (data.account_statement) {
-    const recent = recentAccountItems(accountItems(data.account_statement.rows, transactions));
-    return { wholeAccount: true, items: recent.items.map(movementItem), interest: recent.interest };
-  }
-  const recent = recentWithoutInterest(transactions);
-  return { wholeAccount: false, items: recent.rows.map((t) => personalItem(t, t.balance_after)), interest: recent.interest };
+  const statement = data.account_statement;
+  const limit = 6;
+  const items = statement
+    ? accountItems(statement.rows, transactions).slice(0, limit).map(movementItem)
+    : transactions.slice(0, limit).map((t) => personalItem(t, t.balance_after));
+  return { wholeAccount: Boolean(statement), items, interest: null };
 }
 
 export type MobileAccountStatement = {

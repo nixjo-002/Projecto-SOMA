@@ -91,6 +91,16 @@ describe('Resumen y Fondos de SOMA de Mis finanzas en la app', () => {
     expect(view.recent.wholeAccount).toBe(false);
   });
 
+  it('muestra los seis últimos abonos por separado aunque solo haya intereses', () => {
+    const transactions = Array.from({ length: 7 }, (_, i) =>
+      tx('int-' + i, '2026-12-' + (16 - i), 'income', '0.15', String(100 - i * 0.15), { interest_accrual_id: 'a' + i }),
+    );
+    const { recent } = buildMobilePersonalOverview({ ...dashboard, transactions }, '2026-12-16');
+    expect(recent.items.map((item) => item.id)).toEqual(['int-0', 'int-1', 'int-2', 'int-3', 'int-4', 'int-5']);
+    expect(recent.items[0]).toMatchObject({ categoryKey: 'bank-interest', amount: 0.15, balanceAfter: 100 });
+    expect(recent.interest).toBeNull();
+  });
+
   it('sin grupos vinculados no hay estado de cuenta de toda la cuenta', () => {
     expect(buildMobileAccountStatement(dashboard)).toBeNull();
   });
@@ -150,8 +160,9 @@ describe('estado de cuenta de toda la cuenta (con grupos vinculados)', () => {
     expect(view.hero.historyLabel).toBe('Saldo de la cuenta');
     expect(view.hero.change).toBe(85.62);
     expect(view.recent.wholeAccount).toBe(true);
-    expect(view.recent.items.map((i) => i.id)).toEqual(['mercado', 'g:v:2', 'g:l:1']);
-    expect(view.recent.interest).toEqual({ total: 0.62, count: 1 });
+    expect(view.recent.items.map((i) => i.id)).toEqual(['int', 'mercado', 'g:v:2', 'g:l:1']);
+    expect(view.recent.items[0]).toMatchObject({ categoryKey: 'bank-interest', amount: 0.62, balanceAfter: 1085.62 });
+    expect(view.recent.interest).toBeNull();
   });
 });
 
