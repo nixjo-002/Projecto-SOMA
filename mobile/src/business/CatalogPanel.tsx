@@ -1,3 +1,4 @@
+import { storageOwner } from "./storageOwner";
 import { loadStoreDraft, storeDraft, type StoreDraft } from "./storeDraft";
 import { searchRows } from "./navigation";
 import { palette } from "./panelIdentity";
@@ -81,7 +82,7 @@ export function CatalogPanel(props: Props) {
     let active = true;
     api<Inbox>("business/catalog", session)
       .then(async (inbox) => {
-        const local = await loadStoreDraft(session.user.id, data.shop.id, inbox.catalog)
+        const local = await loadStoreDraft(storageOwner(session), data.shop.id, inbox.catalog)
           .catch(() => ({ warning: "No se pudo recuperar el borrador privado. Se muestra la página original." }));
         if (active) setLoaded({ source: data, inbox, ...local });
       })
@@ -169,7 +170,7 @@ function Editor({
     ids.join() !== (saved?.products ?? []).join();
   const [localError, setLocalError] = useState("");
   const [writing, setWriting] = useState(false);
-  const user = session.user.id;
+  const user = storageOwner(session);
   const shop = data.shop.id;
   const pending = useRef<() => void>(() => {});
   const hasDraft = useRef(!!restored);

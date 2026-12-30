@@ -3,7 +3,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CashTransferDto, SetCashDto } from './dto/personal.dto';
-import { CompletePersonalPlanDto, ConfirmObligationDto, CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateProfileDto, CreateRecurrenceDto, CreateTransactionDto, DeactivateObligationDto, HolidayDto, LinkGroupDto, PersonalGoalDto, PersonalGoalMovementDto, PersonalPlanDto, PostponeObligationDto, ReconcileInterestDto, SetPersonalCategoryBudgetDto, UpdateInterestSettingsDto } from './dto/personal.dto';
+import { CompletePersonalPlanDto, ConfirmObligationDto, CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateRecurrenceDto, CreateTransactionDto, DeactivateObligationDto, HolidayDto, LinkGroupDto, PersonalGoalDto, PersonalGoalMovementDto, PersonalPlanDto, PostponeObligationDto, ReconcileInterestDto, SetPersonalCategoryBudgetDto, UpdateInterestSettingsDto } from './dto/personal.dto';
 import { PersonalManagementService } from './personal-management.service';
 import { PersonalInterestService } from './personal-interest.service';
 import { PersonalPlansService } from './personal-plans.service';
@@ -22,7 +22,6 @@ export class PersonalManagementController {
     @Get('interest/holidays') @Roles('admin', 'user') holidays() { return this.interest.listHolidays(); }
     @Post('interest/holidays') addHoliday(@Body() dto: HolidayDto) { return this.interest.addHoliday(dto.date, dto.name); }
     @Delete('interest/holidays/:date') removeHoliday(@Param('date') date: string) { return this.interest.removeHoliday(date); }
-    @Post(':userId/profile') createProfile(@Param('userId') userId: string, @Body() dto: CreateProfileDto) { return this.service.createProfile(userId, dto); }
     @Get('me')
     @Roles('admin', 'user')
     myDashboard(@CurrentUser() actor: AuthUser, @Query('month') month?: string) { return this.service.getDashboard(actor.sub, month); }
@@ -69,5 +68,4 @@ export class PersonalManagementController {
     @Put(':userId/interest') @Roles('admin', 'user') updateInterest(@PersonalOwner() userId: string, @Body() dto: UpdateInterestSettingsDto, @CurrentUser() actor: AuthUser) { return this.interest.updateSettings(userId, dto, actor.sub); }
     @Post(':userId/interest/run') @Roles('admin', 'user') runInterest(@PersonalOwner() userId: string) { return this.interest.runNow(userId); }
     @Post(':userId/interest/accruals/:accrualId/reconcile') @Roles('admin', 'user') reconcileInterest(@PersonalOwner() userId: string, @Param('accrualId') id: string, @Body() dto: ReconcileInterestDto, @CurrentUser() actor: AuthUser) { return this.interest.reconcileAccrual(userId, id, dto.bankAmount, actor.sub); }
-    @Post(':userId/remove') removeProfile(@Param('userId') userId: string) { return this.service.removeProfile(userId); }
 }

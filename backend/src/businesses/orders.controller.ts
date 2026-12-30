@@ -1,9 +1,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
-import {
-  CurrentUser,
-  type AuthUser,
-} from '../common/decorators/current-user.decorator';
+import { BusinessOwner, businessRoutes } from './business-owner';
 import { BusinessesService } from './businesses.service';
 import { OrdersService } from './orders.service';
 import {
@@ -14,44 +11,47 @@ import {
   CollectionDto,
   PaymentDueDto,
 } from './dto/orders.dto';
-@Controller('businesses/me')
-@Roles('user')
+@Controller(businessRoutes)
+@Roles('user', 'admin')
 export class OrdersController {
   constructor(
     private service: OrdersService,
     private businesses: BusinessesService,
   ) {}
   @Post('customers') customer(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: CustomerDto,
   ) {
-    return this.service.customer(u.sub, d);
+    return this.service.customer(owner, d);
   }
-  @Post('orders') async order(@CurrentUser() u: AuthUser, @Body() d: OrderDto) {
+  @Post('orders') async order(
+    @BusinessOwner() owner: string,
+    @Body() d: OrderDto,
+  ) {
     const prepared = d.newQuote
-      ? await this.businesses.prepareQuote(u.sub, { ...d.newQuote, save: true })
+      ? await this.businesses.prepareQuote(owner, { ...d.newQuote, save: true })
       : undefined;
-    return this.service.order(u.sub, d, prepared);
+    return this.service.order(owner, d, prepared);
   }
   @Post('reschedule') move(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: MoveOrderDto,
   ) {
-    return this.service.move(u.sub, d);
+    return this.service.move(owner, d);
   }
-  @Post('status') status(@CurrentUser() u: AuthUser, @Body() d: StatusDto) {
-    return this.service.status(u.sub, d);
+  @Post('status') status(@BusinessOwner() owner: string, @Body() d: StatusDto) {
+    return this.service.status(owner, d);
   }
   @Post('payment-due') paymentDue(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: PaymentDueDto,
   ) {
-    return this.service.setPaymentDue(u.sub, d);
+    return this.service.setPaymentDue(owner, d);
   }
   @Post('collections') collection(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: CollectionDto,
   ) {
-    return this.service.collection(u.sub, d);
+    return this.service.collection(owner, d);
   }
 }

@@ -54,3 +54,34 @@ it('mantiene la biblioteca y protege la publicación y el catálogo público', a
     true,
   );
 });
+
+it('exige administrador, titular explícito y permiso web en cada operación delegada', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const query = jest.fn().mockResolvedValue({ rows: [{ access: 'business' }] });
+  const guard = new SubscriptionGuard(new Reflector(), {
+    getPool: () => ({ query }),
+  } as unknown as DatabaseService);
+  const run = (role: string, businessOwner?: string) =>
+    guard.canActivate({
+      getClass: () => CatalogController,
+      getHandler: () => CatalogController.prototype.save,
+      switchToHttp: () => ({
+        getRequest: () => ({
+          user: { role, sub: 'actor' },
+          params: { businessOwner },
+        }),
+      }),
+    } as unknown as ExecutionContext);
+  await expect(run('user', id)).rejects.toThrow();
+  await expect(run('admin')).rejects.toThrow();
+  await expect(run('admin', 'invalid')).rejects.toThrow();
+  expect(query).not.toHaveBeenCalled();
+  await expect(run('admin', id)).rejects.toThrow('con web');
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('soma_access'), [
+    id,
+  ]);
+  query.mockResolvedValueOnce({ rows: [] });
+  await expect(run('admin', id)).rejects.toThrow('vencido');
+  query.mockResolvedValueOnce({ rows: [{ access: 'web' }] });
+  await expect(run('admin', id)).resolves.toBe(true);
+});

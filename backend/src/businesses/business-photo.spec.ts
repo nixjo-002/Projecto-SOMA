@@ -79,7 +79,7 @@ it('limita la referencia del taller al negocio actual y conserva su proporción'
   query
     .mockResolvedValueOnce({ rows: [{ id: 'shop' }] })
     .mockResolvedValueOnce({ rows: [{ photo }] });
-  const user = { sub: 'owner', role: 'user' as const };
+  const user = 'owner';
   const small = await controller.quoteThumbnail(user, 'quote');
   expect(query).toHaveBeenLastCalledWith(
     expect.stringContaining(

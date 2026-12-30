@@ -67,3 +67,20 @@ describe("native API client", () => {
     });
   });
 });
+
+it("gestiona el negocio elegido con la sesión administrativa sin redirigir otras consultas", async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const admin = { ...session, role: "admin" as const, managedBusinessOwner: "owner" };
+  await api("business", admin);
+  await api("business/catalog", admin, { title: "Tienda" });
+  await api("manage/personal", admin);
+  await api("business", { ...session, managedBusinessOwner: "other" });
+  expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+    "/api/mobile/manage/business/owner",
+    "/api/mobile/manage/business/owner/catalog",
+    "/api/mobile/manage/personal",
+    "/api/mobile/business",
+  ]);
+  expect(fetch.mock.calls[1][1].headers.Authorization).toBe("Bearer native-token");
+});

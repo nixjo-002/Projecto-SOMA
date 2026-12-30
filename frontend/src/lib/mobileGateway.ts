@@ -229,6 +229,45 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    const managed = parts[0] === 'manage' && parts[1] === 'business';
+    if (managed || parts[0] === 'business') {
+      if (claims.role !== (managed ? 'admin' : 'user')) return json({ message: 'Acceso no permitido.' }, 403);
+      if (managed && parts.length === 2 && request.method === 'GET') {
+        const rows: (Member & { shop: string | null; access: string })[] = await upstream('/businesses/admin');
+        return json(rows.map(row => ({
+          id: row.id, name: formatMemberName(row), shop: row.shop,
+          web: row.access === 'web' || row.access === 'legacy',
+        })).sort((a,b) => a.name.localeCompare(b.name, 'es')));
+      }
+      if (managed && !UUID.test(parts[2] ?? '')) return json({ message: 'Titular inválido.' }, 400);
+      const base = managed ? '/businesses/admin/' + parts[2] : '/businesses/me';
+      const segments = managed ? ['business', ...parts.slice(3)] : parts;
+      const path = segments.join('/');
+      const product = segments.length === 4 && segments[1] === 'products' && UUID.test(segments[2]);
+      const photo = segments[3] === 'photo' || segments[3] === 'thumbnail';
+      const recipeDetail = segments[1] === 'recipes' && UUID.test(segments[2]) && (
+        (segments.length === 4 && (photo || segments[3] === 'cost')) ||
+        (segments.length === 5 && segments[3] === 'cost' && /^(?:[1-9]\d{0,3}|10000)$/.test(segments[4]))
+      );
+      const route = base + path.slice('business'.length);
+      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || (segments[1] === 'quotes' && UUID.test(segments[2]) && (segments.length === 3 || (segments.length === 4 && photo))) || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && photo) || recipeDetail)) {
+        return json(await upstream(route));
+      }
+      if (request.method !== 'POST' || !(/^business(?:\/(?:cost-defaults|invoice-read|invoice|offers|recipes|recipes\/preview|products|quotes|customers|orders|status|collections|payment-due|reschedule|supplier|contact|supply|receive|minimum|options|amend|recount|identity|stock-batch|counter-cart|counter-sale|opening|purchase|discard|preview|produce|finish|catalog|catalog-image|catalog-media|catalog-offer|catalog-stats|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|link-expense|cash))?$/.test(path) || (product && segments[3] === 'link'))) {
+        return json({ message: 'Operación no disponible.' }, 404);
+      }
+      try {
+        const body = await readJsonLimited(request, path === "business/invoice-read" ? 8 * API_BODY_LIMIT : API_BODY_LIMIT);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
+        if (managed && ['owner','ownerId','owner_id','userId','user_id','businessId','business_id'].some(key => key in body))
+          return json({ message: 'El titular se elige en Negocios.' }, 400);
+        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts[0] === 'manage' && parts[1] === 'personal') {
       if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
       const base = '/personal-management';
@@ -266,7 +305,6 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         }
       }
       let route = personalWriteRoute(method, action)?.replace('/personal-management/me/', root + '/');
-      if (method === 'POST' && ['profile', 'remove'].includes(suffix)) route = root + '/' + suffix;
       if (method === 'PUT' && suffix === 'interest') route = root + '/interest';
       if (method === 'POST' && action.length === 4 && action[0] === 'interest' && action[1] === 'accruals' &&
           UUID.test(action[2]) && action[3] === 'reconcile') route = root + '/' + suffix;
@@ -284,19 +322,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (!body || typeof body !== 'object' || Array.isArray(body) || 'userId' in body || 'user_id' in body) {
         return json({ message: 'Datos no válidos.' }, 400);
       }
-      if (suffix === 'remove' && (!('confirmOwner' in body) || body.confirmOwner !== owner)) {
-        return json({ message: 'Confirma la cuenta que deseas desactivar.' }, 400);
-      }
-      if (suffix === 'profile') {
-        const { openingBalance: value, openingBalanceDate: date } = body as Record<string, unknown>;
-        if (typeof value !== 'number' || !Number.isSafeInteger(Math.round(value * 100)) ||
-            Math.round(value * 100) / 100 !== value || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-            !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
-          return json({ message: 'Revisa el saldo y la fecha inicial.' }, 400);
-        }
-        body = { openingBalance: value, openingBalanceDate: date };
-      }
-      return json(await upstream(route, { method, body: JSON.stringify(suffix === 'remove' ? {} : body) }));
+      return json(await upstream(route, { method, body: JSON.stringify(body) }));
     }
     if (parts.length === 2 && parts[0] === 'manage' && parts[1] === 'clock') {
       if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
@@ -429,31 +455,6 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       try {
         const body = await readJsonLimited(request, 2048);
-        if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
-        return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
-      } catch (error) {
-        const response = bodyErrorResponse(error);
-        if (response) return json(await response.json(), response.status);
-        throw error;
-      }
-    }
-    if (parts[0] === 'business') {
-      if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
-      const product = parts.length === 4 && parts[1] === 'products' && UUID.test(parts[2]);
-      const photo = parts[3] === 'photo' || parts[3] === 'thumbnail';
-      const recipeDetail = parts[1] === 'recipes' && UUID.test(parts[2]) && (
-        (parts.length === 4 && (photo || parts[3] === 'cost')) ||
-        (parts.length === 5 && parts[3] === 'cost' && /^(?:[1-9]\d{0,3}|10000)$/.test(parts[4]))
-      );
-      const route = '/businesses/me' + path.slice('business'.length);
-      if (request.method === 'GET' && (path === 'business' || path === 'business/summary' || path === 'business/catalog' || (parts[1] === 'quotes' && UUID.test(parts[2]) && (parts.length === 3 || (parts.length === 4 && photo))) || /^business\/insights\/20\d{2}-(0[1-9]|1[0-2])$/.test(path) || (product && photo) || recipeDetail)) {
-        return json(await upstream(route));
-      }
-      if (request.method !== 'POST' || !(/^business(?:\/(?:cost-defaults|invoice-read|invoice|offers|recipes|recipes\/preview|products|quotes|customers|orders|status|collections|payment-due|reschedule|supplier|contact|supply|receive|minimum|options|amend|recount|identity|stock-batch|counter-cart|counter-sale|opening|purchase|discard|preview|produce|finish|catalog|catalog-image|catalog-media|catalog-offer|catalog-stats|review|sale-preview|sale-book|sale-payment|sale-receipt|sale-status|link-expense|cash))?$/.test(path) || (product && parts[3] === 'link'))) {
-        return json({ message: 'Operación no disponible.' }, 404);
-      }
-      try {
-        const body = await readJsonLimited(request, path === "business/invoice-read" ? 8 * API_BODY_LIMIT : API_BODY_LIMIT);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ message: 'Solicitud inválida.' }, 400);
         return json(await upstream(route, { method: 'POST', body: JSON.stringify(body) }));
       } catch (error) {

@@ -9,6 +9,7 @@ export type Session = {
   user: { id: string; name: string; firstName?: string; nickname?: string | null; avatar?: string | null };
   /** Entró sin internet (docs/app-sin-internet.md): no hay token y solo se ve lo guardado. */
   offline?: boolean;
+  managedBusinessOwner?: string;
 };
 export type Group = {
   id: string;
@@ -109,7 +110,10 @@ export async function api<T>(
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
     const check = !method && body === undefined ? validation : undefined;
-    const response = await fetch(`${apiOrigin}/api/mobile/${path}`, {
+    const target = session?.managedBusinessOwner && session.role === "admin" && /^business(?:\/|$)/.test(path)
+      ? "manage/business/" + session.managedBusinessOwner + path.slice("business".length)
+      : path;
+    const response = await fetch(`${apiOrigin}/api/mobile/${target}`, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         "Content-Type": "application/json",

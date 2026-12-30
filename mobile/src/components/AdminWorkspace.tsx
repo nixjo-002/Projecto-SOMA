@@ -17,7 +17,8 @@ import { nativeClosing,
   samePanel,
   validManagementPath,
 } from "../management";
-import { PersonalList, PersonalDetail } from "../manage/NativePersonal";
+import { BusinessWorkspace } from "../business/workspace/BusinessWorkspace";
+import { PersonalList, PersonalDetail, type ManagedShop } from "../manage/NativePersonal";
 import { accountId } from "../manage/personal";
 import { NativeClock } from "../manage/NativeClock";
 import { clockPath } from "../manage/clock";
@@ -76,6 +77,9 @@ export default function AdminWorkspace({
     observed || apiOrigin + target,
     apiOrigin,
   );
+  const [area, selectArea] = useState<"finance" | "business">("finance");
+  const [shop, enterShop] = useState<ManagedShop>();
+  const businessSession = React.useMemo(() => shop ? { ...session, managedBusinessOwner: shop.id } : undefined, [session,shop]);
   const [simulated, indicate] = useState(false);
   const [clockReturn, rememberClock] = useState("/admin/groups");
   const clock = location?.path === clockPath;
@@ -92,6 +96,7 @@ export default function AdminWorkspace({
     setJump({ notice, key: ++sequence.current });
   }
   function navigate(path: string) {
+    enterShop(undefined);
     setJump(undefined);
     if (samePanel(location, path)) { setMore(false); return; }
     if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
@@ -119,7 +124,7 @@ export default function AdminWorkspace({
   const payment = nativePaymentTarget(location);
   const native = personal || clock || !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
-  useManagementBack(backPath ? () => navigate(backPath) : undefined);
+  useManagementBack(personal && shop ? () => enterShop(undefined) : backPath ? () => navigate(backPath) : undefined);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
   const configuring = location?.tab === "config";
@@ -131,6 +136,10 @@ export default function AdminWorkspace({
     }).catch(() => {});
     return () => { current = false; };
   }, [session, slug, configuring]);
+  if (personal && !owner && shop && businessSession) {
+    return <BusinessWorkspace key={session.sessionId + shop.id} session={businessSession}
+      managed={{ name:shop.name, close:()=>enterShop(undefined) }} />;
+  }
   const loans = !!slug && features?.slug === slug && features.loansEnabled === true;
   const tabs = slug ? groupTabs(slug, loans) : managementPanels;
   const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
@@ -159,7 +168,7 @@ export default function AdminWorkspace({
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
-      {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
+      {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList area={area} select={selectArea} enter={enterShop} key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
       {nativeServices && <NativeServices initialReview={jump?.notice.topic === "services" ? jump.notice.first : undefined} key={session.sessionId + jump?.key} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}

@@ -34,13 +34,15 @@ describe('PersonalManagementController access', () => {
     expect(service.getDashboard).toHaveBeenCalledWith('owner', '2026-10');
   });
 
-  it('lets a user manage only their own profile; enabling, removing and holidays stay admin-only', async () => {
+  it('lets a user manage only their own profile; profile changes belong to services', async () => {
+    expect(PersonalManagementController.prototype).not.toHaveProperty('createProfile');
+    expect(PersonalManagementController.prototype).not.toHaveProperty('removeProfile');
     const handler = (name: keyof PersonalManagementController) =>
       Reflect.get(PersonalManagementController.prototype, name) as (...args: unknown[]) => unknown;
     for (const name of ['dashboard', 'confirmObligation', 'transaction', 'updateInterest', 'holidays'] as const) {
       await expect(guard.canActivate(context(handler(name), 'user'))).resolves.toBe(true);
     }
-    for (const name of ['list', 'createProfile', 'removeProfile', 'addHoliday', 'removeHoliday'] as const) {
+    for (const name of ['list', 'addHoliday', 'removeHoliday'] as const) {
       await expect(guard.canActivate(context(handler(name), 'user'))).rejects.toThrow(ForbiddenException);
       await expect(guard.canActivate(context(handler(name), 'admin'))).resolves.toBe(true);
     }

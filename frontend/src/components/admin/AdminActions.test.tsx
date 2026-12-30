@@ -71,22 +71,11 @@ it('bloquea la cancelación y el fondo hasta terminar la transferencia', async (
   expect(done).toHaveBeenCalledTimes(1);
 });
 
-it('comprueba el alta tras una desconexión sin repetir el envío', async () => {
-  const person = { id: 'ana', first_name: 'Ana', last_name: 'Test', balance: 20 };
-  const request = vi.fn().mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json([person]))
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce(Response.json([person]))
-    .mockResolvedValueOnce(Response.json([person]))
-    .mockResolvedValueOnce(Response.json([person]));
+it('reserva el alta de finanzas a Servicios y no descarga candidatos', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json([]));
   vi.stubGlobal('fetch', request);
   render(<PersonalManagementPage />);
-  await waitFor(() => expect(screen.getByText('Habilitar gestión')).toBeEnabled());
-  fireEvent.click(screen.getByText('Habilitar gestión'));
-  fireEvent.click(screen.getByText('Elegir a Ana'));
-  fireEvent.change(screen.getByLabelText('Saldo inicial'), { target: { value: '20' } });
-  fireEvent.click(screen.getByText('Habilitar'));
-  fireEvent.click(await screen.findByText('Comprobar estado'));
-  expect(await screen.findByText(/ya está habilitado/)).toBeInTheDocument();
-  expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+  expect(await screen.findByText(/Asigna Finanzas personales desde Servicios/)).toBeInTheDocument();
+  expect(screen.queryByText('Habilitar gestión')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
 });

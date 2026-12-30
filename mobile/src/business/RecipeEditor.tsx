@@ -1,3 +1,4 @@
+import { storageOwner } from "./storageOwner";
 import { stockId } from "./inventory";
 import { readText, writeText } from "../offline/files";
 import { requestId } from "../member/finance/input";
@@ -185,7 +186,7 @@ export function RecipeEditor({ data, original, recipeTemplate, cake = isCake(ori
   const compound = counts < draft.lines.length;
   const [skipUtilities, skip] = useState(false);
   const recoveryKey = "recipe-" + data.shop.id + "-" + (original?.id ?? (recipeTemplate ? "copy-"+recipeTemplate.id : cake ? "cake" : "new"));
-  const userId = session.user.id;
+  const userId = storageOwner(session);
   const request = useRef("");
   const cleared = useRef(false);
   const [loaded, ready] = useState(false);

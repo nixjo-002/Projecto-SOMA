@@ -1358,16 +1358,15 @@ describe('administración nativa de finanzas personales', () => {
     expect((await call('/' + owner, 'GET', undefined, 'user')).status).toBe(403);
     expect((await call('/me')).status).toBe(400);
     expect((await call('/' + owner + '/transactions', 'POST', { userId: owner })).status).toBe(400);
-    expect((await call('/' + owner + '/remove', 'POST', {})).status).toBe(400);
-    expect((await call('/' + owner + '/profile', 'POST', {openingBalance: 9,openingBalanceDate:'2027-02-29'})).status).toBe(400);
+    expect((await call('/' + owner + '/remove', 'POST', {})).status).toBe(404);
+    expect((await call('/' + owner + '/profile', 'POST', {openingBalance: 9,openingBalanceDate:'2027-02-29'})).status).toBe(404);
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
   it('dirige cada escritura a la persona indicada sin usar me', async () => {
     expect((await call('/' + owner + '/transactions', 'POST', { amount: 2 })).status).toBe(200);
     expect(fetchMock.mock.calls[1][0]).toBe('/personal-management/' + owner + '/transactions');
     expect((await call('/' + owner + '/loans/other/payments', 'POST', {})).status).toBe(404);
-    expect((await call('/' + owner + '/remove', 'POST', { confirmOwner: owner })).status).toBe(200);
-    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/personal-management/' + owner + '/remove');
+    expect((await call('/' + owner + '/remove', 'POST', { confirmOwner: owner })).status).toBe(404);
   });
   it('omite datos privados innecesarios en la lista y bloquea un panel ajeno', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json([
@@ -1406,4 +1405,33 @@ it('consulta las vinculaciones sin aceptar una cuenta en la ruta', async () => {
   expect((await mobileGateway(request(route), route.split('/'))).status).toBe(200);
   expect(fetchMock).toHaveBeenLastCalledWith('/events/security', expect.anything(), token());
   expect((await mobileGateway(request(route + '/otro'), [...route.split('/'), 'otro'])).status).toBe(404);
+});
+
+describe('Negocios desde Administración', () => {
+  const owner = '11111111-1111-4111-8111-111111111111';
+  const call = (suffix: string, role = 'admin', body?: object) => {
+    const path = 'manage/business' + suffix;
+    return mobileGateway(new Request('https://example.test/api/mobile/' + path, {
+      method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token('actor', role) },
+      body: body ? JSON.stringify(body) : undefined,
+    }), path.split('/'));
+  };
+  it('no admite socios, cambios de titular por cuerpo ni rutas de otros módulos', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    expect((await call('', 'user')).status).toBe(403);
+    expect((await call('/' + owner, 'user')).status).toBe(403);
+    expect((await call('/me')).status).toBe(400);
+    expect((await call('/' + owner + '/team')).status).toBe(404);
+    expect((await call('/' + owner + '/products','admin',{ownerId:owner})).status).toBe(400);
+    expect(fetchMock.mock.calls.every(([url]) => url === '/auth/session')).toBe(true);
+  });
+  it('conserva el mismo titular en la gestión y la web', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ active: true }));
+    for (const path of ['', '/catalog', '/recipes/' + owner + '/cost']) {
+      expect((await call('/' + owner + path)).status).toBe(200);
+      expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/businesses/admin/' + owner + path);
+    }
+    expect((await call('/' + owner + '/products','admin',{name:'Pan'})).status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/businesses/admin/' + owner + '/products');
+  });
 });

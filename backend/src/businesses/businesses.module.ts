@@ -1,3 +1,4 @@
+import { ManagedBusinessesController } from './managed-businesses.controller';
 import { TeamController } from './team.controller';
 import { TeamService } from './team.service';
 import { SalesService } from './sales.service';
@@ -13,6 +14,7 @@ import { BusinessesService } from './businesses.service';
 import { BusinessesController } from './businesses.controller';
 @Module({
   controllers: [
+    ManagedBusinessesController,
     TeamController,
     SalesController,
     BusinessesController,

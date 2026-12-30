@@ -2,10 +2,7 @@ import { readInvoice, ReadInvoiceDto } from './invoice-reader';
 import { InvoiceDto } from './dto/invoice.dto';
 import { Body, Controller, Post } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
-import {
-  CurrentUser,
-  type AuthUser,
-} from '../common/decorators/current-user.decorator';
+import { BusinessOwner, businessRoutes } from './business-owner';
 import { InventoryService } from './inventory.service';
 import {
   CounterSaleDto,
@@ -24,80 +21,101 @@ import {
   StartDto,
   FinishDto,
 } from './dto/inventory.dto';
-@Controller('businesses/me')
-@Roles('user')
+@Controller(businessRoutes)
+@Roles('user', 'admin')
 export class InventoryController {
   constructor(private service: InventoryService) {}
-  @Post('minimum') minimum(@CurrentUser() u: AuthUser, @Body() d: MinimumDto) {
-    return this.service.minimum(u.sub, d);
+  @Post('minimum') minimum(
+    @BusinessOwner() owner: string,
+    @Body() d: MinimumDto,
+  ) {
+    return this.service.minimum(owner, d);
   }
-  @Post('supply') supply(@CurrentUser() u: AuthUser, @Body() d: SupplyDto) {
-    return this.service.supply(u.sub, d);
+  @Post('supply') supply(@BusinessOwner() owner: string, @Body() d: SupplyDto) {
+    return this.service.supply(owner, d);
   }
   @Post('receive') receive(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: SupplyActionDto,
   ) {
-    return this.service.receive(u.sub, d);
+    return this.service.receive(owner, d);
   }
   @Post('supplier') supplier(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: SupplierDto,
   ) {
-    return this.service.supplier(u.sub, d);
+    return this.service.supplier(owner, d);
   }
-  @Post('contact') contact(@CurrentUser() u: AuthUser, @Body() d: ContactDto) {
-    return this.service.contact(u.sub, d);
+  @Post('contact') contact(
+    @BusinessOwner() owner: string,
+    @Body() d: ContactDto,
+  ) {
+    return this.service.contact(owner, d);
   }
   @Post('invoice-read') read(@Body() d: ReadInvoiceDto) {
     return readInvoice(d.file);
   }
-  @Post('invoice') invoice(@CurrentUser() u: AuthUser, @Body() d: InvoiceDto) {
-    return this.service.invoice(u.sub, d);
+  @Post('invoice') invoice(
+    @BusinessOwner() owner: string,
+    @Body() d: InvoiceDto,
+  ) {
+    return this.service.invoice(owner, d);
   }
   @Post('stock-batch') batch(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: StockBatchDto,
   ) {
-    return this.service.batch(u.sub, d);
+    return this.service.batch(owner, d);
   }
   @Post('counter-cart') counterCart(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: CounterCartDto,
   ) {
-    return this.service.counterCart(u.sub, d);
+    return this.service.counterCart(owner, d);
   }
   @Post('counter-sale') counterSale(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: CounterSaleDto,
   ) {
-    return this.service.counterSale(u.sub, d);
+    return this.service.counterSale(owner, d);
   }
-  @Post('recount') recount(@CurrentUser() u: AuthUser, @Body() d: RecountDto) {
-    return this.service.recount(u.sub, d);
+  @Post('recount') recount(
+    @BusinessOwner() owner: string,
+    @Body() d: RecountDto,
+  ) {
+    return this.service.recount(owner, d);
   }
-  @Post('opening') opening(@CurrentUser() u: AuthUser, @Body() d: OpeningDto) {
-    return this.service.opening(u.sub, d);
+  @Post('opening') opening(
+    @BusinessOwner() owner: string,
+    @Body() d: OpeningDto,
+  ) {
+    return this.service.opening(owner, d);
   }
   @Post('purchase') purchase(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: PurchaseDto,
   ) {
-    return this.service.purchase(u.sub, d);
+    return this.service.purchase(owner, d);
   }
-  @Post('discard') discard(@CurrentUser() u: AuthUser, @Body() d: DiscardDto) {
-    return this.service.discard(u.sub, d);
+  @Post('discard') discard(
+    @BusinessOwner() owner: string,
+    @Body() d: DiscardDto,
+  ) {
+    return this.service.discard(owner, d);
   }
   @Post('preview') preview(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: ProductionDto,
   ) {
-    return this.service.start(u.sub, d);
+    return this.service.start(owner, d);
   }
-  @Post('produce') produce(@CurrentUser() u: AuthUser, @Body() d: StartDto) {
-    return this.service.start(u.sub, d);
+  @Post('produce') produce(
+    @BusinessOwner() owner: string,
+    @Body() d: StartDto,
+  ) {
+    return this.service.start(owner, d);
   }
-  @Post('finish') finish(@CurrentUser() u: AuthUser, @Body() d: FinishDto) {
-    return this.service.finish(u.sub, d);
+  @Post('finish') finish(@BusinessOwner() owner: string, @Body() d: FinishDto) {
+    return this.service.finish(owner, d);
   }
 }

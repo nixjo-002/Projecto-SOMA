@@ -59,8 +59,7 @@ type Confirm =
   | { type: "unlink"; group: LinkedGroup }
   | { type: "cancelPlan"; plan: Plan }
   | { type: "archiveGoal"; goal: Goal }
-  | { type: "void"; transaction: Transaction }
-  | { type: "remove" };
+  | { type: "void"; transaction: Transaction };
 
 /** "rosa elena" → "Rosa": el saludo usa solo el primer nombre, con mayúscula inicial. */
 const firstName = (name?: string) => {
@@ -179,10 +178,6 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       } else if (confirm.type === "unlink") {
         await api(`${personalApi(userId)}/groups/${confirm.group.id}/unlink`, "POST");
         toast.success("Grupo desvinculado.");
-      } else {
-        await api(`${personalApi(userId)}/remove`, "POST");
-        window.location.href = "/admin/personal";
-        return;
       }
       setConfirm(null);
       await load();
@@ -222,9 +217,6 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
       case "unlink":
         return { type: "danger" as const, title: "Desvincular grupo", text: "Desvincular",
           message: `El capital de ${confirm.group.name} dejará de formar parte de los valores personales.` };
-      default:
-        return { type: "danger" as const, title: "Eliminar gestión personal", text: "Eliminar gestión",
-          message: "El historial se conservará y podrás habilitar nuevamente la gestión." };
     }
   })();
 
@@ -268,7 +260,6 @@ export function PersonalWorkspace({ userId, member = false, onTitle }: { userId:
                   </summary>
                   <div className="absolute right-0 z-20 mt-2 w-60 rounded-2xl bg-white p-1.5 shadow-xl ring-1 ring-slate-900/10">
                     <button type="button" onClick={() => setDialog({ type: "groups" })} className="min-h-11 w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50">{member ? "Sumar un grupo que administro" : "Administrar grupos vinculados"}</button>
-                    {!member && <button type="button" onClick={() => setConfirm({ type: "remove" })} className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-rose-700 hover:bg-rose-50">Eliminar gestión personal</button>}
                   </div>
                 </details>
               </div>

@@ -1,3 +1,4 @@
+import { eligibleOwners, requestedOwner } from '../businesses/business-owner';
 import {
   CanActivate,
   ExecutionContext,
@@ -17,7 +18,10 @@ export class SubscriptionGuard implements CanActivate {
     private db: DatabaseService,
   ) {}
   async canActivate(ctx: ExecutionContext) {
-    const base = this.reflector.get<string>(PATH_METADATA, ctx.getClass());
+    const base = this.reflector.get<string | string[]>(
+      PATH_METADATA,
+      ctx.getClass(),
+    );
     const route = this.reflector.get<string>(PATH_METADATA, ctx.getHandler());
     const { user, params } = ctx.switchToHttp().getRequest<{
       user?: AuthUser;
@@ -34,22 +38,29 @@ export class SubscriptionGuard implements CanActivate {
       if (!rows.length) throw new NotFoundException('Catálogo no disponible.');
       return true;
     }
-    if (user?.role !== 'user') return true;
-    const service =
-      base === 'businesses/me'
-        ? 'business'
-        : base === 'personal-management'
-          ? 'personal'
-          : null;
+    const business = Array.isArray(base) && base.includes('businesses/me');
+    if (!business && user?.role !== 'user') return true;
+    const owner = business
+      ? requestedOwner(user, params.businessOwner)
+      : user?.sub;
+    const service = business
+      ? 'business'
+      : base === 'personal-management'
+        ? 'personal'
+        : null;
     if (!service) return true;
-    const {
-      rows: [{ access }],
-    } = await this.db
-      .getPool()
-      .query<{ access: string }>('SELECT soma_access($1,$2) AS access', [
-        user.sub,
-        service,
-      ]);
+    const pool = this.db.getPool();
+    const { rows } =
+      business && user?.role === 'admin'
+        ? await pool.query<{ access: string }>(
+            `SELECT access FROM (${eligibleOwners}) allowed WHERE id=$1`,
+            [owner],
+          )
+        : await pool.query<{ access: string }>(
+            'SELECT soma_access($1,$2) AS access',
+            [owner, service],
+          );
+    const access = rows[0]?.access ?? 'off';
     if (access === 'off')
       throw new ForbiddenException(
         'Servicio suspendido o vencido. Contacta con SOMA para reactivarlo.',
@@ -58,6 +69,7 @@ export class SubscriptionGuard implements CanActivate {
       access === 'business' &&
       (route === 'catalog' ||
         route === 'catalog-stats' ||
+        route === 'review' ||
         route === 'catalog-offer')
     )
       throw new ForbiddenException(

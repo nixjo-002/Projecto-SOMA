@@ -1,3 +1,4 @@
+import { storageOwner } from "./storageOwner";
 import { orderDraftPayload, orderPreviewInput, priceKey, replaceDraftCost, type OrderQuote } from "./orderDraft";
 import { DeliveryTimes } from "./DeliveryTimes";
 import { AmendOrder } from "./AmendOrder";
@@ -132,7 +133,7 @@ function LineSheet({
   const draftKey = quote ? "order-" + data.shop.id + "-" + quote.id : "";
   const localPrice = quote?.input ? priceKey(data.shop.id, quote.id) : undefined;
   const storedPrice = useRef<OrderQuote | undefined>(undefined);
-  const userId = session.user.id;
+  const userId = storageOwner(session);
   const [reading, read] = useState(!!draftKey);
   const [recovery, report] = useState("");
   const erased = useRef(false);

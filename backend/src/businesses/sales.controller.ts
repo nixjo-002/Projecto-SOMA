@@ -1,9 +1,6 @@
 import { Body, Controller, Post, Header } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
-import {
-  CurrentUser,
-  type AuthUser,
-} from '../common/decorators/current-user.decorator';
+import { BusinessOwner, businessRoutes } from './business-owner';
 import { SalesService } from './sales.service';
 import {
   SaleDto,
@@ -13,35 +10,35 @@ import {
   SaleStatusDto,
 } from './dto/sales.dto';
 
-@Controller('businesses/me')
-@Roles('user')
+@Controller(businessRoutes)
+@Roles('user', 'admin')
 export class SalesController {
   constructor(private service: SalesService) {}
   @Post('sale-preview') preview(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: SaleDto,
   ) {
-    return this.service.preview(u.sub, d.cart);
+    return this.service.preview(owner, d.cart);
   }
-  @Post('sale-book') book(@CurrentUser() u: AuthUser, @Body() d: BookDto) {
-    return this.service.book(u.sub, d);
+  @Post('sale-book') book(@BusinessOwner() owner: string, @Body() d: BookDto) {
+    return this.service.book(owner, d);
   }
   @Post('sale-payment') payment(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: SalePaymentDto,
   ) {
-    return this.service.payment(u.sub, d);
+    return this.service.payment(owner, d);
   }
   @Post('sale-receipt') @Header('Cache-Control', 'private, no-store') receipt(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: ReceiptDto,
   ) {
-    return this.service.receipt(u.sub, d);
+    return this.service.receipt(owner, d);
   }
   @Post('sale-status') status(
-    @CurrentUser() u: AuthUser,
+    @BusinessOwner() owner: string,
     @Body() d: SaleStatusDto,
   ) {
-    return this.service.status(u.sub, d);
+    return this.service.status(owner, d);
   }
 }
