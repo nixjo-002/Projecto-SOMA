@@ -8,7 +8,11 @@ En Inicio → campana → Ajustes se pueden activar Pagos registrados y Decision
 
 ## Copia local
 
-Sin configuración de Firebase, el teléfono compara la última actividad de cada grupo al sincronizar el panel. Al activar una categoría se toma el historial como punto de partida. El panel conserva los seis eventos más recientes de cada grupo, por lo que pueden faltar novedades si hay mucha actividad entre dos aperturas. El modo local no recibe eventos con la aplicación cerrada.
+Sin configuración de Firebase, el teléfono compara la última actividad de cada grupo al sincronizar el panel. Al activar una categoría se toma el historial como punto de partida. El panel conserva los seis eventos más recientes de cada grupo, por lo que pueden faltar novedades si hay mucha actividad entre dos consultas.
+
+En Inicio → campana → Ajustes, «Con SOMA cerrada» permite al socio activar consultas periódicas en Android. Se guarda por cuenta y viene apagado. Requiere permiso de notificaciones, sesión vigente y conexión al servidor. En el Redmi con la copia local hay que mantener accesible el puerto 3010 por USB. Android decide cuándo ejecutar el trabajo, con un intervalo mínimo solicitado de 30 minutos. El ahorro de batería o el cierre forzado pueden impedir la entrega.
+
+La tarea comparte con las pantallas la detección de pagos, decisiones de préstamos y novedades de Finanzas personales y Mi negocio. Solo consulta los módulos habilitados con categorías seleccionadas. Cuando corresponde, consulta el catálogo y vuelve a descargar el módulo completo. Conviene medir el consumo en negocios grandes. Si se habilita Firebase para grupos, omite esa consulta para evitar duplicados. Los avisos periódicos respetan el silencio nocturno. Los recordatorios de vencimiento ya programados funcionan por separado.
 
 ## Entorno con entrega remota
 
@@ -38,4 +42,4 @@ En Mi negocio las entregas y los saldos se agrupan por venta. La bandeja web inc
 
 En Finanzas personales los avisos separan ingresos, pagos y préstamos por cobrar. La agenda se abre filtrada y permite volver a ver todos los movimientos previstos. Los recordatorios aplazados dependen del estado que envía el servidor.
 
-Los interruptores de Android son opcionales y se guardan por cuenta y negocio en el dispositivo. La primera sincronización establece el historial sin enviar avisos. Las siguientes pueden emitir un aviso agrupado al detectar pendientes nuevos en las categorías elegidas. No hay consultas periódicas adicionales para estos dos módulos ni entrega en segundo plano.
+Los interruptores de Android son opcionales y se guardan por cuenta y negocio en el dispositivo. La primera sincronización establece el historial sin enviar avisos. Las siguientes pueden emitir un aviso agrupado al detectar pendientes nuevos en las categorías elegidas.

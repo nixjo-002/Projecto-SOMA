@@ -30,6 +30,7 @@
       "favicon": "./assets/soma.png"
     },
     "plugins": [
+      "expo-background-task",
       "expo-secure-store",
       "expo-router",
       ["expo-sharing", { "android": { "enabled": true, "singleShareMimeTypes": ["image/*", "application/pdf"] } }],

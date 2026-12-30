@@ -1,25 +1,16 @@
-import {isQuiet} from "./NoticeSettings";
 import { useEffect, useState } from "react";
 import { AppState, Platform, Switch, Text } from "react-native";
 import { router } from "expo-router";
-import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { api, type Session } from "../api";
-import { readText, writeText } from "../offline/files";
+import { writeText } from "../offline/files";
 import { brand } from "../brand";
 import { Card, Row, s } from "./ui";
-import { changes, none, noticeRoute, topics, type Settings, type Topic } from "./noticeModel";
+import { changes, noticeRoute, topics, type Settings, type Topic } from "./noticeModel";
 import type { PanelGroup } from "./panelGroups";
 
-const remote = Constants.expoConfig?.extra?.groupPush === true;
-const key = "group-notices";
-const history = key + "-seen";
+import { history, key, read, remote } from "./localNotices";
 const android = Platform.OS === "android";
-async function read(user: string): Promise<Settings> {
-  const raw = await readText(user, key);
-  return raw ? JSON.parse(raw) : none;
-}
-
 async function register(session: Session, settings: Settings, rotated?: string) {
   const { payments, loans } = settings;
   const token =
@@ -100,7 +91,7 @@ export function GroupNotices({
       <Text style={s.small}>
         {remote
           ? "Recibe avisos en este teléfono sin mostrar nombres ni importes."
-          : "Avisos al sincronizar tus grupos al abrir o retomar SOMA."}
+          : "Avisos al sincronizar tus grupos en este teléfono."}
       </Text>
       {!!error && <Text style={s.fine}>{error}</Text>}
     </Card>
@@ -145,6 +136,12 @@ export function useGroupNotices(
     const user = session.user.id;
     async function open(response: Notifications.NotificationResponse | null) {
       const data = response?.notification.request.content.data;
+      if (data?.moduleAlert && data.account === user) {
+        // The destination consumes the response after checking the current shop or account.
+        if (data.moduleAlert === "finance" && data.scope === "personal") router.navigate("/socio/finanzas");
+        if (data.moduleAlert === "business") router.navigate("/socio/negocio");
+        return;
+      }
       if (!data?.registration) return;
       const prefs = await read(user);
       const route = noticeRoute(groups!, prefs, data);
@@ -159,26 +156,4 @@ export function useGroupNotices(
       taps.remove();
     };
   }, [session, groups]);
-}
-
-export async function syncLocalNotices(session: Session, groups: PanelGroup[]) {
-  if (!android || remote) return;
-  const user = session.user.id;
-  const settings = await read(user);
-  if (!settings.payments && !settings.loans) return;
-  const raw = await readText(user, history);
-  const { keys, alerts } = changes(groups, settings, raw ? JSON.parse(raw) : null);
-  await writeText(user, history, JSON.stringify(keys));
-  if(isQuiet(user))return;
-  for (const { category, club } of alerts) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: "soma-" + category + "-" + club,
-      content: {
-        title: "SOMA",
-        body: "Hay novedades en tu grupo. Toca para revisarlas.",
-        data: { category, club, registration: settings.registration },
-      },
-      trigger: { channelId: category },
-    });
-  }
 }

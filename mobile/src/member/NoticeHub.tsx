@@ -13,7 +13,7 @@ import { personalRequest } from "./personalRequest";
 import { Card, Row, Eyebrow, s } from "./ui";
 import { alertKeys, businessAlerts, financeAlerts, type AlertRow } from "./moduleAlerts";
 import { history, securityKey, eventLabels, type DeviceEvent, type HistoryLine } from "./noticeHistory";
-import { ModuleSwitches, QuietHours } from "./NoticeSettings";
+import { BackgroundSwitch, ModuleSwitches, QuietHours } from "./NoticeSettings";
 import { ReminderSettings } from "./ReminderSettings";
 import { canScheduleServices } from "./reminders";
 import { renewalStatus, showRenewal } from "./renewals";
@@ -335,6 +335,7 @@ export function HubRows({ hub, filter, close }: { hub: Hub; filter: string; clos
 export function HubSettings({ hub, user, catalog }: { hub: Hub; user: string; catalog?: ServiceCatalog }) {
   return (
     <>
+      {Platform.OS === "android" && <BackgroundSwitch key={user} user={user} />}
       <QuietHours user={user} />
       {Platform.OS === "android" &&
         hub.snapshots.map((snap) => (

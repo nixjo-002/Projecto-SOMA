@@ -1,8 +1,10 @@
-import { useGroupNotices, syncLocalNotices } from "./GroupNotices";
+import { syncLocalNotices } from "./localNotices";
+import { useGroupNotices } from "./GroupNotices";
 import { useManaged } from "./Managed";
 import { useServices } from "./useServices";
 import { replaceReminders } from "./reminders";
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { restoreBackground } from "./backgroundNotices";
+import { useEffect, createContext, useCallback, useContext, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { ApiError } from "../api";
 import { useSession } from "../sessionContext";
@@ -101,6 +103,9 @@ function usePanelData() {
   useGroupNotices(session, groups, load);
   const accounts = useManaged(!!session?.offline || !!savedAt, groups);
   const services = useServices(session, groups?.length ?? 0, accounts.managed.length);
+  useEffect(() => {
+    if (session && !session.offline) void restoreBackground(session.user.id).catch(() => {});
+  }, [session]);
   const [recent, setRecent] = useState<string>();
   return {
     groups,

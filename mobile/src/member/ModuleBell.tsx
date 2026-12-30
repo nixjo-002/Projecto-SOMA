@@ -1,5 +1,6 @@
-import { isQuiet, ModuleSwitches } from "./NoticeSettings";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { parse, syncModule } from "./localNotices";
+import { ModuleSwitches } from "./NoticeSettings";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -9,7 +10,7 @@ import Tap from "../components/Tap";
 import { readText, writeText } from "../offline/files";
 import { Card, Row, s } from "./ui";
 import { Sheet, GhostButton } from "./finance/kit";
-import { alertKeys, newAlerts, type AlertRow } from "./moduleAlerts";
+import { alertKeys, type AlertRow } from "./moduleAlerts";
 
 const icons: Record<string, React.ComponentProps<typeof Ionicons>["name"]> = {
   web: "storefront-outline",
@@ -31,14 +32,6 @@ type Props = {
   synced: boolean;
   visit: (page: string, category: string) => void;
 };
-function parse(raw: string | null): string[] {
-  try {
-    const value: unknown = JSON.parse(raw ?? "[]");
-    return Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
 export function ModuleBell({ user, scope, module: area, rows, synced, visit }: Props) {
   const title = area === "business" ? "Mi negocio" : "Finanzas personales";
   const key = "alerts-" + scope;
@@ -52,13 +45,11 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
   const seen = new Set(prefs?.read);
   const fresh = (r: AlertRow) => alertKeys(r).some((id) => !seen.has(id));
   const count = prefs ? active.filter(fresh).length : 0;
-  const previous = useRef<string[] | null>(null);
   useEffect(() => {
     let live = true;
-    void Promise.all(["enabled", "read", "last"].map((name) => readText(user, key + "-" + name))).then(
-      ([enabled, read, last]) => {
+    void Promise.all(["enabled", "read"].map((name) => readText(user, key + "-" + name))).then(
+      ([enabled, read]) => {
         if (!live) return;
-        previous.current = last === null ? null : parse(last);
         set({ enabled: parse(enabled), read: parse(read) });
       },
     );
@@ -92,32 +83,8 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
   );
   useEffect(() => {
     if (!prefs || !synced || AppState.currentState !== "active") return;
-    void writeText(user, key + "-rows", JSON.stringify(rows)).catch(() =>
-      fail("No se pudo guardar el resumen."),
-    );
-    const before = previous.current;
-    if (before && before.length === current.length && current.every((id, i) => id === before[i])) return;
-    previous.current = current;
-    void writeText(user, key + "-last", JSON.stringify(current)).catch(() =>
-      fail("No se pudo guardar el historial."),
-    );
-    if (
-      !android ||
-      !before ||
-      isQuiet(user) ||
-      !newAlerts(active, [...before, ...prefs.read], prefs.enabled).length
-    )
-      return;
-    void Notifications.scheduleNotificationAsync({
-      identifier: "soma-" + key,
-      content: {
-        title: "SOMA",
-        body: "Hay novedades en " + title + ".",
-        data: { moduleAlert: area, scope, account: user },
-      },
-      trigger: { channelId: area },
-    }).catch(() => fail("Revisa los permisos de Android."));
-  }, [active, current, prefs, synced, area, scope, title, key, user, rows]);
+    void syncModule(user, area, scope, rows).catch(() => fail("No se pudieron actualizar los avisos."));
+  }, [prefs, synced, area, scope, user, rows]);
   function remember(items: AlertRow[]) {
     if (!prefs) return;
     const read = Array.from(new Set([...items.flatMap(alertKeys), ...prefs.read])).slice(

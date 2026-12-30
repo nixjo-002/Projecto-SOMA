@@ -1,3 +1,4 @@
+import { configureBackground, optedIn } from "./backgroundNotices";
 import { useState } from "react";
 import { Switch, Text } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -100,6 +101,44 @@ export function ModuleSwitches({
           />
         </Row>
       ))}
+      {!!error && <Text style={s.fine}>{error}</Text>}
+    </Card>
+  );
+}
+
+export function BackgroundSwitch({ user }: { user: string }) {
+  const [on, set] = useState(() => optedIn(user));
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState("");
+  async function toggle(value: boolean) {
+    wait(true);
+    fail("");
+    try {
+      await configureBackground(user, value);
+      set(value);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "";
+      fail(/^(Android ha|Permite las)/.test(message) ? message : "No se pudo guardar. Vuelve a intentarlo.");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <Card>
+      <Row>
+        <Text style={[s.label, { flex: 1 }]}>Con SOMA cerrada</Text>
+        <Switch
+          accessibilityLabel="Con SOMA cerrada"
+          value={on}
+          disabled={busy}
+          trackColor={{ true: brand.forest }}
+          onValueChange={toggle}
+        />
+      </Row>
+      <Text style={s.small}>
+        Elige abajo qué recibir. Android revisará las novedades periódicamente con conexión. Pueden tardar en
+        llegar.
+      </Text>
       {!!error && <Text style={s.fine}>{error}</Text>}
     </Card>
   );
