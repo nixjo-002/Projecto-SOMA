@@ -96,6 +96,13 @@ export function managementLocation(url: string, origin: string) {
   }
 }
 
+export function nativeRoster(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group || location.tab !== "overview") return null;
+  const query = new URLSearchParams(location.path.split("?")[1]);
+  if (query.has("member")) return null;
+  return { slug: location.group, profile: query.get("profile") };
+}
+
 export function nativeReportSlug(location: ReturnType<typeof managementLocation>) {
   if (!location?.group || location.tab !== "reportes") return null;
   const query = new URLSearchParams(location.path.split("?")[1]);
@@ -129,8 +136,10 @@ export function showsNativeCash(location: { path?: string; group?: string; tab: 
   return !!location?.group && !isCashTools(location) && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }
 
-// Solo el detalle de una solicitud válida necesita pasar primero por Caja.
+// Entrega la sesión en una ruta admitida antes de abrir el detalle solicitado.
 export function managementHandoff(target: string) {
+  const status = /^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=overview)&member=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.exec(target);
+  if (status) return status[1];
   return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=(?:pagos|prestamos))&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
 }
 

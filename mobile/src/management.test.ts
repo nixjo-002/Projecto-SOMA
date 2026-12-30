@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -196,4 +196,16 @@ it("abre Reportes nativo sin interceptar la ficha ni el cierre anual", () => {
   expect(nativeReportSlug(at("&member=abc"))).toBeNull();
   expect(nativeReportSlug(at("&view=closeout"))).toBeNull();
   expect(groupBackPath(at("&view=closeout"))).toBe(root);
+});
+
+it("abre la lista y la cuenta en Miembros y reserva el detalle de liquidación", () => {
+  const path = groupPath("sol", "overview");
+  const id = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+  const at = (q: string) => managementLocation(origin + path + q, origin);
+  expect(nativeRoster(at(""))).toEqual({ slug: "sol", profile: null });
+  expect(nativeRoster(at("&profile=" + id))?.profile).toBe(id);
+  expect(nativeRoster(at("&member=" + id))).toBeNull();
+  expect(managementHandoff(path + "&member=" + id)).toBe(path);
+  expect(groupBackPath(at("&member=" + id))).toBe(path);
+  expect(managementHandoff(path + "&member=bad")).toBe(path + "&member=bad");
 });

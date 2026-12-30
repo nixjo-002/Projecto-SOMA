@@ -310,8 +310,16 @@ reutiliza LoanFundingDetail. Los retiros admiten entregas parciales hasta el men
 entre saldo libre y pendiente. Solo la administración de SOMA puede cambiar los
 ajustes. Un ciclo con cierre aprobado queda en consulta en este panel.
 
+**Miembros.** NativeRoster abre la lista de cada grupo y agrupa las cuentas
+adicionales bajo el titular. El resumen, historial, préstamos y pago usan la misma
+ficha de Caja. El administrador de SOMA puede incorporar socios, revisar sus cuotas
+por periodo, elegir un aval habilitado, gestionar responsables y avisos, editar
+perfiles y cambiar permisos. El administrador del grupo puede consultar cuentas y
+gestionar suspensiones. Las liquidaciones y la revisión avanzada de atrasos siguen
+en la pantalla web de estado, accesible desde la ficha.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, cierre anual,
+incluyen usuarios, gestión de grupos, liquidaciones individuales, cierre anual,
 configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

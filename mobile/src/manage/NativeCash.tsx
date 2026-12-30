@@ -454,6 +454,7 @@ function Badge({ text }: { text: string }) {
 }
 
 export function MemberSheet({
+  backLabel = "Volver a la caja",
   period,
   session,
   slug,
@@ -467,6 +468,7 @@ export function MemberSheet({
   session: Session;
   slug: string;
   period?: string;
+  backLabel?: string;
   row: (Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null;
   onReversed: () => void;
   refreshKey: number;
@@ -505,7 +507,7 @@ export function MemberSheet({
       <View style={st.sheet}>
         {row && <StatusBar style="dark" />}
         <View style={[st.sheetTop, { paddingTop: 6 + insets.top }]}>
-          <Tap accessibilityRole="button" accessibilityLabel="Volver a la caja" onPress={onClose} style={st.iconButton} hitSlop={6}>
+          <Tap accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={st.iconButton} hitSlop={6}>
             <Ionicons name="arrow-back" size={24} color={brand.forest} />
           </Tap>
           <View style={{ flex: 1 }}>
