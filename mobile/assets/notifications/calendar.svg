@@ -1,14 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">
   <defs>
-    <linearGradient id="paper" x2=".9" y2="1"><stop stop-color="#ECF8F4"/><stop offset="1" stop-color="#B6E2D6"/></linearGradient>
-    <linearGradient id="green" x2="1" y2=".6"><stop stop-color="#13866F"/><stop offset="1" stop-color="#053D38"/></linearGradient>
+    <radialGradient id="emerald" cx="0.28" cy="0.1" r="0.96">
+      <stop stop-color="#137261"/>
+      <stop offset="0.68" stop-color="#073F36"/>
+      <stop offset="1" stop-color="#032F2B"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="0.3" y2="1">
+      <stop stop-color="#FFE69B"/>
+      <stop offset="0.55" stop-color="#FFC451"/>
+      <stop offset="1" stop-color="#F4A931"/>
+    </linearGradient>
   </defs>
-  <rect width="120" height="120" rx="30" fill="url(#paper)"/>
-  <rect x="19" y="30" width="82" height="72" rx="13" fill="#095545" opacity=".16"/>
-  <rect x="19" y="25" width="82" height="72" rx="13" fill="#FFFEF8"/>
-  <path d="M19 50V38Q19 25 32 25H88Q101 25 101 38V50Z" fill="url(#green)"/>
-  <path d="M38 20v13m44-13v13" stroke="#EBB347" stroke-width="8" stroke-linecap="round"/>
-  <path stroke="#1A7564" stroke-width="8" stroke-linecap="round" d="M34 63h1m15 0h1m15 0h1M34 79h1m15 0h1"/>
-  <circle cx="84" cy="83" r="21" fill="#FFCB62"/>
-  <path d="M84 71v12l8 5" stroke="#563803" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <rect width="120" height="120" rx="32" fill="url(#emerald)"/>
+  <!-- Geometría de frontend/public/brand/soma-app.svg -->
+  <g transform="translate(8 9) scale(.92)">
+    <g fill="#FFFAE9">
+    <path d="M16 60Q14 43 28 32Q23 25 35 21L37 25Q29 29 49 29Q69 29 61 25L63 21Q76 25 70 32L71 33Q69 37 66 40Q64 37 60 35Q49 37 37 35Q26 45 28 60Z"/>
+    <path d="M19 73Q26 74 34 73C48 89 73 78 71 61Q77 57 82 50C91 87 40 111 19 73Z"/>
+    </g>
+    <circle cx="49" cy="14" r="12" fill="url(#gold)"/>
+    <path fill="url(#gold)" d="M14 65C49 65 69 50 79 24C81 19 91 21 90 26C81 58 48 76 14 68Q9 66 14 65Z"/>
+  </g>
+  <circle cx="87" cy="87" r="20" fill="#FFFAE9" stroke="#053A32" stroke-width="5"/>
+  <path d="M87 76V87L95 92" fill="none" stroke="#073F36" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

@@ -64,7 +64,7 @@ En Administración cada fila agrupa una categoría. Muestra el primer pendiente 
 
 ## Identidad visual de Android
 
-La barra usa el monograma S. En la bandeja, los avisos generales llevan la tarjeta de SOMA y las alarmas de vencimiento llevan un calendario. Android adapta el tamaño y la visibilidad de la imagen según el dispositivo, el agrupamiento y el bloqueo de pantalla. Los recursos están incluidos en la APK.
+La barra usa una adaptación monocroma del símbolo de SOMA con mayor separación entre los trazos. En la bandeja se muestra el icono de la aplicación en verde y dorado. Las alarmas de vencimiento añaden un reloj. Android adapta el tamaño y la visibilidad de la imagen según el dispositivo, el agrupamiento y el bloqueo de pantalla. Los recursos están incluidos en la APK.
 
 Para regenerar los PNG desde los originales, ejecutar desde la raíz del repositorio.
 
