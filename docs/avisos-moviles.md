@@ -16,7 +16,13 @@ Sin configuración de Firebase, el teléfono compara la última actividad de cad
 
 En Inicio → campana → Ajustes, «Con SOMA cerrada» controla las consultas periódicas del socio en Android. Se guarda por cuenta y viene activo. Requiere permiso de notificaciones, sesión vigente y conexión al servidor. En el Redmi con la copia local hay que mantener accesible el puerto 3010 por USB. Android decide cuándo ejecutar el trabajo, con un intervalo mínimo solicitado de 30 minutos. El ahorro de batería o el cierre forzado pueden impedir la entrega.
 
-La tarea comparte con las pantallas la detección de pagos, decisiones de préstamos y novedades de Finanzas personales y Mi negocio. Solo consulta los módulos habilitados con categorías seleccionadas. Cuando corresponde, consulta el catálogo y vuelve a descargar el módulo completo. Conviene medir el consumo en negocios grandes. Si se habilita Firebase para grupos, omite esa consulta para evitar duplicados. Los avisos periódicos respetan el silencio nocturno. Los recordatorios de vencimiento ya programados funcionan por separado.
+La tarea comparte con las pantallas la detección de pagos, decisiones de préstamos y novedades de Finanzas personales y Mi negocio. Solo consulta los módulos habilitados con categorías seleccionadas. Cuando corresponde, consulta el catálogo y vuelve a descargar el módulo completo. Conviene medir el consumo en negocios grandes. Si se habilita el envío remoto de grupos desde el servidor, omite esa consulta para evitar duplicados. Los avisos periódicos respetan el silencio nocturno. Los recordatorios de vencimiento ya programados funcionan por separado.
+
+## Prueba local desde Firebase Console
+
+Para probar la recepción de Android, generar la variante local con `SOMA_LOCAL_GOOGLE_SERVICES` y dejar `SOMA_LOCAL_GROUP_PUSH` sin definir. La APK registra la instalación en Firebase y mantiene las consultas de grupos contra el servidor local. Al enviar un mensaje de prueba a un único dispositivo desde la consola, utilizar únicamente un texto de prueba sin datos personales. Nunca subir tokens, claves ni el JSON al repositorio.
+
+Solo definir `SOMA_LOCAL_GROUP_PUSH=1` al compilar cuando el servidor de pruebas tenga un emisor operativo y acceso autorizado a FCM. La copia aislada de datos reales no tiene salida a Internet. Para probar el envío automático usar otra instancia con datos ficticios. La variante de producción mantiene su configuración independiente.
 
 ## Entorno con entrega remota
 

@@ -10,7 +10,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     config = {
       ...config,
       android: { ...config.android, googleServicesFile: file },
-      extra: { ...config.extra, groupPush: true },
+      // A local Firebase client can receive console tests before a sender is configured.
+      extra: { ...config.extra, groupPush: !local || process.env.SOMA_LOCAL_GROUP_PUSH === "1" },
     };
   if (!local) return config as ExpoConfig;
   return {
