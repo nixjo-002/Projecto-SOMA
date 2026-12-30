@@ -128,11 +128,13 @@ export function pickFields(body: Record<string, unknown>, fields: string[]): Rec
 type PanelEvent = {
   id: string; kind: string; at: string;
   amount?: number; months?: number; firstDue?: string;
+  periods?: string[];
   parts?: { type: string; amount: number }[];
 };
 function panelEvents(events: PanelEvent[] = []) {
-  return (events ?? []).slice(0, 6).map(({ id, kind, at, amount, months, firstDue, parts }) => ({
+  return (events ?? []).slice(0, 6).map(({ id, kind, at, amount, months, firstDue, periods, parts }) => ({
     id, kind, at, amount, months, firstDue,
+    periods: periods?.filter(period => /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(period)),
     parts: parts?.map(({ type, amount }) => ({ type, amount })),
   }));
 }

@@ -25,7 +25,7 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
  CREATE TABLE group_members(user_id uuid,group_id uuid);
  CREATE TABLE auth_active_sessions(subject text primary key,session_id uuid,expires_at timestamptz);
  CREATE TABLE charges(id uuid primary key,user_id uuid,group_id uuid);
- ALTER TABLE charges ADD COLUMN type text DEFAULT 'fee', ADD COLUMN due_date date, ADD COLUMN loan_id uuid;
+ ALTER TABLE charges ADD COLUMN type text DEFAULT 'fee', ADD COLUMN period text, ADD COLUMN due_date date, ADD COLUMN loan_id uuid;
  CREATE TABLE vouchers(id uuid primary key,group_id uuid,created_at timestamp default now());
  CREATE TABLE voucher_allocations(voucher_id uuid,charge_id uuid,amount numeric,fine_amount numeric);
  CREATE TABLE loan_requests(id uuid primary key,user_id uuid,group_id uuid,status text,amount numeric,term_months int,approved_amount numeric,approved_term_months int,loan_id uuid,created_at timestamptz default now(),resolved_at timestamptz);
@@ -61,6 +61,8 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
         { loans: true, payments: true, token: sub },
       );
     await db.exec(`
+ UPDATE charges SET period=CASE WHEN user_id='${a}' THEN '2026-12' ELSE '2027-01' END;
+ UPDATE charges SET period='2026-11' WHERE id=(SELECT id FROM charges WHERE user_id='${a}' LIMIT 1);
  INSERT INTO voucher_allocations SELECT '${v}',id,1 FROM charges;
  INSERT INTO whatsapp_receipt_intakes(voucher_id,message_id) VALUES ('${v}','mobile:${a}:${club}:xyz');
  INSERT INTO loan_requests(id,user_id,group_id,status) SELECT gen_random_uuid(),id,'${club}','pending' FROM users;
@@ -83,6 +85,8 @@ it('separa socios, agrupa cuotas, revalida sesión y descarta avisos obsoletos',
         )
       ).rows[0].entries;
     const own = await entries(a);
+    expect(own.find((e) => e.kind === 'receipt_registered')).toMatchObject({ periods: ['2026-11', '2026-12'] });
+    expect((await entries(b)).find((e) => e.kind === 'payment_registered')).toMatchObject({ periods: ['2027-01'] });
     expect(own.find((e) => e.kind === 'receipt_registered')?.parts).toEqual([
       { type: 'fee', amount: 2.25 },
       { type: 'fine', amount: 0.75 },

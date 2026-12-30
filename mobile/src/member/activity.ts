@@ -1,4 +1,4 @@
-import { daysBetween, longDay, money, shortDay } from "./format";
+import { daysBetween, longDay, money, periodName, shortDay } from "./format";
 import { compareDue, type PanelGroup } from "./panelGroups";
 
 const titles = {
@@ -19,6 +19,7 @@ export type EventItem = {
   amount?: number;
   months?: number;
   firstDue?: string;
+  periods?: string[];
   parts?: { type: string; amount: number }[];
 };
 const concepts: Record<string, string> = {
@@ -46,7 +47,9 @@ export function eventSummary(event: EventItem) {
     : event.amount;
   const terms = event.months ? event.months + (event.months === 1 ? " mes" : " meses") : "";
   const first = event.firstDue ? "Primera cuota el " + longDay(event.firstDue, local.slice(0, 10)) : "";
-  const detail = breakdown(parts) || [terms, first].filter(Boolean).join(" · ");
+  const periods = event.periods?.filter(period => /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(period)) ?? [];
+  const applied = periods.length ? "Para " + periods.map(periodName).join(", ") : "";
+  const detail = [applied, breakdown(parts)].filter(Boolean).join(" · ") || [terms, first].filter(Boolean).join(" · ");
   return {
     title: titles[event.kind] + (total && total > 0 ? " · " + money(total) : ""),
     detail: detail || at,

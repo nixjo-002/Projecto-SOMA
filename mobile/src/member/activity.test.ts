@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activityFor, activityPath, parseRead, reminderTimes } from "./activity";
+import { eventSummary, activityFor, activityPath, parseRead, reminderTimes } from "./activity";
 import { demoActivity } from "./demoActivity";
 import type { PanelGroup } from "./panelGroups";
 
@@ -130,4 +130,14 @@ it("mantiene la multa dentro del total vencido", () => {
   const [item] = activityFor([group]);
   expect(item.title).toContain("$26.00");
   expect(item.detail).toBe("Cuota $25.00 · Multa $1.00");
+});
+
+it("distingue el mes pagado de la fecha de registro, incluso en anticipos", () => {
+  const event = { id: "p", kind: "payment_registered", at: "2026-12-29T15:00:00Z", parts: [{ type: "fee", amount: 40 }] } as const;
+  const payment = { ...event, parts: [...event.parts] };
+  const january = eventSummary({ ...payment, periods: ["2027-01"] });
+  expect(january.at).toContain("2026");
+  expect(january.detail).toBe("Para enero 2027 · Cuota $40.00");
+  expect(eventSummary({ ...payment, periods: ["2026-11", "2027-01"] }).detail).toContain("noviembre 2026, enero 2027");
+  expect(eventSummary(payment).detail).toBe("Cuota $40.00");
 });

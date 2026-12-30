@@ -385,13 +385,14 @@ it('consulta el historial con la identidad de sesión, sin reenviar un titular e
 
 it('incluye actividad acotada sin textos internos ni peticiones por grupo', async () => {
   const entry = { id: 'r', kind: 'loan_approved', amount: 500, months: 4, firstDue: '2027-07-10', at: '2027-06-10T10:00:00Z' };
-  const activity = Array.from({length: 9}, () => ({ ...entry, resolution_note: 'privado' }));
+  const activity = Array.from({length: 9}, (_, i) => ({ ...entry, ...(i === 1 ? { kind: 'payment_registered', periods: ['2027-01', 'privado'] } : {}), resolution_note: 'privado' }));
   for (const value of [{active:true}, [{...group,activity}], [], [], {systemTime:'2027-06-10T12:00:00Z'}])
     fetchMock.mockResolvedValueOnce(Response.json(value));
   const response = await mobileGateway(request('member/panel'), ['member','panel']);
   const [item] = await response.json();
   expect(item.activity).toHaveLength(6);
   expect(item.activity[0]).toEqual(entry);
+  expect(item.activity[1].periods).toEqual(['2027-01']);
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 

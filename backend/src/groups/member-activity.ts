@@ -40,6 +40,10 @@ WITH events AS (
     'firstDue', (SELECT to_char(min(c.due_date),'YYYY-MM-DD') FROM charges c
       WHERE c.loan_id=ranked.loan AND c.user_id=$1 AND c.group_id::text=ranked.club
         AND c.type IN ('loan_capital','loan_interest','loan_payment')),
+    'periods', (SELECT json_agg(DISTINCT c.period ORDER BY c.period)
+      FROM voucher_allocations a JOIN charges c ON c.id=a.charge_id
+      WHERE a.voucher_id=ranked.voucher AND c.user_id=$1 AND c.group_id::text=ranked.club
+        AND a.amount>0 AND c.period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
     'parts', (SELECT json_agg(json_build_object('type',part,'amount',total) ORDER BY part)
       FROM (
         SELECT x.part, sum(x.value) total FROM voucher_allocations a
