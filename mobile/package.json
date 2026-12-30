@@ -4,6 +4,7 @@
   "main": "index.js",
   "expo": { "autolinking": { "exclude": ["@expo/dom-webview"] } },
   "dependencies": {
+    "@expo/ui": "~57.0.21",
     "@expo/vector-icons": "^15.0.2",
     "@xmldom/xmldom": "0.8.15",
     "expo": "~57.0.26",

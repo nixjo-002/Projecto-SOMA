@@ -9,7 +9,7 @@ import type { Workshop } from "../business/model";
 import { todayEcuador } from "./finance/input";
 import type { MyFinance } from "./finance/types";
 import { personalRequest } from "./personalRequest";
-import { enabled, read, remote, syncLocalNotices, syncModule } from "./localNotices";
+import { enabled, read, remote, syncCourtesies, syncLocalNotices, syncModule } from "./localNotices";
 import { businessAlerts, financeAlerts } from "./moduleAlerts";
 import type { PanelGroup } from "./panelGroups";
 import { availableModules, type ServiceCatalog } from "./serviceNavigation";
@@ -69,10 +69,14 @@ export async function checkNotices() {
   const finance = readPreference(user, "notice-finance") === "on" && enabled(user, "personal").length > 0;
   const shopId = readPreference(user, "notice-shop");
   const business = !!shopId && enabled(user, "shop-" + shopId).length > 0;
-  if (finance || business) {
+  const courtesy =
+    readPreference(user, "check-courtesy") === "on" &&
+    readPreference(user, "subscription-reminders") !== "off";
+  if (finance || business || courtesy) {
     jobs.push(
       api<ServiceCatalog>("renewals", session).then(async (catalog) => {
         if (!(await current())) return;
+        if (courtesy) await syncCourtesies(user, catalog.plans);
         const access = availableModules(catalog, 0, 0, false, false);
         const today = todayEcuador();
         const scope = "shop-" + catalog.shopId;

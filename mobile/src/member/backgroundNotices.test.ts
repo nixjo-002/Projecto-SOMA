@@ -133,3 +133,28 @@ it("pide permiso una sola vez aunque se vuelva al panel tras denegarlo", async (
   await prepareNotices(true);
   expect(mock.permissions).toHaveBeenCalledTimes(3);
 });
+
+it("avisa una vez por cada renovación de cortesía y respeta la preferencia de servicios", async () => {
+  mock.files.set("group-notices", JSON.stringify({ payments: false, loans: false }));
+  mock.files.set("check-courtesy", "on");
+  const plan = {
+    autoRenew: true,
+    courtesyRenewed: true,
+    previous: "31",
+    plan: "personal",
+    ends: "2027-02-28",
+    days: 28,
+  };
+  mock.api.mockResolvedValue({ plans: [plan] });
+  await checkNotices();
+  await checkNotices();
+  expect(mock.notify).toHaveBeenCalledTimes(1);
+  expect(mock.notify).toHaveBeenCalledWith(expect.objectContaining({ trigger: { channelId: "services" } }));
+  plan.previous = "32";
+  mock.files.set("subscription-reminders", "off");
+  await checkNotices();
+  expect(mock.notify).toHaveBeenCalledTimes(1);
+  mock.files.set("subscription-reminders", "on");
+  await checkNotices();
+  expect(mock.notify).toHaveBeenCalledTimes(2);
+});

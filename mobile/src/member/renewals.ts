@@ -21,6 +21,8 @@ export type Renewal = {
   reminder?: number;
   paused: boolean;
   pending: boolean;
+  autoRenew?: boolean;
+  courtesyRenewed?: boolean;
   renewed?: boolean;
   enrolled?: boolean;
   reason: string | null;
@@ -31,6 +33,11 @@ export function renewalStatus(p: Renewal, today: string) {
     return p.pending ? "Alta pendiente de aprobación." : "La vigencia comienza cuando SOMA aprueba tu pago.";
   if (p.paused) return "Servicio suspendido. Contacta con SOMA para reactivarlo.";
   if (!p.ends) return "Actualiza para consultar el vencimiento.";
+  if (p.courtesyRenewed && p.days > 0) return "Cortesía renovada sin cobro hasta el " + date(p.ends) + ".";
+  if (p.autoRenew)
+    return p.days > 0
+      ? "Cortesía mensual sin cobro. Próxima renovación el " + date(p.ends) + "."
+      : "Renovación de cortesía en proceso.";
   if (p.trial && p.days > 0)
     return "Prueba de " + p.trial + " días. Termina el " + date(p.ends) + " sin cobro automático.";
   if (p.days > 0) {
@@ -60,11 +67,13 @@ export function renewalRequest(p: Renewal, reference: string, proof: string) {
 
 export function showRenewal(p: Renewal) {
   if (p.previous === "0") return p.pending || !!p.reason;
+  if (p.autoRenew || p.courtesyRenewed) return !!p.courtesyRenewed || p.pending;
   return p.pending || !!(p.reason && p.upgradeEnd) || p.renewed || (!p.paused && p.days <= (p.reminder ?? 7));
 }
 
 export function canSubmit(p: Renewal) {
   return (
+    !p.autoRenew &&
     !p.paused &&
     !p.pending &&
     (p.previous === "0" ? !!p.instructions?.trim() && !!p.instructionRevision : p.days <= 7)

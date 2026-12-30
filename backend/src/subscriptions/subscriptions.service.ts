@@ -1,3 +1,5 @@
+import { Cron } from '@nestjs/schedule';
+import { renewCourtesies } from './monthly-courtesy';
 import { webQuote, type BusinessRate } from './web-change';
 import { currentBusinessId } from '../businesses/business-context';
 import type { Pool } from 'pg';
@@ -36,7 +38,7 @@ type Event = {
   cents: number;
   months: number;
 };
-const fields = `id,target,service,plan,action,web_change AS "webChange",web_until::text AS "webUntil",starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,trial,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
+const fields = `id,auto_renew AS "autoRenew",renewed_from IS NOT NULL AS "automatic",target,service,plan,action,web_change AS "webChange",web_until::text AS "webUntil",starts::text,ends::text,grace,(ends+grace)::text AS "accessUntil",cents,units,months,reference,actor,discount,trial,reason,created, (created AT TIME ZONE 'America/Guayaquil')::date::text AS "recordedOn"`;
 
 export function subscriptionPayouts(pool: Pick<Pool, 'query'>) {
   return pool.query<{
@@ -77,6 +79,10 @@ export function subscriptionPayouts(pool: Pick<Pool, 'query'>) {
 @Injectable()
 export class SubscriptionsService {
   constructor(private db: DatabaseService) {}
+  @Cron('*/5 * * * *', { timeZone: 'America/Guayaquil' })
+  async renewMonthly() {
+    return renewCourtesies(this.db.getPool());
+  }
   async list() {
     const pool = this.db.getPool();
     const [
@@ -155,7 +161,9 @@ export class SubscriptionsService {
       .getPool()
       .query<{ today: string; previous: string; plan: string; days: number }>(
         `
- SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,e.web_until::text AS "webUntil",r.upgrade_end::text AS "upgradeEnd",
+ SELECT ${today}::text AS today,coalesce(e.id::text,'0') AS previous,p.code AS plan,p.title,coalesce(e.auto_renew,false) AS "autoRenew",
+ (e.renewed_from IS NOT NULL AND e.ends>${today} AND e.created>now()-interval '7 days') AS "courtesyRenewed",
+ e.web_until::text AS "webUntil",r.upgrade_end::text AS "upgradeEnd",
  CASE WHEN r.reviewed IS NULL AND r.id IS NOT NULL THEN r.cents ELSE p.cents-${promotion} END AS cents,
  CASE WHEN r.id IS NULL OR r.reviewed IS NOT NULL THEN ${promotion} ELSE 0 END AS promo,
  p.promo_end::text AS "promoEnd",
@@ -169,7 +177,7 @@ export class SubscriptionsService {
  coalesce(e.action='pause',false) AS paused, coalesce(e.ends-${today},0) AS days,
  r.id IS NOT NULL AND r.reviewed IS NULL AS pending,r.reason
  FROM soma_plans p CROSS JOIN (SELECT instructions,revision FROM soma_payment_instructions WHERE singleton LIMIT 1) s
- LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial,web_until FROM soma_service_events
+ LEFT JOIN LATERAL (SELECT id,plan,ends,grace,action,trial,web_until,auto_renew,renewed_from,created FROM soma_service_events
  WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
  LEFT JOIN LATERAL (SELECT id,plan,reviewed,reason,cents,months,upgrade_end FROM soma_renewals
  WHERE target=$1 AND service=p.service AND (reviewed IS NULL OR ((plan=p.code OR upgrade_end IS NOT NULL) AND previous IS NOT DISTINCT FROM e.id))
@@ -282,7 +290,7 @@ export class SubscriptionsService {
  SELECT $1,p.code,p.service,e.id,$4,p.months,p.grace,$7,$8,${promotion} FROM soma_plans p
  LEFT JOIN LATERAL (SELECT * FROM soma_service_events WHERE target=$1 AND service=p.service ORDER BY id DESC LIMIT 1) e ON true
  WHERE p.code=$2 AND p.service<>'group' AND p.revision=$3 AND p.cents-${promotion}=$4 AND p.months=$5
- AND ((e.id IS NULL AND $6::text='0') OR (e.id::text=$6 AND e.plan=p.code AND e.action<>'pause' AND e.ends<=${today}+7))
+ AND ((e.id IS NULL AND $6::text='0') OR (e.id::text=$6 AND e.plan=p.code AND e.action<>'pause' AND NOT e.auto_renew AND e.ends<=${today}+7))
  AND NOT EXISTS(SELECT 1 FROM soma_service_events WHERE lower(reference)=lower($7))
  AND NOT EXISTS(SELECT 1 FROM soma_renewals WHERE target=$1 AND reviewed IS NULL AND lower(reference)=lower($7))
  ON CONFLICT DO NOTHING RETURNING id`,
@@ -403,6 +411,13 @@ export class SubscriptionsService {
     return { ok: true };
   }
   async record(actor: string, d: SubscriptionDto, renewal?: string) {
+    if (
+      (d.autoRenew || d.configureOnly) &&
+      (d.action !== 'courtesy' || d.trial != null || renewal || d.webAction)
+    )
+      throw new ConflictException(
+        'Solo las cortesías completas pueden renovarse sin cobro.',
+      );
     if (d.webAction) return this.changeWeb(actor, d.target, d, false);
     const c = await this.db.getPool().connect();
     try {
@@ -439,6 +454,26 @@ export class SubscriptionsService {
           (last && (last.plan !== d.plan || last.action === 'pause')))
       )
         throw stale();
+      if (d.configureOnly) {
+        if (
+          proof ||
+          typeof d.autoRenew !== 'boolean' ||
+          d.reference ||
+          d.discount ||
+          d.reason
+        )
+          throw stale();
+        const changed = await c.query(
+          `
+          UPDATE soma_service_events SET auto_renew=$3,renewal_actor=$4
+          WHERE id=$1 AND target=$2 AND plan=$5 AND action='courtesy' AND trial IS NULL
+            AND ends>${today} AND auto_renew<>$3`,
+          [d.previous, d.target, d.autoRenew, actor, d.plan],
+        );
+        if (!changed.rowCount) throw stale();
+        await c.query('COMMIT');
+        return { ok: true };
+      }
       const courtesy = d.action === 'courtesy';
       if (
         d.trial != null &&
@@ -499,8 +534,8 @@ export class SubscriptionsService {
         throw stale();
       const starts = grant ? (active ? last.ends : d.today) : last.starts;
       const result = await c.query<{ id: string }>(
-        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason,trial,web_until)
- VALUES ($1,$2,$3,$4,$5,coalesce($6::date,$5::date+$15::int,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+        `INSERT INTO soma_service_events(target,service,plan,action,starts,ends,cents,units,months,reference,actor,grace,discount,reason,trial,web_until,auto_renew,anchor_day)
+ VALUES ($1,$2,$3,$4,$5,coalesce($6::date,$5::date+$15::int,($5::date+make_interval(months=>$9))::date),$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,CASE WHEN $17 THEN extract(day from $5::date)::int END) RETURNING id`,
         [
           d.target,
           plan.service,
@@ -520,6 +555,7 @@ export class SubscriptionsService {
           d.plan === 'business' && last?.webUntil && last.webUntil > d.today
             ? last.webUntil
             : null,
+          !!d.autoRenew,
         ],
       );
       if (renewal)

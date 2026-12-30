@@ -8,6 +8,7 @@ export function subscriptionAlarms(plans: Renewal[], now: number) {
   const dates = new Set<number>();
   for (const p of plans) {
     if (p.previous === "0" || !p.ends || p.paused || p.pending) continue;
+    if (p.autoRenew) continue;
     const end = morning(p.ends);
     dates.add(end - (p.reminder ?? 7) * day);
     dates.add(morning(p.accessUntil ?? p.ends) - day);

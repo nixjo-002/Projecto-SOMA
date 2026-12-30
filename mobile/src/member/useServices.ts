@@ -40,7 +40,7 @@ export function useServices(session: Session | null, groups: number, managed: nu
       if (!current()) return;
       set(catalog);
       const modules = availableModules(catalog, 0, 0, false, false);
-      void writeText(user, "notice-shop", modules.negocio ? catalog.shopId ?? null : null).catch(() => {});
+      void writeText(user, "notice-shop", modules.negocio ? (catalog.shopId ?? null) : null).catch(() => {});
       void writeText(user, "notice-finance", modules.finanzas ? "on" : "off").catch(() => {});
       fail(false);
       const plan = catalog.plans.find((p) => p.plan === "personal");
@@ -55,7 +55,10 @@ export function useServices(session: Session | null, groups: number, managed: nu
       if (current()) markReady(true);
     }
   }, [session]);
-  const pending = !!data && (data.plans.some((p) => p.pending) || !!data.offers?.some((p) => p.pending));
+  const pending =
+    !!data &&
+    (data.plans.some((p) => p.pending || (p.autoRenew && p.days <= 0)) ||
+      !!data.offers?.some((p) => p.pending));
   useFocusEffect(
     useCallback(() => {
       if (!session) return;

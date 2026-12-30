@@ -1,3 +1,4 @@
+import { Host, Switch } from "@expo/ui";
 import { nextServiceCheck } from "../member/subscriptionSchedule";
 import { WebOption } from "../components/WebOption";
 import { ServicePlans } from "./ServicePlans";
@@ -31,6 +32,30 @@ import {
 } from "./services";
 
 const path = "manage/services";
+
+function MonthlySwitch({
+  enabled,
+  change,
+  disabled,
+}: {
+  enabled: boolean;
+  change: (next: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 }}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={s.label}>Renovación mensual</Text>
+        <Text style={s.small}>
+          {enabled ? "Cada mes se amplía sin cobro y se avisa al cliente." : "La cortesía termina al vencer."}
+        </Text>
+      </View>
+      <Host matchContents style={{ width: 56, height: 48 }} colorScheme="light">
+        <Switch value={enabled} onValueChange={change} disabled={disabled} />
+      </Host>
+    </View>
+  );
+}
 type Props = {
   initialReview?: string;
   session: Session;
@@ -244,6 +269,7 @@ function Details({
   const [mode, setMode] = useState<Offer>("standard");
   const [amount, setAmount] = useState("");
   const [why, setWhy] = useState("");
+  const [monthly, setMonthly] = useState(false);
   const [trial, setTrial] = useState("0");
   const offer =
     trial !== "0"
@@ -317,7 +343,10 @@ function Details({
     if (action === "pause" || action === "resume") {
       confirm(
         action === "pause" ? "Pausar acceso" : "Reanudar acceso",
-        p.title + "\nEl vencimiento se mantiene. No se registra un cobro.",
+        p.title +
+          (last?.autoRenew
+            ? "\nSe detendrá la renovación mensual. La fecha de vencimiento se mantiene."
+            : "\nEl vencimiento se mantiene. No se registra un cobro."),
         body,
         action === "pause",
       );
@@ -333,13 +362,20 @@ function Details({
         " desde " +
         date(start) +
         (free
-          ? "\nSin cobro"
+          ? monthly
+            ? "\nSin cobro. Al vencer se renovará cada mes hasta que lo desactives."
+            : "\nSin cobro"
           : "\nImporte recibido " + money(p.cents - offer.discount) + " · Ref. " + input.trim()) +
         (offer.discount && trial === "0"
           ? "\nBeneficio por este período · " + money(offer.discount) + "\n" + offer.reason
           : "") +
         "\nSe habilitará el servicio.",
-      { ...body, ...offer, reference: free ? "" : body.reference },
+      {
+        ...body,
+        ...offer,
+        ...(free && monthly && trial === "0" ? { autoRenew: true } : {}),
+        reference: free ? "" : body.reference,
+      },
     );
   }
   return (
@@ -353,6 +389,7 @@ function Details({
         plan
           ? () => {
               setTrial("0");
+              setMonthly(false);
               setMode("standard");
               setAmount("");
               setWhy("");
@@ -443,6 +480,7 @@ function Details({
             value={mode}
             onChange={(m) => {
               setTrial("0");
+              setMonthly(false);
               setMode(m);
               edit("");
               setAmount("");
@@ -465,7 +503,10 @@ function Details({
               <Segmented<string>
                 adaptive
                 value={trial}
-                onChange={setTrial}
+                onChange={(v) => {
+                  setMonthly(false);
+                  setTrial(v);
+                }}
                 options={[
                   { label: "Período completo", value: "0" },
                   ...["7", "14", "30"].map((value) => ({
@@ -482,10 +523,17 @@ function Details({
               )}
             </>
           )}
+          {mode === "courtesy" && trial === "0" && (
+            <MonthlySwitch enabled={monthly} change={setMonthly} disabled={busy} />
+          )}
           {mode !== "standard" && trial === "0" && (
             <Field
               label="Motivo obligatorio"
-              hint="Solo se aplica a este período. La próxima renovación usará la tarifa del plan."
+              hint={
+                monthly
+                  ? "Se guardará en el historial del cliente."
+                  : "Solo se aplica a este período. La próxima renovación usará la tarifa del plan."
+              }
             >
               <FieldInput value={why} onChangeText={setWhy} maxLength={200} />
             </Field>
@@ -556,12 +604,40 @@ function Details({
                 </View>
                 {last ? (
                   <Text style={s.small}>
-                    Vencimiento {date(last.ends)}
-                    {last.accessUntil !== last.ends ? " · Fin de gracia " + date(last.accessUntil) : ""}
+                    {last.autoRenew ? "Próxima renovación" : "Vencimiento"} {date(last.ends)}
+                    {!last.autoRenew && last.accessUntil !== last.ends
+                      ? " · Fin de gracia " + date(last.accessUntil)
+                      : ""}
                   </Text>
                 ) : service === "personal" && user?.personal ? (
                   <Text style={s.small}>Perfil personal habilitado previamente.</Text>
                 ) : null}
+                {current &&
+                  last?.action === "courtesy" &&
+                  !last.trial &&
+                  last.ends > data.today &&
+                  !pending && (
+                    <MonthlySwitch
+                      enabled={!!last.autoRenew}
+                      disabled={busy}
+                      change={(next) =>
+                        confirm(
+                          next ? "Activar renovación" : "Desactivar renovación",
+                          current.title +
+                            (next
+                              ? " se renovará cada mes sin cobro desde el "
+                              : " dejará de renovarse. Se conserva el período hasta el ") +
+                            date(last.ends) +
+                            ".",
+                          {
+                            ...serviceChange(id, data.today, current, last, "courtesy"),
+                            configureOnly: true,
+                            autoRenew: next,
+                          },
+                        )
+                      }
+                    />
+                  )}
                 {last?.webUntil && last.webUntil > data.today && (
                   <Text style={s.label}>Web se ocultará el {date(last.webUntil)}. Gestión continúa.</Text>
                 )}
@@ -662,7 +738,9 @@ function Details({
                       : x.action === "payment"
                         ? (x.webChange === "upgrade" ? "Web proporcional · " : "") + x.reference
                         : x.action === "courtesy"
-                          ? "Cortesía"
+                          ? x.automatic
+                            ? "Renovación de cortesía"
+                            : "Cortesía"
                           : x.action === "pause"
                             ? "Pausa"
                             : "Reanudación") +

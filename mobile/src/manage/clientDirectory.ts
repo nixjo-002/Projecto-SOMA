@@ -30,7 +30,7 @@ export function clientDirectory(
       const state = serviceState(data.today, e);
       const days = (Date.parse(e.ends) - Date.parse(data.today)) / 86400000;
       const status =
-        state === "Activo" && days <= (plans.get(e.plan)?.reminder ?? 7) ? "Vence pronto" : state;
+        !e.autoRenew && state === "Activo" && days <= (plans.get(e.plan)?.reminder ?? 7) ? "Vence pronto" : state;
       return {
         service: e.service,
         title:

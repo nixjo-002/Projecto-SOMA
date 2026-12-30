@@ -188,7 +188,7 @@ export function useNoticeHub(
       result.push({
         key,
         source: "Servicios",
-        title: p.title + (p.trial && p.days > 0 ? "" : " · " + planPrice(p.cents) + (p.months === 1 ? " al mes" : " por " + p.months + " meses")),
+        title: p.courtesyRenewed ? p.title + " · Cortesía renovada" : p.title + (p.trial && p.days > 0 ? "" : " · " + planPrice(p.cents) + (p.months === 1 ? " al mes" : " por " + p.months + " meses")),
         detail:
           p.reason && !p.pending ? "Revisa tu comprobante en Mis servicios" : renewalStatus(p, catalog.today),
         path: "/socio/perfil?service=" + encodeURIComponent(p.plan),

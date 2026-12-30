@@ -1,3 +1,4 @@
+import { canSubmit, renewalStatus, showRenewal } from "./renewals";
 import { expect, it } from "vitest";
 import { nextServiceCheck, subscriptionAlarms } from "./subscriptionSchedule";
 import type { Renewal } from "./renewals";
@@ -41,4 +42,14 @@ it("actualiza al cambiar el día en Ecuador y limita las consultas a solicitudes
   expect(nextServiceCheck(Date.parse("2027-01-01T04:59:55Z"), false)).toBe(6000);
   expect(nextServiceCheck(now, true)).toBe(30000);
   expect(nextServiceCheck(now, false)).toBe(14 * 3600000 + 1000);
+});
+
+it("una cortesía automática no pide dinero ni programa vencimientos", () => {
+  const free = { ...plan, days: 1, autoRenew: true };
+  expect(subscriptionAlarms([free], now)).toEqual([]);
+  expect(canSubmit(free)).toBe(false);
+  expect(showRenewal(free)).toBe(false);
+  const next = { ...free, courtesyRenewed: true, days: 30 };
+  expect(showRenewal(next)).toBe(true);
+  expect(renewalStatus(next, "2026-12-06")).toContain("sin cobro");
 });

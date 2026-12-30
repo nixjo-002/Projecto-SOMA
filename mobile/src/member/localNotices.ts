@@ -80,3 +80,35 @@ export async function syncModule(
   }
   await writeText(user, key + "-last", current);
 }
+
+const notifying = new Set<string>();
+export async function syncCourtesies(user: string, plans: import("./renewals").Renewal[]) {
+  if (!android) return;
+  await writeText(user, "check-courtesy", plans.some((p) => p.autoRenew || p.courtesyRenewed) ? "on" : "off");
+  if (
+    readPreference(user, "subscription-reminders") === "off" ||
+    silent(readPreference(user, "quiet-hours"), new Date())
+  )
+    return;
+  for (const p of plans) {
+    if (!p.courtesyRenewed || p.paused || !p.ends || p.days <= 0) continue;
+    const key = "courtesy-" + p.plan;
+    const id = user + "-" + key + "-" + p.previous;
+    if (notifying.has(id) || readPreference(user, key) === p.previous) continue;
+    notifying.add(id);
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: "soma-" + id,
+        content: {
+          title: "Cortesía renovada",
+          body: "Tu servicio se renovó un mes sin cobro. Consulta los detalles en SOMA.",
+          data: { courtesy: p.plan, account: user },
+        },
+        trigger: { channelId: "services" },
+      });
+      await writeText(user, key, p.previous);
+    } finally {
+      notifying.delete(id);
+    }
+  }
+}

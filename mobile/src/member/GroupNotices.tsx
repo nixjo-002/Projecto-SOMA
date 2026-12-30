@@ -137,6 +137,11 @@ export function useGroupNotices(
     const user = session.user.id;
     async function open(response: Notifications.NotificationResponse | null) {
       const data = response?.notification.request.content.data;
+      if (data?.account === user && typeof data.courtesy === "string" && ["personal","business","web"].includes(data.courtesy)) {
+        Notifications.clearLastNotificationResponse();
+        router.push("/socio/perfil?service=" + data.courtesy);
+        return;
+      }
       if (data?.moduleAlert && data.account === user) {
         // The destination consumes the response after checking the current shop or account.
         if (data.moduleAlert === "finance" && data.scope === "personal") router.navigate("/socio/finanzas");

@@ -75,3 +75,11 @@ done
 ```
 
 El emisor de SOMA usa mensajes de datos FCM con título, texto, canal y etiqueta. Expo en Android presenta estos mensajes con la imagen incluida en la APK. Probar este comportamiento al actualizar Expo. Los mensajes enviados con el editor de Firebase Console pueden usar la plantilla del sistema sin imagen grande. Mantener aislada la API conectada a la copia de datos reales.
+
+## Cortesías mensuales
+
+En Servicios → Clientes se puede activar la renovación al conceder una cortesía de período completo o mientras siga vigente. El interruptor empieza apagado. Las pruebas de duración fija quedan excluidas. Desactivarlo conserva el período concedido. Pausar, registrar un pago o sustituir el plan interrumpe la cadena de renovaciones.
+
+Aplicar la migración `1798333700000_monthly-courtesy` antes de actualizar la API. Cada cinco minutos el servidor comprueba vencimientos según la fecha de Ecuador y registra un mes sin cargo por período vencido. Omite cuentas inactivas y comprobantes pendientes. En una copia con los trabajos de Nest deshabilitados, ejecutar únicamente el proceso de cortesías contra la base aislada.
+
+La renovación reciente se muestra en la campana durante siete días. Android genera un aviso local al sincronizar el catálogo en primer o segundo plano. La app recuerda el último evento avisado por cuenta y plan, respeta las preferencias de servicios y las horas de silencio. El momento de entrega depende de la sincronización con el servidor.

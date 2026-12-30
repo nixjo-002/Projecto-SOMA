@@ -11,6 +11,8 @@ export type Plan = {
   promo_end?: string | null;
 };
 export type Entry = {
+  autoRenew?: boolean;
+  automatic?: boolean;
   webQuote?: import("../businessPricing").WebQuote | null;
   webUntil?: string | null;
   webChange?: string | null;

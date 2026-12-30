@@ -1,6 +1,6 @@
 import { AppState } from "react-native";
 import { prepareNotices } from "./noticePermission";
-import { syncLocalNotices } from "./localNotices";
+import { syncLocalNotices, syncCourtesies } from "./localNotices";
 import { useGroupNotices } from "./GroupNotices";
 import { useManaged } from "./Managed";
 import { useServices } from "./useServices";
@@ -125,6 +125,7 @@ function usePanelData() {
   }, [allowed, session, groups, savedAt]);
   useEffect(() => {
     if (!allowed || !session || session.offline) return;
+    if (services.data) void syncCourtesies(session.user.id, services.data.plans).catch(() => {});
     if (services.data) void replaceServiceAlarms(session.user.id, services.data.plans).catch(() => {});
   }, [allowed, session, services.data]);
   const [recent, setRecent] = useState<string>();

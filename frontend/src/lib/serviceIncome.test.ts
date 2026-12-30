@@ -73,3 +73,9 @@ it('distingue gracia, suspensión y corte en el primer día sin acceso', () => {
     total: 0,
   });
 });
+it('mantiene activa la cortesía automática sin marcarla como cobro próximo', () => {
+  const free = { ...e, action: 'courtesy' as const, autoRenew: true, cents: 0 };
+  expect(serviceIncome('2027-01-01', '2027-01', [free], [])).toMatchObject({
+    total: 0, active: 1, soon: [],
+  });
+});

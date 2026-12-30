@@ -17,7 +17,7 @@ export function prepareNotices(admin = false) {
 async function prepare(admin: boolean) {
   const channels = admin
     ? { "admin-review": "Administración" }
-    : { ...topics, finance: "Finanzas personales", business: "Mi negocio" };
+    : { ...topics, services: "Servicios", finance: "Finanzas personales", business: "Mi negocio" };
   await Promise.all(
     Object.entries(channels).map(([id, name]) =>
       Notifications.setNotificationChannelAsync(id, {

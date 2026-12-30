@@ -4,6 +4,7 @@ export type ServicePayment = {
   service: string;
   plan: string;
   ends: string;
+  autoRenew?: boolean;
   accessUntil?: string;
   action: 'courtesy' | 'payment' | 'pause' | 'resume';
   recordedOn: string;
@@ -72,6 +73,6 @@ export function serviceIncome<E extends ServicePayment, P extends GroupIncome>(
     activeAccounts: active,
     paused: accounts.filter((e) => (e.accessUntil ?? e.ends) > today && e.action === 'pause').length,
     expired: accounts.filter((e) => (e.accessUntil ?? e.ends) <= today).reverse(),
-    soon: active.filter((e) => e.ends <= through),
+    soon: active.filter((e) => !e.autoRenew && e.ends <= through),
   };
 }

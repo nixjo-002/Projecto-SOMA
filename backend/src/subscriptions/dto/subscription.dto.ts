@@ -1,6 +1,7 @@
 import {
   ValidateIf,
   IsBase64,
+  IsBoolean,
   IsOptional,
   IsIn,
   IsInt,
@@ -23,6 +24,8 @@ class ChangeDto extends PlanDto {
   @IsOptional() @IsInt() @Min(0) @Max(10000000) webAmount?: number;
 }
 export class SubscriptionDto extends ChangeDto {
+  @IsOptional() @IsBoolean() autoRenew?: boolean;
+  @IsOptional() @IsBoolean() configureOnly?: boolean;
   @IsOptional() @IsIn([7, 14, 30]) trial?: number;
   @IsUUID() target: string;
   @IsIn(['payment', 'pause', 'resume', 'courtesy']) action:
