@@ -100,3 +100,13 @@ it('reserva la deuda futura una sola vez y conserva la siguiente cuota mensual',
   expect(result.months[1]).toMatchObject({ ownBank: 77.99, reservedDebt: 5.25, free: 77.74 });
   expect(result.months[2]).toMatchObject({ ownBank: 122.74, reservedDebt: 5.25, free: 122.49 });
 });
+
+it('proyecta solo el resto abonado y recupera el importe de las siguientes cuotas', () => {
+  const { months } = forecast('2026-12-22', balances, [], [{
+    description: 'Cuota', amount: '7.32', partial_paid: '5.00', due_on: '2027-01-01',
+    kind: 'expense', frequency: 'monthly', day_of_month: 1,
+  }], [], []);
+  expect(months[0]).toMatchObject({ expense: 0, reservedDebt: 7.32 });
+  expect(months[1]).toMatchObject({ expense: 7.32, reservedDebt: 12.32 });
+  expect(months[2]).toMatchObject({ expense: 12.32, reservedDebt: 12.32 });
+});

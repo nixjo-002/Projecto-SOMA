@@ -130,6 +130,8 @@ describe('mobile gateway — Mis finanzas', () => {
     expect(personalWriteRoute('POST', ['transactions'])).toBe('/personal-management/me/transactions');
     expect(personalWriteRoute("POST", ["transactions", id, "void"])).toBe(`/personal-management/me/transactions/${id}/void`);
     expect(personalWriteRoute('POST', ['goals', id, 'movements'])).toBe(`/personal-management/me/goals/${id}/movements`);
+    expect(personalWriteRoute('POST', ['goals', id, 'debt'])).toBe(`/personal-management/me/goals/${id}/debt`);
+    expect(personalWriteRoute('POST', ['goals', '..', 'debt'])).toBeNull();
     expect(personalWriteRoute('PUT', ['cash'])).toBe('/personal-management/me/cash');
     expect(personalWriteRoute('POST', ['cash', 'transfers'])).toBe('/personal-management/me/cash/transfers');
     expect(personalWriteRoute('POST', ['cash'])).toBeNull();

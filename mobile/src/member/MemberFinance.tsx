@@ -490,7 +490,7 @@ function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" |
               </Tap>
             </Row>
             <View style={{ backgroundColor: brand.forest, borderRadius: 22, padding: 18, gap: 8 }}>
-              <Text style={ui.heroText}>Libre personal al cierre</Text>
+              <Text style={ui.heroText}>¿Cuánto te quedaría al terminar el mes?</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={{ fontFamily: display, color: m.free < 0 ? "#FFC1B7" : "#FFFFFF", fontSize: 34 }}>{money(m.free)}</Text>
               {[
                 ["Mi parte en banco", money(m.ownBank)],
@@ -507,6 +507,7 @@ function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" |
                 <Text style={{ color: brand.gold, fontWeight: "800" }}>{money(m.bank)}</Text>
               </Row>
             </View>
+            <Text style={ui.small}>Estimación con tus ingresos previstos, pagos pendientes y aportes a metas. No mueve dinero ni anticipa intereses.</Text>
             <Row style={{ gap: 10 }}>
               <ActionButton icon="arrow-up" label="Planear gasto" onPress={() => open({ type: "plan", kind: "expense", month: m.month })} />
               <ActionButton icon="arrow-down" label="Planear ingreso" onPress={() => open({ type: "plan", kind: "income", month: m.month })} />
@@ -540,7 +541,7 @@ function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" |
                 <Text style={ui.small}>{!m.groups.length ? "Sin cobros próximos registrados. " : ""}Solo cargos pendientes desde hoy. Sin multas futuras, atrasos ni salidas de caja. No se suman a tu dinero libre.</Text>
               </Card>
             ) : null}
-            <Text style={ui.small}>Estimación con los planes pendientes y el efectivo actual. Las metas con fecha reservan su aporte sugerido. No mueve dinero ni anticipa intereses.</Text>
+
           </>
         )}
     </>
@@ -583,6 +584,7 @@ function Plans({ data, today, open, initialKind, goals }: { goals: boolean; init
           if (item.goal) return <GoalCard key={item.key} goal={item.goal} today={today} open={open} />;
           const late = item.date < today;
           const income = item.kind === "income";
+          const paid = Number((item.plan ?? item.obligation)?.partial_paid ?? 0);
           return (
             <Card key={item.key} style={late ? { borderWidth: 1.5, borderColor: "#F2C4BC" } : undefined}>
               <Row style={{ alignItems: "flex-start" }}>
@@ -597,18 +599,24 @@ function Plans({ data, today, open, initialKind, goals }: { goals: boolean; init
                 </View>
                 <Text style={[ui.amount, { color: income ? COLOR.income : brand.ink }]}>{income ? "+" : ""}{money(item.amount)}</Text>
               </Row>
+              {paid > 0 && (
+                <View style={{ gap: 6 }}>
+                  <Bar pct={100 * paid / (paid + item.amount)} color={brand.forest} track="#E6F3EC" />
+                  <Text style={ui.small}>Abonado {money(paid)} de {money(paid + item.amount)} · Pendiente {money(item.amount)}</Text>
+                </View>
+              )}
               <Row style={{ gap: 8, flexWrap: "wrap" }}>
                 {item.obligation ? (
                   <>
-                    <SmallButton primary label={income ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
+                    <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
                     <SmallButton label="Más tarde" onPress={() => open({ type: "postponeObligation", obligation: item.obligation! })} />
                     <SmallButton label={item.repeats ? "Detener serie" : "Quitar"} danger onPress={() => open({ type: "deleteObligation", obligation: item.obligation! })} />
                   </>
                 ) : (
                   <>
-                    <SmallButton primary label={income ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "completePlan", plan: item.plan! })} />
-                    <SmallButton label="Editar" onPress={() => open({ type: "plan", kind: item.kind, plan: item.plan })} />
-                    <SmallButton label="Cancelar" danger onPress={() => open({ type: "cancelPlan", plan: item.plan! })} />
+                    <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "completePlan", plan: item.plan! })} />
+                    {!paid && <SmallButton label="Editar" onPress={() => open({ type: "plan", kind: item.kind, plan: item.plan })} />}
+                    <SmallButton label={paid ? "Cancelar saldo" : "Cancelar"} danger onPress={() => open({ type: "cancelPlan", plan: item.plan! })} />
                   </>
                 )}
               </Row>
@@ -647,6 +655,7 @@ function GoalCard({ goal, today, open }: { goal: Goal; today: string; open: (dia
         {p.saved > 0 ? <SmallButton label="Sacar" onPress={() => open({ type: "goalMove", goal, kind: "withdrawal" })} /> : null}
         <SmallButton label="Editar" onPress={() => open({ type: "goal", goal })} />
         <SmallButton label="Archivar" danger onPress={() => open({ type: "archiveGoal", goal })} />
+        <SmallButton wide label="Convertir en deuda" onPress={() => open({ type: "goalDebt", goal })} />
       </Row>
     </Card>
   );
@@ -754,9 +763,9 @@ function ActionButton({ icon, label, onPress }: { icon: React.ComponentProps<typ
   );
 }
 
-function SmallButton({ label, onPress, primary, danger }: { label: string; onPress: () => void; primary?: boolean; danger?: boolean }) {
+function SmallButton({ label, onPress, primary, danger, wide }: { wide?: boolean; label: string; onPress: () => void; primary?: boolean; danger?: boolean }) {
   return (
-    <Tap accessibilityRole="button" onPress={onPress} style={[st.small, primary && st.smallPrimary]}>
+    <Tap accessibilityRole="button" onPress={onPress} style={[st.small, wide && { flexBasis: "100%" }, primary && st.smallPrimary]}>
       <Text style={[st.smallText, primary && { color: "#FFFFFF" }, danger && { color: "#B42318" }]}>{label}</Text>
     </Tap>
   );

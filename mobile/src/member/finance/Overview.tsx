@@ -137,7 +137,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
               <Text style={ui.label}>{plan.description} · {money(Number(plan.amount))}</Text>
               <Text style={ui.small}>{longDay(plan.planned_on.slice(0, 10), today)}</Text>
             </View>
-            <Tiny label={plan.kind === "income" ? "Ya lo recibí" : "Ya pagué"} onPress={() => open({ type: "completePlan", plan })} />
+            <Tiny label={plan.kind === "income" ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "completePlan", plan })} />
           </Row>
         ))}
         {dueIncome.map(obligation => (
@@ -169,7 +169,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 6 }}>
                   <Text style={[ui.amount, item.kind === "loan" && { color: COLOR.receivable }]}>{money(item.amount)}</Text>
-                  {obligation ? <Tiny label="Ya pagué" onPress={() => open({ type: "confirmObligation", obligation })} /> : null}
+                  {obligation ? <Tiny label="Pagar o abonar" onPress={() => open({ type: "confirmObligation", obligation })} /> : null}
                   {loan ? <Tiny label="Me devolvió" onPress={() => open({ type: "loanPayment", loan })} /> : null}
                 </View>
               </View>

@@ -27,6 +27,7 @@ export type Dialog =
   | { type: "goal"; goal: Goal }
   | { type: "goalMove"; goal: Goal; kind: "deposit" | "withdrawal" }
   | { type: "archiveGoal"; goal: Goal }
+  | { type: "goalDebt"; goal: Goal }
   | { type: "loan" }
   | { type: "loanPayment"; loan: PersonalLoan }
   | { type: "postponeLoan"; loan: PersonalLoan }
@@ -86,10 +87,17 @@ export function FinanceDialog(props: Props) {
       return <CashTransferForm {...props} />;
     case "plan":
       return <PlanForm {...props} initialKind={dialog.kind} plan={dialog.plan} />;
+    case "confirmObligation":
+      return dialog.obligation.kind === "expense"
+        ? <DebtPaymentForm {...props} debt={dialog.obligation} />
+        : <ConfirmForm {...props} />;
     case "completePlan":
+      if (dialog.plan.kind === "expense") return <DebtPaymentForm {...props} debt={dialog.plan} />;
       return <CompletePlanForm {...props} plan={dialog.plan} />;
     case "goal":
       return <GoalForm {...props} goal={dialog.goal} />;
+    case "goalDebt":
+      return <GoalDebtForm {...props} goal={dialog.goal} />;
     case "goalMove":
       return <GoalMoveForm {...props} goal={dialog.goal} kind={dialog.kind} />;
     case "loan":
@@ -314,6 +322,47 @@ function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, pla
   );
 }
 
+function DebtPaymentForm({ today, send, onClose, onDone, debt }: Props & { debt: Plan | Obligation }) {
+  const [amount, setAmount] = useState("");
+  const [occurredOn, setOccurredOn] = useState(today);
+  const { saving, error, setError, run } = useSubmit(onDone);
+  const pending = Number(debt.amount);
+  const value = parseAmount(amount);
+  const left = (Math.round(pending * 100) - Math.round((value ?? 0) * 100)) / 100;
+  const recurring = "due_on" in debt && debt.frequency !== "one_time";
+  const submit = () => {
+    if (!value || left < 0) return setError("Ingresa un importe entre $0,01 y " + money(pending) + ".");
+    if (debt.partial_paid == null) return setError("Actualiza la agenda antes de registrar un abono.");
+    const body = { amount: value, occurredOn, expectedPending: pending };
+    void run(() => "due_on" in debt
+      ? send(`obligations/${debt.id}/confirm`, { ...body, dueOn: dateOnly(debt.due_on) })
+      : send(`plans/${debt.id}/complete`, body),
+      left ? `Abono registrado. Quedan ${money(left)}.` : recurring ? "Cuota pagada." : "Deuda pagada.");
+  };
+  return (
+    <Sheet visible title="Registrar pago" subtitle={debt.description} busy={saving} onClose={onClose}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={ui.small}>{recurring ? "Pendiente de esta cuota" : "Pendiente"}</Text>
+          <Text style={ui.amount}>{money(pending)}</Text>
+        </View>
+        <GhostButton label="Pagar todo" onPress={() => { setError(""); setAmount(pending.toFixed(2)); }} />
+      </View>
+      <Field label="¿Cuánto pagaste?">
+        <MoneyBox value={amount} onChange={(v) => { setAmount(v); setError(""); }} />
+      </Field>
+      {value != null && (left < 0 ? <Text style={ui.fine}>El pago supera el saldo pendiente.</Text> :
+        <Text style={ui.label}>{left ? `Quedarán por pagar ${money(left)}` : recurring ? "Cuota cubierta. Se reservará la siguiente." : "Con este pago saldas la deuda."}</Text>)}
+      <Field label="Fecha del pago">
+        <DateField value={occurredOn} onChange={setOccurredOn} today={today} max={today} />
+      </Field>
+      <Note>El pago sale del banco y libera el mismo importe de la reserva.</Note>
+      <FormError text={error} />
+      <PrimaryButton label={left === 0 ? "Registrar pago total" : "Registrar abono"} busy={saving} onPress={submit} />
+    </Sheet>
+  );
+}
+
 /** Al cumplir un plan SÍ se registra el movimiento real. */
 function CompletePlanForm({ today, send, onClose, onDone, plan }: Props & { plan: Plan }) {
   const planned = dateOnly(plan.planned_on);
@@ -369,6 +418,45 @@ function GoalForm({ today, send, onClose, onDone, goal }: Props & { goal: Goal }
       </Field>
       <FormError text={error} />
       <PrimaryButton label="Guardar" busy={saving} onPress={submit} />
+    </Sheet>
+  );
+}
+
+function GoalDebtForm({ data, goal, today, send, onClose, onDone }: Props & { goal: Goal }) {
+  const target = Number(goal.target_amount);
+  const saved = goal.plan.saved;
+  const matches = (data.plans ?? []).filter(p =>
+    p.status === "planned" && p.kind === "expense" && Number(p.amount) === target);
+  const [choice, choose] = useState(matches.length ? "" : "new");
+  const [due, setDue] = useState(goal.target_on ? dateOnly(goal.target_on) : today);
+  const { saving, error, run, setError } = useSubmit(onDone);
+  const existing = matches.find(p => p.id === choice);
+  const after = (Math.round((data.goals?.free ?? 0) * 100) + Math.round(saved * 100)
+    - (existing ? 0 : Math.round(target * 100))) / 100;
+  const submit = () => {
+    if (!choice || (choice !== "new" && !existing)) return setError("Elige una deuda o crea una nueva.");
+    void run(() => send(`goals/${goal.id}/debt`, {
+      dueOn: existing ? dateOnly(existing.planned_on) : due, expectedTarget: target, expectedSaved: saved, planId: existing?.id,
+    }), existing ? "Meta unificada con el pago pendiente." : "Deuda creada en la agenda.");
+  };
+  return (
+    <Sheet visible title="Convertir en deuda" subtitle={goal.name} busy={saving} onClose={onClose}>
+      <Text style={ui.amount}>{money(target)}</Text>
+      <Text style={ui.text}>Ya apartaste {money(saved)}. Al convertir la meta se conserva su historial y no se registra ningún pago.</Text>
+      {matches.length > 0 && <Field label="¿Ya está en tu agenda?" hint="Hay pagos pendientes por el mismo importe. Elige uno para evitar repetirlo.">
+        <Chips items={[...matches.map(p => ({ key: p.id, label: p.description + " · " + longDay(dateOnly(p.planned_on), today) })),
+          { key: "new", label: "Es otra deuda" }]} selected={choice} onPick={key => { choose(key); setError(""); }} />
+      </Field>}
+      {choice === "new" && <Field label="¿Cuándo vence?">
+        <DateField value={due} onChange={setDue} today={today} />
+      </Field>}
+      {choice ? <View style={{ gap: 8 }}>
+        <Text style={ui.small}>{existing ? "Se mantiene el pago existente y se libera la reserva duplicada." :
+          "Se reserva el importe de la deuda en lugar del ahorro. Podrás pagarla en varios abonos."}</Text>
+        <Text style={after < 0 ? ui.fine : ui.label}>{after < 0 ? "Faltaría cubrir" : "Te quedarían libres"} {money(Math.abs(after))}</Text>
+      </View> : null}
+      <FormError text={error} />
+      <PrimaryButton label={existing ? "Unificar con esta deuda" : "Convertir en deuda"} busy={saving} onPress={submit} />
     </Sheet>
   );
 }
@@ -571,7 +659,7 @@ function ConfirmForm({ dialog, send, onClose, onDone, today }: Props) {
     copy = { title: o.frequency === "one_time" ? "¿Quitar pendiente?" : "¿Detener la serie?", subject: o.description, detail: money(Number(o.amount)) + " · " + longDay(dateOnly(o.due_on), today), text: o.frequency === "one_time" ? "Se quitará este vencimiento. Se conserva el historial." : "Se quitarán este vencimiento y todas sus repeticiones futuras. Se conserva el historial.", button: "Sí, quitar", danger: true, go: () => send(`obligations/${o.id}/deactivate`, { dueOn: dateOnly(o.due_on) }), done: "Pendiente quitado." };
   } else if (dialog.type === "cancelPlan") {
     const p = dialog.plan;
-    copy = { title: "¿Cancelar este plan?", subject: p.description, detail: money(Number(p.amount)) + " · " + longDay(dateOnly(p.planned_on), today), text: "Tu saldo no cambia.", button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
+    copy = { title: "¿Cancelar este plan?", subject: p.description, detail: money(Number(p.amount)) + " · " + longDay(dateOnly(p.planned_on), today), text: Number(p.partial_paid) > 0 ? "Se libera el saldo pendiente. Los abonos ya realizados se conservan." : "Tu saldo bancario no cambia.", button: "Sí, cancelarlo", danger: true, go: () => send(`plans/${p.id}/cancel`, {}), done: "Plan cancelado." };
   } else if (dialog.type === "unlinkGroup") {
     const g = dialog.group;
     copy = { title: "¿Desvincular grupo?", subject: g.name, text: "Solo se quitará la caja del grupo. Se conservan los abonos a Fondos de SOMA y los pagos de gestión que ya recibiste.", button: "Sí, quitarlo", danger: true, go: () => send(`groups/${g.id}/unlink`, {}), done: "Grupo quitado de tu total." };

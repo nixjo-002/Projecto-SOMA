@@ -3,6 +3,7 @@ import { paymentOccurrences } from './personal-planning';
 
 type Flow = { kind: 'income' | 'expense'; description: string; amount: string };
 export type Recurring = Flow & {
+  partial_paid?: string;
   due_on: string | Date;
   frequency: string;
   day_of_month?: number;
@@ -48,7 +49,9 @@ export function forecast(
         },
         today,
         until,
-      ).map((date) => ({ ...p, date })),
+      ).map((date, index) => ({ ...p, date,
+        amount: index ? String(fromCents(toCents(p.amount) + toCents(p.partial_paid ?? 0))) : p.amount,
+      })),
     ),
   ].sort(
     (a, b) =>
@@ -70,7 +73,7 @@ export function forecast(
         ? sum + toCents(p.amount) : sum, 0)
       + recurring.reduce((sum, p) => p.kind === 'expense' &&
         (p.frequency !== 'one_time' || dateKey(p.due_on).slice(0, 7) > key)
-        ? sum + toCents(p.amount) : sum, 0);
+        ? sum + toCents(p.amount) + (dateKey(p.due_on).slice(0, 7) <= key ? toCents(p.partial_paid ?? 0) : 0) : sum, 0);
     const opening = own;
     let income = 0,
       expense = 0;

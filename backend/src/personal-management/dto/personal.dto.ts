@@ -71,6 +71,9 @@ export class PostponeObligationDto {
 }
 
 export class ConfirmObligationDto {
+    @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) amount?: number;
+    @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) expectedPending?: number;
+    @IsOptional() @IsDateString() occurredOn?: string;
     @IsDateString() dueOn!: string;
 }
 
@@ -131,6 +134,7 @@ export class PersonalPlanDto {
 
 /** Monto y fecha REALES al cumplir; si faltan se usan el monto planificado y la fecha de hoy. */
 export class CompletePersonalPlanDto {
+    @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) expectedPending?: number;
     @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) amount?: number;
     @IsOptional() @IsDateString() occurredOn?: string;
     @IsOptional() @IsString() @MaxLength(2000) notes?: string;
@@ -149,4 +153,11 @@ export class PersonalGoalMovementDto {
     @IsIn(['deposit', 'withdrawal']) kind!: 'deposit' | 'withdrawal';
     @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) amount!: number;
     @IsOptional() @IsString() @MaxLength(255) note?: string;
+}
+
+export class GoalDebtDto {
+    @IsDateString({ strict: true }) dueOn!: string;
+    @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) expectedTarget!: number;
+    @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) expectedSaved!: number;
+    @IsOptional() @IsUUID() planId?: string;
 }

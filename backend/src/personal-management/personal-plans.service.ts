@@ -1,3 +1,4 @@
+import { remainingDebt } from './debt-payment';
 // La proyección camina día a día con el interés del banco: parte del saldo del banco (docs/efectivo.md).
 import { bankOnlySql } from './personal-cash';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -30,7 +31,7 @@ export interface PersonalPlanRow {
 }
 
 type PlannedFlowRow = { id: string; kind: 'income' | 'expense'; amount: string; planned_on: string; description: string };
-type PaymentRow = { kind: 'income' | 'expense'; id: string; amount: string; due_on: string; frequency: string; day_of_month: number | null; description: string };
+type PaymentRow = { partial_paid?: string; kind: 'income' | 'expense'; id: string; amount: string; due_on: string; frequency: string; day_of_month: number | null; description: string };
 
 /** De dónde sale cada evento de la proyección: una planificación propia o un pago por realizar. */
 interface FlowMeta { source: 'plan' | 'payment'; refId: string; description: string; actionable: boolean; frequency?: string }
@@ -51,7 +52,7 @@ function dateKey(value: string | Date): string {
 }
 
 /** La proyección llega a unos 5 años: una fecha más lejana no se podría mostrar. */
-function assertPlannedOnInRange(plannedOn: string) {
+export function assertPlannedOnInRange(plannedOn: string) {
     if (plannedOn.slice(0, 10) > addDays(ecuadorDateKey(), MAX_PLANNING_DAYS)) throw new BadRequestException('La fecha planificada está demasiado lejos (máximo unos 5 años)');
 }
 
@@ -86,7 +87,7 @@ export class PersonalPlansService {
                 WHERE p.user_id = $1 GROUP BY p.opening_balance`, [userId, today]),
             this.db.query(`SELECT id, kind, amount, planned_on::text AS planned_on, description FROM personal_plans
                 WHERE user_id = $1 AND status = 'planned' ORDER BY planned_on, created_at`, [userId]),
-            this.db.query(`SELECT id, kind, amount, due_on::text AS due_on, frequency, day_of_month, description FROM personal_obligations
+            this.db.query(`SELECT id, kind, amount, partial_paid, due_on::text AS due_on, frequency, day_of_month, description FROM personal_obligations
                 WHERE user_id = $1 AND is_active ORDER BY due_on, created_at`, [userId]),
         ]);
         const personal = Number((balance.rows[0] as { balance?: string } | undefined)?.balance || 0);
@@ -109,7 +110,7 @@ export class PersonalPlansService {
         for (const row of paymentRows) {
             paymentOccurrences({ dueOn: row.due_on, frequency: row.frequency, dayOfMonth: row.day_of_month }, today, until).forEach((date, index) => {
                 const id = `payment:${row.id}:${date}`;
-                flows.push({ id, date, kind: row.kind, cents: toCents(row.amount) });
+                flows.push({ id, date, kind: row.kind, cents: toCents(row.amount) + (index ? toCents(row.partial_paid ?? 0) : 0) });
                 // Solo el vencimiento actual se confirma, pospone o elimina; los siguientes son previsión.
                 meta.set(id, { source: 'payment', refId: row.id, description: row.description, actionable: index === 0, frequency: row.frequency });
             });
@@ -227,7 +228,7 @@ export class PersonalPlansService {
         assertPlannedOnInRange(dto.plannedOn);
         const result = await this.db.query(`UPDATE personal_plans
             SET category_id = $3, kind = $4, amount = $5, planned_on = $6, description = $7, notes = $8, updated_by = $9, updated_at = NOW()
-            WHERE id = $1 AND user_id = $2 AND status = 'planned' RETURNING *`,
+            WHERE id = $1 AND user_id = $2 AND status = 'planned' AND partial_paid = 0 RETURNING *`,
             [planId, userId, dto.categoryId || null, dto.kind, roundMoney(dto.amount), dto.plannedOn.slice(0, 10), dto.description.trim(), dto.notes?.trim() || null, actor]);
         if (!result.rowCount) throw new BadRequestException('Esta planificación ya fue cumplida, cancelada o no existe. Actualiza la página.');
         return result.rows[0] as PersonalPlanRow;
@@ -251,11 +252,18 @@ export class PersonalPlansService {
             if (plan.status !== 'planned') throw new BadRequestException('Esta planificación ya fue cumplida o cancelada. Actualiza la página.');
             const amount = roundMoney(dto.amount ?? plan.amount);
             if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException('Ingresa un monto válido');
-            const plannedNote = `Planificado para el ${dateKey(plan.planned_on)}`;
+            const remaining = remainingDebt(plan.kind, plan.amount, amount, dto.expectedPending);
+            const plannedNote = `${remaining ? 'Abono' : 'Planificado'} para el ${dateKey(plan.planned_on)}`;
             const notes = dto.notes?.trim() ? `${dto.notes.trim()} · ${plannedNote}` : plannedNote;
             const tx = await client.query(`INSERT INTO personal_transactions (user_id, category_id, kind, amount, occurred_on, description, notes, created_by)
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [userId, plan.category_id, plan.kind, amount, occurredOn, plan.description, notes, actor]);
             const transactionId = (tx.rows[0] as { id: string }).id;
+            if (remaining) {
+                await client.query('INSERT INTO personal_debt_payments (transaction_id, plan_id, due_on) VALUES ($1,$2,$3)', [transactionId, planId, dateKey(plan.planned_on)]);
+                await client.query(`UPDATE personal_plans SET amount = $2, partial_paid = partial_paid + $3, updated_by = $4, updated_at = NOW() WHERE id = $1`, [planId, remaining, amount, actor]);
+                await client.query('COMMIT');
+                return { success: true, transaction_id: transactionId, remaining };
+            }
             await client.query(`UPDATE personal_plans
                 SET status = 'completed', transaction_id = $2, completed_at = NOW(), completed_by = $3, updated_at = NOW()
                 WHERE id = $1`, [planId, transactionId, actor]);

@@ -20,6 +20,7 @@ export type Transaction = {
 
 /** Pago por realizar: solo llega su vencimiento actual. */
 export type Obligation = {
+  partial_paid?: string;
   id: string;
   kind: Kind;
   frequency: string;
@@ -32,6 +33,7 @@ export type Obligation = {
 
 /** Gasto o ingreso previsto: no mueve el saldo hasta que se marca como cumplido. */
 export type Plan = {
+  partial_paid?: string;
   id: string;
   kind: Kind;
   amount: string;

@@ -3,7 +3,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { CashTransferDto, SetCashDto } from './dto/personal.dto';
-import { CompletePersonalPlanDto, ConfirmObligationDto, CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateRecurrenceDto, CreateTransactionDto, DeactivateObligationDto, HolidayDto, LinkGroupDto, PersonalGoalDto, PersonalGoalMovementDto, PersonalPlanDto, PostponeObligationDto, ReconcileInterestDto, SetPersonalCategoryBudgetDto, UpdateInterestSettingsDto } from './dto/personal.dto';
+import { CompletePersonalPlanDto, ConfirmObligationDto, CreateCategoryDto, CreateObligationDto, CreatePersonalLoanDto, CreatePersonalLoanPaymentDto, CreateRecurrenceDto, CreateTransactionDto, DeactivateObligationDto, GoalDebtDto, HolidayDto, LinkGroupDto, PersonalGoalDto, PersonalGoalMovementDto, PersonalPlanDto, PostponeObligationDto, ReconcileInterestDto, SetPersonalCategoryBudgetDto, UpdateInterestSettingsDto } from './dto/personal.dto';
 import { PersonalManagementService } from './personal-management.service';
 import { PersonalInterestService } from './personal-interest.service';
 import { PersonalPlansService } from './personal-plans.service';
@@ -37,7 +37,7 @@ export class PersonalManagementController {
     @Post(':userId/recurrences') @Roles('admin', 'user') recurrence(@PersonalOwner() userId: string, @Body() dto: CreateRecurrenceDto, @CurrentUser() actor: AuthUser) { return this.service.createRecurrence(userId, dto, actor.sub); }
     @Post(':userId/recurrences/:recurrenceId/deactivate') @Roles('admin', 'user') deactivateRecurrence(@PersonalOwner() userId: string, @Param('recurrenceId') id: string, @CurrentUser() actor: AuthUser) { return this.service.deactivateRecurrence(userId, id, actor.sub); }
     @Post(':userId/obligations') @Roles('admin', 'user') obligation(@PersonalOwner() userId: string, @Body() dto: CreateObligationDto, @CurrentUser() actor: AuthUser) { return this.service.createObligation(userId, dto, actor.sub); }
-    @Post(':userId/obligations/:obligationId/confirm') @Roles('admin', 'user') confirmObligation(@PersonalOwner() userId: string, @Param('obligationId') id: string, @Body() dto: ConfirmObligationDto, @CurrentUser() actor: AuthUser) { return this.service.confirmObligation(userId, id, dto.dueOn, actor.sub); }
+    @Post(':userId/obligations/:obligationId/confirm') @Roles('admin', 'user') confirmObligation(@PersonalOwner() userId: string, @Param('obligationId') id: string, @Body() dto: ConfirmObligationDto, @CurrentUser() actor: AuthUser) { return this.service.confirmObligation(userId, id, dto.dueOn, actor.sub, dto); }
     @Post(':userId/obligations/:obligationId/deactivate') @Roles('admin', 'user') deactivateObligation(@PersonalOwner() userId: string, @Param('obligationId') id: string, @Body() dto: DeactivateObligationDto) { return this.service.deactivateObligation(userId, id, dto.dueOn); }
     @Post(':userId/obligations/:obligationId/postpone') @Roles('admin', 'user') postponeObligation(@PersonalOwner() userId: string, @Param('obligationId') id: string, @Body() dto: PostponeObligationDto) { return this.service.postponeObligation(userId, id, dto.days); }
     @Get(':userId/plans/projection') @Roles('admin', 'user') planProjection(@PersonalOwner() userId: string, @Query('until') until?: string, @Query('interest') interest?: string) {
@@ -50,6 +50,10 @@ export class PersonalManagementController {
     @Post(':userId/goals') @Roles('admin', 'user') createGoal(@PersonalOwner() userId: string, @Body() dto: PersonalGoalDto, @CurrentUser() actor: AuthUser) { return this.goals.create(userId, dto, actor.sub); }
     @Put(':userId/goals/:goalId') @Roles('admin', 'user') updateGoal(@PersonalOwner() userId: string, @Param('goalId') id: string, @Body() dto: PersonalGoalDto, @CurrentUser() actor: AuthUser) { return this.goals.update(userId, id, dto, actor.sub); }
     @Post(':userId/goals/:goalId/movements') @Roles('admin', 'user') moveGoal(@PersonalOwner() userId: string, @Param('goalId') id: string, @Body() dto: PersonalGoalMovementDto, @CurrentUser() actor: AuthUser) { return this.goals.move(userId, id, dto, actor.sub); }
+    @Post(':userId/goals/:goalId/debt') @Roles('admin', 'user')
+    goalDebt(@PersonalOwner() userId: string, @Param('goalId') id: string, @Body() dto: GoalDebtDto, @CurrentUser() actor: AuthUser) {
+        return this.goals.convertToDebt(userId, id, dto, actor.sub);
+    }
     @Post(':userId/goals/:goalId/archive') @Roles('admin', 'user') archiveGoal(@PersonalOwner() userId: string, @Param('goalId') id: string, @CurrentUser() actor: AuthUser) { return this.goals.archive(userId, id, actor.sub); }
     @Post(':userId/loans') @Roles('admin', 'user') loan(@PersonalOwner() userId: string, @Body() dto: CreatePersonalLoanDto, @CurrentUser() actor: AuthUser) { return this.service.createPersonalLoan(userId, dto, actor.sub); }
     @Post(':userId/loans/:loanId/payments') @Roles('admin', 'user') loanPayment(@PersonalOwner() userId: string, @Param('loanId') id: string, @Body() dto: CreatePersonalLoanPaymentDto, @CurrentUser() actor: AuthUser) { return this.service.createPersonalLoanPayment(userId, id, dto, actor.sub); }

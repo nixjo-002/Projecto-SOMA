@@ -58,6 +58,7 @@ const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
   { method: 'PUT', shape: ['goals', null] },
   { method: 'POST', shape: ['goals', null, 'movements'] },
   { method: 'POST', shape: ['goals', null, 'archive'] },
+  { method: 'POST', shape: ['goals', null, 'debt'] },
   { method: 'POST', shape: ['loans'] },
   { method: 'POST', shape: ['loans', null, 'payments'] },
   { method: 'POST', shape: ['loans', null, 'postpone'] },

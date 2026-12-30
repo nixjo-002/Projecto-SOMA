@@ -1,3 +1,4 @@
+import { remainingDebt } from './debt-payment';
 import { forecast, type Collection, type Recurring } from './personal-forecast';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
@@ -24,6 +25,7 @@ const manualTransaction = `
     AND NOT EXISTS (SELECT 1 FROM personal_loan_payments WHERE transaction_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM personal_interest_accruals WHERE transaction_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM personal_obligation_payments WHERE transaction_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM personal_debt_payments WHERE transaction_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM personal_plans WHERE transaction_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM admin_fee_payouts WHERE personal_transaction_id = t.id)`;
 
@@ -475,7 +477,11 @@ export class PersonalManagementService {
         return rowsOf<{ id: string }>(result)[0];
     }
 
-    async confirmObligation(userId: string, obligationId: string, expectedDueOn: string, actor: string) {
+    async confirmObligation(userId: string, obligationId: string, expectedDueOn: string, actor: string,
+        payment: { amount?: number; expectedPending?: number; occurredOn?: string } = {}) {
+        const paidOn = payment.occurredOn?.slice(0, 10) || ecuadorDateKey();
+        rejectFutureDate(paidOn, 'La fecha del pago');
+        if (payment.amount != null && payment.expectedPending == null) throw new BadRequestException('Actualiza la agenda antes de abonar.');
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
@@ -486,10 +492,21 @@ export class PersonalManagementService {
             if (currentDueOn !== expectedDueOn.slice(0, 10)) {
                 throw new BadRequestException('Este vencimiento ya fue confirmado o cambió. Actualiza la página.');
             }
-            const tx = await client.query(`INSERT INTO personal_transactions (user_id, category_id, kind, amount, occurred_on, description, notes, created_by) VALUES ($1,$2,$3,$4,(CURRENT_TIMESTAMP AT TIME ZONE 'America/Guayaquil')::date,$5,$6,$7) RETURNING id`, [userId, o.category_id, o.kind, o.amount, o.description, `${o.kind === 'income' ? 'Ingreso' : 'Pago'} confirmado (${currentDueOn})`, actor]);
+            const amount = payment.amount ?? Number(o.amount);
+            const remaining = remainingDebt(o.kind, o.amount, amount, payment.expectedPending);
+            const label = remaining ? 'Abono' : o.kind === 'income' ? 'Ingreso confirmado' : 'Pago confirmado';
+            const tx = await client.query(`INSERT INTO personal_transactions (user_id, category_id, kind, amount, occurred_on, description, notes, created_by)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+                [userId, o.category_id, o.kind, amount, paidOn, o.description, `${label} (${currentDueOn})`, actor]);
+            if (remaining) {
+                await client.query('INSERT INTO personal_debt_payments (transaction_id, obligation_id, due_on) VALUES ($1,$2,$3)', [tx.rows[0].id, o.id, currentDueOn]);
+                await client.query('UPDATE personal_obligations SET amount = $2, partial_paid = partial_paid + $3, updated_at = NOW() WHERE id = $1', [o.id, remaining, amount]);
+                await client.query('COMMIT');
+                return { success: true, remaining };
+            }
             await client.query(`INSERT INTO personal_obligation_payments (obligation_id, transaction_id, due_on, amount) VALUES ($1,$2,$3,$4)`, [o.id, tx.rows[0].id, o.due_on, o.amount]);
             if (o.frequency === 'one_time') await client.query('UPDATE personal_obligations SET is_active = false, updated_at = NOW() WHERE id = $1', [o.id]);
-            else await client.query('UPDATE personal_obligations SET due_on = $2::date, remind_after = NULL, updated_at = NOW() WHERE id = $1', [o.id, nextPersonalObligationDueDate(o.due_on, o.frequency, o.day_of_month)]);
+            else await client.query('UPDATE personal_obligations SET amount = amount + partial_paid, partial_paid = 0, due_on = $2::date, remind_after = NULL, updated_at = NOW() WHERE id = $1', [o.id, nextPersonalObligationDueDate(o.due_on, o.frequency, o.day_of_month)]);
             await client.query('COMMIT');
             return { success: true };
         } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }

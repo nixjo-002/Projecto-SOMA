@@ -1,10 +1,11 @@
+import { assertPlannedOnInRange } from './personal-plans.service';
 // Lo apartado puede estar en el banco o en efectivo: el dinero libre cuenta los dos (docs/efectivo.md).
 import { cashOpeningSql } from './personal-cash';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { fromCents, toCents } from '../common/money';
 import { ecuadorYMD } from '../notifications/fine-utils';
-import { PersonalGoalDto, PersonalGoalMovementDto } from './dto/personal.dto';
+import { GoalDebtDto, PersonalGoalDto, PersonalGoalMovementDto } from './dto/personal.dto';
 import { goalPlan } from './personal-goals';
 import { rowsOf } from '../capital/group-cash';
 
@@ -112,7 +113,7 @@ export class PersonalGoalsService {
     private async recordMove(client: Queryable, userId: string, goalId: string, dto: PersonalGoalMovementDto, actor: string) {
         const profile = await client.query(`SELECT p.opening_balance + ${cashOpeningSql('p')} AS opening_balance FROM personal_profiles p WHERE p.user_id = $1 AND p.is_active FOR UPDATE`, [userId]);
         if (!profile.rowCount) throw new NotFoundException('La gestión personal no está habilitada para este usuario');
-        const goal = await client.query(`SELECT id FROM personal_goals WHERE id = $1 AND user_id = $2 AND status = 'active'`, [goalId, userId]);
+        const goal = await client.query(`SELECT id FROM personal_goals WHERE id = $1 AND user_id = $2 AND status = 'active' FOR UPDATE`, [goalId, userId]);
         if (!goal.rowCount) throw new NotFoundException('La meta no existe o ya fue archivada');
         const amountCents = toCents(dto.amount);
         const saved = await this.savedCents(client, userId);
@@ -129,22 +130,56 @@ export class PersonalGoalsService {
         return rowsOf<IdRow>(result)[0];
     }
 
-    /** Archiva la meta y libera lo que tenía apartado (queda un retiro registrado). */
+    async convertToDebt(userId: string, goalId: string, dto: GoalDebtDto, actor: string) {
+        assertPlannedOnInRange(dto.dueOn);
+        return this.closeGoal(userId, goalId, actor, dto);
+    }
+
     async archive(userId: string, goalId: string, actor: string) {
+        return this.closeGoal(userId, goalId, actor);
+    }
+
+    // El retiro de la reserva y la creación de la deuda se confirman juntos.
+    // No hay salida bancaria hasta que el usuario registre un pago.
+    private async closeGoal(userId: string, goalId: string, actor: string, debt?: GoalDebtDto) {
         const client = await this.db.getClient();
         try {
             await client.query('BEGIN');
-            const goal = await client.query(`SELECT id FROM personal_goals WHERE id = $1 AND user_id = $2 AND status = 'active' FOR UPDATE`, [goalId, userId]);
-            if (!goal.rowCount) throw new NotFoundException('La meta no existe o ya fue archivada');
+            const profile = await client.query('SELECT user_id FROM personal_profiles WHERE user_id = $1 AND is_active FOR UPDATE', [userId]);
+            if (!profile.rowCount) throw new NotFoundException('Perfil personal inactivo');
+            const goal = await client.query<{name: string; target_amount: string}>(`SELECT name, target_amount FROM personal_goals
+                WHERE id = $1 AND user_id = $2 AND status = 'active' FOR UPDATE`, [goalId, userId]);
+            if (!goal.rowCount) throw new NotFoundException('La meta ya no está activa. Actualiza la agenda.');
             const saved = await this.savedCents(client, userId);
             const goalSaved = saved.byGoal.get(goalId) ?? 0;
+            let planId: string | undefined;
+            if (debt) {
+                const { name, target_amount } = goal.rows[0];
+                if (toCents(target_amount) !== toCents(debt.expectedTarget) || goalSaved !== toCents(debt.expectedSaved)) {
+                    throw new BadRequestException('La meta cambió. Actualiza la agenda antes de convertirla.');
+                }
+                const due = debt.dueOn.slice(0, 10);
+                if (debt.planId) {
+                    const existing = await client.query(`SELECT id FROM personal_plans WHERE id = $1 AND user_id = $2
+                        AND kind = 'expense' AND status = 'planned' AND amount = $3 AND planned_on = $4 FOR UPDATE`,
+                        [debt.planId, userId, target_amount, due]);
+                    if (!existing.rowCount) throw new BadRequestException('El pago seleccionado cambió. Actualiza la agenda.');
+                    planId = debt.planId;
+                } else {
+                    const plan = await client.query<IdRow>(`INSERT INTO personal_plans
+                        (user_id, kind, amount, planned_on, description, created_by, updated_by)
+                        VALUES ($1, 'expense', $2, $3, $4, $5, $5) RETURNING id`, [userId, target_amount, due, name, actor]);
+                    planId = plan.rows[0].id;
+                }
+            }
             if (goalSaved > 0) {
                 await client.query(`INSERT INTO personal_goal_movements (goal_id, user_id, kind, amount, moved_on, note, created_by)
-                    VALUES ($1, $2, 'withdrawal', $3, $4, 'Meta archivada: el dinero queda libre', $5)`, [goalId, userId, fromCents(goalSaved), ecuadorDateKey(), actor]);
+                    VALUES ($1, $2, 'withdrawal', $3, $4, $5, $6)`, [goalId, userId, fromCents(goalSaved), ecuadorDateKey(),
+                    planId ? `Meta convertida en deuda · ${planId}` : 'Meta archivada: el dinero queda libre', actor]);
             }
             await client.query(`UPDATE personal_goals SET status = 'archived', archived_at = NOW(), archived_by = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2`, [goalId, userId, actor]);
             await client.query('COMMIT');
-            return { id: goalId, released: fromCents(goalSaved) };
+            return planId ? { id: goalId, planId } : { id: goalId, released: fromCents(goalSaved) };
         } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
     }
 
