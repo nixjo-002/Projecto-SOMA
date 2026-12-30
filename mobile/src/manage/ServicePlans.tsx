@@ -1,3 +1,4 @@
+import { webExtra } from "../businessPricing";
 import { useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -23,6 +24,13 @@ export function ServicePlans({
   const [expanded, toggle] = useState(false);
   const ready = !!data.settings?.instructions.trim();
   const r = data.summary;
+  const business = data.plans.find((p) => p.code === "business");
+  const web = data.plans.find((p) => p.code === "web");
+  const extra = webExtra(business, web);
+  const categories = [
+    { title: "Tarifas", plans: data.plans.filter((p) => p.code !== "business" && p.code !== "web") },
+    { title: "Mi negocio", plans: [business, web].filter((p): p is Plan => !!p) },
+  ];
   return (
     <>
       {data.settings && (
@@ -48,42 +56,73 @@ export function ServicePlans({
           <Ionicons name="chevron-forward" color={brand.muted} size={18} />
         </Tap>
       )}
-      <View style={{ gap: 10 }}>
-        <Text style={c.heading}>Tarifas</Text>
-        <View style={c.list}>
-          {data.plans.map((p, i) => {
-            const personal = p.code === "personal",
-              web = p.code === "web";
-            const offer = welcomeOffer(p, data.today);
-            return (
-              <Tap
-                key={p.code}
-                accessibilityRole="button"
-                disabled={loading}
-                onPress={() => configure(p)}
-                style={[c.item, i > 0 && c.line]}
-              >
-                <View
-                  style={[c.icon, { backgroundColor: personal ? "#E2F0F6" : web ? "#F0EAF9" : "#E3F0E5" }]}
-                >
-                  <Ionicons
-                    name={personal ? "wallet-outline" : web ? "globe-outline" : "storefront-outline"}
-                    size={22}
-                    color={personal ? brand.finance : web ? "#674C87" : brand.forest}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={s.label}>{p.title}</Text>
-                  <Text style={s.small}>{p.months === 1 ? "Mensual" : "Cada " + p.months + " meses"}</Text>
-                  {offer && <Text style={c.offer}>Primer pago {money(offer.first)}</Text>}
-                </View>
-                <Text style={c.price}>{money(p.cents)}</Text>
-                <Ionicons name="chevron-forward" color={brand.muted} size={16} />
-              </Tap>
-            );
-          })}
-        </View>
-      </View>
+      {categories.map(
+        (category) =>
+          category.plans.length > 0 && (
+            <View key={category.title} style={{ gap: 8 }}>
+              <Text style={c.heading}>{category.title}</Text>
+              <View style={c.list}>
+                {category.plans.map((p, i) => {
+                  const personal = p.code === "personal",
+                    isWeb = p.code === "web";
+                  const offer = welcomeOffer(p, data.today);
+                  return (
+                    <Tap
+                      key={p.code}
+                      accessibilityRole="button"
+                      disabled={loading}
+                      onPress={() => configure(p)}
+                      style={[c.item, i > 0 && c.line]}
+                    >
+                      <View
+                        style={[
+                          c.icon,
+                          { backgroundColor: personal ? "#E2F0F6" : isWeb ? "#F0EAF9" : "#E3F0E5" },
+                        ]}
+                      >
+                        <Ionicons
+                          name={personal ? "wallet-outline" : isWeb ? "globe-outline" : "storefront-outline"}
+                          size={22}
+                          color={personal ? brand.finance : isWeb ? "#674C87" : brand.forest}
+                        />
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={s.label}>
+                          {p.code === "business"
+                            ? "Gestión"
+                            : isWeb
+                              ? extra === null
+                                ? "Gestión + Web"
+                                : "Web"
+                              : p.title}
+                        </Text>
+                        <Text style={s.small}>
+                          {p.months === 1 ? "Mensual" : "Cada " + p.months + " meses"}
+                        </Text>
+                        {offer && (
+                          <Text style={c.offer}>
+                            {isWeb ? "Total de bienvenida " : "Primer pago "}
+                            {money(offer.first)}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={c.price}>
+                        {isWeb && extra !== null ? "+" + money(extra) : money(p.cents)}
+                      </Text>
+                      <Ionicons name="chevron-forward" color={brand.muted} size={16} />
+                    </Tap>
+                  );
+                })}
+                {category.title === "Mi negocio" && web && extra !== null && (
+                  <View style={[c.line, c.item]}>
+                    <Text style={[s.label, { flex: 1 }]}>Gestión + Web</Text>
+                    <Text style={c.price}>{money(web.cents)}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          ),
+      )}
       <Card>
         <Tap
           accessibilityRole="button"
@@ -124,7 +163,7 @@ export function ServicePlans({
               return (
                 <Row
                   key={p.code}
-                  title={p.title}
+                  title={p.code === "business" ? "Gestión" : p.code === "web" ? "Gestión + Web" : p.title}
                   detail={x.trials ? x.converted + " de " + x.trials + " pasaron a pago" : "Sin pruebas"}
                   value={x.percent === null ? undefined : x.percent + " %"}
                 />

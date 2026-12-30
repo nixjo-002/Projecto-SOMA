@@ -1,3 +1,4 @@
+import { webExtra } from "../businessPricing";
 import { useRef, useState } from "react";
 import { Switch, Text, View } from "react-native";
 import { api, type Session } from "../api";
@@ -12,10 +13,11 @@ import { planChanges, previewPlan, welcomeOffer } from "./planPricing";
 import { brand, display } from "../brand";
 import Tap from "../components/Tap";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { planTerms, type Plan, type Services } from "./services";
+import { parsePrice, planTerms, type Plan, type Services } from "./services";
 
 export default function PlanEditor({
   plan,
+  plans,
   today,
   session,
   changes,
@@ -24,6 +26,7 @@ export default function PlanEditor({
   done,
 }: {
   plan: Plan;
+  plans: Plan[];
   today: string;
   session: Session;
   changes: Services["changes"];
@@ -31,8 +34,21 @@ export default function PlanEditor({
   close: () => void;
   done: () => void;
 }) {
-  const [price, setPrice] = useState((plan.cents / 100).toFixed(2));
+  const management = plans.find((p) => p.code === "business");
+  const bundle = plans.find((p) => p.code === "web");
+  const extra = webExtra(management, bundle);
+  const [total, setTotal] = useState((plan.cents / 100).toFixed(2));
+  const [additional, setAdditional] = useState(((extra ?? 0) / 100).toFixed(2));
   const [months, setMonths] = useState(String(plan.months));
+  const editingExtra =
+    plan.code === "web" && management && extra !== null && extra > 0 && Number(months) === management.months;
+  const price = editingExtra
+    ? parsePrice(additional)
+      ? ((management.cents + parsePrice(additional)) / 100).toFixed(2)
+      : ""
+    : total;
+  const title =
+    plan.code === "business" ? "Mi negocio · Gestión" : plan.code === "web" ? "Mi negocio · Web" : plan.title;
   const [grace, setGrace] = useState(String(plan.grace));
   const [reminder, setReminder] = useState(String(plan.reminder ?? 7));
   const [busy, setBusy] = useState(false);
@@ -79,7 +95,7 @@ export default function PlanEditor({
   return (
     <Sheet
       visible
-      title={plan.title}
+      title={title}
       busy={busy}
       onClose={close}
       pageKey={tab}
@@ -106,7 +122,7 @@ export default function PlanEditor({
           onPress={() =>
             terms &&
             show({
-              title: "Actualizar " + plan.title,
+              title: "Actualizar " + title,
               message:
                 terms.reminder !== (plan.reminder ?? 7)
                   ? "El aviso cambiará para todos los clientes del plan. Los períodos pagados y comprobantes pendientes conservan sus condiciones."
@@ -122,7 +138,7 @@ export default function PlanEditor({
       }
     >
       <View style={{ padding: 15, borderRadius: 18, backgroundColor: brand.forest, gap: 5 }}>
-        <Eyebrow light>Vista previa en tienda</Eyebrow>
+        <Eyebrow light>{plan.code === "web" ? "Total Gestión + Web" : "Vista previa en tienda"}</Eyebrow>
         {terms ? (
           <>
             <Text style={{ fontFamily: display, fontSize: 24, color: brand.surface }}>
@@ -154,7 +170,24 @@ export default function PlanEditor({
       {tab === "price" ? (
         <>
           <Field
-            label="Precio por período"
+            label={
+              editingExtra
+                ? "Precio adicional de Web"
+                : plan.code === "web"
+                  ? "Precio total de Gestión + Web"
+                  : "Precio por período"
+            }
+            hint={
+              editingExtra
+                ? "Se suma a los " + money(management.cents) + " de Gestión."
+                : plan.code === "business" && bundle
+                  ? "El total de Gestión + Web se mantiene en " +
+                    money(bundle.cents) +
+                    " por " +
+                    bundle.months +
+                    (bundle.months === 1 ? " mes." : " meses.")
+                  : undefined
+            }
             error={
               !planTerms(price, "1", "0", "1")
                 ? "Usa entre $0,01 y $100.000,00 con hasta dos decimales."
@@ -163,9 +196,9 @@ export default function PlanEditor({
           >
             <FieldInput
               currency
-              value={price}
+              value={editingExtra ? additional : total}
               keyboardType="decimal-pad"
-              onChangeText={setPrice}
+              onChangeText={editingExtra ? setAdditional : setTotal}
               editable={!busy}
             />
           </Field>
@@ -174,7 +207,26 @@ export default function PlanEditor({
             hint="De 1 a 36 meses"
             error={!planTerms("1", months, "0", "1") ? "Escribe un número entero del 1 al 36." : undefined}
           >
-            <FieldInput value={months} keyboardType="number-pad" onChangeText={setMonths} editable={!busy} />
+            <FieldInput
+              value={months}
+              keyboardType="number-pad"
+              onChangeText={(v) => {
+                if (editingExtra && Number(v) !== management.months) setTotal(price);
+                if (
+                  !editingExtra &&
+                  plan.code === "web" &&
+                  management &&
+                  Number(v) === management.months &&
+                  extra !== null &&
+                  extra > 0
+                ) {
+                  const diff = parsePrice(total) - management.cents;
+                  setAdditional(diff > 0 ? (diff / 100).toFixed(2) : "");
+                }
+                setMonths(v);
+              }}
+              editable={!busy}
+            />
           </Field>
         </>
       ) : tab === "dates" ? (

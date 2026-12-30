@@ -153,6 +153,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           session={session}
           onSessionEnd={onSessionEnd}
           today={data.today}
+          plans={data.plans}
           plan={editing}
           changes={data.changes ?? []}
           close={() => configure(undefined)}
@@ -493,7 +494,7 @@ function Details({
                   <ServiceIcon service={service} />
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={s.label}>
-                      {current?.title ?? (service === "personal" ? "Finanzas personales" : "Mi negocio")}
+                      {service === "personal" ? "Finanzas personales" : "Mi negocio"}
                     </Text>
                     {last && (
                       <Text
@@ -505,6 +506,11 @@ function Details({
                           },
                         ]}
                       >
+                        {current?.code === "web"
+                          ? "Gestión + Web · "
+                          : current?.code === "business"
+                            ? "Gestión · "
+                            : ""}
                         {serviceState(data.today, last)}
                       </Text>
                     )}
@@ -530,7 +536,11 @@ function Details({
                               ? "Renovar"
                               : plans.length === 1
                                 ? "Activar"
-                                : "Activar " + p.title) +
+                                : p.code === "business"
+                                  ? "Activar Gestión"
+                                  : p.code === "web"
+                                    ? "Gestión + Web"
+                                    : "Activar " + p.title) +
                             " · " +
                             money(p.cents)
                           }

@@ -1,10 +1,10 @@
+import { webExtra } from "../businessPricing";
 import { useState } from "react";
 import { Image, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { brand, space, radius, typography, control } from "../brand";
 import { money } from "../business/model";
-import { Choice } from "../business/Browse";
 import { themes } from "../business/catalog";
 import Tap from "../components/Tap";
 import { SomaMascot } from "../components/SomaMascot";
@@ -273,34 +273,67 @@ export function ServiceStore({
   select: (code: string) => void;
   checkout: (p: Renewal) => void;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const compact = (width - 2 * space.sheet) / fontScale < plans.length * 90;
+  const personal = plans.find((p) => p.plan === "personal");
+  const business = plans.find((p) => p.plan === "business");
+  const web = plans.find((p) => p.plan === "web");
+  const extra = webExtra(business, web);
   const p = plans.find((item) => item.plan === selected) ?? plans[0];
   if (!p) return <Text style={s.text}>No hay planes disponibles en este momento.</Text>;
   if (selected === "compare" && plans.length > 1) return <Compare plans={plans} select={select} />;
   return (
     <>
-      {plans.length > 1 && compact && (
-        <Choice
-          selected={p.plan}
-          onPick={select}
-          items={plans.map((item) => ({ key: item.plan, label: item.title }))}
-        />
-      )}
-      {plans.length > 1 && !compact && (
+      {personal && (business || web) && (
         <Segmented
           adaptive
-          value={p.plan}
-          onChange={select}
-          options={plans.map((item) => ({
-            value: item.plan,
-            label: planName(item.plan),
-          }))}
+          value={p.plan === "personal" ? "personal" : "shop"}
+          onChange={(v) => select(v === "personal" ? "personal" : (business?.plan ?? "web"))}
+          options={[
+            { value: "personal", label: "Finanzas" },
+            { value: "shop", label: "Mi negocio" },
+          ]}
         />
+      )}
+      {p.plan !== "personal" && business && web && (
+        <View style={st.gap}>
+          {!personal && <Text style={s.title}>Mi negocio</Text>}
+          <View style={st.heading}>
+            <Text style={s.label}>Gestión</Text>
+            <Text style={st.price}>
+              {money(business.cents)} · {term(business)}
+            </Text>
+          </View>
+          <Tap
+            style={st.addon}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: p.plan === "web" }}
+            onPress={() => select(p.plan === "web" ? "business" : "web")}
+          >
+            <Ionicons
+              color={brand.forest}
+              size={23}
+              name={p.plan === "web" ? "checkbox" : "square-outline"}
+            />
+            <View style={st.copy}>
+              <Text style={s.label}>{extra === null ? "Gestión + Web" : "Web"}</Text>
+              <Text style={s.small}>Página y catálogo público</Text>
+            </View>
+            <Text style={st.price}>
+              {extra === null ? money(web.cents) + " · " + term(web) : "+" + money(extra)}
+            </Text>
+          </Tap>
+        </View>
       )}
       <View style={st.gap}>
         <View style={st.heading}>
-          {(!compact || plans.length === 1) && <Text style={s.title}>{p.title}</Text>}
+          <Text style={s.title}>
+            {p.plan === "personal"
+              ? p.title
+              : business && web
+                ? "Total"
+                : p.plan === "business"
+                  ? "Mi negocio · Gestión"
+                  : "Gestión + Web"}
+          </Text>
           <Text style={st.price}>
             {money(p.cents)} · {term(p)}
           </Text>
@@ -315,7 +348,7 @@ export function ServiceStore({
       </View>
       <Demo key={p.plan} code={p.plan} />
       {canSubmit(p) ? (
-        <PrimaryButton label={"Elegir plan · " + money(p.cents)} onPress={() => checkout(p)} />
+        <PrimaryButton label={"Continuar · " + money(p.cents)} onPress={() => checkout(p)} />
       ) : (
         <Text style={s.text}>Contratación en pausa. Puedes explorar las demostraciones.</Text>
       )}
@@ -353,6 +386,14 @@ const st = StyleSheet.create({
     transform: [{ rotate: "-10deg" }],
   },
   link: { ...typography.label, color: brand.goldSoft },
+  addon: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: "#E5EFE6",
+  },
   heading: {
     flexDirection: "row",
     alignItems: "center",
