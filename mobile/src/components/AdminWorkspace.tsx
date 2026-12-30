@@ -1,3 +1,17 @@
+import { nativeClosing,
+  cashToolsPath,
+  isCashTools,
+  nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget,
+  groupPanels, groupTabs,
+  groupPath,
+  managementBackPath,
+  managementLocation,
+  managementPanels,
+  nextManagementPage,
+  samePanel,
+  validManagementPath,
+} from "../management";
+import { NativeClosing } from "../manage/NativeClosing";
 import { NativeUsers } from "../manage/NativeUsers";
 import { NativeSettings } from "../manage/NativeSettings";
 import { NativeRoster } from "../manage/NativeRoster";
@@ -19,19 +33,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { api, type Group, apiOrigin, type Session } from "../api";
-import {
-  cashToolsPath,
-  isCashTools,
-  nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget,
-  groupPanels, groupTabs,
-  groupPath,
-  managementBackPath,
-  managementLocation,
-  managementPanels,
-  nextManagementPage,
-  samePanel,
-  validManagementPath,
-} from "../management";
 import { useUpdates } from "./UpdateProvider";
 import { DirectPayment } from "../manage/DirectPayment";
 import ManagementView from "./ManagementView";
@@ -89,6 +90,7 @@ export default function AdminWorkspace({
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
+  const closing = nativeClosing(location);
   const settings = nativeSettings(location);
   const roster = nativeRoster(location);
   const capital = location?.tab === "capital" ? location.group : undefined;
@@ -96,7 +98,7 @@ export default function AdminWorkspace({
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
@@ -157,6 +159,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {closing && <NativeClosing key={session.sessionId+location!.path} {...closing} session={session} end={onSessionEnd} close={()=>navigate(backPath!)} />}
       {settings && <NativeSettings route={location?.path} key={session.sessionId + settings} session={session} slug={settings} navigate={navigate} end={onSessionEnd} />}
       {roster && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={navigate} end={onSessionEnd} />}
       {capital && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={onSessionEnd} />}

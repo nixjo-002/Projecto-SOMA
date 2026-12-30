@@ -101,6 +101,14 @@ export function nativeSettings(location: ReturnType<typeof managementLocation>) 
   return location.group;
 }
 
+export function nativeClosing(location:ReturnType<typeof managementLocation>){
+ if(!location?.group)return null;
+ const query=new URLSearchParams(location.path.split("?")[1]);
+ const id=query.get("member");
+ if(id&&["overview","reportes","pagos"].includes(location.tab)&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return {slug:location.group,id};
+ return location.tab==="reportes"&&query.get("view")==="closeout"?{slug:location.group,id:undefined}:null;
+}
+
 export function nativeRoster(location: ReturnType<typeof managementLocation>) {
   if (!location?.group || location.tab !== "overview") return null;
   const query = new URLSearchParams(location.path.split("?")[1]);

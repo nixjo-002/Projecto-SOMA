@@ -4,7 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { FormError, GhostButton, Note, PrimaryButton, Sheet } from "../member/finance/kit";
 
-export function StatementSheet({ pdf, close, welcome }: { welcome?:boolean; pdf: string | null; close: () => void }) {
+export function StatementSheet({ pdf, close, welcome, proof }: { proof?:boolean; welcome?:boolean; pdf: string | null; close: () => void }) {
   const [busy, wait] = useState(false);
   const [saved, done] = useState(false);
   const [error, fail] = useState("");
@@ -15,7 +15,7 @@ export function StatementSheet({ pdf, close, welcome }: { welcome?:boolean; pdf:
     lock.current = true;
     wait(true);
     fail("");
-    const name = (welcome ? "bienvenida-" : "estado-de-cuenta-") + Date.now() + ".pdf";
+    const name = (proof?"comprobante-":welcome ? "bienvenida-" : "estado-de-cuenta-") + Date.now() + ".pdf";
     try {
       if (save) {
         const dir = await Directory.pickDirectoryAsync();
@@ -48,8 +48,8 @@ export function StatementSheet({ pdf, close, welcome }: { welcome?:boolean; pdf:
   }
 
   return (
-    <Sheet visible title={welcome?"PDF de bienvenida":"Estado de cuenta"} subtitle="Documento PDF" busy={busy} onClose={close}>
-      {!pdf ? <FormError text="No se pudo leer el PDF. Solicita el estado de cuenta de nuevo." /> : <>
+    <Sheet visible title={proof?"Comprobante de entrega":welcome?"PDF de bienvenida":"Estado de cuenta"} subtitle="Documento PDF" busy={busy} onClose={close}>
+      {!pdf ? <FormError text="No se pudo leer el PDF. Inténtalo de nuevo." /> : <>
         <Note>{saved ? "PDF guardado en la carpeta elegida." : welcome?"Elige una carpeta para guardar el documento del grupo.": "Contiene información financiera del socio. Elige dónde guardarlo o con quién compartirlo."}</Note>
         {!!error && <FormError text={error} />}
         {Platform.OS === "android" && !saved &&

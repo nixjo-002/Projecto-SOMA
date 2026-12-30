@@ -1,3 +1,4 @@
+import {mobileClosing,closingActions} from './mobileClosing';
 import { mobileDirectory, directoryReads, directoryWrites } from './mobileDirectory';
 import { mobileNotices, noticeReads, noticeWrites } from './mobileNotices';
 import {mobileSettings} from './mobileSettings';
@@ -204,6 +205,31 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
     if (!token) return json({ message: 'Inicia sesión para continuar.' }, 401);
     await upstream('/auth/session');
     const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (parts.length === 5 && parts[0] === 'manage' && parts[1] === 'groups' &&
+        /^[a-zA-Z0-9-]{1,120}$/.test(parts[2]) && parts[3] === 'closing') {
+      const action = parts[4];
+      if (request.method === 'POST' && action === 'proof') {
+        const body = await readJsonLimited(request, 512) as { payoutId?: string };
+        if (!body?.payoutId || !UUID.test(body.payoutId)) return json({message:'Comprobante inválido.'},400);
+        const group: Group = await upstream('/groups/' + parts[2]);
+        const response = await backendFetch('/charges/group/'+group.id+'/closeout/'+group.cycle_year+'/payouts/'+body.payoutId+'/proof', {signal:AbortSignal.timeout(15000)}, token);
+        const mime = response.headers.get('content-type')?.split(';')[0];
+        if (!response.ok || !mime || !['image/png','image/jpeg','application/pdf'].includes(mime)) return json({message:'No se pudo abrir el comprobante.'},404);
+        return json({mime,content:Buffer.from(await response.arrayBuffer()).toString('base64')});
+      }
+      if (request.method !== 'POST' || !closingActions.includes(action)) return json({message:'Opción no disponible.'},405);
+      try {
+        const input = await readJsonLimited(request, action === 'payout' ? 7100000 : 131072);
+        if (!input || typeof input !== 'object' || Array.isArray(input)) return json({message:'Datos inválidos.'},400);
+        const group: Group = await upstream('/groups/' + parts[2]);
+        const result = await mobileClosing(group, action, input as Record<string,unknown>, upstream, claims.role === 'admin');
+        return json(result.data,result.status);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+    }
     if (parts[0] === 'manage' && parts[1] === 'directory' && parts.length === 3) {
       const action = parts[2];
       if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);

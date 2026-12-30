@@ -300,8 +300,10 @@ abren Resumen, Movimientos y Año en NativeReports. El resumen distingue lo cubi
 por periodo de los cobros realizados en el mes. Movimientos comparte el historial
 de Caja y su corte en America/Guayaquil, incluidos anticipos en apertura, ventas,
 inversiones y retiros. Resultados, conciliación, simulación de intereses y gestión
-de salidas por responsable se abren dentro de la app. El cierre anual conserva
-su pantalla web en `?tab=reportes&view=closeout`.
+de salidas por responsable se abren dentro de la app. El cierre anual usa
+la pantalla nativa de cierre en `?tab=reportes&view=closeout`. Reúne el reparto,
+los saldos por socio, las entregas y los descuentos del fondo. El cálculo de
+intereses sigue en el servidor. Una proyección nunca sustituye al importe aprobado.
 
 **Capital y fondos.** Desde Caja → Herramientas, los grupos con bolsas abren
 NativeCapital. El periodo se conserva al volver a Caja. El libro del grupo
@@ -315,8 +317,10 @@ adicionales bajo el titular. El resumen, historial, préstamos y pago usan la mi
 ficha de Caja. El administrador de SOMA puede incorporar socios, revisar sus cuotas
 por periodo, elegir un aval habilitado, gestionar responsables y avisos, editar
 perfiles y cambiar permisos. El administrador del grupo puede consultar cuentas y
-gestionar suspensiones. Las liquidaciones y la revisión avanzada de atrasos siguen
-en la pantalla web de estado, accesible desde la ficha.
+gestionar suspensiones. Desde la ficha del socio se abre la liquidación nativa.
+La revisión permite elegir cargos y fuentes de ahorro. La simulación se revierte
+y la confirmación comprueba de nuevo los importes bajo bloqueo. Solo se incluyen
+los aportantes elegidos, empezando por el titular. No cambia el estado del socio.
 
 **Configuración del grupo.** NativeSettings carga primero las reglas de aportes
 y préstamos del ciclo. Al abrir una opción consulta su versión y presenta las
@@ -343,7 +347,7 @@ versiones de las cuentas antes de ejecutar los cambios y mantiene las reglas
 financieras de los servicios existentes.
 
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen el reloj de simulación, liquidaciones individuales, cierre anual
+incluyen el reloj de simulación
 y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
