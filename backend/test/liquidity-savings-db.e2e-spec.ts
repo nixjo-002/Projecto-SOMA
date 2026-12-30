@@ -66,7 +66,7 @@ describeDb('Egreso pagado con ahorro (Postgres real)', () => {
         otro = await member('Otro');
         for (const month of [1, 2, 3, 4, 5]) await paidFee(jona, month);
         await paidFee(otro, 1);
-        const movement = await groups.addLiquidityMovement(groupId, { type: 'out', amount: 100, description: 'Jona', period: '2026-09', date: '2026-09-12T15:00:00Z' }) as { id: string };
+        const movement = await groups.addLiquidityMovement(groupId, { type: 'out', memberId: jona, amount: 100, description: 'Jona', period: '2026-09', date: '2026-09-12T15:00:00Z' }) as { id: string };
         egreso = movement.id;
         await groups.payLiquidityMovement(egreso, 10);
         // Fecha fija para que el estado de cuenta 2026 no dependa del día en que corre la prueba.

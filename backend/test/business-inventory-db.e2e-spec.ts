@@ -111,7 +111,6 @@ describeDb('Inventario y producción con PostgreSQL', () => {
   it('guarda el precio una sola vez al reservar y lo revierte si falla la entrega', async () => {
     const { owner, id, offer, product, reserve } = await probe();
     const controller = new OrdersController(orders, shop);
-    const user = { sub: owner } as Parameters<OrdersController['order']>[0];
     await reserve(1, '12:00');
     const input = {
       quote: randomUUID(),
@@ -134,17 +133,16 @@ describeDb('Inventario y producción con PostgreSQL', () => {
         'SELECT id FROM business_quotes WHERE business_id=$1 AND id=$2',
         [id, input.quote],
       );
-    await expect(controller.order(user, input)).rejects.toThrow('producción');
+    await expect(controller.order(owner, input)).rejects.toThrow('producción');
     expect((await saved()).rowCount).toBe(0);
     input.delivery = '2090-01-01T13:00';
-    await controller.order(user, input);
-    await expect(controller.order(user, input)).rejects.toThrow('ya tiene');
+    await controller.order(owner, input);
+    await expect(controller.order(owner, input)).rejects.toThrow('ya tiene');
     expect((await saved()).rowCount).toBe(1);
   });
   it('retoma el mismo pedido tras actualizar el costo sin duplicar cliente ni reserva', async () => {
     const { owner, id, offer, product } = await probe();
     const controller = new OrdersController(orders, shop);
-    const user = { sub: owner } as Parameters<OrdersController['order']>[0];
     const request = {
       product: product.id,
       quantity: 1,
@@ -170,7 +168,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       packs: 1,
       cents: 600,
     });
-    await expect(controller.order(user, input)).rejects.toMatchObject({
+    await expect(controller.order(owner, input)).rejects.toMatchObject({
       status: 409,
       response: { code: 'QUOTE_COST_CHANGED' },
     });
@@ -188,7 +186,7 @@ describeDb('Inventario y producción con PostgreSQL', () => {
       ).rows[0] as { orders: number; quotes: number; customers: number };
     expect(await count()).toEqual({ orders: 0, quotes: 0, customers: 0 });
     input.newQuote.expectedCost = updated.cost;
-    await controller.order(user, input);
+    await controller.order(owner, input);
     expect(await count()).toEqual({ orders: 1, quotes: 1, customers: 1 });
     expect(
       (
