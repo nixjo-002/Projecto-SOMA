@@ -120,7 +120,7 @@ export function CycleAdjustment({ session, slug, data, current, admin, end, clos
             <Ionicons name="chevron-forward" color={brand.muted} size={18} />
           </Tap>
         ))}
-        <GhostButton label={admin ? "Entregas y configuración" : "Configuración de aportes"} onPress={manage} />
+        <GhostButton label={admin ? "Configuración de cuotas" : "Configuración de aportes"} onPress={manage} />
       </Sheet>
     );
   if (review)

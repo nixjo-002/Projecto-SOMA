@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { PoolClient } from 'pg';
@@ -46,6 +47,14 @@ const PERSONAL_CATEGORY = 'Gestión de grupos';
 const rowsOf = <T>(res: { rows: unknown[] }): T[] => res.rows as T[];
 const num = (value: unknown): number => Number(value ?? 0);
 
+type DueCharge = { id: string; period: string; amount: string; paid_amount: string | null; fine_amount: string | null };
+
+function payoutRevision(config: AdminFeePayoutConfig, rows: DueCharge[]) {
+    const charges = rows.filter(r => config.since && r.period >= config.since)
+        .map(r => [r.id, r.period, r.amount, r.paid_amount, r.fine_amount]);
+    return createHash('sha256').update(JSON.stringify([config, charges])).digest('hex');
+}
+
 /**
  * Pago mensual de la gestión al administrador (docs/pago-de-gestion.md). Opt-in por grupo
  * (`modules_config.adminFeePayout`). Reloj REAL de Ecuador (nunca TimeService): escribe dinero
@@ -90,7 +99,7 @@ export class AdminFeePayoutService {
     }
 
     /** Liquida lo vencido de un grupo. Repetirlo no duplica nada (un cargo se liquida una vez). */
-    async runGroup(groupId: string, now = new Date(), actor = 'system'): Promise<Array<{ id: string; period: string; total: number }>> {
+    async runGroup(groupId: string, now = new Date(), actor = 'system', expected?: string): Promise<Array<{ id: string; period: string; total: number }>> {
         const group = await this.group(groupId);
         const config = adminFeePayoutConfig(group.modules_config);
         if (!config.enabled) return [];
@@ -113,11 +122,14 @@ export class AdminFeePayoutService {
                   WHERE c.group_id = $1 AND c.type = 'adminFee' AND c.amount > 0
                     AND c.period >= $2 AND c.due_date < $3::timestamp
                     AND NOT EXISTS (SELECT 1 FROM admin_fee_payout_items i WHERE i.charge_id = c.id AND i.reversed_at IS NULL)
-                  ORDER BY c.period, c.user_id
+                  ORDER BY c.period, c.user_id, c.id
                   FOR UPDATE OF c`,
                 [group.id, config.since, ecuadorMidnightUtc(today)],
             );
             const rows = rowsOf<{ id: string; user_id: string; period: string; amount: string; paid_amount: string | null; fine_amount: string | null; due_date: Date }>(due);
+            if (expected !== undefined && expected !== payoutRevision(config, rows)) {
+                throw new ConflictException('Los cargos cambiaron. Actualiza las entregas antes de continuar.');
+            }
             if (!rows.length) {
                 await client.query('COMMIT');
                 return [];
@@ -311,7 +323,7 @@ export class AdminFeePayoutService {
         const group = await this.group(groupId);
         const config = adminFeePayoutConfig(group.modules_config);
         const raw = (group.modules_config as { adminFeePayout?: { recipientUserId?: string; since?: string } } | null)?.adminFeePayout ?? {};
-        const [profiles, payouts, items, next] = await Promise.all([
+        const [profiles, payouts, items, next, due] = await Promise.all([
             this.db.query(
                 `SELECT p.user_id, ${fullNameSql('u')} AS full_name FROM personal_profiles p JOIN users u ON u.id = p.user_id
                   WHERE p.is_active ORDER BY 2`),
@@ -336,7 +348,16 @@ export class AdminFeePayoutService {
                   WHERE c.group_id = $1 AND c.type = 'adminFee' AND c.amount > 0 AND ($2::text IS NULL OR c.period >= $2)
                     AND NOT EXISTS (SELECT 1 FROM admin_fee_payout_items i WHERE i.charge_id = c.id AND i.reversed_at IS NULL)`,
                 [group.id, config.since]),
+            this.db.query(
+                `SELECT c.id, c.period, c.amount, c.paid_amount, c.fine_amount FROM charges c
+                  WHERE c.group_id = $1 AND c.type = 'adminFee' AND c.amount > 0 AND c.due_date < $2::timestamp
+                    AND NOT EXISTS (SELECT 1 FROM admin_fee_payout_items i WHERE i.charge_id = c.id AND i.reversed_at IS NULL)
+                  ORDER BY c.period, c.user_id, c.id`,
+                [group.id, ecuadorMidnightUtc(ecuadorToday(now))]),
         ]);
+        const charges = rowsOf<DueCharge>(due);
+        const pending = new Map<string, number>();
+        for (const row of charges) pending.set(row.period, (pending.get(row.period) ?? 0) + toCents(row.amount));
         const byPayout = new Map<string, unknown[]>();
         for (const row of rowsOf<Record<string, unknown>>(items)) {
             const list = byPayout.get(String(row.payout_id)) ?? [];
@@ -363,6 +384,8 @@ export class AdminFeePayoutService {
             recipients: rowsOf<{ user_id: string; full_name: string }>(profiles).map((p) => ({ userId: p.user_id, fullName: p.full_name })),
             // El corte es el día siguiente al vencimiento (desde las 8:00 de Ecuador).
             nextCutAfter: nextDue,
+            dueRevision: payoutRevision(config, charges),
+            pending: Array.from(pending, ([period, cents]) => ({ period, total: fromCents(cents) })),
             today: ecuadorToday(now),
             payouts: rowsOf<Record<string, unknown>>(payouts).map((p) => ({
                 id: p.id,

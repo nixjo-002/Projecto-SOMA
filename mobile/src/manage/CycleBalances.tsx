@@ -1,3 +1,4 @@
+import { AdminPayouts } from "./AdminPayouts";
 import { CycleAdjustment } from "./CycleAdjustment";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
@@ -28,6 +29,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
   const [month, pick] = useState<number>();
   const [annual, toggle] = useState(false);
   const [selected, show] = useState("");
+  const [payouts, openPayouts] = useState(false);
   const [adjusting, adjust] = useState(false);
   const [paying, pay] = useState(false);
   const [error, fail] = useState("");
@@ -133,21 +135,41 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
           accessibilityLabel="Buscar socio"
           autoCorrect={false}
         />
-        <Tap
-          accessibilityRole="button"
-          style={st.manage}
-          onPress={() => (session.role === "admin" ? adjust(true) : manage(current))}
-        >
-          <Text style={[s.label, st.fill]}>
-            {session.role === "admin"
-              ? "Administrar cargos"
-              : admin
-                ? "Entregas y configuración"
-                : "Configuración de aportes"}
-          </Text>
-          <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-        </Tap>
+        <Row style={{ gap: 12 }}>
+          {admin && (
+            <Tap accessibilityRole="button" style={st.manage} onPress={() => openPayouts(true)}>
+              <Ionicons name="wallet-outline" size={19} color={brand.forest} />
+              <Text style={s.label}>Entregas</Text>
+            </Tap>
+          )}
+          <Tap
+            accessibilityRole="button"
+            style={[st.manage, st.fill]}
+            onPress={() => (session.role === "admin" ? adjust(true) : manage(current))}
+          >
+            <Text style={[s.label, st.fill]}>
+              {session.role === "admin"
+                ? "Administrar cargos"
+                : admin
+                  ? "Configuración"
+                  : "Configuración de aportes"}
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+          </Tap>
+        </Row>
       </View>
+      {payouts && (
+        <AdminPayouts
+          session={session}
+          slug={slug}
+          end={end}
+          close={() => openPayouts(false)}
+          changed={() => {
+            reload();
+            void forgetCash(session.user.id, slug).catch(() => undefined);
+          }}
+        />
+      )}
       {adjusting && (
         <CycleAdjustment
           slug={slug}

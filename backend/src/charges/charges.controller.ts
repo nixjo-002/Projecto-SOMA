@@ -1,6 +1,6 @@
 import { adjustCycle, CycleAdjustmentDto } from './cycle-adjustment';
 import { readManualPhoto } from './manual-photo';
-import { Controller, Get, Post, Body, Param, Patch, Put, Delete, Query, ForbiddenException, StreamableFile, Header, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Patch, Put, Delete, Query, ForbiddenException, StreamableFile, Header, Headers, ParseUUIDPipe } from '@nestjs/common';
 import { ChargesService } from './charges.service';
 import { ChargesReportsService } from './charges-reports.service';
 import { ChargesMigrationsService } from './charges-migrations.service';
@@ -195,8 +195,8 @@ export class ChargesController {
     /** Liquida ya lo que esté vencido (lo mismo que hace el corte automático). */
     @Roles('admin')
     @Post('group/:groupId/admin-fee-payouts/run')
-    runAdminFeePayouts(@Param('groupId') groupId: string, @CurrentUser() user: AuthUser) {
-        return this.adminFeePayouts.runGroup(groupId, new Date(), user?.sub || 'admin');
+    runAdminFeePayouts(@Param('groupId') groupId: string, @CurrentUser() user: AuthUser, @Headers('x-payout-revision') expected?: string) {
+        return this.adminFeePayouts.runGroup(groupId, new Date(), user?.sub || 'admin', expected);
     }
 
     @Roles('admin')

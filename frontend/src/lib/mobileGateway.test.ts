@@ -1204,3 +1204,56 @@ it('reserva la revisión y confirmación de ajustes al administrador de SOMA', a
     }
   }
 });
+
+describe('entregas de gestión nativas', () => {
+  const base = 'manage/groups/group/payouts';
+  const payout = {
+    id: 'p', period: '2026-01', total: 1, paid: 0.3, coveredSavings: 0.5, coveredFund: 0.2,
+    items: [{ fullName: 'Vera - Ana', chargeId: 'private', outstanding: 0.4, amount: 1 }],
+  };
+  const data = {
+    cycleYear: 2026, today: '2026-03-01', dueRevision: 'due', pending: [{ period: '2026-02', total: 1 }],
+    config: { enabled: true, recipientUserId: 'u', since: '2026-01' },
+    recipients: [{userId: 'u', fullName: 'Cuenta'}, {userId: 'private', fullName: 'Otra'}],
+    payouts: [payout, {...payout, id: 'old', reversedAt: '2026-02-03'}],
+  };
+  async function call(role = 'admin', action = '', body = {}, overview = data) {
+    fetchMock.mockReset();
+    for (const d of [{ active: true }, group, overview, [{total: 1}]]) fetchMock.mockResolvedValueOnce(Response.json(d));
+    const path = base + action;
+    const req = request(path, token('actor', role));
+    return mobileGateway(action ? new Request(req, {method:'POST', body: JSON.stringify(body)}) : req, path.split('/'));
+  }
+  it('separa anticipos de entregas vigentes y oculta perfiles y datos internos a delegados', async () => {
+    const result = await (await call('user')).json();
+    expect(result).toMatchObject({ delivered: 1, recipient: 'Cuenta' });
+    expect(result.payouts[0].outstanding).toBe(0.4);
+    expect(result.payouts[0].segments).toHaveLength(3);
+    expect(result.payouts[1].outstanding).toBe(0);
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(result.revision).toBeUndefined();
+    for (const path of ['/config','/reverse','/run']) {
+      expect((await call('user',path)).status).toBe(403);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('rechaza una revisión desactualizada y transmite la revisión al corte', async () => {
+    const {revision} = await (await call()).json();
+    expect((await call('admin','/run',{revision},{...data,dueRevision:'new'})).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(await (await call('admin','/run',{revision})).json()).toEqual({total:1});
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.headers).toEqual({'x-payout-revision':'due'});
+  });
+  it('valida cuenta, ciclo, motivo y entrega de este grupo', async () => {
+    const {revision} = await (await call()).json();
+    for (const patch of [{since:'2027-01'}, {recipientUserId:'unknown'}, {enabled:'true'}])
+      expect((await call('admin','/config',{...data.config,revision,...patch})).status).toBe(400);
+    for (const id of ['old','other'])
+      expect((await call('admin','/reverse',{revision,id,reason:'Corrección'})).status).toBe(400);
+    expect((await call('admin','/reverse',{revision,id:'p',reason:'    a  '})).status).toBe(400);
+    expect((await call('admin','/reverse',{revision,id:'p',reason:' Corrección '})).status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toBe('{"reason":"Corrección"}');
+    expect((await call('admin','/config',{revision,...data.config})).status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('PUT');
+  });
+});

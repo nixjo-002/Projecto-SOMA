@@ -255,10 +255,19 @@ La API de ajustes bloquea el grupo y los cargos, comprueba el cierre anual y ver
 la revisión de la selección dentro de la transacción. Conserva los cargos con dinero
 aplicado o vinculado, los anticipos con vencimiento propio y los cargos con estado
 distinto de pendiente. Si cambia la selección, cancela la operación completa.
-Los botones de configuración y entregas todavía abren el panel web existente.
+La configuración de los cargos todavía abre el panel web existente.
+
+**Entregas de gestión.** En Cuotas de gestión → Entregas se consulta el historial,
+las reversiones y el saldo de los anticipos por socio. El total excluye las entregas
+revertidas. Solo la administración de SOMA recibe el listado de cuentas personales y
+puede configurar el corte, ejecutar una entrega o revertirla con motivo. El corte
+usa el día real de Ecuador y el importe completo de cada cargo vencido aún sin entregar.
+El móvil envía la revisión de la consulta y el servidor verifica de nuevo los cargos
+bajo bloqueo antes de ejecutar el corte manual. La programación automática se conserva.
+Actualizar primero la API y la pasarela antes de instalar esta versión de la aplicación.
 
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
-incluyen usuarios, gestión de grupos, miembros, entregas de gestión, actividades, préstamos, reportes,
+incluyen usuarios, gestión de grupos, miembros, actividades, préstamos, reportes,
 capital, configuración y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.

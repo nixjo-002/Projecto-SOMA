@@ -1,3 +1,5 @@
+import { adminFeePayoutConfigBody } from './apiPayloads';
+import { cycleMonths, defaultSince, deliveredTotal, nextCutDay, payoutOutstanding, payoutSegments, type AdminFeePayoutOverview } from './adminFeePayouts';
 import { cycleBalances, cycleEditor, reviewCycle } from './mobileCycle';
 import { mobileVouchers } from './mobileVouchers';
 import { cashToolAccess } from './cashToolAccess';
@@ -457,6 +459,66 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
         lines: lines.map(line => ({ id: line.id, type: line.type, label: historyConcept(line), period: line.period,
           amount: line.amount, fine: line.fine, before: line.before, after: line.after })),
       })) });
+    }
+    if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
+        && parts[3] === 'payouts') {
+      const action = parts[4];
+      const admin = claims.role === 'admin';
+      if (request.method !== 'GET' && !admin) return json({ message: 'Solo para administración de SOMA.' }, 403);
+      if (!(request.method === 'GET' && parts.length === 4) &&
+          !(request.method === 'POST' && parts.length === 5 && ['config', 'run', 'reverse'].includes(action)))
+        return json({ message: 'Operación no disponible.' }, 405);
+      const group: Group = await upstream('/groups/' + parts[2]);
+      const base = '/charges/group/' + encodeURIComponent(group.id) + '/admin-fee-payouts';
+      const data: AdminFeePayoutOverview & { dueRevision: string; pending: {period:string; total:number}[] } = await upstream(base);
+      const { config, recipients, payouts, cycleYear, dueRevision, pending } = data;
+      if (!dueRevision || !pending) return json({ message: 'Actualiza el servicio de entregas.' }, 503);
+      const revision = createHash('sha256').update(JSON.stringify([config, cycleYear, dueRevision, pending,
+        payouts.map(p => [p.id, p.reversedAt]), recipients])).digest('hex');
+      const recipient = recipients.find(r => r.userId === config.recipientUserId);
+      if (!action) return json({
+        enabled: config.enabled, recipient: recipient?.fullName ?? null, since: config.since,
+        year: cycleYear, today: data.today, next: nextCutDay(data.nextCutAfter), delivered: deliveredTotal(payouts),
+        ...(admin ? { revision, pending, recipients, recipientId: config.recipientUserId,
+          initial: config.since || defaultSince(cycleYear, data.today) } : {}),
+        payouts: payouts.map(p => ({
+          id: p.id, period: p.period, paidOn: p.paidOn, recipient: p.recipientName, total: p.total,
+          reversed: Boolean(p.reversedAt), reason: p.reverseReason, outstanding: payoutOutstanding(p).amount,
+          segments: payoutSegments(p),
+          items: p.items.map(i => ({ name: i.fullName, amount: i.amount, paid: i.paidBefore,
+            fee: i.fromFee, agasajo: i.fromAgasajo, fund: i.fromFund, outstanding: i.outstanding })),
+        })),
+      });
+      let raw: unknown;
+      try {
+        raw = await readJsonLimited(request, 4096);
+      } catch (error) {
+        const response = bodyErrorResponse(error);
+        if (response) return json(await response.json(), response.status);
+        throw error;
+      }
+      const input = raw as Record<string, unknown>;
+      if (input?.revision !== revision) return json({message: 'Actualiza las entregas y vuelve a revisar los datos.'}, 409);
+      if (action === 'config') {
+        const body = adminFeePayoutConfigBody(input);
+        if (typeof input.enabled !== 'boolean' || !cycleMonths(cycleYear).some(m => m.value === body.since)
+            || (body.enabled && !recipients.some(r => r.userId === body.recipientUserId)))
+          return json({message: 'Revisa la cuenta y el mes de inicio.'}, 400);
+        await upstream(base + '/config', { method: 'PUT', body: JSON.stringify(body) });
+      } else if (action === 'run') {
+        if (!config.enabled || !recipient || !config.since || !pending.some(p => p.period >= config.since!))
+          return json({message: 'No hay entregas disponibles. Revisa la configuración.'}, 409);
+        const result: {total:number}[] = await upstream(base + '/run', { method: 'POST',
+          headers: { 'x-payout-revision': dueRevision }, body: '{}' });
+        return json({ total: fromCents(result.reduce((sum, p) => sum + toCents(p.total), 0)) });
+      } else {
+        const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+        const target = payouts.find(p => p.id === input.id && !p.reversedAt);
+        if (!target || reason.length < 5 || reason.length > 500)
+          return json({message: 'Revisa la entrega y el motivo.'}, 400);
+        await upstream(base + '/' + encodeURIComponent(target.id) + '/reverse', {method: 'POST', body: JSON.stringify({reason})});
+      }
+      return json({success: true});
     }
     if (parts[0] === 'manage' && parts[1] === 'groups' && /^[a-zA-Z0-9-]{1,120}$/.test(parts[2])
         && parts[3] === 'cycle' && parts.length === 5) {
