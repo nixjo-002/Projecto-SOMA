@@ -1,8 +1,8 @@
 # SOMA Mobile
 
-Aplicación React Native con Expo para Android. Usa `https://bancasoma.online/api/mobile`, el mismo backend y los mismos cálculos de la web. El acceso de socios mantiene resumen, aportes, préstamos y detalle de obligaciones. Desde 0.2.0, administración incorpora una barra nativa y los paneles de gestión web dentro de una WebView autenticada: usuarios, grupos, gestión personal, miembros, caja, reportes, configuración, revisión de comprobantes y reloj global. Las operaciones usan las mismas API, permisos y confirmaciones de la web.
+Aplicación React Native con Expo para Android. Socios y administradores usan pantallas nativas. El servidor conserva los permisos y cálculos financieros. La vista previa de Mi negocio se dibuja en el dispositivo y la tienda publicada sigue disponible en el navegador.
 
-> **Retomada el 2026-12-13: la app convive con la web instalable (PWA).** De la 0.4.0 a la 0.4.2 el socio veía el panel web dentro de una WebView. **Desde la 0.5.0 las pantallas del socio son nativas**, y las de administración pasarán a serlo una por una ([docs/app-nativa.md](../docs/app-nativa.md)). Ver `CLAUDE.md` → "Mobile app". `/descargar` ofrece la app debajo de la PWA mientras haya una versión publicada. Toda publicación se confirma antes con el usuario.
+Ver [arquitectura y navegación](../docs/app-nativa.md).
 
 ## 0.6.0 — perfil y efectivo (publicada el 2026-12-17)
 
@@ -21,7 +21,7 @@ Decisión del 2026-12-15, «Nativas para ambos». El diseño completo está en [
   - Se quitaron la WebView de `/activar` y el enlace «Activa o recupera tu cuenta».
 - **Socio:** «Mis grupos» y, por grupo, Inicio, Pagos, Préstamo y Grupo como pantallas nativas, con la marca (papel, bosque, oro y Bricolage).
   - Todo el dinero llega calculado de `GET /api/mobile/member/groups/:slug`. El teléfono solo lo dibuja.
-- **Admin:** sin cambios. Sigue en la WebView mientras se migra cada pantalla.
+- En esa versión la administración aún usaba la vista web integrada.
 - **Vinculación, bloqueo y sin internet:** vincular la cuenta con código de WhatsApp y entrar con huella o PIN ([docs/vincular-cuenta.md](../docs/vincular-cuenta.md)); se bloquea al cerrar o al salir más de un minuto; sin internet se ve lo último guardado y los gastos e ingresos anotados se envían después ([docs/app-sin-internet.md](../docs/app-sin-internet.md)).
 - **APK publicada:** 58 063 105 bytes, SHA-256 `165f262a07877efdec724341a73f0a772d0be939691c6c83e9539c47bf33924a`, el mismo certificado (`6bfc639f…94acb4`). La descarga pública se verificó con el mismo hash.
 - **Probada el 2026-12-16 en el Redmi Note 13:** con la cuenta de socio funcionan «Mis grupos», «Mis finanzas», las cuatro pestañas de los dos grupos (cierre 2026, frasco en 0 % en 2027) y Atrás hasta salir. Al reabrir vuelve a «Mis grupos», sin pantalla en blanco. La gestión sigue igual (Miembros, Caja y Reportes). No se probó «Crea tu contraseña» en el teléfono, solo en el navegador.
@@ -48,11 +48,7 @@ Datos de la APK: 57 602 550 bytes, SHA-256 `e7d5027a3dbbf44a337e610cf0c29af507ff
 
 En la PC, `sdkmanager` ahora envuelve el nuevo «Android CLI», que recolecta métricas de uso. Para evitarlo: `android --no-metrics --sdk=$ANDROID_HOME sdk install "<paquete>"`.
 
-- `MemberWorkspace` abre `/dashboard` mediante `/api/mobile-session`, con la misma `ManagementView` del admin. Las rutas del socio se validan en `src/webPanel.ts` y en `frontend/src/lib/mobileSession.ts` (`memberTarget`).
-- La WebView escribe `localStorage.soma_user` antes de cada página (`storedUserScript`) y agrega `SomaApp/<versión>` al user agent (`appUserAgent`). Con eso la web oculta su aviso de instalar la PWA.
-- `ActivationView` abre `/activar`, en modo incógnito y sin sesión, cuando el login responde `ACTIVATION_REQUIRED` o el socio toca «Activa o recupera tu cuenta». Cuando la web va a `/login`, la app vuelve a su ingreso.
 - `LoginScreen` usa la marca (`src/brand.ts`) y Bricolage Grotesque 800 (`assets/fonts/`, instancia estática de la variable de la web, licencia OFL al lado).
-- Las pantallas nativas de socio de 0.3.x quedan solo para el modo «consultas» del admin.
 
 ## Estado de la entrega — 2026-10-23
 
@@ -132,18 +128,12 @@ Los cobros, comprobantes y gestión personal requieren flujos nativos propios si
 
 También se incluye `eas.json` para compilar con Expo/EAS si se configura una cuenta y sus credenciales. La firma local se conserva en `Vital/android-firma/` (raíz del repo, ignorada por git).
 
-## Gestión integrada de administración (0.2.0)
+## Administración nativa
 
-- Barra inferior persistente: Usuarios, Grupos, Personal y Más.
-- Selector del grupo: Miembros, Caja, Reportes y Configuración; permanece visible sobre los paneles.
-- Más: revisión de comprobantes, reloj global, consultas de socios y cierre de sesión con confirmación.
-- La administración conserva los paneles web dentro de la APK; no se reimplementaron los cálculos financieros en otro cliente. El acceso de socios sigue usando sus pantallas nativas.
-- La WebView abre `/api/mobile-session` mediante POST con el token en el cuerpo, nunca en la URL ni en JavaScript inyectado. Nest valida el token y la sesión activa; el servidor establece cookies HttpOnly y responde con 303 hacia una ruta de administración permitida. No crea otro inicio de sesión.
-- El modo integrado elimina la barra lateral web y su espacio reservado. El navegador normal conserva su navegación. Los enlaces internos conservan la autenticación; los externos se abren en el navegador.
-- La navegación interna de Next comunica cambios de URL a la barra nativa, incluidos perfiles y vistas de Caja/Reportes. La WebView admite volver con el botón de Android.
-- La vista previa web comprueba las barras y menús, pero no transfiere credenciales a iframes: la integración se activa en Android.
-
-Validación pendiente en teléfono: sesión integrada real, formularios y confirmaciones, carga de imágenes/comprobantes, apertura/descarga de archivos y botón Atrás. Las descargas del componente WebView en Android 7–9 pueden exigir almacenamiento; esos permisos siguen bloqueados. No se ejecutaron pagos, eliminaciones ni envíos reales para comprobar esta implementación.
+- La barra del grupo muestra Préstamos o Miembros según los módulos activos, junto con Caja, Reportes y Configuración.
+- Las rutas de administración se resuelven en `src/management.ts`. El acceso delegado se comprueba por grupo.
+- Las pruebas del catálogo comparan las reglas móviles con las del sitio público. Ejecutarlas desde `mobile/` con el monorepo disponible.
+- Tras cambiar los módulos Android, recompilar la APK para probar la paleta del logo y la selección de portada.
 
 Publicación 0.2.0 verificada: metadatos, enlace y descarga pública completa coinciden con el tamaño y SHA-256 del manifiesto. CI `36789793470` (commit `512b40b`) aprobó backend, frontend y móvil. Frontend: 145 pruebas; móvil: 19. La ruta desplegada de sesión integrada rechaza tokens de administración falsificados con HTTP 401.
 

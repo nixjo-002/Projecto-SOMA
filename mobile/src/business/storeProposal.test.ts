@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { editor } from "./catalog";
-import { readPhotoScore, readPalette, type PreviewInput } from "./draftShop";
+import { type PreviewInput } from "./draftShop";
 import { composeStore, suggestStyle, proposal } from "./storeProposal";
 
 const input: PreviewInput = {
@@ -46,15 +46,6 @@ it("keeps existing copy, cover and web prices and leaves the original draft unto
   expect(JSON.stringify(draft)).toBe(before);
   expect(proposal(input, "lino", palette, "").accent).toBe("");
   expect(proposal(input, "lino").accent).toBe(input.accent);
-});
-it("accepts only bounded palettes for the current logo and preview origin", () => {
-  const url = "https://local.test/catalogo/borrador";
-  const msg = JSON.stringify({ kind: "palette", revision: 2, colors: ["#123abc"], background: "light" });
-  expect(readPalette("https://local.test", url, msg, 2)?.colors).toEqual(["#123abc"]);
-  expect(readPalette(url, url, msg, 1)).toBeUndefined();
-  expect(readPalette("https://foreign.test", url, msg, 2)).toBeUndefined();
-  expect(readPalette(url, url, msg.replace("#123abc", "red"), 2)).toBeUndefined();
-  expect(readPalette(url, url, msg.replace("light", "blue"), 2)).toBeUndefined();
 });
 
 const setup = { preserveOrder: false, featured: true, scores: { a: 10, b: 80, c: 20, d: 15 } };
@@ -108,14 +99,6 @@ it("keeps existing order, custom cover, copy and sections", () => {
   expect(saved.next.intro).toBe(input.intro);
   expect(saved.next.draft.profile).toEqual(draft.profile);
   expect(composeStore(input, { ...setup, preserveOrder: true }).hero).toBe("a");
-});
-it("limits cover scores to selected images and the local preview", () => {
-  const url = "https://local.test/catalogo/borrador";
-  const msg = JSON.stringify({ kind: "score", id: "a", score: 30 });
-  expect(readPhotoScore(url, url, msg, input)?.score).toBe(30);
-  expect(readPhotoScore(url, url, msg, { ...input, ids: ["b"] })).toBeUndefined();
-  expect(readPhotoScore(url, url, msg.replace("30", "101"), input)).toBeUndefined();
-  expect(readPhotoScore("https://foreign.test", url, msg, input)).toBeUndefined();
 });
 
 it("evita presentar dos veces la misma galleta por su formato de venta", () => {

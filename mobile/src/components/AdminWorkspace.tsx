@@ -1,3 +1,4 @@
+import { useManagementBack } from "../manage/useManagementBack";
 import { nativeClosing,
   cashToolsPath,
   isCashTools,
@@ -7,7 +8,7 @@ import { nativeClosing,
   managementBackPath,
   managementLocation,
   managementPanels,
-  nextManagementPage,
+  nativePortfolioSlug,
   samePanel,
   validManagementPath,
 } from "../management";
@@ -39,8 +40,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { api, type Group, apiOrigin, type Session } from "../api";
 import { useUpdates } from "./UpdateProvider";
 import { DirectPayment } from "../manage/DirectPayment";
-import ManagementView from "./ManagementView";
-import { appUserAgent } from "../webPanel";
 import AdminGroupsHome from "./AdminGroupsHome";
 import NativeCash from "../manage/NativeCash";
 import NativeServices from "../manage/NativeServices";
@@ -78,24 +77,18 @@ export default function AdminWorkspace({
   const [more, setMore] = useState(false);
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
-  // Solo una acción nativa inicia una sesión de navegación. Los enlaces internos
-  // actualizan observed sin volver a enviar las credenciales ni desmontar el formulario.
-  const [page, setPage] = useState({ target, revision: 0 });
   function navigate(path: string) {
     if (samePanel(location, path)) { setMore(false); return; }
     if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
-    setPage(previous => nextManagementPage(previous, location?.path, path));
   }
   const personal = location?.panel === "personal";
   const owner = personal ? accountId(location.path) : undefined;
   const nativeUsers = location?.path === "/admin";
   const nativeGroups = location?.path === "/admin/groups" || location?.path === "/admin/groups?view=manage";
   // Caja y los pagos directos comparten el formulario nativo.
-  const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
-  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
@@ -105,11 +98,12 @@ export default function AdminWorkspace({
   const roster = nativeRoster(location);
   const capital = location?.tab === "capital" ? location.group : undefined;
   const reports = nativeReportSlug(location);
-  const portfolio = location?.tab === "prestamos" && location.group;
+  const portfolio = nativePortfolioSlug(location);
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
   const native = personal || clock || !!closing || nativeUsers || !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
+  useManagementBack(backPath ? () => navigate(backPath) : undefined);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
   const configuring = location?.tab === "config";
@@ -125,8 +119,7 @@ export default function AdminWorkspace({
   const tabs = slug ? groupTabs(slug, loans) : managementPanels;
   const activeTab = location?.tab === "capital" ? "pagos" : location?.group ? location.tab : location?.panel;
   const detail = new URLSearchParams(location?.path.split("?")[1]);
-  const title = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
-    : toolBack || (isCashTools(location) && detail.has("tool")) || location?.tab === "capital" ? "Volver a herramientas"
+  const title = (isCashTools(location) && detail.has("tool")) || location?.tab === "capital" ? "Volver a herramientas"
     : isCashTools(location) ? "Volver a Caja"
     : detail.has("profile") || detail.has("member")
     ? "Volver a " + (groupPanels.find(p => p.id === activeTab)?.label ?? "Miembros")
@@ -144,7 +137,7 @@ export default function AdminWorkspace({
     <View style={s.fill}>
       <ManagementHeader title={title}
         section={simulated ? "Simulación activa" : location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
-        back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: toolBack ?? (() => navigate(backPath)) } : undefined}
+        back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: () => navigate(backPath) } : undefined}
         members={loans && activeTab !== "overview" ? () => navigate(groupPath(slug!, "overview")) : undefined}
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
@@ -180,17 +173,7 @@ export default function AdminWorkspace({
       {tools && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={navigate} end={onSessionEnd} />}
       {payment && <DirectPayment key={payment.key} target={payment} session={session} navigate={navigate} end={onSessionEnd} />}
       {!native && (
-        <ManagementView
-          session={session}
-          key={session.sessionId + ":" + page.revision}
-          target={page.target}
-          requestKey="panel"
-          onNavigate={setObserved}
-          onSessionEnd={onSessionEnd}
-          onCashTool={setTool}
-          onRootBack={() => navigate(backPath || "/admin/groups")}
-          userAgentSuffix={appUserAgent(updates.version)}
-        />
+        <ActionButton label="Volver a grupos" onPress={() => navigate("/admin/groups")} />
       )}
       <ManagementNav tabs={tabs} active={activeTab} open={navigate} />
       <Sheet visible={more || logout} title={logout ? "¿Cerrar sesión?" : "Paneles de gestión"}

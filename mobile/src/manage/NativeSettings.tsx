@@ -11,7 +11,7 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 import { Card, Row, s, Screen, Eyebrow, Divider } from "../member/ui";
 import { Chips, Field, FormError, GhostButton, Note, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
 import { money, monthShort } from "../member/format";
-import { groupPath } from "../management";
+import { cashSettings, cashToolsPath, groupPath } from "../management";
 import { forgetCash } from "../offline/store";
 import { AdminPayouts } from "./AdminPayouts";
 import {
@@ -141,9 +141,11 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   const [notice, notify] = useState("");
   const [loading, wait] = useState(true);
   const path = "manage/groups/" + slug + "/settings/";
-  const detail = new URLSearchParams(route?.split("?")[1]).get("detail");
+  const query = new URLSearchParams(route?.split("?")[1]);
+  const fromCash = cashSettings(route);
+  const detail = fromCash ?? query.get("detail");
   const panel = detail || current;
-  const close = () => (detail ? navigate(groupPath(slug, "config")) : open(""));
+  const close = () => (detail ? navigate(fromCash ? cashToolsPath(slug, query.get("period")) : groupPath(slug, "config")) : open(""));
   function refresh() {
     wait(true);
     fail("");

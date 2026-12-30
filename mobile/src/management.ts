@@ -96,8 +96,21 @@ export function managementLocation(url: string, origin: string) {
   }
 }
 
+export function cashSettings(route?: string) {
+  const query = new URLSearchParams(route?.split("?")[1]);
+  if (query.get("tab") !== "pagos" || query.get("view") !== "tools") return null;
+  return query.get("tool") === "fees" ? "fees" : query.get("tool") === "admin" ? "adminFee" : null;
+}
+
+export function nativePortfolioSlug(location: ReturnType<typeof managementLocation>) {
+  if (!location?.group) return null;
+  if (location.tab === "prestamos") return location.group;
+  return location.tab === "pagos" && !location.pay && location.review &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(location.review) ? location.group : null;
+}
+
 export function nativeSettings(location: ReturnType<typeof managementLocation>) {
-  if (!location?.group || location.tab !== "config") return null;
+  if (!location?.group || (location.tab !== "config" && !cashSettings(location.path))) return null;
   return location.group;
 }
 
@@ -150,35 +163,9 @@ export function showsNativeCash(location: { path?: string; group?: string; tab: 
   return !!location?.group && !isCashTools(location) && !new URLSearchParams(location.path?.split("?")[1]).has("member") && location.tab === "pagos" && !location.pay && !location.review;
 }
 
-// Entrega la sesión en una ruta admitida antes de abrir el detalle solicitado.
-export function managementHandoff(target: string) {
-  const status = /^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=overview)&member=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.exec(target);
-  if (status) return status[1];
-  return target.replace(/^(\/admin\/groups\/[a-zA-Z0-9-]{1,120}\?tab=(?:pagos|prestamos))&review=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i, "$1");
-}
-
 /** Conserva el formulario al tocar de nuevo su pestaña. Los detalles sí vuelven a la raíz. */
 export function samePanel(current: ReturnType<typeof managementLocation>, target: string) {
   return current?.path === target;
-}
-
-const webTab = /^\/admin\/groups\/([a-zA-Z0-9-]{1,120})\?tab=(overview|prestamos|reportes|config)$/;
-
-/** Una ficha, un formulario o un cambio de grupo siempre abren un documento nuevo. */
-export function nextManagementPage(page: { target: string; revision: number }, current: string | undefined, target: string) {
-  const group = webTab.exec(target)?.[1];
-  const reuse = group && page.target === current && webTab.exec(page.target)?.[1] === group;
-  return { target, revision: reuse ? page.revision : page.revision + 1 };
-}
-
-export function groupTabScript(origin: string, target: string) {
-  const match = webTab.exec(target);
-  if (!match) return null;
-  return `(function(){
-    if (location.origin !== ${JSON.stringify(origin)} || location.pathname !== ${JSON.stringify("/admin/groups/" + match[1])}) return;
-    var event = new CustomEvent("soma:group-tab", {detail: ${JSON.stringify(match[2])}, cancelable: true});
-    if (window.dispatchEvent(event)) location.replace(${JSON.stringify(target)});
-  })();true;`;
 }
 
 export function nativePaymentTarget(location: ReturnType<typeof managementLocation>) {

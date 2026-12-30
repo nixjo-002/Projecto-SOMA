@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, cashToolsPath, samePanel, cashSettings, nativePortfolioSlug, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -86,7 +86,7 @@ it("ambos roles vuelven a la pestaña de origen sin abrir el directorio global d
 });
 
 it("abre herramientas y capital sin perder la Caja del grupo", async () => {
-  const { cashToolsPath, showsNativeCash } = await import("./management");
+  const { showsNativeCash } = await import("./management");
   const at = (path: string) => managementLocation(origin + path, origin);
   const tools = cashToolsPath("sol");
   const march = cashToolsPath("sol", "2027-03");
@@ -103,13 +103,6 @@ it("abre herramientas y capital sin perder la Caja del grupo", async () => {
   }
 });
 
-it("abre la revisión desde Caja sin alterar las rutas de pago o informes", () => {
-  const id = "e4d652b1-b87d-44e3-8db5-cdfab13db50e";
-  expect(managementHandoff(groupPath("sol", "pagos", id))).toBe(groupPath("sol", "pagos"));
-  for (const path of [paymentPath("sol", id, id), groupPath("sol", "reportes"), "/admin", "/admin/groups/sol?tab=pagos&review=bad"])
-    expect(managementHandoff(path)).toBe(path);
-});
-
 it("preserves the active tab but lets members and payments return to their list", () => {
   const panel = groupPath("sol", "overview");
   const at = (path: string) => managementLocation(origin + path, origin);
@@ -124,46 +117,11 @@ it("opens the native services panel only on its exact route", () => {
   expect(validManagementPath("/admin/subscriptions/proof")).toBe(false);
 });
 
-describe("reutilización de pestañas de gestión", () => {
-  it("solo conserva el documento al cambiar pestañas raíz dentro del mismo grupo", async () => {
-    const { nextManagementPage } = await import("./management");
-    const page = { target: groupPath("sol", "overview"), revision: 2 };
-    const reports = groupPath("sol", "reportes");
-    const next = nextManagementPage(page, page.target, reports);
-    expect(next).toEqual({ target: reports, revision: 2 });
-    expect(nextManagementPage(next, reports, groupPath("sol", "config")).revision).toBe(2);
-    for (const target of [groupPath("luna", "config"), groupPath("sol", "pagos"), "/admin", reports + "&member=1"]) {
-      expect(nextManagementPage(page, page.target, target).revision).toBe(3);
-    }
-    expect(nextManagementPage(page, page.target + "&profile=1", reports).revision).toBe(3);
-  });
-
-  it("no envía credenciales ni cambia otro grupo y admite una web anterior", async () => {
-    const { groupTabScript } = await import("./management");
-    const target = groupPath("sol", "config");
-    expect(groupTabScript(origin, target + "&member=1")).toBeNull();
-    const script = groupTabScript(origin, target)!;
-    const run = new Function("location", "window", "CustomEvent", script);
-    const replaced: string[] = [];
-    const location = { origin, pathname: "/admin/groups/sol", replace: (path: string) => replaced.push(path) };
-    const events: string[] = [];
-    const web = { dispatchEvent: (event: CustomEvent) => { events.push(event.detail); return false; } };
-    run({ ...location, origin: "https://example.org" }, web, CustomEvent);
-    run({ ...location, pathname: "/admin/groups/luna" }, web, CustomEvent);
-    run(location, web, CustomEvent);
-    expect(events).toEqual(["config"]);
-    expect(replaced).toEqual([]);
-    run(location, { dispatchEvent: () => true }, CustomEvent);
-    expect(replaced).toEqual([target]);
-  });
-});
-
 it("reserva el primer destino para préstamos solo si el grupo los utiliza", () => {
   expect(groupTabs("sol", true).map(t => t.id)).toEqual(["prestamos", "pagos", "reportes", "config"]);
   expect(groupTabs("sol", false).map(t => t.id)).toEqual(["overview", "pagos", "reportes", "config"]);
   const url = groupPath("sol", "prestamos");
   expect(managementLocation(origin + url, origin)?.tab).toBe("prestamos");
-  expect(managementHandoff(groupPath("sol", "prestamos", "12345678-1234-1234-1234-123456789012"))).toBe(url);
 });
 
 it("abre el pago nativo con el comprobante correcto", () => {
@@ -205,9 +163,7 @@ it("abre la lista y la cuenta en Miembros y reserva el detalle de liquidación",
   expect(nativeRoster(at(""))).toEqual({ slug: "sol", profile: null });
   expect(nativeRoster(at("&profile=" + id))?.profile).toBe(id);
   expect(nativeRoster(at("&member=" + id))).toBeNull();
-  expect(managementHandoff(path + "&member=" + id)).toBe(path);
   expect(groupBackPath(at("&member=" + id))).toBe(path);
-  expect(managementHandoff(path + "&member=bad")).toBe(path + "&member=bad");
 });
 
 it("vuelve al panel nativo desde los detalles especializados de configuración", () => {
@@ -218,4 +174,21 @@ it("vuelve al panel nativo desde los detalles especializados de configuración",
     expect(nativeSettings(location)).toBe("sol");
     expect(groupBackPath(location)).toBe(path);
   }
+});
+
+it("abre las reglas desde Caja y conserva el mes al volver", () => {
+ const menu=cashToolsPath("sol","2027-03");
+ for(const [tool,id] of [["fees","fees"],["admin","adminFee"]]){
+  const path=menu+"&tool="+tool;
+  const location=managementLocation(origin+path,origin);
+  expect(nativeSettings(location)).toBe("sol");
+  expect(cashSettings(path)).toBe(id);
+  expect(groupBackPath(location)).toBe(menu);
+ }
+});
+it("abre una revisión de préstamo desde Caja y vuelve a Caja",()=>{
+ const location=managementLocation(origin+groupPath("sol","pagos","12345678-1234-1234-1234-123456789012"),origin);
+ expect(nativePortfolioSlug(location)).toBe("sol");
+ expect(groupBackPath(location)).toBe(groupPath("sol","pagos"));
+ expect(nativePortfolioSlug(managementLocation(origin+groupPath("sol","pagos","bad"),origin))).toBeNull();
 });

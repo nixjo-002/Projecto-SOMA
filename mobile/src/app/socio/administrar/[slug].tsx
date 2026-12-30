@@ -1,4 +1,5 @@
-import { nativeClosing, isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget } from "../../../management";
+import { useManagementBack } from "../../../manage/useManagementBack";
+import { nativeClosing, isCashTools, cashToolsPath, nativePortfolioSlug, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget } from "../../../management";
 import { NativeClosing } from "../../../manage/NativeClosing";
 import { NativeSettings } from "../../../manage/NativeSettings";
 import { NativeRoster } from "../../../manage/NativeRoster";
@@ -12,7 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ManagementHeader, ManagementNav } from "../../../components/ManagementNav";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAccess";
+import { watchGroupDenials } from "../../../manage/groupAccess";
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
@@ -20,32 +21,21 @@ import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, typography } from "../../../brand";
 import { DirectPayment } from "../../../manage/DirectPayment";
-import ManagementView from "../../../components/ManagementView";
-import { appUserAgent } from "../../../webPanel";
-import { useUpdates } from "../../../components/UpdateProvider";
 import { useSession } from "../../../sessionContext";
 import { ActionButton } from "../../../components/ActionButton";
 
-// Administrador de UN grupo (docs/admin-de-grupo.md): un socio marcado «Admin» abre aquí el panel
-// web de ese grupo con su propia sesión. Qué puede hacer lo decide el backend (y la web esconde lo
-// demás: configuración y reloj en solo lectura); la app solo pone las cuatro pestañas y el «volver».
-// Solo se reutiliza la página al cambiar entre pestañas web del mismo grupo.
 export default function GroupAdminScreen() {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
-  const updates = useUpdates();
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
   const safeSlug = /^[a-zA-Z0-9-]{1,120}$/.test(slug ?? "") ? slug : "";
   const target = groupPath(safeSlug, "pagos");
   const [observed, setObserved] = useState(apiOrigin + target);
-  const [page, setPage] = useState({ target, revision: 0 });
-  const location = managementLocation(observed, apiOrigin);
-  // Solo su grupo: cualquier otra pantalla de gestión no cuenta como conocida.
+  const requested = managementLocation(observed, apiOrigin);
+  const location = requested?.group === safeSlug ? requested : managementLocation(apiOrigin + target, apiOrigin);
   const ownGroup = (url: string) => managementLocation(url, apiOrigin)?.group === safeSlug;
   const back = () => (router.canGoBack() ? router.back() : router.replace("/socio"));
   // Caja y los pagos directos comparten el formulario nativo.
-  const [tool, setTool] = useState<{ back: () => void; nested: boolean } | null>(null);
-  const toolBack = isCashTools(location) || location?.tab === "capital" || location?.tab === "reportes" || location?.tab === "prestamos" ? tool?.back : undefined;
   const cash = useNativeCash(location, session?.sessionId);
 
   const [access, setAccess] = useState<{ scope: string; state: "allowed" | "denied" | "unavailable"; loans?: boolean }>();
@@ -85,6 +75,9 @@ export default function GroupAdminScreen() {
     return () => { active = false; unsubscribe(); sub.remove(); };
   }, [session, safeSlug, scope, retry, end]);
 
+  const state = access?.scope === scope ? access.state : undefined;
+  const parent = groupBackPath(location);
+  useManagementBack(state === "allowed" && !session?.offline && parent ? () => open(parent) : undefined);
   if (!session || !safeSlug) return null;
   if (session.offline)
     return (
@@ -93,7 +86,6 @@ export default function GroupAdminScreen() {
         <ActionButton label="Volver" onPress={back} />
       </View>
     );
-  const state = access?.scope === scope ? access.state : undefined;
   if (state !== "allowed") {
     return (
       <View style={[st.fill, st.center, { paddingTop: insets.top }]}>
@@ -107,30 +99,27 @@ export default function GroupAdminScreen() {
     );
   }
   function open(path: string) {
-    if (samePanel(location, path)) return;
+    if (!ownGroup(apiOrigin + path) || samePanel(location, path)) return;
     setObserved(apiOrigin + path);
-    setPage(previous => nextManagementPage(previous, location?.path, path));
   }
-  const parent = groupBackPath(location);
   const handleBack = parent ? () => open(parent) : back;
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
-  const backLabel = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
-    : toolBack || (isCashTools(location) && parent?.includes("view=tools")) || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+  const backLabel = (isCashTools(location) && parent?.includes("view=tools")) || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
   const closing = nativeClosing(location);
   const settings = nativeSettings(location);
   const roster = nativeRoster(location);
   const capital = location?.tab === "capital" ? location.group : undefined;
   const reports = nativeReportSlug(location);
-  const portfolio = location?.tab === "prestamos" && location.group;
+  const portfolio = nativePortfolioSlug(location);
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
   return (
     <View style={st.fill}>
       <StatusBar style="light" />
       <ManagementHeader top={insets.top} title={name || "Gestión del grupo"}
-        section={parent || toolBack ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
+        section={parent ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
         members={access?.loans && location?.tab !== "overview" ? () => open(groupPath(safeSlug, "overview")) : undefined}
-        back={{ label: backLabel, onPress: toolBack ?? handleBack }} />
+        back={{ label: backLabel, onPress: handleBack }} />
       {cash.visible ? (
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
       ) : null}
@@ -143,20 +132,7 @@ export default function GroupAdminScreen() {
       {portfolio && portfolio === safeSlug && <NativePortfolio key={session.sessionId + location!.path} session={session} slug={portfolio} review={location!.review} end={end} />}
       {tools && tools.slug === safeSlug && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={open} end={end} />}
       {!cash.visible && !closing && !settings && !roster && !capital && !reports && !portfolio && !payment && !tools && (
-        <ManagementView
-          key={session.sessionId + ":" + page.revision}
-          session={session}
-          target={page.target}
-          requestKey={`group-admin-${safeSlug}`}
-          onNavigate={setObserved}
-          onSessionEnd={end}
-          // Atrás dentro del pago de un socio vuelve a la Caja nativa, no fuera del grupo.
-          onCashTool={setTool}
-          onRootBack={handleBack}
-          isKnownLocation={ownGroup}
-          onGroupDenied={() => notifyGroupDenial(session, `manage/groups/${safeSlug}`)}
-          userAgentSuffix={appUserAgent(updates.version)}
-        />
+        <ActionButton label="Volver a Caja" onPress={() => open(groupPath(safeSlug, "pagos"))} />
       )}
       <ManagementNav bottom={insets.bottom} active={location?.tab === "capital" ? "pagos" : location?.tab} open={open}
         tabs={groupTabs(safeSlug, access?.loans === true)} />

@@ -171,26 +171,14 @@ el verde de la marca. Sin el plugin, Android mostraba la imagen de relleno de Ex
 cuadrícula gris con círculos sobre blanco, que parecía una «x». `app/_layout.tsx` la
 mantiene hasta que la sesión guardada terminó de leerse (o 5 s como máximo).
 
-## Administración (por fases)
+## Administración nativa
 
-Sigue en la WebView autenticada (`AdminWorkspace` + `ManagementView`) mientras cada pantalla
-pasa a ser nativa. La lista de grupos ya es nativa (`AdminGroupsHome`). Cada pantalla nativa
-nueva sigue la misma regla: el gateway calcula y el teléfono dibuja. La WebView queda como
-respaldo para lo que aún no se migró.
-
-**Una sola WebView viva (0.6.1, 2026-12-17).** Antes cada toque en las pestañas de abajo (Miembros,
-Caja, Reportes, Configuración) o en un grupo recreaba la WebView: entregar la sesión
-(`/api/mobile-session`), recargar la página, el JavaScript y todos los datos del grupo, varios
-viajes de 0,25–0,55 s cada uno. Ahora `AdminWorkspace` crea una sola WebView al entrar (escondida
-detrás de la lista nativa de grupos, así ya está lista al tocar el primero) y nunca la destruye;
-cambiar de pantalla llama a `ManagementView`'s `go(path)`, que inyecta
-`window.__somaNavigate(path)`: el puente de `MobileAdminShell` (solo con la cookie
-`soma_mobile_shell`, solo rutas de `managementTarget`, `lib/mobileTargets.ts`) hace
-`router.replace`, así que el grupo ya cargado solo cambia de pestaña, como en la web, y el
-historial no crece (Atrás sigue llevando a la lista). Con una web sin el puente, la página se
-carga con `location.assign` usando la cookie que ya tiene. Un toque antes de que la página termine
-de cargar queda en espera y se aplica al terminar. Escondida, la página no atiende Atrás ni decide
-qué pantalla se ve. La lista nativa de grupos también se dibuja con la última copia. Ojo: Android dispara `onLoadStart` también en cada pushState/replaceState (sin `onLoadEnd`), así que «la página no está lista» se decide solo con `nativeEvent.loading`; con cualquier `onLoadStart` las pestañas se quedaban esperando tras el primer salto (encontrado en la copia local, `docs/copia-local.md`).
+`AdminWorkspace` y `socio/administrar/[slug]` resuelven las rutas con `mobile/src/management.ts`.
+El teléfono dibuja los paneles y consulta la API con la sesión activa. Las rutas desconocidas
+ofrecen volver a Grupos o a Caja. La administración delegada verifica el acceso al grupo.
+Desde Herramientas, ahorro y gestión abren su sección de Configuración y conservan el mes al
+volver. Las solicitudes de préstamo abren la cartera. El botón Atrás de Android sigue la ruta
+de la cabecera cuando el propio panel no consume el gesto.
 
 **Caja nativa (2026-12-18).** La pestaña Caja de un grupo (en `AdminWorkspace` y en
 `socio/administrar/[slug]` del administrador de grupo) ya no es la web: `mobile/src/manage/NativeCash.tsx`
@@ -364,19 +352,15 @@ feriados globales. La desactivación conserva el historial. Al reactivar se
 actualiza el saldo inicial. Un alta repetida sobre un perfil activo devuelve
 un conflicto y conserva el saldo.
 
-**Alcance pendiente.** Queda verificar y retirar el respaldo de `ManagementView.native`.
-La vista previa del sitio de un negocio
-usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
-de entrada y comprobar la navegación, permisos y operaciones de cada panel.
+**Vista previa del negocio.** `CatalogPreview.native` muestra el borrador con componentes
+de React Native. La vista de escritorio se representa a escala y se puede ampliar.
+El carrito es de prueba. El módulo Android `SomaPhoto` toma muestras para sugerir colores
+y evaluar las fotos de portada. Las pruebas de `business/storefront` contrastan variantes,
+promociones y análisis de imagen con las funciones de la tienda pública.
 
-**Sensación de app, no de sitio (2026-12-18).** Todos los botones de la app usan
-`components/Tap.tsx` (el `Pressable` de React Native no da ninguna señal al tocarlo; este se
-aclara). La WebView de gestión inyecta `appFeelScript` (`mobile/src/webPanel.ts`) antes de
-cargar: sin destello gris al tocar, sin menú de copiar al mantener presionado (sí en los campos),
-sin rebote ni brillo al final, sin barras de desplazamiento; y `textZoom={100}`, sin zoom con dos
-dedos, fondo papel mientras carga. Ojo al medir: «SOMA local» con Metro en modo desarrollo es
-varias veces más lenta que el APK firmado; para medir de verdad usa `copia-metro-rapido`
-(`docs/copia-local.md`).
+La página publicada se sirve con Next.js. Verificar por separado en el teléfono y el navegador
+la tipografía, los recortes de portada y el ajuste de textos largos en ambos formatos.
+Para medir rendimiento, usar una compilación de lanzamiento local ([copia local](copia-local.md)).
 
 **Comprobantes nativos (2026-12-18).** «Revisar Pagos» del administrador de SOMA
 (`/admin/receipt-review`, panel `receipts` de `AdminWorkspace`) es la pantalla nativa

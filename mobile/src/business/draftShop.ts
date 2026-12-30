@@ -58,88 +58,9 @@ export function previewShop(input: PreviewInput) {
     closed: [],
   };
 }
-export function previewScript(url: string, message: unknown) {
-  return (
-    "if(location.origin+location.pathname===" +
-    JSON.stringify(url) +
-    "&&window.somaDraft){window.somaDraft(" +
-    JSON.stringify(message) +
-    ");}true;"
-  );
-}
-
 export type DraftTarget =
   | { target: "cover"; device?: "mobile" | "desktop" }
   | { target: "logo" | "text" }
   | { target: "product"; id: string };
 
-function validMessage(source: string, url: string, message: string) {
-  const originOnly = source.replace(/\/$/, "") + "/catalogo/borrador" === url;
-  return (originOnly || source.split("#")[0] === url) && message.length <= 256;
-}
-export function draftTarget(
-  source: string,
-  url: string,
-  message: string,
-  ids: string[],
-): DraftTarget | undefined {
-  // Android WebMessageListener supplies the origin, legacy bridges supply the full URL.
-  if (!validMessage(source, url, message)) return;
-  try {
-    const data: unknown = JSON.parse(message);
-    if (!data || typeof data !== "object" || !("target" in data)) return;
-    const { target } = data;
-    if (target === "cover" || target === "logo" || target === "text") return { target };
-    if (target === "product" && "id" in data && typeof data.id === "string" && ids.includes(data.id))
-      return { target, id: data.id };
-  } catch {
-    return;
-  }
-}
-
 export type LogoPalette = { colors: string[]; background: "light" | "dark" };
-export function readPalette(
-  source: string,
-  url: string,
-  message: string,
-  revision: number,
-): LogoPalette | undefined {
-  if (!validMessage(source, url, message)) return;
-  try {
-    const data = JSON.parse(message);
-    if (
-      data?.kind !== "palette" ||
-      data.revision !== revision ||
-      !Array.isArray(data.colors) ||
-      data.colors.length > 3 ||
-      !data.colors.every((c: unknown) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) ||
-      !["light", "dark"].includes(data.background)
-    )
-      return;
-    return { colors: data.colors, background: data.background };
-  } catch {
-    return;
-  }
-}
-
-export function readPhotoScore(source: string, url: string, message: string, input: PreviewInput) {
-  if (!validMessage(source, url, message)) return;
-  try {
-    const data = JSON.parse(message);
-    if (
-      data?.kind !== "score" ||
-      typeof data.id !== "string" ||
-      !Number.isInteger(data.score) ||
-      data.score < 0 ||
-      data.score > 100
-    )
-      return;
-    const known = input.ids.some((id) => {
-      const line = input.draft.lines[id];
-      return !line?.hiddenPhoto && (line?.image ?? id) === data.id;
-    });
-    if (known) return { id: data.id as string, score: data.score as number };
-  } catch {
-    return;
-  }
-}

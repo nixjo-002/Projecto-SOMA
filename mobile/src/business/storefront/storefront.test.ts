@@ -1,0 +1,96 @@
+import { expect, it } from "vitest";
+import { editor, themes } from "../catalog";
+import { previewShop } from "../draftShop";
+import { catalogCards } from "./catalogVariants";
+import { priceOffer } from "./catalogOffer";
+import { design, rgba } from "./design";
+import { coverScore } from "./coverScore";
+import { logoPalette } from "./logoPalette";
+import { previewFocus } from "./previewFocus";
+import { priceOffer as webPrice } from "../../../../frontend/src/lib/catalogOffer";
+import { catalogCards as webCards } from "../../../../frontend/src/lib/catalogVariants";
+import { logoPalette as webPalette } from "../../../../frontend/src/app/catalogo/borrador/logoPalette";
+import { coverScore as webScore } from "../../../../frontend/src/app/catalogo/borrador/coverScore";
+
+const shop = previewShop({
+  name: "Prueba",
+  draft: editor(null),
+  ids: [],
+  products: [],
+  theme: "miel",
+  accent: "",
+  intro: "",
+  categories: {},
+  logo: "",
+  focus: "",
+});
+const items = ["entera", "porción"].map((label, i) => ({
+  id: String(i),
+  name: "Torta · " + label,
+  category: "Postres",
+  pictured: true,
+  price: 999 + i,
+}));
+it("presenta los ocho estilos con las portadas y formatos de cada pantalla", () => {
+  const views = new Set<string>();
+  for (const { id } of themes) {
+    const input = {
+      ...shop,
+      theme: id,
+      profile: {
+        ...shop.profile,
+        cover: "pc",
+        mobileCover: "mobile",
+        desktop: "list" as const,
+        mobile: "grid" as const,
+      },
+    };
+    const desktop = design(input, true);
+    expect(desktop).toMatchObject({ cover: "pc", list: true });
+    expect(design(input, false)).toMatchObject({ cover: "mobile", list: false });
+    views.add(desktop.accent);
+  }
+  expect(views.size).toBe(8);
+});
+it("respeta la portada alternativa y el foco de la sección que cambia", () => {
+  const first = { shop, desktop: false, focus: "", live: "sections" as const };
+  const next = {
+    ...first,
+    shop: {
+      ...shop,
+      profile: {
+        ...shop.profile,
+        mobileCover: "a",
+        sections: [{ kind: "banner" as const, title: "Nuevo", text: "", refs: ["a"] }],
+      },
+    },
+  };
+  expect(design(next.shop, true).cover).toBe("a");
+  expect(previewFocus(next, first)).toBe("section-0");
+  expect(previewFocus(next, next)).toBeUndefined();
+  expect(previewFocus({ ...next, focus: "a" }, next)).toBe("item-a");
+});
+it("reúne formatos como la tienda pública y conserva sus precios en centavos", () => {
+  const cards = catalogCards(items, "", true);
+  expect(cards).toEqual(webCards(items, "", true));
+  expect(cards).toHaveLength(1);
+  expect(cards[0].minimum).toBe(999);
+  expect(catalogCards(items, "", false)).toHaveLength(2);
+});
+for (const kind of ["auto", "combo", "coupon"] as const)
+  it("aplica la misma promoción que la web · " + kind, () => {
+    const offer = { kind, products: ["0", "1"], percent: 17, end: "2027-12-31" };
+    for (const coupon of [true, false])
+      for (const qty of [0, 1, 2]) {
+        const cart = { "0": 1, "1": qty };
+        expect(priceOffer(items, offer, cart, coupon)).toEqual(webPrice(items, offer, cart, coupon));
+      }
+    expect(priceOffer(items, offer, { "0": 1, "1": 1 }, true)[0].price).toBe(829);
+  });
+it("convierte píxeles Android sin perder transparencia y puntúa como la web", () => {
+  const pixels = rgba([0xff123456 | 0, 0x00ffffff, 0xff123456 | 0, 0xff123456 | 0]);
+  expect(Array.from(pixels.slice(0, 8))).toEqual([18, 52, 86, 255, 255, 255, 255, 0]);
+  expect(logoPalette(pixels)).toEqual(webPalette(pixels));
+  expect(logoPalette(pixels).colors).toEqual(["#123456"]);
+  expect(coverScore(pixels, 2, 1)).toBe(webScore(pixels, 2, 1));
+});
