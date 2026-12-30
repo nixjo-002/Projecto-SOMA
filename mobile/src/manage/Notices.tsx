@@ -16,6 +16,20 @@ import { match } from "./roster";
 import { titles } from "./groupSettings";
 import { reminderDays, type Schedule } from "./reminderDays";
 
+import { messageParts, recipientInfo } from "./messagePreview";
+
+function formatted(text: string) {
+  return messageParts(text).map((part, i) =>
+    part.bold ? (
+      <Text key={i} style={{ fontWeight: "800", color: brand.forest }}>
+        {part.text}
+      </Text>
+    ) : (
+      part.text
+    ),
+  );
+}
+
 type Welcome = {
   enabled: boolean;
   sent: number;
@@ -77,7 +91,7 @@ function Plan({
             items={[
               { key: "off", label: "Pausados" },
               { key: "test", label: "Simular" },
-              { key: "on", label: "Enviar" },
+              { key: "on", label: "Activos" },
             ]}
             selected={!draft.enabled ? "off" : draft.dry_run ? "test" : "on"}
             onPick={(key) => update({ ...draft, enabled: key !== "off", dry_run: key === "test" })}
@@ -95,7 +109,7 @@ function Plan({
       </Card>
       <Card>
         <Row>
-          <Text style={s.label}>Días de cada mes</Text>
+          <Text style={s.label}>Días de aviso</Text>
           <Text style={s.small}>{days.length} de 4</Text>
         </Row>
         <Text style={s.small}>
@@ -149,7 +163,7 @@ function Plan({
         {draft.fine_notice_enabled && (
           <>
             <Text style={s.small}>Empiezan al día siguiente de cada recordatorio si hay multa pendiente.</Text>
-            <Row>
+            <Row style={{ justifyContent: "space-between" }}>
               {button("remove", "Reducir intervalo", !admin || interval <= 1, () =>
                 update({ ...draft, fine_notice_interval_days: interval - 1 }),
               )}
@@ -163,7 +177,7 @@ function Plan({
       </Card>
       <Card>
         <Eyebrow>Ejemplo del horario</Eyebrow>
-        <Row>
+        <Row style={{ justifyContent: "space-between" }}>
           {button("chevron-back", "Mes anterior", month === 0, () => move(month - 1))}
           <Text style={s.label}>
             {monthShort(month)} · {year}
@@ -335,12 +349,12 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
           </Eyebrow>
           <Card>
             <Text selectable style={s.text}>
-              {active.text}
+              {formatted(active.text)}
             </Text>
           </Card>
           {welcome?.document && (
             <Text style={s.small}>
-              {welcome.document.fileName} · {welcome.documentCaption}
+              {welcome.document.fileName} · {formatted(welcome.documentCaption)}
             </Text>
           )}
         </>
@@ -351,9 +365,27 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
               ? "Una conversación por teléfono. Un mensaje puede incluir a varios socios."
               : "Simulación con saldos de hoy y ajustes guardados, aunque hoy no toque enviar. Se omiten avisos ya procesados."}
           </Text>
-          <TextBox value={query} onChangeText={search} placeholder="Nombre o últimos 4 dígitos" />
+          {messages.length > 0 && (
+            <TextBox value={query} onChangeText={search} placeholder="Nombre o últimos 4 dígitos" />
+          )}
           {!visible?.length ? (
-            <Note>{query ? "Sin coincidencias." : "No hay mensajes disponibles para esta vista previa."}</Note>
+            <Note>
+              {query
+                ? "Sin coincidencias."
+                : welcome
+                  ? "Todavía no hay bienvenidas para mostrar."
+                  : year >
+                      Number(
+                        new Intl.DateTimeFormat("es-EC", {
+                          year: "numeric",
+                          timeZone: "America/Guayaquil",
+                        }).format(new Date()),
+                      )
+                    ? "El ciclo " +
+                      year +
+                      " aún no empieza. Los pagos de enero aparecerán en la simulación a partir de ese mes."
+                    : "Hoy no hay avisos pendientes para mostrar."}
+            </Note>
           ) : (
             <Card>
               {visible.map((m, i) => (
@@ -365,10 +397,7 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
                         <Text style={s.label}>
                           {m.name} · •••• {m.suffix}
                         </Text>
-                        <Text style={s.small}>
-                          {m.people.join(", ")}
-                          {welcome ? (m.sent ? " · Enviado" : " · Pendiente") : ""}
-                        </Text>
+                        {!!recipientInfo(m) && <Text style={s.small}>{recipientInfo(m)}</Text>}
                       </View>
                       <Ionicons name="chevron-forward" color={brand.muted} size={18} />
                     </Row>
@@ -435,7 +464,7 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
               {!admin && welcome.preview && (
                 <Card>
                   <Eyebrow>Ejemplo de bienvenida</Eyebrow>
-                  <Text style={s.text}>{welcome.preview}</Text>
+                  <Text style={s.text}>{formatted(welcome.preview)}</Text>
                 </Card>
               )}
             </>
@@ -460,7 +489,7 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
                   <Text style={s.label}>
                     {welcome.document.fileName} · {Math.ceil(welcome.document.size / 1024)} KB
                   </Text>
-                  <Text style={s.small}>{welcome.documentCaption}</Text>
+                  <Text style={s.small}>{formatted(welcome.documentCaption)}</Text>
                   <GhostButton
                     disabled={busy}
                     label="Guardar o compartir PDF"
