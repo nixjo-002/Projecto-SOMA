@@ -1,83 +1,17 @@
 import { feedback, SomaMascot } from "../components/SomaMascot";
 import { useRef, useEffect, useMemo, useState } from "react";
-import { Linking, StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { readText, writeText } from "../offline/files";
 import { activityFor, activityPath, parseRead, type Activity } from "./activity";
-import { canSchedule, hasReminders, toggleReminders } from "./reminders";
+import {ReminderSettings} from "./ReminderSettings";
+import { canSchedule } from "./reminders";
 import type { PanelGroup } from "./panelGroups";
-import { Card, Eyebrow, Row, s } from "./ui";
+import { Card, Eyebrow, s } from "./ui";
 import { GhostButton, Sheet, Chips } from "./finance/kit";
-
-function ReminderSettings({
-  user,
-  groups,
-  offline,
-}: {
-  user: string;
-  groups: PanelGroup[];
-  offline: boolean;
-}) {
-  const [enabled, set] = useState<boolean>();
-  const [busy, wait] = useState(false);
-  const [blocked, block] = useState(false);
-  const [error, fail] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void hasReminders(user)
-      .then((value) => {
-        if (active) set(value);
-      })
-      .catch(() => {
-        if (active) fail(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
-  async function toggle(on: boolean) {
-    if (busy) return;
-    wait(true);
-    fail(false);
-    try {
-      const ok = await toggleReminders(user, groups, on);
-      block(!ok);
-      if (ok) set(on);
-    } catch {
-      fail(true);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <Card>
-      <Row>
-        <Text style={[s.label, { flex: 1 }]}>Recordatorios del teléfono</Text>
-        <Switch
-          accessibilityLabel="Recordatorios de vencimientos"
-          trackColor={{ true: brand.forest }}
-          value={!!enabled}
-          disabled={busy || enabled === undefined || (offline && !enabled)}
-          onValueChange={toggle}
-        />
-      </Row>
-      <Text style={s.small}>
-        Recibe un aviso sin saldos el día anterior o el día del vencimiento. Abre SOMA para actualizar las fechas.
-      </Text>
-      {offline && <Text style={s.small}>Conéctate para actualizar los vencimientos.</Text>}
-      {error && <Text style={s.fine}>No se pudo guardar la preferencia.</Text>}
-      {blocked && (
-        <GhostButton
-          label="Revisar permisos de Android"
-          onPress={() => void Linking.openSettings().catch(() => fail(true))}
-        />
-      )}
-    </Card>
-  );
-}
 
 function Item({ item, unread, onPress }: { item: Activity; unread: boolean; onPress: () => void }) {
   const icon =

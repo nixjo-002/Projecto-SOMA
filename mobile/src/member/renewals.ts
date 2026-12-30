@@ -33,9 +33,16 @@ export function renewalStatus(p: Renewal, today: string) {
   if (!p.ends) return "Actualiza para consultar el vencimiento.";
   if (p.trial && p.days > 0)
     return "Prueba de " + p.trial + " días. Termina el " + date(p.ends) + " sin cobro automático.";
-  if (p.days > 0 && p.ends) return "Renovación el " + date(p.ends);
+  if (p.days > 0) {
+    if (p.pending) return "Acceso vigente hasta el vencimiento del " + date(p.ends) + ".";
+    if (p.days === 1) return "Último día del período. Vence mañana, " + date(p.ends) + ".";
+    return p.days <= (p.reminder ?? 7)
+      ? "Vence en " + p.days + " días · " + date(p.ends)
+      : "Vence el " + date(p.ends);
+  }
   if (p.accessUntil && p.accessUntil > today)
     return "En periodo de gracia. El acceso termina al comenzar el " + date(p.accessUntil) + ".";
+  if (p.pending) return "Venció el " + date(p.ends) + ". Estamos revisando tu comprobante.";
   return "Venció el " + date(p.ends) + ". El servicio se reactivará al validar el pago.";
 }
 export function renewalRequest(p: Renewal, reference: string, proof: string) {

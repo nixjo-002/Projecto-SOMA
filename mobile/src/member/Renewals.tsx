@@ -1,3 +1,5 @@
+import { ReminderSettings } from "./ReminderSettings";
+import { canScheduleServices } from "./reminders";
 import { WebOption } from "../components/WebOption";
 import { useRef, useState } from "react";
 import { Image, Text } from "react-native";
@@ -62,6 +64,9 @@ export function Renewals({ session, home = false }: { session: Session; home?: b
             reload={reload}
           />
         ),
+      )}
+      {!home && canScheduleServices && data.plans.length > 0 && (
+        <ReminderSettings user={session.user.id} groups={[]} offline={false} plans={data.plans} />
       )}
       {!home && available.length > 0 && <StoreEntry open={() => show(true)} />}
       {browse && (
@@ -168,7 +173,7 @@ function RenewalCard({
         )
       )}
 
-      <Text style={s.text}>{renewalStatus(p, today)}</Text>
+      {(!p.pending || !first) && <Text style={s.text}>{renewalStatus(p, today)}</Text>}
       {first && !p.pending && (
         <>
           <Text style={s.small}>
@@ -187,7 +192,7 @@ function RenewalCard({
           )}
         </>
       )}
-      {p.days > 7 && !p.paused && !p.pending && p.days <= (p.reminder ?? 7) && (
+      {!first && p.days > 7 && !p.paused && !p.pending && p.days <= (p.reminder ?? 7) && (
         <Text style={s.small}>Podrás enviar tu comprobante desde 7 días antes del vencimiento.</Text>
       )}
       {p.webUntil && p.webUntil > today && (

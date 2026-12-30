@@ -1,3 +1,5 @@
+import { replaceServiceAlarms } from "./reminders";
+import { nextServiceCheck } from "./subscriptionSchedule";
 import { currentRevision } from "../offline/freshness";
 import { useCallback, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -37,6 +39,7 @@ export function useServices(session: Session | null, groups: number, managed: nu
       const catalog = await api<ServiceCatalog>("renewals", session);
       if (!current()) return;
       set(catalog);
+      void replaceServiceAlarms(user, catalog.plans).catch(() => {});
       fail(false);
       const plan = catalog.plans.find((p) => p.plan === "personal");
       void saveCopy(user, "finance-access", {
@@ -50,6 +53,33 @@ export function useServices(session: Session | null, groups: number, managed: nu
       if (current()) markReady(true);
     }
   }, [session]);
+  const pending = !!data && (data.plans.some((p) => p.pending) || !!data.offers?.some((p) => p.pending));
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let live = true;
+      function schedule() {
+        if (timer) clearTimeout(timer);
+        if (!live || AppState.currentState !== "active") return;
+        timer = setTimeout(
+          async () => {
+            if (!live || AppState.currentState !== "active") return;
+            await reload();
+            schedule();
+          },
+          nextServiceCheck(Date.now(), pending && !session?.offline),
+        );
+      }
+      schedule();
+      const listener = AppState.addEventListener("change", schedule);
+      return () => {
+        live = false;
+        listener.remove();
+        if (timer) clearTimeout(timer);
+      };
+    }, [session, pending, reload]),
+  );
   const refreshIfChanged = useCallback(() => {
     if (revision.current !== currentRevision()) void reload();
   }, [reload]);
@@ -67,7 +97,8 @@ export function useServices(session: Session | null, groups: number, managed: nu
     }, [refreshIfChanged, reload]),
   );
   return {
-    ready, data,
+    ready,
+    data,
     failed,
     reload,
     refreshIfChanged,

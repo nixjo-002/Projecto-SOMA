@@ -32,22 +32,37 @@ private fun alarm(context: Context, account: String, time: Long): PendingIntent 
   return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
 }
 
+// Keep both opt-ins independent. Existing installations only have the combined key,
+// which contained group dates before subscription reminders were introduced.
+@Synchronized
+private fun schedule(context: Context, account: String, dates: List<String>, services: Boolean) {
+  val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+  val manager = context.getSystemService(AlarmManager::class.java)
+  val now = System.currentTimeMillis()
+  val old = prefs.getStringSet(account, emptySet()).orEmpty()
+  val groupKey = "groups:$account"
+  val serviceKey = "services:$account"
+  fun future(values: Collection<String>) = values.mapNotNull { it.toLongOrNull() }
+    .filter { it > now }.distinct().sorted().take(32).map { it.toString() }.toSet()
+  val group = future(if (services) prefs.getStringSet(groupKey, old).orEmpty() else dates)
+  val plans = future(if (services) dates else prefs.getStringSet(serviceKey, emptySet()).orEmpty())
+  val next = group + plans
+  for (time in old - next) manager.cancel(alarm(context, account, time.toLong()))
+  // Identical intents replace earlier alarms, even when two plans are due together.
+  for (time in next) manager.set(AlarmManager.RTC, time.toLong(), alarm(context, account, time.toLong()))
+  prefs.edit().putStringSet(groupKey, group).putStringSet(serviceKey, plans).putStringSet(account, next).apply()
+  if (next.isEmpty()) context.getSystemService(NotificationManager::class.java).cancel(account, 10)
+}
+
 class SomaRemindersModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SomaReminders")
     AsyncFunction("enabled") { allowed(requireNotNull(appContext.reactContext)) }
     AsyncFunction("replace") { account: String, dates: List<String> ->
-      val context = requireNotNull(appContext.reactContext)
-      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      val manager = context.getSystemService(AlarmManager::class.java)
-      val now = System.currentTimeMillis()
-      val next = dates.mapNotNull { it.toLongOrNull() }.filter { it > now }.distinct().sorted().take(32)
-      val old = prefs.getStringSet(account, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }
-      for (time in old - next.toSet()) manager.cancel(alarm(context, account, time))
-      // Reponer también después de un reinicio. Reusar el PendingIntent sustituye la alarma anterior.
-      for (time in next) manager.set(AlarmManager.RTC, time, alarm(context, account, time))
-      prefs.edit().putStringSet(account, next.map { it.toString() }.toSet()).apply()
-      if (next.isEmpty()) context.getSystemService(NotificationManager::class.java).cancel(account, 10)
+      schedule(requireNotNull(appContext.reactContext), account, dates, false)
+    }
+    AsyncFunction("replaceServices") { account: String, dates: List<String> ->
+      schedule(requireNotNull(appContext.reactContext), account, dates, true)
     }
   }
 }
@@ -69,10 +84,17 @@ class ReminderReceiver : BroadcastReceiver() {
     }
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
     val open = PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
+    val service = time in prefs.getStringSet("services:$account", emptySet()).orEmpty()
+    val group = time in prefs.getStringSet("groups:$account", emptySet()).orEmpty()
+    val message = when {
+      service && group -> "Revisa los vencimientos de tus grupos y servicios."
+      service -> "Revisa tus suscripciones en Perfil · Mis servicios."
+      else -> "Entra a la aplicación y revisa tus próximos vencimientos."
+    }
     val notification = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_popup_reminder)
       .setContentTitle("Recordatorio de SOMA")
-      .setContentText("Entra a la aplicación y revisa tus próximos vencimientos.")
+      .setContentText(message)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setAutoCancel(true).setContentIntent(open).build()
     try {

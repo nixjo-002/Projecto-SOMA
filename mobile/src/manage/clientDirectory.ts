@@ -4,7 +4,7 @@ export function clientDirectory(
   data: Pick<Services, "users" | "plans" | "events" | "pending" | "today" | "summary">,
 ) {
   const plans = new Map(data.plans.map((p) => [p.code, p]));
-  const due = new Map(data.summary.due.map((x) => [x.target + "/" + x.plan, x]));
+
   function client(id: string, user?: Customer) {
     return {
       id,
@@ -27,8 +27,10 @@ export function clientDirectory(
   }
   return Array.from(people.values(), ({ id, user, name, proofs, latest }) => {
     const services = Array.from(latest.values(), (e) => {
-      const alert = due.get(id + "/" + e.plan);
-      const status = alert?.status ?? serviceState(data.today, e);
+      const state = serviceState(data.today, e);
+      const days = (Date.parse(e.ends) - Date.parse(data.today)) / 86400000;
+      const status =
+        state === "Activo" && days <= (plans.get(e.plan)?.reminder ?? 7) ? "Vence pronto" : state;
       return {
         service: e.service,
         title:
@@ -36,7 +38,7 @@ export function clientDirectory(
             ? "Gestión · Web hasta el " + e.webUntil.split("-").reverse().join("/")
             : (plans.get(e.plan)?.title ?? e.plan),
         status,
-        attention: !!alert,
+        attention: status === "En gracia" || status === "Vence pronto" || status === "Vencido",
         date: status === "En gracia" ? e.accessUntil : e.ends,
       };
     }).sort((a, b) => Number(b.attention) - Number(a.attention) || a.date.localeCompare(b.date));

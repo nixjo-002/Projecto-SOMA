@@ -1,8 +1,9 @@
+import { nextServiceCheck } from "../member/subscriptionSchedule";
 import { WebOption } from "../components/WebOption";
 import { ServicePlans } from "./ServicePlans";
 import { ServiceClients, ServiceIcon } from "./ServiceClients";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
+import { AppState, ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
 import { PaymentInstructions } from "./PaymentInstructions";
 import PlanEditor from "./PlanEditor";
 import { Row } from "./ServiceRow";
@@ -72,6 +73,31 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
       live = false;
     };
   }, [session, onSessionEnd, revision]);
+  // Keep an open form stable. The API revalidates its date and version on submission.
+  useEffect(() => {
+    if (selected || editing || instructions) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      if (AppState.currentState !== "active") return;
+      timer = setTimeout(
+        () => {
+          refresh((previous) => previous + 1);
+          schedule();
+        },
+        nextServiceCheck(Date.now(), false),
+      );
+    }
+    schedule();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh((previous) => previous + 1);
+      schedule();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [selected, editing, instructions]);
   function load() {
     setLoading(true);
     refresh((previous) => previous + 1);

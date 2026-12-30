@@ -68,3 +68,13 @@ it("preserves review when the account is missing", () => {
   expect(row.user).toBeUndefined();
   expect(row.proofs[0].id).toBe("1");
 });
+it("respeta el aviso configurado aunque sea distinto de la ventana de cobro", () => {
+  const active = { ...data, today: "2026-12-15", summary: { ...data.summary, due: [] } };
+  const rows = (reminder: number) =>
+    clientDirectory({ ...active, plans: [{ ...active.plans[0], reminder }] });
+  expect(rows(10)[0].services[0]).toMatchObject({ attention: true, status: "Vence pronto" });
+  expect(rows(9).find((x) => x.id === "a")?.services[0]).toMatchObject({
+    attention: false,
+    status: "Activo",
+  });
+});
