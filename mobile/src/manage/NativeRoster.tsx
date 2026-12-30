@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { TabReads } from "./tabReads";
+import { useContext, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { ApiError, type Session } from "../api";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { Avatar } from "../member/Avatar";
@@ -22,6 +23,7 @@ type Props = {
   navigate: (path: string) => void;
 };
 export function NativeRoster({ target, session, end, navigate }: Props) {
+  const { read } = useContext(TabReads);
   const { slug, profile } = target;
   const path = "manage/groups/" + slug + "/roster/";
   const [finish] = useState(() => end);
@@ -51,7 +53,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
   }
   useEffect(() => {
     let live = true;
-    api<Directory>(path + "list", session)
+    read<Directory>(path + "list", session)
       .then((r) => {
         if (live) set(r);
       })
@@ -67,7 +69,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     return () => {
       live = false;
     };
-  }, [path, session, version, finish]);
+  }, [read, path, session, version, finish]);
   if (!data)
     return (
       <View style={[s.content, { flex: 1, justifyContent: "center" }]}>

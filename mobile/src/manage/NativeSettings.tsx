@@ -1,6 +1,7 @@
+import { TabReads } from "./tabReads";
 import { Families } from "./Families";
 import { Notices } from "./Notices";
-import { useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useState, useRef } from "react";
 import { ActivityIndicator, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
@@ -133,6 +134,7 @@ function ChangeList({ rows }: { rows: History[] }) {
   );
 }
 export function NativeSettings({ route, slug, session, navigate, end }: Props) {
+  const { read } = useContext(TabReads);
   const [finish] = useState(() => end);
   const [data, set] = useState<Summary>();
   const [current, open] = useState("");
@@ -154,7 +156,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   }
   useEffect(() => {
     let live = true;
-    api<Summary>(path + "summary", session)
+    read<Summary>(path + "summary", session)
       .then((r) => {
         if (live) set(r);
       })
@@ -172,7 +174,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
     return () => {
       live = false;
     };
-  }, [path, session, version, finish]);
+  }, [read, path, session, version, finish]);
   if (!data)
     return loading ? (
       <ActivityIndicator style={{ flex: 1 }} color={brand.forest} />

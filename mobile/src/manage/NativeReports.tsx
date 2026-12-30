@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { TabReads } from "./tabReads";
+import { useContext, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { ApiError, type Session } from "../api";
 import { brand, typography } from "../brand";
 import Tap from "../components/Tap";
 import { FormError, GhostButton, Note, Segmented, Sheet } from "../member/finance/kit";
@@ -51,6 +52,7 @@ type Tab = "month" | "entries" | "year";
 type Panel = ReportScreen | "fines" | "management" | "history" | "ledger" | Operation;
 type Props = { slug: string; session: Session; end: () => void; navigate: (path: string) => void };
 export function NativeReports({ slug, session, end, navigate }: Props) {
+  const { read } = useContext(TabReads);
   const [onEnd] = useState(() => end);
   const path = "manage/groups/" + slug + "/reports/";
   const [tab, choose] = useState<Tab>("month");
@@ -85,7 +87,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
   }, []);
   useEffect(() => {
     let live = true;
-    api<Report>(path + "summary", session)
+    read<Report>(path + "summary", session)
       .then((r) => {
         if (live) set(r);
       })
@@ -100,7 +102,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     return () => {
       live = false;
     };
-  }, [session, path, version, onEnd]);
+  }, [read, session, path, version, onEnd]);
   if (!data)
     return error ? (
       <View style={st.body}>

@@ -1,0 +1,66 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { api, type Session } from "../api";
+import { invalidateRecentReads } from "../offline/freshness";
+import { loadWithCopy, peekCopy } from "../offline/store";
+import { createTabReads } from "./tabReads";
+
+vi.mock("../api", () => ({ api: vi.fn() }));
+vi.mock("../offline/store", () => ({ loadWithCopy: vi.fn(), peekCopy: vi.fn() }));
+
+const session = { user: { id: "a" }, sessionId: "one" } as Session;
+const reports = "manage/groups/sol/reports/summary";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api).mockResolvedValue("respuesta");
+});
+
+it("entrega una sola vez las dos consultas de préstamos, aunque terminen antes de montar", async () => {
+  const reads = createTabReads();
+  reads.prepare("prestamos", "sol", session);
+  expect(api).toHaveBeenCalledTimes(2);
+  for (const suffix of ["requests", "list"]) {
+    expect(await reads.read("manage/groups/sol/portfolio/" + suffix, session)).toBe("respuesta");
+  }
+  expect(api).toHaveBeenCalledTimes(2);
+  await reads.read("manage/groups/sol/portfolio/list", session);
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it("descarta resultados entre grupos, sesiones, cambios de saldo y cambios de pestaña", () => {
+  const reads = createTabReads();
+  reads.prepare("reportes", "sol", session);
+  expect(reads.take(reports.replace("sol", "luna"), session)).toBeUndefined();
+  expect(reads.take(reports, { ...session, sessionId: "two" })).toBeUndefined();
+  reads.prepare("reportes", "sol", session);
+  invalidateRecentReads();
+  expect(reads.take(reports, session)).toBeUndefined();
+  reads.prepare("reportes", "sol", session);
+  reads.prepare("config", "sol", session);
+  expect(reads.take(reports, session)).toBeUndefined();
+  reads.clear();
+  expect(reads.take("manage/groups/sol/settings/summary", session)).toBeUndefined();
+});
+
+it("Caja sigue validando el saldo y conserva la lectura desde disco cuando falta memoria", async () => {
+  const reads = createTabReads();
+  reads.prepare("pagos", "sol", session);
+  expect(loadWithCopy).not.toHaveBeenCalled();
+  vi.mocked(peekCopy).mockReturnValue({ savedAt: 1, data: "anterior" });
+  vi.mocked(loadWithCopy).mockResolvedValue({ savedAt: null, data: "actual" });
+  reads.prepare("pagos", "sol", session);
+  const path = "manage/groups/sol/cash";
+  expect(loadWithCopy).toHaveBeenCalledWith(path, session, "cash-sol");
+  expect(await reads.take(path, session)).toEqual({ savedAt: null, data: "actual" });
+  expect(reads.take(path, session)).toBeUndefined();
+  expect(api).not.toHaveBeenCalled();
+});
+
+it("entrega el error al panel y permite reintentar sin repetirlo", async () => {
+  const reads = createTabReads();
+  vi.mocked(api).mockRejectedValueOnce(new Error("sin acceso"));
+  reads.prepare("overview", "sol", session);
+  const path = "manage/groups/sol/roster/list";
+  await expect(reads.read(path, session)).rejects.toThrow("sin acceso");
+  expect(await reads.read(path, session)).toBe("respuesta");
+});

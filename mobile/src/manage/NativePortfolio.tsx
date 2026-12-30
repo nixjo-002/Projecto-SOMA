@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { TabReads } from "./tabReads";
+import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
@@ -64,6 +65,7 @@ function Due({ row }: { row: Installment }) {
   );
 }
 export function NativePortfolio({ session, slug, end, review }: Props) {
+  const { read } = useContext(TabReads);
   const path = "manage/groups/" + slug + "/portfolio/";
   const [onEnd] = useState(() => end);
   const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
@@ -108,7 +110,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const paid = () => done("Caja actualizada.");
   useEffect(() => {
     let live = true;
-    api<Portfolio>(path + "list", session)
+    read<Portfolio>(path + "list", session)
       .then((d) => {
         if (live) set(d);
       })
@@ -120,7 +122,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
       .finally(() => {
         if (live) wait(false);
       });
-    api<Queue>(path + "requests", session)
+    read<Queue>(path + "requests", session)
       .then((d) => {
         if (live) load(d);
       })
@@ -132,7 +134,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     return () => {
       live = false;
     };
-  }, [session, path, onEnd, attempt]);
+  }, [read, session, path, onEnd, attempt]);
   const all = useMemo(() => installments(data?.lines ?? []), [data]);
   const list = useMemo(
     () => [...(data?.loans ?? [])].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name)),

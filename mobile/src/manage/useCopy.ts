@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { TabReads } from "./tabReads";
+import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Session } from "../api";
 import { loadWithCopy, peekCopy } from "../offline/store";
 
@@ -7,6 +8,7 @@ import { loadWithCopy, peekCopy } from "../offline/store";
  * la respuesta del servidor la reemplaza; `refreshKey` pide de nuevo. Un 401 cierra la sesión.
  */
 export function useCopy<T>(session: Session, request: { path: string; key: string } | null, refreshKey: number, onSessionEnd: () => void) {
+  const { take } = useContext(TabReads);
   const userId = session.user.id;
   const initial = () => request ? peekCopy<T>(userId, request.key) : null;
   const [value, setValue] = useState<{ data: T; savedAt: number | null } | null>(initial);
@@ -31,7 +33,8 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     const active = () => generation.current === id;
     if (!path || !key) return;
     try {
-      const value = await loadWithCopy<T>(path, session, key, (copy) => active() && setValue(copy));
+      const value = await (take<{ data: T; savedAt: number | null }>(path, session) ??
+        loadWithCopy<T>(path, session, key, (copy) => active() && setValue(copy)));
       if (active()) {
         setValue(value);
         setVerifiedAt(refreshKey);
@@ -45,7 +48,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     } finally {
       if (active()) setRefreshing(false);
     }
-  }, [path, key, session, onSessionEnd, refreshKey]);
+  }, [take, path, key, session, onSessionEnd, refreshKey]);
   useEffect(() => {
     const requests = generation;
     void load();
