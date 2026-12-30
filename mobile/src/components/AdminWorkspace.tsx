@@ -1,3 +1,4 @@
+import { NativeSettings } from "../manage/NativeSettings";
 import { NativeRoster } from "../manage/NativeRoster";
 import { NativeCapital } from "../manage/NativeCapital";
 import { NativeReports } from "../manage/NativeReports";
@@ -20,7 +21,7 @@ import { api, type Group, apiOrigin, type Session } from "../api";
 import {
   cashToolsPath,
   isCashTools,
-  nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget,
+  nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget,
   groupPanels, groupTabs,
   groupPath,
   managementBackPath,
@@ -86,19 +87,20 @@ export default function AdminWorkspace({
   // Los comprobantes de WhatsApp también son nativos (docs/app-nativa.md → «Comprobantes nativos»).
   const nativeReceipts = location?.panel === "receipts";
   const nativeServices = location?.panel === "services";
+  const settings = nativeSettings(location);
   const roster = nativeRoster(location);
   const capital = location?.tab === "capital" ? location.group : undefined;
   const reports = nativeReportSlug(location);
   const portfolio = location?.tab === "prestamos" && location.group;
   const tools = nativeToolsTarget(location);
   const payment = nativePaymentTarget(location);
-  const native = !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
+  const native = !!settings || !!roster || !!capital || !!reports || !!portfolio || !!tools || !!payment || nativeServices || nativeGroups || cash.visible || nativeReceipts;
   const backPath = managementBackPath(location, null);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
   const configuring = location?.tab === "config";
   useEffect(() => {
-    if (!slug || configuring) return;
+    if (!slug) return;
     let current = true;
     api<Group[]>("groups", session).then(groups => {
       if (current) setFeatures(groups.find(group => group.slug === slug));
@@ -152,6 +154,7 @@ export default function AdminWorkspace({
           onSessionEnd={onSessionEnd}
         />
       ) : null}
+      {settings && <NativeSettings key={session.sessionId + settings} session={session} slug={settings} navigate={navigate} end={onSessionEnd} />}
       {roster && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={navigate} end={onSessionEnd} />}
       {capital && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={onSessionEnd} />}
       {reports && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={navigate} end={onSessionEnd} />}

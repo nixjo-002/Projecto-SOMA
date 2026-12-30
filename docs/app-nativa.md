@@ -318,9 +318,16 @@ perfiles y cambiar permisos. El administrador del grupo puede consultar cuentas 
 gestionar suspensiones. Las liquidaciones y la revisión avanzada de atrasos siguen
 en la pantalla web de estado, accesible desde la ficha.
 
+**Configuración del grupo.** NativeSettings carga primero las reglas de aportes
+y préstamos del ciclo. Al abrir una opción consulta su versión y presenta las
+diferencias antes de guardar. El administrador delegado solo consulta. Las reglas
+anuales, las bolsas y el destino de multas usan sus servicios propios. El pago
+de gestión reutiliza AdminPayouts. Bienvenida y documento, Familias y avales y
+Recordatorios de pago conservan sus editores web y vuelven a Configuración.
+
 **Alcance pendiente.** Las rutas administrativas que siguen usando `ManagementView.native`
 incluyen usuarios, gestión de grupos, liquidaciones individuales, cierre anual,
-configuración y administración personal. La vista previa del sitio de un negocio
+los tres editores indicados y administración personal. La vista previa del sitio de un negocio
 usa `CatalogPreview.native`. Para retirar `react-native-webview` hay que migrar ambos puntos
 de entrada y comprobar la navegación, permisos y operaciones de cada panel.
 

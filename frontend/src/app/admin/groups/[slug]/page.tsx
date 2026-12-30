@@ -244,6 +244,7 @@ export default function GroupDetailPage() {
                         />
                     ) : activeTab === 'config' ? (
                         <GroupConfigTab
+                            detail={searchParams.get("detail")}
                             group={group}
                             groupConfig={groupConfig}
                             onRefresh={fetchGroupDetails}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
+import { nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget, groupTabs, samePanel, managementHandoff, groupBackPath, groupPath, managementBackPath, managementLocation, paymentPath, validManagementPath } from "./management";
 const origin = "https://bancasoma.online";
 describe("management navigation", () => {
   it("returns to the inbox or the group cash board according to the payment origin", () => {
@@ -208,4 +208,14 @@ it("abre la lista y la cuenta en Miembros y reserva el detalle de liquidación",
   expect(managementHandoff(path + "&member=" + id)).toBe(path);
   expect(groupBackPath(at("&member=" + id))).toBe(path);
   expect(managementHandoff(path + "&member=bad")).toBe(path + "&member=bad");
+});
+
+it("vuelve al panel nativo desde los detalles especializados de configuración", () => {
+  const path = groupPath("sol", "config");
+  expect(nativeSettings(managementLocation(origin + path, origin))).toBe("sol");
+  for (const detail of ["welcome", "family", "notifications"]) {
+    const location = managementLocation(origin + path + "&detail=" + detail, origin);
+    expect(nativeSettings(location)).toBeNull();
+    expect(groupBackPath(location)).toBe(path);
+  }
 });

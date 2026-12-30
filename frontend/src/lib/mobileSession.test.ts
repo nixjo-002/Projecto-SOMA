@@ -228,3 +228,10 @@ it('permite abrir el cierre anual sin aceptar otros destinos de Reportes', async
   expect(managementTarget(path + '&redirect=otro')).toBe(false);
   expect(managementTarget(path + '-otro')).toBe(false);
 });
+
+it.each(['welcome', 'notifications', 'family'])('limita la navegación de configuración al detalle %s', async detail => {
+  const path = '/admin/groups/sol?tab=config&detail=' + detail;
+  expect((await mobileSession(request(path))).status).toBe(303);
+  expect(managementTarget(path + '&redirect=otro')).toBe(false);
+  expect(managementTarget(path + '-otro')).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { NativeSettings } from "../../../manage/NativeSettings";
 import { NativeRoster } from "../../../manage/NativeRoster";
 import { NativeCapital } from "../../../manage/NativeCapital";
 import { NativeReports } from "../../../manage/NativeReports";
@@ -13,7 +14,7 @@ import { notifyGroupDenial, watchGroupDenials } from "../../../manage/groupAcces
 import { forgetCash } from "../../../offline/store";
 import { invalidateRecentReads } from "../../../offline/freshness";
 import { api, ApiError, apiOrigin, type Group } from "../../../api";
-import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget } from "../../../management";
+import { isCashTools, cashToolsPath, nextManagementPage, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget } from "../../../management";
 import NativeCash from "../../../manage/NativeCash";
 import { useNativeCash } from "../../../manage/useNativeCash";
 import { brand, typography } from "../../../brand";
@@ -114,6 +115,7 @@ export default function GroupAdminScreen() {
   const parentTab = parent ? new URLSearchParams(parent.split("?")[1]).get("tab") : null;
   const backLabel = toolBack && (tool?.nested || location?.tab === "prestamos" || location?.tab === "reportes") ? "Volver"
     : toolBack || (isCashTools(location) && parent?.includes("view=tools")) || location?.tab === "capital" ? "Volver a herramientas" : parent ? "Volver a " + groupPanels.find(panel => panel.id === parentTab)?.label : "Volver a mi panel";
+  const settings = nativeSettings(location);
   const roster = nativeRoster(location);
   const capital = location?.tab === "capital" ? location.group : undefined;
   const reports = nativeReportSlug(location);
@@ -131,12 +133,13 @@ export default function GroupAdminScreen() {
         <NativeCash search={cash.search} onTools={(period) => open(cashToolsPath(safeSlug, period))} session={session} slug={safeSlug} refreshKey={cash.refreshKey} returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
       ) : null}
       {payment && payment.slug === safeSlug && <DirectPayment key={payment.key} target={payment} session={session} navigate={open} end={end} />}
+      {settings && settings === safeSlug && <NativeSettings key={session.sessionId + settings} session={session} slug={settings} navigate={open} end={end} />}
       {roster && roster.slug === safeSlug && <NativeRoster key={session.sessionId + location!.path} session={session} target={roster} navigate={open} end={end} />}
       {capital && capital === safeSlug && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={end} />}
       {reports && reports === safeSlug && <NativeReports key={session.sessionId + reports} session={session} slug={reports} navigate={open} end={end} />}
       {portfolio && portfolio === safeSlug && <NativePortfolio key={session.sessionId + location!.path} session={session} slug={portfolio} review={location!.review} end={end} />}
       {tools && tools.slug === safeSlug && <NativeTools key={session.sessionId + tools.key} session={session} target={tools} navigate={open} end={end} />}
-      {!cash.visible && !roster && !capital && !reports && !portfolio && !payment && !tools && (
+      {!cash.visible && !settings && !roster && !capital && !reports && !portfolio && !payment && !tools && (
         <ManagementView
           key={session.sessionId + ":" + page.revision}
           session={session}

@@ -17,6 +17,7 @@ import NotificationsPanel from './NotificationsPanel';
 import type { GroupConfig } from '@/app/admin/groups/[slug]/types';
 
 interface GroupConfigTabProps {
+    detail?: string | null;
     group: {
         id: string;
         slug: string;
@@ -36,7 +37,10 @@ interface GroupConfigTabProps {
  * propio archivo para que la página del grupo la cargue solo cuando se abre (antes todas
  * las pestañas viajaban en un mismo bloque de JavaScript de ~1 MB).
  */
-export default function GroupConfigTab({ group, groupConfig, onRefresh, setSelectedModuleKey, setShowUnifiedConfig }: GroupConfigTabProps) {
+export default function GroupConfigTab({ detail, group, groupConfig, onRefresh, setSelectedModuleKey, setShowUnifiedConfig }: GroupConfigTabProps) {
+    if (detail === 'welcome') return <WelcomeMessageSetting groupId={group.id} />;
+    if (detail === 'family') return <ResponsibilitiesSetting groupSlug={group.slug} onChanged={onRefresh} />;
+    if (detail === 'notifications') return <NotificationsPanel cycleYear={group.cycle_year} groupId={group.id} />;
     return (
         <ConfigTab
             groupId={group.id}
