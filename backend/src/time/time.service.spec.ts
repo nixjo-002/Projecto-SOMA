@@ -2,7 +2,7 @@ import { TimeService } from './time.service';
 import type { DatabaseService } from '../database.service';
 
 function clock() {
-    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const query = jest.fn<Promise<{ rows: never[] }>, [string, string[]]>().mockResolvedValue({ rows: [] });
     return { query, service: new TimeService({ query } as unknown as DatabaseService) };
 }
 

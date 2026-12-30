@@ -31,10 +31,10 @@ const entries = [cash('v:voucher', 'payment', 12.35), cash('sf:v:voucher', 'soma
   cash('admin', 'admin_fee_payout', -1)];
 
 function read(active: boolean, mine?: boolean, reversed = false) {
-  const db = { query: async (sql: string) => {
-    if (sql.includes('personal_soma_custody')) return { rows: mine == null ? [] : [{ ...group, mine, movement_id: movement.id }] };
-    if (sql.includes('SELECT modules_config')) return { rows: [{ modules_config: { finesToSomaFund: { enabled: true } } }] };
-    if (sql.includes('voucher_allocations')) return { rows: reversed ? [] : [movement] };
+  const db = { query: (sql: string) => {
+    if (sql.includes('personal_soma_custody')) return Promise.resolve({ rows: mine == null ? [] : [{ ...group, mine, movement_id: movement.id }] });
+    if (sql.includes('SELECT modules_config')) return Promise.resolve({ rows: [{ modules_config: { finesToSomaFund: { enabled: true } } }] });
+    if (sql.includes('voucher_allocations')) return Promise.resolve({ rows: reversed ? [] : [movement] });
     throw new Error(sql);
   } };
   return personalFunds(db, 'owner', active ? [group] : []);

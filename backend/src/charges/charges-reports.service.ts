@@ -1,7 +1,7 @@
 import { CHARGE_COVERAGE_QUERY } from './report-coverage';
 import { reversalHistory } from './reversal-history';
 import { roundMoney } from '../common/money';
-import { capitalCashFlows } from '../capital/group-cash';
+import { capitalCashFlows, rowsOf } from '../capital/group-cash';
 import { adminFeePayoutsOut, adminFeePayoutsReady } from '../capital/admin-fee-advances';
 import { somaFinesOut } from '../capital/soma-fines';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
@@ -797,12 +797,12 @@ export class ChargesReportsService {
       ]),
     ]);
 
-        const readSimulation = (rows: any[]) => rows.reduce((totals, row) => ({
+        const readSimulation = (rows: { target: 'collected' | 'planned'; total: number | string }[]) => rows.reduce((totals, row) => ({
             ...totals,
             [row.target]: Number(row.total || 0),
         }), { collected: 0, planned: 0 } as { collected: number; planned: number });
-        const monthlyInterestSimulation = readSimulation(monthlyInterestSimulationRes.rows);
-        const yearlyInterestSimulation = readSimulation(yearlyInterestSimulationRes.rows);
+        const monthlyInterestSimulation = readSimulation(rowsOf(monthlyInterestSimulationRes));
+        const yearlyInterestSimulation = readSimulation(rowsOf(yearlyInterestSimulationRes));
 
         const projected = expectedRes.rows.map(row => ({
             type: row.type,

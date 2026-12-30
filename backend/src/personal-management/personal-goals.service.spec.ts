@@ -14,7 +14,7 @@ describe('convertir una meta en deuda', () => {
   const prepare = (match: boolean) => {
     const client = {
       release: jest.fn(),
-      query: jest.fn(async (sql: string) => {
+      query: jest.fn((sql: string) => {
         if (sql.includes('FROM personal_profiles')) return { rowCount: 1 };
         if (sql.includes('SELECT name, target_amount FROM personal_goals')) return { rowCount: 1, rows: [{ name: 'Curso', target_amount: '100.00' }] };
         if (sql.includes('SUM(CASE')) return { rows: [{ goal_id: 'goal', saved: '40.00' }] };
@@ -23,7 +23,7 @@ describe('convertir una meta en deuda', () => {
         return { rowCount: 1 };
       }),
     };
-    const service = new PersonalGoalsService({ getClient: async () => client } as unknown as DatabaseService);
+    const service = new PersonalGoalsService({ getClient: () => Promise.resolve(client) } as unknown as DatabaseService);
     return { service, queries: () => client.query.mock.calls.map(([sql]) => sql).join('\n') };
   };
 

@@ -7,7 +7,7 @@ it('el alta concurrente no sobrescribe el saldo de un perfil ya activo', async (
         .mockResolvedValueOnce({ rowCount: 0 });
     const client = { query, release: jest.fn() };
     const service = new PersonalManagementService(
-        { getClient: async () => client } as unknown as DatabaseService, {} as ChargesReportsService,
+        { getClient: () => Promise.resolve(client) } as unknown as DatabaseService, {} as ChargesReportsService,
     );
     await expect(service.createProfile('owner', { openingBalance: 17, openingBalanceDate: '2025-01-01' }))
         .rejects.toThrow('ya está activa');

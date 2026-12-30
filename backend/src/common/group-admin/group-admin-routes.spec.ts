@@ -167,19 +167,24 @@ function routes(): Route[] {
         const mod = require(file) as Record<string, unknown>;
         for (const exported of Object.values(mod)) {
             if (typeof exported !== 'function') continue;
-            const base = Reflect.getMetadata(PATH_METADATA, exported) as string | undefined;
+            const base = Reflect.getMetadata(PATH_METADATA, exported) as string | string[] | undefined;
             if (base === undefined) continue;
             const proto = (exported as { prototype: object }).prototype;
             for (const name of Object.getOwnPropertyNames(proto)) {
                 const handler = Reflect.get(proto, name) as object;
-                const path = typeof handler === 'function' ? (Reflect.getMetadata(PATH_METADATA, handler) as string | undefined) : undefined;
+                const path = typeof handler === 'function' ? (Reflect.getMetadata(PATH_METADATA, handler) as string | string[] | undefined) : undefined;
                 if (path === undefined || name === 'constructor') continue;
                 const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as number];
-                out.push({
-                    line: `${method} ${join2(base, path)}`,
-                    roles: (Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, exported)) as Route['roles'],
-                    rule: Reflect.getMetadata(GROUP_ADMIN_KEY, handler) as Route['rule'],
-                });
+                // Nest admite varios prefijos y alias por método. Verificar cada combinación.
+                for (const prefix of [base].flat()) {
+                    for (const suffix of [path].flat()) {
+                        out.push({
+                            line: `${method} ${join2(prefix, suffix)}`,
+                            roles: (Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, exported)) as Route['roles'],
+                            rule: Reflect.getMetadata(GROUP_ADMIN_KEY, handler) as Route['rule'],
+                        });
+                    }
+                }
             }
         }
     }

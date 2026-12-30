@@ -64,7 +64,8 @@ it('exige administrador, titular explícito y permiso web en cada operación del
   const run = (role: string, businessOwner?: string) =>
     guard.canActivate({
       getClass: () => CatalogController,
-      getHandler: () => CatalogController.prototype.save,
+      // Nest lee los metadatos del método original, sin invocarlo.
+      getHandler: () => Reflect.get(CatalogController.prototype, 'save'),
       switchToHttp: () => ({
         getRequest: () => ({
           user: { role, sub: 'actor' },

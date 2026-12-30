@@ -10,7 +10,7 @@ export class ManagedBusinessesController {
 
   @Get()
   async list() {
-    const { rows } = await this.db.getPool().query(eligibleOwners);
+    const { rows } = await this.db.getPool().query<Record<string, string | null>>(eligibleOwners);
     return rows;
   }
 }

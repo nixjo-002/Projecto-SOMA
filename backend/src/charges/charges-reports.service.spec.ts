@@ -246,7 +246,7 @@ it('limita la fotografía al socio, el grupo y el comprobante asignado', async (
 it('separa los abonos del socio por comprobante y transferencia sin incluir los datos bancarios', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [] });
     await new ChargesReportsService({ query } as unknown as DatabaseService).getChargesByUserInGroup('member', 'group');
-    const [sql, params] = query.mock.calls[0];
+    const [sql, params] = query.mock.calls[0] as [string, string[]];
     expect(params).toEqual(['member', 'group']);
     expect(sql).toContain('c.user_id = $1 AND c.group_id = $2');
     expect(sql).toContain('a.charge_id = c.id AND v.group_id = c.group_id');

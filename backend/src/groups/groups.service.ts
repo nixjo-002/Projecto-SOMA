@@ -1164,24 +1164,24 @@ export class GroupsService {
     }
 
     async liquidityOwners(slugOrId: string) {
-        const group = await this.getGroup(slugOrId);
+        const group = await this.getGroup(slugOrId) as { id: string } | null;
         if (!group) throw new BadRequestException('Grupo no encontrado');
         return (await this.db.query(`
           SELECT u.id, ${fullNameSql('u')} AS name, false AS external
           FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1
           UNION ALL SELECT id, name, true FROM liquidity_owners WHERE group_id=$1 AND user_id IS NULL
-          ORDER BY name`, [group.id])).rows;
+          ORDER BY name`, [group.id])).rows as { id: string; name: string; external: boolean }[];
     }
 
     async changeLiquidityOwners(slugOrId: string, data: OwnerInput & { items: OwnerSelection[] }) {
-        const group = await this.getGroup(slugOrId);
+        const group = await this.getGroup(slugOrId) as { id: string } | null;
         if (!group) throw new BadRequestException('Grupo no encontrado');
         return withOwner(this.db, group.id, data, (client, ownerId) =>
             changeOwners(client, group.id, ownerId, data.items));
     }
 
     async assignLiquidityOwner(slugOrId: string, movementId: string, data: OwnerInput) {
-        const group = await this.getGroup(slugOrId);
+        const group = await this.getGroup(slugOrId) as { id: string } | null;
         if (!group) throw new BadRequestException('Grupo no encontrado');
         return withOwner(this.db, group.id, data, async (client, ownerId) => {
             if (!ownerId) throw new BadRequestException('Elige un responsable.');

@@ -4,14 +4,14 @@ import { renewCourtesies } from './monthly-courtesy';
 function fixture(owner: boolean) {
   const due = { target: 'user', service: 'personal', id: '17' };
   const client = {
-    query: jest.fn(async (sql: string, _args?: string[]) => ({
+    query: jest.fn((sql: string) => Promise.resolve({
       rowCount: sql.includes('SKIP LOCKED') ? Number(owner) : 1,
     })),
     release: jest.fn(),
   };
   const pool = {
-    query: async () => ({ rows: [due] }),
-    connect: async () => client,
+    query: () => Promise.resolve({ rows: [due] }),
+    connect: () => Promise.resolve(client),
   } as unknown as Pool;
   return { pool, client };
 }
