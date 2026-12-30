@@ -2,7 +2,7 @@ import { reversalHistory } from './reversal-history';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { serialQueries } from '../capital/serial-queries';
-import { mobileStatement } from './mobile-statement';
+import { mobileLedger, mobileStatement } from './mobile-statement';
 import { rowsOf, type Queryable } from '../capital/group-cash';
 import {
   buildCashStatement,
@@ -59,13 +59,30 @@ interface SimpleRow {
 export class CashStatementService {
   constructor(private readonly db: DatabaseService) {}
 
-  async getMobileReport(groupId: string, year: number) {
+  getMobileReport(groupId: string, year: number) {
+    return this.readCycle(groupId, (db, read) =>
+      mobileStatement(db, groupId, year, read),
+    );
+  }
+
+  getWithReversals(groupId: string, year: number) {
+    return this.readCycle(groupId, async (db, read) => {
+      const { ledger } = await mobileLedger(db, groupId, year, read);
+      const audit = await reversalHistory(db, groupId, null);
+      return { ...ledger, reversals: audit.rows };
+    });
+  }
+
+  private async readCycle<T>(
+    groupId: string,
+    load: (db: Queryable, read: () => Promise<CashEntryInput[]>) => Promise<T>,
+  ) {
     const client = await this.db.getClient();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       await client.query("SET LOCAL TIME ZONE 'UTC'");
       const db = serialQueries(client);
-      const result = await mobileStatement(db, groupId, year, () =>
+      const result = await load(db, () =>
         this.loadEntries(
           groupId,
           {
@@ -118,15 +135,6 @@ export class CashStatementService {
       r_day: string | null;
       r_at: string | null;
     }>;
-  }
-
-  async getWithReversals(groupId: string, year: number) {
-    const [statement, audit] = await Promise.all([
-      this.getYear(groupId, year),
-      reversalHistory(this.db, groupId, null),
-    ]);
-    // La anulación es un evento de auditoría, no otra salida de caja.
-    return { ...statement, reversals: audit.rows };
   }
 
   async getYear(groupId: string, year: number) {

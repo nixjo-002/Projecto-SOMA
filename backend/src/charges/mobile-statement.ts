@@ -39,7 +39,7 @@ export function cycleLedger(rows: CashEntryInput[], year: number) {
   };
 }
 
-export async function mobileStatement(
+export async function mobileLedger(
   db: Queryable,
   groupId: string,
   year: number,
@@ -79,6 +79,16 @@ export async function mobileStatement(
     rows.push({ ...row, day: row.at.slice(0, 10), month: row.at.slice(0, 7) });
   }
   const ledger = cycleLedger(rows, year);
+  return { ledger, group };
+}
+
+export async function mobileStatement(
+  db: Queryable,
+  groupId: string,
+  year: number,
+  readEntries: () => Promise<CashEntryInput[]>,
+) {
+  const { ledger, group } = await mobileLedger(db, groupId, year, readEntries);
   const cash = await loadGroupCash(db, groupId);
   const coverage = await db.query(CHARGE_COVERAGE_QUERY, [
     groupId,

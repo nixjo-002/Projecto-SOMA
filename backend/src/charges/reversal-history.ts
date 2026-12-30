@@ -1,10 +1,14 @@
-import { DatabaseService } from '../database.service';
+import type { Queryable } from '../capital/group-cash';
 import { fullNameSql } from '../common/member-name';
 
 // Un registro por socio afectado. La ficha individual solo recibe sus comprobantes.
-export function reversalHistory(db: DatabaseService, groupId: string, userId: string | null) {
-    return db.query(
-        `SELECT d.voucher_id, d.user_id AS member_id, d.amount, d.reason, d.user_id = $2 AS own,
+export function reversalHistory(
+  db: Queryable,
+  groupId: string,
+  userId: string | null,
+) {
+  return db.query(
+    `SELECT d.voucher_id, d.user_id AS member_id, d.amount, d.reason, d.user_id = $2 AS own,
                 ${fullNameSql('u')} AS member_name,
                 CASE WHEN d.deleted_by = 'admin' THEN 'Administración SOMA'
                      ELSE ${fullNameSql('actor')} END AS actor_name,
@@ -17,5 +21,7 @@ export function reversalHistory(db: DatabaseService, groupId: string, userId: st
              SELECT 1 FROM voucher_deletions mine
              WHERE mine.group_id = $1 AND mine.user_id = $2 AND mine.voucher_id = d.voucher_id
          ))
-         ORDER BY d.deleted_at DESC, d.voucher_id, (d.user_id = $2) DESC NULLS LAST, d.id`, [groupId, userId]);
+         ORDER BY d.deleted_at DESC, d.voucher_id, (d.user_id = $2) DESC NULLS LAST, d.id`,
+    [groupId, userId],
+  );
 }
