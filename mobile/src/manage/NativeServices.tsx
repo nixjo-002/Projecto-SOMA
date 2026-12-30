@@ -1,3 +1,4 @@
+import { ServiceClients, ServiceIcon } from "./ServiceClients";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, RefreshControl, ScrollView, Text, View } from "react-native";
 import { PaymentInstructions } from "./PaymentInstructions";
@@ -34,7 +35,7 @@ type Props = {
   onGroup: (slug: string) => void;
 };
 type Selection = { id: string; review?: Review };
-type Tab = "collections" | "summary" | "users" | "review";
+type Tab = "collections" | "summary" | "users";
 const date = (day: string) => day.split("-").reverse().join("/");
 const term = (n: number) => (n === 1 ? "1 mes" : n + " meses");
 const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo conectar con SOMA.");
@@ -44,7 +45,7 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
   const [loading, setLoading] = useState(true);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
-  const [tab, change] = useState<Tab>("summary");
+  const [tab, change] = useState<Tab>("users");
   const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
@@ -73,7 +74,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
     setLoading(true);
     refresh((previous) => previous + 1);
   }
-  const users = useMemo(() => new Map(data?.users.map((u) => [u.id, u])), [data]);
   const groups = useMemo(() => new Map(data?.groups.map((g) => [g.id, g])), [data]);
   if (!data)
     return loading ? (
@@ -86,8 +86,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
       </Card>
     );
   const r = data.summary;
-  const title = (code: string) => data.plans.find((p) => p.code === code)?.title ?? code;
-  const name = (id: string) => users.get(id)?.name || "Cuenta no disponible";
   const open = (id: string, review?: Review) => {
     if (!loading) {
       notify("");
@@ -101,10 +99,9 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
           adaptive
           value={tab}
           options={[
-            { value: "summary", label: "Resumen" },
+            { value: "users", label: "Clientes" },
             { value: "collections", label: "Cobros" },
-            { value: "users", label: "Titulares" },
-            { value: "review", label: "Revisar · " + data.pending.length },
+            { value: "summary", label: "Resumen" },
           ]}
           onChange={change}
         />
@@ -174,12 +171,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                 {r.active} activas · {r.grace} en gracia{"\n"}
                 {r.paused} pausadas · {r.expired} vencidas
               </Text>
-              {!!data.pending.length && (
-                <GhostButton
-                  label={"Revisar comprobantes (" + data.pending.length + ")"}
-                  onPress={() => change("review")}
-                />
-              )}
             </Card>
             <Card>
               <Eyebrow>De prueba a pago</Eyebrow>
@@ -210,35 +201,6 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
                 Si cada suscripción de pago activa que vence en ese plazo se renueva una vez. Se usa la tarifa
                 actual o el importe en revisión.
               </Text>
-              <View style={s.divider} />
-              <Text style={s.small}>En gracia, próximas a vencer en 7 días y vencidas.</Text>
-              {!r.due.length && <Text style={s.text}>Sin vencimientos por atender.</Text>}
-              <Browse
-                items={r.due}
-                hint="Buscar titular o plan"
-                label={(x) => name(x.target) + " " + title(x.plan)}
-              >
-                {(x) => {
-                  const pending = data.pending.find(
-                    (item) => item.target === x.target && item.plan === x.plan,
-                  );
-                  return (
-                    <Row
-                      key={x.target + x.plan}
-                      title={name(x.target)}
-                      detail={
-                        title(x.plan) +
-                        " · " +
-                        x.status +
-                        " · " +
-                        date(x.status === "En gracia" ? x.accessUntil : x.ends) +
-                        (pending ? " · Comprobante en revisión" : "")
-                      }
-                      open={users.has(x.target) ? () => open(x.target, pending) : undefined}
-                    />
-                  );
-                }}
-              </Browse>
             </Card>
             <Card>
               <Text style={s.title}>Transferencias de grupos</Text>
@@ -265,49 +227,8 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
               </Browse>
             </Card>
           </>
-        ) : tab === "users" ? (
-          <Card>
-            <Text style={s.title}>Titulares · {data.users.length}</Text>
-            <Browse
-              alwaysSearch
-              items={data.users}
-              hint="Nombre, cédula o teléfono"
-              label={(u) => [u.name, u.cedula, u.phone].join(" ")}
-            >
-              {(u) => (
-                <Row
-                  key={u.id}
-                  title={u.name}
-                  detail={[u.cedula, u.phone].filter(Boolean).join(" · ")}
-                  open={() => open(u.id)}
-                />
-              )}
-            </Browse>
-          </Card>
         ) : (
-          <Card>
-            <Text style={s.title}>Comprobantes de servicios</Text>
-            {!data.pending.length && (
-              <Text style={s.text}>Estás al día. No hay comprobantes pendientes.</Text>
-            )}
-            <Browse
-              items={data.pending}
-              hint="Titular o referencia"
-              label={(x) => name(x.target) + " " + x.reference}
-            >
-              {(x) => (
-                <Row
-                  key={x.id}
-                  title={name(x.target)}
-                  detail={
-                    (x.enrollment ? "Alta" : "Renovación") + " · " + title(x.plan) + " · " + x.reference
-                  }
-                  value={money(x.cents)}
-                  open={() => open(x.target, x)}
-                />
-              )}
-            </Browse>
-          </Card>
+          <ServiceClients data={data} open={open} />
         )}
       </ScrollView>
       {instructions && (
@@ -489,6 +410,19 @@ function Details({
       subtitle={[user?.cedula, user?.phone].filter(Boolean).join(" · ")}
       busy={busy}
       onClose={close}
+      onBack={
+        plan
+          ? () => {
+              setTrial("0");
+              setMode("standard");
+              setAmount("");
+              setWhy("");
+              setPlan(undefined);
+              edit("");
+              fail("");
+            }
+          : undefined
+      }
       pageKey={plan?.code}
     >
       {user?.active === false && (
@@ -639,19 +573,6 @@ function Details({
             busy={busy}
             onPress={() => record(plan, mode === "courtesy" ? "courtesy" : "payment")}
           />
-          <GhostButton
-            label="Volver a la ficha"
-            disabled={busy}
-            onPress={() => {
-              setTrial("0");
-              setMode("standard");
-              setAmount("");
-              setWhy("");
-              setPlan(undefined);
-              edit("");
-              fail("");
-            }}
-          />
         </>
       ) : (
         <>
@@ -661,12 +582,31 @@ function Details({
             const current = plans.find((p) => p.code === last?.plan);
             const pending = data.pending.find((x) => x.target === id && plans.some((p) => p.code === x.plan));
             return (
-              <View key={service} style={{ gap: 8 }}>
-                <Eyebrow>{service === "personal" ? "Finanzas personales" : "Mi negocio"}</Eyebrow>
-                <Text style={s.label}>
-                  {current ? current.title + " · " : ""}
-                  {serviceState(data.today, last)}
-                </Text>
+              <View
+                key={service}
+                style={{ gap: 10, padding: 15, borderRadius: 18, backgroundColor: brand.surface }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <ServiceIcon service={service} />
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={s.label}>
+                      {current?.title ?? (service === "personal" ? "Finanzas personales" : "Mi negocio")}
+                    </Text>
+                    {last && (
+                      <Text
+                        style={[
+                          s.small,
+                          {
+                            fontWeight: "700",
+                            color: last.accessUntil <= data.today ? brand.danger : brand.forest,
+                          },
+                        ]}
+                      >
+                        {serviceState(data.today, last)}
+                      </Text>
+                    )}
+                  </View>
+                </View>
                 {last ? (
                   <Text style={s.small}>
                     Vencimiento {date(last.ends)}
@@ -679,35 +619,43 @@ function Details({
                   <PrimaryButton label="Ver comprobante pendiente" onPress={() => review(pending)} />
                 ) : (
                   <>
+                    {paymentOptions(plans, data.today, last).map((p) => (
+                      <View key={p.code} style={{ gap: 6 }}>
+                        <PrimaryButton
+                          label={
+                            (last?.plan === p.code
+                              ? "Renovar"
+                              : plans.length === 1
+                                ? "Activar"
+                                : "Activar " + p.title) +
+                            " · " +
+                            money(p.cents)
+                          }
+                          disabled={busy}
+                          onPress={() => setPlan(p)}
+                        />
+                        <Text style={[s.small, { textAlign: "center" }]}>
+                          {"Por " +
+                            term(p.months) +
+                            (p.promo && p.promo_end && p.promo_end >= data.today
+                              ? " · Oferta " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
+                              : "")}
+                        </Text>
+                      </View>
+                    ))}
                     {current && last && last.accessUntil > data.today && (
                       <GhostButton
                         label={last.action === "pause" ? "Reanudar acceso" : "Pausar acceso"}
+                        disabled={busy}
                         onPress={() => record(current, last.action === "pause" ? "resume" : "pause")}
                       />
                     )}
-                    {paymentOptions(plans, data.today, last).map((p) => (
-                      <Row
-                        key={p.code}
-                        title={"Activar o renovar · " + p.title}
-                        detail={
-                          money(p.cents) +
-                          " por " +
-                          term(p.months) +
-                          (p.promo && p.promo_end && p.promo_end >= data.today
-                            ? "\nOferta · " + money(p.cents - p.promo) + " hasta " + date(p.promo_end)
-                            : "")
-                        }
-                        open={() => setPlan(p)}
-                      />
-                    ))}
                   </>
                 )}
-                <View style={s.divider} />
               </View>
             );
           })}
-          <Eyebrow>Grupos</Eyebrow>
-          {!user?.memberships.length && <Text style={s.small}>Sin grupos asociados.</Text>}
+          {!!user?.memberships.length && <Eyebrow>Grupos</Eyebrow>}
           {user?.memberships.map((m) => {
             const g = data.groups.find((x) => x.id === m.id);
             if (!g) return null;
@@ -730,8 +678,7 @@ function Details({
               />
             );
           })}
-          <Eyebrow>Historial de servicios</Eyebrow>
-          {!history.length && <Text style={s.small}>Sin movimientos registrados.</Text>}
+          {!!history.length && <Eyebrow>Historial de servicios</Eyebrow>}
           <Browse
             items={history}
             hint="Plan o referencia"
