@@ -234,6 +234,7 @@ export class BusinessesService {
         this.rows<{
           activity: 'preparations' | null;
           identity: PanelIdentity | null;
+          inquiryIds: string[];
           catalogLogo: string | null;
           catalogVersion: number | null;
           closed: string[] | null;
@@ -241,7 +242,10 @@ export class BusinessesService {
           revision: number;
           defaults: Record<string, string>;
         }>(
-          `SELECT b.activity,b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web
+          `SELECT b.activity,b.panel_identity AS identity, c.logo AS "catalogLogo",c.version AS "catalogVersion", c.closed, b.cost_revision AS revision, b.cost_defaults AS defaults, soma_access(b.owner_id,'business') IN ('legacy','web') AS web,
+           ARRAY(SELECT DISTINCT coalesce(i.cart,i.id)::text
+             FROM business_inquiries i LEFT JOIN business_orders o USING(business_id,quote)
+             WHERE i.business_id=b.id AND NOT i.archived AND o.quote IS NULL) AS "inquiryIds"
            FROM businesses b LEFT JOIN business_catalogs c ON c.business_id=b.id WHERE b.id=$1`,
           args,
         ),
@@ -272,6 +276,8 @@ export class BusinessesService {
         revision: calendar[0].revision,
         values: calendar[0].defaults,
       },
+      inquiryIds: process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web
+        ? calendar[0].inquiryIds : undefined,
       localCatalog:
         process.env.SOMA_LOCAL_CATALOG === '1' && calendar[0]?.web === true,
       cash: await cashBook(this.db.getPool(), shop.id),

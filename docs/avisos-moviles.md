@@ -25,3 +25,13 @@ La sesión de administrador consulta una bandeja global de solo lectura al abrir
 - Caja agrupa comprobantes registrados y entradas o salidas de liquidez creadas en las últimas 24 horas dentro del ciclo del grupo. Abre el historial del ciclo, que puede incluir otros movimientos.
 
 En Avisos del teléfono se puede activar cada categoría. La primera consulta crea la referencia para detectar novedades sin generar una notificación del sistema por el historial. La bandeja sigue disponible aunque se desactiven los avisos de Android.
+
+## Campanas de Mi negocio y Finanzas personales
+
+Cada módulo muestra sus pendientes al actualizar sus datos. La campana cuenta categorías con novedades y cada fila muestra la cantidad de casos. Tocar una fila marca esa categoría como leída en ese teléfono y abre la sección correspondiente. El pendiente sigue visible hasta que se resuelve.
+
+En Mi negocio las entregas y los saldos se agrupan por venta. La bandeja web incluye las solicitudes abiertas agrupadas por carrito. Las cuentas de proveedores aparecen al vencer, los lotes desde el día anterior al vencimiento y los insumos cuando quedan por debajo del mínimo configurado. Las categorías de web, inventario y Caja dependen de la disponibilidad de esas funciones.
+
+En Finanzas personales los avisos separan ingresos, pagos y préstamos por cobrar. La agenda se abre filtrada y permite volver a ver todos los movimientos previstos. Los recordatorios aplazados dependen del estado que envía el servidor.
+
+Los interruptores de Android son opcionales y se guardan por cuenta y negocio en el dispositivo. La primera sincronización establece el historial sin enviar avisos. Las siguientes pueden emitir un aviso agrupado al detectar pendientes nuevos en las categorías elegidas. No hay consultas periódicas adicionales para estos dos módulos ni entrega en segundo plano.

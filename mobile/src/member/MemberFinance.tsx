@@ -30,6 +30,7 @@ type Props = {
   data: MyFinance;
   today: string;
   tab: FinanceTab;
+  agendaKind?: "expense" | "income";
   onTab: (tab: FinanceTab, filter?: MoveFilter) => void;
   account: "bank" | "cash";
   onAccount: (account: "bank" | "cash") => void;
@@ -43,7 +44,7 @@ type Props = {
   onRemovePending?: (id: string) => void;
 };
 
-export default function MemberFinance({ data, today, tab, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
+export default function MemberFinance({ data, today, tab, agendaKind, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
 
   const managed = React.useContext(FinanceOwner);
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
@@ -79,7 +80,7 @@ export default function MemberFinance({ data, today, tab, onTab, account, onAcco
         />
       ) : null}
       {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
-      {current === "plans" ? <Planner key={tab} agenda={tab==="agenda"} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
+      {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} agenda={tab==="agenda"} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -484,7 +485,7 @@ const concepts: Record<string, string> = {
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
-function Planner({ data, open, today, goals, agenda }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; agenda:boolean }) {
+function Planner({ data, open, today, goals, agenda, initialKind }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; agenda:boolean; initialKind?: Props["agendaKind"] }) {
   const [section, setSection] = useState<"month" | "agenda" | "goals">(goals ? "goals" : agenda ? "agenda" : data.outlook ? "month" : "agenda");
   const [index, setIndex] = useState(0);
   const [expanded, expand] = useState("");
@@ -495,7 +496,7 @@ function Planner({ data, open, today, goals, agenda }: Pick<Props, "data" | "tod
         { value: "month", label: "Proyección" }, { value: "agenda", label: "Agenda" }, { value: "goals", label: "Metas" },
       ]} />
       {section === "goals" ? <Goals data={data} today={today} open={open} /> :
-        section === "agenda" ? <Plans data={data} today={today} open={open} /> :
+        section === "agenda" ? <Plans data={data} today={today} open={open} initialKind={initialKind} /> :
         !m ? <Empty title="Proyección no disponible" text="Actualiza el panel con conexión." /> : (
           <>
             <Row style={{ justifyContent: "space-between" }}>
@@ -564,18 +565,21 @@ function Planner({ data, open, today, goals, agenda }: Pick<Props, "data" | "tod
   );
 }
 
-function Plans({ data, today, open }: { data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
-  const items: Upcoming[] = [
+function Plans({ data, today, open, initialKind }: { initialKind?: Props["agendaKind"]; data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
+  const [kind, filter] = useState(initialKind);
+  const all: Upcoming[] = [
     ...data.obligations.map((o) => ({ key: `o${o.id}`, date: dateOnly(o.due_on), kind: o.kind, description: o.description, amount: Number(o.amount), repeats: o.frequency !== "one_time", obligation: o })),
     ...(data.plans ?? []).filter((p) => p.status === "planned").map((p) => ({ key: `p${p.id}`, date: dateOnly(p.planned_on), kind: p.kind, description: p.description, amount: Number(p.amount), repeats: false, plan: p })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const items = kind ? all.filter(i => i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)) : all;
   return (
     <>
       <Row style={{ gap: 10 }}>
         <ActionButton icon="arrow-up" label="Por pagar" onPress={() => open({ type: "plan", kind: "expense" })} />
         <ActionButton icon="arrow-down" label="Por recibir" onPress={() => open({ type: "plan", kind: "income" })} />
       </Row>
-      {items.length === 0 ? (
+      {kind && <GhostButton label="Ver toda la agenda" onPress={() => filter(undefined)} />}
+      {!items.length && kind ? <Text style={ui.small}>Todo al día en esta categoría.</Text> : items.length === 0 ? (
         <Empty pose="calendar" title="Nada planificado" text="Anota lo que vas a pagar o recibir (arriendo, matrícula, sueldo) y revisa las fechas de tu agenda." />
       ) : (
         items.map((item) => {

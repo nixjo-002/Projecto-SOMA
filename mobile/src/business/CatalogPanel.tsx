@@ -66,6 +66,7 @@ import {
 
 type Props = {
   manageProducts: () => void;
+  onRequests: (ids: string[]) => void;
   archived: (quote: string) => void;
   calendarSaved: (days: string[]) => void;
   onEditing: (value: boolean) => void;
@@ -104,6 +105,7 @@ function Editor({
   initial, restored, warning,
   onEditing,
   archived,
+  onRequests,
   calendarSaved,
 }: Props & { initial: Inbox; restored?: StoreDraft; warning?: string }) {
   const [saved, setSaved] = useState(initial.catalog);
@@ -147,6 +149,9 @@ function Editor({
   const [ids, setIds] = useState(restored?.ids ?? saved?.products ?? []);
   const [notice, notify] = useState("");
   const [requests, setRequests] = useState(initial.requests);
+  useEffect(() => {
+    onRequests(groupRequests(requests).map(group => group.id));
+  }, [requests, onRequests]);
   const [tab, setTab] = useState<"design" | "inbox" | "stats">(requests.length ? "inbox" : "design");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<SomaDialogSpec | null>(null);

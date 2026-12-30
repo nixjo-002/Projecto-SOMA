@@ -1,9 +1,11 @@
+import { ModuleBell } from "../../../member/ModuleBell";
+import { financeAlerts } from "../../../member/moduleAlerts";
 import { useTabPreferences } from "../../../components/TabPreferences";
 import { ordered } from "../../../tabOrder";
 import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -34,6 +36,9 @@ export default function MemberFinance() {
   // Lo último que se vio de este mes aparece al instante.
   const [data, setData] = useState<MyFinance | null>(() => peekCopy<MyFinance>(session?.user.id, personalRequest(today.slice(0, 7)).key)?.data ?? null);
   const { orders } = useTabPreferences();
+  const [verified, verify] = useState<MyFinance>();
+  const alerts = React.useMemo(() => data ? financeAlerts(data, today) : [], [data, today]);
+  const [agendaKind, filterAgenda] = useState<"income" | "expense">();
   const [tab, setTab] = useState<FinanceTab>("summary");
   const [more, setMore] = useState(false);
   const first = ordered(financeTabs.map(item => item.id), orders.finance)[0];
@@ -41,6 +46,7 @@ export default function MemberFinance() {
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   const selectTab = useCallback((next: FinanceTab, filter = ALL_MOVES) => {
+    filterAgenda(undefined);
     setMoves(filter);
     scroll.current?.scrollTo({ y: 0, animated: false });
     setTab(next);
@@ -116,6 +122,7 @@ export default function MemberFinance() {
           setData(value);
           setSavedAt(timestamp);
         });
+        if (active()) verify(result.savedAt === null ? result.data : undefined);
         if (active() && depositId && result.savedAt === null) {
           const goal = result.data.goals?.goals.find(g => g.id === depositId);
           if (goal?.plan.achieved) {
@@ -155,6 +162,13 @@ export default function MemberFinance() {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
   }, []);
 
+  useFocusEffect(useCallback(() => {
+    if (dialog || session?.offline) return;
+    const sub = AppState.addEventListener("change", state => {
+      if (state === "active") void load();
+    });
+    return () => sub.remove();
+  }, [dialog, load, session?.offline]));
   const send = useCallback(
     async (path: string, body: object, method?: "POST" | "PUT") => {
       if (!session) throw new Error("Vuelve a ingresar.");
@@ -229,6 +243,13 @@ export default function MemberFinance() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Tap accessibilityRole="button" accessibilityLabel="Volver a SOMA" onPress={()=>router.navigate("/socio")} style={{width:44,minHeight:48,justifyContent:"center",alignItems:"center"}}><Ionicons name="arrow-back" color="white" size={23}/></Tap>
           <Text accessibilityRole="header" style={[st.heading,{flex:1}]}>{tab === "loans" ? "Me deben" : tab === "interest" ? "Interés" : tab === "somaFund" ? "Fondos de SOMA" : "Mis finanzas"}</Text>
+          {session && data && <ModuleBell key={session.user.id} user={session.user.id} scope="personal" module="finance"
+            rows={alerts} synced={data === verified && !savedAt && !session.offline && !error}
+            visit={(page, category) => {
+              setMore(false);
+              selectTab(page === "loans" ? "loans" : "agenda");
+              if (category === "income" || category === "expense") filterAgenda(category);
+            }} />}
           {data && tab === "movements" ? (
             <Tap accessibilityRole="button" accessibilityLabel="Registrar movimiento" onPress={() => setDialog({ type: "movement", kind: "expense", account })}
               style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 48, paddingHorizontal: 8 }}>
@@ -257,6 +278,7 @@ export default function MemberFinance() {
             data={data}
             today={today}
             tab={tab}
+            agendaKind={agendaKind}
             onTab={selectTab}
             account={account}
             onAccount={setAccount}

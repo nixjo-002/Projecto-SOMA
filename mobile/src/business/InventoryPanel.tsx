@@ -67,6 +67,7 @@ export function Inventory(
   props: Props & {
     prepare: () => void;
     expiryOnly?: boolean;
+    restock?: boolean;
     initialOpening?: boolean; review?: boolean;
     resume: () => void;
     purchases: () => void;
@@ -104,7 +105,7 @@ export function Inventory(
       }}
     />
   );
-  const [mode, setMode] = useState<"lots" | "events" | "restock">("lots");
+  const [mode, setMode] = useState<"lots" | "events" | "restock">(props.restock ? "restock" : "lots");
   const [edit, setEdit] = useState<Lot | "buy" | null>(null);
   return (
     <>

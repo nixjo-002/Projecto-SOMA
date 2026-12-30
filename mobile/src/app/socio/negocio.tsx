@@ -1,3 +1,5 @@
+import { ModuleBell } from "../../member/ModuleBell";
+import { businessAlerts } from "../../member/moduleAlerts";
 import { useTabPreferences } from "../../components/TabPreferences";
 import { ordered } from "../../tabOrder";
 import { FirstAction, FirstProductAction } from "../../business/FirstAction";
@@ -34,7 +36,7 @@ import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
-import { BackHandler, Text, ActivityIndicator } from "react-native";
+import { AppState, BackHandler, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
 import { api, type Session } from "../../api";
@@ -58,6 +60,9 @@ function Business({ session }: { session: Session }) {
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
   const [data, setData] = useState<Workshop | null>(null);
+  const [inquiries, setInquiries] = useState<string[]>();
+  const alertDay = data?.stock.today ?? todayEcuador();
+  const alerts = useMemo(() => data ? businessAlerts(inquiries ? { ...data, inquiryIds: inquiries } : data, alertDay) : [], [data, inquiries, alertDay]);
   const [notice, setNotice] = useState<CollectionNotice>();
   const recorded = data && notice && collectionDetail(data, notice);
   useEffect(() => {
@@ -143,6 +148,7 @@ function Business({ session }: { session: Session }) {
         if (first === "more") toggleMenu(true);
         else setPage(first);
       }
+      setInquiries(undefined);
       setData(fresh);
       return fresh;
     } catch (e) {
@@ -159,6 +165,13 @@ function Business({ session }: { session: Session }) {
     }, [load]),
   );
 
+  useFocusEffect(useCallback(() => {
+    if (page !== "results" || edit || task || counter || starting || batch) return;
+    const sub = AppState.addEventListener("change", state => {
+      if (state === "active") void load();
+    });
+    return () => sub.remove();
+  }, [page, edit, task, counter, starting, batch, load]));
   const [optionsOpen, showOptions] = useState(false);
   const [teamOpen, showTeam] = useState(false);
   const active =
@@ -183,6 +196,8 @@ function Business({ session }: { session: Session }) {
       <Stack.Screen
         options={{
           headerShown: true,
+          headerRight: data ? () => <ModuleBell key={data.shop.id} user={session.user.id} scope={"shop-"+data.shop.id}
+            module="business" rows={alerts} synced={!loading && !error && !session.offline} visit={go} /> : undefined,
           title: page === "suppliers/orders" ? "Órdenes de compra" : section === "catalog" ? "Presencia digital" : (active?.[1] ?? "Mi negocio"),
           headerBackVisible: false,
           headerLeft: active
@@ -249,7 +264,7 @@ function Business({ session }: { session: Session }) {
               <BusinessHome configure={()=>showOptions(true)} sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
             )}
             {section === "cash" && data.cash && (
-              <CashPanel
+              <CashPanel key={page}
                 openOrder={(order) => setTask(order.cart ? { kind: "sale", cart: order.cart } : { kind: "detail", order })}
                 buy={() => setPage("purchases/new")}
                 showSummary={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
@@ -263,6 +278,7 @@ function Business({ session }: { session: Session }) {
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel
+                onRequests={setInquiries}
                 manageProducts={() => go("product")}
                 calendarSaved={setSavedDays}
                 archived={(id) =>
@@ -287,7 +303,7 @@ function Business({ session }: { session: Session }) {
               <Purchases updating={loading || !!error} sell={sellNow} edit={setEdit} data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
             )}
             {section === "stock" && data.stock.inventoryMode !== "off" && (
-              <Inventory key={page} review={page==="stock/review"} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
+              <Inventory key={page} restock={page === "stock/restock"} review={page==="stock/review"} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
             )}
             {section === "order" && (
               <Agenda
