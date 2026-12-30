@@ -32,6 +32,7 @@ import {
 
 const path = "manage/services";
 type Props = {
+  initialReview?: string;
   session: Session;
   onSessionEnd: () => void;
   onGroup: (slug: string) => void;
@@ -42,7 +43,8 @@ const date = (day: string) => day.split("-").reverse().join("/");
 const term = (n: number) => (n === 1 ? "1 mes" : n + " meses");
 const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo conectar con SOMA.");
 
-export default function NativeServices({ session, onSessionEnd, onGroup }: Props) {
+export default function NativeServices({ initialReview, session, onSessionEnd, onGroup }: Props) {
+  const wanted = useRef(initialReview);
   const [data, setData] = useState<Services>();
   const [loading, setLoading] = useState(true);
   const [error, fail] = useState("");
@@ -59,6 +61,12 @@ export default function NativeServices({ session, onSessionEnd, onGroup }: Props
       .then((result) => {
         if (!live) return;
         setData(result);
+        if (wanted.current) {
+          const review = result.pending.find((p) => p.id === wanted.current);
+          wanted.current = undefined;
+          if (review) select({ id: review.target, review });
+          else notify("Este comprobante ya se revisó.");
+        }
         fail("");
       })
       .catch((e) => {

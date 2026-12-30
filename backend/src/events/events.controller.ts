@@ -9,6 +9,12 @@ export class EventsController {
     constructor(private readonly eventsService: EventsService) { }
 
     @Roles('admin')
+    @Get('inbox')
+    inbox() {
+        return this.eventsService.inbox();
+    }
+
+    @Roles('admin')
     @GroupAdmin('read', groupParam('groupId'))
     @Get('group/:groupId')
     async listForGroup(@Param('groupId') groupId: string, @Query('period') period?: string) {

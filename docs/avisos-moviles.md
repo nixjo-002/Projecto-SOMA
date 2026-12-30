@@ -14,3 +14,14 @@ Sin configuración de Firebase, el teléfono compara la última actividad de cad
 4. Validar con una cuenta de pruebas en un entorno autorizado. Comprobar el permiso del sistema, la llegada en primer y segundo plano y con la app cerrada. Abrir el aviso, verificar el grupo y la sección, desactivar la categoría y repetir. Cambiar de sesión y verificar que el dispositivo anterior no recibe nuevos envíos.
 
 La cola agrupa por socio, operación y estado. Cada 15 segundos el servidor comprueba la sesión, la pertenencia al grupo y la vigencia del evento. El texto público omite nombres e importes. El toque se resuelve contra los grupos de la cuenta abierta. La entrega depende de Android y la conexión. El servidor reintenta hasta seis veces y descarta las entradas con más de 24 horas al procesar la cola.
+
+## Campana de administración de SOMA
+
+La sesión de administrador consulta una bandeja global de solo lectura al abrirla, al volver a primer plano y cada minuto mientras el panel está activo. No se consulta en segundo plano. Cada fila cuenta como una novedad, aunque represente varios movimientos. Marcarla como leída solo cambia el estado en ese teléfono.
+
+- Comprobantes muestra los casos abiertos con diagnóstico o procesamiento entre los 100 ingresos recientes. Al entrar se intenta abrir el más antiguo de esos pendientes, previa actualización de la lista.
+- Préstamos muestra las solicitudes pendientes por grupo con préstamos habilitados. Al entrar se abre la primera por fecha.
+- Servicios reúne comprobantes de altas y renovaciones pendientes de revisión.
+- Caja agrupa comprobantes registrados y entradas o salidas de liquidez creadas en las últimas 24 horas dentro del ciclo del grupo. Abre el historial del ciclo, que puede incluir otros movimientos.
+
+En Avisos del teléfono se puede activar cada categoría. La primera consulta crea la referencia para detectar novedades sin generar una notificación del sistema por el historial. La bandeja sigue disponible aunque se desactiven los avisos de Android.

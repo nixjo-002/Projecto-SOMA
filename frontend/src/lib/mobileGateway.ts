@@ -369,6 +369,11 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       }
       return json({ message: 'Operación no disponible.' }, 404);
     }
+    if (path === 'manage/inbox') {
+      if (claims.role !== 'admin') return json({ message: 'Solo para administración de SOMA.' }, 403);
+      if (request.method !== 'GET') return json({ message: 'Solo lectura.' }, 405);
+      return json(await upstream('/events/inbox'));
+    }
     if (path === 'notifications/device') {
       if (claims.role !== 'user') return json({ message: 'Solo para socios.' }, 403);
       if (request.method !== 'POST') return json({ message: 'Operación no disponible.' }, 405);

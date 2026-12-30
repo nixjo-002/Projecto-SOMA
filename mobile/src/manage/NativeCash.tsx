@@ -37,15 +37,16 @@ type Props = {
   onTools: (period?: string) => void;
   session: Session;
   slug: string;
+  initialMovements?: boolean;
   returnTo?: MovementSelection;
   remember: (selection?: MovementSelection) => void;
   onSessionEnd: () => void;
 };
 
 
-export default function NativeCash({ search, onTools, returnTo, remember, session, slug, onSessionEnd }: Props) {
+export default function NativeCash({ initialMovements, search, onTools, returnTo, remember, session, slug, onSessionEnd }: Props) {
   const [reload, reloadQueue] = useState(0);
-  const [movements, showMovements] = useState(!!returnTo);
+  const [movements, showMovements] = useState(!!returnTo || !!initialMovements);
   const [payment, pay] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [notice, notify] = useState("");

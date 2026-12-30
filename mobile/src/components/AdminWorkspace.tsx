@@ -1,3 +1,5 @@
+import { AdminInbox } from "../manage/AdminInbox";
+import { target as noticeTarget, type Notice } from "../manage/inbox";
 import { useTabPreferences } from "../components/TabPreferences";
 import { barOrder, ordered } from "../tabOrder";
 import { createTabReads, TabReads } from "../manage/tabReads";
@@ -81,7 +83,16 @@ export default function AdminWorkspace({
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
   const [reads] = useState(createTabReads);
+  const [jump, setJump] = useState<{notice: Notice; key: number}>();
+  const sequence = React.useRef(0);
+  function fromNotice(notice: Notice) {
+    const path = noticeTarget(notice);
+    if (!path) return;
+    navigate(path);
+    setJump({ notice, key: ++sequence.current });
+  }
   function navigate(path: string) {
+    setJump(undefined);
     if (samePanel(location, path)) { setMore(false); return; }
     if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
     reads.navigate(location?.group, location?.tab, path, session);
@@ -144,18 +155,19 @@ export default function AdminWorkspace({
         section={simulated ? "Simulación activa" : location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
         back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: () => navigate(backPath) } : undefined}
         members={loans && activeTab !== "overview" ? () => navigate(groupPath(slug!, "overview")) : undefined}
+        inbox={<AdminInbox key={session.sessionId} session={session} visit={fromNotice} />}
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
       {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
-      {nativeServices && <NativeServices key={session.sessionId} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
+      {nativeServices && <NativeServices initialReview={jump?.notice.topic === "services" ? jump.notice.first : undefined} key={session.sessionId + jump?.key} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
       {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
       {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       <TabReads.Provider value={reads}>
-        <GroupLists location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
+        <GroupLists inboxCash={jump?.notice.topic === "cash" ? jump.key : undefined} location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
       </TabReads.Provider>
       {nativeReceipts ? (
-        <NativeReceipts
+        <NativeReceipts key={jump?.key} initialReview={jump?.notice.topic === "receipts" ? jump.notice.first : undefined}
           session={session}
           refreshKey={0}
           onSessionEnd={onSessionEnd}

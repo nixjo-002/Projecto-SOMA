@@ -14,16 +14,6 @@ const remote = Constants.expoConfig?.extra?.groupPush === true;
 const key = "group-notices";
 const history = key + "-seen";
 const android = Platform.OS === "android";
-if (android)
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-
 async function read(user: string): Promise<Settings> {
   const raw = await readText(user, key);
   return raw ? JSON.parse(raw) : none;

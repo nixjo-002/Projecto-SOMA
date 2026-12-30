@@ -5,11 +5,12 @@ import { StyleSheet, Text, View } from "react-native";
 import { brand, control, display, space } from "../brand";
 import Tap from "./Tap";
 
-export function ManagementHeader({ title, section, back, members, menu, top = 0 }: {
+export function ManagementHeader({ title, section, back, members, inbox, menu, top = 0 }: {
   title: string;
   section: string;
   back?: { label: string; onPress: () => void };
   members?: () => void;
+  inbox?: React.ReactNode;
   menu?: () => void;
   top?: number;
 }) {
@@ -33,6 +34,7 @@ export function ManagementHeader({ title, section, back, members, menu, top = 0 
           <Ionicons name="people-outline" size={23} color={brand.surface} />
         </Tap>
       )}
+      {inbox}
       {menu && (
         <Tap accessibilityRole="button" accessibilityLabel="Abrir menú de gestión" onPress={menu} style={styles.control}>
           <Ionicons name="menu-outline" size={26} color={brand.surface} />

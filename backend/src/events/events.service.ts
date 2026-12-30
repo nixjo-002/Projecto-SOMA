@@ -1,3 +1,4 @@
+import { adminInboxSql } from './admin-inbox';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { fullNameSql } from '../common/member-name';
@@ -20,6 +21,10 @@ export interface GroupEvent {
 @Injectable()
 export class EventsService {
     constructor(private readonly db: DatabaseService) { }
+
+    async inbox() {
+        return (await this.db.query(adminInboxSql)).rows;
+    }
 
     async listForGroupPeriod(groupId: string, period: string): Promise<GroupEvent[]> {
         const [payments, notifications, deletions] = await Promise.all([

@@ -1,3 +1,4 @@
+import "../foregroundNotifications";
 import { SortableBar } from "./SortableBar";
 import { useTabPreferences } from "../components/TabPreferences";
 import { barOrder, ordered } from "../tabOrder";

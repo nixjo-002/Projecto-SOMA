@@ -1389,3 +1389,13 @@ it('vincula los avisos solo por POST con la sesión del socio', async () => {
   expect((await send(token())).status).toBe(200);
   expect(fetchMock).toHaveBeenLastCalledWith('/events/device',expect.objectContaining({method:'POST'}),token());
 });
+
+it('aísla la bandeja global de las cuentas de socios y rechaza escrituras', async () => {
+  fetchMock.mockImplementation(async () => Response.json([]));
+  const route = 'manage/inbox';
+  const get = (auth:string, method='GET') => mobileGateway(new Request(request(route,auth),{method}),route.split('/'));
+  expect((await get(token())).status).toBe(403);
+  expect((await get(token('admin','admin'),'POST')).status).toBe(405);
+  expect((await get(token('admin','admin'))).status).toBe(200);
+  expect(fetchMock).toHaveBeenLastCalledWith('/events/inbox',expect.anything(),token('admin','admin'));
+});

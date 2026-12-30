@@ -10,6 +10,7 @@ import { NativeSettings } from "./NativeSettings";
 import type { useNativeCash } from "./useNativeCash";
 
 type Props = {
+  inboxCash?: number;
   location: ReturnType<typeof managementLocation>;
   session: Session;
   cash: ReturnType<typeof useNativeCash>;
@@ -17,7 +18,7 @@ type Props = {
   end: () => void;
 };
 
-export function GroupLists({ location, session, cash, navigate, end }: Props) {
+export function GroupLists({ inboxCash, location, session, cash, navigate, end }: Props) {
   if (!location?.group) return null;
   const slug = location.group;
   const roster = nativeRoster(location);
@@ -26,7 +27,7 @@ export function GroupLists({ location, session, cash, navigate, end }: Props) {
     <Fragment key={scope}>
       <GroupTab cash>
         {cash.visible && (
-          <NativeCash session={session} slug={slug} search={cash.search}
+          <NativeCash key={inboxCash} initialMovements={!!inboxCash} session={session} slug={slug} search={cash.search}
             onTools={period => navigate(cashToolsPath(slug, period))}
             returnTo={cash.returnTo} remember={cash.remember} onSessionEnd={end} />
         )}
