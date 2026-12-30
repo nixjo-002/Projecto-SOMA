@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { field } from "../components/FieldInput";
 import { FineReceipt } from "../member/FineReceipt";
 import { FineLinks, LoanFine } from "../member/LoanFine";
-import { AdminPanel, AdminLoading, CashSummary } from "./AdminSummary";
+import { AdminLoading, CashSummary } from "./AdminSummary";
 import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
 import { readText } from "../offline/files";
@@ -49,7 +49,7 @@ type Props = {
 
 
 export default function NativeCash({ search, onTools, returnTo, remember, session, slug, refreshKey, onSessionEnd }: Props) {
-  const { data, savedAt, verified, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  const { data, savedAt, verified, checking, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
   const [reload, reloadQueue] = useState(0);
   const [movements, showMovements] = useState(!!returnTo);
   const [payment, pay] = useState<string | null>(null);
@@ -97,6 +97,8 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
       }} />
   );
   const t = data.totals;
+  // Mientras se valida la copia, reservar la barra evita desplazar la lista dos veces.
+  const checkingBalances = checking && !focused && !!t.members && !error;
   const months = data.months ?? [];
   const index = month ? months.indexOf(month) : -1;
   const filters = month ? [
@@ -172,7 +174,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
         />
       )}
       {!movements && message}
-      <AdminPanel>
+      <View style={st.screen}>
         <FlatList
           style={st.screen}
           ref={list}
@@ -188,7 +190,7 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
             <View>
-              <OfflineBanner savedAt={savedAt} manual />
+              {!checkingBalances && <OfflineBanner savedAt={savedAt} manual />}
               {error ? <Text style={st.error}>{error}</Text> : null}
               {!searching && <View style={st.tools}>
                 {!!months.length && (
@@ -306,14 +308,20 @@ export default function NativeCash({ search, onTools, returnTo, remember, sessio
           }
           renderItem={renderMember}
         />
-        {verified && !!t.members && !focused && (
+        {(verified || checkingBalances) && !!t.members && !focused && (
           <View style={st.payBar}>
-            <Tap accessibilityRole="button" style={st.startPayment} onPress={() => setChoosing(true)}>
-              <Text style={st.payTitle}>Registrar pago</Text>
-            </Tap>
+            {verified ? (
+              <Tap accessibilityRole="button" style={st.startPayment} onPress={() => setChoosing(true)}>
+                <Text style={st.payTitle}>Registrar pago</Text>
+              </Tap>
+            ) : (
+              <View style={[st.startPayment, { backgroundColor: brand.surface }]}>
+                <Text style={[st.payTitle, { color: brand.muted }]}>Verificando saldos…</Text>
+              </View>
+            )}
           </View>
         )}
-      </AdminPanel>
+      </View>
       {!movements && memberSheet}
     </>
   );

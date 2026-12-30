@@ -65,6 +65,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     setError("");
     refresh();
   };
-  return { refreshAfterWrite, data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
+  const checking = !session.offline && (refreshing || (!error && verifiedAt !== refreshKey));
+  return { checking, refreshAfterWrite, data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
 }
 

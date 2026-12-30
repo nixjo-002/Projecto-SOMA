@@ -1,3 +1,4 @@
+import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState } from "react";
 import {
@@ -247,58 +248,60 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
             )}
           </>
         )}
-        <Card style={st.gap}>
-          <Text style={s.label}>Caja por fecha de movimiento</Text>
-          <Amount label="Saldo inicial" value={summary.opening} />
-          <Amount label="Entradas" value={summary.income / 100} />
-          <Amount label="Salidas" value={summary.outflow / 100} />
-          <Amount label="Saldo final" value={summary.closing} />
-          {summary.transferred > 0 && (
-            <Text style={s.small}>
-              Se aplicaron {dollars(summary.transferred)} de ahorro sin entrada de efectivo.
-            </Text>
-          )}
-          {summary.lent > 0 && <Amount label="Prestado durante el período" value={summary.lent / 100} />}
-          {summary.capital > 0 && (
-            <Amount
-              label={
-                data.coverage.some((r) => r.type === "loan_payment")
-                  ? "Cuotas pendientes hoy"
-                  : "Capital pendiente hoy"
-              }
-              value={summary.capital / 100}
-            />
-          )}
-          {!annual && <GhostButton label="Ver movimientos del mes" onPress={startLedger} />}
-        </Card>
-        {tab === "entries" && (
-          <>
-            <Row style={{ gap: 10 }}>
-              <View style={st.fill}>
-                <GhostButton label="+ Ingreso" onPress={() => show("in")} />
-              </View>
-              <View style={st.fill}>
-                <GhostButton label="− Salida" onPress={() => show("out")} />
-              </View>
-            </Row>
-            <Action label="Por devolver y responsables" onPress={() => show("recovery")} />
-            <Action label="Historial de pagos" onPress={() => show("history")} />
-          </>
-        )}
-        {annual && (
-          <>
-            {data.after !== 0 && <Note>El saldo cambió en {money(data.after)} después de diciembre.</Note>}
-            <Action label="Resultados del grupo" onPress={() => show("summary")} />
-            {data.books && <Action label="Origen de los fondos" onPress={() => show("funding")} />}
-            {(data.loans || data.coverage.some((r) => r.type.startsWith("loan_"))) && (
-              <Action label="Simular intereses" onPress={() => show("simulation")} />
+        <AfterFirstFrame>
+          <Card style={st.gap}>
+            <Text style={s.label}>Caja por fecha de movimiento</Text>
+            <Amount label="Saldo inicial" value={summary.opening} />
+            <Amount label="Entradas" value={summary.income / 100} />
+            <Amount label="Salidas" value={summary.outflow / 100} />
+            <Amount label="Saldo final" value={summary.closing} />
+            {summary.transferred > 0 && (
+              <Text style={s.small}>
+                Se aplicaron {dollars(summary.transferred)} de ahorro sin entrada de efectivo.
+              </Text>
             )}
-            <Action
-              label={"Cierre del ciclo " + data.year}
-              onPress={() => navigate(groupPath(slug, "reportes") + "&view=closeout")}
-            />
-          </>
-        )}
+            {summary.lent > 0 && <Amount label="Prestado durante el período" value={summary.lent / 100} />}
+            {summary.capital > 0 && (
+              <Amount
+                label={
+                  data.coverage.some((r) => r.type === "loan_payment")
+                    ? "Cuotas pendientes hoy"
+                    : "Capital pendiente hoy"
+                }
+                value={summary.capital / 100}
+              />
+            )}
+            {!annual && <GhostButton label="Ver movimientos del mes" onPress={startLedger} />}
+          </Card>
+          {tab === "entries" && (
+            <>
+              <Row style={{ gap: 10 }}>
+                <View style={st.fill}>
+                  <GhostButton label="+ Ingreso" onPress={() => show("in")} />
+                </View>
+                <View style={st.fill}>
+                  <GhostButton label="− Salida" onPress={() => show("out")} />
+                </View>
+              </Row>
+              <Action label="Por devolver y responsables" onPress={() => show("recovery")} />
+              <Action label="Historial de pagos" onPress={() => show("history")} />
+            </>
+          )}
+          {annual && (
+            <>
+              {data.after !== 0 && <Note>El saldo cambió en {money(data.after)} después de diciembre.</Note>}
+              <Action label="Resultados del grupo" onPress={() => show("summary")} />
+              {data.books && <Action label="Origen de los fondos" onPress={() => show("funding")} />}
+              {(data.loans || data.coverage.some((r) => r.type.startsWith("loan_"))) && (
+                <Action label="Simular intereses" onPress={() => show("simulation")} />
+              )}
+              <Action
+                label={"Cierre del ciclo " + data.year}
+                onPress={() => navigate(groupPath(slug, "reportes") + "&view=closeout")}
+              />
+            </>
+          )}
+        </AfterFirstFrame>
       </ScrollView>
       {panel === "management" && admin && (
         <Sheet visible fullHeight title="Gestión" subtitle={annual ? period : periodName(period)} onClose={close}>
