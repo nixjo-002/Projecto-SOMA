@@ -1,9 +1,10 @@
-import { Activity, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Activity, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Keyboard, StyleSheet, View } from "react-native";
 import { brand } from "../brand";
 
 const Visit = createContext({
   number: 0,
+  isVisible: (): boolean => true,
   keep: (_allowed: boolean) => {},
   finish: () => {},
 });
@@ -35,8 +36,13 @@ function Checking() {
   );
 }
 
-export function GroupTab({ children, cash = false }: { children: ReactNode; cash?: boolean }) {
+export function GroupTab({ children, cash = false, warm = false }: { children: ReactNode; cash?: boolean; warm?: boolean }) {
   const active = !!children;
+  const visible = useRef(active);
+  useLayoutEffect(() => {
+    if (visible.current && !active && (cash || warm)) Keyboard.dismiss();
+    visible.current = active;
+  }, [active, cash, warm]);
   const [keep, setKeep] = useState(false);
   const [last, setLast] = useState({ active, number: 0 });
   const [confirmed, confirm] = useState(0);
@@ -45,31 +51,40 @@ export function GroupTab({ children, cash = false }: { children: ReactNode; cash
   }
   const visit = useMemo(() => ({
     number: last.number,
+    isVisible: () => visible.current,
     keep: setKeep,
     finish: () => confirm(last.number),
   }), [last.number]);
 
   if (!active && !keep) return null;
   // Caja ya identifica su copia y bloquea los cobros hasta verificarla.
-  const checking = !cash && confirmed !== visit.number;
+  const checking = !cash && confirmed !== last.number;
+  const content = (
+    <Content>
+      {active && (
+        <Visit.Provider value={visit}>
+          <View style={styles.body} pointerEvents={checking ? "none" : "auto"}
+            accessibilityElementsHidden={checking} importantForAccessibility={checking ? "no-hide-descendants" : "auto"}>
+            {children}
+          </View>
+          {checking && <Checking />}
+        </Visit.Provider>
+      )}
+    </Content>
+  );
+  if (!cash && !warm) return <Activity mode={active ? "visible" : "hidden"}>{content}</Activity>;
+  // Mantener el tamaño evita reconstruir las listas virtualizadas en cada visita.
   return (
-    <Activity mode={active ? "visible" : "hidden"}>
-      <Content>
-        {active && (
-          <Visit.Provider value={visit}>
-            <View style={styles.body} pointerEvents={checking ? "none" : "auto"}
-              accessibilityElementsHidden={checking} importantForAccessibility={checking ? "no-hide-descendants" : "auto"}>
-              {children}
-            </View>
-            {checking && <Checking />}
-          </Visit.Provider>
-        )}
-      </Content>
-    </Activity>
+    <View collapsable={false} style={active ? styles.body : styles.hidden}
+      pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+      {content}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
   indicator: { alignSelf: "center", marginTop: 8, padding: 8, borderRadius: 20, backgroundColor: "white" },
 });

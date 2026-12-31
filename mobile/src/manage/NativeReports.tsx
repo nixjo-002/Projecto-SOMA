@@ -82,13 +82,13 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     notify(msg);
     void forgetCash(session.user.id, slug).catch(() => undefined);
   };
+  const visit = useGroupTab(!panel && !member && !paying);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") retry(i => i + 1);
+      if (state === "active" && visit.isVisible()) retry(i => i + 1);
     });
     return () => sub.remove();
-  }, []);
-  const visit = useGroupTab(!panel && !member && !paying);
+  }, [visit]);
   useEffect(() => {
     let live = true;
     read<Report>(path + "summary", session)

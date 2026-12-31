@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { View } from "react-native";
 import type { Session } from "../api";
 import { cashToolsPath, type managementLocation, nativePortfolioSlug, nativeReportSlug, nativeRoster, nativeSettings } from "../management";
 import { GroupTab } from "./GroupTab";
@@ -23,8 +23,11 @@ export function GroupLists({ inboxCash, location, session, cash, navigate, end }
   const slug = location.group;
   const roster = nativeRoster(location);
   const scope = JSON.stringify([session.user.id, session.sessionId, slug]);
+  const reports = nativeReportSlug(location);
+  const portfolio = nativePortfolioSlug(location);
+  const main = cash.visible || !!reports || !!portfolio;
   return (
-    <Fragment key={scope}>
+    <View key={scope} style={main || nativeSettings(location) || roster ? { flex: 1 } : { display: "none" }}>
       <GroupTab cash>
         {cash.visible && (
           <NativeCash key={inboxCash} initialMovements={!!inboxCash} session={session} slug={slug} search={cash.search}
@@ -38,12 +41,12 @@ export function GroupLists({ inboxCash, location, session, cash, navigate, end }
       <GroupTab>
         {roster && <NativeRoster key={location.path} session={session} target={roster} navigate={navigate} end={end} />}
       </GroupTab>
-      <GroupTab>
-        {nativeReportSlug(location) && <NativeReports session={session} slug={slug} navigate={navigate} end={end} />}
+      <GroupTab warm>
+        {reports && <NativeReports session={session} slug={slug} navigate={navigate} end={end} />}
       </GroupTab>
-      <GroupTab>
-        {nativePortfolioSlug(location) && <NativePortfolio key={location.path} session={session} slug={slug} review={location.review} end={end} />}
+      <GroupTab warm>
+        {portfolio && <NativePortfolio key={location.path} session={session} slug={slug} review={location.review} end={end} />}
       </GroupTab>
-    </Fragment>
+    </View>
   );
 }
