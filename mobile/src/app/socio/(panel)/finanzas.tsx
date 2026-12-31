@@ -114,15 +114,15 @@ export default function MemberFinance() {
   };
 
   const load = useCallback(
-    async (manual = false, depositId?: string) => {
+    async (reason: "focus" | "pull" | "saved" = "focus", depositId?: string) => {
       if (!session) return;
       const id = ++generation.current;
       const active = () => generation.current === id;
-      setRefreshing(manual);
+      setRefreshing(reason === "pull");
       try {
-        if (manual) await syncNow();
+        if (reason === "pull") await syncNow();
         if (!active()) return;
-        const result = await loadPersonalMonth(session, month, manual, active, (value, timestamp) => {
+        const result = await loadPersonalMonth(session, month, reason !== "focus", active, (value, timestamp) => {
           setData(value);
           setSavedAt(timestamp);
         });
@@ -223,7 +223,8 @@ export default function MemberFinance() {
     setNotice(wasQueued ? "Sin internet: quedó guardado en el celular y se enviará solo al volver la conexión." : message);
     const saved = savedMovement.current;
     savedMovement.current = null;
-    if (saved) {
+    const current = saved?.occurredOn.slice(0, 7) ?? month;
+    if (saved && current !== month && !wasQueued) {
       setAccount(saved.account ?? "bank");
       selectTab("movements");
     }
@@ -235,9 +236,8 @@ export default function MemberFinance() {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(""), 3500);
     // Una corrección conserva el mes. Un registro manual abre la fecha elegida.
-    const current = saved?.occurredOn.slice(0, 7) ?? (dialog?.type === "void" ? month : today.slice(0, 7));
     if (month !== current) selectMonth(current);
-    else void load(true, deposit ? dialog.goal.id : undefined);
+    else void load("saved", deposit ? dialog.goal.id : undefined);
   };
 
   return (
@@ -254,7 +254,7 @@ export default function MemberFinance() {
               if (category === "income" || category === "expense") filterAgenda(category);
             }} />}
       />
-      <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load(true)}>
+      <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}>
         {typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
         )}

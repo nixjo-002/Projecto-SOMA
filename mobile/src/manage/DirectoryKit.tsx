@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useState, useRef } from "react";
 import { Text, View, ActivityIndicator } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Tap from "../components/Tap";
@@ -10,34 +11,12 @@ import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
 export type Access = { session: Session; end: () => void };
 const root = "manage/directory/";
 export function useDirectory<T>({ session, end }: Access, action: string) {
-  const [data, set] = useState<T>();
-  const [error, fail] = useState("");
-  const [attempt, retry] = useState(0);
-  const [finish] = useState(() => end);
-  useEffect(() => {
-    let live = true;
-    if (!action) return;
-    api<T>(root + action, session)
-      .then((r) => {
-        if (live) set(r);
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (e instanceof ApiError && e.status === 401) finish();
-        else fail(e.message || "No se pudo consultar.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [action, session, attempt, finish]);
-  function refresh() {
-    fail("");
-    set(undefined);
-    retry((n) => n + 1);
-  }
+  const { data, error, refresh: load, pulling, blocked } = usePanelRead<T>(session, action ? root + action : "", end);
+  const refresh = () => load();
   return {
     data,
-    refresh,
+    refresh, pulling, blocked,
+    afterSave: () => load("saved"),
     loading: error ? (
       <>
         <FormError text={error} />

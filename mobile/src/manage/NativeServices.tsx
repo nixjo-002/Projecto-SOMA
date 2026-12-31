@@ -1,3 +1,4 @@
+import { usePanelRead } from "./usePanelRead";
 import { Host, Switch } from "@expo/ui";
 import { nextServiceCheck } from "../member/subscriptionSchedule";
 import { WebOption } from "../components/WebOption";
@@ -70,42 +71,20 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "No se pudo co
 
 export default function NativeServices({ initialReview, session, onSessionEnd, onGroup }: Props) {
   const wanted = useRef(initialReview);
-  const [data, setData] = useState<Services>();
-  const [loading, setLoading] = useState(true);
-  const [error, fail] = useState("");
+  const { data, error, pulling, busy: loading, blocked, refresh } = usePanelRead<Services>(session, path, onSessionEnd);
   const [notice, notify] = useState("");
   const [tab, change] = useState<Tab>("users");
   const [month, chooseMonth] = useState("");
   const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
-  const [revision, refresh] = useState(0);
   useEffect(() => {
-    let live = true;
-    api<Services>(path, session)
-      .then((result) => {
-        if (!live) return;
-        setData(result);
-        if (wanted.current) {
-          const review = result.pending.find((p) => p.id === wanted.current);
-          wanted.current = undefined;
-          if (review) select({ id: review.target, review });
-          else notify("Este comprobante ya se revisó.");
-        }
-        fail("");
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (sessionEndMessage(e)) onSessionEnd();
-        else fail(message(e));
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [session, onSessionEnd, revision]);
+    if (!data || !wanted.current) return;
+    const review = data.pending.find(p => p.id === wanted.current);
+    wanted.current = undefined;
+    if (review) select({ id: review.target, review });
+    else notify("Este comprobante ya se revisó.");
+  }, [data]);
   // Keep an open form stable. The API revalidates its date and version on submission.
   useEffect(() => {
     if (selected || editing || instructions) return;
@@ -115,7 +94,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
       if (AppState.currentState !== "active") return;
       timer = setTimeout(
         () => {
-          refresh((previous) => previous + 1);
+          refresh("background");
           schedule();
         },
         nextServiceCheck(Date.now(), false),
@@ -123,18 +102,15 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
     }
     schedule();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh((previous) => previous + 1);
+      if (state === "active") refresh("background");
       schedule();
     });
     return () => {
       clearTimeout(timer);
       sub.remove();
     };
-  }, [selected, editing, instructions]);
-  function load() {
-    setLoading(true);
-    refresh((previous) => previous + 1);
-  }
+  }, [selected, editing, instructions, refresh]);
+  const load = () => refresh();
   if (!data)
     return loading ? (
       <ActivityIndicator style={{ flex: 1 }} color={brand.forest} />
@@ -146,7 +122,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
       </Card>
     );
   const open = (id: string, review?: Review) => {
-    if (!loading) {
+    if (!loading && !blocked) {
       notify("");
       select({ id, review });
     }
@@ -168,7 +144,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
       <ScrollView
         key={tab}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={load} />}
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingBottom: 32,
@@ -180,13 +156,16 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
             {notice}
           </Text>
         )}
-        {!!error && <FormError text={"No se pudo actualizar. " + error} />}
+        {!!error && <>
+          <FormError text={"No se pudo actualizar. " + error} />
+          <GhostButton label="Reintentar" onPress={load} />
+        </>}
         {tab === "collections" ? (
           <Collections month={month} choose={chooseMonth} data={data} open={open} onGroup={onGroup} />
         ) : tab === "plans" ? (
           <ServicePlans
             data={data}
-            loading={loading}
+            loading={loading || blocked}
             configure={configure}
             instructions={() => editInstructions(true)}
           />
@@ -203,8 +182,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
           done={() => {
             editInstructions(false);
             notify("Instrucciones de pago actualizadas.");
-            setData(undefined);
-            load();
+            refresh("saved");
           }}
         />
       )}
@@ -220,8 +198,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
           done={() => {
             notify("Condiciones actualizadas · " + editing.title);
             configure(undefined);
-            setData(undefined);
-            load();
+            refresh("saved");
           }}
         />
       )}
@@ -238,8 +215,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
           done={(msg) => {
             select(undefined);
             notify(msg);
-            setData(undefined);
-            void load();
+            refresh("saved");
           }}
         />
       )}

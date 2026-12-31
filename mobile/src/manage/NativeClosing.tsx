@@ -29,6 +29,8 @@ export function NativeClosing({
   const [day, cut] = useState("");
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
+  const [confirmed, confirmRead] = useState(-1);
+  const checking = confirmed !== attempt;
   const [notice, tell] = useState("");
   const [stack, push] = useState(["main"]);
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
@@ -38,7 +40,7 @@ export function NativeClosing({
   const scroll = useRef<ScrollView>(null);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [page, attempt]);
+  }, [page]);
   const go = (next: string) => {
     fail("");
     tell("");
@@ -46,7 +48,6 @@ export function NativeClosing({
   };
   const refresh = () => {
     fail("");
-    set(undefined);
     push(["main"]);
     retry((n) => n + 1);
   };
@@ -54,10 +55,13 @@ export function NativeClosing({
     let live = true;
     api<Annual | Individual>(root + (id ? "member" : "annual"), session, { id, day })
       .then((r) => {
-        if (live) set(r);
+        if (!live) return;
+        set(r);
+        confirmRead(attempt);
       })
       .catch((e) => {
         if (!live) return;
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) set(undefined);
         if (e instanceof ApiError && e.status === 401) finish();
         else fail(e.message || "No se pudo consultar el saldo.");
       });
@@ -66,7 +70,7 @@ export function NativeClosing({
     };
   }, [root, id, day, session, attempt, finish]);
   function call<T>(action: string, body: object, receive: (r: T) => void) {
-    if (lock.current) return;
+    if (lock.current || checking) return;
     lock.current = true;
     wait(true);
     fail("");
@@ -131,16 +135,16 @@ export function NativeClosing({
       onBack={stack.length > 1 ? () => go("back") : undefined}
       onClose={close}
       footer={
-        busy || error ? (
+        busy || error || (checking && data) ? (
           <>
-            {busy && <ActivityIndicator color={brand.forest} />}
+            {(busy || (checking && !error)) && <ActivityIndicator color={brand.forest} />}
             {!!error && (
               <>
                 <FormError text={error} />
                 <GhostButton
                   label="Volver a consultar"
                   onPress={() => {
-                    if (!data) cut("");
+                    if (checking) cut("");
                     refresh();
                   }}
                 />
@@ -152,11 +156,11 @@ export function NativeClosing({
     >
       {!!notice && <Note>{notice}</Note>}
       {!data && !error && <ActivityIndicator color={brand.forest} />}
-      <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 14 }}>
+      <View pointerEvents={busy || checking ? "none" : "auto"} style={{ gap: 14 }}>
         {data &&
           ("name" in data ? (
             <IndividualClosing
-              key={attempt}
+              key={confirmed}
               data={data}
               id={id!}
               flow={flow}
@@ -166,7 +170,7 @@ export function NativeClosing({
               }}
             />
           ) : (
-            <AnnualClosing key={attempt} data={data} flow={flow} />
+            <AnnualClosing key={confirmed} data={data} flow={flow} />
           ))}
       </View>
       <SomaDialog spec={dialog} onClose={() => ask(null)} />

@@ -42,7 +42,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
       }
     } catch (err) {
       if (!active()) return;
-      if (err instanceof ApiError && err.status === 403) setValue(null);
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) setValue(null);
       if (err instanceof ApiError && err.status === 401) onSessionEnd();
       else setError(err instanceof Error ? err.message : "No se pudo cargar la información.");
     } finally {
@@ -60,10 +60,10 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     void load();
   };
   const refreshAfterWrite = () => {
-    setValue(null);
+    // Mantener la lista y su posición. Solo una lectura nueva habilita los cobros.
     setVerifiedAt(null);
     setError("");
-    refresh();
+    void load();
   };
   const checking = !session.offline && (refreshing || (!error && verifiedAt !== refreshKey));
   return { checking, refreshAfterWrite, data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };

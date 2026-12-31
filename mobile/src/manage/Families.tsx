@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { type Session } from "../api";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
 import { Card, s, Divider } from "../member/ui";
@@ -23,30 +24,13 @@ export function Families({
   end: () => void;
 }) {
   const path = "manage/groups/" + slug + "/roster/";
-  const [data, set] = useState<Directory>();
+  const { data, refresh, error, blocked } = usePanelRead<Directory>(session, path + "families", end);
   const [tab, pick] = useState("home");
   const [query, search] = useState("");
-  const [attempt, retry] = useState(0);
-  const [error, fail] = useState("");
   const [notice, tell] = useState("");
   const [active, expand] = useState("");
   const [edit, open] = useState<{ p: Member; action: Action }>();
   const admin = session.role === "admin";
-  useEffect(() => {
-    let live = true;
-    api<Directory>(path + "families", session)
-      .then((d) => {
-        if (live) set(d);
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      live = false;
-    };
-  }, [attempt, session, path, end]);
   if (edit && data)
     return (
       <RosterSheet
@@ -62,8 +46,7 @@ export function Families({
         done={(msg) => {
           tell(msg);
           open(undefined);
-          set(undefined);
-          retry((n) => n + 1);
+          refresh("saved");
         }}
       />
     );
@@ -92,18 +75,11 @@ export function Families({
     );
   return (
     <Sheet visible fullHeight title="Familias y avales" onClose={close} pageKey={tab}>
-      {!!error ? (
-        <>
-          <FormError text={error} />
-          <GhostButton
-            label="Reintentar"
-            onPress={() => {
-              fail("");
-              retry((n) => n + 1);
-            }}
-          />
-        </>
-      ) : !data ? (
+      {!!error && <>
+        <FormError text={error} />
+        <GhostButton label="Reintentar" onPress={() => refresh()} />
+      </>}
+      {!data ? (error ? null :
         <ActivityIndicator />
       ) : (
         <>
@@ -144,7 +120,7 @@ export function Families({
                 const suggestion = names.get(p.suggestion ?? "");
                 const linked = people.filter((x) => (family ? x.head === p.id : x.guarantor === p.id));
                 const action = (label: string, key: Action) => (
-                  <GhostButton label={label} onPress={() => open({ p, action: key })} />
+                  <GhostButton disabled={blocked} label={label} onPress={() => open({ p, action: key })} />
                 );
                 return (
                   <View key={p.id} style={{ gap: 8 }}>

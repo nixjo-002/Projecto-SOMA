@@ -1,3 +1,4 @@
+import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
 import { ordered } from "../tabOrder";
 import { useState, useEffect, useRef } from "react";
@@ -28,42 +29,18 @@ type Profile = { id: string; name: string; balance: number; since: string };
 type Dashboard = MyFinance & { ownerName: string; interest?: InterestDetails };
 type Props = Access & { navigate: (path: string) => void };
 function useAccountData<T>(props: Access, path: string) {
-  const [data, display] = useState<T>();
-  const [error, fail] = useState("");
-  const [attempt, retry] = useState(0);
-  const [end] = useState(() => props.end);
-  const { session } = props;
-  useEffect(() => {
-    let live = true;
-    api<T>(path, session)
-      .then((r) => {
-        if (live) display(r);
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message || "No se pudo consultar la cuenta.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [session, end, path, attempt]);
-  function refresh() {
-    display(undefined);
-    fail("");
-    retry((v) => v + 1);
-  }
+  const panel = usePanelRead<T>(props.session, path, props.end);
+  const refresh = () => panel.refresh();
+  const feedback = panel.error ? (
+    <>
+      <FormError text={panel.error} />
+      <GhostButton label="Reintentar" onPress={refresh} />
+    </>
+  ) : null;
   return {
-    data,
-    refresh,
-    loading: error ? (
-      <>
-        <FormError text={error} />
-        <GhostButton label="Reintentar" onPress={refresh} />
-      </>
-    ) : (
-      <ActivityIndicator color={brand.forest} />
-    ),
+    ...panel, feedback, refresh,
+    afterSave: () => panel.refresh("saved"),
+    loading: feedback ?? <ActivityIndicator color={brand.forest} />,
   };
 }
 export type ManagedShop = { id: string; name: string; shop: string | null; web: boolean };
@@ -92,7 +69,7 @@ export function PersonalList(props: DirectoryProps) {
 
 function AccountList(props: DirectoryProps) {
   const business = props.area === "business";
-  const { data, loading, refresh } = useAccountData<(Profile | ManagedShop)[]>(
+  const { data, loading, refresh, pulling, feedback } = useAccountData<(Profile | ManagedShop)[]>(
     props,
     business ? "manage/business" : personalRoot,
   );
@@ -106,11 +83,12 @@ function AccountList(props: DirectoryProps) {
         onChangeText={search}
         placeholder={business ? "Buscar negocio o titular" : "Buscar por nombre o apellido"}
       />
+      {feedback}
       <FlatList
         data={rows}
         keyExtractor={(p) => p.id}
         keyboardShouldPersistTaps="handled"
-        refreshing={false}
+        refreshing={pulling}
         onRefresh={refresh}
         ItemSeparatorComponent={Divider}
         ListEmptyComponent={
@@ -148,7 +126,7 @@ function AccountList(props: DirectoryProps) {
 export function PersonalDetail(props: Props & { id: string }) {
   const [month, change] = useState(todayEcuador().slice(0, 7));
   const root = personalRoot + "/" + props.id;
-  const { data, refresh, loading } = useAccountData<Dashboard>(props, root + "?month=" + month);
+  const { data, refresh, loading, pulling, afterSave, feedback, blocked } = useAccountData<Dashboard>(props, root + "?month=" + month);
   const { orders } = useTabPreferences();
   const [first] = ordered(
     financeTabs.map((item) => item.id),
@@ -179,11 +157,18 @@ export function PersonalDetail(props: Props & { id: string }) {
     });
     return () => listener.remove();
   });
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => tell(""), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   function start(form: Dialog) {
+    if (blocked && form.type !== "movement") return;
     key.current = requestId();
     open(form);
   }
   async function request(path: string, body?: object, method?: "POST" | "PUT" | "DELETE") {
+    if (blocked && body && path !== "transactions") throw Error("Actualiza los saldos antes de continuar.");
     if (body && lock.current) throw Error("Ya hay una operación en curso.");
     if (body) lock.current = true;
     try {
@@ -194,9 +179,14 @@ export function PersonalDetail(props: Props & { id: string }) {
         method,
       );
       if (path === "transactions" && body) {
-        choose("account" in body && body.account === "cash" ? "cash" : "bank");
-        if ("occurredOn" in body && typeof body.occurredOn === "string") change(body.occurredOn.slice(0, 7));
-        go("movements");
+        if ("occurredOn" in body && typeof body.occurredOn === "string") {
+          const next = body.occurredOn.slice(0, 7);
+          if (next !== month) {
+            choose("account" in body && body.account === "cash" ? "cash" : "bank");
+            change(next);
+            go("movements");
+          }
+        }
       }
       return result;
     } catch (e) {
@@ -209,7 +199,7 @@ export function PersonalDetail(props: Props & { id: string }) {
   function done(message: string) {
     open(null);
     tell(message);
-    refresh();
+    afterSave();
   }
   if (!data)
     return <View style={{ flex: 1, justifyContent: "center", padding: 18, gap: 14 }}>{loading}</View>;
@@ -221,15 +211,17 @@ export function PersonalDetail(props: Props & { id: string }) {
         >
           {data.ownerName}
         </Text>
+        {blocked && !feedback && <ActivityIndicator style={{ position: "absolute", top: 9, right: 16 }} size="small" color={brand.forest} />}
         <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={go} />
         <Screen
+          refreshing={pulling}
           scrollRef={scroll}
           onRefresh={() => {
             tell("");
             refresh();
           }}
         >
-          {!!notice && <Note>{notice}</Note>}
+          {feedback}
           {tab === "interest" && data.interest && (
             <PersonalInterest manageHolidays hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund} interest={data.interest} today={today} request={request} done={done} />
           )}
@@ -244,13 +236,17 @@ export function PersonalDetail(props: Props & { id: string }) {
             onAccount={choose}
             open={start}
             onMonth={(delta) => {
-              refresh();
               change(shiftPeriod(month, delta));
               filter(ALL_MOVES);
               tell("");
             }}
           />
         </Screen>
+        {!!notice && !feedback && (
+          <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 18, right: 18, backgroundColor: brand.surface, borderRadius: 14 }}>
+            <Note>{notice}</Note>
+          </View>
+        )}
         {dialog && (
           <FinanceDialog
             dialog={dialog}

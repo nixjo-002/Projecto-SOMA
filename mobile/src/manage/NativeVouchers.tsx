@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { type Session } from "../api";
 import { brand, typography } from "../brand";
 import Tap from "../components/Tap";
 import { GhostButton, FormError, Sheet, TextBox } from "../member/finance/kit";
@@ -20,42 +21,21 @@ const title = (row: Voucher) => row.names.join(" · ") || row.origin || "Pago si
 const info = (row: Voucher) => [row.bank, row.reference && "Ref. " + row.reference].filter(Boolean).join(" · ");
 
 export function NativeVouchers({ session, slug, end }: Props) {
-  const [rows, show] = useState<Voucher[]>();
-  const [error, fail] = useState("");
   const [query, search] = useState("");
   const [month, setMonth] = useState(0);
   const [choosing, choose] = useState(false);
   const [selected, select] = useState<Voucher>();
-  const [attempt, retry] = useState(0);
   const [message, notify] = useState("");
-  const refresh = () => {
-    fail("");
-    show(undefined);
-    retry((n) => n + 1);
-  };
+  const suffix = month ? "/" + String(month).padStart(2, "0") : "";
+  const { data: rows, error, refresh, pulling, blocked } = usePanelRead<Voucher[]>(
+    session, "manage/groups/" + slug + "/vouchers" + suffix, end,
+  );
   function pick(next: number) {
     choose(false);
     if (next === month) return;
     notify("");
     setMonth(next);
-    refresh();
   }
-  useEffect(() => {
-    let active = true;
-    const suffix = month ? "/" + String(month).padStart(2, "0") : "";
-    api<Voucher[]>("manage/groups/" + slug + "/vouchers" + suffix, session)
-      .then((data) => {
-        if (active) show(data);
-      })
-      .catch((e) => {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [session, slug, end, attempt, month]);
   const index = useMemo(() => rows?.map(voucherIndex), [rows]);
   const results = useMemo(
     () => (query.trim() && index ? rows?.filter((_, i) => matchesVoucher(index[i], query)) : rows),
@@ -124,15 +104,15 @@ export function NativeVouchers({ session, slug, end }: Props) {
         keyboardDismissMode="on-drag"
         keyExtractor={(row) => row.id}
         contentContainerStyle={st.list}
-        onRefresh={refresh}
-        refreshing={false}
-        ListEmptyComponent={
-          error ? (
+        onRefresh={() => refresh()}
+        refreshing={pulling}
+        ListHeaderComponent={error ? (
             <>
               <FormError text={error} />
-              <GhostButton label="Reintentar" onPress={refresh} />
+              <GhostButton label="Reintentar" onPress={() => refresh()} />
             </>
-          ) : !rows ? (
+          ) : null}
+        ListEmptyComponent={error ? null : !rows ? (
             <ActivityIndicator color={brand.forest} />
           ) : (
             <Text style={typography.body}>
@@ -147,6 +127,7 @@ export function NativeVouchers({ session, slug, end }: Props) {
         renderItem={({ item }) => (
           <Tap
             accessibilityRole="button"
+            disabled={blocked}
             style={st.item}
             onPress={() => {
               notify("");
@@ -184,7 +165,7 @@ export function NativeVouchers({ session, slug, end }: Props) {
             select(undefined);
             notify("Pago anulado");
             void forgetCash(session.user.id, slug).catch(() => undefined);
-            refresh();
+            refresh("saved");
           }}
         />
       )}

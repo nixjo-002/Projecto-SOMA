@@ -44,7 +44,7 @@ export function NativeUsers(props: Access) {
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
         keyboardShouldPersistTaps="handled"
-        refreshing={false}
+        refreshing={directory.pulling || petitions.pulling}
         onRefresh={refresh}
         data={rows}
         keyExtractor={(u) => u.id}
@@ -61,7 +61,7 @@ export function NativeUsers(props: Access) {
                     title={people.find((x) => x.id === r.userId)?.name || r.name || "Solicitud"}
                     sub={r.title}
                     icon={r.closure ? "person-remove-outline" : "create-outline"}
-                    onPress={() => open({ request: r })}
+                    onPress={() => !petitions.blocked && open({ request: r })}
                   />
                 ))}
               </Card>
@@ -105,7 +105,7 @@ export function NativeUsers(props: Access) {
                 .filter(Boolean)
                 .join(" · ")}
               checked={multi ? selected.includes(u.id) : undefined}
-              onPress={() => (multi ? choose(toggle(selected, u.id)) : open({ person: u }))}
+              onPress={() => !directory.blocked && (multi ? choose(toggle(selected, u.id)) : open({ person: u }))}
             />
           </View>
         )}
@@ -114,7 +114,7 @@ export function NativeUsers(props: Access) {
         <View style={{ padding: 12 }}>
           <PrimaryButton
             label={"Revisar selección · " + batch.length}
-            disabled={!batch.length}
+            disabled={!batch.length || directory.blocked}
             onPress={() => open({ batch })}
           />
         </View>
@@ -128,7 +128,9 @@ export function NativeUsers(props: Access) {
           done={(msg) => {
             open(undefined);
             tell(msg);
-            refresh();
+            reset();
+            directory.afterSave();
+            petitions.afterSave();
           }}
         />
       )}

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
@@ -49,8 +50,7 @@ const owed = (lines: Line[]) => lines.reduce((sum, l) => sum + pending(l), 0);
 const received = (lines: Line[]) => lines.reduce((sum, l) => sum + l.paid + l.finePaid, 0);
 export function GroupActivities({ session, slug, end }: { session: Session; slug: string; end: () => void }) {
   const path = "manage/groups/" + slug + "/activity/";
-  const [data, set] = useState<Data>();
-  const [attempt, retry] = useState(0);
+  const { data, refresh: reload, error: readError, blocked, busy: reading } = usePanelRead<Data>(session, path + "list", end);
   const [error, fail] = useState("");
   const [message, notify] = useState("");
   const [creating, create] = useState(false);
@@ -72,8 +72,7 @@ export function GroupActivities({ session, slug, end }: { session: Session; slug
   };
   const refresh = () => {
     close();
-    set(undefined);
-    retry((i) => i + 1);
+    reload("saved");
   };
   const changed = (text: string) => {
     void forgetCash(session.user.id, slug).catch(() => undefined);
@@ -81,25 +80,10 @@ export function GroupActivities({ session, slug, end }: { session: Session; slug
     notify(text);
     refresh();
   };
-  useEffect(() => {
-    let active = true;
-    api<Data>(path + "list", session)
-      .then((d) => {
-        if (active) set(d);
-      })
-      .catch((e) => {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [path, session, end, attempt]);
   if (!data)
-    return error ? (
+    return readError ? (
       <View style={st.body}>
-        <FormError text={error} />
+        <FormError text={readError} />
         <GhostButton label="Reintentar" onPress={refresh} />
       </View>
     ) : (
@@ -153,9 +137,10 @@ export function GroupActivities({ session, slug, end }: { session: Session; slug
               refresh();
             }}
           >
-            <Ionicons name="refresh" size={22} color={brand.forest} />
+            {reading ? <ActivityIndicator color={brand.forest} /> : <Ionicons name="refresh" size={22} color={brand.forest} />}
           </Tap>
         </Row>
+        {!!readError && <FormError text={readError} />}
         {message && <Note>{message}</Note>}
         {data.lines.length > 0 && (
           <View style={st.hero}>
@@ -165,7 +150,7 @@ export function GroupActivities({ session, slug, end }: { session: Session; slug
           </View>
         )}
         {data.months > 0 && data.members.length ? (
-          <PrimaryButton label="Crear actividad" onPress={() => create(true)} />
+          <PrimaryButton disabled={blocked} label="Crear actividad" onPress={() => create(true)} />
         ) : (
           <Note>
             {!data.months
@@ -187,7 +172,7 @@ export function GroupActivities({ session, slug, end }: { session: Session; slug
         {activities.map((x) => {
           const ls = linesFor(x.id);
           return (
-            <Tap key={x.id} accessibilityRole="button" style={st.card} onPress={() => pick(x.id)}>
+            <Tap disabled={blocked} key={x.id} accessibilityRole="button" style={st.card} onPress={() => pick(x.id)}>
               <Row>
                 <Text style={[s.label, st.fill]}>{x.name}</Text>
                 <Ionicons name="chevron-forward" size={19} color={brand.muted} />

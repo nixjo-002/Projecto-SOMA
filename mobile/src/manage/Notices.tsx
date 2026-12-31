@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useState, useRef } from "react";
 import { ActivityIndicator, Text, View, Switch } from "react-native";
 import * as Picker from "expo-document-picker";
 import { File } from "expo-file-system";
@@ -194,13 +195,11 @@ function Plan({
 }
 
 export function Notices({ session, year, slug, close, end, id }: Props) {
-  const [welcome, set] = useState<Welcome>();
-  const [original, save] = useState<Schedule>();
-  const [draft, update] = useState<Schedule>();
+  const [edits, update] = useState<Schedule>();
+  const [submitted, remember] = useState<Schedule>();
   const [error, fail] = useState("");
   const [notice, tell] = useState("");
   const [busy, wait] = useState(false);
-  const [attempt, retry] = useState(0);
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
   const [messages, list] = useState<Message[]>();
   const [active, select] = useState<Message>();
@@ -209,28 +208,13 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
   const lock = useRef(false);
   const admin = session.role === "admin";
   const path = "manage/groups/" + slug + "/notices/";
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(original);
-  useEffect(() => {
-    let live = true;
-    api<Welcome | Schedule>(path + id, session)
-      .then((d) => {
-        if (!live) return;
-        if ("payment_days" in d) {
-          save(d);
-          update(d);
-        } else set(d);
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      live = false;
-    };
-  }, [session, attempt, end, path, id]);
+  const { data, refresh, error: readError, blocked } = usePanelRead<Welcome | Schedule>(session, path + id, end);
+  const original = data && "payment_days" in data ? data : undefined;
+  const welcome = data && !("payment_days" in data) ? data : undefined;
+  const draft = original && (edits ?? (blocked ? submitted : undefined) ?? original);
+  const dirty = !blocked && !!draft && JSON.stringify(draft) !== JSON.stringify(original);
   async function run(fn: () => Promise<void>) {
-    if (lock.current) return;
+    if (lock.current || blocked) return;
     lock.current = true;
     wait(true);
     fail("");
@@ -264,11 +248,10 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
           ? { ...body, previous: welcome.enabled, documentVersion: welcome.document?.uploadedAt ?? null }
           : body,
       );
-      set(undefined);
-      save(undefined);
+      remember(draft);
       update(undefined);
       tell("Cambios guardados");
-      retry((n) => n + 1);
+      refresh("saved");
     });
   }
   function attach() {
@@ -410,26 +393,19 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
       ) : (
         <>
           {!!notice && <Note>{notice}</Note>}
-          {!welcome &&
-            !draft &&
-            (error ? (
-              <GhostButton
-                label="Reintentar"
-                onPress={() => {
-                  fail("");
-                  retry((n) => n + 1);
-                }}
-              />
-            ) : (
-              <ActivityIndicator />
-            ))}
+          {readError ? (
+            <>
+              <FormError text={readError} />
+              <GhostButton label="Reintentar" onPress={() => refresh()} />
+            </>
+          ) : !data ? <ActivityIndicator /> : null}
           {welcome && (
             <>
               <Card>
                 <Row>
                   <Text style={[s.label, { flex: 1 }]}>Bienvenida por WhatsApp</Text>
                   <Switch
-                    disabled={!admin || busy}
+                    disabled={!admin || busy || blocked}
                     value={welcome.enabled}
                     onValueChange={(enabled) =>
                       confirm(
@@ -469,10 +445,10 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
               )}
             </>
           )}
-          {draft && <Plan draft={draft} year={year} update={update} admin={admin} />}
+          {draft && <Plan draft={draft} year={year} update={next => { if (!blocked && !busy) update(next); }} admin={admin} />}
           {(!!draft || (!!welcome && admin)) && (
             <GhostButton
-              disabled={busy}
+              disabled={busy || blocked}
               label={welcome ? "Ver destinatarios y mensajes" : "Simular avisos de hoy sin enviar"}
               onPress={() =>
                 void run(async () =>
@@ -491,7 +467,7 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
                   </Text>
                   <Text style={s.small}>{formatted(welcome.documentCaption)}</Text>
                   <GhostButton
-                    disabled={busy}
+                    disabled={busy || blocked}
                     label="Guardar o compartir PDF"
                     onPress={() =>
                       void run(async () => {
@@ -509,14 +485,14 @@ export function Notices({ session, year, slug, close, end, id }: Props) {
               )}
               {admin && (
                 <GhostButton
-                  disabled={busy}
+                  disabled={busy || blocked}
                   label={welcome.document ? "Reemplazar PDF" : "Adjuntar PDF"}
                   onPress={attach}
                 />
               )}
               {admin && welcome.document && (
                 <GhostButton
-                  disabled={busy}
+                  disabled={busy || blocked}
                   label="Quitar PDF"
                   onPress={() =>
                     confirm(

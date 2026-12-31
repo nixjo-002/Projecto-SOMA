@@ -1,0 +1,32 @@
+import { expect, it } from "vitest";
+import { ApiError } from "../api";
+import { beginRead, failRead } from "./usePanelRead";
+
+const first = { scope: "usuario-1/diciembre", revision: 1, data: { balance: 120 } };
+
+it("mantiene la misma lectura durante un gesto de actualización", () => {
+  const next = beginRead(first, first.scope, "pull");
+  expect(next.data).toBe(first.data);
+  expect(next.revision).toBe(2);
+  expect(next.unconfirmed).toBeFalsy();
+});
+
+it("conserva el panel tras guardar y no habilita operaciones si falla la consulta", () => {
+  const saving = beginRead(first, first.scope, "saved");
+  expect(saving.data).toBe(first.data);
+  expect(saving.unconfirmed).toBe(true);
+  const failed = failRead(saving, new ApiError("Sin conexión", 0));
+  expect(failed.data).toBe(first.data);
+  expect(failed.error).toBe("Sin conexión");
+  for (const mode of ["pull", "background"] as const) {
+    expect(beginRead(failed, first.scope, mode).unconfirmed).toBe(true);
+  }
+});
+
+it.each(["usuario-2/diciembre", "usuario-1/enero"])("descarta el saldo al pasar a %s", scope => {
+  expect(beginRead(first, scope, "initial").data).toBeUndefined();
+});
+
+it.each([401, 403, 404])("oculta la lectura si el servidor devuelve %i", status => {
+  expect(failRead(first, new ApiError("Sin acceso", status)).data).toBeUndefined();
+});

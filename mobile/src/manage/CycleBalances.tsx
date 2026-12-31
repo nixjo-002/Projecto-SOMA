@@ -1,9 +1,10 @@
+import { usePanelRead } from "./usePanelRead";
 import { AdminPayouts } from "./AdminPayouts";
 import { CycleAdjustment } from "./CycleAdjustment";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { type Session } from "../api";
 import Tap from "../components/Tap";
 import { brand, typography } from "../brand";
 import { money, periodName, shortDay } from "../member/format";
@@ -24,7 +25,9 @@ type Props = {
 };
 const dollars = (cents: number) => money(cents / 100);
 export function CycleBalances({ session, slug, admin, period, end, manage }: Props) {
-  const [data, set] = useState<Balances>();
+  const { data, refresh, error, pulling, blocked } = usePanelRead<Balances>(
+    session, "manage/groups/" + slug + "/cycle/" + (admin ? "admin" : "fees"), end,
+  );
   const [query, search] = useState("");
   const [month, pick] = useState<number>();
   const [annual, toggle] = useState(false);
@@ -32,27 +35,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
   const [payouts, openPayouts] = useState(false);
   const [adjusting, adjust] = useState(false);
   const [paying, pay] = useState(false);
-  const [error, fail] = useState("");
-  const [attempt, retry] = useState(0);
-  const reload = () => {
-    fail("");
-    retry((v) => v + 1);
-  };
-  useEffect(() => {
-    let active = true;
-    api<Balances>("manage/groups/" + slug + "/cycle/" + (admin ? "admin" : "fees"), session)
-      .then((value) => {
-        if (active) set(value);
-      })
-      .catch((e) => {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [session, slug, admin, end, attempt]);
+  const reload = () => refresh();
   const initial = period || data?.today.slice(0, 7) || "";
   const index =
     month ??
@@ -72,19 +55,18 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
     adjust(false);
     pay(false);
     show("");
-    set(undefined);
-    reload();
+    refresh("saved");
   };
-  if (error)
-    return (
+  const feedback = error && (
       <View style={st.head}>
         <FormError text={error} />
         <GhostButton label="Reintentar" onPress={reload} />
       </View>
     );
-  if (!data) return <ActivityIndicator style={st.fill} color={brand.forest} />;
+  if (!data) return feedback || <ActivityIndicator style={st.fill} color={brand.forest} />;
   return (
     <View style={st.fill}>
+      {feedback}
       <View style={st.head}>
         <Row>
           <Text style={[typography.title, st.fill]}>{admin ? "Cuotas de gestión" : "Aportes"}</Text>
@@ -144,6 +126,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
           )}
           <Tap
             accessibilityRole="button"
+            disabled={blocked}
             style={[st.manage, st.fill]}
             onPress={() => (session.role === "admin" ? adjust(true) : manage(current))}
           >
@@ -165,7 +148,7 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
           end={end}
           close={() => openPayouts(false)}
           changed={() => {
-            reload();
+            refresh("saved");
             void forgetCash(session.user.id, slug).catch(() => undefined);
           }}
         />
@@ -192,12 +175,12 @@ export function CycleBalances({ session, slug, admin, period, end, manage }: Pro
         contentContainerStyle={st.list}
         keyboardShouldPersistTaps="handled"
         onRefresh={reload}
-        refreshing={false}
+        refreshing={pulling}
         ListEmptyComponent={
           <Text style={s.small}>{query ? "Sin coincidencias." : "Sin cargos en este período."}</Text>
         }
         renderItem={({ item }) => (
-          <Tap style={st.item} accessibilityRole="button" onPress={() => show(item.id)}>
+          <Tap disabled={blocked} style={st.item} accessibilityRole="button" onPress={() => show(item.id)}>
             <Row>
               <Text style={[s.label, st.fill]}>{item.name}</Text>
               <Text style={[s.label, { color: item.pending ? "#925119" : brand.forest }]}>

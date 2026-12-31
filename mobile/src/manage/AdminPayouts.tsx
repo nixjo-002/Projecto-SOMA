@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
@@ -114,8 +115,7 @@ export function AdminPayouts({
   changed: () => void;
 }) {
   const path = "manage/groups/" + slug + "/payouts";
-  const [data, set] = useState<Overview>();
-  const [attempt, retry] = useState(0);
+  const { data, refresh: reload, error: readError, blocked } = usePanelRead<Overview>(session, path, end);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [busy, working] = useState(false);
@@ -127,21 +127,6 @@ export function AdminPayouts({
   const [since, pick] = useState("");
   const [reason, explain] = useState("");
   const [reversing, reverse] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    api<Overview>(path, session)
-      .then((d) => {
-        if (alive) set(d);
-      })
-      .catch((e) => {
-        if (!alive) return;
-        if (e instanceof ApiError && e.status === 401) end();
-        else fail(e.message);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [attempt, path, session, end]);
   const home = () => {
     go("home");
     reverse(false);
@@ -151,12 +136,11 @@ export function AdminPayouts({
   };
   const refresh = () => {
     home();
-    set(undefined);
-    retry((v) => v + 1);
+    reload("saved");
   };
   const config = page === "config";
   const p = data?.payouts.find((a) => a.id === page);
-  const editable = !!data?.revision && session.role === "admin";
+  const editable = !blocked && !!data?.revision && session.role === "admin";
   const account = data?.recipients?.find((a) => a.userId === recipient);
   const start = config ? since : data?.since;
   const due = data?.pending?.filter((a) => start && a.period >= start) ?? [];
@@ -250,8 +234,9 @@ export function AdminPayouts({
       onBack={page === "home" ? undefined : home}
     >
       {notice && <Note>{notice}</Note>}
+      {!!readError && <FormError text={readError} />}
       {!data ? (
-        error ? (
+        readError ? (
           <GhostButton label="Volver a consultar" onPress={refresh} />
         ) : (
           <ActivityIndicator color={brand.forest} />
