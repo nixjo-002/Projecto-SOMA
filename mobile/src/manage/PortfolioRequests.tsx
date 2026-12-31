@@ -53,7 +53,7 @@ export function PortfolioRequests({
   const [error, fail] = useState("");
   const [busy, working] = useState(false);
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
-  const [history, toggle] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(0);
   const lock = useRef(false);
   const collect = change?.status === "approved";
   const cents = Math.round(decimal(received) * 100);
@@ -141,21 +141,26 @@ export function PortfolioRequests({
       ))}
       {!!prior.length && (
         <GhostButton
-          label={history ? "Ocultar historial" : "Solicitudes anteriores · " + prior.length}
-          onPress={() => toggle(!history)}
+          label={historyLimit ? "Ocultar historial" : "Solicitudes anteriores · " + prior.length}
+          onPress={() => setHistoryLimit(historyLimit ? 0 : 12)}
         />
       )}
-      {history &&
-        prior.map((r) => (
-          <Card key={r.id}>
-            <Text style={s.label}>{r.name}</Text>
-            <Text style={s.small}>
-              {loanStatus(r.status)} · {shortDay(r.day)} · {money(r.approved ?? r.amount)} a {r.term ?? r.months}{" "}
-              meses
-            </Text>
-            {!!r.note && <Text style={s.small}>{r.note}</Text>}
-          </Card>
-        ))}
+      {prior.slice(0, historyLimit).map((r) => (
+        <Card key={r.id}>
+          <Text style={s.label}>{r.name}</Text>
+          <Text style={s.small}>
+            {loanStatus(r.status)} · {shortDay(r.day)} · {money(r.approved ?? r.amount)} a {r.term ?? r.months}{" "}
+            meses
+          </Text>
+          {!!r.note && <Text style={s.small}>{r.note}</Text>}
+        </Card>
+      ))}
+      {historyLimit > 0 && historyLimit < prior.length && (
+        <GhostButton
+          label={"Ver más solicitudes · " + historyLimit + " de " + prior.length}
+          onPress={() => setHistoryLimit(limit => limit + 12)}
+        />
+      )}
       {item && (
         <ReviewSheet
           items={[item]}

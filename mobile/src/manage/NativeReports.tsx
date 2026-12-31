@@ -1,3 +1,4 @@
+import { currentRevision } from "../offline/freshness";
 import { accessLost } from "./usePanelRead";
 import { useGroupRetention, useGroupVisit } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
@@ -130,6 +131,11 @@ const ReportView = memo(function ReportView({
     refreshData(pull || !data);
     notify("");
   };
+  const openedAt = useRef(0);
+  const openHistory = (next: "history" | "ledger") => {
+    openedAt.current = currentRevision();
+    show(next);
+  };
   const close = () => show(undefined);
   const changed = (msg: string) => {
     close();
@@ -155,7 +161,7 @@ const ReportView = memo(function ReportView({
   const admin = summary.admin;
   const startLedger = () => {
     remember({ category: "Todos", query: "", selected: "", range: range(current.month) });
-    show("ledger");
+    openHistory("ledger");
   };
   const paid = () => {
     pay("");
@@ -318,7 +324,7 @@ const ReportView = memo(function ReportView({
                 </View>
               </Row>
               <Action label="Por devolver y responsables" onPress={() => show("recovery")} />
-              <Action label="Historial de pagos" onPress={() => show("history")} />
+              <Action label="Historial de pagos" onPress={() => openHistory("history")} />
             </>
           )}
           {annual && (
@@ -507,7 +513,7 @@ const ReportView = memo(function ReportView({
   );
   function refreshClose() {
     close();
-    refresh();
+    if (currentRevision() !== openedAt.current) refresh();
   }
 });
 const st = StyleSheet.create({
