@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { managementLocation, groupBackPath, nativeClosing, nativeRoster, nativeReportSlug } from "../management";
-import { decimal, total, availableActions, type Charge } from "./closing";
+import { closingSearch, type Ledger, decimal, total, availableActions, type Charge } from "./closing";
 const origin = "https://example.test";
 const id = "aaaa0000-1234-4123-9123-000000000000";
 const row: Charge = {
@@ -39,4 +39,15 @@ it("separa los ajustes por tipo y préstamo", () => {
   expect(availableActions([interest]).waive).toBe(true);
   expect(availableActions([interest, { ...interest, loan: "b" }]).waive).toBe(false);
   expect(availableActions([{ ...interest, type: "loan_capital" }]).consolidate).toBe(true);
+});
+
+it("busca en todo el cierre y conserva el orden, los acentos y los filtros", () => {
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    id: String(i), name: "García - José " + i, remaining: i % 2, debt: i === 499 ? 10 : 0,
+  })) as Ledger[];
+  const find = closingSearch(rows);
+  expect(find("jose 499 garcia", "debt")).toEqual([rows[499]]);
+  expect(find("GARCÍA", "pending")).toEqual(rows.filter(r => r.remaining));
+  expect(find("498", "pending")).toEqual([]);
+  expect(find("", "all")).toBe(rows);
 });

@@ -1,3 +1,5 @@
+import { normalized } from "./cycle";
+
 export type Person = { id: string; name: string };
 export type Charge = {
   id: string;
@@ -111,5 +113,19 @@ export function availableActions(rows: Charge[]) {
     omit: !!rows.length && rows.every((c) => ["fee", "agasajo", "adminFee"].includes(c.type)),
     waive: !!loan && rows.every((c) => c.type === "loan_interest" && c.loan === loan),
     consolidate: !!loan && rows.every((c) => c.type === "loan_capital" && c.loan === loan),
+  };
+}
+
+// La búsqueda y los filtros se aplican a todos los socios antes de limitar
+// cuántas filas dibuja el diálogo. Se mantiene el orden de la liquidación.
+export function closingSearch(members: Ledger[]) {
+  let names: string[] | undefined;
+  return (term: string, filter: string) => {
+    const words = normalized(term).split(/\s+/).filter(Boolean);
+    if (!words.length && filter === "all") return members;
+    if (words.length) names ??= members.map(member => normalized(member.name));
+    return members.filter((r, i) =>
+      (filter === "all" || (filter === "pending" ? r.remaining > 0 : r.debt > 0)) &&
+      words.every(word => names![i].includes(word)));
   };
 }

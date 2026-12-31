@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { memo, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Text, Image } from "react-native";
 import { Hero, Card, Eyebrow, s, BigMoney, Divider } from "../member/ui";
 import { money, longDay } from "../member/format";
 import { Note, Field, Chips, TextBox, PrimaryButton, GhostButton } from "../member/finance/kit";
 import { Option } from "./DirectoryKit";
-import { match, toggle } from "./roster";
+import { toggle } from "./roster";
 import { Amount, type Flow } from "./ClosingKit";
-import { methodLabel, concepts, decimal, type Annual, type Ledger, type Payout } from "./closing";
+import { closingSearch, methodLabel, concepts, decimal, type Annual, type Ledger, type Payout } from "./closing";
 import { StatementSheet } from "./StatementSheet.native";
 import { Delivery, type Preview } from "./ClosingDelivery";
 
@@ -19,6 +19,26 @@ const rules: Record<string, string> = {
 };
 const items = (o: Record<string, string>) => Object.entries(o).map(([key, label]) => ({ key, label }));
 type Props = { data: Annual; flow: Flow };
+const batchSize = 16;
+
+const Recipient = memo(function Recipient({ id, name, sub, checked, pick, edit, label, value }: {
+  id: string; name: string; sub: string; checked: boolean; label?: string; value: string;
+  pick: Dispatch<SetStateAction<string[]>>;
+  edit: Dispatch<SetStateAction<Record<string, string>>>;
+}) {
+  return (
+    <Card>
+      <Option title={name} sub={sub} checked={checked} onPress={() => pick(prev => toggle(prev, id))} />
+      {checked && label && (
+        <Field label={label}>
+          <TextBox value={value} placeholder="0,00" keyboardType="decimal-pad"
+            onChangeText={v => edit(prev => ({ ...prev, [id]: v }))} />
+        </Field>
+      )}
+    </Card>
+  );
+});
+
 function Settings({ data: d, flow: f }: Props) {
   const { page, confirm } = f;
   const c = d.capital;
@@ -26,7 +46,7 @@ function Settings({ data: d, flow: f }: Props) {
     coverage = page === "coverage";
   const winners = c?.rewards.winners ?? [];
   const [mode, choose] = useState(rewards ? c?.rewards.mode || "equal" : d.mode);
-  const [users, pick] = useState(rewards ? winners.map((w) => w.userId) : d.selected);
+  const [users, pick] = useState(() => rewards ? winners.map((w) => w.userId) : d.selected);
   const [amounts, edit] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       coverage
@@ -35,6 +55,14 @@ function Settings({ data: d, flow: f }: Props) {
     ),
   );
   const values = Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, decimal(v)]));
+  const selected = useMemo(() => new Set(users), [users]);
+  const recipients = useMemo(() => rewards
+    ? c?.ranking.map(r => ({
+        id: r.userId, name: r.fullName,
+        sub: ["Interés pagado " + money(r.interestPaid), r.warning].filter(Boolean).join(" · "),
+      }))
+    : d.members.map(m => ({ id: m.id, name: m.name, sub: money(m.eligible) })),
+    [rewards, c, d.members]);
   const input = (key: string) => (
     <TextBox
       value={amounts[key] ?? ""}
@@ -94,25 +122,10 @@ function Settings({ data: d, flow: f }: Props) {
         }}
       />
       {(rewards || mode === "selected") &&
-        (rewards
-          ? c?.ranking.map((r) => ({
-              id: r.userId,
-              name: r.fullName,
-              sub: ["Interés pagado " + money(r.interestPaid), r.warning].filter(Boolean).join(" · "),
-            }))
-          : d.members.map((m) => ({ id: m.id, name: m.name, sub: money(m.eligible) }))
-        )?.map((r) => (
-          <Card key={r.id}>
-            <Option
-              title={r.name}
-              sub={r.sub}
-              checked={users.includes(r.id)}
-              onPress={() => pick(toggle(users, r.id))}
-            />
-            {manual && users.includes(r.id) && (
-              <Field label={mode === "manual_percent" ? "Porcentaje" : "Importe"}>{input(r.id)}</Field>
-            )}
-          </Card>
+        recipients?.map(r => (
+          <Recipient key={r.id} {...r} checked={selected.has(r.id)} pick={pick} edit={edit}
+            label={manual ? mode === "manual_percent" ? "Porcentaje" : "Importe" : undefined}
+            value={amounts[r.id] ?? ""} />
         ))}
       <PrimaryButton
         label="Guardar en borrador"
@@ -210,6 +223,10 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
   const { page, go, confirm } = f;
   const [q, search] = useState("");
   const [filter, select] = useState("all");
+  const [limit, more] = useState(batchSize);
+  const [historyLimit, moreHistory] = useState(batchSize);
+  const find = useMemo(() => closingSearch(d.members), [d.members]);
+  const visible = useMemo(() => find(q, filter), [find, q, filter]);
   const [member, open] = useState<Ledger>();
   const [record, see] = useState<Payout>();
   const draft = d.status === "draft";
@@ -240,7 +257,10 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
     return (
       <>
         <Eyebrow>Entregas y descuentos</Eyebrow>
-        {history(d.payouts)}
+        {history(d.payouts.slice(0, historyLimit))}
+        {historyLimit < d.payouts.length &&
+          <GhostButton label={"Ver más · " + historyLimit + " de " + d.payouts.length}
+            onPress={() => moreHistory(n => n + batchSize)} />}
       </>
     );
   if (["agasajo", "rewards", "coverage"].includes(page)) return <Settings data={d} flow={f} />;
@@ -370,9 +390,6 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
       </>
     );
   if (page !== "main" && m) return <Delivery example={draft ? example : undefined} data={d} m={m} flow={f} />;
-  const visible = d.members.filter(
-    (r) => match(r.name, q) && (filter === "all" || (filter === "pending" ? r.remaining > 0 : r.debt > 0)),
-  );
   return (
     <>
       <Hero>
@@ -393,7 +410,7 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
           <Option title="Entregas y descuentos" icon="time-outline" onPress={() => go("history")} />
         )}
       </Card>
-      <TextBox placeholder="Buscar socio" value={q} onChangeText={search} />
+      <TextBox placeholder="Buscar socio" value={q} onChangeText={v => { search(v); more(batchSize); }} />
       <Chips
         items={items(
           draft
@@ -401,13 +418,13 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
             : { all: "Todos", pending: "Por entregar", debt: "Con deuda" },
         )}
         selected={filter}
-        onPick={select}
+        onPick={v => { select(v); more(batchSize); }}
       />
       {!visible.length ? (
         <Note>Sin socios para esta selección.</Note>
       ) : (
         <Card>
-          {visible.map((r) => (
+          {visible.slice(0, limit).map((r) => (
             <Option
               key={r.id}
               title={r.name}
@@ -424,6 +441,9 @@ export function AnnualClosing({ data: d, flow: f }: Props) {
               }}
             />
           ))}
+          {limit < visible.length &&
+            <GhostButton label={"Ver más · " + limit + " de " + visible.length}
+              onPress={() => more(n => n + batchSize)} />}
         </Card>
       )}
     </>
