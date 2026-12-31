@@ -1,3 +1,5 @@
+import { restoreEntry, type EntryInfo } from "./access/entry";
+import { biometricSupport } from "./access/biometrics";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { api, ApiError, type Session } from "./api";
@@ -23,13 +25,14 @@ export type OfflineUnlock = { linkId: string; pin?: string };
 type SessionContextValue = {
   session: Session | null;
   boot: boolean;
+  initialEntry: EntryInfo | null;
   /** Motivo por el que terminó la sesión, para mostrarlo en el ingreso. */
   message: string;
   /** La cuenta que se bloqueó: el ingreso abre directo en ella. */
   lockedSubject: string | null;
   /** Sube cada vez que se envió algo de la cola: las pantallas vuelven a pedir sus datos. */
   syncVersion: number;
-  signIn: (session: Session) => Promise<void>;
+  signIn: (session: Session, onSaved?: (session: Session) => void) => Promise<void>;
   signInOffline: (session: Session, unlock: OfflineUnlock) => void;
   signOut: (message?: string) => Promise<void>;
   clearMessage: () => void;
@@ -46,6 +49,7 @@ async function isLinked(subject: string) {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [initialEntry, setInitialEntry] = useState<EntryInfo | null>(null);
   const [boot, setBoot] = useState(true);
   const [message, setMessage] = useState("");
   const [lockedSubject, setLockedSubject] = useState<string | null>(null);
@@ -59,14 +63,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const value = await readSession();
-      if (value && (await isLinked(value.user.id))) {
-        // Cuenta vinculada: se entra otra vez con la huella, el PIN o la contraseña.
-        await saveSession(null);
-        if (mounted) setLockedSubject(value.user.id);
-        return;
-      }
-      if (mounted) setSession(value);
+      const result = await restoreEntry(readSession, loadAccounts, biometricSupport, () => saveSession(null));
+      if (!mounted) return;
+      setInitialEntry(result.entry);
+      setLockedSubject(result.lockedSubject);
+      setSession(result.session);
     })()
       .catch(() => mounted && setMessage("No se pudo recuperar tu sesión. Vuelve a ingresar."))
       .finally(() => mounted && setBoot(false));
@@ -75,10 +76,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async (value: Session) => {
+  const signIn = useCallback(async (value: Session, onSaved?: (session: Session) => void) => {
     offlineUnlock.current = null;
     await saveSession(value);
+    onSaved?.(value);
     setMessage("");
+    setInitialEntry(null);
     setLockedSubject(null);
     setSession(value);
   }, []);
@@ -86,6 +89,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signInOffline = useCallback((value: Session, unlock: OfflineUnlock) => {
     offlineUnlock.current = unlock;
     setMessage("");
+    setInitialEntry(null);
     setLockedSubject(null);
     setSession({ ...value, offline: true });
   }, []);
@@ -204,8 +208,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [session?.offline, signIn, signOut]);
 
   const value = useMemo(
-    () => ({ session, boot, message, lockedSubject, syncVersion, signIn, signInOffline, signOut, clearMessage, syncNow, updateUser }),
-    [session, boot, message, lockedSubject, syncVersion, signIn, signInOffline, signOut, clearMessage, syncNow, updateUser],
+    () => ({ session, boot, initialEntry, message, lockedSubject, syncVersion, signIn, signInOffline, signOut, clearMessage, syncNow, updateUser }),
+    [session, boot, initialEntry, message, lockedSubject, syncVersion, signIn, signInOffline, signOut, clearMessage, syncNow, updateUser],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

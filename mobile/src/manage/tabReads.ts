@@ -1,9 +1,15 @@
-import { createContext } from "react";
+export { TabReads } from "./tabReadContext";
 import { api, type ReadValidation, type Session } from "../api";
 import { currentRevision } from "../offline/freshness";
 import { loadWithCopy, peekCopy } from "../offline/store";
-import { groupPanels, groupPath } from "../management";
+import { barOrder, ordered, type Orders } from "../tabOrder";
+import { managementPanels, groupPanels, groupPath } from "../management";
 import { cashRequest } from "./types";
+
+export function adminLanding(orders: Orders) {
+  const [first] = ordered(managementPanels.map(tab => tab.id), barOrder("admin", orders));
+  return managementPanels.find(tab => tab.id === first)!.path;
+}
 
 const panels = {
   prestamos: ["portfolio/list", "portfolio/requests"],
@@ -43,16 +49,37 @@ export function createTabReads() {
     if (scope === key && check.tag) known.set(path, { tag: check.tag, data: result });
     return result;
   }
+  function start(path: string, request: Promise<unknown>) {
+    pending.set(path, request);
+    // Si se abandona la pestaña antes de montarla no habrá consumidor.
+    void request.catch(() => undefined);
+  }
+  function prepareAdmin(path: string, session: Session, area: "finance" | "business") {
+    clear();
+    if (session.offline || session.role !== "admin") return;
+    owner = session;
+    revision = currentRevision();
+    if (path === "/admin/groups") {
+      if (peekCopy(session.user.id, "admin-groups")) {
+        start("groups", loadWithCopy("groups", session, "admin-groups"));
+      }
+      return;
+    }
+    const request = (key: string) => start(key, api(key, session));
+    if (path === "/admin") {
+      request("manage/directory/accounts");
+      request("manage/directory/requests");
+    } else if (path === "/admin/personal") {
+      request(area === "business" ? "manage/business" : "manage/personal");
+    } else if (path === "/admin/subscriptions") {
+      request("manage/services");
+    }
+  }
   function prepare(tab: GroupTab, slug: string, session: Session) {
     pending.clear();
     owner = session;
     revision = currentRevision();
     if (session.offline) return;
-    const start = (path: string, request: Promise<unknown>) => {
-      pending.set(path, request);
-      // Si se abandona la pestaña antes de montarla no habrá consumidor.
-      void request.catch(() => undefined);
-    };
     if (tab === "pagos") {
       const { path, key } = cashRequest(slug);
       // Sin copia en memoria, useCopy debe poder dibujar la copia de disco.
@@ -72,16 +99,11 @@ export function createTabReads() {
   function read<T>(path: string, session: Session) {
     return take<T>(path, session) ?? query<T>(path, session);
   }
-  function navigate(slug: string | undefined, previous: string | undefined, path: string, session: Session) {
+  function navigate(slug: string | undefined, previous: string | undefined, path: string, session: Session, area: "finance" | "business" = "finance") {
     pending.clear();
-    if (!slug || !path.startsWith("/admin/groups/" + slug + "?")) return clear();
+    if (!slug || !path.startsWith("/admin/groups/" + slug + "?")) return prepareAdmin(path, session, area);
     const tab = groupPanels.find(item => groupPath(slug, item.id) === path);
     if (tab && previous !== tab.id) prepare(tab.id, slug, session);
   }
   return { prepare, read, take, navigate, clear };
 }
-
-export const TabReads = createContext<Pick<ReturnType<typeof createTabReads>, "read" | "take">>({
-  read: api,
-  take: () => undefined,
-});

@@ -103,7 +103,7 @@ export function OptionRow({ icon, avatar, title, text, onPress, badge, style }: 
       style={({ pressed }) => [k.option, pressed && { backgroundColor: brand.goldWash }, style]}
     >
       {avatar ? (
-        <View style={k.avatar}><Text style={k.avatarText}>{avatar}</Text></View>
+        <View style={k.avatar}><Text numberOfLines={1} adjustsFontSizeToFit style={k.avatarText}>{avatar}</Text></View>
       ) : (
         <View style={k.optionIcon}><Ionicons name={icon || "ellipse"} size={24} color={brand.forest} /></View>
       )}
@@ -180,5 +180,5 @@ export const k = StyleSheet.create({
   optionText: { color: brand.muted, fontSize: 14, lineHeight: 19, marginTop: 2 },
   badge: { color: brand.forest, fontSize: 13, fontWeight: "700", marginTop: 4 },
   avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: brand.forest, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: display, color: brand.gold, fontSize: 17 },
+  avatarText: { width: "100%", textAlign: "center", fontWeight: "800", color: brand.gold, fontSize: 17 },
 });

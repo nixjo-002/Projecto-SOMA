@@ -1,8 +1,7 @@
 import { AdminInbox } from "../manage/AdminInbox";
 import { target as noticeTarget, type Notice } from "../manage/inbox";
 import { useTabPreferences } from "../components/TabPreferences";
-import { barOrder, ordered } from "../tabOrder";
-import { createTabReads, TabReads } from "../manage/tabReads";
+import { adminLanding, type createTabReads, TabReads } from "../manage/tabReads";
 import { GroupLists } from "../manage/GroupLists";
 import { LoanSheetHost } from "../manage/LoanSheet";
 import { useManagementBack } from "../manage/useManagementBack";
@@ -50,6 +49,7 @@ import { useNativeCash } from "../manage/useNativeCash";
 import Tap from "./Tap";
 
 type Props = {
+  reads: ReturnType<typeof createTabReads>;
   session: Session;
   onLogout: () => Promise<void>;
   onSessionEnd: () => void;
@@ -57,6 +57,7 @@ type Props = {
   busy: boolean;
 };
 export default function AdminWorkspace({
+  reads,
   session,
   onLogout,
   onSessionEnd,
@@ -65,10 +66,7 @@ export default function AdminWorkspace({
 }: Props) {
   const params = useLocalSearchParams<{ workspace?: string }>();
   const { orders } = useTabPreferences();
-  const [landing] = useState(() => {
-    const [first] = ordered(managementPanels.map(tab => tab.id), barOrder("admin", orders));
-    return managementPanels.find(tab => tab.id === first)!.path;
-  });
+  const [landing] = useState(() => adminLanding(orders));
   const target =
     params.workspace && validManagementPath(params.workspace)
       ? params.workspace
@@ -87,7 +85,6 @@ export default function AdminWorkspace({
   const [more, setMore] = useState(false);
   const [logout, setLogout] = useState(false);
   const updates = useUpdates();
-  const [reads] = useState(createTabReads);
   const [jump, setJump] = useState<{notice: Notice; key: number}>();
   const sequence = React.useRef(0);
   function fromNotice(notice: Notice) {
@@ -101,7 +98,7 @@ export default function AdminWorkspace({
     setJump(undefined);
     if (samePanel(location, path)) { setMore(false); return; }
     if (path === clockPath) rememberClock(location?.path ?? "/admin/groups");
-    reads.navigate(location?.group, location?.tab, path, session);
+    reads.navigate(location?.group, location?.tab, path, session, area);
     setObserved(apiOrigin + path);
     router.setParams({ workspace: path });
     setMore(false);
@@ -170,11 +167,11 @@ export default function AdminWorkspace({
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
-      {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList area={area} select={selectArea} enter={enterShop} key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
-      {nativeServices && <NativeServices initialReview={jump?.notice.topic === "services" ? jump.notice.first : undefined} key={session.sessionId + jump?.key} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
-      {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
-      {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
       <TabReads.Provider value={reads}>
+        {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList area={area} select={selectArea} enter={enterShop} key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
+        {nativeServices && <NativeServices initialReview={jump?.notice.topic === "services" ? jump.notice.first : undefined} key={session.sessionId + jump?.key} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
+        {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
+        {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
         <GroupLists inboxCash={jump?.notice.topic === "cash" ? jump.key : undefined} location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
       </TabReads.Provider>
       {nativeReceipts ? (

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { api, type Session } from "../api";
 import { invalidateRecentReads } from "../offline/freshness";
 import { loadWithCopy, peekCopy } from "../offline/store";
-import { createTabReads } from "./tabReads";
+import { adminLanding, createTabReads } from "./tabReads";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
 vi.mock("../offline/store", () => ({ loadWithCopy: vi.fn(), peekCopy: vi.fn() }));
@@ -99,4 +99,33 @@ it.each(["reports/summary", "portfolio/list", "portfolio/requests"])("revalida %
   reads.clear();
   await reads.read(path, session);
   expect(calls()[4][4]?.previous).toBeUndefined();
+});
+
+it("adelanta las lecturas de la pestaña elegida sin repetirlas ni mezclar áreas", async () => {
+  const admin = { ...session, role: "admin" as const };
+  const reads = createTabReads();
+  reads.navigate(undefined, undefined, "/admin", admin);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(await reads.take("manage/directory/accounts", admin)).toBe("respuesta");
+  expect(reads.take("manage/directory/accounts", admin)).toBeUndefined();
+  reads.navigate(undefined, undefined, "/admin/personal", admin, "business");
+  expect(reads.take("manage/directory/requests", admin)).toBeUndefined();
+  expect(reads.take("manage/personal", admin)).toBeUndefined();
+  expect(await reads.take("manage/business", admin)).toBe("respuesta");
+  reads.navigate(undefined, undefined, "/admin/subscriptions", admin);
+  invalidateRecentReads();
+  expect(reads.take("manage/services", admin)).toBeUndefined();
+});
+
+it("no adelanta consultas del administrador desde la sesión de un socio ni sin conexión", () => {
+  const reads = createTabReads();
+  reads.navigate(undefined, undefined, "/admin", { ...session, role: "user" });
+  reads.navigate(undefined, undefined, "/admin", { ...session, role: "admin", offline: true });
+  expect(api).not.toHaveBeenCalled();
+});
+
+it("usa la primera pestaña configurada e ignora identificadores obsoletos", () => {
+  expect(adminLanding({ admin: ["retired", "personal", "groups"] })).toBe("/admin/personal");
+  expect(adminLanding({ admin: ["services", "personal"] })).toBe("/admin/subscriptions");
+  expect(adminLanding({ admin: ["groups"] })).toBe("/admin/groups");
 });

@@ -1,6 +1,7 @@
 import "../foregroundNotifications";
 import { SortableBar } from "./SortableBar";
-import { useTabPreferences } from "../components/TabPreferences";
+import { adminLanding, createTabReads } from "../manage/tabReads";
+import { readTabOrders, useTabPreferences } from "../components/TabPreferences";
 import { barOrder, ordered } from "../tabOrder";
 import { LaunchScreen } from "./access/AccessArt";
 import AdminWorkspace from "./AdminWorkspace";
@@ -29,6 +30,7 @@ import {
   type Charge,
   type Group,
   type Summary,
+  type Session,
 } from "../api";
 import { useSession } from "../sessionContext";
 import PersonalView, { type PersonalData } from "./PersonalView";
@@ -164,7 +166,21 @@ function Soma() {
     member?: string;
     view?: string;
     mode?: string;
+    workspace?: string;
   }>();
+  const [reads] = useState(createTabReads);
+  useEffect(() => {
+    if (session) return reads.clear;
+  }, [session, reads]);
+  function prepareLanding(active: Session) {
+    if (active.role !== "admin" || params.mode === "consultas" || params.workspace) return;
+    // Solo después de guardar la sesión. Si falla el anticipo, el panel consulta al montar.
+    try {
+      reads.navigate(undefined, undefined, adminLanding(readTabOrders(active.user.id)), active);
+    } catch {
+      reads.clear();
+    }
+  }
   const selected = groups.find((group) => group.slug === params.group) || null;
   const memberId = params.member;
   const summary =
@@ -361,13 +377,13 @@ function Soma() {
   useTone(!session ? "brand" : session.role === "user" || (session.role === "admin" && params.mode !== "consultas") ? "member" : "plain");
   if (boot) return <LaunchScreen />;
   // Sin sesión: vincular la cuenta o entrar con una ya vinculada (docs/vincular-cuenta.md).
-  if (!session) return <AccessFlow version={updates.version} onCheckUpdates={updates.check} />;
+  if (!session) return <AccessFlow onSaved={prepareLanding} version={updates.version} onCheckUpdates={updates.check} />;
 
   // El socio tiene su propio panel nativo (src/app/socio).
   if (session.role === "user") return <Redirect href="/socio" />;
 
   if (session.role === "admin" && params.mode !== "consultas")
-    return <AdminWorkspace session={session} error={error} busy={busy} onLogout={logout} onSessionEnd={endAdminSession} />;
+    return <AdminWorkspace reads={reads} session={session} error={error} busy={busy} onLogout={logout} onSessionEnd={endAdminSession} />;
 
   const charges = summary?.charges || [];
   const visible = charges

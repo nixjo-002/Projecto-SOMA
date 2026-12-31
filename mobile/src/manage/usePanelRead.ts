@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { TabReads } from "./tabReadContext";
+import { useContext, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Session } from "../api";
 
 type Mode = "initial" | "pull" | "saved" | "background";
@@ -46,6 +47,7 @@ export function panelVerified<T>(panel: Panel<T>, version: string | number, enab
 // Conservar la última lectura en pantalla solo dentro de la misma sesión y consulta.
 // Un guardado pendiente de verificar impide volver a operar con el saldo anterior.
 export function usePanelRead<T>(session: Session, path: string, end: () => void, version: string | number = 0, enabled = true) {
+  const { take } = useContext(TabReads);
   const scope = JSON.stringify([session.user.id, session.sessionId, session.offline, path]);
   const [state, set] = useState<Panel<T>>({ scope, revision: 0, mode: "initial" });
   const [finish] = useState(() => end);
@@ -57,7 +59,8 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void,
     if (!path || !enabled) return;
     let live = true;
     const current = (s: Panel<T>) => s.scope === scope && s.revision === revision;
-    api<T>(path, session).then(data => {
+    const initial = revision === 0 ? take<T>(path, session) : undefined;
+    (initial ?? api<T>(path, session)).then(data => {
       if (live) set(s => current(s) ? { scope, revision, data, confirmed: version } : s);
     }).catch(error => {
       if (!live) return;
@@ -65,7 +68,7 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void,
       if (error instanceof ApiError && error.status === 401) finish();
     });
     return () => { live = false; };
-  }, [session, scope, path, revision, finish, version, enabled]);
+  }, [session, scope, path, revision, finish, version, enabled, take]);
 
   const panel = state.scope === scope ? state : beginRead(state, scope, "initial");
   if (panel !== state) set(panel);

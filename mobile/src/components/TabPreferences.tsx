@@ -9,9 +9,13 @@ const Preferences = createContext<{ orders: Orders; save: (bar: Bar, ids: string
   orders: {}, save: () => {},
 });
 
+export function readTabOrders(user: string) {
+  return parseOrders(readPreference(user, filename));
+}
+
 export function TabPreferences({ children }: { children: ReactNode }) {
   const user = useSession().session?.user.id;
-  const initial = useMemo(() => user ? parseOrders(readPreference(user, filename)) : {}, [user]);
+  const initial = useMemo(() => user ? readTabOrders(user) : {}, [user]);
   const [current, set] = useState({ user, orders: initial });
   if (current.user !== user) set({ user, orders: initial });
   const orders = current.user === user ? current.orders : initial;

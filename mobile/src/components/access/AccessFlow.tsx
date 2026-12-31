@@ -43,12 +43,20 @@ const GONE = "Esta cuenta ya no está vinculada a este celular. Vuelve a vincula
  * 2026-12-16). La primera vez se vincula la cuenta: cédula y contraseña, y un código que llega
  * por WhatsApp. Luego se elige huella, PIN o nada. Un celular puede tener varias cuentas.
  */
-export default function AccessFlow({ version, onCheckUpdates }: { version: string; onCheckUpdates: () => void }) {
-  const { signIn, signInOffline, lockedSubject, message: endMessage, clearMessage } = useSession();
+function entryStage(list: LinkedAccount[], subject: string | null): Stage {
+  if (!list.length) return { kind: "welcome" };
+  const account = list.find(item => item.subject === subject) ?? (list.length === 1 ? list[0] : undefined);
+  return account
+    ? { kind: "unlock", account, mode: account.method, change: false }
+    : { kind: "accounts" };
+}
+
+export default function AccessFlow({ version, onCheckUpdates, onSaved }: { version: string; onCheckUpdates: () => void; onSaved: (session: Session) => void }) {
+  const { signIn, signInOffline, lockedSubject, initialEntry, message: endMessage, clearMessage } = useSession();
   const [typing, setTyping] = useState(false);
-  const [stage, setStage] = useState<Stage>({ kind: "loading" });
-  const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
-  const [bio, setBio] = useState<BiometricSupport>({ available: false, label: "huella", icon: "finger-print" });
+  const [stage, setStage] = useState<Stage>(() => initialEntry ? entryStage(initialEntry.accounts, lockedSubject) : { kind: "loading" });
+  const [accounts, setAccounts] = useState<LinkedAccount[]>(initialEntry?.accounts ?? []);
+  const [bio, setBio] = useState<BiometricSupport>(initialEntry?.bio ?? { available: false, label: "huella", icon: "finger-print" });
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,15 +69,11 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
     setError("");
     setNotice(message);
     setPassword("");
-    // Se bloqueó una cuenta (al cerrar o salir de la app): se abre directo en ella.
-    const locked = lockedSubject ? list.find((account) => account.subject === lockedSubject) : undefined;
-    if (!list.length) setStage({ kind: "welcome" });
-    else if (locked) setStage({ kind: "unlock", account: locked, mode: locked.method, change: false });
-    else if (list.length === 1) setStage({ kind: "unlock", account: list[0], mode: list[0].method, change: false });
-    else setStage({ kind: "accounts" });
+    setStage(entryStage(list, lockedSubject));
   }, [lockedSubject]);
 
   useEffect(() => {
+    if (initialEntry) return;
     let alive = true;
     Promise.all([loadAccounts(), biometricSupport()])
       .then(([list, support]) => {
@@ -82,7 +86,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
     return () => {
       alive = false;
     };
-  }, [home]);
+  }, [home, initialEntry]);
 
   const go = (next: Stage) => {
     setError("");
@@ -212,7 +216,7 @@ export default function AccessFlow({ version, onCheckUpdates }: { version: strin
   // --- Entrar con una cuenta vinculada ---
 
   async function enter(stage: Extract<Stage, { kind: "unlock" }>, session: Session) {
-    if (!stage.change) return signIn(session);
+    if (!stage.change) return signIn(session, onSaved);
     const secret = await readSecret(stage.account.linkId);
     if (!secret) return lost(stage.account);
     go({ kind: "choose", session, account: stage.account, secret, fresh: false });
