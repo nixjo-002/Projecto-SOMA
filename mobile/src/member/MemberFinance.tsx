@@ -1,20 +1,24 @@
+import { ALL_MOVES, manualEntries, statement, monthlyRows, rowKey, type Entry, type MoveFilter } from "./finance/statement";
+import type { useListPosition } from "../components/listMemory";
 import { financeRetention } from "./finance/retention";
 import { agendaItems } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { brand, display } from "../brand";
+import { brand, display, radius } from "../brand";
 import { longDay, money, monthLong, monthShort, plural } from "./format";
 import type { Dialog } from "./finance/forms";
-import type { AccountView, CashView, FlowBreakdown, FlowFields, Goal, MyFinance, PersonalLoan, StatementRow } from "./finance/types";
+import type { FlowBreakdown, Goal, MyFinance, PersonalLoan, StatementRow } from "./finance/types";
 import { Bar, Card, Empty, Row, s as ui } from "./ui";
-import { BalanceHero, InterestTab, SomaFundTab, Summary } from "./finance/Overview";
+import { BalanceHero, InterestTab, MonthlyLine, SomaFundTab, Summary } from "./finance/Overview";
 import { InterestMovement, MovementLine, ManualEntry, ManualActions } from "./finance/Movement";
 import type { QueuedMovement } from "../offline/queue";
 import SomaDialog from "../components/SomaDialog";
 import { Chips, GhostButton, PrimaryButton, Sheet } from "./finance/kit";
 import Tap from "../components/Tap";
+
+export { ALL_MOVES, type MoveFilter };
 
 // «Mis finanzas» del socio en la app: ver Y gestionar (como /dashboard/personal en la web).
 // Cuatro pestañas, una pregunta cada una: ¿qué pasó este mes?, ¿qué viene?, ¿para qué ahorro?,
@@ -64,11 +68,54 @@ function FinancePane({ active, retain, data, children }: {
   );
 }
 
-export default function MemberFinance({ data, today, tab, agendaKind, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
+type FinanceScreenProps = Omit<Props, "data"> & {
+  data?: MyFinance | null;
+  children: React.ReactNode;
+  position?: ReturnType<typeof useListPosition>;
+  scrollRef: React.Ref<FlatList<Entry>>;
+  refreshing: boolean;
+  onRefresh: () => void;
+};
 
-  const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
-  const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
+const emptyRows: Entry[] = [];
+// Una sola superficie desplazable. El encabezado conserva los paneles pequeños
+// y las operaciones se montan por ventana, sin una lista dentro de ScrollView.
+export default function MemberFinance({ children, position, scrollRef, refreshing, onRefresh, ...props }: FinanceScreenProps) {
+  const { data, today, tab, moves, account, open } = props;
+  const transactions = data?.transactions;
+  const manual = React.useMemo(() => manualEntries(transactions), [transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
+  const history = React.useMemo(() => data && tab === "movements" ? statement(data, account, moves) : null, [data, tab, account, moves]);
+  const rows = React.useMemo(() => history?.rows ?? (data ? monthlyRows(data, tab) : emptyRows), [data, tab, history]);
+  const renderItem = React.useCallback(({ item }: { item: Entry }) => <StatementEntry entry={item} today={today} />, [today]);
+  return (
+    <ManualActions.Provider value={actions}>
+      <FlatList
+        {...position}
+        ref={scrollRef}
+        style={ui.screen}
+        contentContainerStyle={[ui.content, { gap: 0 }]}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        initialNumToRender={6}
+        maxToRenderPerBatch={5}
+        windowSize={5}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderItem}
+        ListHeaderComponent={<View style={st.page}>
+          {children}
+          {data && <FinancePanels {...props} data={data} history={history} />}
+        </View>}
+      />
+    </ManualActions.Provider>
+  );
+}
+
+type HistoryView = ReturnType<typeof statement>;
+
+function FinancePanels({ data, today, tab, agendaKind, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null }) {
+  const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const retain = React.useMemo(() => financeRetention(data), [data]);
   const summary = React.useMemo(() => (
     <>
@@ -98,26 +145,23 @@ export default function MemberFinance({ data, today, tab, agendaKind, onTab, acc
       />
     </>
   ), [data, today, open, onTab]);
-  const movements = React.useMemo(() => (
-    <>
-      <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
-      <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} />
-    </>
-  ), [account, onAccount, data, today, onMonth, moves, onMoves, open]);
   const goals = tab === "goals";
   const planner = React.useMemo(() => (
     <Planner initialKind={agendaKind} goals={goals} data={data} today={today} open={open} />
   ), [agendaKind, goals, data, today, open]);
   return (
-    <ManualActions.Provider value={actions}>
+    <>
       <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
       <FinancePane active={current === "summary"} retain={retain.summary} data={data}>{summary}</FinancePane>
-      <FinancePane active={current === "movements"} retain={retain.movements} data={data}>{movements}</FinancePane>
+      {history && <>
+        <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
+        <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} history={history} onMoves={onMoves} />
+      </>}
       <FinancePane key={goals ? "goals" : tab === "agenda" ? "agenda-" + agendaKind : "plans"} active={current === "plans"} retain={retain.plans} data={data}>{planner}</FinancePane>
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
-      {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
-    </ManualActions.Provider>
+      {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} /> : null}
+    </>
   );
 }
 
@@ -190,18 +234,8 @@ function PendingCard({ items, today, onRemove, onSync }: { onSync?: () => Promis
 // ------------------------------------------------------------------ movimientos
 // Filtros de Movimientos, como la web: Gastos e Ingresos muestran uno por uno con su total (y sus
 // categorías); el total y las categorías llegan calculados en `flows_view`, aquí solo se compara.
-type MoveKind = "all" | "income" | "expense" | "groups";
-export type MoveFilter = { filter: MoveKind; category: string | null };
-export const ALL_MOVES: MoveFilter = { filter: "all", category: null };
-
-function passes(row: FlowFields, moves: MoveFilter) {
-  if (moves.filter === "all") return true;
-  if (moves.filter === "groups") return false;
-  return row.flow === moves.filter && (!moves.category || row.categoryKey === moves.category);
-}
-
 function MoveChips({ moves, onMoves, groups, flows }: { moves: MoveFilter; onMoves: (moves: MoveFilter) => void; groups: boolean; flows: boolean }) {
-  const options: { id: MoveKind; label: string }[] = [
+  const options: { id: MoveFilter["filter"]; label: string }[] = [
     { id: "all", label: "Todos" },
     ...(flows ? [{ id: "expense" as const, label: "Gastos" }, { id: "income" as const, label: "Ingresos" }] : []),
     ...(groups ? [{ id: "groups" as const, label: "Grupos" }] : []),
@@ -289,7 +323,7 @@ function FlowCard({ combined, breakdown, category, onCategory }: { combined: boo
   );
 }
 
-type MovesProps = { data: MyFinance; today: string; onMonth: (delta: number) => void; moves: MoveFilter; onMoves: (moves: MoveFilter) => void };
+type MovesProps = { data: MyFinance; today: string; onMonth: (delta: number) => void; history: HistoryView; onMoves: (moves: MoveFilter) => void };
 
 /** Cómo se describe una fila del estado de cuenta: su categoría, o qué es (y si fue en efectivo). */
 function rowSubtitle(row: StatementRow, account?: "bank" | "cash") {
@@ -304,28 +338,24 @@ function StatementLine({ row, account }: { row: StatementRow; account?: "bank" |
   return <ManualEntry id={row.id}><Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} /></ManualEntry>;
 }
 
-/** Gastos o Ingresos con efectivo: los de las dos cuentas, por día (llegan armados en `flows_view.days`). */
-function flowDaysFor(data: MyFinance, moves: MoveFilter) {
-  const days = data.cash_view && (moves.filter === "income" || moves.filter === "expense") ? data.flows_view?.days : undefined;
-  return days?.map((day) => ({ ...day, rows: day.rows.filter((row) => passes(row, moves)) })).filter((day) => day.rows.length > 0) ?? null;
-}
-
-function FlowDays({ days, today }: { days: { day: string; rows: StatementRow[] }[]; today: string }) {
-  if (!days.length) return <Empty pose="notebook" title="Sin movimientos" text="Ningún movimiento coincide con el filtro." />;
+const StatementEntry = React.memo(function StatementEntry({ entry, today }: { entry: Entry; today: string }) {
+  const { first, last } = entry;
+  const style = [ui.card, st.entry, first && st.firstEntry, last && st.lastEntry];
+  if (entry.kind !== "statement") return <View style={style}><MonthlyLine entry={entry} today={today} /></View>;
+  const { item, account, closing } = entry;
   return (
-    <>
-      {days.map((day) => (
-        <Card key={day.day} style={{ gap: 6 }}>
-          <Text style={[ui.label, { fontWeight: "800" }]}>{longDay(day.day, today)}</Text>
-          {day.rows.map((row) => <StatementLine key={row.id} row={row} />)}
-        </Card>
-      ))}
-    </>
+    <View style={style}>
+      {first && <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+        <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{longDay(entry.day, today)}</Text>
+        {closing !== null && <Text style={[ui.small, { marginLeft: 8 }]}>{account === "cash" ? "Quedó" : "Saldo"} {money(closing)}</Text>}
+      </Row>}
+      {"type" in item ? <MovementLine item={item} /> : <StatementLine row={item} account={account} />}
+    </View>
   );
-}
+});
 
 /** Con efectivo, Movimientos tiene dos estados de cuenta: la cuenta del banco y el efectivo. */
-function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
+const Movements = React.memo(function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
   const { data, account, onAccount } = props;
   const cash = data.cash_view;
   const picker = cash ? (
@@ -347,94 +377,35 @@ function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
       })}
     </View>
   ) : null;
-  // Al anular el último movimiento de una categoría, el total y las filas vuelven juntos a «Todas».
-  const { filter, category } = props.moves;
-  const breakdown = filter === "income" || filter === "expense" ? data.flows_view?.[filter] : null;
-  const moves = category && !breakdown?.categories.some(c => c.key === category)
-    ? { filter, category: null } : props.moves;
-  const body = cash && account === "cash"
-    ? <CashMovements {...props} moves={moves} cash={cash} />
-    : data.account_view
-      ? <AccountMovements {...props} moves={moves} view={data.account_view} />
-      : <BankMovements {...props} moves={moves} />;
+  const { today, onMonth, onMoves, history } = props;
+  const { view, cash: wallet, moves, breakdown, rows, filtered } = history;
+  const current = data.month >= today.slice(0, 7);
   return (
     <>
       {picker}
-      {body}
-    </>
-  );
-}
-
-/** El estado de cuenta del efectivo: con lo que empezó el mes, lo que entró y salió, y cada movimiento. */
-function CashMovements({ data, today, onMonth, moves, onMoves, cash }: MovesProps & { cash: CashView }) {
-  const current = data.month >= today.slice(0, 7);
-  const flows = data.flows_view;
-  const breakdown = flows && (moves.filter === "income" || moves.filter === "expense") ? flows[moves.filter] : null;
-  const flowDays = flowDaysFor(data, moves);
-  const days = cash.statement.days;
-  return (
-    <>
       <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals scope="Efectivo" income={cash.income} expense={cash.expense} start={cash.monthStart} end={cash.monthEnd} current={current} />
-      <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
-      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
-      {flowDays ? (
-        <FlowDays days={flowDays} today={today} />
-      ) : days.length === 0 ? (
+      {wallet ? (
+        <MonthlyTotals scope="Efectivo" income={wallet.income} expense={wallet.expense} start={wallet.monthStart} end={wallet.monthEnd} current={current} />
+      ) : view ? (
+        <MonthlyTotals scope="Banco con grupos" income={view.income} expense={view.expense} start={view.monthStart} end={view.monthEnd} current={current}>
+          <Text style={ui.small}>Incluye grupos y SOMA. Los registros de grupo se corrigen en su origen.</Text>
+          {view.somaFines > 0 ? <Text style={ui.small}>Multas a SOMA · {money(view.somaFines)} sin cambio de saldo</Text> : null}
+        </MonthlyTotals>
+      ) : (
+        <MonthlyTotals scope={cash ? "Banco y efectivo" : undefined} income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
+      )}
+      <MoveChips moves={moves} onMoves={onMoves} groups={!!view} flows={!!data.flows_view} />
+      {breakdown ? <FlowCard combined={!!cash} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
+      {!rows.length && (wallet && !filtered ? (
         <Empty pose="notebook" title="Sin movimientos en efectivo" text="Al anotar un gasto o un ingreso, elige «Efectivo»." />
       ) : (
-        days.map((day) => (
-          <Card key={day.day} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{longDay(day.day, today)}</Text>
-              {day.closing !== null ? <Text style={[ui.small, { marginLeft: 8 }]}>Quedó {money(day.closing)}</Text> : null}
-            </Row>
-            {day.rows.map((row) => <StatementLine key={row.id} row={row} account="cash" />)}
-          </Card>
-        ))
-      )}
+        <Empty pose="notebook" title="Sin movimientos"
+          text={filtered ? "Ningún movimiento coincide con el filtro." : current && !view ? "Usa los botones Gasto e Ingreso para anotar lo que pasa con tu dinero." : "Este mes no tiene movimientos."} />
+      ))}
     </>
   );
-}
+});
 
-function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
-  const view = data.statement_view;
-  const current = data.month >= today.slice(0, 7);
-  // Con grupos vinculados, el estado de cuenta es el de TODA la cuenta del banco (como la web).
-  if (data.account_view) return <AccountMovements data={data} view={data.account_view} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} />;
-  const flows = data.flows_view;
-  const breakdown = flows && (moves.filter === "income" || moves.filter === "expense") ? flows[moves.filter] : null;
-  const flowDays = flowDaysFor(data, moves);
-  const days = (view?.days ?? []).map((day) => ({ ...day, rows: day.rows.filter((row) => passes(row, moves)) })).filter((day) => day.rows.length > 0);
-  return (
-    <>
-      <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals scope={data.cash_view ? "Banco y efectivo" : undefined} income={Number(data.summary.income)} expense={Number(data.summary.expense)} current={current} />
-      <MoveChips moves={moves} onMoves={onMoves} groups={false} flows={!!flows} />
-      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
-      {flowDays ? (
-        <FlowDays days={flowDays} today={today} />
-      ) : days.length === 0 ? (
-        <Empty
-          pose="notebook" title="Sin movimientos"
-          text={view?.days.length ? "Ningún movimiento coincide con el filtro." : current ? "Usa los botones Gasto e Ingreso para anotar lo que pasa con tu dinero." : "Este mes no tiene movimientos."}
-        />
-      ) : (
-        days.map((day) => (
-          <Card key={day.day} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{longDay(day.day, today)}</Text>
-              {day.closing !== null ? <Text style={[ui.small, { marginLeft: 8 }]}>Saldo {money(day.closing)}</Text> : null}
-            </Row>
-            {day.rows.map((row) => <StatementLine key={row.id} row={row} account="bank" />)}
-          </Card>
-        ))
-      )}
-    </>
-  );
-}
-
-/** Mantiene los controles en su sitio sin atribuir al mes nuevo cifras de otro período. */
 export function PendingMonth({ month, today, onMonth, account, cash, failure }: Pick<Props, "today" | "onMonth" | "account"> & { month: string; cash: boolean; failure?: React.ReactNode }) {
   return (
     <>
@@ -478,45 +449,6 @@ function MonthNav({ month, current, onMonth }: { month: string; current: boolean
  * Estado de cuenta de toda la cuenta del banco (AccountMovementsPanel de la web): lo propio y
  * cada pago de los grupos vinculados, con el saldo de la cuenta y la multa al Fondo SOMA debajo.
  */
-function AccountMovements({ data, view, today, onMonth, moves, onMoves }: Omit<MovesProps, "data"> & { data: MyFinance; view: AccountView }) {
-  const current = data.month >= today.slice(0, 7);
-  const filter = moves.filter;
-  const flows = data.flows_view;
-  const breakdown = flows && (filter === "income" || filter === "expense") ? flows[filter] : null;
-  const flowDays = flowDaysFor(data, moves);
-  const days = view.days
-    .map((day) => ({ ...day, items: day.items.filter((item) => (filter === "groups" ? item.type === "group" : item.type === "personal" ? passes(item, moves) : filter === "all")) }))
-    .filter((day) => day.items.length > 0);
-  return (
-    <>
-      <MonthNav month={data.month} current={current} onMonth={onMonth} />
-      <MonthlyTotals scope="Banco con grupos" income={view.income} expense={view.expense} start={view.monthStart} end={view.monthEnd} current={current}>
-        <Text style={ui.small}>Incluye grupos y SOMA. Los registros de grupo se corrigen en su origen.</Text>
-        {view.somaFines > 0 ? <Text style={ui.small}>Multas a SOMA · {money(view.somaFines)} sin cambio de saldo</Text> : null}
-      </MonthlyTotals>
-      <MoveChips moves={moves} onMoves={onMoves} groups flows={!!flows} />
-      {breakdown ? <FlowCard combined={!!data.cash_view} breakdown={breakdown} category={moves.category} onCategory={(category) => onMoves({ ...moves, category })} /> : null}
-      {flowDays ? (
-        <FlowDays days={flowDays} today={today} />
-      ) : days.length === 0 ? (
-        <Empty pose="notebook" title="Sin movimientos" text={view.days.length ? "Ningún movimiento coincide con el filtro." : "Este mes no tiene movimientos."} />
-      ) : (
-        days.map((day) => (
-          <Card key={day.day} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-              <Text style={[ui.label, { fontWeight: "800", flexShrink: 1 }]}>{longDay(day.day, today)}</Text>
-              <Text style={[ui.small, { marginLeft: 8 }]}>Saldo {money(day.closing)}</Text>
-            </Row>
-            {day.items.map((item) => (
-              <MovementLine key={item.id} item={item} />
-            ))}
-          </Card>
-        ))
-      )}
-    </>
-  );
-}
-
 // ------------------------------------------------------------------ planes
 const concepts: Record<string, string> = {
   fee: "Cuotas", adminFee: "Administración", agasajo: "Agasajo", loan_capital: "Capital de préstamos",
@@ -832,8 +764,11 @@ function SmallButton({ label, onPress, primary, danger, wide }: { wide?: boolean
 }
 
 const st = StyleSheet.create({
+  entry: { borderRadius: 0, paddingTop: 6, paddingBottom: 0, gap: 6 },
+  firstEntry: { marginTop: 14, paddingTop: ui.card.padding, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
+  lastEntry: { paddingBottom: ui.card.padding, borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
   page: { gap: 14 },
-  hiddenPage: { position: "absolute", top: ui.content.padding, opacity: 0, gap: 14, left: ui.content.padding, right: ui.content.padding },
+  hiddenPage: { position: "absolute", top: 0, opacity: 0, gap: 14, left: 0, right: 0 },
   period: { minWidth: 62, minHeight: 56, paddingHorizontal: 10, paddingVertical: 6, alignItems: "center", justifyContent: "center", backgroundColor: "white", borderRadius: 15, borderWidth: 1, borderColor: brand.line },
   periodOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   periodName: { color: brand.ink, fontSize: 15, fontWeight: "700" },

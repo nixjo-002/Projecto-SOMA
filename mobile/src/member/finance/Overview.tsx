@@ -1,3 +1,4 @@
+import type { Entry } from "./statement";
 import { groupVisibility, reservedAmount } from "./amountLabels";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -342,33 +343,14 @@ export function InterestTab({ data, today }: { data: MyFinance; today: string })
       {interest.months.length === 0 ? (
         <Empty title="Sin interés todavía" text="Cuando el banco acredite el interés diario, aparece aquí día por día." />
       ) : (
-        interest.months.map((month) => (
-          <Card key={month.month} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: "space-between" }}>
-              <Text style={[ui.label, { fontWeight: "800", textTransform: "capitalize" }]}>{monthTitle(month.month)}</Text>
-              <Text style={[ui.amount, { color: COLOR.interest }]}>+{money(month.total)}</Text>
-            </Row>
-            {month.days.map((day) => (
-              <Row key={day.on} style={{ justifyContent: "space-between", paddingVertical: 3 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[ui.text, { color: brand.ink }]}>{longDay(day.on, today)}</Text>
-                  <Text style={ui.small}>
-                    {plural(day.days, "día", "días")} sobre {money(day.base)}
-                    {day.estimated ? " · estimado" : ""}
-                  </Text>
-                </View>
-                <Text style={[ui.text, { color: COLOR.interest, fontWeight: "700" }]}>+{money(day.amount)}</Text>
-              </Row>
-            ))}
-          </Card>
-        ))
+        null
       )}
     </>
   );
 }
 
 // ------------------------------------------------------------------ Fondos de SOMA
-export function SomaFundTab({ view, today }: { view?: SomaFundView; today: string }) {
+export function SomaFundTab({ view }: { view?: SomaFundView }) {
   if (!view || view.count === 0) {
     return <Empty title="Todavía no hay Fondos de SOMA" text="Cuando un grupo que administras manda sus multas al Fondo SOMA, cada multa cobrada aparece aquí." />;
   }
@@ -405,31 +387,48 @@ export function SomaFundTab({ view, today }: { view?: SomaFundView; today: strin
           </View>
         ))}
       </Card>
-      {view.months.map((month) => (
-        <Card key={month.month} style={{ gap: 6 }}>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Text style={[ui.label, { fontWeight: "800", textTransform: "capitalize" }]}>{monthTitle(month.month)}</Text>
-            <Text style={[ui.amount, { color: brand.forest }]}>+{money(month.total)}</Text>
-          </Row>
-          {month.rows.map((row) => (
-            <View key={row.id} style={st.fundRow}>
-              <View style={[st.fundTag]} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={ui.label}>{row.concept}</Text>
-                <Text style={ui.small}>
-                  {row.member ? `${row.member} · ` : ""}
-                  {row.group} · {longDay(row.day, today)}
-                  {row.viaSavings ? " · con ahorro" : ""}
-                </Text>
-              </View>
-              <View style={{ alignItems: "flex-end" }}>
-                <Text style={[ui.text, { color: brand.forest, fontWeight: "800" }]}>+{money(row.amount)}</Text>
-                <Text style={ui.small}>Saldo {money(row.balanceAfter)}</Text>
-              </View>
-            </View>
-          ))}
-        </Card>
-      ))}
+    </>
+  );
+}
+
+export function MonthlyLine({ entry, today }: { entry: Exclude<Entry, { kind: "statement" }>; today: string }) {
+  const day = entry.kind === "interest" ? entry.item : null;
+  const row = entry.kind === "fund" ? entry.item : null;
+  return (
+    <>
+      {entry.first && <Row style={{ justifyContent: "space-between" }}>
+        <Text style={[ui.label, { fontWeight: "800", textTransform: "capitalize" }]}>{monthTitle(entry.month)}</Text>
+        <Text style={[ui.amount, { color: day ? COLOR.interest : brand.forest }]}>+{money(entry.total)}</Text>
+      </Row>}
+      {day && (
+        <Row key={day.on} style={{ justifyContent: "space-between", paddingVertical: 3 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[ui.text, { color: brand.ink }]}>{longDay(day.on, today)}</Text>
+            <Text style={ui.small}>
+              {plural(day.days, "día", "días")} sobre {money(day.base)}
+              {day.estimated ? " · estimado" : ""}
+            </Text>
+          </View>
+          <Text style={[ui.text, { color: COLOR.interest, fontWeight: "700" }]}>+{money(day.amount)}</Text>
+        </Row>
+      )}
+      {row && (
+        <View key={row.id} style={st.fundRow}>
+          <View style={[st.fundTag]} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={ui.label}>{row.concept}</Text>
+            <Text style={ui.small}>
+              {row.member ? `${row.member} · ` : ""}
+              {row.group} · {longDay(row.day, today)}
+              {row.viaSavings ? " · con ahorro" : ""}
+            </Text>
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={[ui.text, { color: brand.forest, fontWeight: "800" }]}>+{money(row.amount)}</Text>
+            <Text style={ui.small}>Saldo {money(row.balanceAfter)}</Text>
+          </View>
+        </View>
+      )}
     </>
   );
 }

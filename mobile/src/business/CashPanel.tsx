@@ -403,14 +403,18 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
 
   const nextDue = f.bills[0]?.due;
   const peak = f.timeline.reduce((max, t) => Math.max(max, t.incoming, t.outgoing), 0);
-  const names = new Map(data.customers.map((c) => [c.id, c.name]));
+  const showBills = tab === "bills";
+  const names = useMemo(() => new Map(showBills ? data.customers.map(c => [c.id, c.name] as const) : []), [data.customers, showBills]);
+  const dueOrders = useMemo(() => showBills ? receivables(f.customers) : [], [showBills, f.customers]);
   const extras = useMemo(() => payableExtras(book, data), [book, data]);
   const reviewBeforeClose = useMemo(() => {
     if (!extras.length || selection.period !== "month") return false;
     const amounts = new Set(extras.map((item) => item.cents));
     return unlinkedExpenses(book).some((e) => e.day.startsWith(month) && amounts.has(e.cents));
   }, [book, extras, month, selection.period]);
-  const closed = book.entries.find((e) => e.kind === "close" && e.label === month)?.snapshot;
+  const closed = useMemo(() => selection.period === "month"
+    ? book.entries.find(e => e.kind === "close" && e.label === month)?.snapshot
+    : undefined, [selection.period, book.entries, month]);
   return (
     <>
       <Segmented
@@ -576,7 +580,7 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
             <Eyebrow>Lo que me deben</Eyebrow>
             <Amount label="Ya entregado" value={f.outstanding} strong />
             <Amount label="Pendiente de entrega" value={f.expected} />
-            {receivables(f.customers).map(({ order: o, balance }) => (
+            {dueOrders.map(({ order: o, balance }) => (
               <View key={o.quote} style={{ gap: 4 }}>
                 <View style={s.divider} />
                 <Amount label={names.get(o.customer) ?? "Cliente"} value={balance} />

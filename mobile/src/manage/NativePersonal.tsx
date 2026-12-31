@@ -1,14 +1,15 @@
+import type { Entry } from "../member/finance/statement";
 import { useListField, useListPosition } from "../components/listMemory";
 import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
 import { ordered } from "../tabOrder";
 import { useCallback, useState, useEffect, useRef } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Text, View, type ScrollView } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Text, View } from "react-native";
 import { api, ApiError } from "../api";
 import { brand } from "../brand";
 import { Option, type Access } from "./DirectoryKit";
 import { match } from "./roster";
-import { Empty, Screen, s, Divider } from "../member/ui";
+import { Empty, s, Divider } from "../member/ui";
 import { money, longDay } from "../member/format";
 import {
   FinanceOwner,
@@ -142,12 +143,12 @@ export function PersonalDetail(props: Props & { id: string }) {
   const [moves, filter] = useState<MoveFilter>(ALL_MOVES);
   const [dialog, open] = useState<Dialog | null>(null);
   const [notice, tell] = useState("");
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<FlatList<Entry>>(null);
   const lock = useRef(false);
   const key = useRef("");
   const today = todayEcuador();
   const go = useCallback((next: FinanceTab, criteria = ALL_MOVES) => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    scroll.current?.scrollToOffset({ offset: 0, animated: false });
     filter(criteria);
     select(next);
     tell("");
@@ -226,13 +227,23 @@ export function PersonalDetail(props: Props & { id: string }) {
         </Text>
         {blocked && !feedback && <ActivityIndicator style={{ position: "absolute", top: 9, right: 16 }} size="small" color={brand.forest} />}
         <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={go} />
-        <Screen
+        <MemberFinance
           refreshing={pulling}
           scrollRef={scroll}
           onRefresh={() => {
             tell("");
             refresh();
           }}
+          data={data}
+          tab={tab}
+          onTab={go}
+          today={today}
+          moves={moves}
+          onMoves={filter}
+          account={account}
+          onAccount={choose}
+          open={start}
+          onMonth={onMonth}
         >
           {data && feedback}
           {!data && (tab === "movements" ?
@@ -240,19 +251,7 @@ export function PersonalDetail(props: Props & { id: string }) {
           {tab === "interest" && data?.interest && (
             <PersonalInterest manageHolidays hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund} interest={data.interest} today={today} request={request} done={done} />
           )}
-          {data && <MemberFinance
-            data={data}
-            tab={tab}
-            onTab={go}
-            today={today}
-            moves={moves}
-            onMoves={filter}
-            account={account}
-            onAccount={choose}
-            open={start}
-            onMonth={onMonth}
-          />}
-        </Screen>
+        </MemberFinance>
         {!!notice && !feedback && (
           <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 18, right: 18, backgroundColor: brand.surface, borderRadius: 14 }}>
             <Note>{notice}</Note>

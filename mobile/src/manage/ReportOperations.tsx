@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { ActivityIndicator, Text, View, Switch } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
@@ -113,7 +113,9 @@ export function ReportOperations({ operation: op, path, session, period, today, 
     search("");
     go(page === "preview" ? "payment" : "main");
   };
-  const items = rows?.filter((r) => selected.includes(r.id)) ?? [];
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const items = useMemo(() => rows?.filter(r => selectedIds.has(r.id)) ?? [], [rows, selectedIds]);
+  const byId = useMemo(() => new Map(items.map(r => [r.id, r])), [items]);
   const value = decimal(amount);
   const total = items.reduce((n, r) => n + outstanding(r), 0);
   const payload = {
@@ -122,7 +124,7 @@ export function ReportOperations({ operation: op, path, session, period, today, 
     owner: items[0]?.owner,
     userId: mode === "savings" ? source?.userId : undefined,
   };
-  const groups = groupDebts(rows ?? []);
+  const groups = useMemo(() => groupDebts(rows ?? []), [rows]);
   const valid = value > 0 && description.trim().length > 0 && (!recoverable || owner);
   const ready =
     value > 0 &&
@@ -213,9 +215,15 @@ export function ReportOperations({ operation: op, path, session, period, today, 
     fail("");
     go("payment");
   }
-  const visible = (rows ?? []).filter((r) =>
-    normalized((r.name || "") + " " + r.description).includes(normalized(find)),
-  );
+  const visible = useMemo(() => {
+    if (filter !== "all" || !rows) return [];
+    const term = normalized(find);
+    return term ? rows.filter(r => normalized((r.name || "") + " " + r.description).includes(term)) : rows;
+  }, [filter, find, rows]);
+  const matches = useMemo(() => {
+    const term = normalized(query);
+    return term ? owners?.filter(o => normalized(o.name).includes(term)) : owners;
+  }, [owners, query]);
   return (
     <Sheet
       visible
@@ -274,10 +282,9 @@ export function ReportOperations({ operation: op, path, session, period, today, 
       {page === "owner" ? (
         <>
           <TextBox placeholder="Buscar o escribir un nombre" value={query} onChangeText={search} />
-          {!owners
+          {!matches
             ? !error && <ActivityIndicator />
-            : owners
-                .filter((o) => normalized(o.name).includes(normalized(query)))
+            : matches
                 .map((o) => (
                   <GhostButton
                     key={o.id}
@@ -348,7 +355,7 @@ export function ReportOperations({ operation: op, path, session, period, today, 
               : "El dinero recibido se sumará a Caja."}
           </Note>
           {plan.shares.map((r) => {
-            const item = items.find((i) => i.id === r.id);
+            const item = byId.get(r.id);
             return (
               <Card key={r.id}>
                 <Text style={s.label}>{item?.description}</Text>
@@ -410,15 +417,15 @@ export function ReportOperations({ operation: op, path, session, period, today, 
                   <Tap
                     disabled={!r.out}
                     accessibilityRole={r.out ? "checkbox" : "text"}
-                    accessibilityState={{ checked: selected.includes(r.id) }}
+                    accessibilityState={{ checked: selectedIds.has(r.id) }}
                     style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}
                     onPress={() =>
-                      pick(selected.includes(r.id) ? selected.filter((id) => id !== r.id) : [...selected, r.id])
+                      pick(selectedIds.has(r.id) ? selected.filter((id) => id !== r.id) : [...selected, r.id])
                     }
                   >
                     {r.out && (
                       <Ionicons
-                        name={selected.includes(r.id) ? "checkbox" : "square-outline"}
+                        name={selectedIds.has(r.id) ? "checkbox" : "square-outline"}
                         size={23}
                         color={brand.forest}
                       />

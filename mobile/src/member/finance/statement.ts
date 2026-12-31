@@ -1,0 +1,85 @@
+import type { FlowFields, MovementItem, MyFinance, OverviewView, SomaFundView, StatementRow } from "./types";
+
+export type MoveFilter = { filter: "all" | "income" | "expense" | "groups"; category: string | null };
+export const ALL_MOVES: MoveFilter = { filter: "all", category: null };
+
+type MonthlyEntry = {
+  month: string; total: number; first: boolean; last: boolean;
+} & (
+  | { kind: "interest"; item: NonNullable<OverviewView["interest"]>["months"][number]["days"][number] }
+  | { kind: "fund"; item: SomaFundView["months"][number]["rows"][number] }
+);
+
+export type Entry = MonthlyEntry | StatementEntry;
+export type StatementEntry = {
+  kind: "statement";
+  day: string;
+  closing: number | null;
+  first: boolean;
+  last: boolean;
+  account?: "bank" | "cash";
+  item: StatementRow | MovementItem;
+};
+
+function passes(row: FlowFields, moves: MoveFilter) {
+  if (moves.filter === "all") return true;
+  if (moves.filter === "groups") return false;
+  return row.flow === moves.filter && (!moves.category || row.categoryKey === moves.category);
+}
+
+// Una fila por operación, incluso cuando todo el mes se registró en un solo día.
+// El cierre siempre es el del servidor, independientemente del filtro.
+export function statement(data: MyFinance, account: "bank" | "cash", requested: MoveFilter) {
+  const { filter, category } = requested;
+  const flow = filter === "income" || filter === "expense";
+  const breakdown = flow ? data.flows_view?.[filter] : null;
+  const moves = category && !breakdown?.categories.some(c => c.key === category)
+    ? { filter, category: null } : requested;
+  const combined = flow && data.cash_view ? data.flows_view?.days : undefined;
+  const cash = account === "cash" ? data.cash_view : null;
+  const view = !cash ? data.account_view : null;
+  const days = combined ?? view?.days ?? cash?.statement.days ?? data.statement_view?.days ?? [];
+  const rows: StatementEntry[] = [];
+  for (const day of days) {
+    const start = rows.length;
+    for (const item of "items" in day ? day.items : day.rows) {
+      if ("type" in item && item.type !== "personal") {
+        if (filter !== "all" && !(filter === "groups" && item.type === "group")) continue;
+      } else if (!cash || combined) {
+        if (!passes(item, moves)) continue;
+      }
+      rows.push({
+        kind: "statement", day: day.day, closing: "closing" in day ? day.closing : null,
+        first: start === rows.length, last: false, item,
+        account: combined ? undefined : cash ? "cash" : "bank",
+      });
+    }
+    if (rows.length > start) rows[rows.length - 1].last = true;
+  }
+  return { rows, moves, breakdown, cash, view, filtered: !!combined || !!days.length };
+}
+
+export function monthlyRows(data: MyFinance, tab: string): MonthlyEntry[] {
+  if (tab === "interest") {
+    return data.overview_view?.interest?.months.flatMap(({ month, total, days }) =>
+      days.map((item, i): MonthlyEntry => ({ kind: "interest", month, total, item, first: i === 0, last: i === days.length - 1 }))
+    ) ?? [];
+  }
+  if (tab === "somaFund" && data.profile.can_view_soma_fund && data.soma_fund_view?.count) {
+    return data.soma_fund_view.months.flatMap(({ month, total, rows }) =>
+      rows.map((item, i): MonthlyEntry => ({ kind: "fund", month, total, item, first: i === 0, last: i === rows.length - 1 }))
+    );
+  }
+  return [];
+}
+
+export function rowKey(row: Entry) {
+  if (row.kind === "interest") return "interest/" + row.item.on;
+  if (row.kind === "fund") return "fund/" + row.item.id;
+  return row.day + "/" + ("type" in row.item ? row.item.type : row.account ?? "flow") + "/" + row.item.id;
+}
+
+// La confirmación de una anulación necesita identificar la fecha original.
+export function manualEntries(transactions: MyFinance["transactions"] = []) {
+  return new Map(transactions.filter(t => t.can_void && t.occurred_on).map(t => [t.id, t]));
+}

@@ -1,3 +1,4 @@
+import type { Entry } from "../../../member/finance/statement";
 import { createListMemory, useListPosition } from "../../../components/listMemory";
 import { PersonalInterest } from "../../../manage/PersonalInterest";
 import { ModuleHeader } from "../../../components/ModuleHeader";
@@ -8,7 +9,7 @@ import { ordered } from "../../../tabOrder";
 import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, FlatList, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -27,7 +28,7 @@ import { sessionEndMessage } from "../../../member/useMemberGroup";
 import { DataLoading, ErrorBanner, OfflineBanner } from "../../../member/parts";
 import { enqueueMovement, isConnectionError, loadQueue, peekCopy, removeQueued, watchQueue } from "../../../offline/store";
 import type { QueuedMovement } from "../../../offline/queue";
-import { Empty, Screen } from "../../../member/ui";
+import { Empty } from "../../../member/ui";
 
 
 // «Mis finanzas» (gestión personal del socio): ver y gestionar, como la web.
@@ -45,13 +46,13 @@ export default function MemberFinance() {
   const [tab, setTab] = useState<FinanceTab>("summary");
   const [more, setMore] = useState(false);
   const first = ordered(financeTabs.map(item => item.id), orders.finance)[0];
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<FlatList<Entry>>(null);
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   const positions = React.useMemo(() => createListMemory(JSON.stringify([session?.sessionId, month])), [session?.sessionId, month]);
   const position = useListPosition(tab === "movements" ? tab + "-" + account : tab, positions);
   React.useLayoutEffect(() => {
-    scroll.current?.scrollTo({ y: position.contentOffset.y, animated: false });
+    scroll.current?.scrollToOffset({ offset: position.contentOffset.y, animated: false });
   }, [position]);
   const selectTab = useCallback((next: FinanceTab, filter?: MoveFilter) => {
     filterAgenda(undefined);
@@ -272,7 +273,27 @@ export default function MemberFinance() {
               if (category === "income" || category === "expense") filterAgenda(category);
             }} />}
       />
-      <Screen position={position} scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}>
+      <MemberFinanceView position={position} scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}
+        data={data}
+        today={today}
+        tab={tab}
+        agendaKind={agendaKind}
+        onTab={selectTab}
+        account={account}
+        onAccount={setAccount}
+        moves={moves}
+        onMoves={setMoves}
+        open={setDialog}
+        pending={pending}
+        onSync={session?.offline ? undefined : syncNow}
+        onRemovePending={async (id: string) => {
+          if (session) {
+            try { await removeQueued(session.user.id, id); }
+            catch { setError("No se pudo quitar la anotación del celular."); }
+          }
+        }}
+        onMonth={onMonth}
+      >
         {monthShell ? null : typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
         )}
@@ -298,35 +319,13 @@ export default function MemberFinance() {
             done={done}
           />
         )}
-        {data ? (
-          <MemberFinanceView
-            data={data}
-            today={today}
-            tab={tab}
-            agendaKind={agendaKind}
-            onTab={selectTab}
-            account={account}
-            onAccount={setAccount}
-            moves={moves}
-            onMoves={setMoves}
-            open={setDialog}
-            pending={pending}
-            onSync={session?.offline ? undefined : syncNow}
-            onRemovePending={async (id: string) => {
-              if (session) {
-                try { await removeQueued(session.user.id, id); }
-                catch { setError("No se pudo quitar la anotación del celular."); }
-              }
-            }}
-            onMonth={onMonth}
-          />
-        ) : monthShell ? (
+        {!data && (monthShell ? (
           <PendingMonth month={month} today={today} account={account} cash={hadCash} onMonth={onMonth}
             failure={error ? <ErrorBanner text={error + " Desliza para reintentar."} /> : null} />
         ) : !error ? (
           <DataLoading label="Consultando tus finanzas…" />
-        ) : null}
-      </Screen>
+        ) : null)}
+      </MemberFinanceView>
       <View style={{paddingBottom:insets.bottom,backgroundColor:"white"}}>
         {data || !error || monthShell ? <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={selectTab} /> : null}
       </View>
