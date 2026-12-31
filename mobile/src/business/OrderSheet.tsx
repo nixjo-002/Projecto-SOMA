@@ -26,7 +26,7 @@ import { SaleSheet } from "./SaleSheet";
 import { RunSheet, CostSummary } from "./RunSheet";
 import { Result } from "./Result";
 import { readText, writeText } from "../offline/files";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Text, View, type ScrollView, type TextInput } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import SomaDialog, { type SomaDialogSpec } from "../components/SomaDialog";
@@ -54,6 +54,7 @@ import {
   earlierSlot,
   laterDelivery,
   startsInPast,
+  type Customer,
   type Order,
   type Status,
 } from "./orders";
@@ -114,9 +115,15 @@ function LineSheet({
   const [recalculated, setRecalculated] = useState<OrderQuote>();
   const quote = recalculated ?? (task.kind === "create" ? task.quote : undefined);
   const request = task.kind === "create" ? task.request : undefined;
-  const customers = data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id);
+  const customers = useMemo(
+    () => data.customers.filter((c) => c.id !== data.shop.id || order?.customer === c.id),
+    [data.customers, data.shop.id, order?.customer],
+  );
   const initialName = request?.name ?? quote?.snapshot.client ?? "";
-  const initialId = initialContact(customers, quote?.snapshot.customer, initialName);
+  const initialId = useMemo(
+    () => initialContact(customers, quote?.snapshot.customer, initialName),
+    [customers, quote?.snapshot.customer, initialName],
+  );
   const [customer, setCustomer] = useState(initialId);
   const [creating, setCreating] = useState(initialId === "new");
   const [name, setName] = useState(initialName);
@@ -249,12 +256,16 @@ function LineSheet({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState("");
-  const {contact, error: contactError} = contactDraft(name, phone);
+  const {contact, error: contactError} = useMemo(() => contactDraft(name, phone), [name, phone]);
   const adding = !!quote && creating;
-  const matches = adding ? similarContacts(customers, contact) : [];
-  const selected = customers.find((c) => c.id === (order?.customer ?? customer));
+  const matches = useMemo(
+    () => adding ? similarContacts(customers, contact) : [],
+    [adding, customers, contact],
+  );
+  const selectedId = order?.customer ?? customer;
+  const selected = useMemo(() => customers.find((c) => c.id === selectedId), [customers, selectedId]);
   const q = quote?.snapshot;
-  const estimate = q && quoteCosts(q);
+  const estimate = useMemo(() => q && quoteCosts(q), [q]);
   const product = q
     ? q.quantity + " × " + q.product.name
     : order
@@ -264,8 +275,14 @@ function LineSheet({
     ? (Date.parse(order.finishes + ":00Z") - Date.parse(order.starts + ":00Z")) / 60000
     : (q?.minutes ?? 0);
   const pickup = mode === "move" && !!order && order.status !== "confirmed";
-  const slot = pickup ? previewSlot(day, hour, 0, "0") : previewSlot(day, hour, minutes, buffer);
-  const conflict = slot && !pickup ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined;
+  const slot = useMemo(
+    () => pickup ? previewSlot(day, hour, 0, "0") : previewSlot(day, hour, minutes, buffer),
+    [pickup, day, hour, minutes, buffer],
+  );
+  const conflict = useMemo(
+    () => slot && !pickup ? data.orders.find((o) => o.quote !== order?.quote && overlaps(slot, o)) : undefined,
+    [slot, pickup, data.orders, order?.quote],
+  );
   const closed = data.closedDays?.includes(day);
   const blocked = !!closed && !!(request || order?.webRequest);
   const editingSlot = mode === "create" || mode === "move";
@@ -656,16 +673,7 @@ function LineSheet({
                   </>
                 ) : (
                   <>
-                    <Choice
-                      hint="Buscar cliente o teléfono"
-                      collapsedLabel={customers.length > 2 ? "Elegir cliente" : undefined}
-                      items={customers.map((c) => ({
-                        key: c.id,
-                        label: c.name + (c.phone ? " · " + c.phone : ""),
-                      }))}
-                      selected={customer}
-                      onPick={setCustomer}
-                    />
+                    <CustomerChoice customers={customers} selected={customer} onPick={setCustomer} />
                     {attempted && !selected && <FormError text="Elige un cliente o toca Nuevo cliente." />}
                   </>
                 )}
@@ -1104,3 +1112,25 @@ function LineSheet({
     </>
   );
 }
+
+const CustomerChoice = memo(function CustomerChoice({
+  customers, selected, onPick,
+}: {
+  customers: Customer[];
+  selected: string;
+  onPick: (id: string) => void;
+}) {
+  const items = useMemo(() => customers.map((c) => ({
+    key: c.id,
+    label: c.name + (c.phone ? " · " + c.phone : ""),
+  })), [customers]);
+  return (
+    <Choice
+      hint="Buscar cliente o teléfono"
+      collapsedLabel={customers.length > 2 ? "Elegir cliente" : undefined}
+      items={items}
+      selected={selected}
+      onPick={onPick}
+    />
+  );
+});

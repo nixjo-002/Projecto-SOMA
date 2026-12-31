@@ -1,7 +1,8 @@
 import { reversalEffect } from "./amountLabels";
 import { s as ui } from "../ui";
 import { feedback } from "../../components/SomaMascot";
-import React, { useEffect, useState } from "react";
+import { descriptionSuggestions } from "./descriptionSuggestions";
+import React, { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { longDay, money } from "../format";
 import { dayParts, parseAmount, requestId } from "./input";
@@ -58,15 +59,14 @@ function useSubmit(onDone: (message: string) => void) {
 
 const dateOnly = (value: string) => value.slice(0, 10);
 
-function suggestions(all: string[], typed: string) {
-  const query = typed.trim().toLocaleLowerCase("es-EC");
-  return all
-    .filter((d) => d.toLocaleLowerCase("es-EC") !== query && (!query || d.toLocaleLowerCase("es-EC").includes(query)))
-    .slice(0, 5)
-    .map((d) => ({ key: d, label: d }));
-}
+const DescriptionChips = React.memo(function DescriptionChips({
+  items, typed, onPick,
+}: { items: string[]; typed: string; onPick: (label: string) => void }) {
+  const search = useMemo(() => descriptionSuggestions(items), [items]);
+  return <Chips items={search(typed)} onPick={onPick} />;
+});
 
-function CategoryChips({ data, kind, value, onChange }: { data: MyFinance; kind: Kind; value: string; onChange: (id: string) => void }) {
+const CategoryChips = React.memo(function CategoryChips({ data, kind, value, onChange }: { data: MyFinance; kind: Kind; value: string; onChange: (id: string) => void }) {
   const items = data.categories.filter((c) => c.kind === kind && c.name !== "Intereses").map((c) => ({ key: c.id, label: c.name }));
   if (!items.length) return null;
   return (
@@ -74,7 +74,7 @@ function CategoryChips({ data, kind, value, onChange }: { data: MyFinance; kind:
       <Chips items={items} selected={value} onPick={(id) => onChange(id === value ? "" : id)} />
     </Field>
   );
-}
+});
 
 export function FinanceDialog(props: Props) {
   const { dialog } = props;
@@ -147,7 +147,7 @@ function MovementForm({ dialog, data, today, send, onClose, onDone, initialKind 
       ) : null}
       <Field label={income ? "¿De dónde vino?" : "¿En qué fue?"}>
         <TextBox value={description} onChangeText={setDescription} placeholder={income ? "Ej.: Sueldo" : "Ej.: Supermercado"} maxLength={255} accessibilityLabel="Descripción" />
-        <Chips items={suggestions(data.descriptions, description)} onPick={setDescription} />
+        <DescriptionChips items={data.descriptions} typed={description} onPick={setDescription} />
       </Field>
       <Field label="Fecha">
         <DateField value={occurredOn} onChange={setOccurredOn} today={today} max={today} />
@@ -291,7 +291,7 @@ function PlanForm({ dialog, data, today, send, onClose, onDone, initialKind, pla
       {!income && after != null && <Text style={after < 0 ? ui.fine : ui.label}>{after < 0 ? "Faltaría cubrir" : "Te quedarían libres"} {money(Math.abs(after))}</Text>}
       <Field label={goal ? "¿Para qué ahorras?" : "¿Qué es?"}>
         <TextBox value={description} onChangeText={setDescription} placeholder={goal ? "Ej.: Viaje" : income ? "Ej.: Décimo tercero" : "Ej.: Matrícula del colegio"} maxLength={goal ? 80 : 255} accessibilityLabel="Concepto" />
-        <Chips items={suggestions(goal ? GOAL_IDEAS : data.descriptions, description)} onPick={setDescription} />
+        <DescriptionChips items={goal ? GOAL_IDEAS : data.descriptions} typed={description} onPick={setDescription} />
       </Field>
       {goal ? <Field label="Fecha de la meta (opcional)">
         <DateField value={targetOn} onChange={setTargetOn} today={today} min={today} optional />
