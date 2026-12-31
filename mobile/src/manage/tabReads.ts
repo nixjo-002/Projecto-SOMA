@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import { api, type Session } from "../api";
+import { api, type ReadValidation, type Session } from "../api";
 import { currentRevision } from "../offline/freshness";
 import { loadWithCopy, peekCopy } from "../offline/store";
 import { groupPanels, groupPath } from "../management";
@@ -15,11 +15,34 @@ const panels = {
 
 export type GroupTab = keyof typeof panels;
 
-// Una entrega por toque confirmado. No se conservan respuestas entre visitas.
+// Una entrega por toque. Cada visita consulta al servidor, incluso si ya se conoce la versión.
 export function createTabReads() {
   const pending = new Map<string, Promise<unknown>>();
   let owner: Session | undefined;
   let revision = 0;
+  // Una referencia por ruta del grupo actual. Solo un 304 autorizado puede reutilizarla.
+  const known = new Map<string, { tag: string; data: unknown }>();
+  let scope = "";
+  function clear() {
+    pending.clear();
+    known.clear();
+    owner = undefined;
+    scope = "";
+  }
+  async function query<T>(path: string, session: Session): Promise<T> {
+    const match = /^manage\/groups\/([^/]+)\/(?:portfolio\/(?:list|requests)|reports\/summary)$/.exec(path);
+    if (!match) return api<T>(path, session);
+    const key = JSON.stringify([session.user.id, session.sessionId, match[1], currentRevision()]);
+    if (scope !== key) {
+      known.clear();
+      scope = key;
+    }
+    const check: ReadValidation<T> = { previous: known.get(path) as ReadValidation<T>["previous"] };
+    known.delete(path);
+    const result = await api<T>(path, session, undefined, undefined, check);
+    if (scope === key && check.tag) known.set(path, { tag: check.tag, data: result });
+    return result;
+  }
   function prepare(tab: GroupTab, slug: string, session: Session) {
     pending.clear();
     owner = session;
@@ -38,7 +61,7 @@ export function createTabReads() {
     }
     for (const suffix of panels[tab]) {
       const path = "manage/groups/" + slug + "/" + suffix;
-      start(path, api(path, session));
+      start(path, query(path, session));
     }
   }
   function take<T>(path: string, session: Session) {
@@ -47,15 +70,15 @@ export function createTabReads() {
     if (owner === session && revision === currentRevision()) return request as Promise<T> | undefined;
   }
   function read<T>(path: string, session: Session) {
-    return take<T>(path, session) ?? api<T>(path, session);
+    return take<T>(path, session) ?? query<T>(path, session);
   }
   function navigate(slug: string | undefined, previous: string | undefined, path: string, session: Session) {
     pending.clear();
-    if (!slug) return;
+    if (!slug || !path.startsWith("/admin/groups/" + slug + "?")) return clear();
     const tab = groupPanels.find(item => groupPath(slug, item.id) === path);
     if (tab && previous !== tab.id) prepare(tab.id, slug, session);
   }
-  return { prepare, read, take, navigate, clear: () => pending.clear() };
+  return { prepare, read, take, navigate, clear };
 }
 
 export const TabReads = createContext<Pick<ReturnType<typeof createTabReads>, "read" | "take">>({

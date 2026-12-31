@@ -71,8 +71,32 @@ it("solo anticipa pestañas del grupo actual y descarta lecturas al entrar a her
   reads.navigate("sol", "reportes", "/admin/groups/sol?tab=reportes", session);
   expect(api).not.toHaveBeenCalled();
   reads.navigate("sol", "pagos", "/admin/groups/sol?tab=reportes", session);
-  expect(api).toHaveBeenCalledWith(reports, session);
+  expect(api).toHaveBeenCalledWith(reports, session, undefined, undefined, expect.any(Object));
   reads.navigate("sol", "reportes", "/admin/groups/sol?tab=pagos&view=tools", session);
   expect(reads.take(reports, session)).toBeUndefined();
   expect(api).toHaveBeenCalledTimes(1);
+});
+
+it.each(["reports/summary", "portfolio/list", "portfolio/requests"])("revalida %s sin saltar ninguna consulta", async suffix => {
+  const reads = createTabReads();
+  const path = "manage/groups/sol/" + suffix;
+  const old = { total: 15 };
+  vi.mocked(api).mockImplementation(async (_path, _session, _body, _method, check) => {
+    if (check) check.tag = "v1";
+    return old;
+  });
+  await reads.read(path, session);
+  reads.prepare(suffix === "reports/summary" ? "reportes" : "prestamos", "sol", session);
+  await reads.read(path, session);
+  const calls = () => vi.mocked(api).mock.calls.filter(([route]) => route === path);
+  expect(calls()).toHaveLength(2);
+  expect(calls()[1][4]?.previous).toEqual({ tag: "v1", data: old });
+  invalidateRecentReads();
+  await reads.read(path, session);
+  expect(calls()[2][4]?.previous).toBeUndefined();
+  await reads.read(path, { ...session, sessionId: "other" });
+  expect(calls()[3][4]?.previous).toBeUndefined();
+  reads.clear();
+  await reads.read(path, session);
+  expect(calls()[4][4]?.previous).toBeUndefined();
 });

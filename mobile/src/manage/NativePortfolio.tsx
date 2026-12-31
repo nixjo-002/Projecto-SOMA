@@ -73,7 +73,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
   const [data, set] = useState<Portfolio>();
   const [queue, load] = useState<Queue>();
-  const [queueBusy, checking] = useState(true);
+  const [checkedVisit, checked] = useState<{ number: number; attempt: number }>();
   const [queueError, warn] = useState("");
   const [query, search] = useState("");
   const [history, archive] = useState(false);
@@ -100,7 +100,6 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   };
   const refresh = () => {
     wait(true);
-    checking(true);
     close();
     notify("");
     warn("");
@@ -113,9 +112,10 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   };
   const paid = () => done("Caja actualizada.");
   const visit = useGroupTab(!review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
+  const queueBusy = checkedVisit?.number !== visit.number || checkedVisit.attempt !== attempt;
   useEffect(() => {
     let live = true;
-    const portfolio = read<Portfolio>(path + "list", session)
+    void read<Portfolio>(path + "list", session)
       .then((d) => {
         if (live) { set(d); fail(""); }
       })
@@ -126,9 +126,9 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
         else fail(e.message);
       })
       .finally(() => {
-        if (live) wait(false);
+        if (live) { wait(false); pull(false); visit.finish(); }
       });
-    const requests = read<Queue>(path + "requests", session)
+    void read<Queue>(path + "requests", session)
       .then((d) => {
         if (live) { load(d); warn(""); }
       })
@@ -137,8 +137,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
         if (e instanceof ApiError && e.status === 401) onEnd();
         else warn(e.message || "No se pudieron actualizar las solicitudes.");
         if (accessLost(e)) load(undefined);
-      }).finally(() => { if (live) checking(false); });
-    void Promise.all([portfolio, requests]).then(() => { if (live) { pull(false); visit.finish(); } });
+      }).finally(() => { if (live) checked({ number: visit.number, attempt }); });
     return () => {
       live = false;
     };
@@ -168,7 +167,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const find = (name: string) => !needle || normalized(name).includes(needle);
   const shown = list.filter((l) => (history || l.active) && find(l.name));
   const rows = scheduled.filter((i) => find(i.name));
-  const count = queue ? queue.requests.filter((r) => r.status === "pending").length + queue.changes.length : 0;
+  const count = !queueBusy && !queueError && queue ? queue.requests.filter((r) => r.status === "pending").length + queue.changes.length : 0;
   const details = loan ? all.filter((i) => i.loan === loan.id) : [];
   const overdue = details.filter((i) => i.due < data.today && i.pending > 0);
   const other = details.filter((i) => !overdue.includes(i));
@@ -227,7 +226,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
             </>}
             {!!message && <Note>{message}</Note>}
             {tab === "requests" ? (
-              queue ? (
+              queue && checkedVisit?.number === visit.number ? (
                 <PortfolioRequests
                   data={queue}
                   blocked={queueBusy || !!queueError || refreshing || !!error}

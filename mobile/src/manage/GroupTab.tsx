@@ -1,4 +1,4 @@
-import { Activity, createContext, memo, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { Activity, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { brand } from "../brand";
 
@@ -19,6 +19,21 @@ export function useGroupTab(allowed: boolean) {
 const Content = memo(function Content({ children }: { children: ReactNode }) {
   return <View style={styles.body}>{children}</View>;
 }, (_, next) => !next.children);
+
+// El bloqueo es inmediato. Las verificaciones rápidas no necesitan un destello
+// sobre toda la pantalla ni montar un indicador que desaparezca en el mismo cuadro.
+function Checking() {
+  const [visible, show] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => show(true), 180);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <View style={StyleSheet.absoluteFill} accessible accessibilityLabel="Actualizando datos">
+      {visible && <ActivityIndicator style={styles.indicator} color={brand.forest} />}
+    </View>
+  );
+}
 
 export function GroupTab({ children, cash = false }: { children: ReactNode; cash?: boolean }) {
   const active = !!children;
@@ -46,11 +61,7 @@ export function GroupTab({ children, cash = false }: { children: ReactNode; cash
               accessibilityElementsHidden={checking} importantForAccessibility={checking ? "no-hide-descendants" : "auto"}>
               {children}
             </View>
-            {checking && (
-              <View style={styles.cover} accessible accessibilityLabel="Actualizando datos">
-                <ActivityIndicator color={brand.forest} />
-              </View>
-            )}
+            {checking && <Checking />}
           </Visit.Provider>
         )}
       </Content>
@@ -60,5 +71,5 @@ export function GroupTab({ children, cash = false }: { children: ReactNode; cash
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
-  cover: { ...StyleSheet.absoluteFill, backgroundColor: "#ffffff66", alignItems: "center", justifyContent: "center" },
+  indicator: { alignSelf: "center", marginTop: 8, padding: 8, borderRadius: 20, backgroundColor: "white" },
 });

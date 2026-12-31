@@ -2,7 +2,7 @@ import { accessLost } from "./usePanelRead";
 import { useGroupTab } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -111,7 +111,11 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       live = false;
     };
   }, [visit, read, session, path, version, onEnd]);
-  if (!data)
+  const index = month ?? (data ? reportMonth(data.today, data.year) : 0);
+  const annual = tab === "year";
+  const period = data ? (annual ? String(data.year) : data.months[index].month) : "";
+  const summary = useMemo(() => data && summarize(data, period), [data, period]);
+  if (!data || !summary)
     return error ? (
       <View style={st.body}>
         <FormError text={error} />
@@ -120,11 +124,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     ) : (
       <ActivityIndicator style={st.fill} color={brand.forest} />
     );
-  const index = month ?? reportMonth(data.today, data.year);
   const current = data.months[index];
-  const annual = tab === "year";
-  const period = annual ? String(data.year) : current.month;
-  const summary = summarize(data, period);
   const admin = summary.admin;
   const startLedger = () => {
     remember({ category: "Todos", query: "", selected: "", range: range(current.month) });

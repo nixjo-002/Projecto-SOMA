@@ -579,6 +579,24 @@ it('registra el pago individual con el reloj y la identidad validados por el ser
     charges: [{ id: 'fee', amount: 12.5, fine: 0, expectedBaseCents: 2000, expectedFineCents: 0 }] });
 });
 
+it('revalida Caja si solo varían los segundos y entrega datos al cambiar de día o de socio', async () => {
+  const path = 'manage/groups/group/cash';
+  const read = async (systemTime: string, tag?: string, name = 'Ana') => {
+    const req = request(path, token('actor', 'admin'));
+    req.headers.set('X-Soma-Revalidate', '1');
+    if (tag) req.headers.set('If-None-Match', tag);
+    const members = [{...group.members[0], status:'active', first_name:name}];
+    for (const row of [{active:true}, {...group,members}, [], [], {systemTime}]) fetchMock.mockResolvedValueOnce(Response.json(row));
+    return mobileGateway(req, path.split('/'));
+  };
+  const first = await read('2026-12-30T04:59:01Z');
+  expect((await first.json()).asOf).toBe('2026-12-30T04:59:01.000Z');
+  const tag = first.headers.get('etag')!;
+  expect((await read('2026-12-30T04:59:59Z', tag)).status).toBe(304);
+  expect((await read('2026-12-30T04:59:59Z', tag, 'Eva')).status).toBe(200);
+  expect((await read('2026-12-30T05:00:00Z', tag)).status).toBe(200);
+});
+
 it('revalida el panel completo después de autorizar y detecta cambios de otro administrador', async () => {
   const read = async (remaining: number, tag?: string) => {
     const req = request('member/panel');
@@ -1358,6 +1376,32 @@ describe('actividades en herramientas de Caja', () => {
 describe('cartera administrativa nativa', () => {
   const base = 'manage/groups/group/portfolio/';
   const enabled = { ...group, modules_config: { loans: { enabled: true, interestRate: 5 } } };
+  it.each(['portfolio/list', 'portfolio/requests', 'reports/summary'])('revalida %s tras comprobar la sesión y los importes', async suffix => {
+    const path = 'manage/groups/group/' + suffix;
+    const read = (value: number, tag?: string) => {
+      const req = request(path, token('actor', 'admin'));
+      req.headers.set('X-Soma-Revalidate', '1');
+      if (tag) req.headers.set('If-None-Match', tag);
+      const months = Array.from({length:12}, (_, i) => ({month: '2026-' + String(i + 1).padStart(2, '0'),
+        opening: 0, closing: 0, income: 0, outflow: 0}));
+      const inputs = suffix === 'portfolio/list'
+        ? [[], [], {systemTime: '2026-12-01T14:00:00Z'}, {availableLiquidity: value}, {year: 2026, loans: { interest: 1, expected: 0 }}]
+        : suffix === 'portfolio/requests' ? [[], [{id:'a',amount:value}]]
+        : [{year:2026,at:'2026-12-01T14:00:00Z',months,entries:[],chargeCoverage:[],transfers:[],physical:value,capital:0,after:0}];
+      for (const row of [{active:true}, enabled, ...inputs]) fetchMock.mockResolvedValueOnce(Response.json(row));
+      return mobileGateway(req, path.split('/'));
+    };
+    const first = await read(90);
+    expect(first.status).toBe(200);
+    const tag = first.headers.get('etag')!;
+    expect(tag).toBeTruthy();
+    expect((await read(90, tag)).status).toBe(304);
+    const changed = await read(91, tag);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get('etag')).not.toBe(tag);
+    fetchMock.mockResolvedValueOnce(Response.json({}, {status:401}));
+    expect((await read(90, tag)).status).toBe(401);
+  });
   it('abre el ciclo correcto sin exponer datos de otros módulos y separa intereses de capital', async () => {
     const path = base + 'list';
     for (const value of [{ active: true }, enabled, [], [], { systemTime: '2027-01-02T14:00:00Z' },

@@ -307,15 +307,12 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
         />
         {(verified || checkingBalances) && !!t.members && !focused && (
           <View style={st.payBar}>
-            {verified ? (
-              <Tap accessibilityRole="button" style={st.startPayment} onPress={() => setChoosing(true)}>
-                <Text style={st.payTitle}>Registrar pago</Text>
-              </Tap>
-            ) : (
-              <View style={[st.startPayment, { backgroundColor: brand.surface }]}>
-                <Text style={[st.payTitle, { color: brand.muted }]}>Verificando saldos…</Text>
-              </View>
-            )}
+            <Tap accessibilityRole="button" disabled={!verified}
+              accessibilityState={{ disabled: !verified, busy: checkingBalances }}
+              style={[st.startPayment, !verified && { backgroundColor: brand.muted }]}
+              onPress={() => { if (verified) setChoosing(true); }}>
+              <Text style={st.payTitle}>{verified ? "Registrar pago" : "Verificando saldos…"}</Text>
+            </Tap>
           </View>
         )}
       </View>

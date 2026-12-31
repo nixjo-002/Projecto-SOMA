@@ -164,13 +164,13 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
   const path = parts.join('/');
   // Solo se valida la respuesta final, después de autorizar y consultar los saldos actuales.
   const conditional = request.method === 'GET' && request.headers.get('x-soma-revalidate') === '1'
-    && /^(?:groups|member\/panel|member\/groups\/[^/]+|personal|manage\/receipts|manage\/groups\/[^/]+\/(?:cash|members\/[^/]+))$/.test(path);
-  const json = (body: unknown, status = 200) => {
+    && /^(?:groups|member\/panel|member\/groups\/[^/]+|personal|manage\/receipts|manage\/groups\/[^/]+\/(?:cash|members\/[^/]+|reports\/summary|portfolio\/(?:list|requests)))$/.test(path);
+  const json = (body: unknown, status = 200, version?: object) => {
     if (!conditional || status !== 200) {
       return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
     }
     const text = JSON.stringify(body);
-    const tag = `W/"${createHash('sha256').update(text).digest('base64url')}"`;
+    const tag = `W/"${createHash('sha256').update(version ? JSON.stringify(version) : text).digest('base64url')}"`;
     const headers = { 'Cache-Control': 'private, no-store', ETag: tag, 'Content-Type': 'application/json' };
     return request.headers.get('if-none-match') === tag
       ? new Response(null, { status: 304, headers })
@@ -1438,7 +1438,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const now = new Date(time.systemTime);
       const info = { id: group.id, name: group.name, slug: group.slug, cycleYear: group.cycle_year };
       if (parts[3] === 'cash') {
-        return json(buildCashView({ group: info, config: group.modules_config || {}, members: group.members || [], charges: raw as RawCharge[], loans, now }));
+        const view = buildCashView({ group: info, config: group.modules_config || {}, members: group.members || [], charges: raw as RawCharge[], loans, now });
+        // La hora exacta de lectura cambia en cada GET. El día de Ecuador y los importes
+        // recién calculados siguen formando parte de la versión de Caja.
+        return json(view, 200, { ...view, asOf: undefined });
       }
       const member = (group.members || []).find(m => m.id === parts[4]);
       if (!member) return json({ message: 'El socio no pertenece a este grupo.' }, 404);
