@@ -1,4 +1,4 @@
-import { retainCash, retainedSnapshot } from "./retention";
+import { retainCash, retainedSnapshot, retainInventory, retainOrders, workspacePage } from "./retention";
 import { ModuleBell } from "../../member/ModuleBell";
 import { businessAlerts } from "../../member/moduleAlerts";
 import { useTabPreferences } from "../../components/TabPreferences";
@@ -255,6 +255,38 @@ export function BusinessWorkspace({ session, managed }: {
   );
   const showingHome = !!data && !section;
   const showingCash = !!data?.cash && section === "cash";
+  const showingOrders = section === "order";
+  const showingInventory = section === "stock" && data?.stock.inventoryMode !== "off";
+  const orderPage = workspacePage(section, page, "order");
+  const stockPage = workspacePage(section, page, "stock");
+  const orderPanel = useMemo(() => data && (
+    <Agenda
+      session={session}
+      go={setPage}
+      todayOnly={orderPage === "order/today" || orderPage === "order/collect"}
+      initialFilter={orderPage === "order/work" ? "work" : orderPage === "balances" || orderPage === "order/collect" ? "due" : orderPage === "order/history" ? "history" : "open"}
+      sell={() => sellNow(true)}
+      data={data}
+      open={setTask}
+      prepare={(kind) => kind === "link" ? startOrder(true) : setEdit({ kind })}
+      choose={() => startOrder(true)}
+    />
+  ), [data, orderPage, session, setPage, sellNow, setTask, startOrder, setEdit]);
+  const inventoryPanel = useMemo(() => data && (
+    <Inventory
+      restock={stockPage === "stock/restock"}
+      review={stockPage === "stock/review"}
+      prepare={() => prepareBatch(true)}
+      expiryOnly={stockPage === "stock/expiry"}
+      resume={home}
+      initialOpening={stockPage === "stock/opening"}
+      orders={() => setPage("suppliers/orders")}
+      purchases={() => setPage("purchases")}
+      data={data}
+      session={session}
+      refresh={load}
+    />
+  ), [data, stockPage, session, setPage, prepareBatch, home, load]);
   const pullToRefresh = useCallback(() => { void refresh(true); }, [refresh]);
   return (
     <SafeAreaView edges={managed ? [] : ["bottom", "left", "right"]} style={s.screen}>
@@ -314,7 +346,36 @@ export function BusinessWorkspace({ session, managed }: {
             </Screen>
           </WorkspacePane>
         )}
-        {!showingHome && !showingCash && (
+        {data && (showingOrders || retainOrders(data)) && (
+          <WorkspacePane key={"sales-" + data.shop.id + "-" + orderPage} active={showingOrders} data={data}>
+            <Screen scrollRef={showingOrders ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+              {failure}
+              {notice && !task && (
+                <Card>
+                  <Text style={s.label} accessibilityLiveRegion="polite">
+                    {notice.repeated ? "Este cobro ya estaba registrado" : "Cobro registrado"} · {money(notice.cents)}
+                  </Text>
+                  {recorded && (
+                    <GhostButton label="Ver o corregir el cobro" onPress={() => {
+                      setNotice(undefined);
+                      setTask(recorded);
+                    }} />
+                  )}
+                </Card>
+              )}
+              {orderPanel}
+            </Screen>
+          </WorkspacePane>
+        )}
+        {data && (showingInventory || retainInventory(data.stock)) && (
+          <WorkspacePane key={"inventory-" + data.shop.id + "-" + stockPage} active={showingInventory} data={data}>
+            <Screen scrollRef={showingInventory ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+              {failure}
+              {inventoryPanel}
+            </Screen>
+          </WorkspacePane>
+        )}
+        {!showingHome && !showingCash && !showingOrders && !showingInventory && (
       <Screen scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
         {failure}
         {loading && !data && <ActivityIndicator color={brand.forest} />}
@@ -336,19 +397,6 @@ export function BusinessWorkspace({ session, managed }: {
         )}
         {data && (
           <>
-            {section === "order" && notice && !task && (
-              <Card>
-                <Text style={s.label} accessibilityLiveRegion="polite">
-                  {notice.repeated ? "Este cobro ya estaba registrado" : "Cobro registrado"} · {money(notice.cents)}
-                </Text>
-                {recorded && (
-                  <GhostButton label="Ver o corregir el cobro" onPress={() => {
-                    setNotice(undefined);
-                    setTask(recorded);
-                  }} />
-                )}
-              </Card>
-            )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel
                 onRequests={setInquiries}
@@ -374,23 +422,6 @@ export function BusinessWorkspace({ session, managed }: {
             )}
             {section === "purchases" && (
               <Purchases updating={loading || !!error} sell={sellNow} edit={setEdit} data={data} session={session} refresh={load} go={setPage} initial={page.split("/")[1]} />
-            )}
-            {section === "stock" && data.stock.inventoryMode !== "off" && (
-              <Inventory key={page} restock={page === "stock/restock"} review={page==="stock/review"} prepare={() => prepareBatch(true)} expiryOnly={page === "stock/expiry"} resume={home} initialOpening={page === "stock/opening"} orders={() => setPage("suppliers/orders")} purchases={() => setPage("purchases")} data={data} session={session} refresh={load} />
-            )}
-            {section === "order" && (
-              <Agenda
-                session={session}
-                go={setPage}
-                key={page}
-                todayOnly={page === "order/today" || page === "order/collect"}
-                initialFilter={page === "order/work" ? "work" : page === "balances" || page === "order/collect" ? "due" : page === "order/history" ? "history" : "open"}
-                sell={() => sellNow(true)}
-                data={data}
-                open={setTask}
-                prepare={(kind) => kind === "link" ? startOrder(true) : setEdit({ kind })}
-                choose={() => startOrder(true)}
-              />
             )}
             {section === "customer" && <Customers data={data} open={setTask} />}
             {section === "offer" && <OffersPanel opening={data.stock.inventoryMode === "off" ? undefined : () => setPage("stock/opening")} buy={() => setPage("purchases")} offers={data.offers} edit={setEdit} />}
