@@ -73,9 +73,13 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
   const findMembers = useMemo(() => cashSearch(ordered), [ordered]);
   const rows = useMemo(() => findMembers(query), [findMembers, query]);
   const today = data?.today ?? "";
+  const openMember = React.useCallback((row: CashMemberRow) => {
+    Keyboard.dismiss();
+    setOpen(row);
+  }, []);
   const renderMember = React.useCallback(({ item }: { item: CashMemberRow }) => (
-    <MemberRow period={period} row={item} today={today} onOpen={setOpen} />
-  ), [period, today]);
+    <MemberRow period={period} row={item} today={today} onOpen={openMember} />
+  ), [period, today, openMember]);
 
   if (!data)
     return (
@@ -226,7 +230,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
               <View style={[field.frame, st.search, focused && field.active]}>
                 <Ionicons name="search" size={20} color={focused ? brand.forest : brand.muted} />
                 <TextInput
-                  autoFocus
+                  autoFocus={!query}
                   selectionColor={brand.forest} underlineColorAndroid="transparent"
                   onFocus={() => {
                     setFocused(true);

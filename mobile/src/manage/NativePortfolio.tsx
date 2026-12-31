@@ -1,8 +1,9 @@
+import { AfterFirstFrame } from "./AfterFirstFrame";
 import { accessLost } from "./usePanelRead";
 import { useGroupRetention, useGroupVisit } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { memo, useCallback, useContext, useEffect, useState, useMemo, useRef } from "react";
-import { ActivityIndicator, Keyboard, ScrollView, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Keyboard, TextInput, ScrollView, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
 import { brand, typography } from "../brand";
@@ -237,7 +238,7 @@ const PortfolioView = memo(function PortfolioView({
             pointerEvents={tab === page ? "auto" : "none"} accessibilityElementsHidden={tab !== page}
             importantForAccessibility={tab === page ? "auto" : "no-hide-descendants"}>
             <PortfolioList tab={page} data={data} all={page === "calendar" ? all : undefined}
-              error={error} selected={!!selected} message={message}
+              error={error} hideError={!!error && !!selected} message={message}
               refreshing={refreshing} pulling={pulling} refresh={refresh}
               select={select} focus={focus} editor={editor} project={project} />
           </View>
@@ -333,47 +334,50 @@ const PortfolioView = memo(function PortfolioView({
               <PrimaryButton label="Revisar pago en Caja" onPress={() => pay(loan.member)} />
             )}
             {other.length > 0 && <Text style={s.label}>Calendario · {loan.months} meses</Text>}
-            {other.map((i) => (
-              <Due key={i.id} row={i} />
-            ))}
-            {data.books && (
-              <LoanFundingDetail
-                id={loan.id}
-                principal={loan.original}
-                context={{ session, slug, onSessionEnd: onEnd }}
-              />
-            )}
-            {loan.active &&
-              (loan.partial ? (
-                <Note>Hay abonos parciales. Completa la cuota para cambiar el plazo.</Note>
-              ) : (
-                loan.max > loan.paidCount + 1 && (
-                  <GhostButton label="Cambiar plazo" onPress={() => editor("change")} />
-                )
+            {other.slice(0, 3).map(i => <Due key={i.id} row={i} />)}
+            <AfterFirstFrame>
+              {other.slice(3).map((i) => (
+                <Due key={i.id} row={i} />
               ))}
-            {loan.active && !loan.hasPayments && (
-              <GhostButton
-                label="Eliminar préstamo"
-                disabled={busy}
-                onPress={() =>
-                  ask({
-                    title: "¿Eliminar el préstamo?",
-                    tone: "danger",
-                    message:
-                      loan.name +
-                      " · " +
-                      money(loan.original) +
-                      ". Se eliminarán el préstamo y sus cargos. Esta acción no se puede deshacer.",
-                    actions: [
-                      { label: "Eliminar préstamo", tone: "danger", onPress: () => void remove() },
-                      { label: "Cancelar", tone: "cancel" },
-                    ],
-                  })
-                }
-              />
-            )}
-            <FormError text={error} />
-            <SomaDialog spec={dialog} onClose={() => ask(null)} />
+              {data.books && (
+                <LoanFundingDetail
+                  id={loan.id}
+                  principal={loan.original}
+                  context={{ session, slug, onSessionEnd: onEnd }}
+                />
+              )}
+              {loan.active &&
+                (loan.partial ? (
+                  <Note>Hay abonos parciales. Completa la cuota para cambiar el plazo.</Note>
+                ) : (
+                  loan.max > loan.paidCount + 1 && (
+                    <GhostButton label="Cambiar plazo" onPress={() => editor("change")} />
+                  )
+                ))}
+              {loan.active && !loan.hasPayments && (
+                <GhostButton
+                  label="Eliminar préstamo"
+                  disabled={busy}
+                  onPress={() =>
+                    ask({
+                      title: "¿Eliminar el préstamo?",
+                      tone: "danger",
+                      message:
+                        loan.name +
+                        " · " +
+                        money(loan.original) +
+                        ". Se eliminarán el préstamo y sus cargos. Esta acción no se puede deshacer.",
+                      actions: [
+                        { label: "Eliminar préstamo", tone: "danger", onPress: () => void remove() },
+                        { label: "Cancelar", tone: "cancel" },
+                      ],
+                    })
+                  }
+                />
+              )}
+              <FormError text={error} />
+              <SomaDialog spec={dialog} onClose={() => ask(null)} />
+            </AfterFirstFrame>
           </Sheet>
         )
       )}
@@ -388,7 +392,7 @@ type ListProps = {
   data: Portfolio;
   all?: Installment[];
   error: string;
-  selected: boolean;
+  hideError: boolean;
   message: string;
   refreshing: boolean;
   pulling: boolean;
@@ -400,10 +404,36 @@ type ListProps = {
 };
 
 const PortfolioList = memo(function PortfolioList({
-  tab, data, all, error, selected, message,
+  tab, data, all, error, hideError, message,
   refreshing, pulling, refresh, select, focus, editor, project,
 }: ListProps) {
   const [query, search] = useState("");
+  const scroll = useRef<FlatList<Contract | Installment>>(null);
+  const searchOffset = useRef(0);
+  const input = useRef<TextInput>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Con una sola coincidencia la lista no tiene recorrido para subir el resultado.
+  // Reservar espacio solo mientras el teclado cubre este buscador.
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", event => {
+      if (input.current?.isFocused()) setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!keyboardHeight) return;
+    const frame = requestAnimationFrame(() => {
+      scroll.current?.scrollToOffset({ offset: searchOffset.current, animated: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [keyboardHeight]);
+  const searchBox = (
+    <TextBox ref={input} value={query} onChangeText={search} placeholder="Buscar socio"
+      autoCorrect={false} returnKeyType="search"
+      onLayout={event => { searchOffset.current = event.nativeEvent.layout.y; }}
+      onBlur={() => setKeyboardHeight(0)} />
+  );
   const [history, archive] = useState(false);
   const [current, pick] = useState("");
   const list = useMemo(
@@ -422,17 +452,19 @@ const PortfolioList = memo(function PortfolioList({
   const rows = scheduled.filter((i) => find(i.name));
   return (
     <FlatList<Contract | Installment>
+      ref={scroll}
+      keyboardDismissMode="on-drag"
       data={tab === "summary" ? shown : rows}
       keyExtractor={entry => entry.id}
       initialNumToRender={4}
       maxToRenderPerBatch={4}
       windowSize={5}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
-      contentContainerStyle={st.body}
+      contentContainerStyle={[st.body, keyboardHeight > 0 && { paddingBottom: keyboardHeight + 44 }]}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
-          {!!error && !selected && <>
+          {!!error && !hideError && <>
             <FormError text={"Cartera sin actualizar. " + error} />
             <GhostButton label="Reintentar" onPress={() => refresh()} />
           </>}
@@ -478,7 +510,7 @@ const PortfolioList = memo(function PortfolioList({
                 <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
               ) : null}
               {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
-              <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />
+              {searchBox}
               <Text style={s.label}>
                 {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
               </Text>
@@ -517,7 +549,7 @@ const PortfolioList = memo(function PortfolioList({
                 </Text>
               </View>
               <Text style={s.small}>Lo cobrado en Caja incluye abonos a cuotas de otros meses.</Text>
-              {!!scheduled.length && <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />}
+              {!!scheduled.length && searchBox}
               {!rows.length && (
                 <Note>{scheduled.length ? "Sin coincidencias." : "No hay cuotas asignadas este mes."}</Note>
               )}
@@ -540,7 +572,7 @@ const PortfolioRow = memo(function PortfolioRow({ entry, today, period, disabled
   if ("original" in entry) {
     const l = entry;
     return (
-      <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => select(l.id)}>
+      <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); select(l.id); }}>
         <Row>
           <Text style={[s.label, st.fill]}>{l.name}</Text>
           <Ionicons name="chevron-forward" size={18} color={brand.muted} />
@@ -576,7 +608,7 @@ const PortfolioRow = memo(function PortfolioRow({ entry, today, period, disabled
   }
   const r = entry;
   return (
-    <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => focus(r.id)}>
+    <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); focus(r.id); }}>
       <Row>
         <Text style={[s.label, st.fill]}>{r.name}</Text>
         <Text style={[s.label, r.pending > 0 && r.due < today && st.warn]}>
