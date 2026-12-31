@@ -1,7 +1,7 @@
 import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
 import { ordered } from "../tabOrder";
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Text, View, type ScrollView } from "react-native";
 import { api, ApiError } from "../api";
 import { brand } from "../brand";
@@ -144,12 +144,12 @@ export function PersonalDetail(props: Props & { id: string }) {
   const lock = useRef(false);
   const key = useRef("");
   const today = todayEcuador();
-  const go = (next: FinanceTab, criteria = ALL_MOVES) => {
+  const go = useCallback((next: FinanceTab, criteria = ALL_MOVES) => {
     scroll.current?.scrollTo({ y: 0, animated: false });
     filter(criteria);
     select(next);
     tell("");
-  };
+  }, []);
   useEffect(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
       if (lock.current) return true;
@@ -164,18 +164,18 @@ export function PersonalDetail(props: Props & { id: string }) {
     const timer = setTimeout(() => tell(""), 3000);
     return () => clearTimeout(timer);
   }, [notice]);
-  function selectMonth(next: string) {
+  const selectMonth = useCallback((next: string) => {
     if (data) remember({ name: data.ownerName, cash: !!data.cash_view });
     change(next);
     filter(ALL_MOVES);
     tell("");
-  }
-  const onMonth = (delta: number) => selectMonth(shiftPeriod(month, delta));
-  function start(form: Dialog) {
+  }, [data]);
+  const onMonth = useCallback((delta: number) => selectMonth(shiftPeriod(month, delta)), [selectMonth, month]);
+  const start = useCallback((form: Dialog) => {
     if (blocked && form.type !== "movement") return;
     key.current = requestId();
     open(form);
-  }
+  }, [blocked]);
   async function request(path: string, body?: object, method?: "POST" | "PUT" | "DELETE") {
     if (blocked && body && path !== "transactions") throw Error("Actualiza los saldos antes de continuar.");
     if (body && lock.current) throw Error("Ya hay una operación en curso.");

@@ -1,3 +1,4 @@
+import { financeRetention } from "./finance/retention";
 import { agendaItems } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
@@ -45,14 +46,33 @@ type Props = {
   onRemovePending?: (id: string) => void;
 };
 
+// La vista se crea en su primera visita. Se retira al cambiar la lectura,
+// incluso con el mismo mes, para no retener datos de otra cuenta o versión.
+function FinancePane({ active, retain, data, children }: {
+  active: boolean; retain: boolean; data: MyFinance; children: React.ReactNode;
+}) {
+  const [seen, remember] = useState(active && retain ? data : null);
+  const keep = retain && (active || seen === data);
+  if (seen !== (keep ? data : null)) remember(keep ? data : null);
+  if (!active && !keep) return null;
+  return (
+    <View collapsable={false} style={active ? st.page : st.hiddenPage}
+      pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+      {children}
+    </View>
+  );
+}
+
 export default function MemberFinance({ data, today, tab, agendaKind, onTab, account, onAccount, moves, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props) {
 
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const manual = React.useMemo(() => new Map(data.transactions.filter(t => t.can_void).map(t => [t.id, t])), [data.transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
-  return (
-    <ManualActions.Provider value={actions}>
-      {current === "summary" ? <BalanceHero
+  const retain = React.useMemo(() => financeRetention(data), [data]);
+  const summary = React.useMemo(() => (
+    <>
+      <BalanceHero
         data={data}
         open={open}
         onSomaFund={() => onTab("somaFund")}
@@ -62,28 +82,38 @@ export default function MemberFinance({ data, today, tab, agendaKind, onTab, acc
             <HeroButton icon="add" label="Ingreso" onPress={() => open({ type: "movement", kind: "income" })} gold />
           </Row>
         }
-      /> : null}
+      />
+      <Summary
+        data={data}
+        today={today}
+        open={open}
+        onTab={onTab}
+        onFlow={
+          data.flows_view
+            ? (kind, category) => {
+                onTab("movements", { filter: kind, category: category ?? null });
+              }
+            : undefined
+        }
+      />
+    </>
+  ), [data, today, open, onTab]);
+  const movements = React.useMemo(() => (
+    <>
+      <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
+      <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} />
+    </>
+  ), [account, onAccount, data, today, onMonth, moves, onMoves, open]);
+  const goals = tab === "goals";
+  const planner = React.useMemo(() => (
+    <Planner initialKind={agendaKind} goals={goals} data={data} today={today} open={open} />
+  ), [agendaKind, goals, data, today, open]);
+  return (
+    <ManualActions.Provider value={actions}>
       <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
-      {current === "summary" ? (
-        <Summary
-          data={data}
-          today={today}
-          open={open}
-          onTab={onTab}
-          onFlow={
-            data.flows_view
-              ? (kind, category) => {
-                  onTab("movements", { filter: kind, category: category ?? null });
-                }
-              : undefined
-          }
-        />
-      ) : null}
-      {current === "movements" && (
-        <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
-      )}
-      {current === "movements" ? <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} moves={moves} onMoves={onMoves} /> : null}
-      {current === "plans" ? <Planner key={tab + (agendaKind ?? "")} initialKind={agendaKind} goals={tab === "goals"} data={data} today={today} open={open} /> : null}
+      <FinancePane active={current === "summary"} retain={retain.summary} data={data}>{summary}</FinancePane>
+      <FinancePane active={current === "movements"} retain={retain.movements} data={data}>{movements}</FinancePane>
+      <FinancePane key={goals ? "goals" : tab === "agenda" ? "agenda-" + agendaKind : "plans"} active={current === "plans"} retain={retain.plans} data={data}>{planner}</FinancePane>
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} today={today} /> : null}
@@ -802,6 +832,8 @@ function SmallButton({ label, onPress, primary, danger, wide }: { wide?: boolean
 }
 
 const st = StyleSheet.create({
+  page: { gap: 14 },
+  hiddenPage: { position: "absolute", top: ui.content.padding, opacity: 0, gap: 14, left: ui.content.padding, right: ui.content.padding },
   period: { minWidth: 62, minHeight: 56, paddingHorizontal: 10, paddingVertical: 6, alignItems: "center", justifyContent: "center", backgroundColor: "white", borderRadius: 15, borderWidth: 1, borderColor: brand.line },
   periodOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   periodName: { color: brand.ink, fontSize: 15, fontWeight: "700" },

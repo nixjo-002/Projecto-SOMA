@@ -105,7 +105,7 @@ export default function MemberFinance() {
 
   const generation = useRef(0);
   const [hadCash, rememberCash] = useState(false);
-  const selectMonth = (next: string) => {
+  const selectMonth = useCallback((next: string) => {
     if (next === month) return;
     if (data) rememberCash(!!data.cash_view);
     generation.current++;
@@ -114,12 +114,12 @@ export default function MemberFinance() {
     setSavedAt(session?.offline ? copy?.savedAt ?? null : null);
     setError("");
     setMonth(next);
-  };
+  }, [data, month, session]);
 
-  const onMonth = (delta: number) => {
+  const onMonth = useCallback((delta: number) => {
     setMoves(previous => ({ ...previous, category: null }));
     selectMonth(shiftPeriod(month, delta));
-  };
+  }, [month, selectMonth]);
 
   const load = useCallback(
     async (reason: "focus" | "pull" | "saved" = "focus", depositId?: string) => {
