@@ -24,6 +24,8 @@ export default function MemberPayments() {
 
 function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
   const { data, savedAt, error, refreshing, refresh } = useMemberGroup();
+  const receiptRefresh = React.useRef<(() => Promise<void>) | null>(null);
+  const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState(initialTab);
   const [expanded, setExpanded] = useState(false);
   const [month, setMonth] = useState<number | null>(null);
@@ -34,7 +36,13 @@ function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
   const splitJanuary = january && january.pending > 0 && !data.due.overdueTotal &&
     data.due.groups.filter(group => group.lines.some(line => line.period === january.period)).length > 1;
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen refreshing={refreshing || checking} onRefresh={() => {
+      void refresh();
+      if (!data.selectedAccount && receiptRefresh.current && !checking) {
+        setChecking(true);
+        void receiptRefresh.current().finally(() => setChecking(false));
+      }
+    }}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
       {tab === "paid" && !period && !data.selectedAccount && <NoticeDetail group={data.group.id} area="pagos" />}
@@ -69,7 +77,7 @@ function PaymentScreen({ initialTab }: { initialTab: "paid" | "due" }) {
         ) : period ? <Text style={ui.text}>Sin cargos pendientes de {periodName(period)}.</Text> : <Empty pose="ok" title="Estás al día" text="No tienes pagos pendientes en este grupo." />
       )}
       {tab === "paid" && <PaidList data={data} period={period} />}
-      {!data.selectedAccount && <MemberReceipts key={data.group.id} data={data} refresh={refresh} />}
+      {!data.selectedAccount && <MemberReceipts refreshRef={receiptRefresh} key={data.group.id} data={data} refresh={refresh} />}
       {tab === "due" && groups.slice(1).map(group => (
         <DueCard key={group.key} group={group} today={data.today} offline={!!savedAt} />
       ))}

@@ -207,16 +207,20 @@ export function IncomingReceipt() {
   return <Preview key={uri} uri={uri} shared groups={eligible} onClose={close} />;
 }
 
-export function MemberReceipts({ data, refresh }: { data: MemberGroupView; refresh: () => void }) {
+type ReceiptProps = {
+  data: MemberGroupView;
+  refresh: () => void;
+  refreshRef: React.Ref<() => Promise<void>>;
+};
+
+export function MemberReceipts({ data, refresh, refreshRef }: ReceiptProps) {
   const { session } = useSession();
   const { receipt } = useLocalSearchParams<{ receipt?: string }>();
   return <ReceiptPanel key={JSON.stringify([session?.sessionId, data.group.id, receipt])}
-    data={data} refresh={refresh} requested={receipt} />;
+    data={data} refresh={refresh} refreshRef={refreshRef} requested={receipt} />;
 }
 
-function ReceiptPanel({ data, refresh, requested }: {
-  data: MemberGroupView; refresh: () => void; requested?: string;
-}) {
+function ReceiptPanel({ data, refresh, refreshRef, requested }: ReceiptProps & { requested?: string }) {
   const { session } = useSession();
   const [loaded, setLoaded] = useState(false);
   const [uri, setUri] = useState("");
@@ -234,7 +238,7 @@ function ReceiptPanel({ data, refresh, requested }: {
   const [bank, setBank] = useState(false);
   const path = "member/receipts/" + data.group.id +
     (requested ? "?receipt=" + encodeURIComponent(requested) : "");
-  const load = useCallback(async () => {
+  const load = useCallback(async (withGroup = false) => {
     if (!session || session.offline) return;
     const id = ++generation.current;
     try {
@@ -249,7 +253,7 @@ function ReceiptPanel({ data, refresh, requested }: {
       setLoaded(true);
       setError("");
       if (changes.notice) setMessage(receiptStatus(changes.notice)[0]);
-      if (changes.refresh) refreshGroup.current();
+      if (changes.refresh && !withGroup) refreshGroup.current();
     } catch (error) {
       if (id !== generation.current) return;
       if (error instanceof ApiError && (error.status === 403 || error.status === 401)) {
@@ -259,6 +263,16 @@ function ReceiptPanel({ data, refresh, requested }: {
       setError("No se pudo actualizar el estado de los comprobantes.");
     }
   }, [path, requested, session]);
+  // El gesto de Pagos ya consulta el grupo. El sondeo automático solo lo hace si cambió un abono.
+  const checkReceipts = useCallback(() => {
+    checks.current = 0;
+    return load(true);
+  }, [load]);
+  React.useImperativeHandle(refreshRef, () => checkReceipts, [checkReceipts]);
+  function refreshBoth() {
+    void checkReceipts();
+    refresh();
+  }
   useFocusEffect(
     useCallback(() => {
       checks.current = 0;
@@ -321,7 +335,7 @@ function ReceiptPanel({ data, refresh, requested }: {
           : history[0] ? <ReceiptRow receipt={history[0]} expanded />
           : <Text style={s.text}>Este comprobante ya no está disponible en este grupo.</Text>}
         {!session?.offline && (loaded || !!error) && (
-          <GhostButton label="Actualizar estado" onPress={() => { void load(); refresh(); }} />
+          <GhostButton label="Actualizar estado" onPress={refreshBoth} />
         )}
         <PrimaryButton label="Volver a Pagos" onPress={close} />
       </Sheet>
@@ -383,9 +397,7 @@ function ReceiptPanel({ data, refresh, requested }: {
                 setUri("");
                 if (result) {
                   setMessage(result);
-                  checks.current = 0;
-                  void load();
-                  refresh();
+                  refreshBoth();
                 }
               }}
             />
@@ -403,10 +415,7 @@ function ReceiptPanel({ data, refresh, requested }: {
       {!session?.offline && (history.length > 0 || !!error) && (
         <GhostButton
           label="Actualizar estado"
-          onPress={() => {
-            void load();
-            refresh();
-          }}
+          onPress={refreshBoth}
         />
       )}
     </Card>
