@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import { ActivityResults } from "./ActivityResults";
 import { LoanFundingDetail } from "./LoanFundingDetail";
 import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
@@ -62,12 +63,13 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
 }
 
 type Props = MovementContext & {
+  revision?: number;
   backLabel?: string;
   initial?: MovementSelection;
   message: React.ReactNode;
   remember: (selection: MovementSelection) => void;
   today: string; onClose: () => void; children?: React.ReactNode };
-export function MovementHistory({ backLabel = "Volver a Caja", initial, remember, message, today, onClose, children, ...context }: Props) {
+export function MovementHistory({ revision = 0, backLabel = "Volver a Caja", initial, remember, message, today, onClose, children, ...context }: Props) {
   const { session, slug, onSessionEnd } = context;
   const insets = useSafeAreaInsets();
   const [data, show] = useState<Statement>();
@@ -86,11 +88,12 @@ export function MovementHistory({ backLabel = "Volver a Caja", initial, remember
       if (active) { show(result); fail(""); }
     }).catch(e => {
       if (!active) return;
+      if (accessLost(e)) show(undefined);
       if (e instanceof ApiError && e.status === 401) onSessionEnd();
       else fail(e instanceof Error ? e.message : "No se pudo consultar la caja.");
     }).finally(() => { if (active) wait(false); });
     return () => { active = false; };
-  }, [session, slug, version, onSessionEnd]);
+  }, [session, slug, version, revision, onSessionEnd]);
   const rows = useMemo(() => data ? movementRows(data) : [], [data]);
   const { visible, income, outflow } = useMemo(
     () => filterMovements(rows, category, query, range.from, range.to), [category, query, range, rows],
@@ -105,6 +108,7 @@ export function MovementHistory({ backLabel = "Volver a Caja", initial, remember
   };
   const detailContext: MovementContext = {
     ...context,
+    version: version + ":" + revision,
     onMember: (id, tab) => {
       remember({ query, category, selected, range });
       context.onMember(id, tab);
@@ -186,7 +190,7 @@ export function MovementHistory({ backLabel = "Volver a Caja", initial, remember
                 filtered ? "Selección actual" : "Más recientes primero"}</Text>
             </View>}
             ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
-            renderItem={({ item }) => <MovementCard key={version} context={detailContext} row={item} open={selected === item.id}
+            renderItem={({ item }) => <MovementCard context={detailContext} row={item} open={selected === item.id}
               toggle={() => select(selected === item.id ? "" : item.id)} />} />
         }
         {activities && data && <ActivityResults context={detailContext} year={data.year} close={() => setActivities(false)} />}

@@ -1,12 +1,13 @@
+import { usePanelRead } from "./usePanelRead";
 import { Avatar } from "../member/Avatar";
 import { initials } from "./types";
 import { ManualPayment } from "./ManualPayment";
 import { GhostButton } from "../member/finance/kit";
 import { ReviewSheet, type Loan, type Receipt } from "./ReviewSheet";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import { type Session } from "../api";
 import Tap from "../components/Tap";
 import { brand, display } from "../brand";
 import { money, plural } from "../member/format";
@@ -17,6 +18,7 @@ type Queue = {
 };
 
 export function PendingQueue({
+  enabled, version,
   session,
   slug,
   onSessionEnd,
@@ -26,55 +28,26 @@ export function PendingQueue({
   slug: string;
   onSessionEnd: () => void;
   onRefresh: () => void;
+  enabled: boolean; version: string;
 }) {
-  const [data, setData] = useState<Queue | null>(null);
-  const [failed, fail] = useState(false);
-  const [retry, again] = useState(0);
-  const [end] = useState(() => onSessionEnd);
-  useEffect(() => {
-    let current = true;
-    api<Queue>(`manage/groups/${slug}/pending`, session)
-      .then((value) => {
-        if (current) setData(value);
-      })
-      .catch((error) => {
-        if (!current) return;
-        if (error instanceof ApiError && error.status === 401) end();
-        else {
-          setData(null);
-          fail(true);
-        }
-      });
-    return () => {
-      current = false;
-    };
-  }, [session, slug, retry, end]);
-  if (failed)
-    return (
-      <Tap
-        accessibilityRole="button"
-        onPress={() => {
-          fail(false);
-          again((v) => v + 1);
-        }}
-        style={s.box}
-      >
-        <Text style={s.link}>No se pudieron consultar los pendientes. Reintentar</Text>
-      </Tap>
-    );
-  if (!data) return null;
+  const { data, error, refresh, verified } = usePanelRead<Queue>(
+    session, `manage/groups/${slug}/pending`, onSessionEnd, version, enabled,
+  );
   return (
-    <QueueRows
-      session={session}
-      slug={slug}
-      onSessionEnd={onSessionEnd}
-      onRefresh={onRefresh}
-      data={data}
-    />
+    <>
+      {!!error && enabled && (
+        <Tap accessibilityRole="button" onPress={() => refresh()} style={s.box}>
+          <Text style={s.link}>Pendientes sin actualizar. Reintentar</Text>
+        </Tap>
+      )}
+      {data && <QueueRows data={data} session={session} slug={slug} disabled={!verified}
+        onSessionEnd={onSessionEnd} onRefresh={onRefresh} />}
+    </>
   );
 }
 
 function QueueRows({
+  disabled = false,
   data,
   session,
   slug,
@@ -82,6 +55,7 @@ function QueueRows({
   onRefresh,
 }: {
   data: Queue;
+  disabled?: boolean;
   session?: Session;
   slug?: string;
   onSessionEnd?: () => void;
@@ -89,8 +63,15 @@ function QueueRows({
 }) {
   const [limit, more] = useState(4);
   const [selected, show] = useState<(Loan | Receipt)[]>([]);
+  if (disabled && selected.length) show([]);
   const [resolved, resolve] = useState<string[]>([]);
   const [message, notify] = useState("");
+  const [previous, remember] = useState(data);
+  if (previous !== data) {
+    remember(data);
+    resolve([]);
+    notify("");
+  }
   const receipts = data.receipts.filter((r) => !resolved.includes(r.id));
   const loans = data.loans.filter((r) => !resolved.includes(r.id));
   const counts = new Map<string, { first: Queue["receipts"][number]; count: number }>();
@@ -135,7 +116,7 @@ function QueueRows({
     <View style={s.box}>
       <Text accessibilityRole="header" style={s.title}>Por revisar · {receipts.length + loans.length}</Text>
       {!!message && <Text accessibilityLiveRegion="polite" style={s.link}>{message}</Text>}
-      {selected.length > 0 && (
+      {!disabled && selected.length > 0 && (
         <ReviewSheet
           items={selected}
           session={session}
@@ -156,6 +137,7 @@ function QueueRows({
           accessibilityRole="button"
           accessibilityHint={row.receipt ? "Abrir comprobantes" : "Revisar solicitud de préstamo"}
           style={s.row}
+          disabled={disabled}
           onPress={row.open}
         >
           <Avatar avatar={row.avatar} initials={initials(row.name)} size={40} />

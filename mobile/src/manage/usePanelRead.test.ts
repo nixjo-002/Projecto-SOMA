@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ApiError } from "../api";
-import { beginRead, failRead } from "./usePanelRead";
+import { beginRead, failRead, panelVerified } from "./usePanelRead";
 
 const first = { scope: "usuario-1/diciembre", revision: 1, data: { balance: 120 } };
 
@@ -29,4 +29,13 @@ it.each(["usuario-2/diciembre", "usuario-1/enero"])("descarta el saldo al pasar 
 
 it.each([401, 403, 404])("oculta la lectura si el servidor devuelve %i", status => {
   expect(failRead(first, new ApiError("Sin acceso", status)).data).toBeUndefined();
+});
+
+it("solo habilita operaciones con la versión confirmada del panel y su saldo", () => {
+  const current = { ...first, confirmed: 0 };
+  expect(panelVerified(current, 0, true)).toBe(true);
+  expect(panelVerified(current, 0, false)).toBe(false);
+  expect(panelVerified(current, 1, true)).toBe(false);
+  expect(panelVerified(beginRead(current, first.scope, "background"), 0, true)).toBe(false);
+  expect(panelVerified(failRead(current, new ApiError("Sin red", 0)), 0, true)).toBe(false);
 });

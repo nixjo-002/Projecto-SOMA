@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { Families } from "./Families";
@@ -73,10 +74,11 @@ const icons: Record<string, React.ComponentProps<typeof Ionicons>["name"]> = {
   suggestions: "bulb-outline",
   messages: "chatbubbles-outline",
 };
-function Link({ id, sub, open }: { id: string; sub?: string; open: () => void }) {
+function Link({ id, sub, open, disabled }: { disabled: boolean; id: string; sub?: string; open: () => void }) {
   return (
     <Tap
       accessibilityRole="button"
+      disabled={disabled}
       onPress={open}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 5 }}
     >
@@ -142,6 +144,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   const [version, update] = useState(0);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
+  const [pulling, pull] = useState(false);
   const [loading, wait] = useState(true);
   const path = "manage/groups/" + slug + "/settings/";
   const query = new URLSearchParams(route?.split("?")[1]);
@@ -149,7 +152,8 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   const detail = fromCash ?? query.get("detail");
   const panel = detail || current;
   const close = () => (detail ? navigate(fromCash ? cashToolsPath(slug, query.get("period")) : groupPath(slug, "config")) : open(""));
-  function refresh() {
+  function refresh(manual = false) {
+    pull(manual);
     wait(true);
     fail("");
     notify("");
@@ -160,19 +164,20 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
     let live = true;
     read<Summary>(path + "summary", session)
       .then((r) => {
-        if (live) set(r);
+        if (live) { set(r); fail(""); }
       })
       .catch((e) => {
         if (!live) return;
         if (e instanceof ApiError && e.status === 401) finish();
         else {
-          set(undefined);
+          if (accessLost(e)) set(undefined);
           fail(e.message || "No se pudo consultar el grupo.");
         }
       })
       .finally(() => {
         if (live) {
           wait(false);
+          pull(false);
           visit.finish();
         }
       });
@@ -186,7 +191,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
     ) : (
       <Screen>
         <FormError text={error} />
-        <GhostButton label="Reintentar" onPress={refresh} />
+        <GhostButton label="Reintentar" onPress={() => refresh()} />
       </Screen>
     );
   const section = (title: string, items: string[]) => (
@@ -197,6 +202,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
           <View key={id} style={{ gap: 8 }}>
             {i > 0 && <Divider />}
             <Link
+              disabled={loading || !!error}
               id={id}
               sub={
                 modules.includes(id)
@@ -219,7 +225,11 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
     </>
   );
   return (
-    <Screen refreshing={loading} onRefresh={refresh}>
+    <Screen refreshing={pulling} onRefresh={() => refresh(true)}>
+      {!!error && <>
+        <FormError text={"Configuración sin actualizar. " + error} />
+        <GhostButton label="Reintentar" onPress={() => refresh()} />
+      </>}
       {session.role !== "admin" && (
         <Note>Puedes consultar las reglas. Los cambios corresponden al administrador de SOMA.</Note>
       )}

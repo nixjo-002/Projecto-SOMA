@@ -45,7 +45,8 @@ export function PortfolioRequests({
   data,
   done,
   initial,
-}: { slug: string; data: Queue; done: (message: string) => void; initial?: string | null } & Props) {
+  blocked = false,
+}: { blocked?: boolean; slug: string; data: Queue; done: (message: string) => void; initial?: string | null } & Props) {
   const [item, open] = useState(data.requests.find((r) => r.id === initial && r.status === "pending"));
   const [change, select] = useState<Change>();
   const [received, write] = useState("");
@@ -120,6 +121,7 @@ export function PortfolioRequests({
           </Text>
           <GhostButton
             label="Revisar cambio"
+            disabled={blocked}
             onPress={() => {
               select(c);
               write("");
@@ -134,7 +136,7 @@ export function PortfolioRequests({
           <Text style={s.small}>
             {money(r.amount)} · {r.months} meses · {shortDay(r.day)}
           </Text>
-          <GhostButton label="Revisar solicitud" onPress={() => open(r)} />
+          <GhostButton disabled={blocked} label="Revisar solicitud" onPress={() => open(r)} />
         </Card>
       ))}
       {!!prior.length && (

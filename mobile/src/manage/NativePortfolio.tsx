@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState, useMemo, useRef } from "react";
@@ -72,10 +73,12 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
   const [data, set] = useState<Portfolio>();
   const [queue, load] = useState<Queue>();
+  const [queueBusy, checking] = useState(true);
   const [queueError, warn] = useState("");
   const [query, search] = useState("");
   const [history, archive] = useState(false);
   const [attempt, retry] = useState(0);
+  const [pulling, pull] = useState(false);
   const [refreshing, wait] = useState(false);
   const [error, fail] = useState("");
   const [message, notify] = useState("");
@@ -97,9 +100,9 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   };
   const refresh = () => {
     wait(true);
+    checking(true);
     close();
     notify("");
-    load(undefined);
     warn("");
     retry((v) => v + 1);
   };
@@ -114,10 +117,11 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     let live = true;
     const portfolio = read<Portfolio>(path + "list", session)
       .then((d) => {
-        if (live) set(d);
+        if (live) { set(d); fail(""); }
       })
       .catch((e) => {
         if (!live) return;
+        if (accessLost(e)) set(undefined);
         if (e instanceof ApiError && e.status === 401) onEnd();
         else fail(e.message);
       })
@@ -131,9 +135,10 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
       .catch((e) => {
         if (!live) return;
         if (e instanceof ApiError && e.status === 401) onEnd();
-        else { load(undefined); warn(e.message); }
-      });
-    void Promise.all([portfolio, requests]).then(() => { if (live) visit.finish(); });
+        else warn(e.message || "No se pudieron actualizar las solicitudes.");
+        if (accessLost(e)) load(undefined);
+      }).finally(() => { if (live) checking(false); });
+    void Promise.all([portfolio, requests]).then(() => { if (live) { pull(false); visit.finish(); } });
     return () => {
       live = false;
     };
@@ -144,7 +149,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     () => [...(data?.loans ?? [])].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name)),
     [data],
   );
-  if (!data || (error && !selected))
+  if (!data)
     return error ? (
       <View style={st.body}>
         <FormError text={error} />
@@ -207,30 +212,32 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={5}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { pull(true); refresh(); }} />}
         contentContainerStyle={st.body}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
+            {!!error && !selected && <>
+              <FormError text={"Cartera sin actualizar. " + error} />
+              <GhostButton label="Reintentar" onPress={refresh} />
+            </>}
+            {tab === "requests" && !!queueError && <>
+              <FormError text={queueError} />
+              <GhostButton label="Reintentar" onPress={refresh} />
+            </>}
             {!!message && <Note>{message}</Note>}
             {tab === "requests" ? (
               queue ? (
                 <PortfolioRequests
                   data={queue}
+                  blocked={queueBusy || !!queueError || refreshing || !!error}
                   session={session}
                   end={onEnd}
                   slug={slug}
                   initial={!attempt ? review : null}
                   done={done}
                 />
-              ) : queueError ? (
-                <>
-                  <FormError text={queueError} />
-                  <GhostButton label="Reintentar" onPress={refresh} />
-                </>
-              ) : (
-                <ActivityIndicator />
-              )
+              ) : queueError ? null : <ActivityIndicator />
             ) : tab === "summary" ? (
               <>
                 <View style={st.hero}>
@@ -253,7 +260,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
                 <Row style={{ gap: 10 }}>
                   {data.max > 0 && data.available > 0 && (
                     <View style={{ flex: 2 }}>
-                      <PrimaryButton label="Nuevo préstamo" onPress={() => editor("new")} />
+                      <PrimaryButton disabled={refreshing || !!error} label="Nuevo préstamo" onPress={() => editor("new")} />
                     </View>
                   )}
                   <View style={st.fill}>
@@ -323,7 +330,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
           if ("original" in entry) {
             const l = entry;
             return (
-              <Tap style={st.card} accessibilityRole="button" onPress={() => select(l.id)}>
+              <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => select(l.id)}>
                 <Row>
                   <Text style={[s.label, st.fill]}>{l.name}</Text>
                   <Ionicons name="chevron-forward" size={18} color={brand.muted} />
@@ -359,7 +366,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
           }
           const r = entry;
           return (
-            <Tap style={st.card} accessibilityRole="button" onPress={() => focus(r.id)}>
+            <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => focus(r.id)}>
               <Row>
                 <Text style={[s.label, st.fill]}>{r.name}</Text>
                 <Text style={[s.label, r.pending > 0 && r.due < data.today && st.warn]}>

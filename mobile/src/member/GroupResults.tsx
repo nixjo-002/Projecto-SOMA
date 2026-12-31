@@ -1,3 +1,4 @@
+import { accessLost } from "../manage/usePanelRead";
 import { CloseoutReceipt } from "./CloseoutReceipt";
 import { LoanFundingDetail } from "../manage/LoanFundingDetail";
 import { GroupSections, SectionActive } from "./GroupSections";
@@ -144,7 +145,7 @@ function Read<T>({
         return;
       }
       // Al revalidar una sección visible, conserva sus filtros mientras llega el nuevo dato.
-      if (session.offline || (force && retry > 0)) setResult(undefined);
+      if (session.offline && !cache) setResult(undefined);
       const task = cache
         ? loadWithCopy<T>(
             path,
@@ -168,7 +169,7 @@ function Read<T>({
         })
         .catch((e) => {
           if (!current) return;
-          setResult(undefined);
+          if (accessLost(e)) setResult(undefined);
           fail(true);
           const reason = sessionEndMessage(e);
           if (reason) void signOut(reason);
@@ -179,16 +180,16 @@ function Read<T>({
     }, [active, session, path, cache, pages, refresh, retry, signOut]),
   );
   const content = React.useMemo(() => result && children(result.data), [children, result]);
-  if (failed)
-    return (
+  const warning = failed && (
       <Card>
         <Text style={s.text}>No se pudo consultar esta sección.</Text>
         <GhostButton label="Reintentar" onPress={() => again((n) => n + 1)} />
       </Card>
     );
-  if (!result) return <Text style={s.text}>Consultando el grupo…</Text>;
+  if (!result) return warning || <Text style={s.text}>Consultando el grupo…</Text>;
   return (
     <>
+      {warning}
       <OfflineBanner savedAt={result.savedAt} />
       {content}
     </>

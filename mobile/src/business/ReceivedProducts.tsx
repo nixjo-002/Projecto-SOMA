@@ -11,12 +11,14 @@ import type { Edit } from "./Editor";
 
 export function ReceivedProducts({
   receipt,
+  updating,
   data,
   edit,
   go,
   sell,
 }: {
   receipt: PurchaseReceipt;
+  updating: boolean;
   data: Workshop;
   edit: (e: Edit) => void;
   go: (key: string) => void;
@@ -55,7 +57,7 @@ export function ReceivedProducts({
               <>
                 <Text style={s.label}>Inventario vinculado a {products.map((p) => p.name).join(", ")}</Text>
                 {products.length === 1 ? (
-                  <PrimaryButton
+                  <PrimaryButton disabled={updating}
                     label={"Vender · " + money(products[0].price)}
                     onPress={() => sell(products[0].id)}
                   />
@@ -76,14 +78,14 @@ export function ReceivedProducts({
                   hint="Buscar producto"
                   onPick={(id) => {
                     const product = manual.find((p) => p.id === id);
-                    if (product) edit({ kind: "product", direct: true, product, received: line });
+                    if (product && !updating) edit({ kind: "product", direct: true, product, received: line });
                   }}
                 />
                 <GhostButton label="Volver" onPress={() => setLink("")} />
               </>
             ) : (
               <>
-                <PrimaryButton
+                <PrimaryButton disabled={updating}
                   label="Crear producto para vender"
                   onPress={() =>
                     edit({
@@ -96,7 +98,7 @@ export function ReceivedProducts({
                   }
                 />
                 {!!manual.length && (
-                  <GhostButton label="Vincular a un producto existente" onPress={() => setLink(source.id)} />
+                  <GhostButton disabled={updating} label="Vincular a un producto existente" onPress={() => setLink(source.id)} />
                 )}
               </>
             )}

@@ -143,7 +143,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
   );
   return (
     <>
-      {movements && !payment && <MovementHistory key={reload} initial={returnTo} remember={remember} message={message}
+      {movements && !payment && <MovementHistory revision={reload} initial={returnTo} remember={remember} message={message}
         today={data.today} session={session} slug={slug} onSessionEnd={onSessionEnd}
         onMember={(id, tab) => setOpen({ id, tab, name: data.members.find(m => m.id === id)?.name ?? "Ficha del socio" })}
         onClose={() => { remember(undefined); showMovements(false); notify(""); }}>
@@ -270,7 +270,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
                 </View>
               ) : !searching && <CashSummary totals={t} verified={verified} />}
               <View style={{ display: searching ? "none" : "flex" }}>
-                {verified && <PendingQueue onRefresh={reloadBalances} key={`${session.user.id}:${slug}:${reload}`} session={session} slug={slug} onSessionEnd={onSessionEnd} />}
+                <PendingQueue enabled={verified} version={refreshKey + ":" + reload} onRefresh={reloadBalances} key={`${session.sessionId}:${slug}`} session={session} slug={slug} onSessionEnd={onSessionEnd} />
               </View>
               <View style={st.filters} accessibilityRole="tablist">
                 {filters.map(([key, label, count]) => {
@@ -543,7 +543,7 @@ export function MemberSheet({
               <OfflineBanner savedAt={savedAt} manual />
               {!!error && <Text style={ui.fine}>{error}</Text>}
               {tab === "history" ? (
-                <MemberHistory onReversed={onReversed} key={refreshKey + ":" + version} session={session} today={view.today}
+                <MemberHistory onReversed={onReversed} version={refreshKey + ":" + version} allowed={verified} session={session} today={view.today}
                   path={cashMemberRequest(slug, row.id).path + "/history"} onSessionEnd={onSessionEnd} />
               ) : tab === "loans" ? (
                 view.loans.length ? view.loans.map(loan => (

@@ -1,3 +1,4 @@
+import { accessLost } from "../manage/usePanelRead";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { AppState, Text } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -31,9 +32,10 @@ function Agenda({ shop, session, close }: { shop: Workspace; session: Session; c
     let active = true;
     api<AgendaEntry[]>("workspaces/" + shop.id + "/" + view, session)
       .then((rows) => {
-        if (active) setEntries(rows);
+        if (active) { setEntries(rows); fail(""); }
       })
       .catch((e) => {
+        if (active && accessLost(e)) setEntries(undefined);
         if (active) fail(e instanceof Error ? e.message : "No pudimos consultar la agenda.");
       });
     return () => {
@@ -41,9 +43,8 @@ function Agenda({ shop, session, close }: { shop: Workspace; session: Session; c
     };
   }, [session, shop.id, view, version]);
   function reload(next: AgendaView) {
-    setEntries(undefined);
+    if (view !== next) { setEntries(undefined); show(20); }
     fail("");
-    show(20);
     select(next);
     refresh((v) => v + 1);
   }
@@ -65,9 +66,8 @@ function Agenda({ shop, session, close }: { shop: Workspace; session: Session; c
       ) : (
         <Eyebrow>{labels[view]}</Eyebrow>
       )}
-      {error ? (
-        <FormError text={error} />
-      ) : !entries ? (
+      {!!error && <FormError text={error} />}
+      {!entries ? error ? null : (
         <Text style={s.text}>Consultando agenda…</Text>
       ) : (
         <>
@@ -117,17 +117,23 @@ export function TeamInbox({ session, refreshing }: { session: Session; refreshin
     fail("");
     try {
       const result = await api<Inbox>("workspaces/inbox", session);
-      if (key === serial.current) setData(result);
+      if (key === serial.current) {
+        setData(result);
+        open(active => active && result.workspaces.find(w => w.id === active.id && w.role === active.role));
+        review(active => active && result.invitations.find(i => i.id === active.id && i.role === active.role));
+      }
     } catch (e) {
       if (key === serial.current) {
-        setData(undefined);
+        if (accessLost(e)) { setData(undefined); open(undefined); review(undefined); }
         fail(e instanceof Error ? e.message : "No pudimos actualizar tus equipos.");
       }
     }
   }, [session]);
+  useFocusEffect(useCallback(() => {
+    if (!refreshing) void load();
+  }, [load, refreshing]));
   useFocusEffect(
     useCallback(() => {
-      if (!refreshing) void load();
       const sub = AppState.addEventListener("change", (state) => {
         if (state === "active") void load();
         else {
@@ -144,7 +150,7 @@ export function TeamInbox({ session, refreshing }: { session: Session; refreshin
         review(undefined);
         setData(undefined);
       };
-    }, [load, refreshing]),
+    }, [load]),
   );
   async function reply() {
     if (!invite || lock.current) return;
@@ -154,6 +160,7 @@ export function TeamInbox({ session, refreshing }: { session: Session; refreshin
     try {
       await api("workspaces/reply", session, { id: invite.id, action: declining ? "decline" : "accept" });
       review(undefined);
+      setData(current => current && ({ ...current, invitations: current.invitations.filter(i => i.id !== invite.id) }));
       notice(declining ? "Invitación rechazada." : "Ya puedes consultar la agenda de " + invite.name + ".");
       await load();
     } catch (e) {
@@ -163,11 +170,12 @@ export function TeamInbox({ session, refreshing }: { session: Session; refreshin
       lock.current = false;
     }
   }
-  if (error) return <PurchaseRow icon="refresh-outline" title="Actualizar equipos" hint={error} onPress={load} />;
-  if (!data || (!message && !data.invitations.length && !data.workspaces.length)) return null;
+  const retry = error ? <PurchaseRow icon="refresh-outline" title="Actualizar equipos" hint={error} onPress={load} /> : null;
+  if (!data || (!message && !data.invitations.length && !data.workspaces.length)) return retry;
   return (
     <Card style={{ gap: space.small }}>
       <Eyebrow>Mis equipos</Eyebrow>
+      {retry}
       {!!message && (
         <Text style={s.label} accessibilityLiveRegion="polite">
           {message}

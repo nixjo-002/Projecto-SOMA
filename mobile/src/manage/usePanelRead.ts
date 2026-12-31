@@ -8,6 +8,7 @@ type Panel<T> = {
   error?: string;
   mode?: Mode;
   revision: number;
+  confirmed?: string | number;
   unconfirmed?: boolean;
 };
 
@@ -22,8 +23,12 @@ export function beginRead<T>(previous: Panel<T>, scope: string, mode: Mode): Pan
   };
 }
 
+export function accessLost(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 export function failRead<T>(state: Panel<T>, error: unknown): Panel<T> {
-  const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
+  const denied = accessLost(error);
   return {
     ...state,
     mode: undefined,
@@ -32,9 +37,13 @@ export function failRead<T>(state: Panel<T>, error: unknown): Panel<T> {
   };
 }
 
+export function panelVerified<T>(panel: Panel<T>, version: string | number, enabled: boolean) {
+  return enabled && panel.data !== undefined && !panel.error && !panel.mode && panel.confirmed === version;
+}
+
 // Conservar la última lectura en pantalla solo dentro de la misma sesión y consulta.
 // Un guardado pendiente de verificar impide volver a operar con el saldo anterior.
-export function usePanelRead<T>(session: Session, path: string, end: () => void) {
+export function usePanelRead<T>(session: Session, path: string, end: () => void, version: string | number = 0, enabled = true) {
   const scope = JSON.stringify([session.user.id, session.sessionId, session.offline, path]);
   const [state, set] = useState<Panel<T>>({ scope, revision: 0, mode: "initial" });
   const [finish] = useState(() => end);
@@ -43,25 +52,27 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void)
   }, [scope]);
   const { revision } = state;
   useEffect(() => {
-    if (!path) return;
+    if (!path || !enabled) return;
     let live = true;
     const current = (s: Panel<T>) => s.scope === scope && s.revision === revision;
     api<T>(path, session).then(data => {
-      if (live) set(s => current(s) ? { scope, revision, data } : s);
+      if (live) set(s => current(s) ? { scope, revision, data, confirmed: version } : s);
     }).catch(error => {
       if (!live) return;
       set(s => current(s) ? failRead(s, error) : s);
       if (error instanceof ApiError && error.status === 401) finish();
     });
     return () => { live = false; };
-  }, [session, scope, path, revision, finish]);
+  }, [session, scope, path, revision, finish, version, enabled]);
 
   const panel = state.scope === scope ? state : beginRead(state, scope, "initial");
   if (panel !== state) set(panel);
+  else if (!enabled && panel.confirmed !== undefined) set({ ...panel, confirmed: undefined });
   return {
     data: panel.data, error: panel.error ?? "", refresh,
     pulling: panel.mode === "pull",
     busy: !!panel.mode && panel.mode !== "background",
     blocked: !!panel.unconfirmed,
+    verified: panelVerified(panel, version, enabled),
   };
 }

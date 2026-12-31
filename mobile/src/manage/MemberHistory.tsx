@@ -1,11 +1,12 @@
+import { usePanelRead } from "./usePanelRead";
 import { validMonth } from "./vouchers";
 import { FineReceipt } from "../member/FineReceipt";
 import { ReversePayment } from "./ReversePayment";
 import { receiptImage } from "./receiptImage";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Image, Text, View } from "react-native";
-import { api, ApiError, type Session } from "../api";
+import { type Session } from "../api";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { longDay, money, periodName } from "../member/format";
@@ -126,30 +127,20 @@ export function Photo({ path, session }: { path: string; session: Session }) {
   );
 }
 
-export function MemberHistory({ path, session, today, onSessionEnd, onReversed }: {
+export function MemberHistory({ path, session, today, onSessionEnd, onReversed, version = 0, allowed = true }: {
+  version?: string | number; allowed?: boolean;
   path: string; session: Session; today: string; onReversed: () => void; onSessionEnd: () => void;
 }) {
-  const [history, show] = useState<History>();
-  const [message, fail] = useState("");
+  const { data: history, error: message, verified } = usePanelRead<History>(session, path, onSessionEnd, version);
   const [selected, select] = useState("");
   const [reversing, reverse] = useState(false);
   const [limit, more] = useState(10);
-  useEffect(() => {
-    let active = true;
-    api<History>(path, session).then(data => {
-      if (active) show(data);
-    }).catch(error => {
-      if (!active) return;
-      if (error instanceof ApiError && error.status === 401) onSessionEnd();
-      else fail(error instanceof Error ? error.message : "No se pudo actualizar el historial.");
-    });
-    return () => { active = false; };
-  }, [path, session, onSessionEnd]);
-
-  if (message) return <Empty title="Historial no disponible" text={message + " Desliza hacia abajo para actualizar."} />;
+  if (reversing && (!verified || !allowed)) reverse(false);
+  if (!history && message) return <Empty title="Historial no disponible" text={message + " Desliza hacia abajo para actualizar."} />;
   if (!history) return <ActivityIndicator accessibilityLabel="Consultando historial" color={brand.forest} />;
   return (
     <>
+      {!!message && <Text style={s.small}>Historial sin actualizar. Desliza para reintentar.</Text>}
       {!!history.reversals?.length && (
         <Reversals rows={history.reversals} today={today} initial={!history.payments.length} />
       )}
@@ -204,11 +195,11 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed }
               </>}
               {payment.photo && <Photo path={path + "/" + payment.id} session={session} />}
               {!(shared && !split) && <>
-                <Tap accessibilityRole="button" onPress={() => reverse(true)} style={[s.row, { minHeight: 44 }]}>
+                <Tap accessibilityRole="button" disabled={!verified || !allowed} onPress={() => reverse(true)} style={[s.row, { minHeight: 44 }]}>
                   <Ionicons name="arrow-undo-outline" size={18} color="#B42318" />
                   <Text style={[s.label, { color: "#B42318" }]}>Anular pago completo</Text>
                 </Tap>
-                {reversing && <ReversePayment path={path + "/" + payment.id} session={session}
+                {reversing && verified && allowed && <ReversePayment path={path + "/" + payment.id} session={session}
                   source={payment.bank || (payment.photo ? "Foto adjunta" : "Sin banco registrado")}
                   date={longDay(payment.day, today)} onClose={() => reverse(false)}
                   onDone={onReversed} onSessionEnd={onSessionEnd} />}

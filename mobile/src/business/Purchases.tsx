@@ -204,21 +204,20 @@ export function Purchases({ data, session, refresh, go, initial, edit, sell, upd
         <>
           <Text style={s.text}>Se registró la compra y su forma de pago.</Text>
           {inventory && <PrimaryButton label="Ver existencias" onPress={() => go("stock")} />}
-          {!updating &&
-            data.orders.some((o) => o.status === "confirmed") &&
+          {data.orders.some((o) => o.status === "confirmed") &&
             data.activity === "preparations" && (
-              <GhostButton label="Volver a producción" onPress={() => go("order/work")} />
+              <GhostButton disabled={updating} label="Volver a producción" onPress={() => go("order/work")} />
             )}
-          {updating ? (
-            <Text style={s.small}>Actualizando compras…</Text>
-          ) : data.activity === "preparations" ? (
+          {data.activity === "preparations" ? (
             <GhostButton
+              disabled={updating}
               label={data.recipes.length ? "Ver mis recetas" : "Crear mi primera receta"}
               onPress={() => (data.recipes.length ? go("recipe") : edit({ kind: "recipe" }))}
             />
           ) : (
             <ReceivedProducts
               key={received.version}
+              updating={updating}
               receipt={received}
               data={data}
               edit={edit}

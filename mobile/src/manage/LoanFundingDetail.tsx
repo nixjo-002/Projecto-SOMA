@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -87,7 +88,7 @@ type ActivityTotals = { archived: boolean; recovered: number; gain: number };
 
 export function LoanFundingDetail({ id, principal, context, activity, expected }: {
   activity?: ActivityTotals; expected?: { recovered: number; gain: number };
-  id: string; principal: number; context: { session: Session; slug: string; onSessionEnd: () => void };
+  id: string; principal: number; context: { version?: string; session: Session; slug: string; onSessionEnd: () => void };
 }) {
   const { session, slug, onSessionEnd } = context;
   const section = activity ? "activities/" : "loans/";
@@ -98,9 +99,11 @@ export function LoanFundingDetail({ id, principal, context, activity, expected }
   useEffect(() => {
     let active = true;
     api<LoanShare[]>("manage/fundings/" + section + id, session).then(rows => {
+      if (active) fail(false);
       if (active) show(loanFunding(principal, rows, recovered === undefined || gain === undefined ? undefined : { recovered, gain }));
     }).catch(error => {
       if (!active) return;
+      if (accessLost(error)) show(undefined);
       if (error instanceof ApiError && error.status === 401) onSessionEnd();
       else {
         if (error instanceof ApiError && error.status === 403) notifyGroupDenial(session, "manage/groups/" + slug);
@@ -108,14 +111,14 @@ export function LoanFundingDetail({ id, principal, context, activity, expected }
       }
     });
     return () => { active = false; };
-  }, [session, slug, id, principal, attempt, onSessionEnd, recovered, gain, section]);
+  }, [session, slug, id, principal, attempt, onSessionEnd, recovered, gain, section, context.version]);
 
-  if (failed) return (
+  const warning = failed && (
     <Tap accessibilityRole="button" onPress={() => { fail(false); retry(n => n + 1); }} style={{ paddingVertical: 12 }}>
       <Text style={s.small}>No se pudo consultar la financiación.</Text>
       <Text style={s.label}>Reintentar</Text>
     </Tap>
   );
-  return result ? <FundingSummary data={result} activity={activity} /> :
+  return result ? <>{warning}<FundingSummary data={result} activity={activity} /></> : warning ||
     <ActivityIndicator accessibilityLabel="Consultando financiación" color={brand.forest} />;
 }

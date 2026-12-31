@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { usePanelRead } from "./usePanelRead";
+import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ApiError, type Session } from "../api";
+import type { Session } from "../api";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { forgetCash } from "../offline/store";
@@ -82,43 +83,17 @@ function Item({
 type Tab = "funds" | "members" | "savings";
 export function NativeCapital({ session, slug, end }: { session: Session; slug: string; end: () => void }) {
   const [onEnd] = useState(() => end);
-  const [data, set] = useState<Capital>();
   const [tab, select] = useState<Tab>("funds");
-  const [panel, show] = useState<Panel>();
+  const [panel, setPanel] = useState<Panel>();
   const [query, search] = useState("");
   const [limit, more] = useState(15);
-  const [version, reload] = useState(0);
-  const [loading, load] = useState(true);
-  const [error, fail] = useState("");
   const [message, notify] = useState("");
   const path = "manage/groups/" + slug + "/capital/";
-  const refresh = () => {
-    load(true);
-    fail("");
-    notify("");
-    reload((x) => x + 1);
+  const { data, error, busy: loading, pulling, refresh: read, verified } = usePanelRead<Capital>(session, path + "summary", onEnd);
+  const refresh = () => { notify(""); read(); };
+  const show = (next?: Panel) => {
+    if (!next || verified) setPanel(next);
   };
-  useEffect(() => {
-    let live = true;
-    api<Capital>(path + "summary", session)
-      .then((r) => {
-        if (live) set(r);
-      })
-      .catch((e) => {
-        if (!live) return;
-        if (e instanceof ApiError && e.status === 401) onEnd();
-        else {
-          set(undefined);
-          fail(e.message || "No se pudo consultar el capital.");
-        }
-      })
-      .finally(() => {
-        if (live) load(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [session, path, version, onEnd]);
   if (!data)
     return loading ? (
       <ActivityIndicator style={{ flex: 1 }} color={brand.forest} />
@@ -131,7 +106,8 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
   const { books: b, settings: c } = data;
   if (!b.enabled)
     return (
-      <Screen>
+      <Screen refreshing={pulling} onRefresh={refresh}>
+        {!!error && <FormError text={error} />}
         <Note>Este grupo no utiliza bolsas de capital.</Note>
       </Screen>
     );
@@ -139,7 +115,7 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
   const close = () => show(undefined);
   const done = (msg: string) => {
     close();
-    refresh();
+    read("saved");
     notify(msg);
     void forgetCash(session.user.id, slug).catch(() => undefined);
   };
@@ -193,7 +169,11 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
         />
       ));
   return (
-    <Screen refreshing={loading} onRefresh={refresh}>
+    <Screen refreshing={pulling} onRefresh={refresh}>
+      {!!error && <>
+        <FormError text={"Capital sin actualizar. " + error} />
+        <GhostButton label="Reintentar" onPress={refresh} />
+      </>}
       <Segmented<Tab>
         adaptive
         value={tab}
@@ -301,7 +281,7 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
               c.enabled &&
               !c.depositsPaused &&
               (depositWindow(b.cycleYear, c.lastDepositMonth, data.today).open ? (
-                <PrimaryButton label="Registrar depósito" onPress={() => show({ kind: "deposit" })} />
+                <PrimaryButton disabled={!verified} label="Registrar depósito" onPress={() => show({ kind: "deposit" })} />
               ) : (
                 <Note>Los depósitos empiezan en enero de {b.cycleYear}.</Note>
               ))}

@@ -1,3 +1,4 @@
+import { accessLost } from "../manage/usePanelRead";
 import { SuggestedLoans } from "./GroupResults";
 import { loanRequestBody, loanQuoteKey, sameLoanQuote, type LoanDraft, type LoanQuote as Quote } from "./loanDraft";
 import { LoanEditor } from "./LoanEditor";
@@ -208,6 +209,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
 }) {
   const { session } = useSession();
   const [info, setInfo] = useState<Requests>();
+  const [awaiting, waitForRead] = useState(false);
   const [open, setOpen] = useState(false);
   const [history, showHistory] = useState(false);
   const [suggestions, showSuggestions] = useState(false);
@@ -234,9 +236,12 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
       if (resolved?.approved) refresh.current();
       lastPending.current = next.requests.find(r => r.pending)?.id;
       setInfo(next);
+      waitForRead(false);
       fail("");
     } catch (e) {
-      if (generation.current === id) fail(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
+      if (generation.current !== id) return;
+      if (accessLost(e)) setInfo(undefined);
+      fail(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
     }
   }, [path, session]);
   useFocusEffect(useCallback(() => {
@@ -270,7 +275,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
       await api(path, session, { ...body, reason: request.reason.trim() });
       draft.current = blank;
       setOpen(false);
-      setInfo(undefined);
+      waitForRead(true);
       setNotice("Solicitud enviada.");
       await load();
     } finally {
@@ -286,7 +291,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
       await api("member/requests/" + id + "/cancel", session, {});
       lastPending.current = undefined;
       setNotice("Solicitud cancelada.");
-      setInfo(undefined);
+      waitForRead(true);
       await load();
     } catch (e) {
       fail(e instanceof Error ? e.message : "No se pudo cancelar.");
@@ -299,7 +304,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
   return (
     <Card>
       {!!notice && <Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
-      {pending ? (
+      {awaiting ? (error ? null : <Text style={s.small}>Actualizando el estado…</Text>) : pending ? (
         <>
           <RequestStatus item={pending} />
           <Row>

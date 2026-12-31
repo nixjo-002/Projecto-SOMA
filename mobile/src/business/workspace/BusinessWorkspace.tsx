@@ -91,6 +91,7 @@ export function BusinessWorkspace({ session, managed }: {
     }]));
   }, [data]);
   const [error, setError] = useState("");
+  const [pulling, pull] = useState(false);
   const [loading, setLoading] = useState(true);
   const params = useLocalSearchParams<{ section?: string; alert?:string }>();
   const entry = managed ? undefined : params.section;
@@ -142,9 +143,10 @@ export function BusinessWorkspace({ session, managed }: {
     if(destination)go(destination.page);
   },[data,alert,alerts,go]);
   const loadId = useRef(0);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     if (editing.current) return;
     const request = ++loadId.current;
+    pull(manual);
     setLoading(true);
     setError("");
     try {
@@ -167,7 +169,7 @@ export function BusinessWorkspace({ session, managed }: {
       if (e instanceof ApiError && (e.status === 403 || e.status === 401)) setData(null);
       setError(e instanceof Error ? e.message : "No se pudo cargar el negocio.");
     } finally {
-      if (request === loadId.current) setLoading(false);
+      if (request === loadId.current) { setLoading(false); pull(false); }
     }
   }, [session, setLoading, setError, setSavedDays, setHistoryError, setData, preferred, setPage, toggleMenu]);
   const load = useCallback(async () => { await refresh(); }, [refresh]);
@@ -244,7 +246,7 @@ export function BusinessWorkspace({ session, managed }: {
           headerTintColor: "white",
         }}
       />}
-      <Screen scrollRef={scrollRef} refreshing={loading} onRefresh={load}>
+      <Screen scrollRef={scrollRef} refreshing={pulling} onRefresh={() => void refresh(true)}>
         {!!error && (
           <Card>
             <FormError text={error} />

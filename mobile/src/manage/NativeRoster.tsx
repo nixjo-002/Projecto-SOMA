@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import { useGroupTab } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { useContext, useEffect, useState } from "react";
@@ -29,6 +30,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
   const path = "manage/groups/" + slug + "/roster/";
   const [finish] = useState(() => end);
   const [data, set] = useState<Directory>();
+  const [pulling, pull] = useState(false);
   const [busy, wait] = useState(true);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
@@ -40,6 +42,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
   const [paying, pay] = useState("");
   const admin = session.role === "admin";
   function refresh(msg = "") {
+    pull(!msg);
     notify(msg);
     fail("");
     wait(true);
@@ -57,17 +60,18 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     let live = true;
     read<Directory>(path + "list", session)
       .then((r) => {
-        if (live) set(r);
+        if (live) { set(r); fail(""); }
       })
       .catch((e) => {
         if (!live) return;
-        set(undefined);
+        if (accessLost(e)) set(undefined);
         if (e instanceof ApiError && e.status === 401) finish();
         else fail(e.message || "No se pudo abrir Miembros.");
       })
       .finally(() => {
         if (live) {
           wait(false);
+          pull(false);
           visit.finish();
         }
       });
@@ -131,7 +135,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     return (
       <Tap
         accessibilityRole="button"
-        onPress={() => show({ id: p.id })}
+        disabled={busy || !!error} onPress={() => show({ id: p.id })}
         style={{
           flexDirection: "row",
           gap: 12,
@@ -161,7 +165,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
           {admin && (
             <Tap
               accessibilityRole="button"
-              onPress={() => show({ add: true })}
+              disabled={busy || !!error} onPress={() => show({ add: true })}
               style={{
                 flexDirection: "row",
                 backgroundColor: brand.forest,
@@ -184,6 +188,10 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
           autoCorrect={false}
         />
         {filters.length > 1 && <Chips items={filters} selected={filter} onPick={pick} />}
+        {!!error && <>
+          <FormError text={"Miembros sin actualizar. " + error} />
+          <GhostButton label="Reintentar" onPress={() => refresh()} />
+        </>}
         {!!notice && <Note>{notice}</Note>}
         {financial && !account && <Note>Esta cuenta no pertenece al grupo.</Note>}
       </View>
@@ -192,7 +200,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
         keyExtractor={(p) => p.id}
         initialNumToRender={12}
         keyboardShouldPersistTaps="handled"
-        refreshing={busy}
+        refreshing={pulling}
         onRefresh={() => refresh()}
         contentContainerStyle={{ padding: 16, gap: 8 }}
         renderItem={({ item }) => card(item)}
@@ -200,7 +208,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
           <Text style={s.small}>{rows.length ? "No hay coincidencias." : "El grupo aún no tiene miembros."}</Text>
         }
       />
-      {sheet && !busy && (sheet.add || selected) && (
+      {sheet && !busy && !error && (sheet.add || selected) && (
         <RosterSheet
           key={selected?.id || "add"}
           person={selected}

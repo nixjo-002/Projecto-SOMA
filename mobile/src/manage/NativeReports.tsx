@@ -1,3 +1,4 @@
+import { accessLost } from "./usePanelRead";
 import { useGroupTab } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
@@ -68,8 +69,8 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
   const [member, open] = useState<{ id: string; tab: "loans" | "history"; name: string }>();
   const [paying, pay] = useState("");
   const [selection, remember] = useState<MovementSelection>();
-  const refresh = () => {
-    wait(true);
+  const refresh = (pull = false) => {
+    wait(pull || !data);
     fail("");
     notify("");
     retry((i) => i + 1);
@@ -83,7 +84,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
   };
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
+      if (state === "active") retry(i => i + 1);
     });
     return () => sub.remove();
   }, []);
@@ -92,11 +93,11 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     let live = true;
     read<Report>(path + "summary", session)
       .then((r) => {
-        if (live) set(r);
+        if (live) { set(r); fail(""); }
       })
       .catch((e) => {
         if (!live) return;
-        if (visit.number > 0) set(undefined);
+        if (accessLost(e)) set(undefined);
         if (e instanceof ApiError && e.status === 401) onEnd();
         else fail(e.message);
       })
@@ -114,7 +115,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     return error ? (
       <View style={st.body}>
         <FormError text={error} />
-        <GhostButton label="Volver a consultar" onPress={refresh} />
+        <GhostButton label="Volver a consultar" onPress={() => refresh()} />
       </View>
     ) : (
       <ActivityIndicator style={st.fill} color={brand.forest} />
@@ -153,12 +154,12 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       <ScrollView
         key={tab}
         contentContainerStyle={st.body}
-        refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={busy} onRefresh={() => refresh(true)} />}
       >
         {!!error && (
           <>
             <FormError text={"Ves la última consulta. " + error} />
-            <GhostButton label="Actualizar" onPress={refresh} />
+            <GhostButton label="Actualizar" onPress={() => refresh()} />
           </>
         )}
         {!!message && <Note>{message}</Note>}
@@ -399,7 +400,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       )}
       {panel === "ledger" && !paying && (
         <MovementHistory
-          key={version}
+          revision={version}
           initial={selection}
           remember={remember}
           message={null}
