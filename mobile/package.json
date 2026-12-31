@@ -1,6 +1,6 @@
 {
   "name": "soma-mobile",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "main": "index.js",
   "expo": { "autolinking": { "exclude": ["@expo/dom-webview"] } },
   "dependencies": {

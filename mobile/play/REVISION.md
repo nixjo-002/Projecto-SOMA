@@ -22,3 +22,13 @@ En la [declaración de funciones financieras](https://support.google.com/googlep
 - La variante de Play permite consultar el estado y la vigencia de los servicios contratados. Excluye la tienda y el envío de comprobantes para comprar servicios digitales. El registro de aportes y pagos de grupos sigue disponible.
 - Comprobar en el canal interno la actualización desde la versión publicada, el inicio de sesión, los recordatorios y la apertura de notificaciones con la aplicación cerrada. Usar una cuenta de prueba y verificar el permiso de notificaciones en Android.
 - Revisar la declaración de seguridad de los datos para la entrega de avisos por Firebase Cloud Messaging y el acceso a la cuenta de revisión antes de enviarla a Google.
+
+## Versión 0.11.1 (25)
+
+Para la prueba interna, actualizar desde la 0.11.0 (24) sin borrar datos. Usar una cuenta de prueba y comprobar lo siguiente antes de promover la versión.
+
+- Abrir la aplicación en frío, comprobar las cuentas vinculadas y entrar con huella. Verificar que se respeta la primera pestaña elegida.
+- Registrar un gasto de prueba y convertir una meta de prueba en deuda. Comprobar que el panel sigue visible durante la actualización y que los importes se conservan al volver a entrar.
+- En Caja, abrir el detalle de un movimiento y actualizar los saldos. Volver a Reportes y contrastar el total del mismo período.
+- En Préstamos, alternar entre cuotas y solicitudes, abrir un detalle y volver a la lista. Revisar también la búsqueda con el teclado abierto.
+- Si la cuenta tiene Mi negocio, alternar entre ventas e inventario, buscar un producto y verificar los datos al regresar.

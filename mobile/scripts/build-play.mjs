@@ -28,7 +28,7 @@ const run = (command, args, cwd = work, capture = false) => {
 const copy = (from, to = from) => cpSync(join(root, from), join(work, to), { recursive: true });
 try {
   // Lista explícita para excluir el instalador y las carpetas nativas de builds anteriores.
-  for (const item of ["index.js", "app.json", "app.config.ts", "package.json", "package-lock.json", "tsconfig.json",
+  for (const item of ["index.js", "metro.config.js", "app.json", "app.config.ts", "package.json", "package-lock.json", "tsconfig.json",
     "assets", "plugins", "src", "play"]) copy(item);
   // El paquete de Play admite rotación y ventanas de tamaño variable.
   writeFileSync(join(work, "app.json"), JSON.stringify({
