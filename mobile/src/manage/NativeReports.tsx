@@ -5,6 +5,7 @@ import { TabReads } from "./tabReads";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   AppState,
   RefreshControl,
   ScrollView,
@@ -18,7 +19,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiError, type Session } from "../api";
 import { brand, typography } from "../brand";
 import Tap from "../components/Tap";
-import { FormError, GhostButton, Note, Segmented, Sheet } from "../member/finance/kit";
+import { FormError, GhostButton, Note, Segmented, Sheet, k as sheetStyles } from "../member/finance/kit";
 import { money, periodName, shortDay } from "../member/format";
 import { Card, Row, s } from "../member/ui";
 import { AdminResults, type ReportScreen } from "../member/GroupResults";
@@ -337,80 +338,101 @@ const ReportView = memo(function ReportView({
         </AfterFirstFrame>
       </ScrollView>
       {panel === "management" && admin && (
-        <Sheet visible fullHeight title="Gestión" subtitle={annual ? period : periodName(period)} onClose={close}>
-          <Amount label="Generado" value={(admin.covered?.billed ?? 0) / 100} />
-          <Amount label="Pagado por socios" value={(admin.covered?.paid ?? 0) / 100} />
-          <Amount
-            label="Pendiente de socios"
-            value={((admin.covered?.billed ?? 0) - (admin.covered?.paid ?? 0)) / 100}
+        <Sheet visible listBody fullHeight title="Gestión" subtitle={annual ? period : periodName(period)} onClose={close}>
+          <FlatList
+            data={admin.receipts}
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
+            windowSize={5}
+            contentContainerStyle={sheetStyles.body}
+            ListHeaderComponent={
+              <View style={{ gap: sheetStyles.body.gap }}>
+                <Amount label="Generado" value={(admin.covered?.billed ?? 0) / 100} />
+                <Amount label="Pagado por socios" value={(admin.covered?.paid ?? 0) / 100} />
+                <Amount
+                  label="Pendiente de socios"
+                  value={((admin.covered?.billed ?? 0) - (admin.covered?.paid ?? 0)) / 100}
+                />
+                <Amount label="Transferido a administración" value={admin.sent / 100} />
+                {!!admin.waiting.length && (
+                  <Note>
+                    {!admin.automatic
+                      ? "Transferencia automática desactivada."
+                      : !admin.recipient
+                        ? "Revisa la cuenta de destino."
+                        : admin.recipient}
+                  </Note>
+                )}
+                {admin.waiting.map((r, i) => (
+                  <View key={i}>
+                    <Amount label={"Sin transferir · " + periodName(r.period)} value={Number(r.total)} />
+                    <Text style={s.small}>
+                      {admin.automatic && admin.since && r.period >= admin.since && r.cut
+                        ? "Corte previsto · " + date(r.cut)
+                        : "Sin corte programado"}
+                    </Text>
+                  </View>
+                ))}
+                {admin.payouts.map((r, i) => (
+                  <Card key={i}>
+                    <Text style={s.label}>
+                      {r.recipient || "Administración"} · {date(r.day)}
+                    </Text>
+                    <Amount label={periodName(r.period)} value={Number(r.total)} />
+                    <Text style={s.small}>
+                      {r.matched ? "Ingreso personal verificado" : "Revisar el ingreso personal"}
+                    </Text>
+                    <Amount label="Pagado al corte" value={Number(r.paid)} />
+                    {cents(r.savings) + cents(r.fund) > 0 && (
+                      <>
+                        <Amount label="Adelanto de ahorro" value={Number(r.savings)} />
+                        <Amount label="Adelanto del fondo" value={Number(r.fund)} />
+                        <Amount
+                          label="Recuperado"
+                          value={(cents(r.savings) + cents(r.fund) - cents(r.outstanding)) / 100}
+                        />
+                        <Amount label="Por recuperar" value={Number(r.outstanding)} />
+                      </>
+                    )}
+                  </Card>
+                ))}
+                {!!admin.receipts.length && <Text style={s.label}>Cobros y meses cubiertos</Text>}
+              </View>
+            }
+            renderItem={({ item: r }) => (
+                <Amount
+                  label={date(r.day) + " · " + periodName(r.period) + (r.via === "savings" ? " · ahorro" : "")}
+                  value={Number(r.amount)}
+                />
+            )}
           />
-          <Amount label="Transferido a administración" value={admin.sent / 100} />
-          {!!admin.waiting.length && (
-            <Note>
-              {!admin.automatic
-                ? "Transferencia automática desactivada."
-                : !admin.recipient
-                  ? "Revisa la cuenta de destino."
-                  : admin.recipient}
-            </Note>
-          )}
-          {admin.waiting.map((r, i) => (
-            <View key={i}>
-              <Amount label={"Sin transferir · " + periodName(r.period)} value={Number(r.total)} />
-              <Text style={s.small}>
-                {admin.automatic && admin.since && r.period >= admin.since && r.cut
-                  ? "Corte previsto · " + date(r.cut)
-                  : "Sin corte programado"}
-              </Text>
-            </View>
-          ))}
-          {admin.payouts.map((r, i) => (
-            <Card key={i}>
-              <Text style={s.label}>
-                {r.recipient || "Administración"} · {date(r.day)}
-              </Text>
-              <Amount label={periodName(r.period)} value={Number(r.total)} />
-              <Text style={s.small}>
-                {r.matched ? "Ingreso personal verificado" : "Revisar el ingreso personal"}
-              </Text>
-              <Amount label="Pagado al corte" value={Number(r.paid)} />
-              {cents(r.savings) + cents(r.fund) > 0 && (
-                <>
-                  <Amount label="Adelanto de ahorro" value={Number(r.savings)} />
-                  <Amount label="Adelanto del fondo" value={Number(r.fund)} />
-                  <Amount
-                    label="Recuperado"
-                    value={(cents(r.savings) + cents(r.fund) - cents(r.outstanding)) / 100}
-                  />
-                  <Amount label="Por recuperar" value={Number(r.outstanding)} />
-                </>
-              )}
-            </Card>
-          ))}
-          {!!admin.receipts.length && <Text style={s.label}>Cobros y meses cubiertos</Text>}
-          {admin.receipts.map((r, i) => (
-            <Amount
-              key={i}
-              label={date(r.day) + " · " + periodName(r.period) + (r.via === "savings" ? " · ahorro" : "")}
-              value={Number(r.amount)}
-            />
-          ))}
         </Sheet>
       )}
       {panel === "fines" && (
-        <Sheet visible fullHeight title="Multas cobradas" subtitle="Por fecha de cobro" onClose={close}>
-          <Amount
-            label={data.destinations?.toFund ? "Al Fondo SOMA" : "En Caja del grupo"}
-            value={summary.penalty / 100}
+        <Sheet visible listBody fullHeight title="Multas cobradas" subtitle="Por fecha de cobro" onClose={close}>
+          <FlatList
+            data={summary.fines}
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
+            windowSize={5}
+            contentContainerStyle={sheetStyles.body}
+            ListHeaderComponent={
+              <View style={{ gap: sheetStyles.body.gap }}>
+                <Amount
+                  label={data.destinations?.toFund ? "Al Fondo SOMA" : "En Caja del grupo"}
+                  value={summary.penalty / 100}
+                />
+              </View>
+            }
+            renderItem={({ item: r }) => (
+                <View style={st.gap}>
+                  <Amount label={r.member || "Socio"} value={Number(r.amount)} />
+                  <Text style={s.small}>
+                    {date(r.day)} · {concept(r.concept)} · {r.via === "savings" ? "Ahorro" : "Comprobante"}
+                  </Text>
+                </View>
+            )}
           />
-          {summary.fines.map((r, i) => (
-            <View key={i} style={st.gap}>
-              <Amount label={r.member || "Socio"} value={Number(r.amount)} />
-              <Text style={s.small}>
-                {date(r.day)} · {concept(r.concept)} · {r.via === "savings" ? "Ahorro" : "Comprobante"}
-              </Text>
-            </View>
-          ))}
         </Sheet>
       )}
       {(panel === "summary" || panel === "cash" || panel === "funding") && (

@@ -14,7 +14,7 @@ import Tap from "../../components/Tap";
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
 export const FinanceOwner = React.createContext("");
-type SheetProps = { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode };
+type SheetProps = { listBody?: boolean; pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode };
 
 export function Sheet(props: SheetProps) {
   const { visible, busy, onBack, onClose } = props;
@@ -26,7 +26,7 @@ export function Sheet(props: SheetProps) {
   );
 }
 
-export function SheetPanel({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, title, subtitle, busy, onBack, onClose, footer, children }: SheetProps) {
+export function SheetPanel({ listBody, pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, title, subtitle, busy, onBack, onClose, footer, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const owner = React.useContext(FinanceOwner);
   const close = () => {
@@ -55,17 +55,18 @@ export function SheetPanel({ pinned, scrollRef, onResize, page, pageKey, viewpor
             </Tap>
           </View>
           {pinned}
-          <ScrollView ref={scrollRef} key={pageKey ?? page} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
+          {listBody ? children : <ScrollView ref={scrollRef} key={pageKey ?? page} keyboardShouldPersistTaps="handled" contentContainerStyle={k.body}
             onLayout={e => { viewport?.(0, e.nativeEvent.layout.height); onResize?.(); }}
             scrollEventThrottle={80}
             onScroll={viewport && (({nativeEvent:e}) => viewport(e.contentOffset.y, e.layoutMeasurement.height))}>
             {children}
-          </ScrollView>
+          </ScrollView>}
           {footer ? <View style={{ paddingHorizontal: space.sheet, paddingTop: space.small }}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
   );
 }
+
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
