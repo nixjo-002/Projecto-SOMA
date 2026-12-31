@@ -11,25 +11,29 @@ import type { Task } from "./OrderSheet";
 import { palette } from "./panelIdentity";
 import { saleTotals } from "./sales";
 
+import type { orderIndex } from "./navigation";
+
 export function OrderPreview({
+  index,
   order,
   data,
   open,
   groupedByDelivery = false,
 }: {
+  index: ReturnType<typeof orderIndex>;
   order: Order;
   data: Workshop;
   open: (task: Task) => void;
   groupedByDelivery?: boolean;
 }) {
   const colors = palette(data.identity?.theme);
-  const lines = order.cart ? data.orders.filter((o) => o.cart === order.cart) : [order];
+  const lines = order.cart ? index.carts.get(order.cart) ?? [order] : [order];
   const totals = saleTotals(lines);
-  const plan = data.quotes.find((q) => q.id === order.quote)?.snapshot ?? data.olderPlans?.[order.quote];
+  const plan = index.plans.get(order.quote) ?? data.olderPlans?.[order.quote];
   const same = lines.every((o) => o.status === order.status);
   const ready = same && order.status === "ready";
   const state = order.production?.counter ? "Venta inmediata" : same ? labels[order.status] : "En curso";
-  const customer = data.customers.find((c) => c.id === order.customer)?.name ?? "Sin nombre";
+  const customer = index.names.get(order.customer) ?? "Sin nombre";
   const time = order.delivery.slice(11, 16);
   const dueDay = order.paymentDue;
   const today = data.cash?.today ?? todayEcuador();

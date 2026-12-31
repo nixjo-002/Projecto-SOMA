@@ -36,7 +36,7 @@ import {
 } from "../member/finance/kit";
 import { useMovementDraft } from "../updateAccess";
 import { money, numberField, type Offer, type Workshop } from "./model";
-import { purchaseFields, lastPurchases, stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
+import { lotIndex, describeLot, purchaseFields, lastPurchases, stockId, stockGroups, purchaseBalance, stockValue, purchaseTotals, rawAmount, type Lot } from "./inventory";
 
 type Props = { data: Workshop; session: Session; refresh: () => void };
 const labels = {
@@ -49,20 +49,6 @@ const labels = {
   finish: "Costo del pedido",
 };
 const lotCount = (count: number) => (count === 1 ? "1 lote" : count + " lotes");
-function describe(data: Workshop, l: Lot) {
-  const offer = data.offers.find((o) => o.id === l.offer);
-  const actual = l.purchasedOffer && data.offers.find((o) => o.id === l.purchasedOffer);
-  const recipe = data.recipes.find((r) => r.id === l.recipe);
-  return {
-    icon: offer?.icon,
-    name: offer?.name ?? recipe?.name,
-    origin: actual
-      ? actual.supplier + " · Sustituye a " + offer?.supplier
-      : (offer?.supplier ?? "Receta v" + recipe?.revision),
-    unit: offer?.unit ?? "porciones",
-    amount: l.recipe ? l.remaining : l.remaining / 100,
-  };
-}
 export function Inventory(
   props: Props & {
     prepare: () => void;
@@ -79,6 +65,7 @@ export function Inventory(
   const [summary, recordOpening] = useState("");
   const [opening, showOpening] = useState(!!props.initialOpening);
   const { lots, events } = data.stock;
+  const index = useMemo(() => lotIndex(data), [data]);
   const today = data.stock.today ?? todayEcuador();
   const end = horizon(today);
   const totals = useMemo(() => stockValue(lots.filter((l) => !expired(l, today))), [lots, today]);
@@ -235,20 +222,13 @@ export function Inventory(
             key={expiryOnly ? "expiry" : "all"}
             items={groups}
             hint="Buscar existencia o proveedor"
-            label={(g) =>
-              g.lots
-                .map((l) => {
-                  const i = describe(data, l);
-                  return i.name + " " + i.origin;
-                })
-                .join(" ")
-            }
+            label={index.label}
           >
             {(g) => {
               const first = g.lots[0];
-              const item = describe(data, first);
+              const item = index.detail(first);
               const current = first.offer && stockId(data.stock, first.offer);
-              const offer = data.offers.find((o) => o.id === current);
+              const offer = current ? index.offers.get(current) : undefined;
               return (
                 <Card key={g.id}>
                   <View style={s.row}>
@@ -292,8 +272,8 @@ export function Inventory(
                     label={"Ver " + lotCount(g.lots.length) + " y registrar bajas"}
                     initiallyOpen={props.review || expiryOnly || !!g.expired}
                   >
-                    {g.lots.map((l) => {
-                      const detail = describe(data, l);
+                    {() => g.lots.map((l) => {
+                      const detail = index.detail(l);
                       return (
                         <View key={l.id} style={{ gap: 5 }}>
                           <View style={s.divider} />
@@ -466,7 +446,7 @@ export function StockSheet({
     setError("");
   }
   const target = plan?.replace ? data.offers.find((o) => o.id === plan.replace) : undefined;
-  const item = lot ? describe(data, lot) : null;
+  const item = useMemo(() => lot ? describeLot(data, lot) : null, [data, lot]);
   const [quantity, setQuantity] = useState(String(item?.amount ?? plan?.packs ?? 1));
   const [payment, setPayment] = useState(initialPayment);
   const [price, setPrice] = useState("");
@@ -826,7 +806,7 @@ export function StockSheet({
 }
 
 function Recount({data,session,refresh,lot,close}:Props & {lot:Lot;close:()=>void}){
-  const item=describe(data,lot);
+  const item = useMemo(() => describeLot(data, lot), [data, lot]);
   const [input,change]=useState("");
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);

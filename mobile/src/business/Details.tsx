@@ -11,7 +11,7 @@ export function Details({
   initiallyOpen = false,
 }: {
   label: string;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -31,7 +31,7 @@ export function Details({
           size={18}
         />
       </Tap>
-      {open && children}
+      {open && (typeof children === "function" ? children() : children)}
     </>
   );
 }

@@ -234,3 +234,20 @@ export function historySearch(orders: Order[], customers: Workshop["customers"])
     return search(term);
   };
 }
+
+// Una venta puede incluir líneas que no pasaron el filtro de la agenda.
+// El detalle y el saldo siempre se reconstruyen con la venta completa.
+export function orderIndex({ orders, quotes, customers }: Pick<Workshop, "orders" | "quotes" | "customers">) {
+  const carts = new Map<string, Order[]>();
+  for (const order of orders) {
+    if (!order.cart) continue;
+    const lines = carts.get(order.cart);
+    if (lines) lines.push(order);
+    else carts.set(order.cart, [order]);
+  }
+  return {
+    carts,
+    plans: new Map(quotes.map(q => [q.id, q.snapshot])),
+    names: new Map(customers.map(c => [c.id, c.name])),
+  };
+}

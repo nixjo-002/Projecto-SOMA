@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  describeLot, lotIndex, type Lot,
   consumptionBalances,
   preparationUses,
   stockGroups,
@@ -160,4 +161,18 @@ it("al repetir una compra solo rellena cantidad y total", () => {
     payment: "partial", paid: 150, expiry: "2026-12-30", due: "2027-01-01",
   };
   expect(purchaseFields(paid)).toEqual({ quantity: "2", price: "4.05" });
+});
+
+it("mantiene el proveedor original, la sustitución y la versión de la receta en el índice", () => {
+  const data = {
+    offers: [{ id: "a", name: "Harina", unit: "g", supplier: "Original" }, { id: "b", supplier: "Nuevo" }],
+    recipes: [{ id: "r", name: "Crema", revision: 2 }],
+  } as unknown as import("./model").Workshop;
+  const lots: Lot[] = [
+    { id: "1", created: "2026-12-10", value: 20, recipe: null, offer: "a", purchasedOffer: "b", remaining: 150 },
+    { id: "2", created: "2026-12-11", value: 60, offer: null, recipe: "r", remaining: 3 },
+  ];
+  const index = lotIndex(data);
+  expect(lots.map(index.detail)).toEqual(lots.map(lot => describeLot(data, lot)));
+  expect(index.label({ lots })).toBe("Harina Nuevo · Sustituye a Original Crema Receta v2");
 });

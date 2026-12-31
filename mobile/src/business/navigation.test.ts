@@ -1,6 +1,6 @@
 import { initialSection, shortcuts } from "./shortcuts";
 import { expect, it } from "vitest";
-import { businessTabs, moreSections, overview, sections, indexedSearch, searchRows } from "./navigation";
+import { orderIndex, businessTabs, moreSections, overview, sections, indexedSearch, searchRows } from "./navigation";
 import type { Workshop, Product } from "./model";
 import type { Order } from "./orders";
 
@@ -222,4 +222,13 @@ it("prepara las etiquetas al buscar y las reutiliza entre pulsaciones", () => {
   expect(search("caña azucar")).toEqual([labels[1]]);
   expect(search("")).toBe(labels);
   expect(reads).toBe(2);
+});
+
+it("reúne todas las líneas del carrito aunque el listado solo muestre un pedido", () => {
+  const orders = Array.from({ length: 1000 }, (_, i) => ({ ...sample, quote: String(i), cart: "c" + i % 100 }));
+  const index = orderIndex({ orders, quotes: [{ id: "999", snapshot: { units: 3 } }],
+    customers: [{ id: "a", name: "Cliente" }] } as unknown as Workshop);
+  expect(index.carts.get("c99")).toEqual(orders.filter(o => o.cart === "c99"));
+  expect(index.plans.get("999")).toEqual({ units: 3 });
+  expect(index.names.get("a")).toBe("Cliente");
 });

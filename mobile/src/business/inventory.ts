@@ -1,4 +1,4 @@
-import { numberField, type Workshop } from "./model";
+import { numberField, type Offer, type Workshop } from "./model";
 export type Lot = {
   expiry?: string | null;
   id: string;
@@ -295,4 +295,36 @@ export function purchaseBalance(lots: Lot[], today: string, offer: string, incom
     0,
   );
   return { before: current / 100, after: (current + incoming * 100) / 100 };
+}
+
+export function lotIndex(data: Pick<Workshop, "offers" | "recipes">) {
+  const offers = new Map(data.offers.map(o => [o.id, o]));
+  const recipes = new Map(data.recipes.map(r => [r.id, r]));
+  const detail = (lot: Lot) => lotDescription(lot, lot.offer ? offers.get(lot.offer) : undefined,
+    lot.purchasedOffer ? offers.get(lot.purchasedOffer) : undefined,
+    lot.recipe ? recipes.get(lot.recipe) : undefined);
+  const label = (group: { lots: Lot[] }) => group.lots.map(lot => {
+    const { name, origin } = detail(lot);
+    return name + " " + origin;
+  }).join(" ");
+  return { offers, detail, label };
+}
+
+export function describeLot(data: Workshop, l: Lot) {
+  const offer = data.offers.find((o) => o.id === l.offer);
+  const actual = l.purchasedOffer && data.offers.find((o) => o.id === l.purchasedOffer);
+  const recipe = data.recipes.find((r) => r.id === l.recipe);
+  return lotDescription(l, offer, actual || undefined, recipe);
+}
+
+function lotDescription(l: Lot, offer?: Offer, actual?: Offer, recipe?: Workshop["recipes"][number]) {
+  return {
+    icon: offer?.icon,
+    name: offer?.name ?? recipe?.name,
+    origin: actual
+      ? actual.supplier + " · Sustituye a " + offer?.supplier
+      : (offer?.supplier ?? "Receta v" + recipe?.revision),
+    unit: offer?.unit ?? "porciones",
+    amount: l.recipe ? l.remaining : l.remaining / 100,
+  };
 }

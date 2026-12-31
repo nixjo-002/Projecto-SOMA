@@ -6,7 +6,7 @@ import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
-import { balances, historySearch } from "./navigation";
+import { balances, historySearch, orderIndex } from "./navigation";
 import { Browse } from "./Browse";
 import { OrderPreview } from "./OrderPreview";
 import { PanelSummary, QuickAction } from "./PanelSummary";
@@ -49,23 +49,25 @@ export function Agenda({
   const today = untilToday ? todayEcuador() : (data.cash?.today ?? todayEcuador());
   const scoped = filter === "due" && untilToday;
   const deliveriesOnly = filter === "open" && untilToday;
-  const visible = scoped
+  const index = useMemo(() => orderIndex(data), [data]);
+  const visible = useMemo(() => scoped
     ? data.orders.filter((o) => dueThroughToday(o, today))
     : deliveriesOnly
       ? data.orders.filter((o) => o.delivery.startsWith(today))
-      : data.orders;
+      : data.orders, [data.orders, scoped, deliveriesOnly, today]);
   const history = useMemo(
     () => filter === "history" ? historySearch(data.orders, data.customers) : null,
     [filter, data.orders, data.customers],
   );
-  const orders = history
-    ? history(term)
-    : filter === "work"
-      ? []
-      : saleRows(visible.filter((o) => filter === "open" ? openOrder(o) : due(o) > 0));
   const groupDay = (o: Order) => (filter === "due" ? collectionDay(o, today) : o.delivery.slice(0, 10));
-  if (filter === "due") orders.sort((a, b) => groupDay(a).localeCompare(groupDay(b)));
-  if (filter === "open") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
+  const orders = useMemo(() => {
+    if (history) return history(term);
+    if (filter === "work") return [];
+    const rows = saleRows(visible.filter(o => filter === "open" ? openOrder(o) : due(o) > 0));
+    return filter === "due"
+      ? rows.sort((a, b) => collectionDay(a, today).localeCompare(collectionDay(b, today)))
+      : rows.sort((a, b) => a.delivery.localeCompare(b.delivery));
+  }, [history, term, filter, visible, today]);
   const { due: pending, delivered } = useMemo(() => balances(visible), [visible]);
   const openCount = useMemo(() => saleRows(data.orders.filter(openOrder)).length, [data.orders]);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
@@ -243,7 +245,7 @@ export function Agenda({
               · {groupDay(o).split("-").reverse().join("/")}
             </Eyebrow>
           )}
-          <OrderPreview order={o} data={data} open={open} groupedByDelivery={filter !== "due"} />
+          <OrderPreview index={index} order={o} data={data} open={open} groupedByDelivery={filter !== "due"} />
         </View>
       ))}
       {orders.length > limit && (
@@ -253,7 +255,8 @@ export function Agenda({
   );
 }
 export function Customers({ data, open }: Props) {
-  const customers = data.customers.filter((c) => c.id !== data.shop.id);
+  const index = useMemo(() => orderIndex(data), [data]);
+  const customers = useMemo(() => data.customers.filter(c => c.id !== data.shop.id), [data.customers, data.shop.id]);
   const [expanded, expand] = useState("");
   const [pendingOnly, filter] = useState(false);
   const [limit, more] = useState(5);
@@ -350,7 +353,7 @@ export function Customers({ data, open }: Props) {
               {active &&
                 shown
                   .slice(0, limit)
-                  .map((o) => <OrderPreview key={o.quote} order={o} data={data} open={open} />)}
+                  .map((o) => <OrderPreview index={index} key={o.quote} order={o} data={data} open={open} />)}
               {active && shown.length > limit && (
                 <GhostButton label="Ver más pedidos" onPress={() => more(limit + 5)} />
               )}
