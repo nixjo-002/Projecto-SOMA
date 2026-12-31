@@ -1,3 +1,4 @@
+import { retainCash, retainedSnapshot } from "./retention";
 import { ModuleBell } from "../../member/ModuleBell";
 import { businessAlerts } from "../../member/moduleAlerts";
 import { useTabPreferences } from "../../components/TabPreferences";
@@ -36,7 +37,7 @@ import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, useRef, useMemo } from "react";
-import { AppState, BackHandler, Text, View, ActivityIndicator } from "react-native";
+import { AppState, BackHandler, Text, View, ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
 import { api, ApiError, type Session } from "../../api";
@@ -48,6 +49,30 @@ import { CostSettings, CostShortcut } from "../../business/CostSettings";
 import { Editor, type Edit } from "../../business/Editor";
 import { collectionDetail, type CollectionNotice } from "../../business/collection";
 import { latest, money, recipeName, type Workshop } from "../../business/model";
+
+// Cada pestaña conserva sus medidas. Cambiar la altura del mismo ScrollView
+// obligaba a Android a recalcular también las filas de la página que salía.
+const pane = StyleSheet.create({
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
+});
+
+function WorkspacePane({ active, data, children }: {
+  active: boolean;
+  data: Workshop;
+  children: React.ReactNode;
+}) {
+  const [seen, remember] = useState<Workshop | null>(active ? data : null);
+  const snapshot = retainedSnapshot(active, data, seen);
+  if (snapshot !== seen) remember(snapshot);
+  if (!snapshot) return null;
+  return (
+    <View collapsable={false} style={active ? StyleSheet.absoluteFill : pane.hidden}
+      pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+      {children}
+    </View>
+  );
+}
 
 export function BusinessWorkspace({ session, managed }: {
   session: Session;
@@ -188,6 +213,23 @@ export function BusinessWorkspace({ session, managed }: {
   }, [page, edit, task, counter, starting, batch, load]));
   const [optionsOpen, showOptions] = useState(false);
   const [teamOpen, showTeam] = useState(false);
+  const homePanel = useMemo(() => data && (
+    <BusinessHome configure={()=>showOptions(true)} sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
+  ), [data, setPage, showOptions, sellNow, personalize, configureCosts, setEdit, setTask, startOrder]);
+  const bills = page === "cash/bills";
+  const cashPanel = useMemo(() => data?.cash && (
+    <CashPanel
+      openOrder={(order) => setTask(order.cart ? { kind: "sale", cart: order.cart } : { kind: "detail", order })}
+      buy={() => setPage("purchases/new")}
+      showSummary={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
+      bills={bills}
+      data={data}
+      book={data.cash}
+      session={session}
+      reload={load}
+      orders={() => setPage("balances")}
+    />
+  ), [bills, data, load, scrollRef, session, setPage, setTask]);
   const active =
     data &&
     sections(data)
@@ -205,6 +247,15 @@ export function BusinessWorkspace({ session, managed }: {
       return () => listener.remove();
     }, [section, home]),
   );
+  const failure = !!error && (
+    <Card>
+      <FormError text={error} />
+      <GhostButton label="Volver a intentar" onPress={load} />
+    </Card>
+  );
+  const showingHome = !!data && !section;
+  const showingCash = !!data?.cash && section === "cash";
+  const pullToRefresh = useCallback(() => { void refresh(true); }, [refresh]);
   return (
     <SafeAreaView edges={managed ? [] : ["bottom", "left", "right"]} style={s.screen}>
       {managed ? (
@@ -246,13 +297,26 @@ export function BusinessWorkspace({ session, managed }: {
           headerTintColor: "white",
         }}
       />}
-      <Screen scrollRef={scrollRef} refreshing={pulling} onRefresh={() => void refresh(true)}>
-        {!!error && (
-          <Card>
-            <FormError text={error} />
-            <GhostButton label="Volver a intentar" onPress={load} />
-          </Card>
+      <View style={s.screen}>
+        {data && (
+          <WorkspacePane key={"home-" + data.shop.id} active={showingHome} data={data}>
+            <Screen scrollRef={showingHome ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+              {failure}
+              {homePanel}
+            </Screen>
+          </WorkspacePane>
         )}
+        {data?.cash && (showingCash || retainCash(data)) && (
+          <WorkspacePane key={(bills ? "bills-" : "cash-") + data.shop.id} active={showingCash} data={data}>
+            <Screen scrollRef={showingCash ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+              {failure}
+              {cashPanel}
+            </Screen>
+          </WorkspacePane>
+        )}
+        {!showingHome && !showingCash && (
+      <Screen scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
+        {failure}
         {loading && !data && <ActivityIndicator color={brand.forest} />}
         {!loading && !error && !data && (
           <>
@@ -284,22 +348,6 @@ export function BusinessWorkspace({ session, managed }: {
                   }} />
                 )}
               </Card>
-            )}
-            {!section && (
-              <BusinessHome configure={()=>showOptions(true)} sell={(id) => sellNow(id ?? true)} personalize={() => personalize(true)} costs={<CostShortcut defaults={data.costDefaults} open={() => configureCosts(true)} />} edit={setEdit} data={data} go={setPage} open={setTask} startOrder={() => startOrder(true)} />
-            )}
-            {section === "cash" && data.cash && (
-              <CashPanel key={page}
-                openOrder={(order) => setTask(order.cart ? { kind: "sale", cart: order.cart } : { kind: "detail", order })}
-                buy={() => setPage("purchases/new")}
-                showSummary={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
-                bills={page === "cash/bills"}
-                data={data}
-                book={data.cash}
-                session={session}
-                reload={load}
-                orders={() => setPage("balances")}
-              />
             )}
             {section === "catalog" && data.localCatalog && (
               <CatalogPanel
@@ -490,6 +538,8 @@ export function BusinessWorkspace({ session, managed }: {
           </>
         )}
       </Screen>
+        )}
+      </View>
       {data && (
         <ModuleBar bar="business"
           colors={colors}
