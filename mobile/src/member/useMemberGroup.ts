@@ -29,11 +29,12 @@ export const GroupAccount = createContext<{
   choose: (item: AccountChoice) => void;
   selected: AccountChoice | null;
   options: (accounts: AccountChoice[]) => void;
+  showInterestOnly?: (value: boolean) => void;
 }>({ choose: () => {}, selected: null, options: () => {} });
 
 export function useMemberGroup() {
   const slug = useContext(MemberGroupSlug);
-  const { selected, options, visits } = useContext(GroupAccount);
+  const { selected, options, visits, showInterestOnly } = useContext(GroupAccount);
   const account = selected?.id ?? null;
   const { session, signOut } = useSession();
   const userId = session?.user.id;
@@ -110,5 +111,9 @@ export function useMemberGroup() {
     }, [load, fresh]),
   );
   const current = (loaded?.data.selectedAccount ?? null) === account ? loaded : null;
+  const interestOnly = current?.data.group.loansEnabled === false && current.data.loans.length === 0;
+  useFocusEffect(useCallback(() => {
+    if (current) showInterestOnly?.(interestOnly);
+  }, [current, showInterestOnly, interestOnly]));
   return { data: current?.data ?? null, savedAt: current?.savedAt ?? null, error, refreshing, refresh: () => load(true) };
 }

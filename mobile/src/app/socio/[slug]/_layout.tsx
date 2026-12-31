@@ -32,12 +32,18 @@ export default function GroupLayout() {
 function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | null }) {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  const current = tabs.find(tab => path === `/socio/${slug}/${tab.name}`);
+  const [interestOnly, showInterestOnly] = React.useState(false);
+  const items = React.useMemo(() => tabs.map(tab =>
+    tab.name === "prestamo" && interestOnly
+      ? { ...tab, title: "Intereses", icon: "pie-chart-outline" as const, active: "pie-chart" as const }
+      : tab
+  ), [interestOnly]);
+  const current = items.find(tab => path === `/socio/${slug}/${tab.name}`);
   const { width, fontScale } = useWindowDimensions();
   const [accounts, options] = React.useState<AccountChoice[]>([]);
   const [selected, choose] = React.useState<AccountChoice | null>(initial);
   const [open, show] = React.useState(false);
-  const context = React.useMemo(() => ({ selected, options, choose, visits: createVisitCache(1) }), [selected]);
+  const context = React.useMemo(() => ({ selected, options, choose, showInterestOnly, visits: createVisitCache(1) }), [selected]);
   return (
     <GroupAccount.Provider value={context}>
     <MemberGroupSlug.Provider value={slug}>
@@ -90,7 +96,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: brand.paper } }}
         tabBar={({ state, navigation }) => (
           <ModuleBar bar="member" bottom={insets.bottom} active={state.routes[state.index].name}
-            items={tabs.map(tab => [tab.name, tab.title, tab.icon, tab.active] as const)}
+            items={items.map(tab => [tab.name, tab.title, tab.icon, tab.active] as const)}
             select={id => {
               const target = state.routes.find(route => route.name === id);
               if (!target) return;

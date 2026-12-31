@@ -13,6 +13,7 @@ import { availableModules, type ServiceCatalog } from "./serviceNavigation";
 export function useServices(session: Session | null, groups: number, managed: number) {
   const [ready, markReady] = useState(false);
   const [data, set] = useState<ServiceCatalog>();
+  const [disconnected, disconnect] = useState(false);
   const [failed, fail] = useState(false);
   const [savedFinance, remember] = useState(false);
   const generation = useRef(0);
@@ -42,6 +43,7 @@ export function useServices(session: Session | null, groups: number, managed: nu
       const modules = availableModules(catalog, 0, 0, false, false);
       void writeText(user, "notice-shop", modules.negocio ? (catalog.shopId ?? null) : null).catch(() => {});
       void writeText(user, "notice-finance", modules.finanzas ? "on" : "off").catch(() => {});
+      disconnect(false);
       fail(false);
       const plan = catalog.plans.find((p) => p.plan === "personal");
       void saveCopy(user, "finance-access", {
@@ -50,7 +52,10 @@ export function useServices(session: Session | null, groups: number, managed: nu
       });
     } catch (error) {
       if (current() && isConnectionError(error)) await offlineFinance();
-      if (current()) fail(true);
+      if (current()) {
+        disconnect(isConnectionError(error));
+        fail(true);
+      }
     } finally {
       if (current()) markReady(true);
     }
@@ -107,6 +112,6 @@ export function useServices(session: Session | null, groups: number, managed: nu
     failed,
     reload,
     refreshIfChanged,
-    modules: availableModules(data, groups, managed, !!session?.offline || (failed && !data), savedFinance),
+    modules: availableModules(data, groups, managed, !!session?.offline || disconnected || (failed && !data), savedFinance),
   };
 }

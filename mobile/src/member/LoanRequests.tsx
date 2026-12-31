@@ -249,7 +249,8 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
     void load();
     return () => { generation.current++; };
   }, [load, refreshVersion]));
-  const rules = info?.eligibility;
+  const disabled = data.group.loansEnabled === false;
+  const rules = disabled ? undefined : info?.eligibility;
   const pending = info?.requests.find(r => r.pending);
   const resolved = info?.requests.filter(r => !r.pending) ?? [];
   const start = (value: LoanDraft) => {
@@ -300,6 +301,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
       setBusy(false);
     }
   };
+  if (disabled && !pending && !resolved.length && !error) return null;
   if (session?.offline) return <Text style={s.small}>Conéctate para consultar tus solicitudes.</Text>;
   return (
     <Card>
@@ -339,7 +341,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
           <Ionicons name="information-circle-outline" size={22} color={brand.muted} />
           <Text style={[s.small, { flex: 1 }]}>{rules.reason || "No puedes solicitar un préstamo en este momento."}</Text>
         </Row>
-      ) : !error ? <Text style={s.small}>Consultando condiciones…</Text> : null}
+      ) : !disabled && !error ? <Text style={s.small}>Consultando condiciones…</Text> : null}
       {!!error && <><FormError text={error} /><GhostButton label="Actualizar solicitudes" onPress={load} /></>}
       {!pending && resolved.length > 0 && <RequestStatus item={resolved[0]} />}
       {resolved.length > (pending ? 0 : 1) && (

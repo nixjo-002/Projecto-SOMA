@@ -79,7 +79,7 @@ export type MemberGroupView = {
   extraAccounts?: AccountChoice[];
   destination?: { account: string; name: string };
   january?: { period: string; total: number; pending: number };
-  group: { id: string; name: string; slug: string; cycleYear: number; memberCount: number };
+  group: { id: string; name: string; slug: string; cycleYear: number; memberCount: number; loansEnabled?: boolean };
   asOf: string;
   today: string;
   savings: { saved: number; target: number; pct: number; fee: number; agasajo: number };
