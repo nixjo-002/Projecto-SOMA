@@ -2,7 +2,7 @@ import { accessLost } from "./usePanelRead";
 import { useGroupRetention, useGroupVisit } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { memo, useCallback, useContext, useEffect, useState, useMemo, useRef } from "react";
-import { ActivityIndicator, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Keyboard, ScrollView, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
 import { brand, typography } from "../brand";
@@ -151,10 +151,8 @@ const PortfolioView = memo(function PortfolioView({
   pulling, refreshData, count, queue, queueBusy, queueError, initial,
 }: PortfolioViewProps) {
   const path = "manage/groups/" + slug + "/portfolio/";
-  const [query, search] = useState("");
-  const [history, archive] = useState(false);
+  const [visited, remember] = useState({ summary: tab === "summary", calendar: tab === "calendar" });
   const [message, notify] = useState("");
-  const [current, pick] = useState("");
   const [selected, select] = useState("");
   const [item, focus] = useState("");
   const [paying, pay] = useState("");
@@ -163,18 +161,18 @@ const PortfolioView = memo(function PortfolioView({
   const [busy, working] = useState(false);
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
   const lock = useRef(false);
-  const close = () => {
+  const close = useCallback(() => {
     select("");
     focus("");
     pay("");
     editor(undefined);
     fail("");
-  };
-  const refresh = (fromPull = false) => {
+  }, [fail]);
+  const refresh = useCallback((fromPull = false) => {
     refreshData(fromPull);
     close();
     notify("");
-  };
+  }, [refreshData, close]);
   const done = (text: string) => {
     void forgetCash(session.user.id, slug).catch(() => undefined);
     refresh();
@@ -182,12 +180,8 @@ const PortfolioView = memo(function PortfolioView({
   };
   const paid = () => done("Caja actualizada.");
   useGroupRetention(keep, !review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
-  const needsCalendar = tab === "calendar" || !!selected || !!item;
+  const needsCalendar = visited.calendar || !!selected || !!item;
   const all = useMemo(() => needsCalendar && data ? installments(data.lines) : [], [data, needsCalendar]);
-  const list = useMemo(
-    () => [...(data?.loans ?? [])].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name)),
-    [data],
-  );
   if (!data)
     return error ? (
       <View style={st.body}>
@@ -199,14 +193,6 @@ const PortfolioView = memo(function PortfolioView({
     );
   const loan = data.loans.find((l) => l.id === selected);
   const installment = all.find((i) => i.id === item);
-  const period = current || data.period;
-  const month = Number(period.slice(5, 7));
-  const scheduled = all.filter((i) => i.period === period);
-  const due = scheduled.reduce((n, i) => n + Math.round(i.pending * 100), 0) / 100;
-  const needle = normalized(query);
-  const find = (name: string) => !needle || normalized(name).includes(needle);
-  const shown = list.filter((l) => (history || l.active) && find(l.name));
-  const rows = scheduled.filter((i) => find(i.name));
   const details = loan ? all.filter((i) => i.loan === loan.id) : [];
   const overdue = details.filter((i) => i.due < data.today && i.pending > 0);
   const other = details.filter((i) => !overdue.includes(i));
@@ -232,8 +218,10 @@ const PortfolioView = memo(function PortfolioView({
         <Segmented<Tab>
           value={tab}
           onChange={(v) => {
+            if (v === tab) return;
+            Keyboard.dismiss();
+            if (v !== "requests" && !visited[v]) remember({ ...visited, [v]: true });
             choose(v);
-            search("");
             notify("");
           }}
           options={[
@@ -243,185 +231,44 @@ const PortfolioView = memo(function PortfolioView({
           ]}
         />
       </View>
-      <FlatList<Contract | Installment>
-        key={tab}
-        data={tab === "summary" ? shown : tab === "calendar" ? rows : []}
-        keyExtractor={entry => entry.id}
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={5}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
-        contentContainerStyle={st.body}
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={{ gap: 12 }}>
-            {!!error && !selected && <>
+      <View style={st.fill}>
+        {(["summary", "calendar"] as const).map(page => visited[page] && (
+          <View key={page} collapsable={false} style={tab === page ? StyleSheet.absoluteFill : st.hidden}
+            pointerEvents={tab === page ? "auto" : "none"} accessibilityElementsHidden={tab !== page}
+            importantForAccessibility={tab === page ? "auto" : "no-hide-descendants"}>
+            <PortfolioList tab={page} data={data} all={page === "calendar" ? all : undefined}
+              error={error} selected={!!selected} message={message}
+              refreshing={refreshing} pulling={pulling} refresh={refresh}
+              select={select} focus={focus} editor={editor} project={project} />
+          </View>
+        ))}
+        {tab === "requests" && (
+          <ScrollView keyboardShouldPersistTaps="handled"
+            refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
+            contentContainerStyle={st.body}>
+            {!!error && <>
               <FormError text={"Cartera sin actualizar. " + error} />
               <GhostButton label="Reintentar" onPress={() => refresh()} />
             </>}
-            {tab === "requests" && !!queueError && <>
+            {!!queueError && <>
               <FormError text={queueError} />
               <GhostButton label="Reintentar" onPress={() => refresh()} />
             </>}
             {!!message && <Note>{message}</Note>}
-            {tab === "requests" ? (
-              queue ? (
-                <PortfolioRequests
-                  data={queue}
-                  blocked={queueBusy || !!queueError || refreshing || !!error}
-                  session={session}
-                  end={onEnd}
-                  slug={slug}
-                  initial={initial}
-                  done={done}
-                />
-              ) : queueError ? null : <ActivityIndicator />
-            ) : tab === "summary" ? (
-              <>
-                <View style={st.hero}>
-                  <Text style={st.light}>Intereses cobrados · {data.year}</Text>
-                  <Text style={st.big}>{data.interest ? money(data.interest.paid) : "Sin datos"}</Text>
-                  {data.interest && (
-                    <Text style={st.light}>Por cobrar en intereses · {money(data.interest.expected)}</Text>
-                  )}
-                  <Row style={st.rule}>
-                    <View style={st.fill}>
-                      <Text style={st.light}>Capital pendiente</Text>
-                      <Text style={st.metric}>{money(data.capital)}</Text>
-                    </View>
-                    <View style={st.fill}>
-                      <Text style={st.light}>Disponible</Text>
-                      <Text style={st.metric}>{money(data.available)}</Text>
-                    </View>
-                  </Row>
-                </View>
-                <Row style={{ gap: 10 }}>
-                  {data.max > 0 && data.available > 0 && (
-                    <View style={{ flex: 2 }}>
-                      <PrimaryButton disabled={refreshing || !!error} label="Nuevo préstamo" onPress={() => editor("new")} />
-                    </View>
-                  )}
-                  <View style={st.fill}>
-                    <GhostButton
-                      label={history ? "Activos" : "Historial"}
-                      onPress={() => {
-                        archive(!history);
-                        search("");
-                      }}
-                    />
-                  </View>
-                </Row>
-                {!data.max ? (
-                  <Text style={s.small}>No hay plazo para nuevas cuotas dentro del ciclo {data.year}.</Text>
-                ) : data.available <= 0 ? (
-                  <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
-                ) : null}
-                {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
-                <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />
-                <Text style={s.label}>
-                  {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
-                </Text>
-                {!shown.length && (
-                  <Text style={s.small}>{query ? "No hay coincidencias." : "No hay préstamos para mostrar."}</Text>
-                )}
-              </>
-            ) : (
-              <>
-                <Row>
-                  <Tap
-                    style={st.arrow}
-                    accessibilityRole="button"
-                    accessibilityLabel="Mes anterior"
-                    disabled={month === 1}
-                    onPress={() => pick(data.year + "-" + String(month - 1).padStart(2, "0"))}
-                  >
-                    <Ionicons name="chevron-back" size={21} color={month === 1 ? brand.line : brand.forest} />
-                  </Tap>
-                  <Text style={s.title}>{periodName(period)}</Text>
-                  <Tap
-                    style={st.arrow}
-                    accessibilityRole="button"
-                    accessibilityLabel="Mes siguiente"
-                    disabled={month === 12}
-                    onPress={() => pick(data.year + "-" + String(month + 1).padStart(2, "0"))}
-                  >
-                    <Ionicons name="chevron-forward" size={21} color={month === 12 ? brand.line : brand.forest} />
-                  </Tap>
-                </Row>
-                <View style={st.hero}>
-                  <Text style={st.light}>Pendiente de estas cuotas</Text>
-                  <Text style={st.big}>{money(due)}</Text>
-                  <Text style={st.light}>
-                    Cobrado en {monthShort(month - 1)} sin multas · {money(data.collections[month - 1])}
-                  </Text>
-                </View>
-                <Text style={s.small}>Lo cobrado en Caja incluye abonos a cuotas de otros meses.</Text>
-                {!!scheduled.length && <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />}
-                {!rows.length && (
-                  <Note>{scheduled.length ? "Sin coincidencias." : "No hay cuotas asignadas este mes."}</Note>
-                )}
-              </>
-            )}
-          </View>
-        }
-        renderItem={({ item: entry }) => {
-          if ("original" in entry) {
-            const l = entry;
-            return (
-              <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => select(l.id)}>
-                <Row>
-                  <Text style={[s.label, st.fill]}>{l.name}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-                </Row>
-                <Text style={s.small}>
-                  {money(l.original)} · {l.months} meses · {shortDay(l.start)} de {l.start.slice(0, 4)}
-                </Text>
-                {l.active ? (
-                  <>
-                    <Row>
-                      <Text style={[s.small, st.fill]}>Capital pendiente</Text>
-                      <Text style={s.amount}>{money(l.capital)}</Text>
-                    </Row>
-                    {l.overdue > 0 ? (
-                      <Row>
-                        <Text style={[s.label, st.warn]}>Vencido</Text>
-                        <Text style={[s.label, st.warn]}>{money(l.overdue)} ›</Text>
-                      </Row>
-                    ) : l.next ? (
-                      <Text style={s.small}>Próximo vencimiento · {shortDay(l.next)}</Text>
-                    ) : null}
-                    {l.regular?.owner && (
-                      <Text style={s.small}>
-                        Regularización del socio · mínimo {money(l.regular.minimum)} en {periodName(data.period)}
-                      </Text>
-                    )}
-                  </>
-                ) : (
-                  <Text style={s.label}>{loanStatus(l.status)}</Text>
-                )}
-              </Tap>
-            );
-          }
-          const r = entry;
-          return (
-            <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => focus(r.id)}>
-              <Row>
-                <Text style={[s.label, st.fill]}>{r.name}</Text>
-                <Text style={[s.label, r.pending > 0 && r.due < data.today && st.warn]}>
-                  {r.pending ? money(r.pending) : "Pagada"}
-                </Text>
-              </Row>
-              <Text style={s.small}>
-                {r.pending && r.due < data.today ? "Venció" : "Vencimiento"} · {shortDay(r.due)} · Cobrado{" "}
-                {money(r.paid)}
-              </Text>
-              {r.lines.some((l) => l.fine && l.fine.pending > 0) && (
-                <Text style={st.warn}>Incluye multa · Ver desglose</Text>
-              )}
-            </Tap>
-          );
-        }}
-      />
+            {queue ? (
+              <PortfolioRequests
+                data={queue}
+                blocked={queueBusy || !!queueError || refreshing || !!error}
+                session={session}
+                end={onEnd}
+                slug={slug}
+                initial={initial}
+                done={done}
+              />
+            ) : queueError ? null : <ActivityIndicator />}
+          </ScrollView>
+        )}
+      </View>
       {goals && <LoanGoals session={session} end={onEnd} path={path} close={() => project(false)} />}
       {paying ? (
         <ManualPayment
@@ -533,7 +380,213 @@ const PortfolioView = memo(function PortfolioView({
     </>
   );
 });
+
+// Cada lista conserva su búsqueda y desplazamiento. Solo se monta tras visitarla.
+// Las solicitudes y sus acciones se desmontan al salir de su pestaña.
+type ListProps = {
+  tab: "summary" | "calendar";
+  data: Portfolio;
+  all?: Installment[];
+  error: string;
+  selected: boolean;
+  message: string;
+  refreshing: boolean;
+  pulling: boolean;
+  refresh: (fromPull?: boolean) => void;
+  select: (id: string) => void;
+  focus: (id: string) => void;
+  editor: (mode: "new") => void;
+  project: (value: boolean) => void;
+};
+
+const PortfolioList = memo(function PortfolioList({
+  tab, data, all, error, selected, message,
+  refreshing, pulling, refresh, select, focus, editor, project,
+}: ListProps) {
+  const [query, search] = useState("");
+  const [history, archive] = useState(false);
+  const [current, pick] = useState("");
+  const list = useMemo(
+    () => tab === "summary"
+      ? [...data.loans].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name))
+      : [],
+    [data.loans, tab],
+  );
+  const period = current || data.period;
+  const month = Number(period.slice(5, 7));
+  const scheduled = useMemo(() => all?.filter(i => i.period === period) ?? [], [all, period]);
+  const due = scheduled.reduce((n, i) => n + Math.round(i.pending * 100), 0) / 100;
+  const needle = normalized(query);
+  const find = (name: string) => !needle || normalized(name).includes(needle);
+  const shown = list.filter((l) => (history || l.active) && find(l.name));
+  const rows = scheduled.filter((i) => find(i.name));
+  return (
+    <FlatList<Contract | Installment>
+      data={tab === "summary" ? shown : rows}
+      keyExtractor={entry => entry.id}
+      initialNumToRender={4}
+      maxToRenderPerBatch={4}
+      windowSize={5}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
+      contentContainerStyle={st.body}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <View style={{ gap: 12 }}>
+          {!!error && !selected && <>
+            <FormError text={"Cartera sin actualizar. " + error} />
+            <GhostButton label="Reintentar" onPress={() => refresh()} />
+          </>}
+          {!!message && <Note>{message}</Note>}
+          {tab === "summary" ? (
+            <>
+              <View style={st.hero}>
+                <Text style={st.light}>Intereses cobrados · {data.year}</Text>
+                <Text style={st.big}>{data.interest ? money(data.interest.paid) : "Sin datos"}</Text>
+                {data.interest && (
+                  <Text style={st.light}>Por cobrar en intereses · {money(data.interest.expected)}</Text>
+                )}
+                <Row style={st.rule}>
+                  <View style={st.fill}>
+                    <Text style={st.light}>Capital pendiente</Text>
+                    <Text style={st.metric}>{money(data.capital)}</Text>
+                  </View>
+                  <View style={st.fill}>
+                    <Text style={st.light}>Disponible</Text>
+                    <Text style={st.metric}>{money(data.available)}</Text>
+                  </View>
+                </Row>
+              </View>
+              <Row style={{ gap: 10 }}>
+                {data.max > 0 && data.available > 0 && (
+                  <View style={{ flex: 2 }}>
+                    <PrimaryButton disabled={refreshing || !!error} label="Nuevo préstamo" onPress={() => editor("new")} />
+                  </View>
+                )}
+                <View style={st.fill}>
+                  <GhostButton
+                    label={history ? "Activos" : "Historial"}
+                    onPress={() => {
+                      archive(!history);
+                      search("");
+                    }}
+                  />
+                </View>
+              </Row>
+              {!data.max ? (
+                <Text style={s.small}>No hay plazo para nuevas cuotas dentro del ciclo {data.year}.</Text>
+              ) : data.available <= 0 ? (
+                <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
+              ) : null}
+              {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
+              <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />
+              <Text style={s.label}>
+                {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
+              </Text>
+              {!shown.length && (
+                <Text style={s.small}>{query ? "No hay coincidencias." : "No hay préstamos para mostrar."}</Text>
+              )}
+            </>
+          ) : (
+            <>
+              <Row>
+                <Tap
+                  style={st.arrow}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mes anterior"
+                  disabled={month === 1}
+                  onPress={() => pick(data.year + "-" + String(month - 1).padStart(2, "0"))}
+                >
+                  <Ionicons name="chevron-back" size={21} color={month === 1 ? brand.line : brand.forest} />
+                </Tap>
+                <Text style={s.title}>{periodName(period)}</Text>
+                <Tap
+                  style={st.arrow}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mes siguiente"
+                  disabled={month === 12}
+                  onPress={() => pick(data.year + "-" + String(month + 1).padStart(2, "0"))}
+                >
+                  <Ionicons name="chevron-forward" size={21} color={month === 12 ? brand.line : brand.forest} />
+                </Tap>
+              </Row>
+              <View style={st.hero}>
+                <Text style={st.light}>Pendiente de estas cuotas</Text>
+                <Text style={st.big}>{money(due)}</Text>
+                <Text style={st.light}>
+                  Cobrado en {monthShort(month - 1)} sin multas · {money(data.collections[month - 1])}
+                </Text>
+              </View>
+              <Text style={s.small}>Lo cobrado en Caja incluye abonos a cuotas de otros meses.</Text>
+              {!!scheduled.length && <TextBox value={query} onChangeText={search} placeholder="Buscar socio" />}
+              {!rows.length && (
+                <Note>{scheduled.length ? "Sin coincidencias." : "No hay cuotas asignadas este mes."}</Note>
+              )}
+            </>
+          )}
+        </View>
+      }
+      renderItem={({ item: entry }) => {
+        if ("original" in entry) {
+          const l = entry;
+          return (
+            <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => select(l.id)}>
+              <Row>
+                <Text style={[s.label, st.fill]}>{l.name}</Text>
+                <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+              </Row>
+              <Text style={s.small}>
+                {money(l.original)} · {l.months} meses · {shortDay(l.start)} de {l.start.slice(0, 4)}
+              </Text>
+              {l.active ? (
+                <>
+                  <Row>
+                    <Text style={[s.small, st.fill]}>Capital pendiente</Text>
+                    <Text style={s.amount}>{money(l.capital)}</Text>
+                  </Row>
+                  {l.overdue > 0 ? (
+                    <Row>
+                      <Text style={[s.label, st.warn]}>Vencido</Text>
+                      <Text style={[s.label, st.warn]}>{money(l.overdue)} ›</Text>
+                    </Row>
+                  ) : l.next ? (
+                    <Text style={s.small}>Próximo vencimiento · {shortDay(l.next)}</Text>
+                  ) : null}
+                  {l.regular?.owner && (
+                    <Text style={s.small}>
+                      Regularización del socio · mínimo {money(l.regular.minimum)} en {periodName(data.period)}
+                    </Text>
+                  )}
+                </>
+              ) : (
+                <Text style={s.label}>{loanStatus(l.status)}</Text>
+              )}
+            </Tap>
+          );
+        }
+        const r = entry;
+        return (
+          <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => focus(r.id)}>
+            <Row>
+              <Text style={[s.label, st.fill]}>{r.name}</Text>
+              <Text style={[s.label, r.pending > 0 && r.due < data.today && st.warn]}>
+                {r.pending ? money(r.pending) : "Pagada"}
+              </Text>
+            </Row>
+            <Text style={s.small}>
+              {r.pending && r.due < data.today ? "Venció" : "Vencimiento"} · {shortDay(r.due)} · Cobrado{" "}
+              {money(r.paid)}
+            </Text>
+            {r.lines.some((l) => l.fine && l.fine.pending > 0) && (
+              <Text style={st.warn}>Incluye multa · Ver desglose</Text>
+            )}
+          </Tap>
+        );
+      }}
+    />
+  );
+});
 const st = StyleSheet.create({
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
   fill: { flex: 1 },
   tabs: { paddingHorizontal: 14, paddingTop: 12 },
   body: { padding: 16, gap: 12, paddingBottom: 44 },
