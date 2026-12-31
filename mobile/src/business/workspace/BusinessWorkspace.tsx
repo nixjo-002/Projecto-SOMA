@@ -107,6 +107,11 @@ export function BusinessWorkspace({ session, managed }: {
   }, [notice]);
   const colors = palette(data?.identity?.theme);
   const [edit, setEdit] = useState<Edit | null>(null);
+  const recipeRevision = useRef(0);
+  const editingRecipe = edit?.kind === "recipe";
+  useLayoutEffect(() => {
+    if (editingRecipe) recipeRevision.current = currentRevision();
+  }, [editingRecipe]);
   const [recipeHistory, showRecipes] = useState(false);
   const estimates = useMemo(
     () => new Map(data?.priceReview?.map((line) => [line.id, line])),
@@ -459,6 +464,7 @@ export function BusinessWorkspace({ session, managed }: {
                   />
                 )}
                 <Browse
+                  memory={{ store: positions, key: page }}
                   items={recipeHistory ? data.recipes : recipes}
                   hint="Buscar receta o ingrediente"
                   label={(r) => r.name + " " + r.ingredients.map((i) => i.name).join(" ")}
@@ -507,6 +513,7 @@ export function BusinessWorkspace({ session, managed }: {
                   />
                 )}
                 <Browse
+                  memory={{ store: positions, key: page }}
                   items={productHistory ? data.products : products}
                   hint="Buscar producto o receta"
                   label={(p) => p.name + " " + recipeName(data.recipes, p.recipe)}
@@ -543,6 +550,7 @@ export function BusinessWorkspace({ session, managed }: {
                     : "Elige un producto con receta y guarda el cálculo para convertirlo en pedido."}
                 </Text>
                 <Browse
+                  memory={{ store: positions, key: page }}
                   items={data.quotes}
                   footer={quoteHistory}
                   hint="Buscar producto o cliente"
@@ -742,7 +750,7 @@ export function BusinessWorkspace({ session, managed }: {
           back={edit.forOrder ? () => { setEdit(null); startOrder(true); } : undefined}
           close={() => {
             setEdit(null);
-            if (edit.kind === "recipe") void load();
+            if (editingRecipe && currentRevision() !== recipeRevision.current) void load();
           }}
           continueOrder={(quote) => {
             setEdit(null);

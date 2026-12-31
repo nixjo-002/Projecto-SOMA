@@ -99,7 +99,17 @@ export type ReadValidation<T> = {
 
 export function changesData(path: string, body: unknown, method?: string) {
   if (!method && body === undefined) return false;
-  return (method ?? "POST") !== "POST" || !/^manage\/groups\/[^/]+\/closing\/(annual|member)$/.test(path);
+  if ((method ?? "POST") !== "POST") return true;
+  // Solo operaciones de consulta conocidas. Una ruta nueva invalida por defecto.
+  if (/^manage\/groups\/[^/]+\/(closing\/(annual|member)|settings\/read)$/.test(path)) return false;
+  if (/^member\/requests\/[^/]+\/(preview|impact)$/.test(path)) return false;
+  if (["business/supplier", "business/recipes/preview"].includes(path)) return false;
+  if (body && typeof body === "object") {
+    if (path === "business/preview" && !("uses" in body)) return false;
+    if (path === "business/catalog-media" && "action" in body && body.action === "list") return false;
+    if (path === "business/quotes" && "save" in body && body.save === false) return false;
+  }
+  return true;
 }
 
 export async function api<T>(
@@ -158,7 +168,6 @@ export async function api<T>(
     );
   } finally {
     // Un conflicto o una respuesta perdida también obliga a consultar de nuevo antes de reutilizar saldos.
-    // Los informes de cierre reciben fecha y socio por POST, sin registrar un cierre.
     if (changesData(path, body, method)) invalidateRecentReads();
     clearTimeout(timeout);
   }

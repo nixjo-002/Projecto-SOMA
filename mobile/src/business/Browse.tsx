@@ -1,3 +1,4 @@
+import type { createListMemory } from "../components/listMemory";
 import { BusinessInput } from "./BusinessInput";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
@@ -12,6 +13,7 @@ export function Browse<T>({
   items,
   footer,
   alwaysSearch,
+  memory,
   grid,
   label,
   hint,
@@ -20,13 +22,22 @@ export function Browse<T>({
   items: T[];
   footer?: ReactNode;
   alwaysSearch?: boolean;
+  memory?: { store: ReturnType<typeof createListMemory>; key: string };
   grid?: boolean;
   label: (x: T) => string;
   hint: string;
   children: (x: T) => ReactNode;
 }) {
-  const [term, change] = useState("");
-  const [limit, more] = useState(8);
+  const [term, setTerm] = useState(() => memory?.store.fields.get(memory.key) ?? "");
+  const [limit, setLimit] = useState(() => Number(memory?.store.fields.get(memory.key + "-limit") ?? 8));
+  function change(value: string) {
+    memory?.store.fields.set(memory.key, value);
+    setTerm(value);
+  }
+  function more(value: number) {
+    memory?.store.fields.set(memory.key + "-limit", String(value));
+    setLimit(value);
+  }
   const search = useMemo(() => indexedSearch(items, label), [items, label]);
   const rows = search(term);
   return (
@@ -46,7 +57,7 @@ export function Browse<T>({
           />
           {!!term && (
             <GhostButton
-              label={"Limpiar búsqueda · " + rows.length + " resultados"}
+              label={"Limpiar búsqueda · " + rows.length + (rows.length === 1 ? " resultado" : " resultados")}
               onPress={() => {
                 change("");
                 more(8);

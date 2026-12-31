@@ -98,3 +98,41 @@ it("keeps recent reads for closing previews and invalidates them on a confirmed 
   await api(path + "annual", session, {}, "PUT");
   expect(currentRevision()).toBe(start + 2);
 });
+
+describe("navigation after read-only POST operations", () => {
+  it.each([
+    ["manage/groups/sol/settings/read", { key: "capital" }],
+    ["member/requests/g/preview", { amount: 200 }],
+    ["member/requests/g/impact", { amount: 200 }],
+    ["business/supplier", { offer: "har" }],
+    ["business/preview", { quote: "q" }],
+    ["business/recipes/preview", {}],
+    ["business/catalog-media", { action: "list" }],
+    ["business/quotes", { save: false }],
+  ] as const)("preserves the previous visit for %s", async (path, body) => {
+    const { createVisitCache } = await import("./offline/visitCache");
+    const cache = createVisitCache();
+    await cache.read("groups", session, true, async () => ["sol"]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    await api(path, session, body);
+    expect(cache.peek("groups", session)).toEqual(["sol"]);
+  });
+
+  it.each([
+    ["business/catalog-media", { action: "delete" }],
+    ["business/sale-preview", { cart: "c" }],
+    ["business/preview", { quote: "q", uses: [] }],
+    ["business/catalog-media", { action: "favorite" }],
+    ["business/quotes", { save: true }],
+    ["business/quotes", {}],
+    ["member/requests/g", { amount: 200 }],
+    ["manage/groups/sol/settings/save", {}],
+    ["business/recipes", {}],
+  ] as const)("invalidates on an uncertain write to %s", async (path, body) => {
+    const { currentRevision } = await import("./offline/freshness");
+    const revision = currentRevision();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 409 })));
+    await expect(api(path, session, body)).rejects.toMatchObject({ status: 409 });
+    expect(currentRevision()).toBe(revision + 1);
+  });
+});
