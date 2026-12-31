@@ -1,3 +1,4 @@
+import { januaryOpening } from './january-opening';
 import { reviewedReceipt } from '../charges/reviewed-receipt';
 import { plausibleReceiptDate, receiptAllocationDate } from '../charges/payment-date';
 import { amountConfirmedByOcr } from '../charges/ocr.service';
@@ -160,9 +161,15 @@ export class ReceiptReviewService {
         if (row.received_at) parsed.date = plausibleReceiptDate(parsed.date, new Date(row.received_at));
 
         const allocationDate = receiptAllocationDate(parsed.date, row.received_at ? new Date(row.received_at) : new Date());
-        const ownAllocation = parsed.amount !== undefined
+        let ownAllocation: AllocationResult = parsed.amount !== undefined
             ? await this.allocation.buildAllocation(userId, groupId, parsed.amount, allocationDate)
             : { strategy: 'none' as const, allocations: [], leftoverAmount: 0, fullyCoveredChargeIds: [], partiallyCoveredChargeId: null };
+        if (parsed.amount !== undefined && !amountReadings) {
+            ownAllocation = await januaryOpening(this.db, {
+                intakeId: String(row.intake_id), userId, groupId, amount: parsed.amount,
+                receiptDate: parsed.date, receivedAt: row.received_at as Date,
+            }, ownAllocation, 'preview');
+        }
         let allocationResult = ownAllocation;
         let familyBreakdown: PendingReceiptDetail['allocation']['familyBreakdown'];
         let readings: PendingReceiptDetail['allocation']['readings'];
@@ -250,6 +257,16 @@ export class ReceiptReviewService {
                     WHERE e.intake_id = i.id AND e.reason_code = 'ocr_service_failure'
                     ORDER BY e.created_at DESC LIMIT 1
                 )) END AS diagnosis,
+                (SELECT CASE
+                    WHEN bool_or(delivery.state IN ('delivered','read')) THEN 'delivered'
+                    WHEN bool_or(delivery.state = 'accepted') THEN 'accepted'
+                    WHEN bool_and(n.status = 'failed') THEN 'failed'
+                    ELSE 'queued' END
+                 FROM notification_logs n
+                 LEFT JOIN notification_deliveries delivery ON delivery.id = n.delivery_id
+                 WHERE n.subtype = 'admin_alert'
+                   AND n.receipt_key LIKE 'admin-alert:' || i.id::text || ':%'
+                 HAVING count(*) > 0) AS admin_alert_state,
                 d.auto_apply_reason, d.reviewed_cause, d.reviewed_note, d.reviewed_by, d.reviewed_at,
                 d.raw_ocr_text,
                 (SELECT COALESCE(json_agg(json_build_object(
@@ -699,6 +716,11 @@ export class ReceiptReviewService {
             }
         }
 
+        if (!groupChanged && matchedPhone && !dependents.length && !matchedPhone.familyHeadId) {
+            allocationResult = await januaryOpening(this.db, {
+                intakeId, userId, groupId, amount: parsed.amount, receiptDate: parsed.date, receivedAt,
+            }, allocationResult, 'propose');
+        }
         return {
             intakeId, userId, groupId, groupChanged, parsed, rawText: rawText || '', receivedAt, amountConfirmed,
             allocationResult, candidateUserIds, typeFilterByUser, familyResidualDependentIds,

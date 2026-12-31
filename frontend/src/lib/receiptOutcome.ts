@@ -5,7 +5,19 @@
 export type ReceiptOutcomeTone = 'green' | 'blue' | 'amber' | 'rose' | 'slate';
 export type ReceiptOutcome = { label: string; tone: ReceiptOutcomeTone };
 
+export type AdminAlertState = 'queued' | 'accepted' | 'delivered' | 'failed';
+export function adminAlertLabel(state?: AdminAlertState | null) {
+    switch (state) {
+        case 'queued': return 'Aviso administrativo en cola.';
+        case 'accepted': return 'WhatsApp aceptó el aviso. Entrega sin confirmar.';
+        case 'delivered': return 'Aviso administrativo entregado por WhatsApp.';
+        case 'failed': return 'Falló el envío del aviso administrativo por WhatsApp.';
+        default: return null;
+    }
+}
+
 export interface ReceiptOutcomeInput {
+    admin_alert_state?: AdminAlertState | null;
     voucher_source: string | null;
     voucher_id: string | null;
     dismissed_by: string | null;

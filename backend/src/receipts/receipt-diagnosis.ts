@@ -230,6 +230,15 @@ export function diagnoseReceipt(
       evidence,
     );
   }
+  if (autoApply?.reason === 'january_opening_review') {
+    return diagnosis(
+      'allocation',
+      'january_opening_review',
+      'El importe coincide con la apertura de enero',
+      'Confirma que el socio quiere pagar enero por adelantado antes de registrar.',
+      evidence,
+    );
+  }
   if (autoApply?.reason === 'strategy_changed_on_recheck') {
     return diagnosis(
       'allocation',

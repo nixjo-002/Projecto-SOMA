@@ -40,3 +40,9 @@ describe('buildReceiptsView', () => {
     }
   });
 });
+
+it('separa aceptación de entrega sin perder el motivo de revisión', () => {
+  const [row] = buildReceiptsView([{ ...base, admin_alert_state: 'accepted' }], groups).open;
+  expect(row.action).toBe('Revisar a mano\nWhatsApp aceptó el aviso. Entrega sin confirmar.');
+  expect(row.summary).toBe(base.diagnosis?.summary);
+});

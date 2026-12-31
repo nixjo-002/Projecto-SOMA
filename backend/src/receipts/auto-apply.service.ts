@@ -1,3 +1,4 @@
+import { januaryOpening } from './january-opening';
 import { toCents } from '../common/money';
 import { receiptAllocationDate } from '../charges/payment-date';
 import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { VOLUNTARY_MIN_SURPLUS } from '../charges/voluntary-savings';
 import { editDistance } from '../charges/receipt-parser';
 
 const REASON_LABELS: Record<string, string> = {
+    january_opening_review: 'el total coincide con la apertura de enero, pero falta autorización para adelantarlo. Confirma el período con el socio',
     strategy_not_exact_match: 'SOMA no pudo determinar una asignación inequívoca; el importe puede ser correcto',
     ambiguous_exact_match: 'el importe coincide con más de una combinación de cargos; falta confirmar el destino',
     strategy_changed_on_recheck: 'los saldos cambiaron durante el proceso y la propuesta debe recalcularse',
@@ -331,6 +333,7 @@ export class AutoApplyService {
 
         // Sobra dinero después de cubrir todo lo que debe, en diciembre de un grupo sin cuota de
         // diciembre: lo que sobra se guarda como ahorro voluntario (mismas compuertas de abajo).
+        if (input.allocationResult.januaryOpening === 'review') return this.reject(input, 'january_opening_review');
         const voluntary = !isUnambiguousMatch(input.allocationResult) && await this.voluntaryCandidate(input);
         if (!voluntary && !isUnambiguousMatch(input.allocationResult)) {
             return this.reject(input, input.allocationResult.ambiguousExactMatch ? 'ambiguous_exact_match' : 'strategy_not_exact_match');
@@ -492,7 +495,9 @@ export class AutoApplyService {
                 this.logger.log(`Auto-aplicado con ahorro voluntario de diciembre: intake ${input.intakeId} -> voucher ${voluntaryVoucherId}`);
                 return { applied: true, voucherId: voluntaryVoucherId };
             }
-            const freshAllocation = input.familyResidualDependentIds?.length
+            const freshAllocation = input.allocationResult.januaryOpening === 'authorized'
+                ? await januaryOpening(client, input, input.allocationResult, 'locked')
+                : input.familyResidualDependentIds?.length
                 ? await buildFamilyResidualAllocation(
                     this.allocation, input.userId, input.familyResidualDependentIds,
                     input.groupId, input.amount, allocationDate, client,
@@ -719,9 +724,10 @@ export class AutoApplyService {
                 return null;
             }
             const res = await client.query(
-                `INSERT INTO notification_logs (group_id, user_id, member_name, phone, category, message, status, subtype, period)
-                 VALUES ($1, $2, $3, $4, 'receipt_status', $5, 'queued', 'admin_alert', $6) RETURNING id`,
-                [input.groupId, input.userId, memberName, phone, message, periodKey],
+                `INSERT INTO notification_logs (group_id, user_id, member_name, phone, category, message, status, subtype, period, receipt_key)
+                 VALUES ($1, $2, $3, $4, 'receipt_status', $5, 'queued', 'admin_alert', $6,
+                     'admin-alert:' || $7::text || ':' || gen_random_uuid()::text) RETURNING id`,
+                [input.groupId, input.userId, memberName, phone, message, periodKey, input.intakeId],
             );
             await client.query('COMMIT');
             return res.rows[0].id;

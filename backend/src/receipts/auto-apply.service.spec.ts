@@ -765,3 +765,49 @@ describe('Pichincha destination suffix and account holder', () => {
         expect(charges.applyVoucherWithClient).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('apertura de enero bajo bloqueo', () => {
+    it.each([false, true])('conserva la fecha bancaria y revierte si cambia el saldo (cambio=%s)', async changed => {
+        const client = makeClient();
+        const previous = client.query.getMockImplementation()!;
+        client.query.mockImplementation((sql: string, params: unknown[]) => {
+            if (sql.includes('SELECT c.id FROM charges') || sql.includes('FROM whatsapp_text_messages')) return Promise.resolve({ rows: [] });
+            if (sql.includes('SELECT i.caption')) return Promise.resolve({ rows: [{ cycle_year: 2027, received_at: '2026-12-30T20:00:00Z' }] });
+            if (sql.includes('FROM charges WHERE')) return Promise.resolve({ rows:
+                [20, 20, 0.5].map((value, i) => ({
+                    id: String(i), amount: value, period: '2027-01', type: i === 2 ? 'adminFee' : 'fee',
+                    part: i === 1 ? 1 : 0, status: changed && i === 0 ? 'partial' : 'pending',
+                    paid_amount: changed && i === 0 ? 1 : null, fine_amount: null,
+                })),
+            });
+            if (sql.includes('FROM system_config')) return Promise.resolve({ rows: [{}] });
+            return previous(sql, params) as Promise<unknown>;
+        });
+        type Dependencies = ConstructorParameters<typeof AutoApplyService>;
+        type Input = Parameters<AutoApplyService['tryApply']>[0];
+        const charges = makeCharges() as Dependencies[2];
+        const apply = jest.spyOn(charges, 'applyVoucherWithClient');
+        const service = new AutoApplyService(
+            makeDb({ client }) as Dependencies[0], makeAllocation() as Dependencies[1], charges,
+            makeGroups() as Dependencies[3], makeNotificationQueue() as Dependencies[4],
+        );
+        const allocations = [20, 20, 0.5].map((amount, i) => ({ chargeId: String(i), amount, fine: 0 }));
+        const result = await service.tryApply({
+            ...(baseInput() as Input),
+            receiptDate: '2026-12-30', receivedAt: '2026-12-30T20:00:00Z', amount: 40.50,
+            allocationResult: { strategy: 'exact_match', partiallyCoveredChargeId: null, leftoverAmount: 0, allocations, fullyCoveredChargeIds: ['0','1','2'], januaryOpening: 'authorized' },
+        });
+        expect(client.query).toHaveBeenCalledWith(expect.stringMatching(/FROM charges WHERE[\s\S]+FOR UPDATE/), expect.any(Array));
+        if (changed) {
+            expect(result).toEqual({ applied: false, reason: 'strategy_changed_on_recheck' });
+            expect(apply).not.toHaveBeenCalled();
+            expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+        } else {
+            expect(result.applied).toBe(true);
+            expect(apply).toHaveBeenCalledWith(client, expect.objectContaining({
+                paidAt: '2026-12-30T17:00:00.000Z', receiptDate: '2026-12-30',
+                charges: allocations.map(a => ({ id: a.chargeId, amount: a.amount, fine: 0 })),
+            }));
+        }
+    });
+});

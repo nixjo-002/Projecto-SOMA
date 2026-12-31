@@ -1,7 +1,7 @@
 // Comprobantes de WhatsApp para la app nativa (docs/app-nativa.md → «Comprobantes nativos»).
 // Solo el administrador de SOMA (el backend lo exige en /receipt-review/pending). La app dibuja;
 // el desenlace y la causa salen de lib/receiptOutcome.ts, lo mismo que «Revisar Pagos» en la web.
-import { canRetryReceipt, outcomeOf, RECEIPT_CAUSE_LABELS, type ReceiptOutcomeInput, type ReceiptOutcomeTone } from './receiptOutcome';
+import { adminAlertLabel, canRetryReceipt, outcomeOf, RECEIPT_CAUSE_LABELS, type ReceiptOutcomeInput, type ReceiptOutcomeTone } from './receiptOutcome';
 
 export interface ReceiptRowInput extends ReceiptOutcomeInput {
     intake_id: string;
@@ -79,7 +79,7 @@ export function buildReceiptsView(rows: ReceiptRowInput[], groups: Array<{ id: s
             group,
             cause: RECEIPT_CAUSE_LABELS[row.diagnosis?.category ?? 'legacy'] ?? RECEIPT_CAUSE_LABELS.legacy,
             summary: row.diagnosis?.summary ?? null,
-            action: row.diagnosis?.action ?? null,
+            action: [row.diagnosis?.action, open && adminAlertLabel(row.admin_alert_state)].filter(Boolean).join('\n') || null,
             hasImage: (row.mimetype ?? '').startsWith('image/'),
             canRetry: canRetryReceipt(row),
             canDismiss: open,

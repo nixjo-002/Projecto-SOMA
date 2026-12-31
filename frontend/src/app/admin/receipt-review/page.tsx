@@ -7,7 +7,7 @@ import { formatReceiptReceivedAt } from "./receiptTime";
 import SomaSelect from "@/components/ui/SomaSelect";
 import AdminSidebar from "@/components/admin/Sidebar";
 import MobileDisclosure from "@/components/ui/MobileDisclosure";
-import { outcomeOf, canRetryReceipt, RECEIPT_CAUSE_LABELS, type ReceiptOutcome } from "@/lib/receiptOutcome";
+import { adminAlertLabel, type AdminAlertState, outcomeOf, canRetryReceipt, RECEIPT_CAUSE_LABELS, type ReceiptOutcome } from "@/lib/receiptOutcome";
 
 interface ProposedAllocation {
   chargeId: string;
@@ -43,6 +43,7 @@ interface ReceiptReviewRow {
   matched_full_name?: string | null;
   matched_group_name: string | null;
   diagnosis: ReceiptDiagnosis | null;
+  admin_alert_state?: AdminAlertState | null;
   auto_apply_reason: string | null;
   diagnostic_events: DiagnosticEvent[] | null;
   raw_ocr_text: string | null;
@@ -237,6 +238,9 @@ function DiagnosisDetail({
       <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">
         Diagnóstico auditable
       </p>
+      {row.admin_alert_state && (
+        <p className="mt-2 text-sm font-medium text-slate-700">{adminAlertLabel(row.admin_alert_state)}</p>
+      )}
       {diagnosis ? (
         <>
           <h3 className="mt-2 text-base font-bold text-slate-900">

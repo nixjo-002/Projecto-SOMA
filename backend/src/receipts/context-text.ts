@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database.service';
 
 // Misma ventana que ReceiptsTextWebhookService -- debe ser la MISMA constante en
@@ -13,7 +14,7 @@ const CORRELATION_WINDOW_MINUTES = 20;
 // reprocesamiento manual/disparado (ReceiptReviewService.retryAutoApply), para que
 // ambos vean exactamente el mismo texto combinado.
 export async function getContextText(
-    db: DatabaseService,
+    db: DatabaseService | PoolClient,
     phone: string,
     intakeReceivedAt: string | Date,
     caption: string | null | undefined,
@@ -27,6 +28,6 @@ export async function getContextText(
         [phone, intakeReceivedAt, String(CORRELATION_WINDOW_MINUTES)],
     );
 
-    const parts = [caption, ...followUpsRes.rows.map((r: any) => r.text)].filter((t): t is string => !!t);
+    const parts = [caption, ...(followUpsRes.rows as { text: string }[]).map(r => r.text)].filter((t): t is string => !!t);
     return parts.join('\n');
 }

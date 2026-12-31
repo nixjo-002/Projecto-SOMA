@@ -16,6 +16,7 @@ export interface ChargeAllocation {
 export type AllocationStrategy = 'exact_match' | 'sequential_fill' | 'none';
 
 export interface AllocationResult {
+    januaryOpening?: 'authorized' | 'review';
     allocations: ChargeAllocation[];
     // Una suma exacta puede cubrir distintos cargos. No se autoaplica cuando
     // existen dos interpretaciones monetarias diferentes para el mismo importe.

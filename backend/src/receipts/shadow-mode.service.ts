@@ -1,3 +1,4 @@
+import { januaryOpening } from './january-opening';
 import { plausibleReceiptDate, receiptAllocationDate } from '../charges/payment-date';
 import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { AdminChannelService } from '../notifications/admin-channel.service';
@@ -368,6 +369,12 @@ export class ShadowModeService implements OnApplicationBootstrap {
                 }
             }
 
+            if (!dependents.length && !matches[0].familyHeadId && !unverifiedDocument) {
+                allocationResult = await januaryOpening(this.db, {
+                    intakeId: intake.id, userId: matchedUserId, groupId: matchedGroupId,
+                    amount: parsed.amount, receiptDate: parsed.date, receivedAt: intake.received_at,
+                }, allocationResult, 'propose');
+            }
             allocationStrategy = allocationResult.strategy;
             allocationForDiagnosis = allocationResult;
             proposedAllocations = allocationResult.allocations;
