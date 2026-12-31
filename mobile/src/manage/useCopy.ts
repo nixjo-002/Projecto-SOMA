@@ -1,3 +1,4 @@
+import { copyStatus } from "./copyStatus";
 import { TabReads } from "./tabReads";
 import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Session } from "../api";
@@ -15,7 +16,6 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [verifiedAt, setVerifiedAt] = useState<number | null>(null);
-  const verified = verifiedAt === refreshKey && !refreshing && !error && value?.savedAt === null && !session.offline;
   const identity = JSON.stringify([userId, session.sessionId, session.offline, request?.key, request?.path]);
   const [shownKey, setShownKey] = useState(identity);
   if (shownKey !== identity) {
@@ -34,7 +34,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     if (!path || !key) return;
     try {
       const value = await (take<{ data: T; savedAt: number | null }>(path, session) ??
-        loadWithCopy<T>(path, session, key, (copy) => active() && setValue(copy)));
+        loadWithCopy<T>(path, session, key, (copy) => active() && setValue(previous => previous ?? copy)));
       if (active()) {
         setValue(value);
         setVerifiedAt(refreshKey);
@@ -65,7 +65,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     setError("");
     void load();
   };
-  const checking = !session.offline && (refreshing || (!error && verifiedAt !== refreshKey));
-  return { checking, refreshAfterWrite, data: value?.data ?? null, savedAt: value?.savedAt ?? null, verified, error, refreshing, refresh };
+  const { checking, verified, bannerAt } = copyStatus(value?.savedAt, verifiedAt === refreshKey, refreshing, !!session.offline, error);
+  return { checking, refreshAfterWrite, data: value?.data ?? null, savedAt: bannerAt, verified, error, refreshing, refresh };
 }
 

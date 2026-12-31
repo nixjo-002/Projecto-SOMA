@@ -187,7 +187,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
           ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
             <View>
-              {!checkingBalances && <OfflineBanner savedAt={savedAt} manual />}
+              <OfflineBanner savedAt={savedAt} manual />
               {error ? <Text style={st.error}>{error}</Text> : null}
               {!searching && <View style={st.tools}>
                 {!!months.length && (
@@ -211,9 +211,9 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
                 <Tap accessibilityRole="button" accessibilityLabel="Movimientos del ciclo" style={st.iconButton} onPress={() => showMovements(true)}>
                   <Ionicons name="time-outline" size={24} color={brand.forest} />
                 </Tap>
-                {verified && <Tap accessibilityRole="button" accessibilityLabel="Herramientas de Caja" style={st.iconButton} onPress={() => onTools(period)}>
-                  <Ionicons name="grid-outline" size={21} color={brand.forest} />
-                </Tap>}
+                <Tap disabled={!verified} accessibilityRole="button" accessibilityLabel="Herramientas de Caja" style={st.iconButton} onPress={() => onTools(period)}>
+                  <Ionicons name="grid-outline" size={21} color={verified ? brand.forest : brand.muted} />
+                </Tap>
               </View>}
               {searching && (
               <View style={[field.frame, st.search, focused && field.active]}>
@@ -486,7 +486,7 @@ export function MemberSheet({
   const [tab, choose] = useState<"due" | "history" | "loans">(row?.tab ?? "due");
   const [version, reload] = useState(0);
   const [showCycle, setShowCycle] = useState(false);
-  const { data, savedAt, verified, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
+  const { data, savedAt, verified, checking, error, refreshing, refresh } = useCopy<CashMemberDetail>(session, row ? cashMemberRequest(slug, row.id) : null, refreshKey, onSessionEnd);
   const view = data && data.member.id === row?.id ? data.view : null;
   const attemptKey = view && row ? paymentKey(view.group.id, row.id) : null;
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -626,10 +626,10 @@ export function MemberSheet({
             </ScrollView>
           </>
         )}
-        {row && view && verified && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
+        {row && view && (verified || checking) && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
-            <ActionButton icon="cash-outline" onPress={() => onPay(row.id)}
-              label={unresolved ? "Comprobar registro" : entry && entry.pending > 0 ? "Registrar abono o pago" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
+            <ActionButton disabled={!verified} icon="cash-outline" onPress={() => { if (verified) onPay(row.id); }}
+              label={checking ? "Verificando saldo…" : unresolved ? "Comprobar registro" : entry && entry.pending > 0 ? "Registrar abono o pago" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
           </View>
         ) : null}
       </View>
