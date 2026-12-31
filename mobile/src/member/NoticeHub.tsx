@@ -1,3 +1,4 @@
+import { currentRevision } from "../offline/freshness";
 import { money as planPrice } from "../business/model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";
@@ -74,6 +75,7 @@ export function useNoticeHub(
   const catalog = access?.catalog;
   const shopId = catalog?.shopId;
   const version = useRef(0);
+  const lastModules = useRef({ key: "", at: 0 });
   const lastSecurity = useRef({ at: 0, revision: -1 });
   useFocusEffect(
     useCallback(() => {
@@ -90,15 +92,18 @@ export function useNoticeHub(
         const local = await readText(user!, logFile);
         if (!live) return;
         save((old) => old ?? parse<HistoryLine>(local));
+        const moduleKey = JSON.stringify([session!.sessionId, user, finance, business, shopId, today, revision, currentRevision()]);
+        const recent = lastModules.current.key === moduleKey && Date.now() - lastModules.current.at < 15000;
+        const fetchModules = open && !offline && !recent;
         const [security, personal, shop] = await Promise.all([
           offline ||
           (lastSecurity.current.revision === revision && Date.now() - lastSecurity.current.at < 30000)
             ? undefined
             : api<DeviceEvent[]>("notifications/security", session!).catch(errors),
-          open && finance && !offline
+          fetchModules && finance
             ? api<MyFinance>(personalRequest(today.slice(0, 7)).path, session!).catch(errors)
             : undefined,
-          open && business && !offline ? api<Workshop>("business", session!).catch(errors) : undefined,
+          fetchModules && business ? api<Workshop>("business", session!).catch(errors) : undefined,
         ]);
         if (!live) return;
         if (security) {
@@ -124,7 +129,7 @@ export function useNoticeHub(
             "alerts-shop-" + shop.shop.id + "-rows",
             JSON.stringify(next[next.length - 1].rows),
           ).catch(errors);
-        } else if (business && shopId && !open) {
+        } else if (business && shopId && (!open || recent)) {
           const rows = parse<AlertRow>(await readText(user!, "alerts-shop-" + shopId + "-rows"));
           if (rows.length) next.push({ area: "business", scope: "shop-" + shopId, rows });
         }
@@ -134,6 +139,9 @@ export function useNoticeHub(
         );
         if (!live || id !== version.current) return;
         mark((old) => ({ ...old, ...Object.fromEntries(entries) }));
+        if (fetchModules && (!finance || personal) && (!business || (shopId && shop?.shop?.id === shopId))) {
+          lastModules.current = { key: moduleKey, at: Date.now() };
+        }
         setSnapshots(next);
         wait(false);
       }

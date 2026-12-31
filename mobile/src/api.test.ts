@@ -84,3 +84,17 @@ it("gestiona el negocio elegido con la sesión administrativa sin redirigir otra
   ]);
   expect(fetch.mock.calls[1][1].headers.Authorization).toBe("Bearer native-token");
 });
+
+it("keeps recent reads for closing previews and invalidates them on a confirmed change", async () => {
+  const { currentRevision } = await import("./offline/freshness");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  const start = currentRevision();
+  const path = "manage/groups/sol/closing/";
+  await api(path + "annual", session, { day: "2026-12-31" });
+  await api(path + "member", session, { id: "m" });
+  expect(currentRevision()).toBe(start);
+  await api(path + "confirm", session, { version: "v1" });
+  expect(currentRevision()).toBe(start + 1);
+  await api(path + "annual", session, {}, "PUT");
+  expect(currentRevision()).toBe(start + 2);
+});

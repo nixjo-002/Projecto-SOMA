@@ -97,6 +97,11 @@ export type ReadValidation<T> = {
   unchanged?: boolean;
 };
 
+export function changesData(path: string, body: unknown, method?: string) {
+  if (!method && body === undefined) return false;
+  return (method ?? "POST") !== "POST" || !/^manage\/groups\/[^/]+\/closing\/(annual|member)$/.test(path);
+}
+
 export async function api<T>(
   path: string,
   session: Session | null,
@@ -153,7 +158,8 @@ export async function api<T>(
     );
   } finally {
     // Un conflicto o una respuesta perdida también obliga a consultar de nuevo antes de reutilizar saldos.
-    if (method || body !== undefined) invalidateRecentReads();
+    // Los informes de cierre reciben fecha y socio por POST, sin registrar un cierre.
+    if (changesData(path, body, method)) invalidateRecentReads();
     clearTimeout(timeout);
   }
 }

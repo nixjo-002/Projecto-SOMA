@@ -37,7 +37,8 @@ import { businessTabs, sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState, useRef, useMemo } from "react";
+import { currentRevision } from "../../offline/freshness";
+import { useLayoutEffect, useCallback, useEffect, useState, useRef, useMemo } from "react";
 import { AppState, BackHandler, Text, View, ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { brand } from "../../brand";
@@ -88,6 +89,11 @@ export function BusinessWorkspace({ session, managed }: {
   const [counter, sellNow] = useState<boolean | string>(false);
   const [starting, startOrder] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
+  const orderRevision = useRef(0);
+  const orderOpen = !!task;
+  useLayoutEffect(() => {
+    if (orderOpen) orderRevision.current = currentRevision();
+  }, [orderOpen]);
   const [data, setData] = useState<Workshop | null>(null);
   const [inquiries, setInquiries] = useState<string[]>();
   const alertDay = data?.stock.today ?? todayEcuador();
@@ -709,7 +715,7 @@ export function BusinessWorkspace({ session, managed }: {
           data={savedDays ? { ...data, closedDays: savedDays } : data}
           close={() => {
             setTask(null);
-            void load();
+            if (currentRevision() !== orderRevision.current) void load();
           }}
           saved={(tab, collection) => {
             setNotice(collection);

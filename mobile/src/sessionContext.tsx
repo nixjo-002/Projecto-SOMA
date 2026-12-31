@@ -106,6 +106,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const updateUser = useCallback(async (patch: { firstName: string; nickname: string | null; avatar: string | null }) => {
     const active = current.current;
     if (!active) return;
+    const { firstName, nickname, avatar } = active.user;
+    if (firstName === patch.firstName && (nickname ?? null) === patch.nickname && (avatar ?? null) === patch.avatar) return;
     const next = { ...active, user: { ...active.user, ...patch } };
     setSession(next);
     if (!next.offline) await saveSession(next);
