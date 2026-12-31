@@ -101,12 +101,17 @@ function Recent({ recent, onAll }: { recent: NonNullable<OverviewView["recent"]>
 
 // ------------------------------------------------------------------ resumen
 export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance; today: string; open: (dialog: Dialog) => void; onTab: (tab: "movements" | "plans" | "loans" | "interest" | "goals") => void; onFlow?: (kind: "income" | "expense", category?: string) => void }) {
+  const [limit, more] = React.useState(4);
   const view = data.overview_view;
   if (!view) return <Empty title="Resumen no disponible" text="Desliza hacia abajo para actualizar." />;
   const month = view.month;
   const goals = data.goals;
   const duePlans = (data.plans ?? []).filter(p => p.status === "planned" && p.planned_on.slice(0, 10) <= today);
   const dueIncome = data.obligations.filter(o => o.kind === "income" && o.reminder_due);
+  // Mostrar primero una muestra de cada origen para que una serie larga
+  // de pagos no oculte los avisos de préstamos o los ingresos pendientes.
+  const remaining = [duePlans.length, dueIncome.length, view.attention.length]
+    .reduce((sum, count) => sum + Math.max(0, count - limit), 0);
   return (
     <>
       {view.recent ? <Recent recent={view.recent} onAll={() => onTab("movements")} /> : null}
@@ -132,7 +137,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
 
       <Card>
         <Eyebrow>Requiere atención</Eyebrow>
-        {duePlans.map(plan => (
+        {duePlans.slice(0, limit).map(plan => (
           <Row key={plan.id} style={{ justifyContent: "space-between" }}>
             <View style={{ flex: 1 }}>
               <Text style={ui.label}>{plan.description} · {money(Number(plan.amount))}</Text>
@@ -141,7 +146,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
             <Tiny label={plan.kind === "income" ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "completePlan", plan })} />
           </Row>
         ))}
-        {dueIncome.map(obligation => (
+        {dueIncome.slice(0, limit).map(obligation => (
           <Row key={obligation.id} style={{ justifyContent: "space-between" }}>
             <View style={{ flex: 1 }}>
               <Text style={ui.label}>{obligation.description} · {money(Number(obligation.amount))}</Text>
@@ -156,7 +161,7 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
             <Text style={[ui.text, { flex: 1 }]}>Sin recordatorios pendientes por ahora.</Text>
           </Row>
         ) : (
-          view.attention.map((item) => {
+          view.attention.slice(0, limit).map((item) => {
             const obligation = item.kind === "payment" ? data.obligations.find((o) => o.id === item.id) : undefined;
             const loan = item.kind === "loan" ? data.loans.find((l) => l.id === item.id) : undefined;
             return (
@@ -177,6 +182,8 @@ export function Summary({ data, today, open, onTab, onFlow }: { data: MyFinance;
             );
           })
         )}
+        {remaining > 0 && <Tiny label={"Ver más · " + plural(remaining, "aviso restante", "avisos restantes")}
+          onPress={() => more(n => n + 8)} />}
       </Card>
 
 

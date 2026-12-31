@@ -1,6 +1,6 @@
 import type { ForecastMonth, Goal, MyFinance, Obligation, Plan } from "./types";
 
-type Upcoming = {
+export type Upcoming = {
   key: string;
   date: string;
   kind: "income" | "expense";
@@ -20,9 +20,13 @@ export function agendaItems(data: Pick<MyFinance, "goals" | "obligations" | "pla
   const includes = (date: string) => !month || date.startsWith(month.month)
     || (date < today && today.startsWith(month.month));
   const rows: Upcoming[] = [];
+  const suggestions = new Map<string, number>();
+  for (const saving of month?.savings ?? []) {
+    if (saving.goalId && !suggestions.has(saving.goalId)) suggestions.set(saving.goalId, saving.amount);
+  }
   for (const goal of data.goals?.goals ?? []) {
     const date = goal.target_on?.slice(0, 10);
-    const suggested = month?.savings.find(s => s.goalId === goal.id)?.amount;
+    const suggested = suggestions.get(goal.id);
     if (month && !suggested && (!date || !includes(date))) continue;
     rows.push({ key: "g" + goal.id, date: date ?? "9999-12-31", kind: "expense",
       description: goal.name, amount: Number(goal.target_amount), repeats: false, goal, suggested });
@@ -43,4 +47,11 @@ export function agendaItems(data: Pick<MyFinance, "goals" | "obligations" | "pla
       description: m.description, amount: Math.abs(m.amount), repeats: true, future: true });
   }
   return rows.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function agendaRows(all: Upcoming[], today: string, show: string, kind?: "expense" | "income") {
+  return all.filter(i => kind
+    ? !i.goal && i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)
+    : show === "all" || (i.goal ? show === "goal" : i.kind === show))
+    .map(item => ({ kind: "agenda" as const, item }));
 }

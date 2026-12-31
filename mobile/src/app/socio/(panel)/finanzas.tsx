@@ -1,4 +1,3 @@
-import type { Entry } from "../../../member/finance/statement";
 import { createListMemory, useListPosition } from "../../../components/listMemory";
 import { PersonalInterest } from "../../../manage/PersonalInterest";
 import { ModuleHeader } from "../../../components/ModuleHeader";
@@ -19,7 +18,7 @@ import Tap from "../../../components/Tap";
 import { brand } from "../../../brand";
 import { useSession } from "../../../sessionContext";
 import { FinanceNav, financeTabs } from "../../../member/finance/FinanceNav";
-import MemberFinanceView, { PendingMonth, ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
+import MemberFinanceView, { PendingMonth, ALL_MOVES, type FinanceRow, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
 import type { MyFinance } from "../../../member/finance/types";
@@ -46,7 +45,7 @@ export default function MemberFinance() {
   const [tab, setTab] = useState<FinanceTab>("summary");
   const [more, setMore] = useState(false);
   const first = ordered(financeTabs.map(item => item.id), orders.finance)[0];
-  const scroll = useRef<FlatList<Entry>>(null);
+  const scroll = useRef<FlatList<FinanceRow>>(null);
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   const positions = React.useMemo(() => createListMemory(JSON.stringify([session?.sessionId, month])), [session?.sessionId, month]);

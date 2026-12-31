@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { agendaItems } from "./agenda";
+import { agendaItems, agendaRows } from "./agenda";
 import type { ForecastMonth, MyFinance } from "./types";
 
 const data = {
@@ -26,4 +26,23 @@ it("muestra la deuda de abril y las sugerencias sin duplicar ni habilitar cuotas
   expect(items[0].obligation).toBeUndefined();
   expect(items[0].future).toBe(true);
   expect(items[2].suggested).toBe(25);
+});
+
+it("filtra 200 pendientes sin perder identificadores ni mezclar abonos con proyecciones", () => {
+  const plans = Array.from({ length: 200 }, (_, i) => ({
+    id: String(i), kind: i % 2 ? "income" : "expense", status: "planned",
+    amount: "8.00", partial_paid: "2.00", planned_on: "2026-12-31",
+  }));
+  const all = agendaItems({ plans, obligations: [] } as unknown as MyFinance, "2026-12-31");
+  const rows = agendaRows(all, "2026-12-31", "expense");
+  expect(rows).toHaveLength(100);
+  expect(rows.at(-1)?.item.plan).toBe(plans[198]);
+  expect(agendaRows(all, "2026-12-30", "all", "expense")).toEqual([]);
+  expect(agendaRows(all, "2026-12-31", "all", "income")).toHaveLength(100);
+});
+
+it("conserva la primera sugerencia de cada meta y omite entradas sin identificador", () => {
+  const month = { month: "2027-02", savings: [{ amount: 15 }, { goalId: "a", amount: 4 }, { goalId: "a", amount: 5 }] } as ForecastMonth;
+  const rows = agendaRows(agendaItems(data, "2026-12-30", month), "2026-12-30", "goal");
+  expect(rows.map(r => [r.item.key, r.item.suggested])).toEqual([["ga", 4]]);
 });

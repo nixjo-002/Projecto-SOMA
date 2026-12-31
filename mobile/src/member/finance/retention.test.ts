@@ -6,10 +6,10 @@ const account = { obligations: [], linked_groups: [], plans: null } as unknown a
 const rows = (length: number) => Array.from({ length }, () => ({}));
 
 it("permite reutilizar las vistas de una cuenta pequeña", () => {
-  expect(financeRetention(account)).toEqual({ summary: true, plans: true });
+  expect(financeRetention(account)).toEqual({ summary: true });
 });
 
-it("libera agendas grandes y resúmenes grandes", () => {
+it("libera el resumen cuando hay muchos pendientes", () => {
   const data = { ...account, plans: rows(11), obligations: rows(10), linked_groups: rows(12) } as MyFinance;
-  expect(financeRetention(data)).toEqual({ summary: false, plans: false });
+  expect(financeRetention(data)).toEqual({ summary: false });
 });

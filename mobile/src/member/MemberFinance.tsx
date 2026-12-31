@@ -1,7 +1,7 @@
-import { ALL_MOVES, manualEntries, statement, monthlyRows, rowKey, type Entry, type MoveFilter } from "./finance/statement";
+import { ALL_MOVES, manualEntries, statement, monthlyRows, rowKey, type Entry as StatementRowEntry, type MoveFilter } from "./finance/statement";
 import type { useListPosition } from "../components/listMemory";
 import { financeRetention } from "./finance/retention";
-import { agendaItems } from "./finance/agenda";
+import { agendaItems, agendaRows, type Upcoming } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -72,12 +72,15 @@ type FinanceScreenProps = Omit<Props, "data"> & {
   data?: MyFinance | null;
   children: React.ReactNode;
   position?: ReturnType<typeof useListPosition>;
-  scrollRef: React.Ref<FlatList<Entry>>;
+  scrollRef: React.Ref<FlatList<FinanceRow>>;
   refreshing: boolean;
   onRefresh: () => void;
 };
 
-const emptyRows: Entry[] = [];
+export type FinanceRow = StatementRowEntry | { kind: "agenda"; item: Upcoming };
+const emptyRows: FinanceRow[] = [];
+const financeKey = (entry: FinanceRow) => entry.kind === "agenda" ? "agenda/" + entry.item.key : rowKey(entry);
+
 // Una sola superficie desplazable. El encabezado conserva los paneles pequeños
 // y las operaciones se montan por ventana, sin una lista dentro de ScrollView.
 export default function MemberFinance({ children, position, scrollRef, refreshing, onRefresh, ...props }: FinanceScreenProps) {
@@ -86,8 +89,13 @@ export default function MemberFinance({ children, position, scrollRef, refreshin
   const manual = React.useMemo(() => manualEntries(transactions), [transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
   const history = React.useMemo(() => data && tab === "movements" ? statement(data, account, moves) : null, [data, tab, account, moves]);
-  const rows = React.useMemo(() => history?.rows ?? (data ? monthlyRows(data, tab) : emptyRows), [data, tab, history]);
-  const renderItem = React.useCallback(({ item }: { item: Entry }) => <StatementEntry entry={item} today={today} />, [today]);
+  const planner = usePlanner(data, today, tab, props.agendaKind);
+  const { choose, active, items } = planner;
+  const rows = React.useMemo(() => active ? items : history?.rows ?? (data ? monthlyRows(data, tab) : emptyRows),
+    [active, items, data, tab, history]);
+  const renderItem = React.useCallback(({ item }: { item: FinanceRow }) => item.kind === "agenda"
+    ? <View style={{ marginTop: 14 }}><AgendaCard item={item.item} today={today} open={open} choose={choose} /></View>
+    : <StatementEntry entry={item} today={today} />, [today, open, choose]);
   return (
     <ManualActions.Provider value={actions}>
       <FlatList
@@ -101,12 +109,15 @@ export default function MemberFinance({ children, position, scrollRef, refreshin
         maxToRenderPerBatch={5}
         windowSize={5}
         data={rows}
-        keyExtractor={rowKey}
+        keyExtractor={financeKey}
         renderItem={renderItem}
         ListHeaderComponent={<View style={st.page}>
           {children}
           {data && <FinancePanels {...props} data={data} history={history} />}
+          {data && active && <Planner data={data} today={today} open={open} planner={planner} />}
         </View>}
+        ListFooterComponent={active && planner.details && planner.m?.groups.length
+          ? <GroupForecast month={planner.m} /> : null}
       />
     </ManualActions.Provider>
   );
@@ -114,7 +125,7 @@ export default function MemberFinance({ children, position, scrollRef, refreshin
 
 type HistoryView = ReturnType<typeof statement>;
 
-function FinancePanels({ data, today, tab, agendaKind, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null }) {
+function FinancePanels({ data, today, tab, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null }) {
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const retain = React.useMemo(() => financeRetention(data), [data]);
   const summary = React.useMemo(() => (
@@ -145,10 +156,6 @@ function FinancePanels({ data, today, tab, agendaKind, onTab, account, onAccount
       />
     </>
   ), [data, today, open, onTab]);
-  const goals = tab === "goals";
-  const planner = React.useMemo(() => (
-    <Planner initialKind={agendaKind} goals={goals} data={data} today={today} open={open} />
-  ), [agendaKind, goals, data, today, open]);
   return (
     <>
       <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
@@ -157,7 +164,6 @@ function FinancePanels({ data, today, tab, agendaKind, onTab, account, onAccount
         <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
         <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} history={history} onMoves={onMoves} />
       </>}
-      <FinancePane key={goals ? "goals" : tab === "agenda" ? "agenda-" + agendaKind : "plans"} active={current === "plans"} retain={retain.plans} data={data}>{planner}</FinancePane>
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
       {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} /> : null}
@@ -338,7 +344,7 @@ function StatementLine({ row, account }: { row: StatementRow; account?: "bank" |
   return <ManualEntry id={row.id}><Line color={color} title={row.description} subtitle={rowSubtitle(row, account)} value={`${row.kind === "income" ? "+" : "−"}${money(row.amount)}`} valueColor={color} /></ManualEntry>;
 }
 
-const StatementEntry = React.memo(function StatementEntry({ entry, today }: { entry: Entry; today: string }) {
+const StatementEntry = React.memo(function StatementEntry({ entry, today }: { entry: StatementRowEntry; today: string }) {
   const { first, last } = entry;
   const style = [ui.card, st.entry, first && st.firstEntry, last && st.lastEntry];
   if (entry.kind !== "statement") return <View style={style}><MonthlyLine entry={entry} today={today} /></View>;
@@ -455,27 +461,34 @@ const concepts: Record<string, string> = {
   loan_interest: "Interés de préstamos", activity: "Actividades",
 };
 
-function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" | "today" | "open"> & { goals: boolean; initialKind?: Props["agendaKind"] }) {
-  const [period, setPeriod] = useState("");
+function usePlanner(data: FinanceScreenProps["data"], today: string, tab: FinanceTab, initialKind: Props["agendaKind"]) {
+  const active = tab === "plans" || tab === "agenda" || tab === "goals";
+  const mode = tab === "goals" ? "goal" : tab === "agenda" ? "agenda-" + initialKind : "all";
+  const [selection, setSelection] = useState({ mode, period: "", show: mode === "goal" ? "goal" : "all", kind: initialKind });
+  if (active && mode !== selection.mode) {
+    setSelection({ mode, period: "", show: mode === "goal" ? "goal" : "all", kind: initialKind });
+  }
+  const { period, show, kind } = selection;
+  const m = data?.outlook?.months.find(month => month.month === period);
   const [details, toggle] = useState(false);
-  const [expanded, expand] = useState("");
+  const choose = React.useCallback((next: string) => {
+    setSelection(prev => ({ ...prev, period: next, kind: undefined }));
+    toggle(false);
+  }, []);
+  const all = React.useMemo(() => active && data ? agendaItems(data, today, m) : [], [active, data, today, m]);
+  const items = React.useMemo(() => agendaRows(all, today, show, kind), [all, today, show, kind]);
+  return { active, m, show, kind, choose, details, toggle, items,
+    select: (value: string) => setSelection(prev => ({ ...prev, show: value })),
+    clear: () => setSelection(prev => ({ ...prev, kind: undefined })),
+  };
+}
+
+function Planner({ data, open, today, planner }: Pick<Props, "data" | "today" | "open"> & { planner: ReturnType<typeof usePlanner> }) {
+  const { m, show, kind, choose, details, toggle, items, select, clear } = planner;
   const months = data.outlook?.months ?? [];
-  const m = months.find(month => month.month === period);
-  const [kind, filter] = useState(initialKind);
-  const [show, select] = useState(goals ? "goal" : "all");
   const block = data.goals;
-  const all = agendaItems(data, today, m);
   const free = m?.free ?? block?.free;
   const risk = m?.movements.find(v => v.balance < 0);
-  const choose = (month: string) => {
-    setPeriod(month);
-    toggle(false);
-    expand("");
-    filter(undefined);
-  };
-  const items = all.filter(i => kind
-    ? !i.goal && i.kind === kind && (i.obligation ? i.obligation.reminder_due : i.date <= today)
-    : show === "all" || (i.goal ? show === "goal" : i.kind === show));
   return (
     <>
       {!!months.length && (
@@ -539,84 +552,90 @@ function Planner({ data, open, today, goals, initialKind }: Pick<Props, "data" |
       <Row>
         <ActionButton icon="add-circle-outline" label="Agregar a la agenda" onPress={() => open({ type: "plan", kind: show === "income" ? "income" : "expense", month: m?.month, savingGoal: show === "goal" })} />
       </Row>
-      {kind ? <GhostButton label="Ver toda la agenda" onPress={() => filter(undefined)} /> :
+      {kind ? <GhostButton label="Ver toda la agenda" onPress={clear} /> :
         <Chips items={[{ key: "all", label: "Todo" }, { key: "expense", label: "Deudas" }, { key: "goal", label: "Metas" }, { key: "income", label: "Ingresos" }]} selected={show} onPick={select} />}
       {!items.length && kind ? <Text style={ui.small}>Todo al día en esta categoría.</Text> : items.length === 0 ? (
         <Empty pose="calendar" title="Sin pendientes aquí" text="Agrega una deuda, una meta de ahorro o un ingreso previsto." />
-      ) : (
-        items.map((item) => {
-          if (item.goal) return <GoalCard key={item.key} goal={item.goal} suggested={item.suggested} today={today} open={open} />;
-          if (item.future) return (
-            <Card key={item.key}>
-              <Line title={item.description} color={item.kind === "income" ? COLOR.income : COLOR.payable}
-                subtitle={`${longDay(item.date, today)} · ${item.kind === "income" ? "Ingreso previsto" : "Cuota prevista"}`}
-                value={`${item.kind === "income" ? "+" : "−"}${money(item.amount)}`} />
-              <Tap accessibilityRole="button" onPress={() => choose("")} style={{ paddingVertical: 10 }}>
-                <Text style={{ color: brand.forest, fontWeight: "700" }}>Ver vencimientos activos</Text>
-              </Tap>
-            </Card>
-          );
-          const late = item.date < today;
-          const income = item.kind === "income";
-          const paid = Number((item.plan ?? item.obligation)?.partial_paid ?? 0);
-          return (
-            <Card key={item.key} style={late ? { borderWidth: 1.5, borderColor: "#F2C4BC" } : undefined}>
-              <Row style={{ alignItems: "flex-start" }}>
-                <View style={[st.tag, { backgroundColor: income ? COLOR.receivable : COLOR.payable }]} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={ui.label}>{item.description}</Text>
-                  <Text style={[ui.small, late && { color: "#B42318", fontWeight: "700" }]}>
-                    {late ? "Atrasado · " : ""}
-                    {income ? "Ingreso" : "Deuda"} · {longDay(item.date, today)}
-                    {item.repeats ? " · se repite" : ""}
-                  </Text>
-                </View>
-                <Text style={[ui.amount, { color: income ? COLOR.income : brand.ink }]}>{income ? "+" : ""}{money(item.amount)}</Text>
-              </Row>
-              {paid > 0 && (
-                <View style={{ gap: 6 }}>
-                  <Bar pct={100 * paid / (paid + item.amount)} color={brand.forest} track="#E6F3EC" />
-                  <Text style={ui.small}>Abonado {money(paid)} de {money(paid + item.amount)} · Pendiente {money(item.amount)}</Text>
-                </View>
-              )}
-              <Row style={{ gap: 8, flexWrap: "wrap" }}>
-                {item.obligation ? (
-                  <>
-                    <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
-                    <SmallButton label="Más tarde" onPress={() => open({ type: "postponeObligation", obligation: item.obligation! })} />
-                    <SmallButton label={item.repeats ? "Detener serie" : "Quitar"} danger onPress={() => open({ type: "deleteObligation", obligation: item.obligation! })} />
-                  </>
-                ) : (
-                  <>
-                    <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "completePlan", plan: item.plan! })} />
-                    {!paid && <SmallButton label="Editar" onPress={() => open({ type: "plan", kind: item.kind, plan: item.plan })} />}
-                    <SmallButton label={paid ? "Cancelar saldo" : "Cancelar"} danger onPress={() => open({ type: "cancelPlan", plan: item.plan! })} />
-                  </>
-                )}
-              </Row>
-            </Card>
-          );
-        })
-      )}
-      {m && details && m.groups.length > 0 && (
-        <Card>
-          <Text style={ui.label}>Cobros de grupos · fuera de tu dinero libre</Text>
-          {m.groups.map(g => (
-            <View key={g.id}>
-              <Tap accessibilityRole="button" accessibilityState={{ expanded: expanded === g.id }} onPress={() => expand(expanded === g.id ? "" : g.id)}>
-                <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose" : "Ver desglose"} color="#467FA3" value={`+${money(g.amount)}`} />
-              </Tap>
-              {expanded === g.id && g.details.map(v => (
-                <Row key={v.concept} style={st.agendaBetween}>
-                  <Text style={ui.small}>{concepts[v.concept] ?? v.concept}</Text><Text style={ui.label}>{money(v.amount)}</Text>
-                </Row>
-              ))}
-            </View>
-          ))}
-          <Text style={ui.small}>Banco con grupos y SOMA al cierre · {money(m.bank)}</Text>
-        </Card>
-      )}
+      ) : null}
     </>
+  );
+}
+
+const AgendaCard = React.memo(function AgendaCard({ item, today, open, choose }: Pick<Props, "today" | "open"> & {
+  item: Upcoming; choose: (month: string) => void;
+}) {
+  if (item.goal) return <GoalCard key={item.key} goal={item.goal} suggested={item.suggested} today={today} open={open} />;
+  if (item.future) return (
+    <Card key={item.key}>
+      <Line title={item.description} color={item.kind === "income" ? COLOR.income : COLOR.payable}
+        subtitle={`${longDay(item.date, today)} · ${item.kind === "income" ? "Ingreso previsto" : "Cuota prevista"}`}
+        value={`${item.kind === "income" ? "+" : "−"}${money(item.amount)}`} />
+      <Tap accessibilityRole="button" onPress={() => choose("")} style={{ paddingVertical: 10 }}>
+        <Text style={{ color: brand.forest, fontWeight: "700" }}>Ver vencimientos activos</Text>
+      </Tap>
+    </Card>
+  );
+  const late = item.date < today;
+  const income = item.kind === "income";
+  const paid = Number((item.plan ?? item.obligation)?.partial_paid ?? 0);
+  return (
+    <Card key={item.key} style={late ? { borderWidth: 1.5, borderColor: "#F2C4BC" } : undefined}>
+      <Row style={{ alignItems: "flex-start" }}>
+        <View style={[st.tag, { backgroundColor: income ? COLOR.receivable : COLOR.payable }]} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={ui.label}>{item.description}</Text>
+          <Text style={[ui.small, late && { color: "#B42318", fontWeight: "700" }]}>
+            {late ? "Atrasado · " : ""}
+            {income ? "Ingreso" : "Deuda"} · {longDay(item.date, today)}
+            {item.repeats ? " · se repite" : ""}
+          </Text>
+        </View>
+        <Text style={[ui.amount, { color: income ? COLOR.income : brand.ink }]}>{income ? "+" : ""}{money(item.amount)}</Text>
+      </Row>
+      {paid > 0 && (
+        <View style={{ gap: 6 }}>
+          <Bar pct={100 * paid / (paid + item.amount)} color={brand.forest} track="#E6F3EC" />
+          <Text style={ui.small}>Abonado {money(paid)} de {money(paid + item.amount)} · Pendiente {money(item.amount)}</Text>
+        </View>
+      )}
+      <Row style={{ gap: 8, flexWrap: "wrap" }}>
+        {item.obligation ? (
+          <>
+            <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "confirmObligation", obligation: item.obligation! })} />
+            <SmallButton label="Más tarde" onPress={() => open({ type: "postponeObligation", obligation: item.obligation! })} />
+            <SmallButton label={item.repeats ? "Detener serie" : "Quitar"} danger onPress={() => open({ type: "deleteObligation", obligation: item.obligation! })} />
+          </>
+        ) : (
+          <>
+            <SmallButton primary wide label={income ? "Ya lo recibí" : "Pagar o abonar"} onPress={() => open({ type: "completePlan", plan: item.plan! })} />
+            {!paid && <SmallButton label="Editar" onPress={() => open({ type: "plan", kind: item.kind, plan: item.plan })} />}
+            <SmallButton label={paid ? "Cancelar saldo" : "Cancelar"} danger onPress={() => open({ type: "cancelPlan", plan: item.plan! })} />
+          </>
+        )}
+      </Row>
+    </Card>
+  );
+});
+
+function GroupForecast({ month: m }: { month: NonNullable<MyFinance["outlook"]>["months"][number] }) {
+  const [expanded, expand] = useState("");
+  return (
+    <Card style={{ marginTop: 14 }}>
+      <Text style={ui.label}>Cobros de grupos · fuera de tu dinero libre</Text>
+      {m.groups.map(g => (
+        <View key={g.id}>
+          <Tap accessibilityRole="button" accessibilityState={{ expanded: expanded === g.id }} onPress={() => expand(expanded === g.id ? "" : g.id)}>
+            <Line title={g.name} subtitle={expanded === g.id ? "Ocultar desglose" : "Ver desglose"} color="#467FA3" value={`+${money(g.amount)}`} />
+          </Tap>
+          {expanded === g.id && g.details.map(v => (
+            <Row key={v.concept} style={st.agendaBetween}>
+              <Text style={ui.small}>{concepts[v.concept] ?? v.concept}</Text><Text style={ui.label}>{money(v.amount)}</Text>
+            </Row>
+          ))}
+        </View>
+      ))}
+      <Text style={ui.small}>Banco con grupos y SOMA al cierre · {money(m.bank)}</Text>
+    </Card>
   );
 }
 

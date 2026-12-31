@@ -1,4 +1,3 @@
-import type { Entry } from "../member/finance/statement";
 import { useListField, useListPosition } from "../components/listMemory";
 import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
@@ -22,7 +21,7 @@ import {
 import { todayEcuador, requestId, shiftPeriod } from "../member/finance/input";
 import { FinanceDialog, type Dialog } from "../member/finance/forms";
 import { FinanceNav, financeTabs } from "../member/finance/FinanceNav";
-import MemberFinance, { PendingMonth, ALL_MOVES, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
+import MemberFinance, { PendingMonth, ALL_MOVES, type FinanceRow, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
 import type { MyFinance } from "../member/finance/types";
 import { personalPanel, personalRoot, type InterestDetails } from "./personal";
 import { PersonalInterest } from "./PersonalInterest";
@@ -143,7 +142,7 @@ export function PersonalDetail(props: Props & { id: string }) {
   const [moves, filter] = useState<MoveFilter>(ALL_MOVES);
   const [dialog, open] = useState<Dialog | null>(null);
   const [notice, tell] = useState("");
-  const scroll = useRef<FlatList<Entry>>(null);
+  const scroll = useRef<FlatList<FinanceRow>>(null);
   const lock = useRef(false);
   const key = useRef("");
   const today = todayEcuador();
