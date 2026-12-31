@@ -1,3 +1,4 @@
+import { invalidateRecentReads } from "../offline/freshness";
 import { useGroupTab } from "./GroupTab";
 import { cashMonth, cashRows, periodDetail, rowStatus } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
@@ -194,7 +195,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
           initialNumToRender={5}
           windowSize={5}
           maxToRenderPerBatch={5}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { invalidateRecentReads(); refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
           ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
             <View>

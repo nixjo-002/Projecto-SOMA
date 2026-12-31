@@ -1,3 +1,4 @@
+import { navigationWindow } from "./visitCache";
 import { currentRevision } from "./freshness";
 import { api, ApiError, type ReadValidation, type Session } from "../api";
 import { isCashKey } from "../manage/groupAccess";
@@ -18,10 +19,10 @@ const memoryKey = (userId: string, key: string) => `${userId}\u0000${key}`;
 type ReadScope = { sessionId: string; path: string; revision: number };
 const diskReads = new Map<string, Promise<Cached<unknown> | null>>();
 const inflight = new Map<string, ReadScope & { promise: Promise<unknown> }>();
-// Solo las pantallas de navegación del socio optan por esta ventana.
+// Solo lecturas de navegación optan por esta ventana.
 // La copia en disco nunca basta para omitir la primera actualización de una sesión.
 const recent = new Map<string, ReadScope & { tag?: string }>();
-const navigationWindow = 10_000;
+
 
 function matches(scope: ReadScope | undefined, session: Session, path: string) {
   return scope?.sessionId === session.sessionId && scope.path === path && scope.revision === currentRevision();
@@ -41,6 +42,14 @@ export async function saveCopy(userId: string, key: string, data: unknown) {
 /** Lo que ya está en memoria, sin esperar: para el primer dibujo de una pantalla. */
 export function peekCopy<T>(userId: string | undefined, key: string): Cached<T> | null {
   return userId ? ((memory.get(memoryKey(userId, key)) as Cached<T> | undefined) ?? null) : null;
+}
+
+export function recentCopy<T>(path: string, session: Session, key: string) {
+  if (session.offline || !matches(recent.get(memoryKey(session.user.id, key)), session, path)) return;
+  const copy = peekCopy<T>(session.user.id, key);
+  if (!copy) return;
+  const age = Date.now() - copy.savedAt;
+  if (age >= 0 && age < navigationWindow) return copy;
 }
 
 export async function readCopy<T>(userId: string, key: string): Promise<Cached<T> | null> {
@@ -138,13 +147,8 @@ export async function loadWithCopy<T>(
     if (copy) return copy;
     throw new ApiError("No hay una copia guardada para consultar sin conexión.", 0, "OFFLINE");
   }
-  if (reuseRecent && matches(recent.get(memoryKey(session.user.id, key)), session, path)) {
-    const copy = peekCopy<T>(session.user.id, key);
-    if (copy) {
-      const age = Date.now() - copy.savedAt;
-      if (age >= 0 && age < navigationWindow) return { data: copy.data, savedAt: null };
-    }
-  }
+  const fresh = reuseRecent && recentCopy<T>(path, session, key);
+  if (fresh) return { data: fresh.data, savedAt: null };
   let settled = false;
   const request = fetchShared<T>(path, session, key);
   // La copia solo se dibuja si llega antes que la respuesta.

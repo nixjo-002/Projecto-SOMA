@@ -69,12 +69,12 @@ function Due({ row }: { row: Installment }) {
   );
 }
 export function NativePortfolio({ session, slug, end, review }: Props) {
-  const { read } = useContext(TabReads);
+  const { read, peek } = useContext(TabReads);
   const path = "manage/groups/" + slug + "/portfolio/";
   const [onEnd] = useState(() => end);
   const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
-  const [data, set] = useState<Portfolio>();
-  const [queue, load] = useState<Queue>();
+  const [data, set] = useState<Portfolio | undefined>(() => peek<Portfolio>(path + "list", session));
+  const [queue, load] = useState<Queue | undefined>(() => peek<Queue>(path + "requests", session));
   const [checkedVisit, checked] = useState<{ number: number; attempt: number }>();
   const [queueError, warn] = useState("");
   const [attempt, retry] = useState(0);
@@ -82,6 +82,8 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const [refreshing, wait] = useState(false);
   const [error, fail] = useState("");
   const visit = useGroupVisit();
+  const [checkedList, confirmList] = useState(0);
+  const checking = checkedList !== visit.number && !peek(path + "list", session);
   const queueBusy = checkedVisit?.number !== visit.number || checkedVisit.attempt !== attempt;
   useEffect(() => {
     let live = true;
@@ -96,7 +98,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
         else fail(e.message);
       })
       .finally(() => {
-        if (live) { wait(false); pull(false); visit.finish(); }
+        if (live) { wait(false); pull(false); confirmList(visit.number); }
       });
     void read<Queue>(path + "requests", session)
       .then((d) => {
@@ -118,12 +120,12 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     warn("");
     retry(v => v + 1);
   }, []);
-  const count = !queueBusy && !queueError && queue
+  const count = !queueError && queue
     ? queue.requests.filter(r => r.status === "pending").length + queue.changes.length : 0;
   const requests = tab === "requests";
   return (
     <PortfolioView session={session} slug={slug} end={onEnd} review={review} keep={visit.keep}
-      data={data} tab={tab} choose={choose} error={error} fail={fail} refreshing={refreshing}
+      data={data} tab={tab} choose={choose} error={error} fail={fail} refreshing={refreshing || checking}
       pulling={pulling} refreshData={refreshData} count={count}
       queue={requests && checkedVisit?.number === visit.number ? queue : undefined}
       queueBusy={requests && queueBusy} queueError={requests ? queueError : ""}

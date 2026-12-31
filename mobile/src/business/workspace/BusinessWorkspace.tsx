@@ -1,3 +1,4 @@
+import { createListMemory, useListPosition } from "../../components/listMemory";
 import { retainCash, retainedSnapshot, retainInventory, retainOrders, workspacePage } from "./retention";
 import { ModuleBell } from "../../member/ModuleBell";
 import { businessAlerts } from "../../member/moduleAlerts";
@@ -121,7 +122,8 @@ export function BusinessWorkspace({ session, managed }: {
   const params = useLocalSearchParams<{ section?: string; alert?:string }>();
   const entry = managed ? undefined : params.section;
   const alert = managed ? undefined : params.alert;
-  const { page, setPage, scrollRef } = useGroupPage(initialSection(entry));
+  const { page, setPage, scrollRef } = useGroupPage(initialSection(entry), true);
+  const positions = useMemo(() => createListMemory(JSON.stringify([session.sessionId, data?.shop.id])), [session.sessionId, data?.shop.id]);
   const editing = useRef(false);
   const onEditing = useCallback((value: boolean) => {
     editing.current = value;
@@ -259,6 +261,10 @@ export function BusinessWorkspace({ session, managed }: {
   const showingInventory = section === "stock" && data?.stock.inventoryMode !== "off";
   const orderPage = workspacePage(section, page, "order");
   const stockPage = workspacePage(section, page, "stock");
+  const homePosition = useListPosition("home", positions);
+  const cashPosition = useListPosition(bills ? "bills" : "cash", positions);
+  const salesPosition = useListPosition(orderPage, positions);
+  const stockPosition = useListPosition(stockPage, positions);
   const orderPanel = useMemo(() => data && (
     <Agenda
       session={session}
@@ -332,7 +338,7 @@ export function BusinessWorkspace({ session, managed }: {
       <View style={s.screen}>
         {data && (
           <WorkspacePane key={"home-" + data.shop.id} active={showingHome} data={data}>
-            <Screen scrollRef={showingHome ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+            <Screen position={homePosition} scrollRef={showingHome ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
               {failure}
               {homePanel}
             </Screen>
@@ -340,7 +346,7 @@ export function BusinessWorkspace({ session, managed }: {
         )}
         {data?.cash && (showingCash || retainCash(data)) && (
           <WorkspacePane key={(bills ? "bills-" : "cash-") + data.shop.id} active={showingCash} data={data}>
-            <Screen scrollRef={showingCash ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+            <Screen position={cashPosition} scrollRef={showingCash ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
               {failure}
               {cashPanel}
             </Screen>
@@ -348,7 +354,7 @@ export function BusinessWorkspace({ session, managed }: {
         )}
         {data && (showingOrders || retainOrders(data)) && (
           <WorkspacePane key={"sales-" + data.shop.id + "-" + orderPage} active={showingOrders} data={data}>
-            <Screen scrollRef={showingOrders ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+            <Screen position={salesPosition} scrollRef={showingOrders ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
               {failure}
               {notice && !task && (
                 <Card>
@@ -369,14 +375,14 @@ export function BusinessWorkspace({ session, managed }: {
         )}
         {data && (showingInventory || retainInventory(data.stock)) && (
           <WorkspacePane key={"inventory-" + data.shop.id + "-" + stockPage} active={showingInventory} data={data}>
-            <Screen scrollRef={showingInventory ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
+            <Screen position={stockPosition} scrollRef={showingInventory ? scrollRef : undefined} refreshing={pulling} onRefresh={pullToRefresh}>
               {failure}
               {inventoryPanel}
             </Screen>
           </WorkspacePane>
         )}
         {!showingHome && !showingCash && !showingOrders && !showingInventory && (
-      <Screen scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
+      <Screen key={page} scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
         {failure}
         {loading && !data && <ActivityIndicator color={brand.forest} />}
         {!loading && !error && !data && (

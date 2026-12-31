@@ -50,7 +50,7 @@ it("Caja sigue validando el saldo y conserva la lectura desde disco cuando falta
   vi.mocked(loadWithCopy).mockResolvedValue({ savedAt: null, data: "actual" });
   reads.prepare("pagos", "sol", session);
   const path = "manage/groups/sol/cash";
-  expect(loadWithCopy).toHaveBeenCalledWith(path, session, "cash-sol");
+  expect(loadWithCopy).toHaveBeenCalledWith(path, session, "cash-sol", undefined, true);
   expect(await reads.take(path, session)).toEqual({ savedAt: null, data: "actual" });
   expect(reads.take(path, session)).toBeUndefined();
   expect(api).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ it("solo anticipa pestañas del grupo actual y descarta lecturas al entrar a her
   expect(api).toHaveBeenCalledTimes(1);
 });
 
-it.each(["reports/summary", "portfolio/list", "portfolio/requests"])("revalida %s sin saltar ninguna consulta", async suffix => {
+it.each(["reports/summary", "portfolio/list", "portfolio/requests"])("reutiliza %s al volver y revalida al actualizar explícitamente", async suffix => {
   const reads = createTabReads();
   const path = "manage/groups/sol/" + suffix;
   const old = { total: 15 };
@@ -89,6 +89,8 @@ it.each(["reports/summary", "portfolio/list", "portfolio/requests"])("revalida %
   reads.prepare(suffix === "reports/summary" ? "reportes" : "prestamos", "sol", session);
   await reads.read(path, session);
   const calls = () => vi.mocked(api).mock.calls.filter(([route]) => route === path);
+  expect(calls()).toHaveLength(1);
+  await reads.read(path, session);
   expect(calls()).toHaveLength(2);
   expect(calls()[1][4]?.previous).toEqual({ tag: "v1", data: old });
   invalidateRecentReads();
@@ -128,4 +130,84 @@ it("usa la primera pestaña configurada e ignora identificadores obsoletos", () 
   expect(adminLanding({ admin: ["retired", "personal", "groups"] })).toBe("/admin/personal");
   expect(adminLanding({ admin: ["services", "personal"] })).toBe("/admin/subscriptions");
   expect(adminLanding({ admin: ["groups"] })).toBe("/admin/groups");
+});
+
+it("al entrar adelanta la primera pestaña y al volver en un segundo no repite lecturas", async () => {
+  const admin = { ...session, role: "admin" as const };
+  const reads = createTabReads();
+  const go = (from: string | undefined, tab: string) =>
+    reads.navigate(from ? "sol" : undefined, from, "/admin/groups/sol?tab=" + tab, admin);
+  const portfolio = () => Promise.all(["list", "requests"].map(suffix =>
+    reads.read("manage/groups/sol/portfolio/" + suffix, admin)));
+  vi.useFakeTimers();
+  try {
+    go(undefined, "prestamos");
+    expect(api).toHaveBeenCalledTimes(2);
+    await portfolio();
+    go("prestamos", "reportes");
+    await reads.read(reports, admin);
+    vi.advanceTimersByTime(1000);
+    go("reportes", "prestamos");
+    await portfolio();
+    expect(api).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(9000);
+    go("prestamos", "reportes");
+    expect(api).toHaveBeenCalledTimes(4);
+  } finally { vi.useRealTimers(); }
+});
+
+it("comparte la consulta todavía en vuelo y descarta la respuesta anterior a un pago", async () => {
+  const reads = createTabReads();
+  let resolve!: (data: number) => void;
+  vi.mocked(api).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const first = reads.read(reports, session);
+  reads.prepare("config", "sol", session);
+  reads.prepare("reportes", "sol", session);
+  expect(reads.read(reports, session)).toBe(first);
+  expect(vi.mocked(api).mock.calls.filter(([p]) => p === reports)).toHaveLength(1);
+  invalidateRecentReads();
+  resolve(1);
+  await expect(first).rejects.toThrow("vigente");
+  expect(reads.peek(reports, session)).toBeUndefined();
+  expect(await reads.read(reports, session)).toBe("respuesta");
+});
+
+it("prepara solo resúmenes habilitados y cancela las precargas al salir", async () => {
+  vi.useFakeTimers();
+  try {
+    const reads = createTabReads();
+    reads.warm("sol", session, true, "pagos")?.();
+    reads.warm("sol", session, false, "overview");
+    expect(api).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual([
+      reports, "manage/groups/sol/settings/summary",
+    ]);
+    expect(loadWithCopy).toHaveBeenCalledTimes(1);
+    expect(reads.peek(reports, session)).toBe("respuesta");
+    reads.prepare("reportes", "sol", session);
+    await reads.read(reports, session);
+    expect(api).toHaveBeenCalledTimes(2);
+    reads.prepare("overview", "luna", session);
+    expect(reads.peek(reports, session)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
+it("conserva Personal al visitar Servicios, pero nunca tras un cambio o en otra sesión", async () => {
+  const reads = createTabReads();
+  const admin = { ...session, role: "admin" as const };
+  const open = async (path: string, key: string) => {
+    reads.navigate(undefined, undefined, "/admin/" + path, admin);
+    await reads.take("manage/" + key, admin);
+  };
+  await open("personal", "personal");
+  await open("subscriptions", "services");
+  await open("personal", "personal");
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(reads.peek("manage/personal", { ...admin, sessionId: "two" })).toBeUndefined();
+  invalidateRecentReads();
+  await open("personal", "personal");
+  expect(api).toHaveBeenCalledTimes(3);
+  reads.clear();
+  expect(reads.peek("manage/personal", admin)).toBeUndefined();
 });

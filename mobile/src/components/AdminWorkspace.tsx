@@ -1,3 +1,5 @@
+import { currentRevision, invalidateRecentReads } from "../offline/freshness";
+import { createListMemory, ListMemory } from "./listMemory";
 import { AdminInbox } from "../manage/AdminInbox";
 import { target as noticeTarget, type Notice } from "../manage/inbox";
 import { useTabPreferences } from "../components/TabPreferences";
@@ -39,7 +41,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { api, type Group, apiOrigin, type Session } from "../api";
+import { loadWithCopy } from "../offline/store";
+import { type Group, apiOrigin, type Session } from "../api";
 import { useUpdates } from "./UpdateProvider";
 import { DirectPayment } from "../manage/DirectPayment";
 import AdminGroupsHome from "./AdminGroupsHome";
@@ -66,6 +69,7 @@ export default function AdminWorkspace({
 }: Props) {
   const params = useLocalSearchParams<{ workspace?: string }>();
   const { orders } = useTabPreferences();
+  const lists = React.useMemo(() => createListMemory(JSON.stringify([session.user.id, session.sessionId])), [session.user.id, session.sessionId]);
   const [landing] = useState(() => adminLanding(orders));
   const target =
     params.workspace && validManagementPath(params.workspace)
@@ -90,10 +94,12 @@ export default function AdminWorkspace({
   function fromNotice(notice: Notice) {
     const path = noticeTarget(notice);
     if (!path) return;
+    invalidateRecentReads();
     navigate(path);
     setJump({ notice, key: ++sequence.current });
   }
-  function navigate(path: string) {
+  function navigate(path: string, group?: Group) {
+    if (group) setFeatures(group);
     enterShop(undefined);
     setJump(undefined);
     if (samePanel(location, path)) { setMore(false); return; }
@@ -125,15 +131,16 @@ export default function AdminWorkspace({
   useManagementBack(personal && shop ? () => enterShop(undefined) : backPath ? () => navigate(backPath) : undefined);
   const slug = location?.group;
   const [features, setFeatures] = useState<Group>();
-  const configuring = location?.tab === "config";
+  // Cambiar de pestaña no modifica las funciones habilitadas en el grupo.
+  const groupRevision = currentRevision();
   useEffect(() => {
     if (!slug) return;
     let current = true;
-    api<Group[]>("groups", session).then(groups => {
-      if (current) setFeatures(groups.find(group => group.slug === slug));
+    loadWithCopy<Group[]>("groups", session, "admin-groups", undefined, true).then(({ data: groups }) => {
+      if (current && groupRevision === currentRevision()) setFeatures(groups.find(group => group.slug === slug));
     }).catch(() => {});
     return () => { current = false; };
-  }, [session, slug, configuring]);
+  }, [session, slug, groupRevision]);
   if (personal && !owner && shop && businessSession) {
     return <BusinessWorkspace key={session.sessionId + shop.id} session={businessSession}
       managed={{ name:shop.name, close:()=>enterShop(undefined) }} />;
@@ -167,13 +174,15 @@ export default function AdminWorkspace({
         menu={() => setMore(true)} />
       {!!error && <View style={s.errorBox}><InlineNotice error>{error}</InlineNotice></View>}
       <NativeClock key={session.sessionId + String(clock)} session={session} visible={clock} close={() => navigate(clockReturn)} end={onSessionEnd} indicate={indicate} />
+      <ListMemory.Provider value={lists}>
       <TabReads.Provider value={reads}>
         {personal && (owner ? <PersonalDetail key={session.sessionId + owner} id={owner} session={session} navigate={navigate} end={onSessionEnd} /> : <PersonalList area={area} select={selectArea} enter={enterShop} key={session.sessionId} session={session} navigate={navigate} end={onSessionEnd} />)}
         {nativeServices && <NativeServices initialReview={jump?.notice.topic === "services" ? jump.notice.first : undefined} key={session.sessionId + jump?.key} session={session} onSessionEnd={onSessionEnd} onGroup={slug => navigate(groupPath(slug, "config"))} />}
         {nativeUsers && <NativeUsers key={session.sessionId} session={session} end={onSessionEnd} />}
         {nativeGroups ? <AdminGroupsHome session={session} onOpen={navigate} onSessionEnd={onSessionEnd} /> : null}
-        <GroupLists inboxCash={jump?.notice.topic === "cash" ? jump.key : undefined} location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
+        <GroupLists loans={features && features.slug === slug ? !!features.loansEnabled : undefined} inboxCash={jump?.notice.topic === "cash" ? jump.key : undefined} location={location} session={session} cash={cash} navigate={navigate} end={onSessionEnd} />
       </TabReads.Provider>
+      </ListMemory.Provider>
       {nativeReceipts ? (
         <NativeReceipts key={jump?.key} initialReview={jump?.notice.topic === "receipts" ? jump.notice.first : undefined}
           session={session}

@@ -1,3 +1,5 @@
+import { useContext, useEffect, useEffectEvent } from "react";
+import { TabReads } from "./tabReadContext";
 import { View } from "react-native";
 import type { Session } from "../api";
 import { cashToolsPath, type managementLocation, nativePortfolioSlug, nativeReportSlug, nativeRoster, nativeSettings } from "../management";
@@ -10,6 +12,7 @@ import { NativeSettings } from "./NativeSettings";
 import type { useNativeCash } from "./useNativeCash";
 
 type Props = {
+  loans?: boolean;
   inboxCash?: number;
   location: ReturnType<typeof managementLocation>;
   session: Session;
@@ -18,7 +21,13 @@ type Props = {
   end: () => void;
 };
 
-export function GroupLists({ inboxCash, location, session, cash, navigate, end }: Props) {
+export function GroupLists({ loans, inboxCash, location, session, cash, navigate, end }: Props) {
+  const { warm } = useContext(TabReads);
+  const currentTab = useEffectEvent(() => location?.tab);
+  const group = location?.group;
+  useEffect(() => {
+    if (group && loans !== undefined) return warm(group, session, loans, currentTab() ?? "");
+  }, [group, loans, session, warm]);
   if (!location?.group) return null;
   const slug = location.group;
   const roster = nativeRoster(location);

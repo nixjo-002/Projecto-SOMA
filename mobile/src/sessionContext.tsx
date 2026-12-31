@@ -1,6 +1,7 @@
 import { restoreEntry, type EntryInfo } from "./access/entry";
 import { biometricSupport } from "./access/biometrics";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { invalidateRecentReads } from "./offline/freshness";
 import { AppState } from "react-native";
 import { api, ApiError, type Session } from "./api";
 import { loadAccounts, readSecret, renameAccount } from "./access/links";
@@ -156,6 +157,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener("change", (state) => {
       const active = current.current;
       if (state === "background") {
+        invalidateRecentReads();
         leftAt.current = Date.now();
         return;
       }

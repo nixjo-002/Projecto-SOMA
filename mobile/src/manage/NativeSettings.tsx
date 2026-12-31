@@ -137,16 +137,16 @@ function ChangeList({ rows }: { rows: History[] }) {
   );
 }
 export function NativeSettings({ route, slug, session, navigate, end }: Props) {
-  const { read } = useContext(TabReads);
+  const { read, peek } = useContext(TabReads);
   const [finish] = useState(() => end);
-  const [data, set] = useState<Summary>();
+  const path = "manage/groups/" + slug + "/settings/";
+  const [data, set] = useState<Summary | undefined>(() => peek<Summary>(path + "summary", session));
   const [current, open] = useState("");
   const [version, update] = useState(0);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [pulling, pull] = useState(false);
-  const [loading, wait] = useState(true);
-  const path = "manage/groups/" + slug + "/settings/";
+  const [loading, wait] = useState(!data);
   const query = new URLSearchParams(route?.split("?")[1]);
   const fromCash = cashSettings(route);
   const detail = fromCash ?? query.get("detail");
@@ -178,7 +178,6 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
         if (live) {
           wait(false);
           pull(false);
-          visit.finish();
         }
       });
     return () => {

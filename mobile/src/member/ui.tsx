@@ -1,3 +1,4 @@
+import { type useListPosition } from "../components/listMemory";
 import { SomaMascot } from "../components/SomaMascot";
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
@@ -9,19 +10,20 @@ import { moneyParts } from "./format";
 // blancos redondeados, héroes verde bosque con puntos dorados, cifras en Bricolage).
 
 /** Conserva la cabecera y el desplazable nativo al cambiar la sección del grupo. */
-export function useGroupPage(initialPage = "results") {
+export function useGroupPage(initialPage = "results", preservePosition = false) {
   const scrollRef = React.useRef<ScrollView>(null);
   const [page, select] = React.useState(initialPage);
   const setPage = React.useCallback((next: string) => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    if (!preservePosition) scrollRef.current?.scrollTo({ y: 0, animated: false });
     select(next);
-  }, []);
+  }, [preservePosition]);
   return { page, setPage, select, scrollRef };
 }
 
-export function Screen({ children, refreshing, onRefresh, scrollRef }: { scrollRef?: React.Ref<ScrollView>; children: React.ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+export function Screen({ children, refreshing, onRefresh, scrollRef, position }: { position?: ReturnType<typeof useListPosition>; scrollRef?: React.Ref<ScrollView>; children: React.ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   return (
     <ScrollView
+      {...position}
       ref={scrollRef}
       style={s.screen}
       contentContainerStyle={s.content}

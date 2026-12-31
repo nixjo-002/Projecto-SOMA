@@ -128,7 +128,7 @@ export default function GroupAdminScreen() {
         members={access?.loans && location?.tab !== "overview" ? () => open(groupPath(safeSlug, "overview")) : undefined}
         back={{ label: backLabel, onPress: handleBack }} />
       <TabReads.Provider value={reads}>
-        <GroupLists location={location} session={session} cash={cash} navigate={open} end={end} />
+        <GroupLists loans={!!access?.loans} location={location} session={session} cash={cash} navigate={open} end={end} />
         {payment && payment.slug === safeSlug && <DirectPayment key={payment.key} target={payment} session={session} navigate={open} end={end} />}
         {closing && <NativeClosing key={session.sessionId+location!.path} {...closing} session={session} end={end} close={()=>open(parent!)} />}
         {capital && capital === safeSlug && <NativeCapital key={session.sessionId + capital} session={session} slug={capital} end={end} />}

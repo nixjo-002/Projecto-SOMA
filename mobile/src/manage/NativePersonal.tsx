@@ -1,3 +1,4 @@
+import { useListField, useListPosition } from "../components/listMemory";
 import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
 import { ordered } from "../tabOrder";
@@ -73,7 +74,8 @@ function AccountList(props: DirectoryProps) {
     props,
     business ? "manage/business" : personalRoot,
   );
-  const [q, search] = useState("");
+  const [q, search] = useListField<string>(props.area, "");
+  const position = useListPosition(props.area);
   if (!data) return loading;
   const rows = data.filter((p) => match(p.name + " " + ("shop" in p ? (p.shop ?? "") : ""), q));
   return (
@@ -84,7 +86,7 @@ function AccountList(props: DirectoryProps) {
         placeholder={business ? "Buscar negocio o titular" : "Buscar por nombre o apellido"}
       />
       {feedback}
-      <FlatList
+      <FlatList {...position}
         data={rows}
         keyExtractor={(p) => p.id}
         keyboardShouldPersistTaps="handled"

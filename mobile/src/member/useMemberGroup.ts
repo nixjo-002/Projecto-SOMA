@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useFocusEffect } from "expo-router";
 import { api, ApiError } from "../api";
 import { loadWithCopy, peekCopy } from "../offline/store";
+import type { createVisitCache } from "../offline/visitCache";
 import { useSession } from "../sessionContext";
 import { type AccountChoice, type MemberGroupView } from "./types";
 
@@ -24,6 +25,7 @@ export function sessionEndMessage(error: unknown) {
 // useLocalSearchParams no trae el [slug] del padre.
 export const MemberGroupSlug = createContext("");
 export const GroupAccount = createContext<{
+  visits?: ReturnType<typeof createVisitCache>;
   choose: (item: AccountChoice) => void;
   selected: AccountChoice | null;
   options: (accounts: AccountChoice[]) => void;
@@ -31,15 +33,19 @@ export const GroupAccount = createContext<{
 
 export function useMemberGroup() {
   const slug = useContext(MemberGroupSlug);
-  const { selected, options } = useContext(GroupAccount);
+  const { selected, options, visits } = useContext(GroupAccount);
   const account = selected?.id ?? null;
   const { session, signOut } = useSession();
   const userId = session?.user.id;
+  const extraPath = account ? groupRequest(slug).path + "?cuenta=" + encodeURIComponent(account) : "";
   const fresh = useCallback(() => {
-    if (account) return null;
+    if (account) {
+      const data = session && visits?.peek<MemberGroupView>(extraPath, session);
+      return data?.selectedAccount === account ? { data, savedAt: null } : null;
+    }
     const copy = peekCopy<MemberGroupView>(userId, groupRequest(slug).key);
     return copy ? { data: copy.data, savedAt: null } : null;
-  }, [userId, slug, account]);
+  }, [userId, slug, account, session, visits, extraPath]);
   const [loaded, setLoaded] = useState<Loaded | null>(fresh);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -60,9 +66,13 @@ export function useMemberGroup() {
         const { path, key } = groupRequest(slug);
         // Las adicionales solo se consultan en línea. Nunca reutilizar la copia del titular.
         if (account) {
-          const data = await api<MemberGroupView>(path + "?cuenta=" + encodeURIComponent(account), session);
+          const fetchAccount = async () => {
+            const result = await api<MemberGroupView>(extraPath, session);
+            if (result.selectedAccount !== account) throw new Error("No se pudo verificar la cuenta adicional.");
+            return result;
+          };
+          const data = await (visits ? visits.read(extraPath, session, !manual, fetchAccount) : fetchAccount());
           if (!active()) return;
-          if (data.selectedAccount !== account) throw new Error("No se pudo verificar la cuenta adicional.");
           options(data.extraAccounts ?? []);
           setLoaded({ data, savedAt: null });
           setError("");
@@ -88,7 +98,7 @@ export function useMemberGroup() {
         if (active()) setRefreshing(false);
       }
     },
-    [session, slug, signOut, account, options],
+    [session, slug, signOut, account, options, visits, extraPath],
   );
   // Cada vez que la pestaña vuelve a verse, datos frescos (los de la caché se ven mientras tanto).
   useFocusEffect(

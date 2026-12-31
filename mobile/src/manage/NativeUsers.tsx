@@ -1,3 +1,4 @@
+import { useListField, useListPosition } from "../components/listMemory";
 import { useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import { Card, s, Row, Divider, Eyebrow } from "../member/ui";
@@ -19,8 +20,9 @@ export function NativeUsers(props: Access) {
   const directory = useDirectory<Account[]>(props, "accounts");
   const petitions = useDirectory<Petition[]>(props, "requests");
   const [detail, open] = useState<Detail>();
-  const [tab, pick] = useState("all");
-  const [query, search] = useState("");
+  const [tab, pick] = useListField<string>("users-tab", "all");
+  const [query, search] = useListField<string>("users", "");
+  const position = useListPosition("users");
   const [selected, choose] = useState<string[]>([]);
   const [multi, mode] = useState(false);
   const [notice, tell] = useState("");
@@ -40,7 +42,7 @@ export function NativeUsers(props: Access) {
   const pending = people.filter((p) => !p.active).length;
   return (
     <>
-      <FlatList
+      <FlatList {...position}
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 16, paddingBottom: 36 }}
         keyboardShouldPersistTaps="handled"

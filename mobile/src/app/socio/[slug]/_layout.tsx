@@ -1,3 +1,4 @@
+import { createVisitCache } from "../../../offline/visitCache";
 import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBar } from "../../../components/ModuleBar";
 import React from "react";
@@ -36,7 +37,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
   const [accounts, options] = React.useState<AccountChoice[]>([]);
   const [selected, choose] = React.useState<AccountChoice | null>(initial);
   const [open, show] = React.useState(false);
-  const context = React.useMemo(() => ({ selected, options, choose }), [selected]);
+  const context = React.useMemo(() => ({ selected, options, choose, visits: createVisitCache(1) }), [selected]);
   return (
     <GroupAccount.Provider value={context}>
     <MemberGroupSlug.Provider value={slug}>

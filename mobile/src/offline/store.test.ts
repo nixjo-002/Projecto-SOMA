@@ -247,3 +247,29 @@ it("al anular no recupera el saldo anterior si falla la nueva consulta de Caja",
   responses.at(-1)!.resolve({ balance: 0 });
   await expect(retry).resolves.toEqual({ data: { balance: 0 }, savedAt: null });
 });
+
+it("Caja comparte la precarga en curso y solo autoriza la copia reciente de la sesión actual", async () => {
+  const { recentCopy } = await import("./store");
+  const { invalidateRecentReads } = await import("./freshness");
+  const user = session("cash-visit");
+  const path = "manage/groups/sol/cash";
+  const key = "cash-sol";
+  const read = () => loadWithCopy(path, user, key, undefined, true);
+  const start = responses.length;
+  const warm = read();
+  const open = read();
+  expect(responses).toHaveLength(start + 1);
+  expect(recentCopy(path, user, key)).toBeUndefined();
+  responses[start].resolve({ balance: 123 });
+  await Promise.all([warm, open]);
+  expect(recentCopy(path, user, key)?.data).toEqual({ balance: 123 });
+  expect((await read()).savedAt).toBeNull();
+  expect(responses).toHaveLength(start + 1);
+  expect(recentCopy(path, { ...user, sessionId: "other" }, key)).toBeUndefined();
+  expect(recentCopy(path, { ...user, offline: true }, key)).toBeUndefined();
+  invalidateRecentReads();
+  expect(recentCopy(path, user, key)).toBeUndefined();
+  const after = read();
+  responses[start + 1].resolve({ balance: 100 });
+  expect((await after).data).toEqual({ balance: 100 });
+});

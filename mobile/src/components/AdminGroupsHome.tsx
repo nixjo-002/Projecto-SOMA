@@ -1,3 +1,4 @@
+import { useListField, useListPosition } from "./listMemory";
 import { useTabPreferences } from "../components/TabPreferences";
 import { barOrder, ordered } from "../tabOrder";
 import { groupTabs } from "../management";
@@ -13,24 +14,25 @@ import { OfflineBanner } from "../member/parts";
 import Tap from "./Tap";
 
 export default function AdminGroupsHome({ session, onOpen, onSessionEnd }: {
-  session: Session; onOpen: (path: string) => void; onSessionEnd: () => void;
+  session: Session; onOpen: (path: string, group?: Group) => void; onSessionEnd: () => void;
 }) {
   const { orders } = useTabPreferences();
   const openGroup = (group: Group) => {
     const tabs = groupTabs(group.slug, !!group.loansEnabled);
     const [first] = ordered(tabs.map(tab => tab.id), barOrder("manage", orders));
-    onOpen(tabs.find(tab => tab.id === first)!.path);
+    onOpen(tabs.find(tab => tab.id === first)!.path, group);
   };
   const { data, savedAt, error, refreshing, refresh } = useCopy<Group[]>(session,
     { path: "groups", key: "admin-groups" }, 0, onSessionEnd);
   const groups = data ?? [];
   const busy = refreshing || (!data && !error);
   const [focused, setFocused] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useListField<string>("groups", "");
+  const position = useListPosition("groups");
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const visible = groups.filter(group => normalize(group.name).includes(normalize(search.trim())));
   const [editor,edit]=useState<Group|"new">();
-  return <><FlatList
+  return <><FlatList {...position}
     data={visible}
     keyExtractor={group => group.id}
     style={s.list}

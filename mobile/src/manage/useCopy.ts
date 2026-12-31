@@ -2,7 +2,7 @@ import { copyStatus } from "./copyStatus";
 import { TabReads } from "./tabReads";
 import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type Session } from "../api";
-import { loadWithCopy, peekCopy } from "../offline/store";
+import { loadWithCopy, peekCopy, recentCopy } from "../offline/store";
 
 /**
  * Datos de una pantalla de gestión: se dibuja al instante la última copia (memoria o celular) y
@@ -28,13 +28,15 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
   const generation = useRef(0);
   const path = request?.path;
   const key = request?.key;
-  const load = useCallback(async () => {
+  const navigation = key === "admin-groups" || !!path?.endsWith("/cash");
+  const load = useCallback(async (force = false) => {
     const id = ++generation.current;
     const active = () => generation.current === id;
     if (!path || !key) return;
     try {
-      const value = await (take<{ data: T; savedAt: number | null }>(path, session) ??
-        loadWithCopy<T>(path, session, key, (copy) => active() && setValue(previous => previous ?? copy)));
+      const initial = force ? undefined : take<{ data: T; savedAt: number | null }>(path, session);
+      const value = await (initial ?? loadWithCopy<T>(path, session, key,
+        copy => active() && setValue(previous => previous ?? copy), navigation && !force));
       if (active()) {
         setValue(value);
         setVerifiedAt(refreshKey);
@@ -48,7 +50,7 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     } finally {
       if (active()) setRefreshing(false);
     }
-  }, [take, path, key, session, onSessionEnd, refreshKey]);
+  }, [take, path, key, navigation, session, onSessionEnd, refreshKey]);
   useEffect(() => {
     const requests = generation;
     void load();
@@ -57,15 +59,17 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
   const refresh = () => {
     if (!path || !key) return;
     setRefreshing(true);
-    void load();
+    void load(true);
   };
   const refreshAfterWrite = () => {
     // Mantener la lista y su posición. Solo una lectura nueva habilita los cobros.
     setVerifiedAt(null);
     setError("");
-    void load();
+    void load(true);
   };
-  const { checking, verified, bannerAt } = copyStatus(value?.savedAt, verifiedAt === refreshKey, refreshing, !!session.offline, error);
+  const recent = navigation && path && key ? recentCopy<T>(path, session, key) : undefined;
+  const ready = !!recent && recent.data === value?.data && !error && !refreshing;
+  const { checking, verified, bannerAt } = copyStatus(ready ? null : value?.savedAt, ready || verifiedAt === refreshKey, refreshing, !!session.offline, error);
   return { checking, refreshAfterWrite, data: value?.data ?? null, savedAt: bannerAt, verified, error, refreshing, refresh };
 }
 

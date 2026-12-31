@@ -55,11 +55,11 @@ type Tab = "month" | "entries" | "year";
 type Panel = ReportScreen | "fines" | "management" | "history" | "ledger" | Operation;
 type Props = { slug: string; session: Session; end: () => void; navigate: (path: string) => void };
 export function NativeReports({ slug, session, end, navigate }: Props) {
-  const { read } = useContext(TabReads);
+  const { read, peek } = useContext(TabReads);
   const [onEnd] = useState(() => end);
   const path = "manage/groups/" + slug + "/reports/";
-  const [data, set] = useState<Report>();
-  const [busy, wait] = useState(true);
+  const [data, set] = useState<Report | undefined>(() => peek<Report>(path + "summary", session));
+  const [busy, wait] = useState(!data);
   const [error, fail] = useState("");
   const [version, retry] = useState(0);
   const visit = useGroupVisit();
@@ -87,7 +87,6 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       .finally(() => {
         if (live) {
           wait(false);
-          visit.finish();
         }
       });
     return () => {

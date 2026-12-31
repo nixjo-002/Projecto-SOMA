@@ -1,3 +1,4 @@
+import { useListField, useListPosition } from "../components/listMemory";
 import { usePanelRead } from "./usePanelRead";
 import { Host, Switch } from "@expo/ui";
 import { nextServiceCheck } from "../member/subscriptionSchedule";
@@ -73,8 +74,9 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
   const wanted = useRef(initialReview);
   const { data, error, pulling, busy: loading, blocked, refresh } = usePanelRead<Services>(session, path, onSessionEnd);
   const [notice, notify] = useState("");
-  const [tab, change] = useState<Tab>("users");
-  const [month, chooseMonth] = useState("");
+  const [tab, change] = useListField<Tab>("services", "users");
+  const [month, chooseMonth] = useListField<string>("services-month", "");
+  const position = useListPosition("services-" + tab);
   const [instructions, editInstructions] = useState(false);
   const [editing, configure] = useState<Plan>();
   const [selected, select] = useState<Selection>();
@@ -141,7 +143,7 @@ export default function NativeServices({ initialReview, session, onSessionEnd, o
           onChange={change}
         />
       </View>
-      <ScrollView
+      <ScrollView {...position}
         key={tab}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={load} />}

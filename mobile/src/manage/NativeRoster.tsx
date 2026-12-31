@@ -25,13 +25,13 @@ type Props = {
   navigate: (path: string) => void;
 };
 export function NativeRoster({ target, session, end, navigate }: Props) {
-  const { read } = useContext(TabReads);
+  const { read, peek } = useContext(TabReads);
   const { slug, profile } = target;
   const path = "manage/groups/" + slug + "/roster/";
   const [finish] = useState(() => end);
-  const [data, set] = useState<Directory>();
+  const [data, set] = useState<Directory | undefined>(() => peek<Directory>(path + "list", session));
   const [pulling, pull] = useState(false);
-  const [busy, wait] = useState(true);
+  const [busy, wait] = useState(!data);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [version, reload] = useState(0);
@@ -72,7 +72,6 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
         if (live) {
           wait(false);
           pull(false);
-          visit.finish();
         }
       });
     return () => {

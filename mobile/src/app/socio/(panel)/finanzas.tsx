@@ -1,3 +1,4 @@
+import { createListMemory, useListPosition } from "../../../components/listMemory";
 import { PersonalInterest } from "../../../manage/PersonalInterest";
 import { ModuleHeader } from "../../../components/ModuleHeader";
 import { ModuleBell } from "../../../member/ModuleBell";
@@ -47,12 +48,20 @@ export default function MemberFinance() {
   const scroll = useRef<ScrollView>(null);
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
-  const selectTab = useCallback((next: FinanceTab, filter = ALL_MOVES) => {
+  const positions = React.useMemo(() => createListMemory(JSON.stringify([session?.sessionId, month])), [session?.sessionId, month]);
+  const position = useListPosition(tab === "movements" ? tab + "-" + account : tab, positions);
+  React.useLayoutEffect(() => {
+    scroll.current?.scrollTo({ y: position.contentOffset.y, animated: false });
+  }, [position]);
+  const selectTab = useCallback((next: FinanceTab, filter?: MoveFilter) => {
     filterAgenda(undefined);
-    setMoves(filter);
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (filter) {
+      setMoves(filter);
+      positions.offsets.delete("movements-bank");
+      positions.offsets.delete("movements-cash");
+    }
     setTab(next);
-  }, []);
+  }, [positions]);
   useFocusEffect(useCallback(() => {
     if (tab === "summary") return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -63,13 +72,13 @@ export default function MemberFinance() {
   }, [tab, selectTab]));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { action } = useLocalSearchParams<{action?:string}>();
-  const landing = useRef(first);
-  useEffect(() => { landing.current = first; }, [first]);
+  const landed = useRef(false);
   useFocusEffect(useCallback(() => {
-    const initial = landing.current;
-    setMore(initial === "more");
-    selectTab(initial === "more" ? "summary" : initial);
-  }, [selectTab]));
+    if (landed.current) return;
+    landed.current = true;
+    setMore(first === "more");
+    selectTab(first === "more" ? "summary" : first);
+  }, [first, selectTab]));
   useFocusEffect(useCallback(() => {
     if (!action) return;
     setMore(false);
@@ -263,7 +272,7 @@ export default function MemberFinance() {
               if (category === "income" || category === "expense") filterAgenda(category);
             }} />}
       />
-      <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}>
+      <Screen position={position} scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}>
         {monthShell ? null : typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
         )}
