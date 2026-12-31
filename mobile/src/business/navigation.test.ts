@@ -1,6 +1,6 @@
 import { initialSection, shortcuts } from "./shortcuts";
 import { expect, it } from "vitest";
-import { businessTabs, moreSections, overview, sections, searchRows } from "./navigation";
+import { businessTabs, moreSections, overview, sections, indexedSearch, searchRows } from "./navigation";
 import type { Workshop, Product } from "./model";
 import type { Order } from "./orders";
 
@@ -206,4 +206,20 @@ it("prioriza Caja en repostería y deja Recetas junto a Productos en Más", () =
   expect(businessTabs({ ...pastry, cash: undefined })[2][0]).toBe("recipe");
   expect(businessTabs({ recipes: [], cash })[2][0]).toBe("product");
   expect(businessTabs({ recipes: [{}] as Workshop["recipes"], cash })[2][0]).toBe("cash");
+});
+
+it("prepara las etiquetas al buscar y las reutiliza entre pulsaciones", () => {
+  const labels = ["Harina · Molino Sur", "Azúcar · Cañaveral"];
+  let reads = 0;
+  const search = indexedSearch(labels, (label) => {
+    reads++;
+    return label;
+  });
+  expect(search(" ")).toBe(labels);
+  expect(reads).toBe(0);
+  expect(search("har")).toEqual([labels[0]]);
+  expect(search("sur harina")).toEqual([labels[0]]);
+  expect(search("caña azucar")).toEqual([labels[1]]);
+  expect(search("")).toBe(labels);
+  expect(reads).toBe(2);
 });

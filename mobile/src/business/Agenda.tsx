@@ -6,7 +6,7 @@ import { customerAccount } from "./customerAccount";
 import { productionDays } from "./workshopSchedule";
 import { Amount } from "./MoneyRows";
 import { BusinessInput } from "./BusinessInput";
-import { balances, historyRows } from "./navigation";
+import { balances, historySearch } from "./navigation";
 import { Browse } from "./Browse";
 import { OrderPreview } from "./OrderPreview";
 import { PanelSummary, QuickAction } from "./PanelSummary";
@@ -54,19 +54,24 @@ export function Agenda({
     : deliveriesOnly
       ? data.orders.filter((o) => o.delivery.startsWith(today))
       : data.orders;
-  const orders = filter === "history"
-    ? historyRows(visible, data.customers, term)
+  const history = useMemo(
+    () => filter === "history" ? historySearch(data.orders, data.customers) : null,
+    [filter, data.orders, data.customers],
+  );
+  const orders = history
+    ? history(term)
     : filter === "work"
       ? []
       : saleRows(visible.filter((o) => filter === "open" ? openOrder(o) : due(o) > 0));
   const groupDay = (o: Order) => (filter === "due" ? collectionDay(o, today) : o.delivery.slice(0, 10));
   if (filter === "due") orders.sort((a, b) => groupDay(a).localeCompare(groupDay(b)));
   if (filter === "open") orders.sort((a, b) => a.delivery.localeCompare(b.delivery));
-  const { due: pending, delivered } = balances(visible);
+  const { due: pending, delivered } = useMemo(() => balances(visible), [visible]);
+  const openCount = useMemo(() => saleRows(data.orders.filter(openOrder)).length, [data.orders]);
   const days = useMemo(() => (filter === "work" ? productionDays(data.orders) : []), [filter, data.orders]);
   const jobs = useMemo(() => days.flatMap((day) => day.lines), [days]);
   const laterBalances = filter === "due" && data.orders.some((o) => due(o) > 0 && !dueThroughToday(o, today));
-  const entryAction = orderEntry(data);
+  const entryAction = useMemo(() => orderEntry(data), [data]);
   const actions =
     data.orders.length && data.products.length && entryAction.kind === "order" ? (
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.small }}>
@@ -173,7 +178,7 @@ export function Agenda({
         </View>
       ) : (
         <Text style={s.label}>
-          {saleRows(data.orders.filter(openOrder)).length} en curso · {money(pending)} por cobrar
+          {openCount} en curso · {money(pending)} por cobrar
         </Text>
       )}
       <Segmented

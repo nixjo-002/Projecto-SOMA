@@ -201,18 +201,36 @@ export function searchRows<T>(rows: T[], term: string, label: (row: T) => string
   });
 }
 
-export function historyRows(orders: Order[], customers: Workshop["customers"], term: string) {
+// Construye las etiquetas solo al empezar a buscar. El índice pertenece a
+// esta lista y se descarta al cambiar de datos o salir de la pantalla.
+export function indexedSearch<T>(rows: T[], label: (row: T) => string) {
+  let labels: string[] | undefined;
+  return (term: string) => {
+    const words = normalize(term).split(/\s+/);
+    if (!words[0]) return rows;
+    const index = labels ??= rows.map((row) => normalize(label(row)));
+    return rows.filter((_, i) => words.every((word) => index[i].includes(word)));
+  };
+}
+
+export function historySearch(orders: Order[], customers: Workshop["customers"]) {
   const closed = orders.filter((order) => !openOrder(order));
   const rows = saleRows(closed).reverse();
-  if (!term.trim()) return rows;
-  const people = new Map(customers.map((c) => [c.id, c.name + " " + c.phone]));
-  const key = (o: Order) => o.cart ?? o.quote;
-  const labels = new Map<string, string[]>();
-  for (const o of closed) {
-    const id = key(o);
-    const day = o.delivery.slice(0, 10);
-    if (!labels.has(id)) labels.set(id, [people.get(o.customer) ?? "", day, day.split("-").reverse().join("/")]);
-    labels.get(id)!.push(o.product);
-  }
-  return searchRows(rows, term, (row) => labels.get(key(row))!.join(" "));
+  let search: ((term: string) => Order[]) | undefined;
+  return (term: string) => {
+    if (!term.trim()) return rows;
+    if (!search) {
+      const people = new Map(customers.map((c) => [c.id, c.name + " " + c.phone]));
+      const key = (o: Order) => o.cart ?? o.quote;
+      const labels = new Map<string, string[]>();
+      for (const o of closed) {
+        const id = key(o);
+        const day = o.delivery.slice(0, 10);
+        if (!labels.has(id)) labels.set(id, [people.get(o.customer) ?? "", day, day.split("-").reverse().join("/")]);
+        labels.get(id)!.push(o.product);
+      }
+      search = indexedSearch(rows, (row) => labels.get(key(row))!.join(" "));
+    }
+    return search(term);
+  };
 }

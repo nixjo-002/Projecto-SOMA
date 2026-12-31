@@ -1,12 +1,12 @@
 import { BusinessInput } from "./BusinessInput";
 import Tap from "../components/Tap";
 import { brand } from "../brand";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { s } from "../member/ui";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { GhostButton } from "../member/finance/kit";
-import { searchRows } from "./navigation";
+import { indexedSearch } from "./navigation";
 
 export function Browse<T>({
   items,
@@ -27,7 +27,8 @@ export function Browse<T>({
 }) {
   const [term, change] = useState("");
   const [limit, more] = useState(8);
-  const rows = searchRows(items, term, label);
+  const search = useMemo(() => indexedSearch(items, label), [items, label]);
+  const rows = search(term);
   return (
     <>
       {((alwaysSearch && items.length > 0) || items.length > 4 || term.length > 0) && (

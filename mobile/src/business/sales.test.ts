@@ -1,4 +1,4 @@
-import { historyRows } from "./navigation";
+import { historySearch } from "./navigation";
 import { it, expect } from "vitest";
 import { paymentReceipt, saleRows, saleTotals } from "./sales";
 import type { Order } from "./orders";
@@ -106,7 +106,10 @@ it("busca por cliente, día y productos de una misma venta entre un año de entr
   const customers = [{ id: "1", name: "María", phone: "0991234567" }];
   const orders = Array.from({ length: 1095 }, (_, i) => ({ ...closed, cart: null, quote: String(i) }));
   const all = [...orders, closed, { ...closed, quote: "b", product: "Torta de limón" }, first];
-  expect(historyRows(all, customers, "maria 27/12 pan limon")).toEqual([closed]);
-  expect(historyRows(all, customers, "099123")).toHaveLength(1096);
-  expect(historyRows(all, customers, "28/12")).toEqual([]);
+  const search = historySearch(all, customers);
+  expect(search("maria 27/12 pan limon")).toEqual([closed]);
+  expect(search("099123")).toHaveLength(1096);
+  expect(search("28/12")).toEqual([]);
+  expect(search("")).toHaveLength(1096);
+  expect(historySearch(all, [{ ...customers[0], name: "Julia" }])("maria")).toEqual([]);
 });
