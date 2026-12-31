@@ -34,3 +34,20 @@ it("no mezcla fechas ni socios y conserva cuotas sin contrato identificado", () 
     installments([base, { ...base, due: "2026-05-16" }, { ...base, member: "z" }, { ...base, loan: undefined }]),
   ).toHaveLength(4);
 });
+
+it("muestra el mismo detalle desde Cartera y desde el calendario ya agrupado", () => {
+  const lines = [
+    { ...base, id: "otro", loan: "b" },
+    { ...base, id: "junio", period: "2026-06", due: "2026-06-15" },
+    base,
+    { ...base, id: "sin-contrato", loan: undefined },
+    { ...base, id: "interes", type: "loan_interest", paid: 2, pending: 3,
+      fine: { paid: 0.1, pending: 0.3, days: 1, steps: [], registered: true } },
+  ];
+  const detail = installments(lines.filter(line => line.loan === "a"));
+  expect(detail).toEqual(installments(lines).filter(row => row.loan === "a"));
+  expect(detail.map(row => [row.period, row.pending, row.paid])).toEqual([
+    ["2026-05", 93.3, 12.1],
+    ["2026-06", 90, 10],
+  ]);
+});

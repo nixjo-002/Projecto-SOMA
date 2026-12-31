@@ -14,16 +14,25 @@ import Tap from "../../components/Tap";
 // (≥ 48 dp, letra 17) y un calendario propio para no sumar dependencias nativas.
 
 export const FinanceOwner = React.createContext("");
-export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, visible, title, subtitle, busy, onBack, onClose, footer, children }: { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode }) {
+type SheetProps = { pinned?: React.ReactNode; footer?: React.ReactNode; scrollRef?: React.Ref<ScrollView>; onResize?: () => void; page?: string; pageKey?:string; viewport?: (top: number, height: number) => void; fullHeight?: boolean; visible: boolean; title: string; subtitle?: string; busy?: boolean; onBack?: () => void; onClose: () => void; children: React.ReactNode };
+
+export function Sheet(props: SheetProps) {
+  const { visible, busy, onBack, onClose } = props;
+  if (!visible && Platform.OS === "android") return null;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent navigationBarTranslucent>
+      <SheetPanel {...props} />
+    </Modal>
+  );
+}
+
+export function SheetPanel({ pinned, scrollRef, onResize, page, pageKey, viewport, fullHeight, title, subtitle, busy, onBack, onClose, footer, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const owner = React.useContext(FinanceOwner);
-  if (!visible && Platform.OS === "android") return null;
   const close = () => {
     if (!busy) onClose();
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) (onBack ?? onClose)(); }} statusBarTranslucent navigationBarTranslucent>
-      {/* El relleno compensa solo la superposición. Cambiar la altura en Android provoca saltos. */}
       <KeyboardAvoidingView style={k.fill} behavior="padding">
         <Tap style={k.backdrop} onPress={close} disabled={busy} accessible={false} importantForAccessibility="no" />
         <View style={[k.sheet, fullHeight && { height: "92%" }, { paddingBottom: insets.bottom + 16 }]}>
@@ -55,7 +64,6 @@ export function Sheet({ pinned, scrollRef, onResize, page, pageKey, viewport, fu
           {footer ? <View style={{ paddingHorizontal: space.sheet, paddingTop: space.small }}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
   );
 }
 

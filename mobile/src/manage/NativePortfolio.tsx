@@ -1,3 +1,4 @@
+import { LoanSheet } from "./LoanSheet";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { accessLost } from "./usePanelRead";
 import { useGroupRetention, useGroupVisit } from "./GroupTab";
@@ -181,8 +182,13 @@ const PortfolioView = memo(function PortfolioView({
   };
   const paid = () => done("Caja actualizada.");
   useGroupRetention(keep, !review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
-  const needsCalendar = visited.calendar || !!selected || !!item;
-  const all = useMemo(() => needsCalendar && data ? installments(data.lines) : [], [data, needsCalendar]);
+  const all = useMemo(() => visited.calendar && data ? installments(data.lines) : [], [data, visited.calendar]);
+  const details = useMemo(() => {
+    if (!selected || !data) return [];
+    return visited.calendar
+      ? all.filter(i => i.loan === selected)
+      : installments(data.lines.filter(line => line.loan === selected));
+  }, [all, data, selected, visited.calendar]);
   if (!data)
     return error ? (
       <View style={st.body}>
@@ -194,7 +200,6 @@ const PortfolioView = memo(function PortfolioView({
     );
   const loan = data.loans.find((l) => l.id === selected);
   const installment = all.find((i) => i.id === item);
-  const details = loan ? all.filter((i) => i.loan === loan.id) : [];
   const overdue = details.filter((i) => i.due < data.today && i.pending > 0);
   const other = details.filter((i) => !overdue.includes(i));
   async function remove() {
@@ -310,9 +315,7 @@ const PortfolioView = memo(function PortfolioView({
         </Sheet>
       ) : (
         loan && (
-          <Sheet
-            visible
-            fullHeight
+          <LoanSheet
             title={loan.name}
             subtitle={loanStatus(loan.status) + " · " + money(loan.original) + " · " + loan.rate + " % mensual"}
             busy={busy}
@@ -378,7 +381,7 @@ const PortfolioView = memo(function PortfolioView({
               <FormError text={error} />
               <SomaDialog spec={dialog} onClose={() => ask(null)} />
             </AfterFirstFrame>
-          </Sheet>
+          </LoanSheet>
         )
       )}
     </>

@@ -1,6 +1,7 @@
 import { useTabPreferences } from "../../../components/TabPreferences";
 import { barOrder, ordered } from "../../../tabOrder";
 import { GroupLists } from "../../../manage/GroupLists";
+import { LoanSheetHost } from "../../../manage/LoanSheet";
 import { createTabReads, TabReads } from "../../../manage/tabReads";
 import { useManagementBack } from "../../../manage/useManagementBack";
 import { nativeClosing, isCashTools, nativePortfolioSlug, samePanel, groupBackPath, groupPath, groupPanels, groupTabs, managementLocation, nativeSettings, nativeRoster, nativeReportSlug, nativeToolsTarget, nativePaymentTarget } from "../../../management";
@@ -120,6 +121,7 @@ export default function GroupAdminScreen() {
   const payment = nativePaymentTarget(location);
   return (
     <View style={st.fill}>
+      <LoanSheetHost>
       <StatusBar style="light" />
       <ManagementHeader top={insets.top} title={name || "Gestión del grupo"}
         section={parent ? backLabel : groupPanels.find(item => item.id === location?.tab)?.label ?? "Administración"}
@@ -136,6 +138,7 @@ export default function GroupAdminScreen() {
         )}
       </TabReads.Provider>
       <ManagementNav bar="manage" bottom={insets.bottom} active={location?.tab === "capital" ? "pagos" : location?.tab} tabs={tabs} open={open} />
+      </LoanSheetHost>
     </View>
   );
 }

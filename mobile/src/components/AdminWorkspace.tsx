@@ -4,6 +4,7 @@ import { useTabPreferences } from "../components/TabPreferences";
 import { barOrder, ordered } from "../tabOrder";
 import { createTabReads, TabReads } from "../manage/tabReads";
 import { GroupLists } from "../manage/GroupLists";
+import { LoanSheetHost } from "../manage/LoanSheet";
 import { useManagementBack } from "../manage/useManagementBack";
 import { nativeClosing,
   isCashTools,
@@ -160,6 +161,7 @@ export default function AdminWorkspace({
           : "Grupos de ahorro";
   return (
     <View style={s.fill}>
+      <LoanSheetHost>
       <ManagementHeader title={title}
         section={simulated ? "Simulación activa" : location?.group ? groupPanels.find(item => item.id === activeTab)?.label ?? "Administración" : "Administración"}
         back={backPath ? { label: title.startsWith("Volver") ? title : "Volver", onPress: () => navigate(backPath) } : undefined}
@@ -246,6 +248,7 @@ export default function AdminWorkspace({
           </View>
         )}
       </Sheet>
+      </LoanSheetHost>
     </View>
   );
 }
