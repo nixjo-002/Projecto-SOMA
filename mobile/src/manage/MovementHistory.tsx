@@ -3,7 +3,7 @@ import { ActivityResults } from "./ActivityResults";
 import { LoanFundingDetail } from "./LoanFundingDetail";
 import { MovementPayment, OpenMember, type MovementContext } from "./MovementPayment";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Modal, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../api";
@@ -14,13 +14,19 @@ import { longDay, money, shortDay } from "../member/format";
 import { Card, Divider, Empty, Row, s } from "../member/ui";
 import { categories, filterMovements, movementPosition, movementRows, type MovementSelection, type Category, type Movement, type Statement } from "./cashMovements";
 
-function MovementCard({ row, open, toggle, context }: { context: MovementContext; row: Movement; open: boolean; toggle: () => void }) {
+// Solo la tarjeta abierta necesita las acciones y la selección actual del historial.
+const MovementCard = memo(function MovementCard({ row, select, context }: {
+  row: Movement;
+  select: (id: string) => void;
+  context?: MovementContext;
+}) {
+  const open = !!context;
   const { audit, entry } = row;
   const value = audit ? audit.total : entry.amount;
   const label = audit ? "Pago anulado" : entry.kind === "loan" ? "Préstamo" : entry.amount > 0 ? "Ingreso" : "Salida";
   return (
     <Card>
-      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} style={s.row}>
+      <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => select(open ? "" : row.id)} style={s.row}>
         <View style={{ flex: 1, gap: 5 }}>
           <Text style={s.small}>{shortDay(row.day)} · {label}</Text>
           <Text style={s.label} numberOfLines={open ? undefined : 2}>{row.title}</Text>
@@ -30,7 +36,7 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
         </Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={17} color={brand.muted} />
       </Tap>
-      {open && <>
+      {context && <>
         <Divider />
         {audit ? <>
           <Text style={s.small}>Anulado por {audit.actor} · {audit.time}</Text>
@@ -60,7 +66,7 @@ function MovementCard({ row, open, toggle, context }: { context: MovementContext
       </>}
     </Card>
   );
-}
+});
 
 type Props = MovementContext & {
   revision?: number;
@@ -190,8 +196,8 @@ export function MovementHistory({ revision = 0, backLabel = "Volver a Caja", ini
                 filtered ? "Selección actual" : "Más recientes primero"}</Text>
             </View>}
             ListEmptyComponent={<Empty title="Sin movimientos" text="No hay registros para esta selección." />}
-            renderItem={({ item }) => <MovementCard context={detailContext} row={item} open={selected === item.id}
-              toggle={() => select(selected === item.id ? "" : item.id)} />} />
+            renderItem={({ item }) => <MovementCard row={item} select={select}
+              context={selected === item.id ? detailContext : undefined} />} />
         }
         {activities && data && <ActivityResults context={detailContext} year={data.year} close={() => setActivities(false)} />}
         {children}

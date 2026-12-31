@@ -30,7 +30,7 @@ import { longDay, money, periodName, plural, shortDay } from "../member/format";
 import { BigMoney, Card, Empty, Row, s as ui } from "../member/ui";
 import { type ChargeLine, type MemberLoan } from "../member/types";
 import { Avatar } from "../member/Avatar";
-import { cashMemberRequest, cashRequest, filterCash, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
+import { cashMemberRequest, cashRequest, cashSearch, initials, type CashMemberDetail, type CashMemberRow, type CashView } from "./types";
 
 type Props = {
   search: ReturnType<typeof import("./useNativeCash").useNativeCash>["search"];
@@ -50,7 +50,13 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
   const [payment, pay] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [notice, notify] = useState("");
-  const { query, setQuery, filter, setFilter } = search;
+  const { draft, filter, setFilter } = search;
+  // El borrador sobrevive a las herramientas, pero escribir solo actualiza Caja.
+  const [query, setQuery] = useState(draft.read);
+  const changeQuery = (value: string) => {
+    draft.write(value);
+    setQuery(value);
+  };
   const [focused, setFocused] = useState(false);
   const list = React.useRef<FlatList<CashMemberRow>>(null);
   const [searching, setSearching] = useState(!!query);
@@ -64,7 +70,8 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
   const period = month?.period;
 
   const ordered = useMemo(() => data ? cashRows(data, filter, period, search.nameOrder) : [], [data, filter, period, search.nameOrder]);
-  const rows = useMemo(() => query.trim() ? filterCash(ordered, query, "all") : ordered, [ordered, query]);
+  const findMembers = useMemo(() => cashSearch(ordered), [ordered]);
+  const rows = useMemo(() => findMembers(query), [findMembers, query]);
   const today = data?.today ?? "";
   const renderMember = React.useCallback(({ item }: { item: CashMemberRow }) => (
     <MemberRow period={period} row={item} today={today} onOpen={setOpen} />
@@ -228,7 +235,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
                   }}
                   onBlur={() => setFocused(false)}
                   value={query}
-                  onChangeText={setQuery}
+                  onChangeText={changeQuery}
                   placeholder="Buscar socio"
                   placeholderTextColor={brand.muted}
                   style={st.searchInput}
@@ -239,7 +246,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
                 {searching ? (
                   <Tap accessibilityRole="button" accessibilityLabel="Cerrar búsqueda" onPress={() => {
                     Keyboard.dismiss();
-                    setQuery("");
+                    changeQuery("");
                     setSearching(false);
                   }} style={st.closeSearch}>
                     <Ionicons name="close-circle" size={20} color={brand.muted} />
@@ -333,7 +340,8 @@ function CashPaymentPicker({ nameOrder, data, period, initialQuery, cancel, sele
   const [focused, setFocused] = useState(false);
   const roster = useMemo(() => cashRows(data, "all", period, nameOrder)
     .sort((a, b) => Number(b.state === "overdue") - Number(a.state === "overdue")), [data, period, nameOrder]);
-  const rows = useMemo(() => filterCash(roster, query, "all"), [roster, query]);
+  const findMembers = useMemo(() => cashSearch(roster), [roster]);
+  const rows = useMemo(() => findMembers(query), [findMembers, query]);
   useEffect(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { cancel(); return true; });
     return () => listener.remove();

@@ -38,15 +38,21 @@ export const cashMemberRequest = (slug: string, id: string) => ({
   key: `cash-${slug}-${id}`,
 });
 
+const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Índice de esta lectura. El orden y los saldos provienen de las filas actuales.
+export function cashSearch(rows: CashMemberRow[]) {
+  const names = rows.map(row => plain(row.name));
+  return (query: string) => {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    return words.length ? rows.filter((_, index) => words.every(word => names[index].includes(word))) : rows;
+  };
+}
+
 /** Filtro y búsqueda de la lista (sin acentos ni mayúsculas, por cualquier parte del nombre). */
 export function filterCash(rows: CashMemberRow[], query: string, filter: "all" | "overdue" | "clear") {
-  const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const words = plain(query).split(/\s+/).filter(Boolean);
-  return rows.filter(
-    (row) =>
-      (filter === "all" || (filter === "overdue" ? row.state === "overdue" : row.state === "clear")) &&
-      words.every((word) => plain(row.name).includes(word)),
-  );
+  const matches = rows.filter(row => filter === "all" || row.state === filter);
+  return query.trim() ? cashSearch(matches)(query) : matches;
 }
 
 export function initials(name: string) {

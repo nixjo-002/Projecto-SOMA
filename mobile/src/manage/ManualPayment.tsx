@@ -11,7 +11,7 @@ import { requestId } from "../member/finance/input";
 import { paymentKey, checkedPayment, type PaymentAttempt, type PaymentResult } from "./paymentAttempt";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
-import { useState, useRef, useEffect, useEffectEvent } from "react";
+import { useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import { View, Text, StyleSheet, Image, Keyboard, Modal } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import Tap from "../components/Tap";
@@ -160,9 +160,9 @@ export function ManualPayment(props: Props) {
   const [image, show] = useState("");
   const lock = useRef(false);
   const lines = data?.lines ?? [];
-  const due = dueBreakdown(lines, data?.today ?? "");
+  const due = useMemo(() => dueBreakdown(data?.lines ?? [], data?.today ?? ""), [data]);
   const [opened, setOpened] = useState<string[]>([member]);
-  const plan = paymentDistribution(data, member, total, edits);
+  const plan = useMemo(() => paymentDistribution(data, member, total, edits), [data, member, total, edits]);
   const { values, sections } = plan;
   const preview = (section: typeof sections[number]) => !section.invalid && !plan.duplicate &&
     periodBalances(section.lines, values).map(m => (
@@ -252,7 +252,7 @@ export function ManualPayment(props: Props) {
   };
   const [options, showOptions] = useState(false);
   const [savings, setSavingsMode] = useState(false);
-  const eligible = data?.savings ? savingsLines(data) : [];
+  const eligible = useMemo(() => data?.savings ? savingsLines(data) : [], [data]);
   const allowSavings = !initial && !selected && !photo && !text && !locked && !picking &&
     !!props.onSavingsDone && !!session && !!eligible.length && data?.savings?.people.some(person => person.id === member);
   if (attempt) {

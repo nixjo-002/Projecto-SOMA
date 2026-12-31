@@ -525,64 +525,72 @@ const PortfolioList = memo(function PortfolioList({
           )}
         </View>
       }
-      renderItem={({ item: entry }) => {
-        if ("original" in entry) {
-          const l = entry;
-          return (
-            <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => select(l.id)}>
-              <Row>
-                <Text style={[s.label, st.fill]}>{l.name}</Text>
-                <Ionicons name="chevron-forward" size={18} color={brand.muted} />
-              </Row>
-              <Text style={s.small}>
-                {money(l.original)} · {l.months} meses · {shortDay(l.start)} de {l.start.slice(0, 4)}
-              </Text>
-              {l.active ? (
-                <>
-                  <Row>
-                    <Text style={[s.small, st.fill]}>Capital pendiente</Text>
-                    <Text style={s.amount}>{money(l.capital)}</Text>
-                  </Row>
-                  {l.overdue > 0 ? (
-                    <Row>
-                      <Text style={[s.label, st.warn]}>Vencido</Text>
-                      <Text style={[s.label, st.warn]}>{money(l.overdue)} ›</Text>
-                    </Row>
-                  ) : l.next ? (
-                    <Text style={s.small}>Próximo vencimiento · {shortDay(l.next)}</Text>
-                  ) : null}
-                  {l.regular?.owner && (
-                    <Text style={s.small}>
-                      Regularización del socio · mínimo {money(l.regular.minimum)} en {periodName(data.period)}
-                    </Text>
-                  )}
-                </>
-              ) : (
-                <Text style={s.label}>{loanStatus(l.status)}</Text>
-              )}
-            </Tap>
-          );
-        }
-        const r = entry;
-        return (
-          <Tap style={st.card} accessibilityRole="button" disabled={refreshing || !!error} onPress={() => focus(r.id)}>
-            <Row>
-              <Text style={[s.label, st.fill]}>{r.name}</Text>
-              <Text style={[s.label, r.pending > 0 && r.due < data.today && st.warn]}>
-                {r.pending ? money(r.pending) : "Pagada"}
-              </Text>
-            </Row>
-            <Text style={s.small}>
-              {r.pending && r.due < data.today ? "Venció" : "Vencimiento"} · {shortDay(r.due)} · Cobrado{" "}
-              {money(r.paid)}
-            </Text>
-            {r.lines.some((l) => l.fine && l.fine.pending > 0) && (
-              <Text style={st.warn}>Incluye multa · Ver desglose</Text>
-            )}
-          </Tap>
-        );
-      }}
+      renderItem={({ item }) => <PortfolioRow entry={item} today={data.today} period={data.period}
+        disabled={refreshing || !!error} select={select} focus={focus} />}
     />
+  );
+});
+
+const PortfolioRow = memo(function PortfolioRow({ entry, today, period, disabled, select, focus }: {
+  entry: Contract | Installment;
+  today: string;
+  period: string;
+  disabled: boolean;
+} & Pick<ListProps, "select" | "focus">) {
+  if ("original" in entry) {
+    const l = entry;
+    return (
+      <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => select(l.id)}>
+        <Row>
+          <Text style={[s.label, st.fill]}>{l.name}</Text>
+          <Ionicons name="chevron-forward" size={18} color={brand.muted} />
+        </Row>
+        <Text style={s.small}>
+          {money(l.original)} · {l.months} meses · {shortDay(l.start)} de {l.start.slice(0, 4)}
+        </Text>
+        {l.active ? (
+          <>
+            <Row>
+              <Text style={[s.small, st.fill]}>Capital pendiente</Text>
+              <Text style={s.amount}>{money(l.capital)}</Text>
+            </Row>
+            {l.overdue > 0 ? (
+              <Row>
+                <Text style={[s.label, st.warn]}>Vencido</Text>
+                <Text style={[s.label, st.warn]}>{money(l.overdue)} ›</Text>
+              </Row>
+            ) : l.next ? (
+              <Text style={s.small}>Próximo vencimiento · {shortDay(l.next)}</Text>
+            ) : null}
+            {l.regular?.owner && (
+              <Text style={s.small}>
+                Regularización del socio · mínimo {money(l.regular.minimum)} en {periodName(period)}
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text style={s.label}>{loanStatus(l.status)}</Text>
+        )}
+      </Tap>
+    );
+  }
+  const r = entry;
+  return (
+    <Tap style={st.card} accessibilityRole="button" disabled={disabled} onPress={() => focus(r.id)}>
+      <Row>
+        <Text style={[s.label, st.fill]}>{r.name}</Text>
+        <Text style={[s.label, r.pending > 0 && r.due < today && st.warn]}>
+          {r.pending ? money(r.pending) : "Pagada"}
+        </Text>
+      </Row>
+      <Text style={s.small}>
+        {r.pending && r.due < today ? "Venció" : "Vencimiento"} · {shortDay(r.due)} · Cobrado{" "}
+        {money(r.paid)}
+      </Text>
+      {r.lines.some((l) => l.fine && l.fine.pending > 0) && (
+        <Text style={st.warn}>Incluye multa · Ver desglose</Text>
+      )}
+    </Tap>
   );
 });
 const st = StyleSheet.create({
