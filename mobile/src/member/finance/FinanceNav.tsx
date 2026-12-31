@@ -16,13 +16,13 @@ export const financeTabs = [
 ] as const;
 
 export function FinanceNav({ data, tab, select, more, setMore }: {
-  data: MyFinance; tab: FinanceTab; select: (tab: FinanceTab) => void;
+  data?: MyFinance | null; tab: FinanceTab; select: (tab: FinanceTab) => void;
   more: boolean; setMore: (visible: boolean) => void;
 }) {
   const secondary = [
     ["loans", "Me deben", "people-outline", "Préstamos, abonos y cobros", true],
-    ["interest", "Interés", "trending-up-outline", "Rendimiento de tu cuenta", !!data.overview_view?.interest],
-    ["somaFund", "Fondos de SOMA", "business-outline", "Detalle por grupo y concepto", data.profile.can_view_soma_fund === true],
+    ["interest", "Interés", "trending-up-outline", "Rendimiento de tu cuenta", !!data?.overview_view?.interest],
+    ["somaFund", "Fondos de SOMA", "business-outline", "Detalle por grupo y concepto", data?.profile.can_view_soma_fund === true],
   ] as const;
   const active = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const selected = secondary.some(([id]) => id === active);

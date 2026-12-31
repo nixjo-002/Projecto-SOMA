@@ -17,6 +17,7 @@ it("conserva el panel tras guardar y no habilita operaciones si falla la consult
   expect(saving.unconfirmed).toBe(true);
   const failed = failRead(saving, new ApiError("Sin conexión", 0));
   expect(failed.data).toBe(first.data);
+  expect(failed.denied).toBe(false);
   expect(failed.error).toBe("Sin conexión");
   for (const mode of ["pull", "background"] as const) {
     expect(beginRead(failed, first.scope, mode).unconfirmed).toBe(true);
@@ -28,7 +29,9 @@ it.each(["usuario-2/diciembre", "usuario-1/enero"])("descarta el saldo al pasar 
 });
 
 it.each([401, 403, 404])("oculta la lectura si el servidor devuelve %i", status => {
-  expect(failRead(first, new ApiError("Sin acceso", status)).data).toBeUndefined();
+  const denied = failRead(first, new ApiError("Sin acceso", status));
+  expect(denied.data).toBeUndefined();
+  expect(denied.denied).toBe(true);
 });
 
 it("solo habilita operaciones con la versión confirmada del panel y su saldo", () => {

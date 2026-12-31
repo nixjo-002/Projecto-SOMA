@@ -20,7 +20,7 @@ import {
 import { todayEcuador, requestId, shiftPeriod } from "../member/finance/input";
 import { FinanceDialog, type Dialog } from "../member/finance/forms";
 import { FinanceNav, financeTabs } from "../member/finance/FinanceNav";
-import MemberFinance, { ALL_MOVES, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
+import MemberFinance, { PendingMonth, ALL_MOVES, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
 import type { MyFinance } from "../member/finance/types";
 import { personalPanel, personalRoot, type InterestDetails } from "./personal";
 import { PersonalInterest } from "./PersonalInterest";
@@ -125,8 +125,10 @@ function AccountList(props: DirectoryProps) {
 }
 export function PersonalDetail(props: Props & { id: string }) {
   const [month, change] = useState(todayEcuador().slice(0, 7));
+  // PersonalDetail se monta por sesión y titular. No conservar importes entre meses.
+  const [header, remember] = useState<{ name: string; cash: boolean }>();
   const root = personalRoot + "/" + props.id;
-  const { data, refresh, loading, pulling, afterSave, feedback, blocked } = useAccountData<Dashboard>(props, root + "?month=" + month);
+  const { data, refresh, loading, pulling, afterSave, feedback, blocked, denied } = useAccountData<Dashboard>(props, root + "?month=" + month);
   const { orders } = useTabPreferences();
   const [first] = ordered(
     financeTabs.map((item) => item.id),
@@ -162,6 +164,13 @@ export function PersonalDetail(props: Props & { id: string }) {
     const timer = setTimeout(() => tell(""), 3000);
     return () => clearTimeout(timer);
   }, [notice]);
+  function selectMonth(next: string) {
+    if (data) remember({ name: data.ownerName, cash: !!data.cash_view });
+    change(next);
+    filter(ALL_MOVES);
+    tell("");
+  }
+  const onMonth = (delta: number) => selectMonth(shiftPeriod(month, delta));
   function start(form: Dialog) {
     if (blocked && form.type !== "movement") return;
     key.current = requestId();
@@ -183,7 +192,7 @@ export function PersonalDetail(props: Props & { id: string }) {
           const next = body.occurredOn.slice(0, 7);
           if (next !== month) {
             choose("account" in body && body.account === "cash" ? "cash" : "bank");
-            change(next);
+            selectMonth(next);
             go("movements");
           }
         }
@@ -201,15 +210,17 @@ export function PersonalDetail(props: Props & { id: string }) {
     tell(message);
     afterSave();
   }
-  if (!data)
+  if (denied && header) remember(undefined);
+  if (!data && (!header || denied))
     return <View style={{ flex: 1, justifyContent: "center", padding: 18, gap: 14 }}>{loading}</View>;
+  const owner = data?.ownerName ?? header?.name ?? "";
   return (
-    <FinanceOwner.Provider value={data.ownerName}>
+    <FinanceOwner.Provider value={owner}>
       <View style={{ flex: 1 }}>
         <Text
           style={[s.label, { paddingHorizontal: 18, paddingVertical: 10, backgroundColor: brand.surface }]}
         >
-          {data.ownerName}
+          {owner}
         </Text>
         {blocked && !feedback && <ActivityIndicator style={{ position: "absolute", top: 9, right: 16 }} size="small" color={brand.forest} />}
         <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={go} />
@@ -221,11 +232,13 @@ export function PersonalDetail(props: Props & { id: string }) {
             refresh();
           }}
         >
-          {feedback}
-          {tab === "interest" && data.interest && (
+          {data && feedback}
+          {!data && (tab === "movements" ?
+            <PendingMonth month={month} today={today} account={account} cash={!!header?.cash} onMonth={onMonth} failure={feedback} /> : loading)}
+          {tab === "interest" && data?.interest && (
             <PersonalInterest manageHolidays hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund} interest={data.interest} today={today} request={request} done={done} />
           )}
-          <MemberFinance
+          {data && <MemberFinance
             data={data}
             tab={tab}
             onTab={go}
@@ -235,19 +248,15 @@ export function PersonalDetail(props: Props & { id: string }) {
             account={account}
             onAccount={choose}
             open={start}
-            onMonth={(delta) => {
-              change(shiftPeriod(month, delta));
-              filter(ALL_MOVES);
-              tell("");
-            }}
-          />
+            onMonth={onMonth}
+          />}
         </Screen>
         {!!notice && !feedback && (
           <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 18, right: 18, backgroundColor: brand.surface, borderRadius: 14 }}>
             <Note>{notice}</Note>
           </View>
         )}
-        {dialog && (
+        {dialog && data && (
           <FinanceDialog
             dialog={dialog}
             data={data}

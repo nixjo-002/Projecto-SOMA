@@ -17,7 +17,7 @@ import Tap from "../../../components/Tap";
 import { brand } from "../../../brand";
 import { useSession } from "../../../sessionContext";
 import { FinanceNav, financeTabs } from "../../../member/finance/FinanceNav";
-import MemberFinanceView, { ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
+import MemberFinanceView, { PendingMonth, ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
 import type { MyFinance } from "../../../member/finance/types";
@@ -104,13 +104,21 @@ export default function MemberFinance() {
   }, [syncVersion]));
 
   const generation = useRef(0);
+  const [hadCash, rememberCash] = useState(false);
   const selectMonth = (next: string) => {
+    if (next === month) return;
+    if (data) rememberCash(!!data.cash_view);
     generation.current++;
     const copy = peekCopy<MyFinance>(session?.user.id, personalRequest(next).key);
     setData(copy?.data ?? null);
     setSavedAt(session?.offline ? copy?.savedAt ?? null : null);
     setError("");
     setMonth(next);
+  };
+
+  const onMonth = (delta: number) => {
+    setMoves(previous => ({ ...previous, category: null }));
+    selectMonth(shiftPeriod(month, delta));
   };
 
   const load = useCallback(
@@ -240,6 +248,7 @@ export default function MemberFinance() {
     else void load("saved", deposit ? dialog.goal.id : undefined);
   };
 
+  const monthShell = !data && tab === "movements" && typeof error === "string";
   return (
     <View style={{ flex: 1, backgroundColor: brand.paper }}>
       <StatusBar style="light" />
@@ -255,14 +264,14 @@ export default function MemberFinance() {
             }} />}
       />
       <Screen scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}>
-        {typeof error === "string" ? <ErrorBanner text={error} /> : (
+        {monthShell ? null : typeof error === "string" ? <ErrorBanner text={error} /> : (
           <Empty pose="notebook" title="Finanzas personales sin activar" text="Esta función aún no está habilitada para tu cuenta. Si ya tienes acceso, desliza hacia abajo para actualizar." />
         )}
         <OfflineBanner savedAt={savedAt} />
         {waiting > 0 && <Text accessibilityLiveRegion="polite" style={st.waiting}>
           {waiting === 1 ? "1 movimiento pendiente de sincronización" : waiting + " movimientos pendientes de sincronización"}
         </Text>}
-        {!data && error && month !== today.slice(0, 7) ? (
+        {!data && !monthShell && typeof error === "string" && error && month !== today.slice(0, 7) ? (
           <Tap accessibilityRole="button" style={st.returnMonth} onPress={() => selectMonth(today.slice(0, 7))}>
             <Ionicons name="calendar-outline" size={18} color={brand.forest} />
             <Text style={{ color: brand.forest, fontWeight: "700", flexShrink: 1 }}>Volver al mes actual</Text>
@@ -300,18 +309,17 @@ export default function MemberFinance() {
                 catch { setError("No se pudo quitar la anotación del celular."); }
               }
             }}
-            onMonth={(delta) => {
-              const next = shiftPeriod(data.month, delta);
-              setMoves(previous => ({ ...previous, category: null }));
-              selectMonth(next);
-            }}
+            onMonth={onMonth}
           />
+        ) : monthShell ? (
+          <PendingMonth month={month} today={today} account={account} cash={hadCash} onMonth={onMonth}
+            failure={error ? <ErrorBanner text={error + " Desliza para reintentar."} /> : null} />
         ) : !error ? (
           <DataLoading label="Consultando tus finanzas…" />
         ) : null}
       </Screen>
       <View style={{paddingBottom:insets.bottom,backgroundColor:"white"}}>
-        {data ? <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={selectTab} /> : null}
+        {data || !error || monthShell ? <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={selectTab} /> : null}
       </View>
       {notice ? (
         <View pointerEvents="none" style={[st.notice, { bottom: insets.bottom + 76 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">

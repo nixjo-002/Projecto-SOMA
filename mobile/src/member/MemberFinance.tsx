@@ -1,7 +1,7 @@
 import { agendaItems } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
 import { longDay, money, monthLong, monthShort, plural } from "./format";
@@ -400,6 +400,32 @@ function BankMovements({ data, today, onMonth, moves, onMoves }: MovesProps) {
           </Card>
         ))
       )}
+    </>
+  );
+}
+
+/** Mantiene los controles en su sitio sin atribuir al mes nuevo cifras de otro período. */
+export function PendingMonth({ month, today, onMonth, account, cash, failure }: Pick<Props, "today" | "onMonth" | "account"> & { month: string; cash: boolean; failure?: React.ReactNode }) {
+  return (
+    <>
+      <PrimaryButton label="Registrar movimiento" disabled onPress={() => {}} />
+      {cash && (
+        <Row style={{ gap: 10 }}>
+          {(["bank", "cash"] as const).map(id => (
+            <View key={id} style={[st.accountCard, account === id && st.accountCardOn]}>
+              <Text style={[ui.small, account === id && { color: brand.goldSoft }]}>{id === "cash" ? "Efectivo" : "Banco"}</Text>
+              <Text style={[st.accountValue, account === id && { color: "white" }]}>—</Text>
+            </View>
+          ))}
+        </Row>
+      )}
+      <MonthNav month={month} current={month >= today.slice(0, 7)} onMonth={onMonth} />
+      {failure ?? <Card>
+        <Row style={{ justifyContent: "center", gap: 10 }}>
+          <ActivityIndicator color={brand.forest} />
+          <Text style={ui.small}>Consultando movimientos…</Text>
+        </Row>
+      </Card>}
     </>
   );
 }

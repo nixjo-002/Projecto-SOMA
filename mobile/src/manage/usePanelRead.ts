@@ -6,6 +6,7 @@ type Panel<T> = {
   scope: string;
   data?: T;
   error?: string;
+  denied?: boolean;
   mode?: Mode;
   revision: number;
   confirmed?: string | number;
@@ -32,6 +33,7 @@ export function failRead<T>(state: Panel<T>, error: unknown): Panel<T> {
   return {
     ...state,
     mode: undefined,
+    denied,
     data: denied ? undefined : state.data,
     error: error instanceof Error && error.message ? error.message : "No se pudo actualizar.",
   };
@@ -69,6 +71,7 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void,
   if (panel !== state) set(panel);
   else if (!enabled && panel.confirmed !== undefined) set({ ...panel, confirmed: undefined });
   return {
+    denied: !!panel.denied,
     data: panel.data, error: panel.error ?? "", refresh,
     pulling: panel.mode === "pull",
     busy: !!panel.mode && panel.mode !== "background",
