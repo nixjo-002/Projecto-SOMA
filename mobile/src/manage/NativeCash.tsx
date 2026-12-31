@@ -10,7 +10,7 @@ import { forgetCash } from "../offline/store";
 import type { MovementSelection } from "./cashMovements";
 import { readText } from "../offline/files";
 import { paymentKey } from "./paymentAttempt";
-import { OfflineBanner } from "../member/parts";
+import { OfflineBanner, savedLabel } from "../member/parts";
 import { MovementHistory } from "./MovementHistory";
 import { MemberHistory } from "./MemberHistory";
 import { Segmented } from "../member/finance/kit";
@@ -540,8 +540,6 @@ export function MemberSheet({
             </View>
             <ScrollView key={tab} contentContainerStyle={[st.content, { paddingBottom: 24 + insets.bottom }]}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={update} colors={[brand.forest]} />}>
-              <OfflineBanner savedAt={savedAt} manual />
-              {!!error && <Text style={ui.fine}>{error}</Text>}
               {tab === "history" ? (
                 <MemberHistory onReversed={onReversed} version={refreshKey + ":" + version} allowed={verified} session={session} today={view.today}
                   path={cashMemberRequest(slug, row.id).path + "/history"} onSessionEnd={onSessionEnd} />
@@ -626,7 +624,18 @@ export function MemberSheet({
             </ScrollView>
           </>
         )}
-        {row && view && (verified || checking) && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
+        {row && view && !checking && !verified && (savedAt !== null || error) ? (
+          <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
+            <Tap style={st.retryBalance} accessibilityRole="button" onPress={update}>
+              <Ionicons name="cloud-offline-outline" size={21} color="#805314" />
+              <View style={{ flex: 1 }}>
+                <Text style={ui.label} accessibilityLiveRegion="polite">Saldo sin verificar</Text>
+                <Text style={ui.small}>{savedAt !== null ? "Copia del " + savedLabel(savedAt) : error}</Text>
+              </View>
+              <Text style={[ui.label, { color: brand.forest }]}>Reintentar</Text>
+            </Tap>
+          </View>
+        ) : row && view && (verified || checking) && (unresolved || view.due.total > 0 || data?.hasFamily) ? (
           <View style={[st.footer, { paddingBottom: 12 + insets.bottom }]}>
             <ActionButton disabled={!verified} icon="cash-outline" onPress={() => { if (verified) onPay(row.id); }}
               label={checking ? "Verificando saldo…" : unresolved ? "Comprobar registro" : entry && entry.pending > 0 ? "Registrar abono o pago" : view.due.total > 0 ? "Registrar pago" : "Registrar pago familiar"} />
@@ -746,5 +755,9 @@ const st = StyleSheet.create({
   iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   tag: { width: 6, alignSelf: "stretch", borderRadius: 3 },
+  retryBalance: {
+    flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: "#FAF1D9",
+  },
   footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: brand.line },
 });

@@ -57,7 +57,7 @@ export function ErrorBanner({ text }: { text: string }) {
   return text ? <InlineNotice error>{text}</InlineNotice> : null;
 }
 
-const savedLabel = (savedAt: number) =>
+export const savedLabel = (savedAt: number) =>
   new Intl.DateTimeFormat("es-EC", { timeZone: "America/Guayaquil", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(savedAt));
 
 /** Sin internet: lo que se ve es la última copia guardada (docs/app-sin-internet.md). */

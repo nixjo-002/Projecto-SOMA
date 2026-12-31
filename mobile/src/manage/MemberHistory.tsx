@@ -135,12 +135,15 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed, 
   const [selected, select] = useState("");
   const [reversing, reverse] = useState(false);
   const [limit, more] = useState(10);
-  if (reversing && (!verified || !allowed)) reverse(false);
+  const canReverse = verified && allowed;
+  const reversalColor = canReverse ? brand.danger : brand.muted;
+  if (reversing && !canReverse) reverse(false);
+  if (!history && message && !allowed) return <Empty title="Historial no disponible" />;
   if (!history && message) return <Empty title="Historial no disponible" text={message + " Desliza hacia abajo para actualizar."} />;
   if (!history) return <ActivityIndicator accessibilityLabel="Consultando historial" color={brand.forest} />;
   return (
     <>
-      {!!message && <Text style={s.small}>Historial sin actualizar. Desliza para reintentar.</Text>}
+      {allowed && !!message && <Text style={s.small}>Historial sin actualizar. Desliza para reintentar.</Text>}
       {!!history.reversals?.length && (
         <Reversals rows={history.reversals} today={today} initial={!history.payments.length} />
       )}
@@ -195,11 +198,12 @@ export function MemberHistory({ path, session, today, onSessionEnd, onReversed, 
               </>}
               {payment.photo && <Photo path={path + "/" + payment.id} session={session} />}
               {!(shared && !split) && <>
-                <Tap accessibilityRole="button" disabled={!verified || !allowed} onPress={() => reverse(true)} style={[s.row, { minHeight: 44 }]}>
-                  <Ionicons name="arrow-undo-outline" size={18} color="#B42318" />
-                  <Text style={[s.label, { color: "#B42318" }]}>Anular pago completo</Text>
+                <Tap accessibilityRole="button" accessibilityState={{ disabled: !canReverse }}
+                  disabled={!canReverse} onPress={() => { if (canReverse) reverse(true); }} style={[s.row, { minHeight: 44 }]}>
+                  <Ionicons name={canReverse ? "arrow-undo-outline" : "lock-closed-outline"} size={18} color={reversalColor} />
+                  <Text style={[s.label, { color: reversalColor }]}>Anular pago completo</Text>
                 </Tap>
-                {reversing && verified && allowed && <ReversePayment path={path + "/" + payment.id} session={session}
+                {reversing && canReverse && <ReversePayment path={path + "/" + payment.id} session={session}
                   source={payment.bank || (payment.photo ? "Foto adjunta" : "Sin banco registrado")}
                   date={longDay(payment.day, today)} onClose={() => reverse(false)}
                   onDone={onReversed} onSessionEnd={onSessionEnd} />}
