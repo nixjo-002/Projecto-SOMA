@@ -50,9 +50,7 @@ export default function MemberFinance() {
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   const positions = React.useMemo(() => createListMemory(JSON.stringify([session?.sessionId, month])), [session?.sessionId, month]);
   const position = useListPosition(tab === "movements" ? tab + "-" + account : tab, positions);
-  React.useLayoutEffect(() => {
-    scroll.current?.scrollToOffset({ offset: position.contentOffset.y, animated: false });
-  }, [position]);
+
   const selectTab = useCallback((next: FinanceTab, filter?: MoveFilter) => {
     filterAgenda(undefined);
     if (filter) {
@@ -113,6 +111,17 @@ export default function MemberFinance() {
   }, [syncVersion]));
 
   const generation = useRef(0);
+  const revoke = useCallback(() => {
+    generation.current++;
+    setRefreshing(false);
+    setDialog(null);
+    setMore(false);
+    setData(null);
+    verify(undefined);
+    setSavedAt(null);
+    setNotice("");
+    setError({ unavailable: true });
+  }, []);
   const [hadCash, rememberCash] = useState(false);
   const selectMonth = useCallback((next: string) => {
     if (next === month) return;
@@ -131,7 +140,7 @@ export default function MemberFinance() {
   }, [month, selectMonth]);
 
   const load = useCallback(
-    async (reason: "focus" | "pull" | "saved" = "focus", depositId?: string) => {
+    async (reason: "focus" | "pull" | "saved" | "resume" = "focus", depositId?: string) => {
       if (!session) return;
       const id = ++generation.current;
       const active = () => generation.current === id;
@@ -160,8 +169,7 @@ export default function MemberFinance() {
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
         else if (err instanceof ApiError && [403, 404].includes(err.status)) {
-          setData(null);
-          setError({ unavailable: true });
+          revoke();
         } else setError(err instanceof Error ? err.message : "No se pudo cargar.");
       } finally {
         if (active()) {
@@ -173,7 +181,7 @@ export default function MemberFinance() {
     },
     // syncVersion: al mandarse lo anotado sin internet, se vuelve a pedir el mes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session, signOut, month, syncVersion, syncNow],
+    [session, signOut, month, syncVersion, syncNow, revoke],
   );
   useFocusEffect(useCallback(() => {
     void load();
@@ -184,12 +192,12 @@ export default function MemberFinance() {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    if (dialog || session?.offline) return;
+    if (session?.offline) return;
     const sub = AppState.addEventListener("change", state => {
-      if (state === "active") void load();
+      if (state === "active") void load("resume");
     });
     return () => sub.remove();
-  }, [dialog, load, session?.offline]));
+  }, [load, session?.offline]));
   const send = useCallback(
     async (path: string, body: object, method?: "POST" | "PUT") => {
       if (!session) throw new Error("Vuelve a ingresar.");
@@ -212,10 +220,11 @@ export default function MemberFinance() {
         }
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
+        if (err instanceof ApiError && err.status === 403) revoke();
         throw err;
       }
     },
-    [session, signOut],
+    [session, signOut, revoke],
   );
 
   const get = useCallback(
@@ -225,10 +234,11 @@ export default function MemberFinance() {
       } catch (err) {
         const ended = sessionEndMessage(err);
         if (ended) void signOut(ended);
+        if (err instanceof ApiError && err.status === 403) revoke();
         throw err;
       }
     },
-    [session, signOut],
+    [session, signOut, revoke],
   );
 
   const done = (message: string) => {

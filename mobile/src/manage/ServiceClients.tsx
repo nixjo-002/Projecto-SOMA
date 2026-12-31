@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useListField } from "../components/listMemory";
+import { useMemo } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../brand";
@@ -32,8 +33,10 @@ export function ServiceClients({
   open: (id: string, review?: Review) => void;
 }) {
   const people = useMemo(() => clientDirectory(data), [data]);
-  const [term, change] = useState("");
-  const [limit, more] = useState(12);
+  const [term, change] = useListField<string>("services-search", "");
+  const [pageSize, setSize] = useListField<string>("services-limit", "12");
+  const limit = Number(pageSize);
+  const more = (size: number) => setSize(String(size));
   const rows = searchRows(people, term, (p) => p.search);
   function search(v: string) {
     change(v);

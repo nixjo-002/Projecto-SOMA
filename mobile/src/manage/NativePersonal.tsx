@@ -1,8 +1,8 @@
-import { useListField, useListPosition } from "../components/listMemory";
+import { createListMemory, useListField, useListPosition } from "../components/listMemory";
 import { usePanelRead } from "./usePanelRead";
 import { useTabPreferences } from "../components/TabPreferences";
 import { ordered } from "../tabOrder";
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useMemo, useCallback, useState, useEffect, useRef } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Text, View } from "react-native";
 import { api, ApiError } from "../api";
 import { brand } from "../brand";
@@ -143,15 +143,20 @@ export function PersonalDetail(props: Props & { id: string }) {
   const [dialog, open] = useState<Dialog | null>(null);
   const [notice, tell] = useState("");
   const scroll = useRef<FlatList<FinanceRow>>(null);
+  const positions = useMemo(() => createListMemory(JSON.stringify([props.id, props.session.sessionId, month])), [month, props.session.sessionId, props.id]);
+  const position = useListPosition(tab === "movements" ? tab + "-" + account : tab, positions);
   const lock = useRef(false);
   const key = useRef("");
   const today = todayEcuador();
-  const go = useCallback((next: FinanceTab, criteria = ALL_MOVES) => {
-    scroll.current?.scrollToOffset({ offset: 0, animated: false });
-    filter(criteria);
+  const go = useCallback((next: FinanceTab, criteria?: MoveFilter) => {
+    if (criteria) {
+      positions.offsets.delete("movements-bank");
+      positions.offsets.delete("movements-cash");
+      filter(criteria);
+    }
     select(next);
     tell("");
-  }, []);
+  }, [positions]);
   useEffect(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
       if (lock.current) return true;
@@ -224,9 +229,18 @@ export function PersonalDetail(props: Props & { id: string }) {
         >
           {owner}
         </Text>
-        {blocked && !feedback && <ActivityIndicator style={{ position: "absolute", top: 9, right: 16 }} size="small" color={brand.forest} />}
+        {blocked && (
+          <View style={{ paddingHorizontal: 18, paddingVertical: 8, backgroundColor: brand.goldWash }}>
+            <Text accessibilityLiveRegion="polite" style={s.label}>
+              {feedback ? "Cambio guardado. Falta actualizar el saldo." : "Cambio guardado. Actualizando el saldo…"}
+            </Text>
+            {feedback && <GhostButton label="Actualizar saldo" onPress={refresh} />}
+          </View>
+        )}
         <FinanceNav more={more} setMore={setMore} data={data} tab={tab} select={go} />
+        <View style={{ flex: 1, opacity: blocked ? 0.55 : 1 }} pointerEvents={blocked ? "none" : "auto"} accessibilityElementsHidden={blocked} importantForAccessibility={blocked ? "no-hide-descendants" : "auto"}>
         <MemberFinance
+          position={position}
           refreshing={pulling}
           scrollRef={scroll}
           onRefresh={() => {
@@ -244,14 +258,15 @@ export function PersonalDetail(props: Props & { id: string }) {
           open={start}
           onMonth={onMonth}
         >
-          {data && feedback}
+          {data && !blocked && feedback}
           {!data && (tab === "movements" ?
             <PendingMonth month={month} today={today} account={account} cash={!!header?.cash} onMonth={onMonth} failure={feedback} /> : loading)}
           {tab === "interest" && data?.interest && (
             <PersonalInterest manageHolidays hasManagedCapital={!!data.linked_groups.length || !!data.summary.soma_fund} interest={data.interest} today={today} request={request} done={done} />
           )}
         </MemberFinance>
-        {!!notice && !feedback && (
+        </View>
+        {!!notice && !blocked && !feedback && (
           <View pointerEvents="none" style={{ position: "absolute", bottom: 18, left: 18, right: 18, backgroundColor: brand.surface, borderRadius: 14 }}>
             <Note>{notice}</Note>
           </View>

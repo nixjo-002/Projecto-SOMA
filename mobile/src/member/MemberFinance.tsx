@@ -99,6 +99,7 @@ export default function MemberFinance({ children, position, scrollRef, refreshin
   return (
     <ManualActions.Provider value={actions}>
       <FlatList
+        key={tab === "movements" ? tab + "-" + account : tab}
         {...position}
         ref={scrollRef}
         style={ui.screen}
