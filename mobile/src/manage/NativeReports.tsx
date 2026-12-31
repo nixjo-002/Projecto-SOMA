@@ -1,8 +1,8 @@
 import { accessLost } from "./usePanelRead";
-import { useGroupTab } from "./GroupTab";
+import { useGroupRetention, useGroupVisit } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -58,31 +58,14 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
   const { read } = useContext(TabReads);
   const [onEnd] = useState(() => end);
   const path = "manage/groups/" + slug + "/reports/";
-  const [tab, choose] = useState<Tab>("month");
-  const [month, pick] = useState<number>();
   const [data, set] = useState<Report>();
   const [busy, wait] = useState(true);
   const [error, fail] = useState("");
-  const [message, notify] = useState("");
   const [version, retry] = useState(0);
-  const [panel, show] = useState<Panel>();
-  const [member, open] = useState<{ id: string; tab: "loans" | "history"; name: string }>();
-  const [paying, pay] = useState("");
-  const [selection, remember] = useState<MovementSelection>();
-  const refresh = (pull = false) => {
-    wait(pull || !data);
-    fail("");
-    notify("");
-    retry((i) => i + 1);
-  };
-  const close = () => show(undefined);
-  const changed = (msg: string) => {
-    close();
-    refresh();
-    notify(msg);
-    void forgetCash(session.user.id, slug).catch(() => undefined);
-  };
-  const visit = useGroupTab(!panel && !member && !paying);
+  const visit = useGroupVisit();
+  const go = useRef(navigate);
+  useLayoutEffect(() => { go.current = navigate; }, [navigate]);
+  const openCloseout = useCallback(() => go.current(groupPath(slug, "reportes") + "&view=closeout"), [slug]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active" && visit.isVisible()) retry(i => i + 1);
@@ -111,6 +94,50 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
       live = false;
     };
   }, [visit, read, session, path, version, onEnd]);
+  const refreshData = useCallback((pull: boolean) => {
+    wait(pull);
+    fail("");
+    retry(i => i + 1);
+  }, []);
+  return (
+    <ReportView session={session} slug={slug} end={onEnd} keep={visit.keep} openCloseout={openCloseout}
+      data={data} busy={busy} error={error} version={version} refreshData={refreshData} />
+  );
+}
+
+type ReportViewProps = Omit<Props, "navigate"> & {
+  keep: (allowed: boolean) => void;
+  openCloseout: () => void;
+  data?: Report;
+  busy: boolean;
+  error: string;
+  version: number;
+  refreshData: (pull: boolean) => void;
+};
+
+const ReportView = memo(function ReportView({
+  session, slug, end: onEnd, keep, openCloseout, data, busy, error, version, refreshData,
+}: ReportViewProps) {
+  const path = "manage/groups/" + slug + "/reports/";
+  const [tab, choose] = useState<Tab>("month");
+  const [month, pick] = useState<number>();
+  const [message, notify] = useState("");
+  const [panel, show] = useState<Panel>();
+  const [member, open] = useState<{ id: string; tab: "loans" | "history"; name: string }>();
+  const [paying, pay] = useState("");
+  const [selection, remember] = useState<MovementSelection>();
+  const refresh = (pull = false) => {
+    refreshData(pull || !data);
+    notify("");
+  };
+  const close = () => show(undefined);
+  const changed = (msg: string) => {
+    close();
+    refresh();
+    notify(msg);
+    void forgetCash(session.user.id, slug).catch(() => undefined);
+  };
+  useGroupRetention(keep, !panel && !member && !paying);
   const index = month ?? (data ? reportMonth(data.today, data.year) : 0);
   const annual = tab === "year";
   const period = data ? (annual ? String(data.year) : data.months[index].month) : "";
@@ -304,7 +331,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
               )}
               <Action
                 label={"Cierre del ciclo " + data.year}
-                onPress={() => navigate(groupPath(slug, "reportes") + "&view=closeout")}
+                onPress={openCloseout}
               />
             </>
           )}
@@ -461,7 +488,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     close();
     refresh();
   }
-}
+});
 const st = StyleSheet.create({
   fill: { flex: 1 },
   tabs: { paddingTop: 12, paddingHorizontal: 14 },

@@ -1,7 +1,7 @@
 import { accessLost } from "./usePanelRead";
-import { useGroupTab } from "./GroupTab";
+import { useGroupRetention, useGroupVisit } from "./GroupTab";
 import { TabReads } from "./tabReads";
-import { useContext, useEffect, useState, useMemo, useRef } from "react";
+import { memo, useCallback, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { ActivityIndicator, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, ApiError, type Session } from "../api";
@@ -75,43 +75,11 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const [queue, load] = useState<Queue>();
   const [checkedVisit, checked] = useState<{ number: number; attempt: number }>();
   const [queueError, warn] = useState("");
-  const [query, search] = useState("");
-  const [history, archive] = useState(false);
   const [attempt, retry] = useState(0);
   const [pulling, pull] = useState(false);
   const [refreshing, wait] = useState(false);
   const [error, fail] = useState("");
-  const [message, notify] = useState("");
-  const [current, pick] = useState("");
-  const [selected, select] = useState("");
-  const [item, focus] = useState("");
-  const [paying, pay] = useState("");
-  const [goals, project] = useState(false);
-  const [edit, editor] = useState<"new" | "change">();
-  const [busy, working] = useState(false);
-  const [dialog, ask] = useState<SomaDialogSpec | null>(null);
-  const lock = useRef(false);
-  const close = () => {
-    select("");
-    focus("");
-    pay("");
-    editor(undefined);
-    fail("");
-  };
-  const refresh = () => {
-    wait(true);
-    close();
-    notify("");
-    warn("");
-    retry((v) => v + 1);
-  };
-  const done = (text: string) => {
-    void forgetCash(session.user.id, slug).catch(() => undefined);
-    refresh();
-    notify(text);
-  };
-  const paid = () => done("Caja actualizada.");
-  const visit = useGroupTab(!review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
+  const visit = useGroupVisit();
   const queueBusy = checkedVisit?.number !== visit.number || checkedVisit.attempt !== attempt;
   useEffect(() => {
     let live = true;
@@ -142,6 +110,78 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
       live = false;
     };
   }, [visit, read, session, path, onEnd, attempt]);
+  const refreshData = useCallback((fromPull: boolean) => {
+    if (fromPull) pull(true);
+    wait(true);
+    warn("");
+    retry(v => v + 1);
+  }, []);
+  const count = !queueBusy && !queueError && queue
+    ? queue.requests.filter(r => r.status === "pending").length + queue.changes.length : 0;
+  const requests = tab === "requests";
+  return (
+    <PortfolioView session={session} slug={slug} end={onEnd} review={review} keep={visit.keep}
+      data={data} tab={tab} choose={choose} error={error} fail={fail} refreshing={refreshing}
+      pulling={pulling} refreshData={refreshData} count={count}
+      queue={requests && checkedVisit?.number === visit.number ? queue : undefined}
+      queueBusy={requests && queueBusy} queueError={requests ? queueError : ""}
+      initial={requests && !attempt ? review : null} />
+  );
+}
+
+type PortfolioViewProps = Props & {
+  keep: (allowed: boolean) => void;
+  data?: Portfolio;
+  tab: Tab;
+  choose: (value: Tab) => void;
+  error: string;
+  fail: (message: string) => void;
+  refreshing: boolean;
+  pulling: boolean;
+  refreshData: (fromPull: boolean) => void;
+  count: number;
+  queue?: Queue;
+  queueBusy: boolean;
+  queueError: string;
+  initial?: string | null;
+};
+
+const PortfolioView = memo(function PortfolioView({
+  session, slug, end: onEnd, review, keep, data, tab, choose, error, fail, refreshing,
+  pulling, refreshData, count, queue, queueBusy, queueError, initial,
+}: PortfolioViewProps) {
+  const path = "manage/groups/" + slug + "/portfolio/";
+  const [query, search] = useState("");
+  const [history, archive] = useState(false);
+  const [message, notify] = useState("");
+  const [current, pick] = useState("");
+  const [selected, select] = useState("");
+  const [item, focus] = useState("");
+  const [paying, pay] = useState("");
+  const [goals, project] = useState(false);
+  const [edit, editor] = useState<"new" | "change">();
+  const [busy, working] = useState(false);
+  const [dialog, ask] = useState<SomaDialogSpec | null>(null);
+  const lock = useRef(false);
+  const close = () => {
+    select("");
+    focus("");
+    pay("");
+    editor(undefined);
+    fail("");
+  };
+  const refresh = (fromPull = false) => {
+    refreshData(fromPull);
+    close();
+    notify("");
+  };
+  const done = (text: string) => {
+    void forgetCash(session.user.id, slug).catch(() => undefined);
+    refresh();
+    notify(text);
+  };
+  const paid = () => done("Caja actualizada.");
+  useGroupRetention(keep, !review && !selected && !item && !paying && !goals && !edit && !busy && !dialog && tab !== "requests");
   const needsCalendar = tab === "calendar" || !!selected || !!item;
   const all = useMemo(() => needsCalendar && data ? installments(data.lines) : [], [data, needsCalendar]);
   const list = useMemo(
@@ -152,7 +192,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     return error ? (
       <View style={st.body}>
         <FormError text={error} />
-        <GhostButton label="Reintentar" onPress={refresh} />
+        <GhostButton label="Reintentar" onPress={() => refresh()} />
       </View>
     ) : (
       <ActivityIndicator style={st.fill} color={brand.forest} />
@@ -167,7 +207,6 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const find = (name: string) => !needle || normalized(name).includes(needle);
   const shown = list.filter((l) => (history || l.active) && find(l.name));
   const rows = scheduled.filter((i) => find(i.name));
-  const count = !queueBusy && !queueError && queue ? queue.requests.filter((r) => r.status === "pending").length + queue.changes.length : 0;
   const details = loan ? all.filter((i) => i.loan === loan.id) : [];
   const overdue = details.filter((i) => i.due < data.today && i.pending > 0);
   const other = details.filter((i) => !overdue.includes(i));
@@ -211,29 +250,29 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         windowSize={5}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { pull(true); refresh(); }} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
         contentContainerStyle={st.body}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             {!!error && !selected && <>
               <FormError text={"Cartera sin actualizar. " + error} />
-              <GhostButton label="Reintentar" onPress={refresh} />
+              <GhostButton label="Reintentar" onPress={() => refresh()} />
             </>}
             {tab === "requests" && !!queueError && <>
               <FormError text={queueError} />
-              <GhostButton label="Reintentar" onPress={refresh} />
+              <GhostButton label="Reintentar" onPress={() => refresh()} />
             </>}
             {!!message && <Note>{message}</Note>}
             {tab === "requests" ? (
-              queue && checkedVisit?.number === visit.number ? (
+              queue ? (
                 <PortfolioRequests
                   data={queue}
                   blocked={queueBusy || !!queueError || refreshing || !!error}
                   session={session}
                   end={onEnd}
                   slug={slug}
-                  initial={!attempt ? review : null}
+                  initial={initial}
                   done={done}
                 />
               ) : queueError ? null : <ActivityIndicator />
@@ -493,7 +532,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
       )}
     </>
   );
-}
+});
 const st = StyleSheet.create({
   fill: { flex: 1 },
   tabs: { paddingHorizontal: 14, paddingTop: 12 },

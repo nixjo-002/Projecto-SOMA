@@ -9,10 +9,20 @@ const Visit = createContext({
   finish: () => {},
 });
 
+// Los lectores reciben cada visita. Las vistas memorizadas solo necesitan la
+// función estable de retención y los datos que realmente presentan.
+export function useGroupVisit() {
+  return useContext(Visit);
+}
+
+export function useGroupRetention(keep: (allowed: boolean) => void, allowed: boolean) {
+  useLayoutEffect(() => keep(allowed), [keep, allowed]);
+}
+
 // Solo la lista principal puede sobrevivir al cambio de pestaña.
 export function useGroupTab(allowed: boolean) {
-  const visit = useContext(Visit);
-  useLayoutEffect(() => visit.keep(allowed), [visit, allowed]);
+  const visit = useGroupVisit();
+  useGroupRetention(visit.keep, allowed);
   return visit;
 }
 
@@ -63,7 +73,7 @@ export function GroupTab({ children, cash = false, warm = false }: { children: R
     <Content>
       {active && (
         <Visit.Provider value={visit}>
-          <View style={styles.body} pointerEvents={checking ? "none" : "auto"}
+          <View collapsable={false} style={styles.body} pointerEvents={checking ? "none" : "auto"}
             accessibilityElementsHidden={checking} importantForAccessibility={checking ? "no-hide-descendants" : "auto"}>
             {children}
           </View>
@@ -73,9 +83,10 @@ export function GroupTab({ children, cash = false, warm = false }: { children: R
     </Content>
   );
   if (!cash && !warm) return <Activity mode={active ? "visible" : "hidden"}>{content}</Activity>;
-  // Mantener el tamaño evita reconstruir las listas virtualizadas en cada visita.
+  // Conserva tanto la geometría como el contenedor nativo que bloquea los toques.
+  // Si se aplana al desbloquear, Android debe cambiar de padre todas sus vistas.
   return (
-    <View collapsable={false} style={active ? styles.body : styles.hidden}
+    <View collapsable={false} style={active ? StyleSheet.absoluteFill : styles.hidden}
       pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
       {content}
