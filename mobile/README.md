@@ -4,6 +4,28 @@ Aplicación React Native con Expo para Android. Socios y administradores usan pa
 
 Ver [arquitectura y navegación](../docs/app-nativa.md).
 
+## Flujo de trabajo
+
+| Objetivo | Procedimiento | Resultado |
+|---|---|---|
+| Desarrollo | [Copia local](../docs/copia-local.md) con Node 22 y Metro | SOMA local, paquete independiente |
+| Descarga directa | `npm run build:android` | APK ARM y manifiesto en `release/` |
+| Google Play | `npm run build:play` | AAB, manifiesto y mapa R8 privado en `release/play/` |
+
+Consulta la versión del checkout desde `mobile/` con
+`node -p 'const {version,android}=require("./app.json").expo; [version,android.versionCode]'`.
+Comprueba el canal directo en `/api/mobile-release` y cada pista en Play Console.
+La preparación de [0.11.2 (26)](play/REVISION.md) incluye pruebas de actualización desde 0.11.1 (25).
+CI ejecuta lint, typecheck, pruebas y exportación web. Las entregas se publican aparte.
+
+Para Play revisa [firma, bundletool y verificaciones](GOOGLE_DISTRIBUTION.md).
+El proceso usa una copia temporal y sustituye el instalador directo por las actualizaciones de Play.
+Configura `SOMA_GOOGLE_SERVICES` con la ruta absoluta del cliente Firebase de producción
+para los avisos. La credencial de servidor pertenece exclusivamente al backend.
+Para el emulador consulta [avisos locales](../docs/avisos-moviles.md).
+
+## Historial de entregas
+
 ## 0.6.0 — perfil y efectivo (publicada el 2026-12-17)
 
 - **Perfil** (`socio/perfil`, [docs/perfil.md](../docs/perfil.md)): avatar, apodo, correo, WhatsApp con código y solicitudes de cambio de datos.
@@ -58,13 +80,13 @@ APK firmada para Android 7.0 o posterior y ARM de 32 y 64 bits: 58 002 638 bytes
 
 **Firma nueva.** La clave de 0.1.0–0.3.2 se perdió al reinstalar la PC de desarrollo sin copia. 0.3.3 usa una clave nueva (certificado `6bfc639f…94acb4`, ver [GOOGLE_DISTRIBUTION.md](GOOGLE_DISTRIBUTION.md)), así que Android no la instala encima de una versión anterior: hay que **desinstalar SOMA y luego instalar** desde [bancasoma.online/descargar](https://bancasoma.online/descargar). Las versiones siguientes vuelven a actualizarse desde la app con Menú → Actualizar aplicación, siempre que se firmen con esta misma clave.
 
-El historial y alcance completo están en [GUIA_DE_TRABAJO.md](../GUIA_DE_TRABAJO.md#aplicación-móvil-2026-10-01).
+El historial y alcance completo están en [GUIA_DE_TRABAJO.md](../GUIA_DE_TRABAJO.md#aplicación-móvil).
 
 ## Actualizaciones y registro ante Google
 
 La versión 0.1.1 incorpora búsqueda automática y manual de versiones, novedades, descarga oficial y aplazamiento de 24 horas. La comprobación usa el código real de la APK instalada, nunca ofrece versiones anteriores y no envía credenciales al endpoint público. No bloquea el acceso si falla la conexión.
 
-Registro externo, huella del certificado y límites de Play Protect: [GOOGLE_DISTRIBUTION.md](GOOGLE_DISTRIBUTION.md). La verificación de identidad del desarrollador sigue pendiente en la cuenta de Google del titular.
+Registro externo, huella del certificado y límites de Play Protect: [GOOGLE_DISTRIBUTION.md](GOOGLE_DISTRIBUTION.md). Consulta el estado de verificación en la cuenta del titular.
 
 ## Desarrollo
 
@@ -91,9 +113,12 @@ Configurar en el entorno, desde un gestor de secretos o archivo privado fuera de
 - `SOMA_ANDROID_STORE_PASSWORD`, `SOMA_ANDROID_KEY_PASSWORD`, `SOMA_ANDROID_KEY_ALIAS`.
 
 ```bash
-source ../Vital/android-firma/signing.env   # desde mobile/
+# Desde mobile/ en un checkout normal o un worktree vinculado
+principal="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+source "$principal/Vital/android-firma/signing.env"
+unset SOMA_VARIANT EXPO_PUBLIC_API_URL
 export JAVA_HOME=~/.local/opt/jdk21 ANDROID_HOME=~/.local/opt/android-sdk
-export PATH=~/.local/opt/node22/bin:$JAVA_HOME/bin:$PATH
+export PATH="$JAVA_HOME/bin:$PATH"  # usar Node 22
 npm run build:android
 ```
 
@@ -122,7 +147,7 @@ La página `/descargar` solo muestra el botón cuando existe un instalador compl
 
 En el servidor de producción, los archivos se publican en `/var/lib/soma/receipts/mobile-releases`, montado en el backend como `/app/storage/receipts/mobile-releases`. El autodeploy por push a `dev` actualiza backend y frontend; **no genera ni publica un APK nuevo**. Cada entrega móvil requiere ejecutar la compilación firmada y completar la publicación anterior por separado.
 
-## Próximas entregas
+## Pendientes históricos de las primeras entregas
 
 Los cobros, comprobantes y gestión personal requieren flujos nativos propios si se quiere prescindir de los paneles web integrados. Faltan notificaciones push y validar archivos y operaciones administrativas en un Android físico. iOS está preparado en la configuración, pero esta entrega no incluye una aplicación firmada para iPhone.
 

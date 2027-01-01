@@ -22,8 +22,7 @@ Contenido de `Vital/`:
 - `SECRETS_VAULT.md`: todas las credenciales. La más importante es la **clave de restic**: sin ella
   los respaldos no se pueden abrir.
 - `ssh/id_ed25519` (+ `.pub`): la llave que entra al VPS. El servidor no acepta contraseña.
-- `android-firma/`: `soma-release.jks` + `signing.env`. Solo hace falta para compilar un APK; hoy
-  los socios usan la web instalable.
+- `android-firma/`: `soma-release.jks` + `signing.env`. Firma de APK directa y AAB de Play.
 - `claude-vps/`: copia de los scripts personales de Claude en el VPS (no son parte de SOMA).
 
 Mantén las rutas iguales (`~/Escritorio/SOMA`): `backend/.env` y la memoria de Claude usan esa
@@ -46,8 +45,7 @@ Solo para tareas puntuales:
   `edge-tts` y `numpy`.
 - **Iconos de la app** (`frontend/public/icons/`): `rsvg-convert`.
 - **APK Android**: JDK 21, Node 22 y el SDK de Android en `~/.local/opt/`
-  (`jdk21`, `node22`, `android-sdk`). Ver [mobile/README.md](../mobile/README.md). Hoy no se
-  publican APK nuevas.
+  (`jdk21`, `node22`, `android-sdk`). Ver [mobile/README.md](../mobile/README.md). Para Play añade bundletool según [la guía de distribución](../mobile/GOOGLE_DISTRIBUTION.md).
 
 ## 3. Llave SSH y acceso al servidor
 
@@ -68,7 +66,7 @@ Los paneles (Dokploy, n8n, Evolution) solo se abren por el túnel SSH de la secc
 
 ```bash
 cd ~/Escritorio
-git clone git@github.com:nandrevi35-cell/Projecto-SOMA.git SOMA
+git clone git@github.com:nixjo-002/Projecto-SOMA.git SOMA
 cd SOMA
 # copiar aquí la carpeta Vital/ de tu respaldo
 npm run install:all          # raíz + frontend + backend
@@ -79,7 +77,14 @@ exportaciones de n8n ni PDF con la cuenta del grupo; el `.gitignore` ya los excl
 
 La rama de trabajo es `dev`. Lo que llega a `dev` se despliega solo a producción (GUIA → "Despliegue").
 
-## 5. Base de datos local
+Restringe el acceso con `chmod 600 Vital/SECRETS_VAULT.md`. Conserva una única
+carpeta Vital en el checkout principal. Instala las dependencias de cada worktree
+por separado, incluido `npm ci --prefix mobile` con Node 22.
+
+## 5. Base de datos local para desarrollo web habitual
+
+Para la app Android sigue [la copia local](copia-local.md). Usa Postgres portátil
+en 5433 y perfiles independientes del entorno Docker que se describe a continuación.
 
 Postgres 15 en Docker, escuchando solo en `127.0.0.1`. Usuario, contraseña y nombre de base los
 eliges tú, y deben coincidir con tu `backend/.env`:
@@ -109,8 +114,7 @@ La base queda vacía. Para tener datos:
 
 - `npx ts-node -T scripts/seed-capital-demo.ts` con `DEMO_PASSWORD_HASH` crea un grupo de demostración con bolsas de capital.
 - Una copia de producción con personas anonimizadas: `scripts/staging-refresh.sh`
-  ([docs/entorno-de-pruebas.md](entorno-de-pruebas.md)). Nunca restaures un volcado de producción
-  sin anonimizar en esta PC.
+  ([docs/entorno-de-pruebas.md](entorno-de-pruebas.md)). La copia móvil privada tiene un procedimiento independiente en [copia-local.md](copia-local.md).
 
 ## 6. Levantar la app
 

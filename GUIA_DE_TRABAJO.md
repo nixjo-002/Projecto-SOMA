@@ -118,7 +118,7 @@ Desde la app de Claude en el teléfono (pestaña Code → entorno **SOMA-VPS**) 
 
 No se usa la GitHub App de Dokploy: necesita un webhook entrante, y en el VPS el panel de Dokploy no está expuesto a internet (solo SSH). Lo reemplaza el job **`deploy`** de `.github/workflows/ci.yml`, que corre en un **runner self-hosted de GitHub Actions instalado en el propio servidor** (runner `soma-contabo` con la etiqueta `soma-local` que pide el job; servicio systemd `actions.runner.nandrevi35-cell-Projecto-SOMA.soma-contabo`, corre como `nixjo` en `~/actions-runner`, arranca con el equipo). El runner del servidor de casa (`soma-local`) sigue registrado pero sin conexión. El runner se conecta saliente a GitHub, recibe el job y llama a los webhooks de despliegue de Dokploy (secrets del repo `DOKPLOY_WEBHOOK_BACKEND` / `DOKPLOY_WEBHOOK_FRONTEND`).
 
-Diferencia importante respecto al VPS: el job tiene `needs: [backend, frontend]`, así que **un CI rojo ya no despliega**. El job `mobile` no bloquea el despliegue.
+El job requiere que pasen `backend`, `backend-db` y `frontend`. El job `mobile` no bloquea el despliegue.
 
 **Flujo acordado con el usuario:** al terminar cada trabajo y sus verificaciones, crear commits enfocados y hacer push a `origin dev` sin volver a pedir confirmación. Añadir únicamente los archivos de ese trabajo, conservar cambios ajenos y comprobar CI y el autodespliegue. Informar cualquier bloqueo o fallo; un push exitoso por sí solo no acredita que el despliegue haya terminado.
 
@@ -127,7 +127,7 @@ Desde noviembre de 2026 casi todo el trabajo llega por **ramas `claude/<tema>` c
 ```bash
 git add <archivos-del-trabajo>
 git commit -m "<tipo>(<alcance>): <descripción>"
-git push origin dev
+git push origin HEAD:dev  # desde la rama validada, con origin/dev como ancestro
 gh run watch          # CI + job "Deploy (VPS)"
 ```
 
@@ -263,7 +263,7 @@ sudo docker exec n8n n8n export:workflow --id=<id> --output=/tmp/backup.json
 
 ---
 
-## 📅 5. Estado actual (2026-12-06)
+## 📅 5. Estado histórico (2026-12-06)
 
 - **Videos tutoriales en el servidor:** «Pide un préstamo» se ve en `https://bancasoma.online/ayuda/prestamo` y es el enlace que SOMA manda a quien pide un préstamo por WhatsApp. El archivo **no está en el repo**: vive en `/var/lib/soma/receipts/tutorials/prestamo.mp4` (y su portada `prestamo.jpg`), dentro del volumen del backend (`TUTORIALS_PATH`, por defecto `RECEIPTS_STORAGE_PATH/tutorials`). Para reemplazarlo: subir el archivo nuevo con el mismo nombre (pasos en [docs/tutorial-video/README.md](docs/tutorial-video/README.md)) y subir el `?v=` de `frontend/src/app/ayuda/prestamo/page.tsx`, porque Cloudflare guarda el mp4 en caché una hora.
 
@@ -293,13 +293,28 @@ sudo docker exec n8n n8n export:workflow --id=<id> --output=/tmp/backup.json
 **Última actualización:** 2026-12-06 (noche) — revisión de la mensajería automática por SSH: estado del grupo 2027, los tres parches de n8n aplicados y plan de rotación de secretos. Antes, 2026-12-06 (tarde) — auditoría de seguridad (#97–#99: Next 16.4.6, límites de acceso, CSP, pausa por intentos fallidos), solicitudes de préstamo con historial, pedidos por WhatsApp y video tutorial en el servidor (#100–#102); migraciones 79/79. Antes, el mismo día: revisión general: Claude en el VPS, webhooks y parches de n8n, migraciones (75/75) y su numeración, flujo por PR, PWA en lugar del APK, estado actual y guía para una PC nueva. Los datos de producción vienen de las sesiones que aplicaron cada cambio; esta revisión no entró al servidor. Anteriores: 2026-11-09 — mudanza al VPS de Contabo (`45.81.4.48`): sección 1 reescrita, accesos por SSH y túnel SSH, runner `soma-contabo`, firewall `DOCKER-USER`; verificado por SSH contra el VPS. Anteriores: 2026-10-23 — secciones 1–4 reescritas para el servidor local (`192.168.1.9`), despliegue por runner self-hosted, contenedores con nombre fijo en `/opt/soma`, túnel `bancasoma.online`; verificado por SSH contra el servidor. Anteriores: SOMA Android 0.3.1 (2026-10-01); ciclo enero–diciembre por grupo y migración `cycle_year` (2026-09-27); healthcheck `start-first`+`rollback`, pipeline de recibos y `npm run migrate:up:prod` (2026-08-03).
 
 
-## Aplicación móvil (2026-10-01)
+## Aplicación móvil
 
-> **Desde el 2026-12-17 la app se trabaja en la PC y se publica en una versión grande** (decisión del usuario: nada de actualizaciones pequeñas a los socios). Lo nuevo se acumula en el PR #176 sin fusionar (fusionar a `dev` despliega la web sola).
->
-> - **Emulador:** `SOMA_Pixel7` (Android 15, x86_64, KVM), en `~/.local/opt/android-sdk`. La APK publicada solo trae ARM y en el emulador se cierra (`libreactnative.so`); para probarla ahí se compila una copia x86_64 que no se publica.
-> - **Copia local de SOMA:** Postgres 15 portátil, backend, web y la app «SOMA local» (otro paquete, convive con la de producción), con datos de prueba y sin WhatsApp. Cómo arrancarla, cuentas y puertos: [docs/copia-local.md](docs/copia-local.md); script `scripts/copia-local.sh`.
+La PWA convive con Android. Socios y administradores usan pantallas nativas.
+El servidor conserva los permisos y cálculos financieros. Consulta la
+[arquitectura](docs/app-nativa.md) y los [avisos móviles](docs/avisos-moviles.md).
 
+- **Desarrollo**. Trabaja en el worktree de la tarea con [SOMA local](docs/copia-local.md)
+  y el emulador `SOMA_Pixel7`. El paquete `site.bancasoma.app.local` convive con producción.
+  Conserva `Vital/` en la raíz principal y restringe el vault a su dueño con permisos 600.
+- **Versión**. Consulta `mobile/app.json` y `mobile/package.json`. La revisión
+  [0.11.2 (26)](mobile/play/REVISION.md) corresponde al código preparado para Play.
+  Comprueba por separado la versión disponible en cada pista de Play Console y la
+  que informa `/api/mobile-release` para descarga directa.
+- **Entrega**. Desde `mobile/`, `npm run build:android` genera la APK ARM de descarga
+  directa y `npm run build:play` genera el AAB para Google Play. Sigue la
+  [guía móvil](mobile/README.md) y la [guía de distribución](mobile/GOOGLE_DISTRIBUTION.md).
+  La entrega a socios se coordina por separado. El despliegue de `dev` solo actualiza web y API.
+
+### Historial de Android
+
+Las siguientes entradas describen entregas anteriores. Sus referencias a versiones,
+pendientes y canales de distribución corresponden a las fechas indicadas.
 
 > **Retomada el 2026-12-13.** Del 2026-11-24 al 2026-12-13 la app quedó reemplazada por la web instalable (PWA). El usuario revisó esa decisión y ahora la app **convive con la PWA**: es una opción más, y la PWA sigue siendo la vía principal. La app **envuelve la web**: el socio ve dentro de ella el mismo panel que en el navegador. Es solo para Android y el APK se publica a mano, sin Play Store.
 >
@@ -369,9 +384,9 @@ SHA-256 `e7d5027a…03e88b`, 57 602 550 bytes. Se publicó con aprobación del u
 - **Verificado:** pruebas, lint, tipos y exportación web de la app. La entrega de sesión al panel del socio se probó en el navegador contra el backend simulado del tutorial.
 - **Publicada el 2026-12-14** sin una prueba previa en un teléfono físico, por decisión del usuario. Falta revisarla en un Android real: ingreso, panel, activación, teclado y tecla Atrás.
 
-### Versión publicada
+### Publicación histórica de 0.4.1
 
-La última versión Android publicada es la 0.4.1. Se ofrece en `/descargar`, debajo de la PWA. Quien tiene la 0.3.3 la recibe con el aviso de actualización de la app, porque comparten firma. Quien tenga la 0.3.2 o una anterior debe desinstalarla e instalar la nueva a mano (ver el aviso de arriba).
+La versión Android de esta entrega fue la 0.4.1. Se ofrece en `/descargar`, debajo de la PWA. Quien tiene la 0.3.3 la recibe con el aviso de actualización de la app, porque comparten firma. Quien tenga la 0.3.2 o una anterior debe desinstalarla e instalar la nueva a mano (ver el aviso de arriba).
 
 | Dato | Valor |
 | --- | --- |

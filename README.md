@@ -31,12 +31,17 @@ Cada grupo dura un ciclo de enero a diciembre. Los socios ahorran una cuota mens
 |---|---|
 | `backend/` | API en NestJS (TypeScript), SQL directo con `pg` sobre PostgreSQL y migraciones con `node-pg-migrate`. |
 | `frontend/` | Next.js 16 (App Router) y Tailwind CSS v4: panel de administración, panel del socio y app web instalable (PWA). |
-| `mobile/` | App Android en Expo / React Native. Se compila y se publica a mano. |
+| `mobile/` | App Android en Expo / React Native. APK directa y AAB para Google Play. |
 | `shared/` | Vectores de prueba que el backend y el frontend deben reproducir igual: multas y redondeo de dinero. |
 | `docs/` | Especificación de cada función y guías de operación. |
 | `scripts/` | Scripts del servidor: respaldo, monitor y otros. |
 
 ## Desarrollo local
+
+Para Android sigue [la copia local](docs/copia-local.md) y [la guía móvil](mobile/README.md).
+Usa Node 22 para móvil. La copia usa web 3010, API 3011, Postgres 5433 y Metro 8081.
+
+### Web y API habituales (3000 y 3001)
 
 Requisitos:
 - Node 24;
@@ -62,7 +67,7 @@ El CI (`.github/workflows/ci.yml`) corre en cada push o PR a `dev`:
 - el trinquete de lint;
 - las verificaciones de la app móvil.
 
-Con todo en verde, despliega.
+Un push a `dev` despliega web y API si pasan backend, backend-db y frontend. El trabajo móvil es independiente. CI no publica APK ni AAB.
 
 ## Documentación
 

@@ -1,6 +1,6 @@
 # Distribución Android de SOMA
 
-La APK se distribuye desde https://bancasoma.online/descargar. Firmar una APK no equivale a que Google haya verificado la identidad de su desarrollador. No se ha completado esa verificación para SOMA.
+La APK se distribuye desde https://bancasoma.online/descargar. Firmar una APK no equivale a que Google haya verificado la identidad de su desarrollador. Verificar su estado en la consola del titular. Para el AAB consultar la sección de Google Play y [las comprobaciones por versión](play/REVISION.md).
 
 ## Datos públicos para registrar la aplicación
 
