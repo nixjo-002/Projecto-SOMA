@@ -32,3 +32,12 @@ Para la prueba interna, actualizar desde la 0.11.0 (24) sin borrar datos. Usar u
 - En Caja, abrir el detalle de un movimiento y actualizar los saldos. Volver a Reportes y contrastar el total del mismo período.
 - En Préstamos, alternar entre cuotas y solicitudes, abrir un detalle y volver a la lista. Revisar también la búsqueda con el teclado abierto.
 - Si la cuenta tiene Mi negocio, alternar entre ventas e inventario, buscar un producto y verificar los datos al regresar.
+
+## Versión 0.11.2 (26)
+
+En la pista interna, actualizar desde 0.11.1 (25) conservando las cuentas vinculadas.
+
+- Probar con cuenta de socio, administrador de grupo y administrador de SOMA. Cambiar de grupo durante una carga lenta y verificar que los datos correspondan al grupo abierto.
+- Alternar entre Caja, Préstamos y Reportes. Buscar un socio, limpiar la consulta y comprobar las cuotas y los totales tras actualizar.
+- En un grupo con libros de capital, recorrer las metas de intereses y abrir sugerencias. Revisar los retiros pendientes y el historial al cargar otra página.
+- Volver a Movimientos y Agenda en Finanzas. Comprobar el orden de los productos publicados en Mi negocio y la recepción de notificaciones con la aplicación cerrada.
