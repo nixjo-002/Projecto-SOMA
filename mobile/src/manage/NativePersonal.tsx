@@ -21,7 +21,7 @@ import {
 import { todayEcuador, requestId, shiftPeriod } from "../member/finance/input";
 import { FinanceDialog, type Dialog } from "../member/finance/forms";
 import { FinanceNav, financeTabs } from "../member/finance/FinanceNav";
-import MemberFinance, { PendingMonth, ALL_MOVES, type FinanceRow, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
+import MemberFinance, { PendingMonth, ALL_MOVES, type FinanceTab, type MoveFilter } from "../member/MemberFinance";
 import type { MyFinance } from "../member/finance/types";
 import { personalPanel, personalRoot, type InterestDetails } from "./personal";
 import { PersonalInterest } from "./PersonalInterest";
@@ -130,7 +130,7 @@ export function PersonalDetail(props: Props & { id: string }) {
   // PersonalDetail se monta por sesión y titular. No conservar importes entre meses.
   const [header, remember] = useState<{ name: string; cash: boolean }>();
   const root = personalRoot + "/" + props.id;
-  const { data, refresh, loading, pulling, afterSave, feedback, blocked, denied } = useAccountData<Dashboard>(props, root + "?month=" + month);
+  const { data, refresh, loading, pulling, afterSave, feedback, blocked, previewing, denied } = useAccountData<Dashboard>(props, root + "?month=" + month);
   const { orders } = useTabPreferences();
   const [first] = ordered(
     financeTabs.map((item) => item.id),
@@ -142,7 +142,6 @@ export function PersonalDetail(props: Props & { id: string }) {
   const [moves, filter] = useState<MoveFilter>(ALL_MOVES);
   const [dialog, open] = useState<Dialog | null>(null);
   const [notice, tell] = useState("");
-  const scroll = useRef<FlatList<FinanceRow>>(null);
   const positions = useMemo(() => createListMemory(JSON.stringify([props.id, props.session.sessionId, month])), [month, props.session.sessionId, props.id]);
   const position = useListPosition(tab === "movements" ? tab + "-" + account : tab, positions);
   const lock = useRef(false);
@@ -232,7 +231,9 @@ export function PersonalDetail(props: Props & { id: string }) {
         {blocked && (
           <View style={{ paddingHorizontal: 18, paddingVertical: 8, backgroundColor: brand.goldWash }}>
             <Text accessibilityLiveRegion="polite" style={s.label}>
-              {feedback ? "Cambio guardado. Falta actualizar el saldo." : "Cambio guardado. Actualizando el saldo…"}
+              {previewing
+                ? (feedback ? "No se pudo verificar el saldo." : "Actualizando el saldo…")
+                : (feedback ? "Cambio guardado. Falta actualizar el saldo." : "Cambio guardado. Actualizando el saldo…")}
             </Text>
             {feedback && <GhostButton label="Actualizar saldo" onPress={refresh} />}
           </View>
@@ -242,7 +243,6 @@ export function PersonalDetail(props: Props & { id: string }) {
         <MemberFinance
           position={position}
           refreshing={pulling}
-          scrollRef={scroll}
           onRefresh={() => {
             tell("");
             refresh();

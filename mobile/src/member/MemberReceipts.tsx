@@ -1,3 +1,5 @@
+import { reuseReceipts } from "./groupVisits";
+import { GroupAccount } from "./useMemberGroup";
 import { ReceiptList, ReceiptRow } from "./PaymentDetails";
 import { feedback, SomaMascot } from "../components/SomaMascot";
 import { confirmedPayment, matchingGroups, matchingReceipt, receiptStatus, receiptChanges, type Receipt } from "./receiptStatus";
@@ -222,6 +224,7 @@ export function MemberReceipts({ data, refresh, refreshRef }: ReceiptProps) {
 
 function ReceiptPanel({ data, refresh, refreshRef, requested }: ReceiptProps & { requested?: string }) {
   const { session } = useSession();
+  const { visits } = React.useContext(GroupAccount);
   const [loaded, setLoaded] = useState(false);
   const [uri, setUri] = useState("");
   const [select, setSelect] = useState(false);
@@ -238,11 +241,13 @@ function ReceiptPanel({ data, refresh, refreshRef, requested }: ReceiptProps & {
   const [bank, setBank] = useState(false);
   const path = "member/receipts/" + data.group.id +
     (requested ? "?receipt=" + encodeURIComponent(requested) : "");
-  const load = useCallback(async (withGroup = false) => {
+  const load = useCallback(async (withGroup = false, returning = false) => {
     if (!session || session.offline) return;
     const id = ++generation.current;
     try {
-      const next = matchingReceipt(await api<Receipt[]>(path, session), requested);
+      const read = () => api<Receipt[]>(path, session);
+      const reuse = returning && !requested && reuseReceipts(visits?.peek<Receipt[]>(path, session));
+      const next = matchingReceipt(await (visits ? visits.read(path, session, reuse, read) : read()), requested);
       if (id !== generation.current) return;
       const changes = receiptChanges(previous.current, next);
       if (changes.notice && confirmedPayment(changes.notice) &&
@@ -262,7 +267,7 @@ function ReceiptPanel({ data, refresh, refreshRef, requested }: ReceiptProps & {
       }
       setError("No se pudo actualizar el estado de los comprobantes.");
     }
-  }, [path, requested, session]);
+  }, [path, requested, session, visits]);
   // El gesto de Pagos ya consulta el grupo. El sondeo automático solo lo hace si cambió un abono.
   const checkReceipts = useCallback(() => {
     checks.current = 0;
@@ -276,7 +281,7 @@ function ReceiptPanel({ data, refresh, refreshRef, requested }: ReceiptProps & {
   useFocusEffect(
     useCallback(() => {
       checks.current = 0;
-      void load();
+      void load(false, true);
       const subscription = AppState.addEventListener("change", (state) => {
         if (
           state === "active" &&

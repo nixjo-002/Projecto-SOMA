@@ -30,3 +30,25 @@ it("una respuesta tardía nunca reemplaza a una cuenta nueva", async () => {
   await expect(old).rejects.toThrow("vigente");
   expect(visits.peek("list", next)).toBe(20);
 });
+
+it("mantiene una vista durante una lectura lenta sin confirmar saldos vencidos", async () => {
+  vi.useFakeTimers();
+  try {
+    const cache = createVisitCache();
+    await cache.read("month", session, true, async () => 120);
+    vi.advanceTimersByTime(60_000);
+    let finish!: (balance: number) => void;
+    const read = vi.fn(() => new Promise<number>(resolve => { finish = resolve; }));
+    const update = cache.read("month", session, true, read);
+    expect(cache.preview("month", session)).toBe(120);
+    expect(cache.preview("month", { ...session })).toBeUndefined();
+    expect(cache.peek("month", session)).toBeUndefined();
+    expect(cache.read("month", session, true, read)).toBe(update);
+    finish(95);
+    expect(await update).toBe(95);
+    expect(cache.peek("month", session)).toBe(95);
+    expect(read).toHaveBeenCalledOnce();
+    await expect(cache.read("month", session, false, async () => { throw Error("403"); })).rejects.toThrow();
+    expect(cache.preview("month", session)).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});

@@ -1,6 +1,7 @@
+import { createListMemory, useListPosition } from "../components/listMemory";
 import { currentRevision } from "../offline/freshness";
 import { accessLost } from "./usePanelRead";
-import { useGroupRetention, useGroupVisit } from "./GroupTab";
+import { useGroupRetention, useGroupRows, useGroupVisit } from "./GroupTab";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { TabReads } from "./tabReads";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
@@ -57,10 +58,10 @@ type Tab = "month" | "entries" | "year";
 type Panel = ReportScreen | "fines" | "management" | "history" | "ledger" | Operation;
 type Props = { slug: string; session: Session; end: () => void; navigate: (path: string) => void };
 export function NativeReports({ slug, session, end, navigate }: Props) {
-  const { read, peek } = useContext(TabReads);
+  const { read, preview } = useContext(TabReads);
   const [onEnd] = useState(() => end);
   const path = "manage/groups/" + slug + "/reports/";
-  const [data, set] = useState<Report | undefined>(() => peek<Report>(path + "summary", session));
+  const [data, set] = useState<Report | undefined>(() => preview<Report>(path + "summary", session));
   const [busy, wait] = useState(!data);
   const [error, fail] = useState("");
   const [version, retry] = useState(0);
@@ -75,6 +76,7 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     return () => sub.remove();
   }, [visit]);
   useEffect(() => {
+    if (visit.preparing) return;
     let live = true;
     read<Report>(path + "summary", session)
       .then((r) => {
@@ -101,13 +103,14 @@ export function NativeReports({ slug, session, end, navigate }: Props) {
     retry(i => i + 1);
   }, []);
   return (
-    <ReportView session={session} slug={slug} end={onEnd} keep={visit.keep} openCloseout={openCloseout}
+    <ReportView session={session} slug={slug} end={onEnd} keep={visit.keep} pauseOnScroll={visit.pauseOnScroll} openCloseout={openCloseout}
       data={data} busy={busy} error={error} version={version} refreshData={refreshData} />
   );
 }
 
 type ReportViewProps = Omit<Props, "navigate"> & {
   keep: (allowed: boolean) => void;
+  pauseOnScroll: () => void;
   openCloseout: () => void;
   data?: Report;
   busy: boolean;
@@ -116,12 +119,22 @@ type ReportViewProps = Omit<Props, "navigate"> & {
   refreshData: (pull: boolean) => void;
 };
 
+function Charges({ children }: { children: React.ReactNode }) {
+  return useGroupRows() ? children : null;
+}
+
+function LowerReport({ children }: { children: React.ReactNode }) {
+  return useGroupVisit().preparing ? null : <AfterFirstFrame>{children}</AfterFirstFrame>;
+}
+
 const ReportView = memo(function ReportView({
-  session, slug, end: onEnd, keep, openCloseout, data, busy, error, version, refreshData,
+  session, slug, end: onEnd, keep, pauseOnScroll, openCloseout, data, busy, error, version, refreshData,
 }: ReportViewProps) {
   const path = "manage/groups/" + slug + "/reports/";
   const [tab, choose] = useState<Tab>("month");
   const [month, pick] = useState<number>();
+  const positions = useMemo(() => createListMemory(JSON.stringify([session.sessionId, slug])), [session.sessionId, slug]);
+  const position = useListPosition(tab, positions);
   const [message, notify] = useState("");
   const [panel, show] = useState<Panel>();
   const [member, open] = useState<{ id: string; tab: "loans" | "history"; name: string }>();
@@ -186,6 +199,8 @@ const ReportView = memo(function ReportView({
       </View>
       <ScrollView
         key={tab}
+        {...position}
+        onScroll={event => { position.onScroll(event); pauseOnScroll(); }}
         contentContainerStyle={st.body}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={() => refresh(true)} />}
       >
@@ -233,7 +248,7 @@ const ReportView = memo(function ReportView({
           </Row>
         )}
         {tab !== "entries" && (
-          <>
+          <Charges>
             <Card style={st.gap}>
               <Text style={s.label}>{annual ? "Cargos del año" : "Cargos del mes"}</Text>
               {!summary.billed ? (
@@ -286,9 +301,9 @@ const ReportView = memo(function ReportView({
             {summary.penalty > 0 && (
               <Action label="Multas cobradas" value={dollars(summary.penalty)} onPress={() => show("fines")} />
             )}
-          </>
+          </Charges>
         )}
-        <AfterFirstFrame>
+        <LowerReport>
           <Card style={st.gap}>
             <Text style={s.label}>Caja por fecha de movimiento</Text>
             <Amount label="Saldo inicial" value={summary.opening} />
@@ -341,7 +356,7 @@ const ReportView = memo(function ReportView({
               />
             </>
           )}
-        </AfterFirstFrame>
+        </LowerReport>
       </ScrollView>
       {panel === "management" && admin && (
         <Sheet visible listBody fullHeight title="Gestión" subtitle={annual ? period : periodName(period)} onClose={close}>
@@ -479,6 +494,7 @@ const ReportView = memo(function ReportView({
                 pay(id);
               }}
               onReversed={() => {
+                openedAt.current = currentRevision();
                 open(undefined);
                 refresh();
               }}

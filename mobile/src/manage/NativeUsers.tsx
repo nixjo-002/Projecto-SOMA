@@ -1,5 +1,5 @@
 import { useListField, useListPosition } from "../components/listMemory";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import { Card, s, Row, Divider, Eyebrow } from "../member/ui";
 import { Chips, Sheet, TextBox, GhostButton, PrimaryButton, Note, Field } from "../member/finance/kit";
@@ -28,7 +28,10 @@ export function NativeUsers(props: Access) {
   const [notice, tell] = useState("");
   const people = directory.data ?? [];
   const requests = petitions.data ?? [];
-  const batch = people.filter((u) => selected.includes(u.id));
+  const [requestLimit, moreRequests] = useState(8);
+  const names = useMemo(() => new Map(directory.data?.map(u => [u.id, u.name])), [directory.data]);
+  const ids = useMemo(() => new Set(selected), [selected]);
+  const batch = ids.size ? people.filter(u => ids.has(u.id)) : [];
   const rows = filterAccounts(people, query, tab);
   function reset() {
     mode(false);
@@ -54,18 +57,23 @@ export function NativeUsers(props: Access) {
           <View style={{ gap: 12, paddingBottom: 12 }}>
             {!!notice && <Note>{notice}</Note>}
             {petitions.loading}
-            {!!requests.length && !multi && (
+            <TextBox value={query} onChangeText={search} placeholder="Nombre, cédula, teléfono o grupo" />
+            {!!requests.length && !multi && !query.trim() && (
               <Card>
                 <Eyebrow>Solicitudes · {requests.length}</Eyebrow>
-                {requests.map((r) => (
+                {requests.slice(0, requestLimit).map((r) => (
                   <Option
                     key={r.id}
-                    title={people.find((x) => x.id === r.userId)?.name || r.name || "Solicitud"}
+                    title={names.get(r.userId) || r.name || "Solicitud"}
                     sub={r.title}
                     icon={r.closure ? "person-remove-outline" : "create-outline"}
                     onPress={() => !petitions.blocked && open({ request: r })}
                   />
                 ))}
+                {requests.length > requestLimit && (
+                  <GhostButton label={"Ver más solicitudes · " + requestLimit + " de " + requests.length}
+                    onPress={() => moreRequests(n => n + 8)} />
+                )}
               </Card>
             )}
             <Row>
@@ -75,7 +83,6 @@ export function NativeUsers(props: Access) {
                 onPress={() => (multi ? reset() : mode(true))}
               />
             </Row>
-            <TextBox value={query} onChangeText={search} placeholder="Nombre, cédula, teléfono o grupo" />
             <Chips
               items={[
                 { key: "all", label: "Todas" },
@@ -106,7 +113,7 @@ export function NativeUsers(props: Access) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              checked={multi ? selected.includes(u.id) : undefined}
+              checked={multi ? ids.has(u.id) : undefined}
               onPress={() => !directory.blocked && (multi ? choose(toggle(selected, u.id)) : open({ person: u }))}
             />
           </View>

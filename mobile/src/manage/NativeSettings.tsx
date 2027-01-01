@@ -137,16 +137,16 @@ function ChangeList({ rows }: { rows: History[] }) {
   );
 }
 export function NativeSettings({ route, slug, session, navigate, end }: Props) {
-  const { read, peek } = useContext(TabReads);
+  const { read, peek, preview } = useContext(TabReads);
   const [finish] = useState(() => end);
   const path = "manage/groups/" + slug + "/settings/";
-  const [data, set] = useState<Summary | undefined>(() => peek<Summary>(path + "summary", session));
+  const [data, set] = useState<Summary | undefined>(() => preview<Summary>(path + "summary", session));
   const [current, open] = useState("");
   const [version, update] = useState(0);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [pulling, pull] = useState(false);
-  const [loading, wait] = useState(!data);
+  const [checkedVisit, confirm] = useState(-1);
   const query = new URLSearchParams(route?.split("?")[1]);
   const fromCash = cashSettings(route);
   const detail = fromCash ?? query.get("detail");
@@ -154,12 +154,13 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
   const close = () => (detail ? navigate(fromCash ? cashToolsPath(slug, query.get("period")) : groupPath(slug, "config")) : open(""));
   function refresh(manual = false) {
     pull(manual);
-    wait(true);
+    confirm(-1);
     fail("");
     notify("");
     update((n) => n + 1);
   }
   const visit = useGroupTab(!current && !detail);
+  const loading = checkedVisit !== visit.number && (version > 0 || !peek(path + "summary", session));
   useEffect(() => {
     let live = true;
     read<Summary>(path + "summary", session)
@@ -176,7 +177,7 @@ export function NativeSettings({ route, slug, session, navigate, end }: Props) {
       })
       .finally(() => {
         if (live) {
-          wait(false);
+          confirm(visit.number);
           pull(false);
         }
       });

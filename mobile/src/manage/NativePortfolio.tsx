@@ -1,7 +1,7 @@
 import { LoanSheet } from "./LoanSheet";
 import { AfterFirstFrame } from "./AfterFirstFrame";
 import { accessLost } from "./usePanelRead";
-import { useGroupRetention, useGroupVisit } from "./GroupTab";
+import { useGroupRetention, useGroupRows, useGroupVisit } from "./GroupTab";
 import { TabReads } from "./tabReads";
 import { memo, useCallback, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { ActivityIndicator, Keyboard, TextInput, ScrollView, RefreshControl, FlatList, StyleSheet, Text, View } from "react-native";
@@ -19,8 +19,7 @@ import { ManualPayment } from "./ManualPayment";
 import { LoanFundingDetail } from "./LoanFundingDetail";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { LoanGoals, PortfolioRequests, type Queue } from "./PortfolioRequests";
-import { normalized } from "./cycle";
-import { installments, loanStatus, type Contract, type Installment, type Portfolio } from "./portfolio";
+import { installments, loanStatus, portfolioSearch, type Contract, type Installment, type Portfolio } from "./portfolio";
 
 type Props = { session: Session; slug: string; end: () => void; review?: string | null };
 type Tab = "summary" | "calendar" | "requests";
@@ -69,12 +68,12 @@ function Due({ row }: { row: Installment }) {
   );
 }
 export function NativePortfolio({ session, slug, end, review }: Props) {
-  const { read, peek } = useContext(TabReads);
+  const { read, peek, preview } = useContext(TabReads);
   const path = "manage/groups/" + slug + "/portfolio/";
   const [onEnd] = useState(() => end);
   const [tab, choose] = useState<Tab>(review ? "requests" : "summary");
-  const [data, set] = useState<Portfolio | undefined>(() => peek<Portfolio>(path + "list", session));
-  const [queue, load] = useState<Queue | undefined>(() => peek<Queue>(path + "requests", session));
+  const [data, set] = useState<Portfolio | undefined>(() => preview<Portfolio>(path + "list", session));
+  const [queue, load] = useState<Queue | undefined>(() => preview<Queue>(path + "requests", session));
   const [checkedVisit, checked] = useState<{ number: number; attempt: number }>();
   const [queueError, warn] = useState("");
   const [attempt, retry] = useState(0);
@@ -82,10 +81,11 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
   const [refreshing, wait] = useState(false);
   const [error, fail] = useState("");
   const visit = useGroupVisit();
-  const [checkedList, confirmList] = useState(0);
+  const [checkedList, confirmList] = useState(-1);
   const checking = checkedList !== visit.number && !peek(path + "list", session);
   const queueBusy = checkedVisit?.number !== visit.number || checkedVisit.attempt !== attempt;
   useEffect(() => {
+    if (visit.preparing) return;
     let live = true;
     void read<Portfolio>(path + "list", session)
       .then((d) => {
@@ -127,7 +127,7 @@ export function NativePortfolio({ session, slug, end, review }: Props) {
     <PortfolioView session={session} slug={slug} end={onEnd} review={review} keep={visit.keep}
       data={data} tab={tab} choose={choose} error={error} fail={fail} refreshing={refreshing || checking}
       pulling={pulling} refreshData={refreshData} count={count}
-      queue={requests && checkedVisit?.number === visit.number ? queue : undefined}
+      queue={requests && (!review || !queueBusy) ? queue : undefined}
       queueBusy={requests && queueBusy} queueError={requests ? queueError : ""}
       initial={requests && !attempt ? review : null} />
   );
@@ -408,10 +408,19 @@ type ListProps = {
   project: (value: boolean) => void;
 };
 
-const PortfolioList = memo(function PortfolioList({
-  tab, data, all, error, hideError, message,
+// La visita cambia al abrir Cartera. Si la lista ya estaba preparada,
+// mantener sus props y su ventana virtualizada durante el cambio de pestaña.
+function PortfolioList(props: ListProps) {
+  const { pauseOnScroll } = useGroupVisit();
+  const showControls = useGroupRows();
+  const showRows = useGroupRows(showControls);
+  return <PortfolioContent {...props} showControls={showControls} showRows={showRows} pauseOnScroll={pauseOnScroll} />;
+}
+
+const PortfolioContent = memo(function PortfolioContent({
+  tab, data, all, error, hideError, message, showControls, showRows, pauseOnScroll,
   refreshing, pulling, refresh, select, focus, editor, project,
-}: ListProps) {
+}: ListProps & { showControls: boolean; showRows: boolean; pauseOnScroll: () => void }) {
   const [query, search] = useState("");
   const scroll = useRef<FlatList<Contract | Installment>>(null);
   const searchOffset = useRef(0);
@@ -450,19 +459,21 @@ const PortfolioList = memo(function PortfolioList({
   const period = current || data.period;
   const month = Number(period.slice(5, 7));
   const scheduled = useMemo(() => all?.filter(i => i.period === period) ?? [], [all, period]);
-  const due = scheduled.reduce((n, i) => n + Math.round(i.pending * 100), 0) / 100;
-  const needle = normalized(query);
-  const find = (name: string) => !needle || normalized(name).includes(needle);
-  const shown = list.filter((l) => (history || l.active) && find(l.name));
-  const rows = scheduled.filter((i) => find(i.name));
+  const due = useMemo(() => scheduled.reduce((n, i) => n + Math.round(i.pending * 100), 0) / 100, [scheduled]);
+  const findLoans = useMemo(() => portfolioSearch(history ? list : list.filter(l => l.active)), [list, history]);
+  const findPayments = useMemo(() => portfolioSearch(scheduled), [scheduled]);
+  const shown = useMemo(() => findLoans(query), [findLoans, query]);
+  const rows = useMemo(() => findPayments(query), [findPayments, query]);
   return (
     <FlatList<Contract | Installment>
       ref={scroll}
       keyboardDismissMode="on-drag"
-      data={tab === "summary" ? shown : rows}
+      onScroll={pauseOnScroll}
+      scrollEventThrottle={100}
+      data={showRows ? (tab === "summary" ? shown : rows) : []}
       keyExtractor={entry => entry.id}
-      initialNumToRender={4}
-      maxToRenderPerBatch={4}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
       windowSize={5}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => refresh(true)} />}
       contentContainerStyle={[st.body, keyboardHeight > 0 && { paddingBottom: keyboardHeight + 44 }]}
@@ -493,35 +504,37 @@ const PortfolioList = memo(function PortfolioList({
                   </View>
                 </Row>
               </View>
-              <Row style={{ gap: 10 }}>
-                {data.max > 0 && data.available > 0 && (
-                  <View style={{ flex: 2 }}>
-                    <PrimaryButton disabled={refreshing || !!error} label="Nuevo préstamo" onPress={() => editor("new")} />
+              {showControls && <>
+                <Row style={{ gap: 10 }}>
+                  {data.max > 0 && data.available > 0 && (
+                    <View style={{ flex: 2 }}>
+                      <PrimaryButton disabled={refreshing || !!error} label="Nuevo préstamo" onPress={() => editor("new")} />
+                    </View>
+                  )}
+                  <View style={st.fill}>
+                    <GhostButton
+                      label={history ? "Activos" : "Historial"}
+                      onPress={() => {
+                        archive(!history);
+                        search("");
+                      }}
+                    />
                   </View>
+                </Row>
+                {!data.max ? (
+                  <Text style={s.small}>No hay plazo para nuevas cuotas dentro del ciclo {data.year}.</Text>
+                ) : data.available <= 0 ? (
+                  <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
+                ) : null}
+                {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
+                {searchBox}
+                <Text style={s.label}>
+                  {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
+                </Text>
+                {!shown.length && (
+                  <Text style={s.small}>{query ? "No hay coincidencias." : "No hay préstamos para mostrar."}</Text>
                 )}
-                <View style={st.fill}>
-                  <GhostButton
-                    label={history ? "Activos" : "Historial"}
-                    onPress={() => {
-                      archive(!history);
-                      search("");
-                    }}
-                  />
-                </View>
-              </Row>
-              {!data.max ? (
-                <Text style={s.small}>No hay plazo para nuevas cuotas dentro del ciclo {data.year}.</Text>
-              ) : data.available <= 0 ? (
-                <Text style={s.small}>Sin dinero disponible para nuevos préstamos.</Text>
-              ) : null}
-              {data.books && <GhostButton label="Meta de intereses por socio" onPress={() => project(true)} />}
-              {searchBox}
-              <Text style={s.label}>
-                {history ? "Todos los préstamos" : "Préstamos activos"} · {shown.length}
-              </Text>
-              {!shown.length && (
-                <Text style={s.small}>{query ? "No hay coincidencias." : "No hay préstamos para mostrar."}</Text>
-              )}
+              </>}
             </>
           ) : (
             <>

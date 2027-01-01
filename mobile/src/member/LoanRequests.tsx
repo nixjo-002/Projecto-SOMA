@@ -1,8 +1,10 @@
+import { reuseRequests } from "./groupVisits";
+import { GroupAccount } from "./useMemberGroup";
 import { accessLost } from "../manage/usePanelRead";
 import { SuggestedLoans } from "./GroupResults";
 import { loanRequestBody, loanQuoteKey, sameLoanQuote, type LoanDraft, type LoanQuote as Quote } from "./loanDraft";
 import { LoanEditor } from "./LoanEditor";
-import { useEffect, useCallback, useRef, useState } from "react";
+import { useContext, useEffect, useCallback, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -208,10 +210,12 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
   data: MemberGroupView; refreshVersion: number; onResolved: () => void;
 }) {
   const { session } = useSession();
+  const { visits } = useContext(GroupAccount);
+  const lastPull = useRef(refreshVersion);
   const [info, setInfo] = useState<Requests>();
   const [awaiting, waitForRead] = useState(false);
   const [open, setOpen] = useState(false);
-  const [history, showHistory] = useState(false);
+  const [history, showHistory] = useState(0);
   const [suggestions, showSuggestions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -225,11 +229,13 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
   const refresh = useRef(onResolved);
   useEffect(() => { refresh.current = onResolved; }, [onResolved]);
   const path = "member/requests/" + data.group.id;
-  const load = useCallback(async () => {
+  const load = useCallback(async (returning = false) => {
     if (!session || session.offline) return;
     const id = ++generation.current;
     try {
-      const next = await api<Requests>(path, session);
+      const read = () => api<Requests>(path, session);
+      const reuse = returning && reuseRequests(visits?.peek<Requests>(path, session));
+      const next = await (visits ? visits.read(path, session, reuse, read) : read());
       if (generation.current !== id) return;
       const resolved = next.requests.find(r => r.id === lastPending.current && !r.pending);
       if (resolved) setNotice("");
@@ -243,16 +249,19 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
       if (accessLost(e)) setInfo(undefined);
       fail(e instanceof Error ? e.message : "No se pudieron consultar las solicitudes.");
     }
-  }, [path, session]);
+  }, [path, session, visits]);
   useFocusEffect(useCallback(() => {
-    if (refreshVersion > 0) setNotice("");
-    void load();
+    const manual = lastPull.current !== refreshVersion;
+    lastPull.current = refreshVersion;
+    if (manual) setNotice("");
+    void load(!manual);
     return () => { generation.current++; };
   }, [load, refreshVersion]));
   const disabled = data.group.loansEnabled === false;
   const rules = disabled ? undefined : info?.eligibility;
   const pending = info?.requests.find(r => r.pending);
   const resolved = info?.requests.filter(r => !r.pending) ?? [];
+  const prior = pending ? resolved : resolved.slice(1);
   const start = (value: LoanDraft) => {
     draft.current = value;
     setInitial(value);
@@ -310,7 +319,7 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
         <>
           <RequestStatus item={pending} />
           <Row>
-            <GhostButton label="Actualizar" disabled={busy} onPress={load} />
+            <GhostButton label="Actualizar" disabled={busy} onPress={() => void load()} />
             <Tap accessibilityRole="button" disabled={busy} style={st.edit} onPress={() => setDialog({
               title: "¿Cancelar solicitud?", message: data.group.name + " · " + terms(pending),
               actions: [
@@ -342,12 +351,15 @@ export function LoanRequests({ data, refreshVersion, onResolved }: {
           <Text style={[s.small, { flex: 1 }]}>{rules.reason || "No puedes solicitar un préstamo en este momento."}</Text>
         </Row>
       ) : !disabled && !error ? <Text style={s.small}>Consultando condiciones…</Text> : null}
-      {!!error && <><FormError text={error} /><GhostButton label="Actualizar solicitudes" onPress={load} /></>}
+      {!!error && <><FormError text={error} /><GhostButton label="Actualizar solicitudes" onPress={() => void load()} /></>}
       {!pending && resolved.length > 0 && <RequestStatus item={resolved[0]} />}
-      {resolved.length > (pending ? 0 : 1) && (
+      {prior.length > 0 && (
         <>
-          <GhostButton label={history ? "Ocultar anteriores" : "Solicitudes anteriores"} onPress={() => showHistory(!history)} />
-          {history && resolved.slice(pending ? 0 : 1).map(item => <RequestStatus key={item.id} item={item} />)}
+          <GhostButton label={history ? "Ocultar anteriores" : "Solicitudes anteriores"} onPress={() => showHistory(history ? 0 : 12)} />
+          {prior.slice(0, history).map(item => <RequestStatus key={item.id} item={item} />)}
+          {history > 0 && history < prior.length && (
+            <GhostButton label={"Ver más · " + history + " de " + prior.length} onPress={() => showHistory(n => n + 12)} />
+          )}
         </>
       )}
       <SomaDialog spec={dialog} onClose={() => setDialog(null)} />

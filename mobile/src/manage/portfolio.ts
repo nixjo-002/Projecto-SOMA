@@ -1,3 +1,17 @@
+import { normalized } from "./cycle";
+
+// El índice pertenece a una sola lista. Conserva la búsqueda por subcadena
+// de Cartera y Cuotas, incluida la posición de los espacios.
+export function portfolioSearch<T extends { name: string }>(rows: T[]) {
+  let names: string[] | undefined;
+  return (query: string) => {
+    if (!query) return rows;
+    const needle = normalized(query);
+    const index = names ??= rows.map(row => normalized(row.name));
+    return rows.filter((_, i) => index[i].includes(needle));
+  };
+}
+
 export type Contract = {
   id: string;
   member: string;

@@ -7,7 +7,7 @@ import { FieldInput } from "../components/FieldInput";
 import Tap from "../components/Tap";
 import { s } from "../member/ui";
 import { GhostButton } from "../member/finance/kit";
-import { searchRows } from "../business/navigation";
+import { indexedSearch } from "../business/navigation";
 import { money } from "../business/model";
 import { clientDirectory } from "./clientDirectory";
 import type { Services, Review } from "./services";
@@ -37,7 +37,8 @@ export function ServiceClients({
   const [pageSize, setSize] = useListField<string>("services-limit", "12");
   const limit = Number(pageSize);
   const more = (size: number) => setSize(String(size));
-  const rows = searchRows(people, term, (p) => p.search);
+  const find = useMemo(() => indexedSearch(people, p => p.search), [people]);
+  const rows = find(term);
   function search(v: string) {
     change(v);
     more(12);

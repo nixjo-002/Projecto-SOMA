@@ -42,10 +42,12 @@ const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").to
 
 // Índice de esta lectura. El orden y los saldos provienen de las filas actuales.
 export function cashSearch(rows: CashMemberRow[]) {
-  const names = rows.map(row => plain(row.name));
+  let names: string[] | undefined;
   return (query: string) => {
     const words = plain(query).split(/\s+/).filter(Boolean);
-    return words.length ? rows.filter((_, index) => words.every(word => names[index].includes(word))) : rows;
+    if (!words.length) return rows;
+    const index = names ??= rows.map(row => plain(row.name));
+    return rows.filter((_, i) => words.every(word => index[i].includes(word)));
   };
 }
 

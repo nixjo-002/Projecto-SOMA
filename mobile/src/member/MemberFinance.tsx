@@ -1,8 +1,10 @@
-import { ALL_MOVES, manualEntries, statement, monthlyRows, rowKey, type Entry as StatementRowEntry, type MoveFilter } from "./finance/statement";
+import { ALL_MOVES, sameEntry, manualEntries, statement, monthlyRows, rowKey, type Entry as StatementRowEntry, type MoveFilter } from "./finance/statement";
 import type { useListPosition } from "../components/listMemory";
+import { createPanelIdle } from "../components/panelIdle";
 import { financeRetention } from "./finance/retention";
 import { agendaItems, agendaRows, type Upcoming } from "./finance/agenda";
 import { reservedAmount } from "./finance/amountLabels";
+import { useFocusEffect } from "expo-router";
 import React, { useState } from "react";
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -50,29 +52,10 @@ type Props = {
   onRemovePending?: (id: string) => void;
 };
 
-// La vista se crea en su primera visita. Se retira al cambiar la lectura,
-// incluso con el mismo mes, para no retener datos de otra cuenta o versión.
-function FinancePane({ active, retain, data, children }: {
-  active: boolean; retain: boolean; data: MyFinance; children: React.ReactNode;
-}) {
-  const [seen, remember] = useState(active && retain ? data : null);
-  const keep = retain && (active || seen === data);
-  if (seen !== (keep ? data : null)) remember(keep ? data : null);
-  if (!active && !keep) return null;
-  return (
-    <View collapsable={false} style={active ? st.page : st.hiddenPage}
-      pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
-      importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
-      {children}
-    </View>
-  );
-}
-
 type FinanceScreenProps = Omit<Props, "data"> & {
   data?: MyFinance | null;
   children: React.ReactNode;
   position?: ReturnType<typeof useListPosition>;
-  scrollRef: React.Ref<FlatList<FinanceRow>>;
   refreshing: boolean;
   onRefresh: () => void;
 };
@@ -81,13 +64,90 @@ export type FinanceRow = StatementRowEntry | { kind: "agenda"; item: Upcoming };
 const emptyRows: FinanceRow[] = [];
 const financeKey = (entry: FinanceRow) => entry.kind === "agenda" ? "agenda/" + entry.item.key : rowKey(entry);
 
-// Una sola superficie desplazable. El encabezado conserva los paneles pequeños
-// y las operaciones se montan por ventana, sin una lista dentro de ScrollView.
-export default function MemberFinance({ children, position, scrollRef, refreshing, onRefresh, ...props }: FinanceScreenProps) {
-  const { data, today, tab, moves, account, open } = props;
+// Cada lista conserva su ventana de filas y su propio desplazamiento.
+export default function MemberFinance(props: FinanceScreenProps) {
+  const { data, tab, pending, open } = props;
+  const [idle] = useState(createPanelIdle);
   const transactions = data?.transactions;
   const manual = React.useMemo(() => manualEntries(transactions), [transactions]);
   const actions = React.useMemo(() => ({ manual, open }), [manual, open]);
+  const limits = React.useMemo(() => data && financeRetention(data), [data]);
+  const retain = !!data && !pending?.length;
+  const agenda = tab === "plans" || tab === "agenda" || tab === "goals";
+  const prepare = tab === "summary" && !props.refreshing && !!limits?.summary;
+  const pane = (target: "summary" | "movements" | "plans", active: boolean, keep: boolean) => (
+    <FinancePane idle={idle} active={active} retain={retain && keep} data={data}
+      delay={prepare && !active ? (target === "movements" ? 400 : 1100) : undefined}>
+      {active ? <FinanceList {...props} idle={idle} /> :
+        <FinanceList {...props} idle={idle} preparing tab={target} position={undefined} refreshing={false}>{null}</FinanceList>}
+    </FinancePane>
+  );
+  return (
+    <ManualActions.Provider value={actions}>
+      <View style={{ flex: 1 }} onTouchStart={idle.start} onTouchEnd={idle.end} onTouchCancel={idle.end}>
+        {pane("summary", tab === "summary", !!limits?.summary)}
+        {pane("movements", tab === "movements", true)}
+        {pane("plans", agenda, !!limits?.summary)}
+        {!agenda && tab !== "movements" && tab !== "summary" && <FinanceList {...props} />}
+      </View>
+    </ManualActions.Provider>
+  );
+}
+
+// El árbol oculto no recibe props de otra pestaña. Se desmonta al cambiar
+// de lectura, perder acceso o tener movimientos sin sincronizar.
+const PaneContent = React.memo(function PaneContent({ children }: { children: React.ReactNode; active: boolean }) {
+  return <>{children}</>;
+}, (_, next) => !next.active);
+
+function FinancePane({ active, retain, data, children, delay, idle }: {
+  idle: ReturnType<typeof createPanelIdle>;
+  delay?: number;
+  active: boolean; retain: boolean; data: FinanceScreenProps["data"]; children: React.ReactNode;
+}) {
+  const [seen, remember] = useState(active && retain ? data : null);
+  const keep = retain && (active || seen === data);
+  if (seen !== (keep ? data : null)) remember(keep ? data : null);
+  // Preparar solo al permanecer en Resumen. Ninguna petición ni posición
+  // compartida en segundo plano, y nunca repetir una pestaña ya visitada.
+  useFocusEffect(React.useCallback(() => {
+    if (delay === undefined || !retain || keep || !data) return;
+    return idle.schedule(delay, () => React.startTransition(() => remember(data)));
+  }, [delay, retain, keep, data, idle]));
+  if (!active && !keep) return null;
+  return (
+    <View collapsable={false} style={active ? StyleSheet.absoluteFill : st.hiddenPage}
+      pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+      <PaneContent active={active}>{children}</PaneContent>
+    </View>
+  );
+}
+
+function FinanceList({ children, position, refreshing, onRefresh, idle, preparing, ...props }: FinanceScreenProps & {
+  idle?: ReturnType<typeof createPanelIdle>; preparing?: boolean;
+}) {
+  // Primero la cabecera, después las filas. Un toque directo siempre muestra
+  // la lista completa aunque el turno de preparación siga pendiente.
+  const [ready, finish] = useState(!preparing);
+  useFocusEffect(React.useCallback(() => {
+    if (ready || !preparing || !idle) return;
+    return idle.schedule(280, () => React.startTransition(() => finish(true)));
+  }, [ready, preparing, idle]));
+  const scrollRef = React.useRef<FlatList<FinanceRow>>(null);
+  const { data, today, tab, moves, account, open } = props;
+  // Android puede limitar el desplazamiento a la altura de la pestaña anterior
+  // hasta que termina de medir las filas nuevas.
+  const pendingOffset = React.useRef<number | null>(null);
+  const restore = React.useCallback(() => {
+    const offset = pendingOffset.current;
+    if (offset !== null) scrollRef.current?.scrollToOffset({ offset, animated: false });
+  }, [scrollRef]);
+  React.useLayoutEffect(() => {
+    pendingOffset.current = position?.contentOffset.y ?? null;
+    restore();
+    return () => { pendingOffset.current = null; };
+  }, [position, restore]);
   const history = React.useMemo(() => data && tab === "movements" ? statement(data, account, moves) : null, [data, tab, account, moves]);
   const planner = usePlanner(data, today, tab, props.agendaKind);
   const { choose, active, items } = planner;
@@ -97,30 +157,36 @@ export default function MemberFinance({ children, position, scrollRef, refreshin
     ? <View style={{ marginTop: 14 }}><AgendaCard item={item.item} today={today} open={open} choose={choose} /></View>
     : <StatementEntry entry={item} today={today} />, [today, open, choose]);
   return (
-    <ManualActions.Provider value={actions}>
-      <FlatList
-        key={tab === "movements" ? tab + "-" + account : tab}
-        {...position}
-        ref={scrollRef}
-        style={ui.screen}
-        contentContainerStyle={[ui.content, { gap: 0 }]}
-        refreshing={refreshing}
-        onRefresh={onRefresh}
-        initialNumToRender={6}
-        maxToRenderPerBatch={5}
-        windowSize={5}
-        data={rows}
-        keyExtractor={financeKey}
-        renderItem={renderItem}
-        ListHeaderComponent={<View style={st.page}>
-          {children}
-          {data && <FinancePanels {...props} data={data} history={history} />}
-          {data && active && <Planner data={data} today={today} open={open} planner={planner} />}
-        </View>}
-        ListFooterComponent={active && planner.details && planner.m?.groups.length
-          ? <GroupForecast month={planner.m} /> : null}
-      />
-    </ManualActions.Provider>
+    <FlatList
+      {...position}
+      onContentSizeChange={restore}
+      onScrollBeginDrag={() => { pendingOffset.current = null; }}
+      onScroll={event => {
+        if (!preparing) idle?.pause();
+        const target = pendingOffset.current;
+        if (target !== null && Math.abs(event.nativeEvent.contentOffset.y - target) > 1) return;
+        pendingOffset.current = null;
+        position?.onScroll(event);
+      }}
+      ref={scrollRef}
+      style={ui.screen}
+      contentContainerStyle={[ui.content, { gap: 0 }]}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      initialNumToRender={active ? 2 : history ? 3 : 6}
+      maxToRenderPerBatch={active ? 2 : history ? 3 : 5}
+      windowSize={5}
+      data={preparing && !ready ? emptyRows : rows}
+      keyExtractor={financeKey}
+      renderItem={renderItem}
+      ListHeaderComponent={<View style={st.page}>
+        {children}
+        {data && <FinancePanels {...props} data={data} history={history} />}
+        {data && active && <Planner data={data} today={today} open={open} planner={planner} />}
+      </View>}
+      ListFooterComponent={active && planner.details && planner.m?.groups.length
+        ? <GroupForecast month={planner.m} /> : null}
+    />
   );
 }
 
@@ -128,7 +194,6 @@ type HistoryView = ReturnType<typeof statement>;
 
 function FinancePanels({ data, today, tab, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null }) {
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
-  const retain = React.useMemo(() => financeRetention(data), [data]);
   const summary = React.useMemo(() => (
     <>
       <BalanceHero
@@ -160,7 +225,7 @@ function FinancePanels({ data, today, tab, onTab, account, onAccount, history, o
   return (
     <>
       <PendingCard onSync={onSync} items={pending} today={today} onRemove={onRemovePending} />
-      <FinancePane active={current === "summary"} retain={retain.summary} data={data}>{summary}</FinancePane>
+      {current === "summary" && <View style={st.page}>{summary}</View>}
       {history && <>
         <PrimaryButton label="Registrar movimiento" onPress={() => open({ type: "movement", kind: "expense", account })} />
         <Movements account={account} onAccount={onAccount} data={data} today={today} onMonth={onMonth} history={history} onMoves={onMoves} />
@@ -359,7 +424,7 @@ const StatementEntry = React.memo(function StatementEntry({ entry, today }: { en
       {"type" in item ? <MovementLine item={item} /> : <StatementLine row={item} account={account} />}
     </View>
   );
-});
+}, (a, b) => a.today === b.today && sameEntry(a.entry, b.entry));
 
 /** Con efectivo, Movimientos tiene dos estados de cuenta: la cuenta del banco y el efectivo. */
 const Movements = React.memo(function Movements(props: MovesProps & Pick<Props, "account" | "onAccount">) {
@@ -675,6 +740,7 @@ function GoalCard({ goal, suggested, today, open }: { goal: Goal; suggested?: nu
 
 // ------------------------------------------------------------------ me deben
 function Loans({ data, today, open }: { data: MyFinance; today: string; open: (dialog: Dialog) => void }) {
+  const [limit, more] = useState(12);
   const active = data.loans.filter((loan) => Number(loan.outstanding_amount) > 0);
   return (
     <>
@@ -682,7 +748,10 @@ function Loans({ data, today, open }: { data: MyFinance; today: string; open: (d
       {active.length === 0 ? (
         <Empty title="Nadie te debe" text="Si le prestas dinero a alguien, anótalo aquí y registra cada abono." />
       ) : (
-        active.map((loan) => <LoanCard key={loan.id} loan={loan} today={today} open={open} />)
+        active.slice(0, limit).map((loan) => <LoanCard key={loan.id} loan={loan} today={today} open={open} />)
+      )}
+      {active.length > limit && (
+        <GhostButton label={"Ver más préstamos · " + limit + " de " + active.length} onPress={() => more(n => n + 12)} />
       )}
     </>
   );
@@ -788,7 +857,7 @@ const st = StyleSheet.create({
   firstEntry: { marginTop: 14, paddingTop: ui.card.padding, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
   lastEntry: { paddingBottom: ui.card.padding, borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
   page: { gap: 14 },
-  hiddenPage: { position: "absolute", top: 0, opacity: 0, gap: 14, left: 0, right: 0 },
+  hiddenPage: { ...StyleSheet.absoluteFill, opacity: 0 },
   period: { minWidth: 62, minHeight: 56, paddingHorizontal: 10, paddingVertical: 6, alignItems: "center", justifyContent: "center", backgroundColor: "white", borderRadius: 15, borderWidth: 1, borderColor: brand.line },
   periodOn: { backgroundColor: brand.forest, borderColor: brand.forest },
   periodName: { color: brand.ink, fontSize: 15, fontWeight: "700" },

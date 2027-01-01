@@ -12,6 +12,7 @@ type Panel<T> = {
   revision: number;
   confirmed?: string | number;
   unconfirmed?: boolean;
+  preview?: boolean;
 };
 
 export function beginRead<T>(previous: Panel<T>, scope: string, mode: Mode): Panel<T> {
@@ -21,6 +22,7 @@ export function beginRead<T>(previous: Panel<T>, scope: string, mode: Mode): Pan
     data: same ? previous.data : undefined,
     mode,
     revision: previous.revision + 1,
+    preview: same && previous.preview,
     unconfirmed: mode === "saved" || (same && previous.unconfirmed),
   };
 }
@@ -41,18 +43,21 @@ export function failRead<T>(state: Panel<T>, error: unknown): Panel<T> {
 }
 
 export function panelVerified<T>(panel: Panel<T>, version: string | number, enabled: boolean) {
-  return enabled && panel.data !== undefined && !panel.error && !panel.mode && panel.confirmed === version;
+  return enabled && panel.data !== undefined && !panel.preview && !panel.error && !panel.mode && panel.confirmed === version;
 }
 
 // Conservar la última lectura en pantalla solo dentro de la misma sesión y consulta.
 // Un guardado pendiente de verificar impide volver a operar con el saldo anterior.
 export function usePanelRead<T>(session: Session, path: string, end: () => void, version: string | number = 0, enabled = true) {
-  const { take, peek, query } = useContext(TabReads);
-  const scope = JSON.stringify([session.user.id, session.sessionId, session.offline, path]);
-  const [state, set] = useState<Panel<T>>(() => {
-    const data = enabled ? peek<T>(path, session) : undefined;
-    return { scope, revision: 0, data, mode: data === undefined ? "initial" : undefined };
-  });
+  const { take, peek, preview, query } = useContext(TabReads);
+  const scope = JSON.stringify([session.user.id, session.sessionId, session.role, session.offline, path]);
+  function initialPanel(): Panel<T> {
+    const ready = enabled ? peek<T>(path, session) : undefined;
+    const data = ready ?? (enabled ? preview<T>(path, session) : undefined);
+    return { scope, revision: 0, data, preview: data !== undefined && ready === undefined,
+      mode: data === undefined ? "initial" : undefined };
+  }
+  const [state, set] = useState<Panel<T>>(initialPanel);
   const [finish] = useState(() => end);
   const refresh = useCallback((mode: Mode = "pull") => {
     set(previous => previous.scope === scope ? beginRead(previous, scope, mode) : previous);
@@ -73,7 +78,7 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void,
     return () => { live = false; };
   }, [session, scope, path, revision, finish, version, enabled, take, query]);
 
-  const panel = state.scope === scope ? state : beginRead(state, scope, "initial");
+  const panel = state.scope === scope ? state : initialPanel();
   if (panel !== state) set(panel);
   else if (!enabled && panel.confirmed !== undefined) set({ ...panel, confirmed: undefined });
   return {
@@ -81,7 +86,8 @@ export function usePanelRead<T>(session: Session, path: string, end: () => void,
     data: panel.data, error: panel.error ?? "", refresh,
     pulling: panel.mode === "pull",
     busy: !!panel.mode && panel.mode !== "background",
-    blocked: !!panel.unconfirmed,
+    blocked: !!panel.unconfirmed || !!panel.preview,
+    previewing: !!panel.preview && !panel.unconfirmed,
     verified: panelVerified(panel, version, enabled),
   };
 }

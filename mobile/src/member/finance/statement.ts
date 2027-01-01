@@ -83,3 +83,24 @@ export function rowKey(row: Entry) {
 export function manualEntries(transactions: MyFinance["transactions"] = []) {
   return new Map(transactions.filter(t => t.can_void && t.occurred_on).map(t => [t.id, t]));
 }
+
+// Solo se comparan las filas montadas. El cierre del día se dibuja en la primera.
+function sameFields(a: object, b: object, skip?: string) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.hasOwn(b, key) && (key === skip || Object.is(Reflect.get(a, key), Reflect.get(b, key))));
+}
+
+export function sameEntry(a: Entry, b: Entry) {
+  if (a === b) return true;
+  if (a.kind !== "statement" || b.kind !== "statement") return false;
+  if (a.day !== b.day || a.account !== b.account || a.first !== b.first || a.last !== b.last ||
+      (a.first && a.closing !== b.closing)) return false;
+  const x = a.item, y = b.item;
+  if (x === y) return true;
+  if ("type" in x && x.type === "group") {
+    return "type" in y && y.type === "group" && sameFields(x, y, "fines") &&
+      x.fines.length === y.fines.length && x.fines.every((fine, i) => sameFields(fine, y.fines[i]));
+  }
+  return sameFields(x, y);
+}

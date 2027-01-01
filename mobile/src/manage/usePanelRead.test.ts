@@ -42,3 +42,12 @@ it("solo habilita operaciones con la versión confirmada del panel y su saldo", 
   expect(panelVerified(beginRead(current, first.scope, "background"), 0, true)).toBe(false);
   expect(panelVerified(failRead(current, new ApiError("Sin red", 0)), 0, true)).toBe(false);
 });
+
+it("una vista previa permanece bloqueada al reintentar y desaparece al perder permiso", () => {
+  const preview = { ...first, preview: true, confirmed: 0 };
+  expect(panelVerified(preview, 0, true)).toBe(false);
+  const retry = beginRead(failRead(preview, new ApiError("Sin red", 0)), first.scope, "pull");
+  expect(retry.preview).toBe(true);
+  expect(retry.data).toBe(first.data);
+  expect(failRead(retry, new ApiError("Sin permiso", 403)).data).toBeUndefined();
+});

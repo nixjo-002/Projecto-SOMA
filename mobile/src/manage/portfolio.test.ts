@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { installments, type Line } from "./portfolio";
+import { installments, portfolioSearch, type Line } from "./portfolio";
 const base: Line = {
   id: "c",
   member: "m",
@@ -50,4 +50,19 @@ it("muestra el mismo detalle desde Cartera y desde el calendario ya agrupado", (
     ["2026-05", 93.3, 12.1],
     ["2026-06", 90, 10],
   ]);
+});
+
+it("indexa solo al buscar, conserva coincidencias y no mezcla revisiones", () => {
+  let reads = 0;
+  const entries = Array.from({ length: 2000 }, (_, i) => ({
+    get name() { reads++; return i % 2 ? "Mora - José" : "Vera - Ana"; },
+  }));
+  const find = portfolioSearch(entries);
+  expect(find("")).toBe(entries);
+  expect(reads).toBe(0);
+  expect(find("jose")).toHaveLength(1000);
+  expect(find("MÓRA - J")[0]).toBe(entries[1]);
+  expect(find("Ana Vera")).toHaveLength(0);
+  expect(reads).toBe(entries.length);
+  expect(portfolioSearch([{ name: "Paz" }])("jose")).toEqual([]);
 });

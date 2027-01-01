@@ -36,10 +36,12 @@ function GroupOverview({
   refresh: () => void;
 }) {
   const { choose, selected } = React.useContext(GroupAccount);
-  const accounts = useManaged(!!savedAt, undefined, !selected && !!data.extraAccounts?.length);
+  const accountIds = new Set(data.extraAccounts?.map(account => account.id));
+  const accounts = useManaged(!!savedAt, undefined, !selected && accountIds.size > 0,
+    JSON.stringify([data.group.id, ...accountIds]));
   const overdue = data.due.overdueTotal > 0;
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen refreshing={refreshing} onRefresh={() => { refresh(); accounts.refresh(); }}>
       <ErrorBanner text={error} />
       <OfflineBanner savedAt={savedAt} />
       <View style={{ gap: 3 }}>
@@ -69,7 +71,7 @@ function GroupOverview({
         </Tap>
       ) : null}
       <LoanBrief data={data} />
-      {!selected && <Managed {...accounts} managed={accounts.managed.filter(g=>g.id===data.group.id)} choose={choose} roster={data.roster} />}
+      {!selected && <Managed {...accounts} managed={accounts.managed.filter(g => g.id === data.group.id && !!g.account && accountIds.has(g.account.id))} choose={choose} roster={data.roster} />}
       {data.closeout && <SavingsHero data={data} />}
     </Screen>
   );

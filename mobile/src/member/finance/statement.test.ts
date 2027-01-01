@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ALL_MOVES, manualEntries, monthlyRows, rowKey, statement } from "./statement";
+import { ALL_MOVES, sameEntry, manualEntries, monthlyRows, rowKey, statement } from "./statement";
 import type { MyFinance } from "./types";
 
 const day = "2026-12-20";
@@ -57,4 +57,22 @@ it("evita abrir una anulación sin fecha o sin permiso", () => {
     { id: "c", can_void: true },
   ] });
   expect([...manualEntries(data.transactions).keys()]).toEqual(["a"]);
+});
+
+it("solo cambia la fila editada y el cierre visible entre 300 movimientos", () => {
+  const list = (amount: number) => statement(dashboard({ statement_view: { days: [{
+    day, closing: 100 - amount, rows: Array.from({ length: 300 }, (_, i) =>
+      ({ ...row, id: String(i), amount: i === 150 ? amount : 3 })),
+  }] } }), "bank", ALL_MOVES).rows;
+  const before = list(3);
+  expect(list(5).filter((next, i) => !sameEntry(before[i], next)).map(e => e.item.id)).toEqual(["0", "150"]);
+});
+
+it("actualiza una multa y el saldo de grupo aunque el pago no cambie", () => {
+  const entry = (amount: number, balanceAfter: number) => statement(dashboard({ account_view: { days: [{
+    day, closing: 75, items: [{ type: "group", id: "p", balanceAfter, fines: [{ id: "f", amount }] }],
+  }] } }), "bank", ALL_MOVES).rows[0];
+  expect(sameEntry(entry(1, 74), entry(1, 74))).toBe(true);
+  expect(sameEntry(entry(1, 74), entry(2, 74))).toBe(false);
+  expect(sameEntry(entry(1, 74), entry(1, 73))).toBe(false);
 });

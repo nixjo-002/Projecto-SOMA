@@ -1,5 +1,5 @@
 import { invalidateRecentReads } from "../offline/freshness";
-import { useGroupTab } from "./GroupTab";
+import { useGroupRows, useGroupTab } from "./GroupTab";
 import { cashMonth, cashRows, periodDetail, rowStatus } from "./cashMonths";
 import { ActionButton } from "../components/ActionButton";
 import { StatusBar } from "expo-status-bar";
@@ -63,8 +63,9 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
   const [searching, setSearching] = useState(!!query);
   const { width, fontScale } = useWindowDimensions();
   const [open, setOpen] = useState<(Pick<CashMemberRow, "id" | "name"> & { tab?: "history" | "loans" }) | null>(null);
-  const { number: refreshKey } = useGroupTab(!movements && !payment && !choosing && !open);
-  const { data, savedAt, verified, checking, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd);
+  const showRows = useGroupRows();
+  const { number: refreshKey, preparing, pauseOnScroll } = useGroupTab(!movements && !payment && !choosing && !open);
+  const { data, savedAt, verified, checking, error, refreshing, refresh, refreshAfterWrite } = useCopy<CashView>(session, cashRequest(slug), refreshKey, onSessionEnd, preparing);
   if (choosing && !verified) setChoosing(false);
   const narrow = (width - 32) / fontScale < 300;
   const month = data && cashMonth(data, search.period);
@@ -188,13 +189,16 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
           style={st.screen}
           ref={list}
           contentContainerStyle={st.list}
-          data={rows}
+          data={showRows ? rows : []}
           keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          initialNumToRender={5}
+          initialNumToRender={4}
+          updateCellsBatchingPeriod={100}
           windowSize={5}
-          maxToRenderPerBatch={5}
+          maxToRenderPerBatch={3}
+          scrollEventThrottle={100}
+          onScroll={pauseOnScroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { invalidateRecentReads(); refresh(); reloadQueue(v => v + 1); }} colors={[brand.forest]} />}
           ItemSeparatorComponent={MemberSeparator}
           ListHeaderComponent={
@@ -282,7 +286,7 @@ export default function NativeCash({ initialMovements, search, onTools, returnTo
                 </View>
               ) : !searching && <CashSummary totals={t} verified={verified} />}
               <View style={{ display: searching ? "none" : "flex" }}>
-                <PendingQueue enabled={verified} version={refreshKey + ":" + reload} onRefresh={reloadBalances} key={`${session.sessionId}:${slug}`} session={session} slug={slug} onSessionEnd={onSessionEnd} />
+                <PendingQueue enabled={verified && !preparing} version={refreshKey + ":" + reload} onRefresh={reloadBalances} key={`${session.sessionId}:${slug}`} session={session} slug={slug} onSessionEnd={onSessionEnd} />
               </View>
               <View style={st.filters} accessibilityRole="tablist">
                 {filters.map(([key, label, count]) => {

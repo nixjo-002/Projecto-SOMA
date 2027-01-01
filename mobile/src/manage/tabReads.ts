@@ -1,7 +1,7 @@
 import { createVisitCache } from "../offline/visitCache";
 import { api, type Session } from "../api";
 import { currentRevision } from "../offline/freshness";
-import { loadWithCopy, peekCopy } from "../offline/store";
+import { loadWithCopy, peekCopy, recentCopy } from "../offline/store";
 import { barOrder, ordered, type Orders } from "../tabOrder";
 import { managementPanels, groupPanels, groupPath } from "../management";
 import { cashRequest } from "./types";
@@ -31,8 +31,14 @@ export function createTabReads() {
   const admin = createVisitCache();
   const group = createVisitCache();
   let activeSlug = "";
+  const listeners = new Set<(tab: GroupTab, slug: string, session: Session) => void>();
+  function onWarm(listener: (tab: GroupTab, slug: string, session: Session) => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }
   function clear() {
     pending.clear();
+    listeners.clear();
     group.clear();
     admin.clear();
     owner = undefined;
@@ -44,11 +50,23 @@ export function createTabReads() {
     activeSlug = slug;
   }
   function cache(path: string, session: Session) {
-    if (/^manage\/groups\/[^/]+\/(portfolio\/(list|requests)|reports\/summary|settings\/summary|roster\/list|pending)$/.test(path)) return group;
+    if (/^manage\/groups\/[^/]+\/(portfolio\/(list|requests)|capital\/summary|reports\/summary|settings\/summary|roster\/list|pending)$/.test(path)) return group;
+    if (session.role === "admin" && /^manage\/personal\/[a-zA-Z0-9-]+\?month=\d{4}-(0[1-9]|1[0-2])$/.test(path)) return admin;
     if (session.role === "admin" && /^manage\/(personal|business|directory\/(accounts|requests)|services)$/.test(path)) return admin;
   }
   function peek<T>(path: string, session: Session) {
     return cache(path, session)?.peek<T>(path, session);
+  }
+  function preview<T>(path: string, session: Session) {
+    return cache(path, session)?.preview<T>(path, session);
+  }
+  function ready(tab: "prestamos" | "reportes" | "pagos", slug: string, session: Session) {
+    if (session.offline || activeSlug !== slug) return false;
+    if (tab === "pagos") {
+      const { path, key } = cashRequest(slug);
+      return !!recentCopy(path, session, key);
+    }
+    return panels[tab].every(suffix => peek("manage/groups/" + slug + "/" + suffix, session) !== undefined);
   }
   function query<T>(path: string, session: Session, reuse = false) {
     const store = cache(path, session);
@@ -117,18 +135,30 @@ export function createTabReads() {
     let stopped = false;
     const valid = () => !stopped && activeSlug === slug && currentRevision() === initialRevision;
     async function run() {
-      for (const tab of groupPanels) {
-        if (tab.id === first || (!loans && tab.id === "prestamos")) continue;
+      // Con préstamos, Miembros se abre desde la cabecera y puede esperar.
+      const order = loans ? [...groupPanels.filter(t => t.id !== "overview"),
+        ...groupPanels.filter(t => t.id === "overview")] : groupPanels;
+      for (const { id } of order) {
+        if (id === first || (!loans && id === "prestamos")) continue;
         if (!valid()) return;
-        if (tab.id === "pagos") {
-          const { path, key } = cashRequest(slug);
-          await loadWithCopy(path, session, key, undefined, true);
-        } else {
-          for (const suffix of panels[tab.id]) {
-            if (!valid()) return;
-            await query("manage/groups/" + slug + "/" + suffix, session, true);
+        try {
+          if (id === "pagos") {
+            const { path, key } = cashRequest(slug);
+            await loadWithCopy(path, session, key, undefined, true);
+          } else {
+            for (const suffix of panels[id]) {
+              if (!valid()) return;
+              await query("manage/groups/" + slug + "/" + suffix, session, true);
+            }
           }
+        } catch (error) {
+          // No continuar ante pérdida de acceso, desconexión o límite de peticiones.
+          const status = (error as { status?: number } | null)?.status;
+          if (!status || status < 500) return;
+          continue;
         }
+        if (!valid()) return;
+        listeners.forEach(listener => listener(id, slug, session));
       }
     }
     const timer = setTimeout(() => { void run().catch(() => undefined); }, 250);
@@ -141,5 +171,5 @@ export function createTabReads() {
     const tab = groupPanels.find(item => groupPath(slug, item.id) === path);
     if (tab && previous !== tab.id) prepare(tab.id, slug, session);
   }
-  return { prepare, read, take, navigate, clear, peek, query, warm };
+  return { prepare, read, take, navigate, clear, peek, preview, query, warm, ready, onWarm };
 }

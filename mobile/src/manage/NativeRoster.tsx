@@ -25,13 +25,13 @@ type Props = {
   navigate: (path: string) => void;
 };
 export function NativeRoster({ target, session, end, navigate }: Props) {
-  const { read, peek } = useContext(TabReads);
+  const { read, peek, preview } = useContext(TabReads);
   const { slug, profile } = target;
   const path = "manage/groups/" + slug + "/roster/";
   const [finish] = useState(() => end);
-  const [data, set] = useState<Directory | undefined>(() => peek<Directory>(path + "list", session));
+  const [data, set] = useState<Directory | undefined>(() => preview<Directory>(path + "list", session));
   const [pulling, pull] = useState(false);
-  const [busy, wait] = useState(!data);
+  const [checkedVisit, confirm] = useState(-1);
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const [version, reload] = useState(0);
@@ -45,7 +45,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     pull(!msg);
     notify(msg);
     fail("");
-    wait(true);
+    confirm(-1);
     reload((x) => x + 1);
   }
   function changed(msg: string, fees?: string[]) {
@@ -56,6 +56,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
     void forgetCash(session.user.id, slug).catch(() => undefined);
   }
   const visit = useGroupTab(!sheet && !financial && !paying && !profile);
+  const busy = checkedVisit !== visit.number && (version > 0 || !peek(path + "list", session));
   useEffect(() => {
     let live = true;
     read<Directory>(path + "list", session)
@@ -70,7 +71,7 @@ export function NativeRoster({ target, session, end, navigate }: Props) {
       })
       .finally(() => {
         if (live) {
-          wait(false);
+          confirm(visit.number);
           pull(false);
         }
       });

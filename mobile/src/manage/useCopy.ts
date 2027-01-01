@@ -8,7 +8,7 @@ import { loadWithCopy, peekCopy, recentCopy } from "../offline/store";
  * Datos de una pantalla de gestión: se dibuja al instante la última copia (memoria o celular) y
  * la respuesta del servidor la reemplaza; `refreshKey` pide de nuevo. Un 401 cierra la sesión.
  */
-export function useCopy<T>(session: Session, request: { path: string; key: string } | null, refreshKey: number, onSessionEnd: () => void) {
+export function useCopy<T>(session: Session, request: { path: string; key: string } | null, refreshKey: number, onSessionEnd: () => void, preparing = false) {
   const { take } = useContext(TabReads);
   const userId = session.user.id;
   const initial = () => request ? peekCopy<T>(userId, request.key) : null;
@@ -52,10 +52,11 @@ export function useCopy<T>(session: Session, request: { path: string; key: strin
     }
   }, [take, path, key, navigation, session, onSessionEnd, refreshKey]);
   useEffect(() => {
+    if (preparing) return;
     const requests = generation;
     void load();
     return () => { requests.current++; };
-  }, [load, refreshKey]);
+  }, [load, refreshKey, preparing]);
   const refresh = () => {
     if (!path || !key) return;
     setRefreshing(true);

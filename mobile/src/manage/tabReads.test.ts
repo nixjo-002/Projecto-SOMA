@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { api, type Session } from "../api";
 import { invalidateRecentReads } from "../offline/freshness";
-import { loadWithCopy, peekCopy } from "../offline/store";
+import { loadWithCopy, peekCopy, recentCopy } from "../offline/store";
 import { adminLanding, createTabReads } from "./tabReads";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
-vi.mock("../offline/store", () => ({ loadWithCopy: vi.fn(), peekCopy: vi.fn() }));
+vi.mock("../offline/store", () => ({ loadWithCopy: vi.fn(), peekCopy: vi.fn(), recentCopy: vi.fn() }));
 
 const session = { user: { id: "a" }, sessionId: "one" } as Session;
 const reports = "manage/groups/sol/reports/summary";
@@ -210,4 +210,131 @@ it("conserva Personal al visitar Servicios, pero nunca tras un cambio o en otra 
   expect(api).toHaveBeenCalledTimes(3);
   reads.clear();
   expect(reads.peek("manage/personal", admin)).toBeUndefined();
+});
+
+it("reutiliza Capital y el mes del titular solo en la sesión y el grupo correctos", async () => {
+  const reads = createTabReads();
+  const admin = { ...session, role: "admin" as const };
+  const capital = "manage/groups/sol/capital/summary";
+  const personal = "manage/personal/uno?month=2026-12";
+  for (const path of [capital, personal]) {
+    await reads.query(path, admin, true);
+    await reads.query(path, admin, true);
+  }
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(reads.peek(personal.replace("uno", "dos"), admin)).toBeUndefined();
+  expect(reads.peek(personal.replace("12", "11"), admin)).toBeUndefined();
+  expect(reads.peek(personal, session)).toBeUndefined();
+  await reads.query(capital, admin, false);
+  expect(api).toHaveBeenCalledTimes(3);
+  invalidateRecentReads();
+  expect(reads.peek(personal, admin)).toBeUndefined();
+  expect(reads.peek(capital, admin)).toBeUndefined();
+});
+
+it("conserva el reporte al precargar sin cruzar escrituras ni grupos", async () => {
+  const reads = createTabReads();
+  await reads.query(reports, session);
+  const refresh = reads.query(reports, session);
+  expect(reads.preview(reports, session)).toBe("respuesta");
+  expect(reads.peek(reports, session)).toBeUndefined();
+  invalidateRecentReads();
+  expect(reads.preview(reports, session)).toBeUndefined();
+  await expect(refresh).rejects.toThrow("vigente");
+  await reads.query(reports, session);
+  reads.prepare("overview", "otro", session);
+  expect(reads.preview(reports, session)).toBeUndefined();
+});
+
+it("prepara solo listas completas de la visita vigente sin consumir la lectura de navegación", async () => {
+  const reads = createTabReads();
+  const list = "manage/groups/sol/portfolio/list";
+  await reads.query(list, session);
+  expect(reads.ready("prestamos", "sol", session)).toBe(false);
+  await reads.query("manage/groups/sol/portfolio/requests", session);
+  expect(reads.ready("prestamos", "sol", session)).toBe(true);
+  expect(reads.ready("prestamos", "sol", { ...session, sessionId: "otro" })).toBe(false);
+  reads.prepare("reportes", "sol", session);
+  await Promise.resolve();
+  expect(await reads.take(reports, session)).toBe("respuesta");
+  expect(reads.ready("reportes", "sol", session)).toBe(true);
+  expect(reads.ready("reportes", "luna", session)).toBe(false);
+  expect(api).toHaveBeenCalledTimes(3);
+  invalidateRecentReads();
+  expect(reads.ready("reportes", "sol", session)).toBe(false);
+  expect(reads.ready("prestamos", "sol", session)).toBe(false);
+});
+
+it("no prepara Caja desde el disco, sin conexión ni fuera del grupo", async () => {
+  const reads = createTabReads();
+  await reads.query(reports, session);
+  vi.mocked(peekCopy).mockReturnValue({ savedAt: 1, data: "disco" });
+  expect(reads.ready("pagos", "sol", session)).toBe(false);
+  vi.mocked(recentCopy).mockReturnValue({ savedAt: Date.now(), data: "actual" });
+  expect(reads.ready("pagos", "sol", session)).toBe(true);
+  expect(reads.ready("pagos", "luna", session)).toBe(false);
+  expect(reads.ready("pagos", "sol", { ...session, offline: true })).toBe(false);
+  expect(loadWithCopy).not.toHaveBeenCalled();
+});
+
+it("avisa al finalizar la lectura lenta de toda la cartera sin repetir peticiones", async () => {
+  vi.useFakeTimers();
+  try {
+    const reads = createTabReads();
+    const notify = vi.fn();
+    const cancel = reads.onWarm(notify);
+    let finish!: (data: string) => void;
+    vi.mocked(api).mockResolvedValueOnce("lista").mockImplementationOnce(
+      () => new Promise<string>(resolve => { finish = resolve; }),
+    );
+    reads.warm("sol", session, true, "pagos");
+    await vi.advanceTimersByTimeAsync(900);
+    expect(reads.ready("prestamos", "sol", session)).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    finish("solicitudes");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(notify).toHaveBeenCalledWith("prestamos", "sol", session);
+    expect(reads.ready("prestamos", "sol", session)).toBe(true);
+    expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual([
+      "manage/groups/sol/portfolio/list", "manage/groups/sol/portfolio/requests",
+      reports, "manage/groups/sol/settings/summary", "manage/groups/sol/roster/list",
+    ]);
+    cancel();
+    notify.mockClear();
+    reads.warm("sol", session, true, "pagos");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(notify).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([401, 403, 429, 503])("solo continúa hacia Reportes si falla un servicio aislado (%i)", async status => {
+  vi.useFakeTimers();
+  try {
+    const reads = createTabReads();
+    vi.mocked(api).mockRejectedValueOnce({ status });
+    reads.warm("sol", session, true, "pagos");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reads.ready("reportes", "sol", session)).toBe(status === 503);
+    expect(reads.ready("prestamos", "sol", session)).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each(["grupo", "saldo", "salida"])("descarta la precarga tardía al cambiar %s", async change => {
+  vi.useFakeTimers();
+  try {
+    const reads = createTabReads();
+    const notify = vi.fn();
+    reads.onWarm(notify);
+    let finish!: (data: string) => void;
+    vi.mocked(api).mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; }));
+    const stop = reads.warm("sol", session, true, "pagos");
+    await vi.advanceTimersByTimeAsync(300);
+    if (change === "grupo") reads.prepare("reportes", "luna", session);
+    if (change === "saldo") invalidateRecentReads();
+    if (change === "salida") stop?.();
+    finish("tarde");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(notify).not.toHaveBeenCalled();
+    expect(api).toHaveBeenCalledTimes(change === "grupo" ? 2 : 1);
+  } finally { vi.useRealTimers(); }
 });

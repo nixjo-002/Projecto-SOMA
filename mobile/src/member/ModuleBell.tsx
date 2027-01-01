@@ -46,6 +46,7 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
   const fresh = (r: AlertRow) => alertKeys(r).some((id) => !seen.has(id));
   const count = prefs ? active.filter(fresh).length : 0;
   useEffect(() => {
+    if (android) return;
     let live = true;
     void Promise.all(["enabled", "read"].map((name) => readText(user, key + "-" + name))).then(
       ([enabled, read]) => {
@@ -77,7 +78,7 @@ export function ModuleBell({ user, scope, module: area, rows, synced, visit }: P
       let focused = true;
       void Promise.all([readText(user, key + "-enabled"), readText(user, key + "-read")]).then(
         ([enabled, read]) => {
-          if (focused) set((current) => current && { enabled: parse(enabled), read: parse(read) });
+          if (focused) set({ enabled: parse(enabled), read: parse(read) });
         },
       );
       return () => {

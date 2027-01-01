@@ -1,6 +1,7 @@
 import { useTabPreferences } from "../components/TabPreferences";
 import { memberEntry } from "../tabOrder";
-import { useCallback, useState } from "react";
+import { GroupAccount } from "./useMemberGroup";
+import { useCallback, useContext, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -17,37 +18,45 @@ import type { PanelGroup } from "./panelGroups";
 import type { AccountChoice } from "./types";
 import { replaceReminders } from "./reminders";
 
-export function useManaged(offline: boolean, groups?: PanelGroup[] | null, enabled = true) {
+export function useManaged(offline: boolean, groups?: PanelGroup[] | null, enabled = true, scope = "") {
+  const { visits } = useContext(GroupAccount);
+  const [version, reload] = useState(0);
+  const previous = useRef(version);
   const { session } = useSession();
   const [ready, markReady] = useState(false);
-  const [managed, update] = useState<PanelGroup[]>([]);
+  const [result, update] = useState<{ owner: typeof session; scope: string; rows: PanelGroup[] }>();
+  const managed = enabled && !offline && result?.owner === session && result?.scope === scope
+    ? result.rows : [];
   const [failed, fail] = useState(false);
   useFocusEffect(
     useCallback(() => {
       let active = true;
       if (session && !offline && enabled) {
-        void api<PanelGroup[]>("member/responsibilities", session)
+        const read = () => api<PanelGroup[]>("member/responsibilities", session);
+        const reuse = previous.current === version;
+        previous.current = version;
+        void (visits && scope ? visits.read("responsibilities/" + scope, session, reuse, read) : read())
           .then((rows) => {
             if (active) {
-              update(rows);
+              update({ owner: session, scope, rows });
               fail(false);
               if (groups) void replaceReminders(session.user.id, [...groups, ...rows]).catch(() => {});
             }
           })
           .catch(() => {
             if (active) {
-              update([]);
+              update(undefined);
               fail(true);
             }
           }).finally(() => { if (active) markReady(true); });
       }
       return () => {
         active = false;
-        update([]);
+        if (!scope) update(undefined);
       };
-    }, [session, offline, groups, enabled]),
+    }, [session, offline, groups, enabled, scope, version, visits]),
   );
-  return { ready: ready || offline || !enabled, managed, failed: failed && !offline && enabled };
+  return { refresh: () => reload(n => n + 1), ready: ready || offline || !enabled, managed, failed: failed && !offline && enabled };
 }
 
 export function AccountIcon({ label, avatar }: { label: string; avatar?: string | null }) {

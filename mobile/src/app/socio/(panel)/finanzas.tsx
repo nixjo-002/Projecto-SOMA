@@ -8,7 +8,7 @@ import { ordered } from "../../../tabOrder";
 import { useMovementDraft } from "../../../updateAccess";
 import { SomaMascot, feedback } from "../../../components/SomaMascot";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, FlatList, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -18,7 +18,7 @@ import Tap from "../../../components/Tap";
 import { brand } from "../../../brand";
 import { useSession } from "../../../sessionContext";
 import { FinanceNav, financeTabs } from "../../../member/finance/FinanceNav";
-import MemberFinanceView, { PendingMonth, ALL_MOVES, type FinanceRow, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
+import MemberFinanceView, { PendingMonth, ALL_MOVES, type MoveFilter, type FinanceTab } from "../../../member/MemberFinance";
 import { FinanceDialog, type Dialog } from "../../../member/finance/forms";
 import { requestId, shiftPeriod, todayEcuador } from "../../../member/finance/input";
 import type { MyFinance } from "../../../member/finance/types";
@@ -45,7 +45,6 @@ export default function MemberFinance() {
   const [tab, setTab] = useState<FinanceTab>("summary");
   const [more, setMore] = useState(false);
   const first = ordered(financeTabs.map(item => item.id), orders.finance)[0];
-  const scroll = useRef<FlatList<FinanceRow>>(null);
   const [account, setAccount] = useState<"bank" | "cash">("bank");
   const [moves, setMoves] = useState<MoveFilter>(ALL_MOVES);
   const positions = React.useMemo(() => createListMemory(JSON.stringify([session?.sessionId, month])), [session?.sessionId, month]);
@@ -282,7 +281,7 @@ export default function MemberFinance() {
               if (category === "income" || category === "expense") filterAgenda(category);
             }} />}
       />
-      <MemberFinanceView position={position} scrollRef={scroll} refreshing={refreshing} onRefresh={() => void load("pull")}
+      <MemberFinanceView position={position} refreshing={refreshing} onRefresh={() => void load("pull")}
         data={data}
         today={today}
         tab={tab}

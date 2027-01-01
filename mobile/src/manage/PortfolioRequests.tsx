@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { api, ApiError, type Session } from "../api";
 import { money, periodName, shortDay, monthShort } from "../member/format";
-import { Field, FormError, GhostButton, Note, PrimaryButton, Sheet, TextBox } from "../member/finance/kit";
+import { Field, FormError, GhostButton, Note, PrimaryButton, Sheet, TextBox, k as sheetStyles } from "../member/finance/kit";
 import { Card, Row, s } from "../member/ui";
 import { ReviewSheet, type Loan } from "./ReviewSheet";
 import { decimal } from "./activityDraft";
@@ -53,6 +53,8 @@ export function PortfolioRequests({
   const [error, fail] = useState("");
   const [busy, working] = useState(false);
   const [dialog, ask] = useState<SomaDialogSpec | null>(null);
+  const [changeLimit, moreChanges] = useState(12);
+  const [pendingLimit, morePending] = useState(12);
   const [historyLimit, setHistoryLimit] = useState(0);
   const lock = useRef(false);
   const collect = change?.status === "approved";
@@ -113,7 +115,7 @@ export function PortfolioRequests({
   return (
     <>
       {!pending.length && !data.changes.length && <Note>No hay solicitudes pendientes.</Note>}
-      {data.changes.map((c) => (
+      {data.changes.slice(0, changeLimit).map((c) => (
         <Card key={c.id}>
           <Text style={s.label}>{c.name}</Text>
           <Text style={s.small}>
@@ -130,7 +132,11 @@ export function PortfolioRequests({
           />
         </Card>
       ))}
-      {pending.map((r) => (
+      {data.changes.length > changeLimit && (
+        <GhostButton label={"Ver más cambios · " + changeLimit + " de " + data.changes.length}
+          onPress={() => moreChanges(n => n + 12)} />
+      )}
+      {pending.slice(0, pendingLimit).map((r) => (
         <Card key={r.id}>
           <Text style={s.label}>{r.name}</Text>
           <Text style={s.small}>
@@ -139,6 +145,10 @@ export function PortfolioRequests({
           <GhostButton disabled={blocked} label="Revisar solicitud" onPress={() => open(r)} />
         </Card>
       ))}
+      {pending.length > pendingLimit && (
+        <GhostButton label={"Ver más pendientes · " + pendingLimit + " de " + pending.length}
+          onPress={() => morePending(n => n + 12)} />
+      )}
       {!!prior.length && (
         <GhostButton
           label={historyLimit ? "Ocultar historial" : "Solicitudes anteriores · " + prior.length}
@@ -265,7 +275,7 @@ export function LoanGoals({ path, session, end, close }: Props & { path: string;
     };
   }, [session, end, path]);
   return (
-    <Sheet visible fullHeight title="Meta de intereses" onClose={close}>
+    <Sheet visible fullHeight listBody={!!data?.available && !error} title="Meta de intereses" onClose={close}>
       {error ? (
         <FormError text={error} />
       ) : !data ? (
@@ -273,13 +283,22 @@ export function LoanGoals({ path, session, end, close }: Props & { path: string;
       ) : !data.available ? (
         <Note>{data.reason || "La proyección aún no está disponible."}</Note>
       ) : (
-        <>
-          <Note>
-            La meta equivale al {data.thresholdPercent} % del interés atribuido a cada socio. Las sugerencias son
-            estimaciones.
-          </Note>
-          {data.members.map((m) => (
-            <Card key={m.userId}>
+        <FlatList
+          data={data.members}
+          keyExtractor={member => member.userId}
+          extraData={selected}
+          initialNumToRender={5}
+          maxToRenderPerBatch={4}
+          windowSize={5}
+          contentContainerStyle={sheetStyles.body}
+          ListHeaderComponent={
+            <Note>
+              La meta equivale al {data.thresholdPercent} % del interés atribuido a cada socio. Las sugerencias son
+              estimaciones.
+            </Note>
+          }
+          renderItem={({ item: m }) => (
+            <Card>
               <Text style={s.label}>{m.fullName}</Text>
               <Text style={s.small}>
                 Meta {money(m.goal)} · {m.reaches ? "Alcanzada" : "Faltan " + money(m.gap)}
@@ -305,18 +324,22 @@ export function LoanGoals({ path, session, end, close }: Props & { path: string;
                   </View>
                 ))}
             </Card>
-          ))}
-          {!!data.cash.length && <Text style={s.label}>Caja proyectada · base y con sugerencias</Text>}
-          {data.cash.map((c) => (
-            <Row key={c.monthIndex}>
-              <Text style={s.small}>{monthShort(c.monthIndex)}</Text>
-              <Text style={s.label}>
-                {c.base === null ? "—" : money(c.base)} ·{" "}
-                {c.withSuggestions === null ? "—" : money(c.withSuggestions)}
-              </Text>
-            </Row>
-          ))}
-        </>
+          )}
+          ListFooterComponent={data.cash.length ? (
+            <View style={{ gap: sheetStyles.body.gap }}>
+              <Text style={s.label}>Caja proyectada · base y con sugerencias</Text>
+              {data.cash.map((c) => (
+                <Row key={c.monthIndex}>
+                  <Text style={s.small}>{monthShort(c.monthIndex)}</Text>
+                  <Text style={s.label}>
+                    {c.base === null ? "—" : money(c.base)} ·{" "}
+                    {c.withSuggestions === null ? "—" : money(c.withSuggestions)}
+                  </Text>
+                </Row>
+              ))}
+            </View>
+          ) : null}
+        />
       )}
     </Sheet>
   );

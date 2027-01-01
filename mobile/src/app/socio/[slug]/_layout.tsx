@@ -43,7 +43,7 @@ function GroupTabs({ slug, initial }: { slug: string; initial: AccountChoice | n
   const [accounts, options] = React.useState<AccountChoice[]>([]);
   const [selected, choose] = React.useState<AccountChoice | null>(initial);
   const [open, show] = React.useState(false);
-  const context = React.useMemo(() => ({ selected, options, choose, showInterestOnly, visits: createVisitCache(1) }), [selected]);
+  const context = React.useMemo(() => ({ selected, options, choose, showInterestOnly, visits: createVisitCache(selected ? 1 : 6) }), [selected]);
   return (
     <GroupAccount.Provider value={context}>
     <MemberGroupSlug.Provider value={slug}>
