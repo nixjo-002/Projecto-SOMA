@@ -10,25 +10,54 @@ Nada de esto sale de la PC ni manda WhatsApp.
 | Pieza | Dónde | Puerto |
 |---|---|---|
 | Postgres 15 portátil (`@embedded-postgres/linux-x64`, sin root ni Docker) | `~/.local/opt/soma-local` (datos en `data/`, registro en `postgres.log`) | 5433, solo 127.0.0.1 |
-| Backend (`start:dev`, base `soma_local`, WhatsApp apuntando a un puerto muerto) | `.claude/launch.json` → `copia-backend` | 3011 |
-| Web (`next dev`, `BACKEND_URL` al backend local, cookie sin `Secure`) | `copia-web` | 3010 |
-| Metro (código de la app en vivo, `SOMA_VARIANT=local`, `EXPO_PUBLIC_API_URL=http://localhost:3010`) | `copia-metro` | 8081 |
+| Backend (`start:dev`, base `soma_local`, WhatsApp apuntando a un puerto muerto) | `copia-servicio.sh backend` | 3011 |
+| Web (`next dev`, `BACKEND_URL` al backend local, cookie sin `Secure`) | `copia-servicio.sh web` | 3010 |
+| Metro (código de la app en vivo, `SOMA_VARIANT=local`, `EXPO_PUBLIC_API_URL=http://localhost:3010`) | `copia-servicio.sh metro` | 8081 |
 | App «SOMA local» (`site.bancasoma.app.local`, compilación debug) | emulador `SOMA_Pixel7` | — |
 
-`copia-metro-rapido` es el mismo Metro con `--no-dev --minify`: el JavaScript corre como en el APK
-firmado (sin las comprobaciones de desarrollo, que hacen la app varias veces más lenta). Úsalo para
-juzgar la velocidad; `copia-metro` para programar (recarga al guardar y muestra los errores). Como
-`.claude/launch.json` no está en el repo, en otra PC se agrega copiando la entrada de `copia-metro`
-con esas dos opciones al final del comando. Solo uno de los dos a la vez (ambos usan el puerto 8081).
+## Arranque desde cualquier worktree
 
-Si los servidores dejan de responder (la app de Claude los apaga cuando lleva un rato sin usarlos),
-la app del emulador dice «sin internet» o «No se pudo conectar»: vuelve a levantar la base con
-`scripts/copia-local.sh db` y los tres `preview_start`.
+Comprueba la rama con `git status -sb` y la base con `git fetch origin dev` y
+`git rev-list --left-right --count HEAD...origin/dev`. Cada worktree tiene sus propias
+dependencias. Instala con `npm ci` en la raíz, `backend/` y `frontend/` con Node 24,
+y en `mobile/` con Node 22. El Postgres portátil y sus datos son compartidos por la PC.
+Usa un solo worktree a la vez en estos puertos.
 
-Los puertos 3000/3001 quedan libres para otras sesiones que corran la web y el backend de siempre.
-El emulador llega a la web como `localhost:3010` gracias a `adb reverse tcp:3010 tcp:3010` (lo hace
-`copia-metro` al arrancar; también `tcp:8081` para Metro). No se usa `10.0.2.2`: `next dev` bloquea
-sus archivos de desarrollo pedidos desde otro origen y el panel de gestión se quedaba en esqueletos.
+El lanzador lee `~/.config/soma/copia.env` en Bash. En otra PC, crea el archivo con
+permisos 600 en un directorio privado. Define `JWT_SECRET` exclusivo para pruebas,
+`ADMIN_USERNAME` y `ADMIN_PASSWORD_HASH` (bcrypt entre comillas simples para conservar
+los signos de dólar). Usa credenciales de prueba para una base ficticia. El archivo
+debe ser de confianza porque Bash ejecuta su contenido. No cargues variables de
+producción en la terminal ni en los archivos .env de este entorno.
+
+Desde la raíz, inicia la base existente y el emulador. Espera a que Android arranque.
+Si hay varios dispositivos, fija `ANDROID_SERIAL` para elegir el destino.
+
+```bash
+scripts/copia-local.sh db
+~/.local/opt/android-sdk/emulator/emulator -avd SOMA_Pixel7 -gpu host -no-boot-anim &
+```
+
+En terminales separadas, desde la misma raíz, ejecuta cada servicio.
+
+```bash
+scripts/copia-servicio.sh backend  # Node 24
+scripts/copia-servicio.sh web      # Node 24
+scripts/copia-servicio.sh metro    # Node 22
+```
+
+Comprueba `http://127.0.0.1:3011/health` y `http://127.0.0.1:3010/login`.
+El backend de desarrollo escucha en todas las interfaces. Usa una red de confianza
+y restringe el acceso al puerto 3011. El lanzador bloquea Evolution y el envío remoto
+por Firebase. Los comprobantes locales se guardan en `~/.local/opt/soma-local/receipts`.
+Si existe un `.claude/launch.json` privado, sus perfiles `copia-*` pueden invocar
+los mismos comandos. Para detener, cierra los servicios y usa `scripts/copia-local.sh stop`
+cuando ninguna otra sesión use la base.
+
+Los puertos 3000/3001 quedan libres para el desarrollo web habitual. Metro ejecuta
+`adb reverse` para 3010 y 8081. Usa `localhost` también en la compilación de desarrollo.
+Con HTTP local conserva el modo de desarrollo. `mobile/src/api.ts` exige HTTPS cuando
+`__DEV__` es falso, incluido el antiguo perfil `--no-dev --minify`.
 
 «SOMA local» es otro paquete y otro esquema de enlaces, `soma-local://` (`mobile/app.config.ts` cambia nombre, paquete y esquema solo con
 `SOMA_VARIANT=local`), así convive con la app de producción instalada en el emulador sin
@@ -37,11 +66,10 @@ reemplazarla ni borrar sus cuentas vinculadas. La APK de producción se niega a 
 
 ## Cuentas de prueba
 
-Con los datos inventados (`reset`): contraseña de todas `prueba2026`. Con la copia real (`real`)
+Con los datos inventados (`reset`), la contraseña de los socios es `prueba2026`. Con la copia real (`real`)
 las cuentas y contraseñas son las de producción (ver «Copia real»).
 
-- Administrador: usuario `admin.prueba` si `copia-backend` tiene el administrador de prueba; hoy
-  tiene el de producción, así que con `reset` se entra con ese.
+- Administrador según las credenciales de `~/.config/soma/copia.env`, incluso tras `reset`.
 - Socios (cédula): `1700000001` Pérez Mora - Ana Lucía (al día, con finanzas personales),
   `1700000002` Alberto (préstamo de $400 al día), `1700000003` Carla, `1700000004` Diego
   (atrasado desde septiembre), `1700000005` Elena (préstamo de $150 sin pagar),
@@ -51,38 +79,39 @@ las cuentas y contraseñas son las de producción (ver «Copia real»).
 
 Los teléfonos son ficticios (`0900000001`…`6`, el administrador `0900000000` vía `ADMIN_WHATSAPP_PHONE`)
 y WhatsApp apunta a un puerto muerto: nada sale de la PC. Vincular una cuenta pide un código; queda
-en la cola local y se lee así (desde `backend/`):
+en la cola local. Consulta el último código con `scripts/copia-local.sh codigo`.
+Evita compartir la salida.
+
+## Instalación en Android
+
+Desde la raíz, con el emulador encendido y Metro activo, en otra terminal con Node 22,
+configura el entorno y entra en el proyecto móvil.
 
 ```bash
-node -e "const {Client}=require('pg');(async()=>{const c=new Client({host:'127.0.0.1',port:5433,user:'soma',database:'soma_local'});await c.connect();console.log((await c.query(\"select phone, substring(message from '[0-9]{6}') code from notification_deliveries order by created_at desc limit 1\")).rows);await c.end()})()"
-```
-
-## Cómo arrancarla
-
-```bash
-scripts/copia-local.sh db          # Postgres (o reset: base nueva con migraciones y datos de prueba)
-```
-
-Luego, desde Claude Code, `preview_start` de `copia-backend`, `copia-web` y `copia-metro`, y el
-emulador:
-
-```bash
-~/.local/opt/android-sdk/emulator/emulator -avd SOMA_Pixel7 -gpu host -no-boot-anim &
+export JAVA_HOME=~/.local/opt/jdk21 ANDROID_HOME=~/.local/opt/android-sdk
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+cd mobile
 ```
 
 La primera vez (o tras cambiar algo nativo) se compila e instala «SOMA local» desde `mobile/`:
 
 ```bash
-SOMA_VARIANT=local EXPO_PUBLIC_API_URL=http://10.0.2.2:3010 npx expo prebuild --platform android --clean --no-install
-SOMA_VARIANT=local EXPO_PUBLIC_API_URL=http://10.0.2.2:3010 npx expo run:android --no-bundler --variant debug
+SOMA_VARIANT=local EXPO_PUBLIC_API_URL=http://localhost:3010 npx expo prebuild --platform android --clean --no-install
+SOMA_VARIANT=local EXPO_PUBLIC_API_URL=http://localhost:3010 npx expo run:android --no-bundler --variant debug
 ```
 
-(con `JAVA_HOME=~/.local/opt/jdk21`, `ANDROID_HOME=~/.local/opt/android-sdk`). Los cambios de
-JavaScript se ven al instante sin recompilar; para reabrir la app contra Metro:
+Los cambios de JavaScript se ven al instante sin recompilar; para reabrir la app contra Metro:
 `adb shell am start -a android.intent.action.VIEW -d "soma-local://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081" site.bancasoma.app.local`.
 
 El WebView de una compilación debug se puede inspeccionar: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`
 y Chrome DevTools Protocol en `localhost:9333/json`.
+
+## Sustitución de datos
+
+**Tanto `reset` como `real` eliminan y recrean la base local compartida.** No forman
+parte del arranque. Antes de usarlos, confirma que se puede perder la copia actual.
+`reset` genera datos inventados. Para pruebas anonimizadas consulta
+[el entorno de pruebas](entorno-de-pruebas.md).
 
 ## Copia real (datos de producción)
 
@@ -95,13 +124,9 @@ de `scripts/staging-refresh.sh` y eligió esta). `scripts/copia-local.sh real`:
 - `backend/scripts/load-prod-copy.cjs` lo carga **idéntico**: mismas cuentas, mismas contraseñas
   (aclaración del usuario: «exactamente los mismos datos»). Solo marca como no enviables las
   entregas de WhatsApp pendientes y las confirmaciones de comprobantes. Producción no cambia.
-- Se entra exactamente como en producción: el administrador con su usuario y contraseña de siempre
-  (`copia-backend` usa el `ADMIN_USERNAME`/`ADMIN_PASSWORD_HASH` de producción, guardados solo en
-  `.claude/launch.json`, que git ignora; se leen del contenedor del backend con
-  `ssh root@45.81.4.48 'docker exec $(docker ps -qf name=soma-backend) printenv ADMIN_USERNAME ADMIN_PASSWORD_HASH'`),
-  y cada socio con su cédula y su contraseña. Para vincular, el código no se envía: se ve con
-  `scripts/copia-local.sh codigo` (los teléfonos son reales, por eso WhatsApp apunta a un puerto muerto:
-  **nunca** le pongas un `EVOLUTION_API_URL` real a `copia-backend`).
+- El acceso del administrador depende del usuario y hash configurados en el archivo privado
+  de la PC. Cada socio usa su cédula y su contraseña. Para vincular, el código queda en la
+  cola local y se consulta con `scripts/copia-local.sh codigo`. Mantén Evolution desactivado.
 - Los datos personales de todos los socios quedan en `~/.local/opt/soma-local/data` de esta PC: no
   se copian a otro lado ni al repo. `reset` vuelve a los datos de prueba inventados.
 
