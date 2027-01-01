@@ -299,8 +299,13 @@ La PWA convive con Android. Socios y administradores usan pantallas nativas.
 El servidor conserva los permisos y cálculos financieros. Consulta la
 [arquitectura](docs/app-nativa.md) y los [avisos móviles](docs/avisos-moviles.md).
 
-- **Desarrollo**. Trabaja en el worktree de la tarea con [SOMA local](docs/copia-local.md)
-  y el emulador `SOMA_Pixel7`. El paquete `site.bancasoma.app.local` convive con producción.
+- **SOMA local en el Redmi y el emulador**. Desde cualquier worktree ejecuta
+  `scripts/copia-servicio.sh telefono` para el teléfono y `scripts/copia-local.sh verificar`
+  para comprobar los servicios. Usa siempre `soma_local` en el socket privado
+  `~/.local/state/soma/produccion-local/socket`, puerto 5434. La copia de 5433 fue retirada.
+  Si falla la comprobación, sigue [la guía de SOMA local](docs/copia-local.md) antes de
+  pedir una vinculación o cambiar datos. Conserva el perfil del titular del Fondo SOMA.
+  El paquete `site.bancasoma.app.local` convive con producción.
   Conserva `Vital/` en la raíz principal y restringe el vault a su dueño con permisos 600.
 - **Versión**. Consulta `mobile/app.json` y `mobile/package.json`. La revisión
   [0.11.2 (26)](mobile/play/REVISION.md) corresponde al código preparado para Play.

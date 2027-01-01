@@ -4,6 +4,17 @@
 
 SOMA is a savings-group monorepo. `frontend/` contains Next.js routes in `src/app`, UI in `src/components`, and finance helpers in `src/lib` and `src/utils`. `backend/` is a NestJS API using PostgreSQL and raw `pg` queries; features live in `src/<feature>/`, migrations in `migrations/`. Shared data lives in `shared/`.
 
+## SOMA local on Android
+
+Use [the Redmi setup](docs/copia-local.md) in every worktree. Run
+`scripts/copia-servicio.sh telefono` from the repository root to connect the phone.
+The only mobile database is `soma_local` on the Unix socket
+`~/.local/state/soma/produccion-local/socket`, port 5434. Run
+`scripts/copia-local.sh verificar` before diagnosing missing accounts or funds.
+If verification fails, stop and inspect the private profile and fund owner.
+Never recreate the retired 5433 copy, reset the mobile database, clear app data
+or use the Redmi database for E2E tests. Keep the private API and web launchers.
+
 ## Build, Test, and Development Commands
 
 From the repository root:

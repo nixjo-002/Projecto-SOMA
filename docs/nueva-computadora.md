@@ -83,8 +83,14 @@ por separado, incluido `npm ci --prefix mobile` con Node 22.
 
 ## 5. Base de datos local para desarrollo web habitual
 
-Para la app Android sigue [la copia local](copia-local.md). Usa Postgres portátil
-en 5433 y perfiles independientes del entorno Docker que se describe a continuación.
+Para Android conserva el entorno privado de [SOMA local](copia-local.md), incluido
+`~/.local/state/soma/produccion-local/`, con una copia consistente de PostgreSQL 15,
+los archivos privados del titular y los lanzadores. No copies un directorio de datos
+en caliente. Comprueba las rutas de la nueva PC, los binarios de PostgreSQL en
+`~/.local/opt/soma-local/`, el perfil de la API y el socket Unix en 5434.
+Ejecuta `scripts/copia-local.sh iniciar` y `scripts/copia-local.sh verificar`.
+Si falta algo, detente antes de abrir la app. El Docker de esta sección sirve
+para la web habitual y no reemplaza la base del Redmi.
 
 Postgres 15 en Docker, escuchando solo en `127.0.0.1`. Usuario, contraseña y nombre de base los
 eliges tú, y deben coincidir con tu `backend/.env`:

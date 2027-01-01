@@ -39,7 +39,10 @@ Cada grupo dura un ciclo de enero a diciembre. Los socios ahorran una cuota mens
 ## Desarrollo local
 
 Para Android sigue [la copia local](docs/copia-local.md) y [la guía móvil](mobile/README.md).
-Usa Node 22 para móvil. La copia usa web 3010, API 3011, Postgres 5433 y Metro 8081.
+Para abrir SOMA local en el Redmi ejecuta `scripts/copia-servicio.sh telefono`.
+Todas las ramas usan `soma_local` por socket Unix en 5434, web 3010 y API 3011.
+Comprueba el entorno con `scripts/copia-local.sh verificar`. Metro en 8081 requiere
+Node 22 y solo se usa en la variante de desarrollo.
 
 ### Web y API habituales (3000 y 3001)
 

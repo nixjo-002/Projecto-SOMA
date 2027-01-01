@@ -87,7 +87,7 @@ Next.js presenta una versión publicada con campos públicos permitidos y una vi
 - **Datos.** Primera entrega con negocios y miembros, insumos y ofertas históricas, recetas y versiones, componentes, pasos, productos y variantes, cotizaciones y líneas congeladas. Añadir pedidos, reservas, lotes, movimientos, fotos y publicaciones por etapas. Claves compuestas con business_id impiden referencias cruzadas. Migraciones aditivas, sin alterar cargos, pagos, intereses o cierres.
 - **Contrato.** La app pide una simulación al backend y recibe desglose, versiones, advertencias y alternativas. Guardar la cotización conserva esas referencias. Si cambiaron antes de guardar, pedir revisión. Para confirmar, usar clave de idempotencia, bloqueo de recursos y control de versión. La web privada usa backendFetch. Compartir casos de prueba para que los cálculos coincidan entre clientes.
 - **Sin conexión.** Consultar fichas cacheadas y guardar borradores por usuario y negocio. Marcar precios con fecha y estado de sincronización. Reservas, publicación y cobros definitivos requieren validación del servidor. Probar reintentos, cambio de cuenta y actualización con pendientes siguiendo mobile/src/offline/queue.ts y updateAccess.tsx. Nunca enviar una operación bajo otra sesión.
-- **Pruebas locales.** Crear una base desechable soma_negocios_test con datos sintéticos en el Postgres portátil de 127.0.0.1:5433. Verificar destino antes de migrar. Mantener intacta soma_local. Usar API 3011, web 3010, Metro 8081 y SOMA local en SOMA_Pixel7 conforme a docs/copia-local.md. Bloquear integraciones externas y comprobar la URL efectiva. Evitar reset, real, firma de distribución y publicación.
+- **Pruebas locales.** Para el Redmi usa [SOMA local](copia-local.md) con su socket 5434. Para pruebas automáticas crea una base desechable con datos sintéticos y mantén los servicios independientes.
 
 ## Orden de entrega
 
@@ -106,19 +106,19 @@ En cada etapa probar dos negocios y dos cuentas, pérdida de red y regresión de
 
 La rama incorpora la línea móvil de 0.9.1 (22). El acceso está en **Perfil → Mi negocio** con una sesión de socio. Al crear el negocio aparece también en Inicio. La pantalla requiere conexión al servidor local. El administrador y la consulta de cuentas a cargo quedan fuera del módulo.
 
-Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` y las variables de conexión locales de [la copia de pruebas](copia-local.md). Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. La siguiente, `1798243442689_business-versions.ts`, asigna una familia y versión inicial a cada receta y producto existentes y agrega la lista de subrecetas. Conserva las cotizaciones guardadas. La migración `1798244242613_business-orders.ts` añade clientes, pedidos y movimientos de cobro. Las pruebas de integración crean cuentas ficticias y las eliminan al terminar.
+Para reproducir el piloto se usa Postgres portátil, una base separada llamada `soma_negocios_test` en un servidor de pruebas independiente. Usar el mismo destino para migraciones y backend. La migración `1798242605946_businesses.ts` añade cinco tablas. La siguiente, `1798243442689_business-versions.ts`, asigna una familia y versión inicial a cada receta y producto existentes y agrega la lista de subrecetas. Conserva las cotizaciones guardadas. La migración `1798244242613_business-orders.ts` añade clientes, pedidos y movimientos de cobro. Las pruebas de integración crean cuentas ficticias y las eliminan al terminar.
 
 ```bash
-bash scripts/copia-local.sh db
+# Ejemplo con un servidor desechable ya preparado en 55487
 cd backend
-export DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=soma_negocios_test DB_USER=soma
-export DATABASE_URL=postgresql://soma@127.0.0.1:5433/soma_negocios_test
+export DB_HOST=127.0.0.1 DB_PORT=55487 DB_NAME=soma_negocios_test DB_USER=soma
+export DATABASE_URL=postgresql://soma@127.0.0.1:55487/soma_negocios_test
 node_modules/.bin/tsc -p tsconfig.migrations.json
 node_modules/.bin/node-pg-migrate up -m dist/migrations
 TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- --runInBand business
 ```
 
-La base debe existir antes de migrar. Para probar con el emulador, apuntar el backend a esa misma base, desactivar las salidas de mensajería según la guía local y usar la web como intermediaria. La app local necesita los módulos nativos de 0.9.1, incluido ExpoNetwork. La instalación de desarrollo necesita Metro. La sesión de prueba debe pertenecer a esta base.
+La base debe existir antes de migrar. Para usar el emulador, vuelve al entorno de [SOMA local](copia-local.md) en una terminal sin las variables de prueba. La app local necesita los módulos nativos de 0.9.1, incluido ExpoNetwork. La instalación de desarrollo necesita Metro. Mantén las cuentas de prueba aisladas de las del teléfono.
 
 ### Recorrido de aceptación
 

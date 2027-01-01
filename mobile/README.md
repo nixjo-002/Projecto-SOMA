@@ -8,7 +8,8 @@ Ver [arquitectura y navegación](../docs/app-nativa.md).
 
 | Objetivo | Procedimiento | Resultado |
 |---|---|---|
-| Desarrollo | [Copia local](../docs/copia-local.md) con Node 22 y Metro | SOMA local, paquete independiente |
+| Redmi por USB | Desde la raíz, `scripts/copia-servicio.sh telefono` | [SOMA local](../docs/copia-local.md), socket privado 5434 |
+| Desarrollo con Metro | Desde la raíz, `scripts/copia-servicio.sh metro` con Node 22 | Misma base, cliente de desarrollo |
 | Descarga directa | `npm run build:android` | APK ARM y manifiesto en `release/` |
 | Google Play | `npm run build:play` | AAB, manifiesto y mapa R8 privado en `release/play/` |
 
