@@ -96,13 +96,20 @@ describeDb('Pago familiar manual desde la APK', () => {
     );
     await db.query("UPDATE charges SET amount=20,status='paid' WHERE id=$1", [other.id]);
     // La multa ya está incluida en el abono. Solo la base vuelve al saldo pendiente.
-    await db.query('UPDATE charges SET amount=19, fine_amount=1 WHERE id=$1', [other.id]);
-    await db.query('UPDATE voucher_allocations SET fine_amount=1 WHERE charge_id=$1', [other.id]);
+    // Otras pruebas consultan la integridad de todo el libro en paralelo.
+    // Publicar la multa y su asignación en una sola sentencia, también al restaurar.
+    const setFine = (fine: number) => db.query(
+      `WITH changed AS (
+         UPDATE charges SET amount=20-$2::numeric, fine_amount=$2::numeric WHERE id=$1 RETURNING id
+       )
+       UPDATE voucher_allocations SET fine_amount=$2::numeric WHERE charge_id IN (SELECT id FROM changed)`,
+      [other.id, fine],
+    );
+    await setFine(1);
     expect((await service.previewReversal(voucher, scope)).lines).toContainEqual(
       expect.objectContaining({ userId: child, amount: 20, fine: 1, before: 0, after: 19 }),
     );
-    await db.query('UPDATE charges SET amount=20, fine_amount=0 WHERE id=$1', [other.id]);
-    await db.query('UPDATE voucher_allocations SET fine_amount=0 WHERE charge_id=$1', [other.id]);
+    await setFine(0);
     jest.spyOn(service as unknown as { notifyVoucherDeletedByPhone: () => Promise<void> }, 'notifyVoucherDeletedByPhone').mockResolvedValue(undefined);
     const attempts = await Promise.allSettled([reverse(), reverse()]);
     expect(attempts.filter(r => r.status === 'fulfilled')).toHaveLength(1);

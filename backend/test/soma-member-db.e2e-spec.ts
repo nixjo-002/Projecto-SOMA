@@ -1,3 +1,4 @@
+import { ecuadorPeriodKey } from '../src/notifications/fine-utils';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../src/database.service';
 import { GroupsService } from '../src/groups/groups.service';
@@ -22,6 +23,8 @@ describeDb('SOMA como socio ahorrador (Postgres real)', () => {
     const groups = new GroupsService(db, {} as unknown as TimeService, charges);
     const automation = new NotificationAutomationService(db, {} as unknown as TimeService, queue);
     const phones = new PhoneResolutionService(db);
+    const period = ecuadorPeriodKey();
+    const january = period.slice(0, 4) + '-01';
     let groupId: string;
     let slug: string;
     let somaId: string;
@@ -45,7 +48,6 @@ describeDb('SOMA como socio ahorrador (Postgres real)', () => {
         await db.onModuleInit();
         somaId = rowsOf<{ id: string }>(await db.query('SELECT id FROM users WHERE is_soma'))[0].id;
         slug = `soma-socio-${randomUUID().slice(0, 8)}`;
-        const period = new Date().toISOString().slice(0, 7);
         groupId = rowsOf<{ id: string }>(await db.query(
             `INSERT INTO savings_groups (name, slug, cycle_year, modules_config) VALUES ($1, $1, $2, $3) RETURNING id`,
             [slug, Number(period.slice(0, 4)), JSON.stringify({
@@ -77,7 +79,7 @@ describeDb('SOMA como socio ahorrador (Postgres real)', () => {
     });
 
     it('genera cuota y agasajo para SOMA, pero no gestión', async () => {
-        await groups.generateConfiguredFees(groupId, { memberIds: [somaId, ana], months: [`${new Date().getFullYear()}-01`] });
+        await groups.generateConfiguredFees(groupId, { memberIds: [somaId, ana], months: [january] });
         const types = (id: string) => db.query('SELECT type FROM charges WHERE group_id = $1 AND user_id = $2 ORDER BY type', [groupId, id])
             .then((r) => rowsOf<{ type: string }>(r).map((c) => c.type));
         expect(await types(somaId)).toEqual(['agasajo', 'fee']);
@@ -85,10 +87,12 @@ describeDb('SOMA como socio ahorrador (Postgres real)', () => {
     });
 
     it('el aviso de valores pendientes de SOMA le llega a la responsable, saludándola a ella', async () => {
-        const period = new Date().toISOString().slice(0, 7);
-        await db.query(
-            `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status) VALUES ($1, $2, 'fee', 20, $3, $4, 'pending')`,
-            [groupId, somaId, `${period}-28T04:59:59.999Z`, period]);
+        // La cuota de enero ya se generó con la configuración del grupo.
+        if (period !== january) {
+            await db.query(
+                `INSERT INTO charges (group_id, user_id, type, amount, due_date, period, status) VALUES ($1, $2, 'fee', 20, $3, $4, 'pending')`,
+                [groupId, somaId, `${period}-28T04:59:59.999Z`, period]);
+        }
         const preview = await automation.previewGroup(groupId, [somaId], true);
         expect(preview).toHaveLength(1);
         expect(preview[0].phone).toBe(rosaPhone);
