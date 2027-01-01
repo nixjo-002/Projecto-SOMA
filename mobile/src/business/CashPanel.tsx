@@ -389,6 +389,8 @@ export function EntryForm({
 export function CashPanel({ showSummary, bills, book, data, session, reload, orders, openOrder, buy }: Props) {
   const [tab, select] = useState<"flow" | "bills" | "plan">(bills ? "bills" : "flow");
   const [action, open] = useState<Action>();
+  const [billLimit, moreBills] = useState(12);
+  const [orderLimit, moreOrders] = useState(12);
   const current = book.today.slice(0, 7);
   const [selected, setSelected] = useState<Selection>();
   const selection = useMemo(
@@ -556,7 +558,7 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
           <Card>
             <Eyebrow>Lo que debo</Eyebrow>
             <Text style={s.title}>{money(f.owed)}</Text>
-            {f.bills.map((b) => (
+            {f.bills.slice(0, billLimit).map((b) => (
               <View key={b.sequence} style={{ gap: space.tight }}>
                 <View style={s.divider} />
                 <Text style={s.label}>
@@ -574,13 +576,17 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
                 />
               </View>
             ))}
+            {f.bills.length > billLimit && (
+              <GhostButton label={"Ver más cuentas · " + billLimit + " de " + f.bills.length}
+                onPress={() => moreBills(n => n + 12)} />
+            )}
             <PrimaryButton label="Anotar otro gasto por pagar" onPress={() => open({ kind: "bill" })} />
           </Card>
           <Card>
             <Eyebrow>Lo que me deben</Eyebrow>
             <Amount label="Ya entregado" value={f.outstanding} strong />
             <Amount label="Pendiente de entrega" value={f.expected} />
-            {dueOrders.map(({ order: o, balance }) => (
+            {dueOrders.slice(0, orderLimit).map(({ order: o, balance }) => (
               <View key={o.quote} style={{ gap: 4 }}>
                 <View style={s.divider} />
                 <Amount label={names.get(o.customer) ?? "Cliente"} value={balance} />
@@ -593,6 +599,10 @@ export function CashPanel({ showSummary, bills, book, data, session, reload, ord
                 {o.paymentDue && <Text style={s.label}>{paymentLabel(o.paymentDue, book.today)}</Text>}
               </View>
             ))}
+            {dueOrders.length > orderLimit && (
+              <GhostButton label={"Ver más cobros · " + orderLimit + " de " + dueOrders.length}
+                onPress={() => moreOrders(n => n + 12)} />
+            )}
             <GhostButton label="Ver pedidos y registrar cobros" onPress={orders} />
           </Card>
         </>

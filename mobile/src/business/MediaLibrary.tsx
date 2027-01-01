@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Text, TextInput, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { accessLost } from "../manage/usePanelRead";
 import { api, type Session } from "../api";
 import { brand, radius, space, typography } from "../brand";
 import Tap from "../components/Tap";
@@ -96,7 +97,7 @@ export function MediaLibrary({
   protectedIds: Set<string>;
   legacyLogo: boolean;
 }) {
-  const [page, setPage] = useState<Page>();
+  const [page, setPage] = useState<Page & { request: string }>();
   const [query, search] = useState("");
   const [filter, choose] = useState("all");
   const [showFilters, toggleFilters] = useState(false);
@@ -111,11 +112,12 @@ export function MediaLibrary({
   const [busy, working] = useState(false);
   const [error, report] = useState("");
   const [confirm, ask] = useState(false);
+  const request = JSON.stringify([query, filter, offset, reload]);
+  const stale = page?.request !== request;
   useEffect(() => {
     let live = true;
     const timer = setTimeout(
       () => {
-        setPage(undefined);
         report("");
         api<Page>(path, session, { action: "list", search: query, filter, offset })
           .then((data) => {
@@ -129,10 +131,12 @@ export function MediaLibrary({
               return;
             }
             if (!data.items.length && offset > 0) move(0);
-            else setPage(data);
+            else setPage({ ...data, request });
           })
           .catch((e: Error) => {
-            if (live) report(e.message);
+            if (!live) return;
+            if (accessLost(e)) setPage(undefined);
+            report(e.message);
           });
       },
       query ? 250 : 0,
@@ -141,7 +145,7 @@ export function MediaLibrary({
       live = false;
       clearTimeout(timer);
     };
-  }, [query, filter, offset, session, reload]);
+  }, [query, filter, offset, session, request]);
   function back() {
     view(undefined);
     add(false);
@@ -179,6 +183,12 @@ export function MediaLibrary({
             ? { favorite: !active.favorite }
             : {}),
       });
+      if (action === "delete") {
+        setPage(old => old && {
+          ...old, items: old.items.filter(asset => asset.id !== active.id),
+          count: old.count - 1, total: old.total - 1,
+        });
+      }
       back();
       refresh((x) => x + 1);
     });
@@ -203,7 +213,7 @@ export function MediaLibrary({
     });
   }
   const full = (page?.count ?? 0) >= 128;
-  const empty = page?.count === 0 && !query && filter === "all";
+  const empty = !stale && page?.count === 0 && !query && filter === "all";
   const openUpload = () => {
     add(true);
     report("");
@@ -383,7 +393,7 @@ export function MediaLibrary({
                 <Tap
                   accessibilityLabel="Añadir imagen"
                   accessibilityRole="button"
-                  disabled={busy || full}
+                  disabled={busy || full || stale}
                   onPress={openUpload}
                   style={{
                     minHeight: 48,
@@ -472,8 +482,9 @@ export function MediaLibrary({
                   </Tap>
                 )
               )}
-              {!page && !error && <ActivityIndicator />}
-              {page && !page.total && (
+              {stale && !error && <ActivityIndicator accessibilityLabel="Actualizando imágenes" />}
+              {stale && !!page && !!error && <Text style={s.small}>Se muestran los resultados anteriores.</Text>}
+              {!stale && page && !page.total && (
                 <>
                   <Text style={s.text}>No hay imágenes con esta búsqueda o filtro.</Text>
                   <GhostButton label="Ver todas las imágenes" onPress={reset} />
@@ -496,6 +507,7 @@ export function MediaLibrary({
                   return (
                     <Tap
                       key={asset.id}
+                      disabled={stale}
                       accessibilityRole="button"
                       accessibilityLabel={[asset.title, state, asset.favorite ? "Favorita" : ""]
                         .filter(Boolean)
@@ -538,7 +550,7 @@ export function MediaLibrary({
               </View>
             </>
           )}
-          {page && page.total > 12 && (
+          {!stale && page && page.total > 12 && (
             <>
               <Text style={s.small}>
                 {offset + 1}–{offset + page.items.length} de {page.total}
@@ -552,7 +564,7 @@ export function MediaLibrary({
         </>
       )}
       <FormError text={error} />
-      {!!error && !active && !adding && <GhostButton label="Reintentar" onPress={reset} />}
+      {!!error && !active && !adding && <GhostButton label="Reintentar" onPress={() => refresh(n => n + 1)} />}
       {(active || adding) && <GhostButton label="Volver a la biblioteca" disabled={busy} onPress={back} />}
     </Sheet>
   );

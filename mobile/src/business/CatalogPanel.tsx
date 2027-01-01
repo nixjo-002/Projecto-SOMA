@@ -58,7 +58,7 @@ import {
   type Profile,
   groupRequests,
   inquiryLabel,
-  choices,
+  orderedChoices,
   toggleProduct,
   type Catalog,
   type Inquiry,
@@ -286,13 +286,7 @@ function Editor({
     });
     open({ kind: "create", quote, request });
   }
-  const products = useMemo(
-    () =>
-      choices(data.products, ids).sort(
-        (a, b) => (ids.indexOf(a.id) + 1 || 31) - (ids.indexOf(b.id) + 1 || 31),
-      ),
-    [data.products, ids],
-  );
+  const products = useMemo(() => orderedChoices(data.products, ids), [data.products, ids]);
   const selectedFamilies = useMemo(() => {
     const selected = new Set(ids);
     return new Map(products.filter((p) => selected.has(p.id)).map((p) => [p.family, p]));
@@ -500,6 +494,7 @@ function Editor({
                 />
                 {sharing === "studio" && (
                   <PublicationStudio
+                    key={JSON.stringify([link, saved.version])}
                     link={link}
                     catalog={saved}
                     name={data.shop.name}
@@ -1199,6 +1194,7 @@ function Editor({
       )}
       {library && (
         <MediaLibrary
+          key={JSON.stringify([session.sessionId, session.managedBusinessOwner, data.shop.id])}
           session={session}
           target={library.target}
           close={() => openLibrary(undefined)}

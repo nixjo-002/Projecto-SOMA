@@ -24,18 +24,20 @@ const status = { confirmed: "Confirmado", preparing: "En preparación", ready: "
 function Agenda({ shop, session, close }: { shop: Workspace; session: Session; close: () => void }) {
   const options = views(shop.role);
   const [view, select] = useState<AgendaView>(options[0]);
-  const [entries, setEntries] = useState<AgendaEntry[]>();
+  const [pages, setPages] = useState<Partial<Record<AgendaView, AgendaEntry[]>>>({});
+  const entries = pages[view];
   const [error, fail] = useState("");
   const [version, refresh] = useState(0);
-  const [limit, show] = useState(20);
+  const [limits, show] = useState({ orders: 20, production: 20 });
+  const limit = limits[view];
   useEffect(() => {
     let active = true;
     api<AgendaEntry[]>("workspaces/" + shop.id + "/" + view, session)
       .then((rows) => {
-        if (active) { setEntries(rows); fail(""); }
+        if (active) { setPages(old => ({ ...old, [view]: rows })); fail(""); }
       })
       .catch((e) => {
-        if (active && accessLost(e)) setEntries(undefined);
+        if (active && accessLost(e)) setPages({});
         if (active) fail(e instanceof Error ? e.message : "No pudimos consultar la agenda.");
       });
     return () => {
@@ -43,7 +45,7 @@ function Agenda({ shop, session, close }: { shop: Workspace; session: Session; c
     };
   }, [session, shop.id, view, version]);
   function reload(next: AgendaView) {
-    if (view !== next) { setEntries(undefined); show(20); }
+
     fail("");
     select(next);
     refresh((v) => v + 1);
@@ -93,7 +95,7 @@ function Agenda({ shop, session, close }: { shop: Workspace; session: Session; c
               <Text style={s.text}>Entrega · {teamDate(row.delivery)}</Text>
             </Card>
           ))}
-          {entries.length > limit && <GhostButton label="Ver más pedidos" onPress={() => show((v) => v + 20)} />}
+          {entries.length > limit && <GhostButton label="Ver más pedidos" onPress={() => show(old => ({ ...old, [view]: old[view] + 20 }))} />}
         </>
       )}
       {(!!error || !!entries) && <GhostButton label="Actualizar agenda" onPress={() => reload(view)} />}
@@ -252,7 +254,7 @@ export function TeamInbox({ session, refreshing }: { session: Session; refreshin
       )}
       {shop && (
         <Agenda
-          key={shop.id}
+          key={JSON.stringify([session.sessionId, shop.id, shop.role])}
           shop={shop}
           session={session}
           close={() => {

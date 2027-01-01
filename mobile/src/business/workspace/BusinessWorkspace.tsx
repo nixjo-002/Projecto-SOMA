@@ -37,7 +37,7 @@ import { businessTabs, sections } from "../../business/navigation";
 import { SomaMascot } from "../../components/SomaMascot";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { currentRevision } from "../../offline/freshness";
+import { currentRevision, readAcrossWrites } from "../../offline/freshness";
 import { useLayoutEffect, useCallback, useEffect, useState, useRef, useMemo } from "react";
 import { AppState, BackHandler, Text, View, ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -50,7 +50,10 @@ import { PrimaryButton, GhostButton, FormError, Sheet } from "../../member/finan
 import { CostSettings, CostShortcut } from "../../business/CostSettings";
 import { Editor, type Edit } from "../../business/Editor";
 import { collectionDetail, type CollectionNotice } from "../../business/collection";
-import { latest, money, recipeName, type Workshop } from "../../business/model";
+import { latest, money, type Workshop, type Product, type Recipe } from "../../business/model";
+
+const recipeLabel = (r: Recipe) => r.name + " " + r.ingredients.map(i => i.name).join(" ");
+const quoteLabel = (quote: Workshop["quotes"][number]) => [quote.snapshot.product.name, quote.snapshot.client].join(" ");
 
 // Cada pestaña conserva sus medidas. Cambiar la altura del mismo ScrollView
 // obligaba a Android a recalcular también las filas de la página que salía.
@@ -119,8 +122,15 @@ export function BusinessWorkspace({ session, managed }: {
   );
   const [productHistory, showProducts] = useState(false);
   const tabs = data ? businessTabs(data) : [];
-  const recipes = useMemo(() => latest(data?.recipes ?? []), [data]);
-  const products = useMemo(() => latest(data?.products ?? []), [data]);
+  const recipes = useMemo(() => latest(data?.recipes ?? []), [data?.recipes]);
+  const productLabel = useMemo(() => {
+    let names: Map<string, string> | undefined;
+    return (p: Product) => {
+      names ??= new Map(data?.recipes.map(r => [r.id, r.name + " · v" + r.revision]));
+      return p.name + " " + (p.recipe && names.get(p.recipe) || "Costo incompleto");
+    };
+  }, [data?.recipes]);
+  const products = useMemo(() => latest(data?.products ?? []), [data?.products]);
   const resale = useMemo(() => {
     const units = purchasedUnits(data?.stock.lots ?? [], data?.stock.today ?? todayEcuador());
     return new Map(data?.offers.filter(o => o.unit === "u").map(o => [o.id, {
@@ -188,8 +198,11 @@ export function BusinessWorkspace({ session, managed }: {
     setLoading(true);
     setError("");
     try {
-      const result = await api<Workshop | { shop: null }>("business", session);
-      if (request !== loadId.current || editing.current) return;
+      const active = () => request === loadId.current && !editing.current;
+      const result = await readAcrossWrites(
+        () => api<Workshop | { shop: null }>("business", session), active,
+      );
+      if (!result || !active()) return;
       setSavedDays(undefined);
       setHistoryError("");
       const fresh = result.shop ? (result as Workshop) : null;
@@ -272,6 +285,7 @@ export function BusinessWorkspace({ session, managed }: {
   const showingInventory = section === "stock" && data?.stock.inventoryMode !== "off";
   const orderPage = workspacePage(section, page, "order");
   const stockPage = workspacePage(section, page, "stock");
+  const sectionPosition = useListPosition("section-" + page, positions);
   const homePosition = useListPosition("home", positions);
   const cashPosition = useListPosition(bills ? "bills" : "cash", positions);
   const salesPosition = useListPosition(orderPage, positions);
@@ -393,7 +407,7 @@ export function BusinessWorkspace({ session, managed }: {
           </WorkspacePane>
         )}
         {!showingHome && !showingCash && !showingOrders && !showingInventory && (
-      <Screen key={page} scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
+      <Screen key={page} position={sectionPosition} scrollRef={scrollRef} refreshing={pulling} onRefresh={pullToRefresh}>
         {failure}
         {loading && !data && <ActivityIndicator color={brand.forest} />}
         {!loading && !error && !data && (
@@ -467,7 +481,7 @@ export function BusinessWorkspace({ session, managed }: {
                   memory={{ store: positions, key: page }}
                   items={recipeHistory ? data.recipes : recipes}
                   hint="Buscar receta o ingrediente"
-                  label={(r) => r.name + " " + r.ingredients.map((i) => i.name).join(" ")}
+                  label={recipeLabel}
                 >
                   {(r) => (
                     <RecipeCard
@@ -516,7 +530,7 @@ export function BusinessWorkspace({ session, managed }: {
                   memory={{ store: positions, key: page }}
                   items={productHistory ? data.products : products}
                   hint="Buscar producto o receta"
-                  label={(p) => p.name + " " + recipeName(data.recipes, p.recipe)}
+                  label={productLabel}
                 >
                   {(p) => (
                     <ProductCard
@@ -554,7 +568,7 @@ export function BusinessWorkspace({ session, managed }: {
                   items={data.quotes}
                   footer={quoteHistory}
                   hint="Buscar producto o cliente"
-                  label={(quote) => [quote.snapshot.product.name, quote.snapshot.client].join(" ")}
+                  label={quoteLabel}
                 >
                   {(quote) => {
                     const { id, snapshot: q } = quote;

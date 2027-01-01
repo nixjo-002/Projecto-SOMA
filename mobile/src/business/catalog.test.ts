@@ -13,6 +13,7 @@ import {
   groupRequests,
   inquiryLabel,
   choices,
+  orderedChoices,
   toggleProduct,
 } from "./catalog";
 const p = {
@@ -178,4 +179,15 @@ it("detecta referencias a productos retirados en secciones y promociones", () =>
     end: "2026-02-01",
   };
   expect(check()).toBe("campaign");
+});
+
+it("ordena el catálogo sin perder revisiones anteriores ni duplicar selecciones", () => {
+  expect(orderedChoices(products, ["b", "a", "b", "ausente"]).map(x => x.id)).toEqual(["b", "a", "c"]);
+  expect(orderedChoices(products, [])).toEqual(choices(products, []));
+  const large = Array.from({ length: 500 }, (_, i) => ({ ...p, id: String(i), family: String(i) }));
+  const selected = large.slice(50, 80).map(x => x.id).reverse();
+  const result = orderedChoices(large, selected);
+  expect(result.slice(0, 30).map(x => x.id)).toEqual(selected);
+  expect(result).toHaveLength(500);
+  expect(result[30]).toBe(large[0]);
 });

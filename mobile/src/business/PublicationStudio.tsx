@@ -26,6 +26,8 @@ export function PublicationStudio({
   const [kind, select] = useState<Publication["kind"]>("product");
   const [selected, open] = useState<Publication>();
   const [search, filter] = useState("");
+  const [limit, more] = useState(12);
+  const [loading, wait] = useState(true);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -36,12 +38,13 @@ export function PublicationStudio({
       .catch(() => {
         if (!controller.signal.aborted)
           fail("No se pudo consultar la tienda. Comprueba la conexión o actualiza el catálogo.");
-      });
+      })
+      .finally(() => { if (!controller.signal.aborted) wait(false); });
     return () => controller.abort();
   }, [link, catalog.version, attempt]);
   function refresh() {
     fail("");
-    setPosts(undefined);
+    wait(true);
     retry((n) => n + 1);
   }
   if (selected)
@@ -72,6 +75,7 @@ export function PublicationStudio({
         value={kind}
         onChange={(next) => {
           filter("");
+          more(12);
           select(next);
         }}
         options={[
@@ -80,14 +84,14 @@ export function PublicationStudio({
           { value: "news", label: "Novedades" },
         ]}
       />
-      {error ? (
+      {loading && <ActivityIndicator accessibilityLabel="Actualizando publicaciones" />}
+      {!!error && (
         <>
           <FormError text={error} />
           <GhostButton label="Reintentar" onPress={refresh} />
         </>
-      ) : !group ? (
-        <ActivityIndicator />
-      ) : !group.length ? (
+      )}
+      {!group ? null : !group.length ? (
         <Text style={s.text}>
           {kind === "offer"
             ? "No hay ofertas vigentes. Crea una en Promociones y guarda los cambios."
@@ -97,19 +101,20 @@ export function PublicationStudio({
         </Text>
       ) : (
         <>
-          {group.length > 5 && (
+          {(group.length > 5 || !!search) && (
             <BusinessInput
               value={search}
-              onChangeText={filter}
+              onChangeText={text => { filter(text); more(12); }}
               placeholder="Buscar por nombre"
               accessibilityLabel="Buscar publicación"
             />
           )}
           {!visible?.length && <Text style={s.text}>No encontramos coincidencias.</Text>}
           <View>
-            {visible?.map((post) => (
+            {visible?.slice(0, limit).map((post) => (
               <Tap
                 key={post.key}
+                disabled={loading || !!error}
                 accessibilityRole="button"
                 accessibilityLabel={post.title + ", " + post.lead + ", " + post.detail}
                 onPress={() => open(post)}
@@ -135,6 +140,9 @@ export function PublicationStudio({
               </Tap>
             ))}
           </View>
+          {visible && visible.length > limit && (
+            <GhostButton label={"Ver más · " + limit + " de " + visible.length} onPress={() => more(n => n + 12)} />
+          )}
         </>
       )}
     </Sheet>

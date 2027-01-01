@@ -43,7 +43,20 @@ export type Inbox = { catalog: Catalog | null; requests: Inquiry[] };
 export function choices(products: Product[], selected: string[]) {
   const current = latest(products).filter((p) => p.recipe);
   const ids = new Set(current.map((p) => p.id));
-  return [...current, ...products.filter((p) => selected.includes(p.id) && !ids.has(p.id))];
+  const chosen = new Set(selected);
+  return [...current, ...products.filter((p) => chosen.has(p.id) && !ids.has(p.id))];
+}
+
+// Primero las revisiones publicadas en su orden, después el resto del catálogo.
+export function orderedChoices(products: Product[], selected: string[]) {
+  const options = choices(products, selected);
+  const byId = new Map(options.map(product => [product.id, product]));
+  const ordered: Product[] = [];
+  for (const id of selected) {
+    const product = byId.get(id);
+    if (product && byId.delete(id)) ordered.push(product);
+  }
+  return ordered.concat([...byId.values()]);
 }
 export function toggleProduct(products: Product[], ids: string[], item: Product) {
   if (ids.includes(item.id)) return ids.filter((id) => id !== item.id);
