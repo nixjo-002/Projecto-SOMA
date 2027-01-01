@@ -1,8 +1,8 @@
 import { usePanelRead } from "./usePanelRead";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { Session } from "../api";
+import { api, ApiError, type Session } from "../api";
 import { brand } from "../brand";
 import Tap from "../components/Tap";
 import { forgetCash } from "../offline/store";
@@ -10,6 +10,9 @@ import { BigMoney, Card, Dot, Eyebrow, Hero, Row, Screen, s } from "../member/ui
 import { FormError, GhostButton, Note, PrimaryButton, Segmented, Sheet, TextBox } from "../member/finance/kit";
 import { money, shortDay, monthLong } from "../member/format";
 import {
+  withdrawalPage,
+  appendWithdrawals,
+  type WithdrawalList,
   keys,
   matches,
   names,
@@ -87,10 +90,41 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
   const [panel, setPanel] = useState<Panel>();
   const [query, search] = useState("");
   const [limit, more] = useState(15);
+  const [pendingLimit, morePending] = useState(15);
+  const [historyLimit, moreHistory] = useState(15);
+  const [depositLimit, moreDeposits] = useState(15);
+  const [extra, append] = useState<{ source: Capital; page: ReturnType<typeof withdrawalPage> }>();
+  const [paging, wait] = useState<WithdrawalList>();
+  const [pageError, report] = useState("");
+  const lock = useRef(false);
   const [message, notify] = useState("");
   const path = "manage/groups/" + slug + "/capital/";
   const { data, error, busy: loading, pulling, refresh: read, verified } = usePanelRead<Capital>(session, path + "summary", onEnd);
-  const refresh = () => { notify(""); read(); };
+  const first = useMemo(() => withdrawalPage(data?.withdrawals ?? []), [data]);
+  const page = extra && extra.source === data ? extra.page : first;
+  const { pending, history } = page;
+  const refresh = () => { notify(""); report(""); read(); };
+  async function nextPage(list: WithdrawalList) {
+    if (!data || !verified || !page[list] || lock.current) return;
+    lock.current = true;
+    wait(list);
+    report("");
+    try {
+      const rows = await api<Withdrawal[]>(path + "withdrawals" + page[list], session);
+      const updated = appendWithdrawals(page, list, rows);
+      append({ source: data, page: updated });
+      if (updated.pending.length > pending.length) morePending(n => Math.max(n, pending.length + 15));
+      if (updated.history.length > history.length) moreHistory(n => Math.max(n, history.length + 15));
+      if (!rows.length) notify("Ya consultaste todos los retiros.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onEnd();
+      else if (error instanceof ApiError && error.status === 403) read();
+      else report(error instanceof Error ? error.message : "No se pudieron consultar los retiros.");
+    } finally {
+      wait(undefined);
+      lock.current = false;
+    }
+  }
   const show = (next?: Panel) => {
     if (!next || verified) setPanel(next);
   };
@@ -124,8 +158,7 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
       <GhostButton label={"Ver más · " + (count - limit) + " restantes"} onPress={() => more(limit + 15)} />
     ) : null;
   const list = b.members.filter((m) => matches(m.name, query));
-  const pending = data.withdrawals.filter((w) => w.status === "pending" || w.status === "approved");
-  const history = data.withdrawals.filter((w) => !pending.includes(w));
+
   const withdrawal = (w: Withdrawal) => (
     <Item
       key={w.id}
@@ -183,7 +216,7 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
           ...(c.enabled || session.role === "admin" || data.withdrawals.length || data.deposits.length
             ? [
                 {
-                  label: pending.length ? "Ahorro (" + pending.length + ")" : "Ahorro",
+                  label: pending.length ? "Ahorro (" + pending.length + (page.open ? "+)" : ")") : "Ahorro",
                   value: "savings" as const,
                 },
               ]
@@ -292,24 +325,33 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
               />
             )}
           </Card>
-          {!!pending.length && (
-            <Card>
-              <Eyebrow>Retiros en curso</Eyebrow>
-              {pending.map(withdrawal)}
-            </Card>
-          )}
-          {!!history.length && (
-            <Card>
-              <Eyebrow>Retiros anteriores</Eyebrow>
-              {history.slice(0, limit).map(withdrawal)}
-              {renderMore(history.length)}
-            </Card>
-          )}
+          {(["open", "closed"] as const).map(list => {
+            const active = list === "open";
+            const rows = active ? pending : history;
+            const shown = active ? pendingLimit : historyLimit;
+            const expand = active ? morePending : moreHistory;
+            if (!rows.length && !page[list]) return null;
+            return (
+              <Card key={list}>
+                <Eyebrow>{active ? "Retiros en curso" : "Retiros anteriores"}</Eyebrow>
+                {rows.slice(0, shown).map(withdrawal)}
+                {rows.length > shown ? (
+                  <GhostButton label={"Ver más · " + shown + " de " + rows.length + (page[list] ? "+" : "")}
+                    onPress={() => expand(n => n + 15)} />
+                ) : page[list] ? (
+                  <GhostButton label={paging === list ? "Consultando…" : active ? "Ver más en curso" :
+                    rows.length ? "Ver más anteriores" : "Consultar historial"}
+                    disabled={!verified || !!paging} onPress={() => void nextPage(list)} />
+                ) : null}
+              </Card>
+            );
+          })}
+          {!!pageError && <FormError text={pageError} />}
           {c.enabled || data.deposits.length ? (
             <Card>
               <Eyebrow>Depósitos · {data.deposits.length}</Eyebrow>
               {!data.deposits.length && <Text style={s.small}>Todavía no hay depósitos.</Text>}
-              {data.deposits.slice(0, limit).map((d) => (
+              {data.deposits.slice(0, depositLimit).map((d) => (
                 <View key={d.voucher_id} style={{ paddingVertical: 8 }}>
                   <Line label={d.name} value={d.amount} />
                   <Text style={s.small}>
@@ -317,7 +359,10 @@ export function NativeCapital({ session, slug, end }: { session: Session; slug: 
                   </Text>
                 </View>
               ))}
-              {renderMore(data.deposits.length)}
+              {data.deposits.length > depositLimit && (
+                <GhostButton label={"Ver más depósitos · " + depositLimit + " de " + data.deposits.length}
+                  onPress={() => moreDeposits(n => n + 15)} />
+              )}
             </Card>
           ) : null}
         </>

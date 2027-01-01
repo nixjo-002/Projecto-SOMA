@@ -22,6 +22,7 @@ type Input = Record<string, unknown>;
 const amount = (v: unknown): v is number =>
   typeof v === 'number' && v > 0 && Number.isSafeInteger(Math.round(v * 100)) && Math.round(v * 100) / 100 === v;
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
 const key = (v: unknown) => /^[a-zA-Z0-9_-]{10,100}$/.test(text(v));
 const error = (message = 'Revisa los datos de la operación.', status = 400) => ({ status, data: { message } });
 const ok = (data: unknown) => ({ status: 200, data });
@@ -71,6 +72,21 @@ export async function mobileCapital(
       return error();
     return post(base + 'settings', extraSavingsSettingsPayload(input));
   }
+  if (action === 'withdrawals') {
+    const { only, after, bucket } = input;
+    if (only != null && only !== 'open' && only !== 'closed') return error();
+    const query = new URLSearchParams();
+    if (after != null || bucket != null) {
+      if (!uuid(after) || (bucket !== 'open' && bucket !== 'closed') || (only && only !== bucket)) return error();
+      query.set('after', after);
+      query.set('bucket', bucket);
+    } else if (!only) return error();
+    if (only) query.set('only', only);
+    const rows = await fetch(base + 'withdrawals?' + query);
+    if (!Array.isArray(rows) || rows.some(row => row.id === input.after))
+      return error('Actualiza la lista de retiros.', 409);
+    return ok(rows);
+  }
   if (action === 'deposit') {
     const day = text(input.day);
     if (
@@ -119,7 +135,8 @@ export async function mobileCapital(
     return post(path + '/' + sale.id + '/reverse', { reason: text(input.reason) });
   }
   if (action !== 'approve' && action !== 'reject' && action !== 'deliver' && action !== 'cancel') return error();
-  const rows = (await fetch(base + 'withdrawals')) as AdminWithdrawal[];
+  if (!uuid(input.id)) return error();
+  const rows = (await fetch(base + 'withdrawals?id=' + input.id)) as AdminWithdrawal[];
   const row = rows.find((w) => w.id === input.id);
   if (!row || row.status !== (['approve', 'reject'].includes(action) ? 'pending' : 'approved'))
     return error('El retiro cambió. Actualiza el panel.', 409);

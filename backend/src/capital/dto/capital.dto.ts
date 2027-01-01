@@ -5,6 +5,24 @@ import { IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, IsUU
 // cualquier campo no declarado (forbidNonWhitelisted). El frontend arma estos cuerpos con
 // campos exactos en lib/apiPayloads.ts.
 
+export class WithdrawalQueryDto {
+  @IsOptional()
+  @IsIn(['open', 'closed'])
+  only?: 'open' | 'closed';
+
+  @IsOptional()
+  @IsUUID()
+  after?: string;
+
+  @IsOptional()
+  @IsIn(['open', 'closed'])
+  bucket?: 'open' | 'closed';
+
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+}
+
 export class ExtraSavingsSettingsDto {
     @IsBoolean()
     enabled: boolean;

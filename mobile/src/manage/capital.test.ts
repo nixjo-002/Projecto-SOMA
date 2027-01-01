@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { available, canDeposit, depositWindow, total, matches } from "./capital";
+import { appendWithdrawals, withdrawalPage, type Withdrawal, available, canDeposit, depositWindow, total, matches } from "./capital";
 it("limita la entrega a lo pendiente y libre, incluso con una entrega parcial", () => {
   expect(available({ freeNow: 12.05, remaining: 3.25 })).toBe(3.25);
   expect(available({ freeNow: 1.05, remaining: 3.25 })).toBe(1.05);
@@ -21,4 +21,29 @@ it("mantiene visible el historial de socios sin permitirles depositar si están 
   expect(matches("Pérez - José", "jose per")).toBe(true);
   expect(canDeposit({ status: "active" })).toBe(true);
   for (const status of [null, "settled", "suspended"]) expect(canDeposit({ status })).toBe(false);
+});
+
+it("separa los retiros en curso de los anteriores y detecta páginas repetidas", () => {
+  const rows = Array.from({ length: 200 }, (_, i) => ({ id: String(i), status: "pending" } as Withdrawal));
+  const first = withdrawalPage(rows);
+  expect(first.open).toBe("?after=199&bucket=open&only=open");
+  expect(first.closed).toBe("?only=closed");
+  expect(() => appendWithdrawals(first, "open", rows)).toThrow("cambiaron");
+  const next = appendWithdrawals(first, "closed", [{ id: "200", status: "delivered" } as Withdrawal]);
+  expect(next.pending).toBe(first.pending);
+  expect(next.history).toHaveLength(1);
+  expect(next.closed).toBeUndefined();
+  expect(next.open).toBe(first.open);
+  const last = appendWithdrawals(next, "open", []);
+  expect(last.open).toBeUndefined();
+  expect(last.history).toBe(next.history);
+  expect(() => appendWithdrawals(first, "closed", [{ id: "x", status: "approved" } as Withdrawal])).toThrow("cambiaron");
+});
+
+it("continúa desde el último retiro cerrado cuando el resumen mezcla estados", () => {
+  const rows = Array.from({ length: 200 }, (_, i) => ({ id: String(i), status: i < 20 ? "approved" : "delivered" } as Withdrawal));
+  const first = withdrawalPage(rows);
+  expect(first.open).toBeUndefined();
+  expect(first.closed).toBe("?after=199&bucket=closed&only=closed");
+  expect(withdrawalPage(rows.slice(1)).closed).toBeUndefined();
 });

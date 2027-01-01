@@ -1186,6 +1186,26 @@ describe('herramientas nativas de Caja', () => {
       '/extra-savings/group/group-1/withdrawals', '/extra-savings/group/group-1/deposits',
     ]);
   });
+  it.each(['admin', 'user'])('consulta la siguiente página de retiros para %s sin cambiar de grupo', async role => {
+    const cursor = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+    const route = path + 'capital/withdrawals';
+    const query = '?after=' + cursor + '&bucket=closed';
+    for (const data of [{ active: true }, group, { enabled: true, cycleYear: 2026 }, [{ id: 'anterior' }]]) {
+      fetchMock.mockResolvedValueOnce(Response.json(data));
+    }
+    const response = await mobileGateway(request(route + query, token('admin-id', role)), route.split('/'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([{ id: 'anterior' }]);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/extra-savings/group/group-1/withdrawals' + query);
+  });
+  it('consulta el historial directamente sin descargar los retiros en curso', async () => {
+    const route = path + 'capital/withdrawals';
+    for (const data of [{ active: true }, group, { enabled: true, cycleYear: 2026 }, []])
+      fetchMock.mockResolvedValueOnce(Response.json(data));
+    const response = await mobileGateway(request(route + '?only=closed', token('admin-id', 'user')), route.split('/'));
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/extra-savings/group/group-1/withdrawals?only=closed');
+  });
   it('omite ahorro y retiros cuando el grupo no utiliza bolsas', async () => {
     for (const value of [{ active: true }, group, { enabled: false, cycleYear: 2026 }])
       fetchMock.mockResolvedValueOnce(Response.json(value));

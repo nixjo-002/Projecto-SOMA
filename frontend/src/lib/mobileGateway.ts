@@ -1110,7 +1110,7 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       const roster = parts[3] === 'roster';
       const settings = parts[3] === 'settings';
       const notices = parts[3] === 'notices';
-      const list = notices ? noticeReads.includes(action) : settings ? ['summary','history'].includes(action) : roster ? ['list','candidates','families'].includes(action) : capital ? action === "summary" : reportRead.includes(action);
+      const list = notices ? noticeReads.includes(action) : settings ? ['summary','history'].includes(action) : roster ? ['list','candidates','families'].includes(action) : capital ? ['summary', 'withdrawals'].includes(action) : reportRead.includes(action);
       if (!(list && request.method === 'GET') && !(request.method === 'POST' && (notices ? noticeWrites : settings ? ['read','save'] : roster ? rosterActions : capital ? capitalWrites : reportWrite).includes(action)))
         return json({ message: 'Operación no disponible.' }, 405);
       let input: unknown = {};
@@ -1141,6 +1141,10 @@ export async function mobileGateway(request: Request, parts: string[]): Promise<
       if (roster) {
         const result = await mobileRoster(group, action, input as Record<string,unknown>, upstream, claims.role === 'admin');
         return json(result.data, result.status);
+      }
+      if (capital && action === 'withdrawals') {
+        const query = new URL(request.url).searchParams;
+        input = { after: query.get('after'), bucket: query.get('bucket'), only: query.get('only') };
       }
       const result = capital ? await mobileCapital(group, action, input as Record<string,unknown>, upstream, claims.role === 'admin') : await mobileReports(group, action, input as Record<string,unknown>, upstream);
       return json(result.data, result.status);

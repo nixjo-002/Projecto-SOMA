@@ -7,7 +7,7 @@ const books = {
   members: [{ userId: 'm', status: 'active' }],
   ventures: [{ id: 'a', kind: 'activity' }],
 };
-const row = { id: 'r', status: 'approved', freeNow: 10, remaining: 7 };
+const row = { id: '00000000-0000-4000-8000-000000000001', status: 'approved', freeNow: 10, remaining: 7 };
 const call = (action: string, input: Record<string, unknown>, data = books) => {
   const fetch = vi
     .fn()
@@ -22,8 +22,8 @@ it('no permite a un socio reconfigurar las bolsas', async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 it('limita cada entrega al retiro del grupo y al saldo libre', async () => {
-  const payment = { id: 'r', amount: 7, method: 'cash', idempotencyKey: 'delivery-test' };
-  for (const patch of [{ id: 'otro' }, { amount: 7.01 }, { amount: -1 }, { method: 'x' }, { amount: 1.001 }]) {
+  const payment = { id: row.id, amount: 7, method: 'cash', idempotencyKey: 'delivery-test' };
+  for (const patch of [{ id: '00000000-0000-4000-8000-000000000002' }, { amount: 7.01 }, { amount: -1 }, { method: 'x' }, { amount: 1.001 }]) {
     const { fetch, result } = call('deliver', { ...payment, ...patch });
     expect((await result).status).toBeGreaterThanOrEqual(400);
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -31,7 +31,7 @@ it('limita cada entrega al retiro del grupo y al saldo libre', async () => {
   const { fetch, result } = call('deliver', payment);
   expect((await result).status).toBe(200);
   expect(fetch).toHaveBeenLastCalledWith(
-    '/extra-savings/group/g/withdrawals/r/deliver',
+    '/extra-savings/group/g/withdrawals/' + row.id + '/deliver',
     expect.objectContaining({ method: 'POST' }),
   );
 });
@@ -49,8 +49,18 @@ it('comprueba ciclo, socio y fecha de depósito y excluye campos ajenos', async 
   });
 });
 it('rechaza ventas de otras actividades y movimientos tras el cierre', async () => {
-  expect((await call('sales', { id: 'otro' }).result).status).toBe(409);
+  expect((await call('sales', { id: '00000000-0000-4000-8000-000000000002' }).result).status).toBe(409);
   const fetch = vi.fn().mockResolvedValue({ ...books, cycleClosed: true });
   expect((await mobileCapital(group, 'sell', { id: 'a' }, fetch, true)).status).toBe(409);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('consulta otra página dentro del grupo y rechaza un cursor inválido o repetido', async () => {
+  const cursor = { after: row.id, bucket: 'open' };
+  const fetch = vi.fn().mockResolvedValueOnce(books).mockResolvedValueOnce([]);
+  expect((await mobileCapital(group, 'withdrawals', cursor, fetch, false)).status).toBe(200);
+  expect(fetch).toHaveBeenLastCalledWith('/extra-savings/group/g/withdrawals?after=' + row.id + '&bucket=open');
+  expect((await call('withdrawals', cursor).result).status).toBe(409);
+  expect((await call('withdrawals', { ...cursor, after: '?' }).result).status).toBe(400);
+  expect((await call('withdrawals', { ...cursor, bucket: 'other' }).result).status).toBe(400);
 });

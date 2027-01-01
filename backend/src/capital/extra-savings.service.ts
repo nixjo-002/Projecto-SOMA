@@ -19,6 +19,7 @@ import {
     buildExtraSavingsWithdrawalRejectedMessage,
 } from './extra-savings-message-builder';
 import { greetingFields, noticeRecipientsFor } from '../messaging/recipients';
+import type { WithdrawalQueryDto } from './dto/capital.dto';
 import { fullNameSql } from '../common/member-name';
 
 export interface ExtraSavingsConfig {
@@ -326,39 +327,91 @@ export class ExtraSavingsService {
 
     // ── Retiros ──────────────────────────────────────────────────────────────
 
-    async listWithdrawals(groupId: string, userId?: string) {
-        const res = await this.db.query(
-            `SELECT w.id, w.user_id, w.requested_amount::float AS requested_amount, w.approved_amount::float AS approved_amount,
+  async listWithdrawals(
+    groupId: string,
+    userId?: string,
+    query: WithdrawalQueryDto = {},
+  ) {
+    if (
+      !!query.after !== !!query.bucket ||
+      (query.id && (query.after || query.only)) ||
+      (query.only && query.bucket && query.only !== query.bucket)
+    ) {
+      throw new BadRequestException(
+        'Revisa el punto de inicio de los retiros.',
+      );
+    }
+    // El cursor conserva la prioridad original aunque se haya cerrado ese retiro.
+    // PostgreSQL compara la fecha exacta sin perder microsegundos al pasar por JS.
+    const res = await this.db.query(
+      `SELECT w.id, w.user_id, w.requested_amount::float AS requested_amount, w.approved_amount::float AS approved_amount,
                     w.status, w.reason, w.decision_note, w.created_at, w.decided_at, w.closed_at,
                     COALESCE(d.delivered, 0)::float AS delivered,
                     ${fullNameSql('u')} AS name
              FROM extra_savings_withdrawals w
              JOIN users u ON u.id = w.user_id
-             LEFT JOIN (SELECT withdrawal_id, SUM(amount) AS delivered FROM extra_savings_withdrawal_deliveries GROUP BY 1) d
+             LEFT JOIN (SELECT withdrawal_id, SUM(amount) AS delivered FROM extra_savings_withdrawal_deliveries WHERE group_id = $1 GROUP BY 1) d
                ON d.withdrawal_id = w.id
              WHERE w.group_id = $1 AND ($2::uuid IS NULL OR w.user_id = $2)
-             ORDER BY (w.status IN ('pending', 'approved')) DESC, w.created_at DESC
+               AND ($3::uuid IS NULL OR w.id = $3)
+               AND ($6::boolean IS NULL OR (w.status IN ('pending', 'approved')) = $6)
+               AND ($4::uuid IS NULL OR (w.status IN ('pending', 'approved'), w.created_at, w.id) <
+                   (SELECT $5::boolean, cursor_row.created_at, cursor_row.id
+                    FROM extra_savings_withdrawals cursor_row
+                    WHERE cursor_row.group_id = $1 AND cursor_row.id = $4
+                      AND ($2::uuid IS NULL OR cursor_row.user_id = $2)))
+             ORDER BY (w.status IN ('pending', 'approved')) DESC, w.created_at DESC, w.id DESC
              LIMIT 200`,
-            [groupId, userId ?? null],
-        );
-        const deliveries = await this.db.query(
-            `SELECT id, withdrawal_id, amount::float AS amount, delivered_at, method, reference
+      [
+        groupId,
+        userId ?? null,
+        query.id ?? null,
+        query.after ?? null,
+        query.bucket === 'open',
+        query.only ? query.only === 'open' : null,
+      ],
+    );
+    const rows = rowsOf<WithdrawalListRow>(res);
+    if (!rows.length) return [];
+    const deliveries = await this.db.query(
+      `SELECT id, withdrawal_id, amount::float AS amount, delivered_at, method, reference
              FROM extra_savings_withdrawal_deliveries WHERE group_id = $1 AND ($2::uuid IS NULL OR user_id = $2)
-             ORDER BY delivered_at DESC`,
-            [groupId, userId ?? null],
-        );
-        const books = await this.capital.loadBooks(this.db, groupId);
-        const group = await this.group(this.db, groupId);
-        const nextCut = nextCutDate(new Date(), extraSavingsConfig(group.modules_config).cutDay);
-        const deliveryRows = rowsOf<{ id: string; withdrawal_id: string; amount: number; delivered_at: Date; method: string; reference: string | null }>(deliveries);
-        return rowsOf<WithdrawalListRow>(res).map((row) => ({
-            ...row,
-            remaining: row.approved_amount != null ? roundMoney(row.approved_amount - row.delivered) : null,
-            freeNow: fromCents(Math.max(0, books.members[row.user_id]?.extra.free ?? 0)),
-            nextCutDate: nextCut,
-            deliveries: deliveryRows.filter((d) => d.withdrawal_id === row.id),
-        }));
+             AND withdrawal_id = ANY($3::uuid[]) ORDER BY delivered_at DESC`,
+      [groupId, userId ?? null, rows.map((row) => row.id)],
+    );
+    const books = await this.capital.loadBooks(this.db, groupId);
+    const group = await this.group(this.db, groupId);
+    const nextCut = nextCutDate(
+      new Date(),
+      extraSavingsConfig(group.modules_config).cutDay,
+    );
+    const deliveryRows = rowsOf<{
+      id: string;
+      withdrawal_id: string;
+      amount: number;
+      delivered_at: Date;
+      method: string;
+      reference: string | null;
+    }>(deliveries);
+    const byWithdrawal = new Map<string, typeof deliveryRows>();
+    for (const delivery of deliveryRows) {
+      const items = byWithdrawal.get(delivery.withdrawal_id) ?? [];
+      items.push(delivery);
+      byWithdrawal.set(delivery.withdrawal_id, items);
     }
+    return rows.map((row) => ({
+      ...row,
+      remaining:
+        row.approved_amount != null
+          ? roundMoney(row.approved_amount - row.delivered)
+          : null,
+      freeNow: fromCents(
+        Math.max(0, books.members[row.user_id]?.extra.free ?? 0),
+      ),
+      nextCutDate: nextCut,
+      deliveries: byWithdrawal.get(row.id) ?? [],
+    }));
+  }
 
     async requestWithdrawal(userId: string, groupId: string, dto: { amount: number; reason?: string }) {
         const amount = roundMoney(dto.amount);

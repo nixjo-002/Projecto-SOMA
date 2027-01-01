@@ -12,6 +12,7 @@ import {
     DeliverExtraSavingsWithdrawalDto,
     ExtraSavingsSettingsDto,
     FundingPreviewQueryDto,
+  WithdrawalQueryDto,
     RegisterExtraSavingsDepositDto,
     RejectExtraSavingsWithdrawalDto,
     RequestExtraSavingsWithdrawalDto,
@@ -125,12 +126,15 @@ export class ExtraSavingsController {
         return this.extraSavings.registerDeposit(groupId, dto);
     }
 
-    @Roles('admin')
-    @GroupAdmin('read', groupParam('groupId'))
-    @Get('group/:groupId/withdrawals')
-    withdrawals(@Param('groupId', ParseUUIDPipe) groupId: string) {
-        return this.extraSavings.listWithdrawals(groupId);
-    }
+  @Roles('admin')
+  @GroupAdmin('read', groupParam('groupId'))
+  @Get('group/:groupId/withdrawals')
+  withdrawals(
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+    @Query() query: WithdrawalQueryDto,
+  ) {
+    return this.extraSavings.listWithdrawals(groupId, undefined, query);
+  }
 
     @Roles('admin')
     @GroupAdmin('write', groupParam('groupId'), entityParam('withdrawal', 'id'))

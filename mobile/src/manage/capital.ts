@@ -111,3 +111,44 @@ export function depositWindow(year: number, month: number, today: string) {
     max = today < last ? today : last;
   return { min, max, open: max >= min };
 }
+
+export const openWithdrawal = (w: Withdrawal) => w.status === "pending" || w.status === "approved";
+
+export type WithdrawalList = "open" | "closed";
+type WithdrawalPages = {
+  pending: Withdrawal[];
+  history: Withdrawal[];
+  open?: string;
+  closed?: string;
+};
+
+function cursor(rows: Withdrawal[], list: WithdrawalList) {
+  const last = rows.at(-1);
+  return last ? "?after=" + encodeURIComponent(last.id) + "&bucket=" + list + "&only=" + list : "?only=" + list;
+}
+
+// El resumen prioriza pendientes. Una página completa puede ocultar todo el historial.
+export function withdrawalPage(rows: Withdrawal[]): WithdrawalPages {
+  const pending = rows.filter(openWithdrawal);
+  const history = rows.filter(w => !openWithdrawal(w));
+  return {
+    pending, history,
+    open: pending.length === 200 ? cursor(pending, "open") : undefined,
+    closed: rows.length === 200 ? cursor(history, "closed") : undefined,
+  };
+}
+
+export function appendWithdrawals(previous: WithdrawalPages, list: WithdrawalList, rows: Withdrawal[]): WithdrawalPages {
+  const ids = new Set([...previous.pending, ...previous.history].map(w => w.id));
+  for (const row of rows) {
+    if (ids.has(row.id) || openWithdrawal(row) !== (list === "open"))
+      throw new Error("Los retiros cambiaron. Desliza para actualizar.");
+    ids.add(row.id);
+  }
+  const key = list === "open" ? "pending" : "history";
+  return {
+    ...previous,
+    [key]: previous[key].concat(rows),
+    [list]: rows.length === 200 ? cursor(rows, list) : undefined,
+  };
+}
