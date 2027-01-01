@@ -1,57 +1,70 @@
 #!/usr/bin/env bash
-# Copia local de SOMA para trabajar la app en el emulador sin tocar producción (docs/copia-local.md).
-# Postgres 15 portátil en ~/.local/opt/soma-local (puerto 5433, solo 127.0.0.1), base `soma_local`.
-#   scripts/copia-local.sh db       arranca Postgres
-#   scripts/copia-local.sh reset    borra la base, aplica todas las migraciones y carga los datos de prueba
-#   scripts/copia-local.sh real     borra la base y carga una copia de PRODUCCIÓN tal cual (solo lectura allá;
-#                                   idéntica: mismas cuentas y contraseñas; nada se envía)
-#   scripts/copia-local.sh codigo   muestra el último código de WhatsApp (vincular, recuperar): en la copia no se envía
-#   scripts/copia-local.sh stop     detiene Postgres
-# El backend, la web y Metro se arrancan aparte (ver el documento).
+# SOMA local del Redmi. Nunca inicializar, restaurar ni migrar al arrancar.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOME_DIR="$HOME/.local/opt/soma-local"
-BIN="$HOME_DIR/node_modules/@embedded-postgres/linux-x64/native/bin"
-DATA="$HOME_DIR/data"
-export DB_HOST=127.0.0.1 DB_PORT=5433 DB_USER=soma DB_PASSWORD=local DB_NAME=soma_local
+umask 077
+base="$HOME/.local/state/soma/produccion-local"
+bin="$HOME/.local/opt/soma-local/node_modules/@embedded-postgres/linux-x64/native/bin"
+scripts="$(cd "$(dirname "$0")" && pwd)"
 
-[ -x "$BIN/postgres" ] || { echo "Falta Postgres portátil en $HOME_DIR (ver docs/copia-local.md)"; exit 1; }
+fail() { echo "$1. Consulta docs/copia-local.md" >&2; exit 1; }
 
-sql() { (cd "$ROOT/backend" && node -e "
-const {Client}=require('pg');(async()=>{const c=new Client({host:'127.0.0.1',port:5433,user:'soma',database:'postgres'});await c.connect();for(const q of process.argv.slice(1))await c.query(q);await c.end()})().catch(e=>{console.error(e.message);process.exit(1)})" "$@"); }
+check_database() {
+  [[ -S "$base/socket/.s.PGSQL.5434" ]] || fail "Falta el socket privado de SOMA local"
+  (cd "$base/build/backend" && /usr/bin/node -r "$base/api.cjs" "$scripts/verificar-copia.cjs" "${1:-verificar}")
+}
 
-start_db() {
-  [ -d "$DATA" ] || "$BIN/initdb" -D "$DATA" -U soma --auth=trust -E UTF8 --locale=C >/dev/null
-  "$BIN/pg_ctl" -D "$DATA" status >/dev/null 2>&1 || "$BIN/pg_ctl" -D "$DATA" -l "$HOME_DIR/postgres.log" -w \
-    -o "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp -c TimeZone=UTC" start >/dev/null
-  echo "Postgres local en 127.0.0.1:5433"
+launch() {
+  local unit="soma-copia-$1" dir="$2"
+  shift 2
+  if ! systemctl --user is-active --quiet "$unit"; then
+    systemd-run --user --collect --unit="$unit" --working-directory="$dir" \
+      --property=UMask=0077 --property=StandardOutput=null \
+      --property="StandardError=append:$base/$unit.err" "$@"
+  fi
+}
+
+start_database() {
+  [[ -f "$base/data/PG_VERSION" ]] || fail "Falta la base del Redmi"
+  if [[ ! -S "$base/socket/.s.PGSQL.5434" ]]; then
+    launch db "$base" "$bin/postgres" -D "$base/data"
+    for _ in {1..40}; do
+      [[ -S "$base/socket/.s.PGSQL.5434" ]] && break
+      sleep .25
+    done
+  fi
+  check_database
+}
+
+check_service() {
+  local unit="soma-copia-$1" dir="$base/build/$2" url="$3"
+  systemctl --user is-active --quiet "$unit" || fail "$unit inactivo"
+  [[ "$(systemctl --user show "$unit" -p WorkingDirectory --value)" == "$dir" ]] ||
+    fail "Directorio inesperado para $unit"
+  local command
+  command="$(systemctl --user show "$unit" -p ExecStart --value)"
+  [[ "$command" == *"$base/isolate "* && "$command" == *"$base/$4 "* ]] ||
+    fail "Perfil privado incorrecto para $unit"
+  curl --noproxy '*' --max-time 4 --retry 8 --retry-connrefused --retry-delay 1 -fsS "$url" >/dev/null
 }
 
 case "${1:-}" in
-  db) start_db ;;
-  stop) "$BIN/pg_ctl" -D "$DATA" stop -m fast ;;
-  codigo)
-    (cd "$ROOT/backend" && node -e "
-const {Client}=require('pg');(async()=>{const c=new Client({host:'127.0.0.1',port:5433,user:'soma',database:'soma_local'});await c.connect();
-const r=await c.query(\"SELECT substring(message from '[0-9]{6}') AS codigo, to_char(created_at AT TIME ZONE 'America/Guayaquil','HH24:MI') AS hora FROM notification_deliveries WHERE message ~ '[0-9]{6}' ORDER BY created_at DESC LIMIT 1\");
-console.log(r.rows[0] ? 'Código: '+r.rows[0].codigo+'  (pedido a las '+r.rows[0].hora+')' : 'Todavía no se pidió ningún código');await c.end()})()")
+  db) start_database ;;
+  verificar|iniciar)
+    if [[ "$1" == iniciar ]]; then
+      start_database
+      launch api "$base/build/backend" "$base/isolate" 0 /usr/bin/node -r "$base/api.cjs" dist/main.js
+      launch web "$base/build/frontend" "$base/isolate" 3011 /usr/bin/env \
+        SOMA_LOCAL_CATALOG=1 BACKEND_URL=http://127.0.0.1:3011 SESSION_COOKIE_SECURE=false NEXT_TELEMETRY_DISABLED=1 \
+        /usr/bin/node -r "$base/guard.cjs" node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3010
+    else
+      check_database
+    fi
+    check_service api backend http://127.0.0.1:3011/health api.cjs
+    check_service web frontend http://127.0.0.1:3010/login guard.cjs
+    echo "API 3011 y web 3010 disponibles"
     ;;
-  reset)
-    start_db
-    sql "DROP DATABASE IF EXISTS soma_local WITH (FORCE)" "CREATE DATABASE soma_local"
-    (cd "$ROOT/backend" && npm run --silent migrate:up:prod >/dev/null && echo "Migraciones aplicadas")
-    HASH=$(cd "$ROOT/backend" && node -e "console.log(require('bcrypt').hashSync('prueba2026',10))")
-    (cd "$ROOT/backend" && DEMO_PASSWORD_HASH="$HASH" npx ts-node -T scripts/seed-local-app.ts)
-    ;;
-  real)
-    start_db
-    DUMP="$HOME_DIR/prod.sql"; trap 'rm -f "$DUMP"' EXIT
-    (umask 077; ssh -o BatchMode=yes root@45.81.4.48 \
-      "docker exec soma-postgres pg_dump -U nixjosue -d SOMAdb --no-owner --no-acl --inserts --rows-per-insert=500" > "$DUMP")
-    (cd "$ROOT/backend" && node scripts/load-prod-copy.cjs "$DUMP")
-    ;;
-  *) sed -n 2,10p "$0"; exit 1 ;;
+  codigo) check_database codigo ;;
+  stop) systemctl --user stop soma-copia-web soma-copia-api soma-copia-db ;;
+  reset|real) fail "Operación deshabilitada para proteger la copia del Redmi" ;;
+  *) echo "Uso: $0 iniciar|verificar|db|codigo|stop" >&2; exit 1 ;;
 esac
-if [ "${1:-}" = reset ] || [ "${1:-}" = real ]; then
-  echo "La base se recreó: reinicia copia-backend (se cae al perder su conexión) y vuelve a entrar en la app."
-fi
