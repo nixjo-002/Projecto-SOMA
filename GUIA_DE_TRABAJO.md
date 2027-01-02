@@ -308,7 +308,7 @@ El servidor conserva los permisos y cálculos financieros. Consulta la
   El paquete `site.bancasoma.app.local` convive con producción.
   Conserva `Vital/` en la raíz principal y restringe el vault a su dueño con permisos 600.
 - **Versión**. Consulta `mobile/app.json` y `mobile/package.json`. La revisión
-  [0.11.2 (26)](mobile/play/REVISION.md) corresponde al código preparado para Play.
+  [0.12.0 (27)](mobile/play/REVISION.md) corresponde al código preparado para Play.
   Comprueba por separado la versión disponible en cada pista de Play Console y la
   que informa `/api/mobile-release` para descarga directa.
 - **Entrega**. Desde `mobile/`, `npm run build:android` genera la APK ARM de descarga

@@ -16,7 +16,7 @@ Ver [arquitectura y navegación](../docs/app-nativa.md).
 Consulta la versión del checkout desde `mobile/` con
 `node -p 'const {version,android}=require("./app.json").expo; [version,android.versionCode]'`.
 Comprueba el canal directo en `/api/mobile-release` y cada pista en Play Console.
-La preparación de [0.11.2 (26)](play/REVISION.md) incluye pruebas de actualización desde 0.11.1 (25).
+La preparación de [0.12.0 (27)](play/REVISION.md) incluye pruebas de actualización desde 0.11.2 (26).
 CI ejecuta lint, typecheck, pruebas y exportación web. Las entregas se publican aparte.
 
 Para Play revisa [firma, bundletool y verificaciones](GOOGLE_DISTRIBUTION.md).

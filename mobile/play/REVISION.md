@@ -41,3 +41,12 @@ En la pista interna, actualizar desde 0.11.1 (25) conservando las cuentas vincul
 - Alternar entre Caja, Préstamos y Reportes. Buscar un socio, limpiar la consulta y comprobar las cuotas y los totales tras actualizar.
 - En un grupo con libros de capital, recorrer las metas de intereses y abrir sugerencias. Revisar los retiros pendientes y el historial al cargar otra página.
 - Volver a Movimientos y Agenda en Finanzas. Comprobar el orden de los productos publicados en Mi negocio y la recepción de notificaciones con la aplicación cerrada.
+
+## Versión 0.12.0 (27)
+
+En la pista interna, actualizar desde 0.11.2 (26) y comprobar que se mantienen las cuentas vinculadas.
+
+- Con un titular de prueba, abrir Mis finanzas → Desglose → Fondos de SOMA. Comparar el saldo y el historial anterior a la actualización.
+- Revisar el total precargado, editar un importe con el teclado abierto y excluir un grupo con cero. Comprobar que se bloquea un exceso.
+- Con datos de prueba, confirmar un retiro de dos grupos. Comprobar un ingreso, el desglose y el total bajo gestión. Anularlo y verificar ambos saldos.
+- Con una cuenta sin permiso y en modo sin conexión, comprobar que el retiro no está disponible.
