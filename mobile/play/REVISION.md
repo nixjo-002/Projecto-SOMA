@@ -50,3 +50,10 @@ En la pista interna, actualizar desde 0.11.2 (26) y comprobar que se mantienen l
 - Revisar el total precargado, editar un importe con el teclado abierto y excluir un grupo con cero. Comprobar que se bloquea un exceso.
 - Con datos de prueba, confirmar un retiro de dos grupos. Comprobar un ingreso, el desglose y el total bajo gestión. Anularlo y verificar ambos saldos.
 - Con una cuenta sin permiso y en modo sin conexión, comprobar que el retiro no está disponible.
+
+## Versión 0.12.1 (28)
+
+- Actualizar desde 0.12.0 (27) y abrir la sesión de prueba para registrar el dispositivo. Verificar que conserva las preferencias y el permiso de Android.
+- Con la aplicación cerrada sin forzar la detención, probar un pago y una decisión de préstamo. Comprobar que llega un aviso por evento y que abre el grupo correcto.
+- Desactivar una categoría y verificar que deja de llegar. Repetir tras cambiar de cuenta.
+- Confirmar que el proceso de compilación verificó Firebase en el archivo final. El código 27 se generó sin ese cliente.

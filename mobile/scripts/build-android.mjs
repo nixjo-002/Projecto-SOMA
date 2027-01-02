@@ -1,3 +1,4 @@
+import { productionFirebase, verifyFirebase } from "./firebase-release.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -33,6 +34,7 @@ function run(command, args, cwd = root) {
 // --clean: android/ se regenera entero desde app.json, así una carpeta que quedó con la variante
 // «SOMA local» (docs/copia-local.md) nunca sale en una APK de producción.
 if (process.env.SOMA_VARIANT) throw new Error("La APK de producción no se compila con SOMA_VARIANT");
+const firebase = productionFirebase();
 run("npx", ["expo", "prebuild", "--platform", "android", "--clean", "--no-install"]);
 run(
   "./gradlew",
@@ -56,6 +58,7 @@ run(resolve(process.env.ANDROID_HOME, "build-tools", buildTools, "apksigner"), [
   "--print-certs",
   apk,
 ]);
+verifyFirebase(apk, firebase);
 const bytes = readFileSync(apk);
 const sha256 = createHash("sha256").update(bytes).digest("hex");
 const config = JSON.parse(readFileSync(resolve(root, "app.json"), "utf8")).expo;

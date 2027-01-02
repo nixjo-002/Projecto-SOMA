@@ -308,7 +308,7 @@ El servidor conserva los permisos y cálculos financieros. Consulta la
   El paquete `site.bancasoma.app.local` convive con producción.
   Conserva `Vital/` en la raíz principal y restringe el vault a su dueño con permisos 600.
 - **Versión**. Consulta `mobile/app.json` y `mobile/package.json`. La revisión
-  [0.12.0 (27)](mobile/play/REVISION.md) corresponde al código preparado para Play.
+  [0.12.1 (28)](mobile/play/REVISION.md) corresponde al código preparado para Play.
   Comprueba por separado la versión disponible en cada pista de Play Console y la
   que informa `/api/mobile-release` para descarga directa.
 - **Entrega**. Desde `mobile/`, `npm run build:android` genera la APK ARM de descarga
@@ -327,7 +327,7 @@ pendientes y canales de distribución corresponden a las fechas indicadas.
 > 1. Panel web del socio dentro de la app, con la activación de cuenta. Hecho en la **0.4.0**, publicada el 2026-12-14.
 > 2. Entrar con huella.
 > 3. Subir comprobantes desde la app.
-> 4. Avisos push. Necesita un proyecto de Firebase del usuario.
+> 4. Avisos push. SOMA ya tiene Firebase para producción y para pruebas. Mantener ambos clientes separados y verificar la entrega según [la guía de avisos](docs/avisos-moviles.md).
 >
 > `/descargar` ofrece primero la PWA y, debajo, la app de Android, solo mientras haya una versión publicada. Toda publicación se confirma antes con el usuario.
 >

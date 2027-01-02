@@ -6,6 +6,8 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => {
   const local = process.env.SOMA_VARIANT === "local";
   const file = local ? process.env.SOMA_LOCAL_GOOGLE_SERVICES : process.env.SOMA_GOOGLE_SERVICES;
+  if (process.env.EAS_BUILD_PROFILE === "production" && (local || !file))
+    throw Error("El perfil de producción necesita SOMA_GOOGLE_SERVICES y la variante de producción.");
   if (file)
     config = {
       ...config,

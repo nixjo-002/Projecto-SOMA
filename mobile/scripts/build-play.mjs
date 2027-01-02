@@ -1,3 +1,4 @@
+import { productionFirebase, verifyFirebase } from "./firebase-release.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ for (const key of ["ANDROID_HOME", "JAVA_HOME", "SOMA_ANDROID_KEYSTORE", "SOMA_A
   "SOMA_ANDROID_KEY_PASSWORD", "SOMA_ANDROID_KEY_ALIAS", "BUNDLETOOL_JAR"]) {
   if (!env[key]) throw Error("Falta " + key);
 }
+const firebase = productionFirebase(env);
 const work = mkdtempSync(join(tmpdir(), "soma-play-"));
 // Solo Gradle necesita las credenciales de firma. No exponerlas a scripts de npm.
 const unsigned = Object.fromEntries(Object.entries(env).filter(([key]) =>
@@ -74,6 +76,7 @@ try {
     "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m",
     "-Pandroid.builder.sdkDownload=false"], join(work, "android"));
   const bundle = join(work, "android/app/build/outputs/bundle/release/app-release.aab");
+  verifyFirebase(bundle, firebase);
   const tool = ["-jar", env.BUNDLETOOL_JAR];
   run("java", [...tool, "validate", "--bundle=" + bundle]);
   const manifest = run("java", [...tool, "dump", "manifest", "--bundle=" + bundle], work, true);

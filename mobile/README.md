@@ -16,13 +16,12 @@ Ver [arquitectura y navegación](../docs/app-nativa.md).
 Consulta la versión del checkout desde `mobile/` con
 `node -p 'const {version,android}=require("./app.json").expo; [version,android.versionCode]'`.
 Comprueba el canal directo en `/api/mobile-release` y cada pista en Play Console.
-La preparación de [0.12.0 (27)](play/REVISION.md) incluye pruebas de actualización desde 0.11.2 (26).
+La preparación de [0.12.1 (28)](play/REVISION.md) incluye pruebas de actualización desde 0.12.0 (27).
 CI ejecuta lint, typecheck, pruebas y exportación web. Las entregas se publican aparte.
 
 Para Play revisa [firma, bundletool y verificaciones](GOOGLE_DISTRIBUTION.md).
 El proceso usa una copia temporal y sustituye el instalador directo por las actualizaciones de Play.
-Configura `SOMA_GOOGLE_SERVICES` con la ruta absoluta del cliente Firebase de producción
-para los avisos. La credencial de servidor pertenece exclusivamente al backend.
+Los dos comandos de producción usan `~/.config/soma/firebase-prod/google-services.json` o la ruta absoluta definida en `SOMA_GOOGLE_SERVICES`. Ambos verifican el cliente Android, los recursos de Firebase y la activación de push en el paquete final antes de guardarlo. En EAS configura la variable de archivo explícitamente. La credencial de servidor pertenece exclusivamente al backend.
 Para el emulador consulta [avisos locales](../docs/avisos-moviles.md).
 
 ## Historial de entregas
