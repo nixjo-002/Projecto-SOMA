@@ -76,3 +76,23 @@ it("actualiza una multa y el saldo de grupo aunque el pago no cambie", () => {
   expect(sameEntry(entry(1, 74), entry(2, 74))).toBe(false);
   expect(sameEntry(entry(1, 74), entry(1, 73))).toBe(false);
 });
+
+it("muestra los retiros con su origen sin mezclar multas en el subtotal mensual", () => {
+  const data = dashboard({
+    profile: { can_view_soma_fund: true },
+    soma_fund_view: { months: [
+      { month: "2027-01", total: 4.7, rows: [
+        { id: "bank:b", group: "Grupo 2027", amount: -0.1, balanceAfter: 6.7 },
+        { id: "fine", amount: 5 },
+        { id: "bank:a", group: "Grupo 2026", amount: -0.2, balanceAfter: 1.8 },
+      ] },
+      { month: "2026-12", total: 2, rows: [{ id: "older", amount: 2 }] },
+    ] },
+  });
+  expect(monthlyRows(data, "somaFund", true)).toMatchObject([
+    { first: true, last: false, total: -0.3, item: { group: "Grupo 2027", balanceAfter: 6.7 } },
+    { first: false, last: true, total: -0.3, item: { group: "Grupo 2026" } },
+  ]);
+  expect(monthlyRows(data, "somaFund")).toHaveLength(4);
+  expect(monthlyRows({ ...data, profile: { first_name: "" } }, "somaFund", true)).toEqual([]);
+});

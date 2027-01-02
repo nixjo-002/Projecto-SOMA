@@ -293,6 +293,7 @@ export default function MemberFinance() {
         onMoves={setMoves}
         open={setDialog}
         pending={pending}
+        canMoveFund={data === verified && !savedAt && !session?.offline && !error}
         onSync={session?.offline ? undefined : syncNow}
         onRemovePending={async (id: string) => {
           if (session) {

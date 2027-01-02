@@ -87,20 +87,20 @@ export function SomaFundPanel({ data }: { data: Dashboard }) {
           <div key={month.month} className="mt-3">
             <div className="flex items-baseline justify-between gap-3 bg-slate-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-6">
               <span className="capitalize">{monthLabel(month.month)}</span>
-              <span className="tabular-nums text-emerald-700">+{fmt(month.total)}</span>
+              <span className="tabular-nums text-emerald-700">{month.total > 0 ? "+" : ""}{fmt(month.total)}</span>
             </div>
             <ul className="divide-y divide-slate-100">
               {month.rows.map((row) => (
                 <li key={row.id} className="flex items-center gap-3 px-5 py-3 sm:px-6">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1E4D2B]/10 text-[#1E4D2B]"><ArrowDownLeft className="h-4 w-4" aria-hidden /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900">{row.memberName ?? "Socio"}</p>
+                    <p className="text-sm font-semibold text-slate-900">{row.via === "bank" ? "Salida al banco" : row.memberName ?? "Socio"}</p>
                     <p className="text-xs text-slate-500">
                       {somaFineConcept(row)} · {row.groupName} · {formatDayShort(row.day)}{row.via === "savings" ? " · con su ahorro" : ""}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="text-sm font-semibold tabular-nums text-emerald-700">+{fmt(row.amount)}</p>
+                    <p className="text-sm font-semibold tabular-nums text-emerald-700">{row.amount > 0 ? "+" : ""}{fmt(row.amount)}</p>
                     <p className="text-xs tabular-nums text-slate-400">{fmt(row.balanceAfter)}</p>
                   </div>
                 </li>

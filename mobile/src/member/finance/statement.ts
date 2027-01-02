@@ -59,16 +59,47 @@ export function statement(data: MyFinance, account: "bank" | "cash", requested: 
   return { rows, moves, breakdown, cash, view, filtered: !!combined || !!days.length };
 }
 
-export function monthlyRows(data: MyFinance, tab: string): MonthlyEntry[] {
+type FundRow = SomaFundView["months"][number]["rows"][number];
+
+// El servidor envía una salida por grupo. En orden descendente la primera tiene el saldo final.
+function groupWithdrawals(rows: FundRow[]) {
+  const result: FundRow[] = [];
+  const withdrawals = new Map<string, FundRow>();
+  for (const row of rows) {
+    if (!row.id.startsWith("bank:")) {
+      result.push(row);
+      continue;
+    }
+    const id = row.id.split(":").slice(0, 2).join(":");
+    const previous = withdrawals.get(id);
+    if (!previous) {
+      const item = { ...row, id };
+      withdrawals.set(id, item);
+      result.push(item);
+    } else {
+      previous.parts ??= [{ group: previous.group, amount: previous.amount }];
+      previous.parts.push({ group: row.group, amount: row.amount });
+      previous.amount = (Math.round(previous.amount * 100) + Math.round(row.amount * 100)) / 100;
+    }
+  }
+  return result;
+}
+
+export function monthlyRows(data: MyFinance, tab: string, withdrawalsOnly = false): MonthlyEntry[] {
   if (tab === "interest") {
     return data.overview_view?.interest?.months.flatMap(({ month, total, days }) =>
       days.map((item, i): MonthlyEntry => ({ kind: "interest", month, total, item, first: i === 0, last: i === days.length - 1 }))
     ) ?? [];
   }
-  if (tab === "somaFund" && data.profile.can_view_soma_fund && data.soma_fund_view?.count) {
-    return data.soma_fund_view.months.flatMap(({ month, total, rows }) =>
-      rows.map((item, i): MonthlyEntry => ({ kind: "fund", month, total, item, first: i === 0, last: i === rows.length - 1 }))
-    );
+  if (tab === "somaFund" && data.profile.can_view_soma_fund && data.soma_fund_view?.months.length) {
+    return data.soma_fund_view.months.flatMap(({ month, total, rows }) => {
+      // Las salidas al banco se identifican por la clave de fund-custody, incluso en copias guardadas.
+      const visible = groupWithdrawals(withdrawalsOnly ? rows.filter(row => row.id.startsWith("bank:")) : rows);
+      const subtotal = withdrawalsOnly
+        ? visible.reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100
+        : total;
+      return visible.map((item, i): MonthlyEntry => ({ kind: "fund", month, total: subtotal, item, first: i === 0, last: i === visible.length - 1 }));
+    });
   }
   return [];
 }

@@ -70,6 +70,7 @@ const PERSONAL_WRITES: { method: string; shape: (string | null)[] }[] = [
   // Efectivo (docs/efectivo.md): activarlo o quitarlo, y retirar/depositar.
   { method: 'PUT', shape: ['cash'] },
   { method: 'POST', shape: ['cash', 'transfers'] },
+  { method: 'POST', shape: ['fund', 'income'] },
 ];
 
 /**

@@ -6,6 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, display } from "../../brand";
 import { longDay, money, monthLong, plural } from "../format";
 import { BigMoney, Bar, Card, Empty, Eyebrow, Hero, Row, s as ui } from "../ui";
+import { PrimaryButton, Segmented } from "./kit";
 import type { Dialog } from "./forms";
 import { MovementLine } from "./Movement";
 import type { MyFinance, OverviewView, SomaFundView } from "./types";
@@ -357,8 +358,11 @@ export function InterestTab({ data, today }: { data: MyFinance; today: string })
 }
 
 // ------------------------------------------------------------------ Fondos de SOMA
-export function SomaFundTab({ view }: { view?: SomaFundView }) {
-  if (!view || view.count === 0) {
+export function SomaFundTab({ view, onTransfer, withdrawalsOnly, setWithdrawalsOnly, count }: {
+  view?: SomaFundView; onTransfer?: () => void;
+  withdrawalsOnly: boolean; setWithdrawalsOnly: (on: boolean) => void; count: number;
+}) {
+  if (!view?.months.length) {
     return <Empty title="Todavía no hay Fondos de SOMA" text="Cuando un grupo que administras manda sus multas al Fondo SOMA, cada multa cobrada aparece aquí." />;
   }
   return (
@@ -371,7 +375,16 @@ export function SomaFundTab({ view }: { view?: SomaFundView }) {
           {view.withSavings > 0 ? ` · ${money(view.withSavings)} pagados con ahorro` : ""}
         </Text>
       </Hero>
-      {view.byGroup.length > 1 ? (
+      {view.sources?.length && onTransfer ? (
+        <PrimaryButton label="Pasar a mi cuenta bancaria" onPress={onTransfer} />
+      ) : null}
+      <Segmented adaptive value={withdrawalsOnly ? "withdrawals" : "all"}
+        options={[{ value: "all", label: "Todos" }, { value: "withdrawals", label: "Retiros" }]}
+        onChange={value => setWithdrawalsOnly(value === "withdrawals")} />
+      {withdrawalsOnly && (count ? (
+        <Eyebrow>Historial de retiros · {count}</Eyebrow>
+      ) : <Empty title="Aún no hay retiros" text="Aquí aparecerán los retiros a tu cuenta bancaria que sigan vigentes." />)}
+      {!withdrawalsOnly && view.byGroup.length > 1 ? (
         <Card>
           <Eyebrow>Por grupo</Eyebrow>
           {view.byGroup.map((g) => (
@@ -382,7 +395,7 @@ export function SomaFundTab({ view }: { view?: SomaFundView }) {
           ))}
         </Card>
       ) : null}
-      <Card>
+      {!withdrawalsOnly && <Card>
         <Eyebrow>Por tipo de multa</Eyebrow>
         {view.byConcept.map((c) => (
           <View key={c.label} style={{ gap: 4 }}>
@@ -393,7 +406,7 @@ export function SomaFundTab({ view }: { view?: SomaFundView }) {
             <Bar pct={Math.max(c.width * 100, 2)} color="#3E8E5A" track="#E9F1EB" height={8} />
           </View>
         ))}
-      </Card>
+      </Card>}
     </>
   );
 }
@@ -405,7 +418,7 @@ export function MonthlyLine({ entry, today }: { entry: Exclude<Entry, { kind: "s
     <>
       {entry.first && <Row style={{ justifyContent: "space-between" }}>
         <Text style={[ui.label, { fontWeight: "800", textTransform: "capitalize" }]}>{monthTitle(entry.month)}</Text>
-        <Text style={[ui.amount, { color: day ? COLOR.interest : brand.forest }]}>+{money(entry.total)}</Text>
+        <Text style={[ui.amount, { color: day ? COLOR.interest : brand.forest }]}>{entry.total > 0 ? "+" : ""}{money(entry.total)}</Text>
       </Row>}
       {day && (
         <Row key={day.on} style={{ justifyContent: "space-between", paddingVertical: 3 }}>
@@ -423,15 +436,18 @@ export function MonthlyLine({ entry, today }: { entry: Exclude<Entry, { kind: "s
         <View key={row.id} style={st.fundRow}>
           <View style={[st.fundTag]} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={ui.label}>{row.concept}</Text>
+            <Text style={ui.label}>{row.id.startsWith("bank:") ? "Retiro a mi cuenta bancaria" : row.concept}</Text>
             <Text style={ui.small}>
               {row.member ? `${row.member} · ` : ""}
-              {row.group} · {longDay(row.day, today)}
+              {row.parts ? `${row.parts.length} grupos` : row.group} · {longDay(row.day, today)}
               {row.viaSavings ? " · con ahorro" : ""}
             </Text>
+            {row.parts?.map((part, index) => (
+              <Text key={index} style={ui.small}>{part.group} · {money(part.amount)}</Text>
+            ))}
           </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={[ui.text, { color: brand.forest, fontWeight: "800" }]}>+{money(row.amount)}</Text>
+            <Text style={[ui.text, { color: row.amount < 0 ? COLOR.expense : brand.forest, fontWeight: "800" }]}>{row.amount > 0 ? "+" : ""}{money(row.amount)}</Text>
             <Text style={ui.small}>Saldo {money(row.balanceAfter)}</Text>
           </View>
         </View>

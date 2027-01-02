@@ -1,3 +1,4 @@
+import { fullAmounts, withdrawal } from "./fundWithdrawal";
 import { reversalEffect } from "./amountLabels";
 import { s as ui } from "../ui";
 import { feedback } from "../../components/SomaMascot";
@@ -18,6 +19,7 @@ export type Dialog =
   | { type: "void"; transaction: Transaction }
   | { type: "movement"; kind: Kind; account?: "bank" | "cash" }
   | { type: "cashSetup" }
+  | { type: "fundIncome" }
   | { type: "cashTransfer" }
   | { type: "plan"; kind: Kind; savingGoal?: boolean; month?: string; plan?: Plan }
   | { type: "completePlan"; plan: Plan }
@@ -83,6 +85,8 @@ export function FinanceDialog(props: Props) {
       return <MovementForm {...props} initialKind={dialog.kind} />;
     case "cashSetup":
       return <CashSetupForm {...props} />;
+    case "fundIncome":
+      return <FundIncomeForm {...props} />;
     case "cashTransfer":
       return <CashTransferForm {...props} />;
     case "plan":
@@ -189,6 +193,53 @@ function CashSetupForm({ data, send, onClose, onDone }: Props) {
       <FormError text={error} />
       <PrimaryButton label={cash ? "Guardar" : "Empezar a usar efectivo"} busy={saving} onPress={submit} />
       {cash ? <GhostButton label="Dejar de usar efectivo" onPress={() => void run(() => send("cash", { enabled: false }, "PUT"), "Dejaste de usar efectivo.")} /> : null}
+    </Sheet>
+  );
+}
+
+function FundIncomeForm({ data, send, onClose, onDone }: Props) {
+  const [sources] = useState(() => data.soma_fund_view?.sources ?? []);
+  const [amounts, setAmounts] = useState(() => fullAmounts(sources));
+  const [review, setReview] = useState(false);
+  const [id] = useState(requestId);
+  const { saving, error, setError, run } = useSubmit(onDone);
+  const { parts, total, errors, error: warning, valid } = withdrawal(sources, amounts, data.soma_fund_view?.total ?? 0);
+  const summary = (
+    <View style={{ padding: 16, borderRadius: 16, backgroundColor: "#E5F2E7", gap: 4 }}>
+      <Text style={ui.label}>Total a retirar</Text>
+      <Text style={[ui.amount, { fontSize: 28, lineHeight: 34 }]}>{total === null ? "—" : money(total)}</Text>
+    </View>
+  );
+  return (
+    <Sheet visible title={review ? "Confirmar ingreso" : "Pasar a mi cuenta bancaria"} busy={saving}
+      pageKey={review ? "review" : "edit"} onClose={onClose} pinned={<View style={{ paddingHorizontal: 20 }}>{summary}</View>}>
+      {review ? (
+        <>
+          <Note>Se registrará un solo ingreso en tu cuenta bancaria personal. El total bajo gestión se mantiene.</Note>
+          {parts.map(part => (
+            <View key={part.groupId} style={{ flexDirection: "row", gap: 10 }}>
+              <Text style={[ui.text, { flex: 1 }]}>{sources.find(s => s.id === part.groupId)?.name}</Text>
+              <Text style={ui.amount}>{money(part.amount)}</Text>
+            </View>
+          ))}
+          <PrimaryButton label={total ? `Confirmar ingreso de ${money(total)}` : "Confirmar ingreso"} busy={saving} disabled={!valid}
+            onPress={() => void run(() => send("fund/income", { parts, amount: total, requestId: id }), "Ingreso registrado en tu cuenta bancaria.")} />
+          <GhostButton label="Editar montos" disabled={saving} onPress={() => { setReview(false); setError(""); }} />
+        </>
+      ) : (
+        <>
+          <Text style={ui.small}>Puedes cambiar cada monto. Escribe 0 para excluir un grupo.</Text>
+          {sources.map(source => (
+            <Field key={source.id} label={source.name} hint={`Disponible ${money(source.available)}`} error={errors[source.id]}>
+              <MoneyBox value={amounts[source.id]} selectTextOnFocus label={`Retiro de ${source.name}`}
+                invalid={!!errors[source.id]} onChange={text => setAmounts(current => ({ ...current, [source.id]: text }))} />
+            </Field>
+          ))}
+          <PrimaryButton label="Revisar ingreso" disabled={!valid} onPress={() => setReview(true)} />
+          <GhostButton label="Usar todo el disponible" onPress={() => setAmounts(fullAmounts(sources))} />
+        </>
+      )}
+      <FormError text={warning || error} />
     </Sheet>
   );
 }

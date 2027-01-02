@@ -7,6 +7,7 @@ import type { SomaFundMovement } from "./types";
 /** De qué era la multa, en palabras del administrador. */
 export function somaFineConcept(m: Pick<SomaFundMovement, "chargeType">): string {
   switch (m.chargeType) {
+    case "fund_income": return "Ingreso a mi cuenta bancaria";
     case "fee": return "Multa de cuota";
     case "agasajo": return "Multa de agasajo";
     case "loan_interest":
@@ -35,16 +36,16 @@ export function somaFundSeries(movements: SomaFundMovement[]) {
 
 /** Total por grupo y por concepto, de mayor a menor, en centavos. */
 export function somaFundTotals(movements: SomaFundMovement[]) {
-  const by = (key: (m: SomaFundMovement) => string) => {
+  const by = (key: (m: SomaFundMovement) => string, rows = movements) => {
     const map = new Map<string, number>();
-    for (const m of movements) map.set(key(m), (map.get(key(m)) ?? 0) + toCents(m.amount));
+    for (const m of rows) map.set(key(m), (map.get(key(m)) ?? 0) + toCents(m.amount));
     return [...map.entries()].map(([label, cents]) => ({ label, amount: fromCents(cents) })).sort((a, b) => b.amount - a.amount);
   };
   return {
     total: fromCents(movements.reduce((sum, m) => sum + toCents(m.amount), 0)),
-    count: movements.length,
+    count: movements.filter(m => m.via !== "bank").length,
     byGroup: by((m) => m.groupName),
-    byConcept: by(somaFineConcept),
+    byConcept: by(somaFineConcept, movements.filter(m => m.via !== "bank")),
     withSavings: fromCents(movements.filter((m) => m.via === "savings").reduce((sum, m) => sum + toCents(m.amount), 0)),
   };
 }

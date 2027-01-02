@@ -58,7 +58,7 @@ export interface SomaFundMovement {
   memberName: string | null;
   /** Cargo que llevaba la multa (`fine` = multa congelada al suspender). */
   chargeType: string;
-  via: "payment" | "savings";
+  via: "payment" | "savings" | "bank";
   groupId: string;
   groupName: string;
   balanceAfter: number;

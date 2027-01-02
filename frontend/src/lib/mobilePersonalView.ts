@@ -330,6 +330,7 @@ export function buildMobilePersonalOverview(data: Dashboard, today: string): Mob
 }
 
 export type MobileSomaFund = {
+  sources: { id: string; name: string; available: number }[];
   total: number;
   count: number;
   withSavings: number;
@@ -343,9 +344,17 @@ export type MobileSomaFund = {
 export function buildMobileSomaFund(data: Dashboard): MobileSomaFund {
   const movements = data.soma_fund_movements ?? [];
   const totals = somaFundTotals(movements);
+  const balances = new Map<string, { id: string; name: string; cents: number }>();
+  for (const m of movements) {
+    const source = balances.get(m.groupId) ?? { id: m.groupId, name: m.groupName, cents: 0 };
+    source.cents += toCents(m.amount);
+    balances.set(m.groupId, source);
+  }
   const top = totals.byConcept[0]?.amount ?? 0;
   return {
     total: totals.total,
+    sources: [...balances.values()].filter(s => s.cents > 0 && totals.total > 0)
+      .map(({ id, name, cents }) => ({ id, name, available: Math.min(totals.total, fromCents(cents)) })),
     count: totals.count,
     withSavings: totals.withSavings,
     series: somaFundSeries(movements),

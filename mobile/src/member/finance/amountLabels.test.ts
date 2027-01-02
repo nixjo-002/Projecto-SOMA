@@ -17,3 +17,8 @@ it("distingue vincular grupos de desglosar dinero ya administrado", () => {
   expect(groupVisibility(undefined, 1, 0)).toEqual({ showSelector: true, showBreakdown: true });
   expect(groupVisibility(false, 0, 10)).toEqual({ showSelector: false, showBreakdown: true });
 });
+
+it("al anular un ingreso del fondo explica que el dinero vuelve a su origen", () => {
+  expect(reversalEffect({ kind: "income", account: "bank", amount: "1.23", soma_fund_group_id: "g1" }))
+    .toBe("Se descontarán $1.23 de tu banco y volverán a Fondos de SOMA.");
+});

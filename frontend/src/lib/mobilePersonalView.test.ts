@@ -113,6 +113,18 @@ describe('Resumen y Fondos de SOMA de Mis finanzas en la app', () => {
     expect(buildMobileAccountStatement(dashboard)).toBeNull();
   });
 
+  it('resta las salidas del disponible sin contarlas como multas y conserva el historial', () => {
+    const movements = dashboard.soma_fund_movements!;
+    const income = { ...movements[0], id: 'bank:1', chargeType: 'fund_income', via: 'bank' as const,
+      day: '2027-01-01', amount: -12.5, memberName: null, balanceAfter: 0 };
+    const fund = buildMobileSomaFund({ ...dashboard, soma_fund_movements: [...movements, income] });
+    expect(fund).toMatchObject({ total: 0, count: 2, sources: [] });
+    expect(fund.byConcept).toHaveLength(2);
+    expect(fund.months[0].rows[0]).toMatchObject({ amount: -12.5, concept: 'Ingreso a mi cuenta bancaria' });
+    const partial = buildMobileSomaFund({ ...dashboard, soma_fund_movements: [...movements, { ...income, amount: -1.23, balanceAfter: 11.27 }] });
+    expect(partial.sources).toEqual([{ id: 'g1', name: 'Grupo 2026', available: 11.27 }]);
+  });
+
   it('los Fondos de SOMA llevan total, concepto y meses del más reciente al más antiguo', () => {
     const fund = buildMobileSomaFund(dashboard);
     expect(fund).toMatchObject({ total: 12.5, count: 2, withSavings: 10 });

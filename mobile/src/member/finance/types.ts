@@ -6,6 +6,8 @@ export type Category = { id: string; kind: Kind; name: string };
 
 export type Transaction = {
   can_void?: boolean;
+  is_fund_income?: boolean;
+  soma_fund_group_id?: string | null;
   account?: "bank" | "cash";
   id: string;
   kind: Kind;
@@ -216,11 +218,12 @@ export type OverviewView = {
 
 /** Fondos de SOMA (mobilePersonalView.ts `buildMobileSomaFund`). */
 export type SomaFundView = {
+  sources?: { id: string; name: string; available: number }[];
   total: number;
   count: number;
   withSavings: number;
   series: { date: string; balance: number }[];
   byGroup: { label: string; amount: number }[];
   byConcept: { label: string; amount: number; width: number }[];
-  months: { month: string; total: number; rows: { id: string; day: string; amount: number; concept: string; member: string | null; group: string; viaSavings: boolean; balanceAfter: number }[] }[];
+  months: { month: string; total: number; rows: { id: string; day: string; amount: number; concept: string; member: string | null; group: string; parts?: { group: string; amount: number }[]; viaSavings: boolean; balanceAfter: number }[] }[];
 };

@@ -80,7 +80,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 
 export { FieldInput as TextBox } from "../../components/FieldInput";
 
-export function MoneyBox({ value, onChange, autoFocus, invalid }: { invalid?: boolean; value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
+export function MoneyBox({ value, onChange, autoFocus, invalid, selectTextOnFocus, label }: { selectTextOnFocus?: boolean; label?: string; invalid?: boolean; value: string; onChange: (text: string) => void; autoFocus?: boolean }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={[field.frame, k.money, focused && field.active, invalid && field.invalid]}>
@@ -98,7 +98,8 @@ export function MoneyBox({ value, onChange, autoFocus, invalid }: { invalid?: bo
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         autoFocus={autoFocus}
-        accessibilityLabel="Monto en dólares"
+        selectTextOnFocus={selectTextOnFocus}
+        accessibilityLabel={label ?? "Monto en dólares"}
         style={k.moneyInput}
       />
     </View>

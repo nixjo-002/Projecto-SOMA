@@ -47,6 +47,7 @@ type Props = {
   onMonth: (delta: number) => void;
   open: (dialog: Dialog) => void;
   /** Gastos e ingresos anotados sin internet que esperan ser enviados (docs/app-sin-internet.md). */
+  canMoveFund?: boolean;
   onSync?: () => Promise<void>;
   pending?: QueuedMovement[];
   onRemovePending?: (id: string) => void;
@@ -148,11 +149,12 @@ function FinanceList({ children, position, refreshing, onRefresh, idle, preparin
     restore();
     return () => { pendingOffset.current = null; };
   }, [position, restore]);
+  const [withdrawalsOnly, setWithdrawalsOnly] = useState(false);
   const history = React.useMemo(() => data && tab === "movements" ? statement(data, account, moves) : null, [data, tab, account, moves]);
   const planner = usePlanner(data, today, tab, props.agendaKind);
   const { choose, active, items } = planner;
-  const rows = React.useMemo(() => active ? items : history?.rows ?? (data ? monthlyRows(data, tab) : emptyRows),
-    [active, items, data, tab, history]);
+  const rows = React.useMemo(() => active ? items : history?.rows ?? (data ? monthlyRows(data, tab, withdrawalsOnly) : emptyRows),
+    [active, items, data, tab, history, withdrawalsOnly]);
   const renderItem = React.useCallback(({ item }: { item: FinanceRow }) => item.kind === "agenda"
     ? <View style={{ marginTop: 14 }}><AgendaCard item={item.item} today={today} open={open} choose={choose} /></View>
     : <StatementEntry entry={item} today={today} />, [today, open, choose]);
@@ -181,7 +183,7 @@ function FinanceList({ children, position, refreshing, onRefresh, idle, preparin
       renderItem={renderItem}
       ListHeaderComponent={<View style={st.page}>
         {children}
-        {data && <FinancePanels {...props} data={data} history={history} />}
+        {data && <FinancePanels {...props} data={data} history={history} fundFilter={{ withdrawalsOnly, setWithdrawalsOnly, count: rows.length }} />}
         {data && active && <Planner data={data} today={today} open={open} planner={planner} />}
       </View>}
       ListFooterComponent={active && planner.details && planner.m?.groups.length
@@ -192,7 +194,7 @@ function FinanceList({ children, position, refreshing, onRefresh, idle, preparin
 
 type HistoryView = ReturnType<typeof statement>;
 
-function FinancePanels({ data, today, tab, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null }) {
+function FinancePanels({ data, fundFilter, canMoveFund, today, tab, onTab, account, onAccount, history, onMoves, onMonth, open, pending = [], onSync, onRemovePending }: Props & { history: HistoryView | null; fundFilter: { withdrawalsOnly: boolean; setWithdrawalsOnly: (on: boolean) => void; count: number } }) {
   const current = tab === "goals" || tab === "agenda" ? "plans" : tab;
   const summary = React.useMemo(() => (
     <>
@@ -232,7 +234,7 @@ function FinancePanels({ data, today, tab, onTab, account, onAccount, history, o
       </>}
       {current === "loans" ? <Loans data={data} today={today} open={open} /> : null}
       {current === "interest" ? <InterestTab data={data} today={today} /> : null}
-      {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab view={data.soma_fund_view} /> : null}
+      {current === "somaFund" && data.profile.can_view_soma_fund ? <SomaFundTab {...fundFilter} view={data.soma_fund_view} onTransfer={canMoveFund ? () => open({ type: "fundIncome" }) : undefined} /> : null}
     </>
   );
 }

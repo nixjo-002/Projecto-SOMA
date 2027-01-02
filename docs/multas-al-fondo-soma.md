@@ -76,6 +76,31 @@ multa como un ingreso, por mes, con el socio (nombre completo), el grupo y el sa
 Viene en `soma_fund_movements` del panel personal (`listSomaFineMovements`), ordenado y acumulado
 en centavos en el backend. No son movimientos personales: no cambian el dinero propio.
 
+### Pasar fondos a la cuenta bancaria personal
+
+En **Mis finanzas → Fondos de SOMA**, el titular puede elegir **Pasar a mi cuenta bancaria**
+con el saldo actualizado y conexión al servidor local. Cada grupo comienza con todo su saldo
+disponible. Toca un importe para reemplazarlo o escribe 0 para excluir ese grupo. El recuadro
+**Total a retirar** suma los importes y muestra el único ingreso que se registrará al confirmar.
+
+El origen depende del saldo que cada grupo mantiene en el fondo, incluidas las multas
+conservadas en custodia. Un retiro en enero de 2027 puede combinar fondos de los grupos
+2026 y 2027. La fecha determina el mes del ingreso. Cada grupo aporta el importe elegido.
+
+El filtro **Retiros** muestra los retiros vigentes del más reciente al más antiguo.
+Cada fila desglosa los grupos y conserva el saldo global del fondo tras ese movimiento. El subtotal del mes
+incluye solo salidas al banco. **Todos** vuelve a mostrar también las multas.
+
+Por ejemplo, al pasar $5, el fondo del grupo baja $5 y el saldo bancario personal sube $5.
+El total bajo gestión se mantiene. El ingreso queda en los movimientos personales y su
+anulación devuelve cada importe a su grupo de origen. La operación no inicia una transferencia
+en una entidad bancaria ni cambia las multas cobradas.
+
+La API requiere las migraciones `1798334000000_personal-fund-income.ts` y
+`1798334100000_personal-fund-parts.ts`. La segunda añade el desglose a los ingresos anteriores. El servidor
+valida el saldo del grupo y el saldo global, incluso para fondos conservados en custodia
+tras desvincular un grupo. Cada reintento de la misma solicitud conserva su identificador.
+
 ## «Movimientos»: toda la cuenta del banco
 
 Con grupos vinculados, «Movimientos» es el estado de cuenta de **toda la cuenta del banco**, como
