@@ -1,3 +1,4 @@
+import { FundIncomeDto, recordFundIncome } from './fund-income';
 import { remainingDebt } from './debt-payment';
 import { forecast, type Collection, type Recurring } from './personal-forecast';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -163,7 +164,7 @@ export class PersonalManagementService {
                         + SUM(CASE WHEN kind = 'income' THEN amount ELSE -amount END)
                         OVER (PARTITION BY ${accountSql('x')} ORDER BY occurred_on, created_at, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_after
                     FROM personal_transactions x WHERE user_id = $1 AND voided_at IS NULL)
-                SELECT t.*, (${manualTransaction}) AS can_void, ${accountSql('t')} AS account, (to_jsonb(t) ->> 'transfer_id') AS transfer_id, r.balance_after, c.name AS category_name, c.color AS category_color, l.id AS loan_id, lp.loan_id AS repayment_loan_id, op.obligation_id, ia.id AS interest_accrual_id, ia.days AS interest_days, ia.base_balance AS interest_base, ia.bank_amount AS interest_bank_amount
+                SELECT t.*, EXISTS (SELECT 1 FROM personal_fund_parts p WHERE p.transaction_id = t.id) AS is_fund_income, (${manualTransaction}) AS can_void, ${accountSql('t')} AS account, (to_jsonb(t) ->> 'transfer_id') AS transfer_id, r.balance_after, c.name AS category_name, c.color AS category_color, l.id AS loan_id, lp.loan_id AS repayment_loan_id, op.obligation_id, ia.id AS interest_accrual_id, ia.days AS interest_days, ia.base_balance AS interest_base, ia.bank_amount AS interest_bank_amount
                 FROM personal_transactions t JOIN running r ON r.id = t.id LEFT JOIN personal_categories c ON c.id = t.category_id LEFT JOIN personal_loans l ON l.loan_transaction_id = t.id LEFT JOIN personal_loan_payments lp ON lp.transaction_id = t.id LEFT JOIN personal_obligation_payments op ON op.transaction_id = t.id LEFT JOIN personal_interest_accruals ia ON ia.transaction_id = t.id
                 WHERE t.user_id = $1 AND t.voided_at IS NULL AND to_char(t.occurred_on, 'YYYY-MM') = $2
                 ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC`, [userId, period, openingBalance, cashOpening]),
@@ -264,6 +265,10 @@ export class PersonalManagementService {
         return { outlook, profile: { ...profile.rows[0], can_view_soma_fund: canSeeFund }, month: period, interest, plans, goals, summary: { ...summary.rows[0], personal_balance: personalBalance, bank_balance: bankBalance, cash_balance: cashBalance, cash_enabled: cashEnabled, linked_capital: linkedCapital, soma_fund: canSeeFund ? somaFund : undefined, balance: personalBalance + linkedCapital + somaFund }, soma_fund_movements: canSeeFund ? somaFundMovements : undefined, account_statement: accountStatement, statement: { month_start: statementRow?.month_start ?? null, month_end: statementRow?.month_end ?? null }, cash_statement: cashEnabled ? { month_start: statementRow?.cash_month_start ?? null, month_end: statementRow?.cash_month_end ?? null } : null, balance_history: balanceHistory.rows, transactions: transactions.rows, categories: categories.rows, linked_groups: linkedGroups, recurrences: recurrences.rows, recurrence_history: recurrenceHistory.rows, obligations: obligations.rows, loans: loans.rows, descriptions: descriptions.rows.map(row => row.description), budgets: budgets.rows };
     }
 
+    fundIncome(userId: string, dto: FundIncomeDto, actor: string) {
+        return recordFundIncome(this.db, userId, dto, actor);
+    }
+
     async createTransaction(userId: string, dto: CreateTransactionDto, actor: string) {
         rejectFutureDate(dto.occurredOn, 'La fecha del movimiento');
         const profile = await this.db.query('SELECT 1 FROM personal_profiles WHERE user_id = $1 AND is_active', [userId]);
@@ -304,7 +309,8 @@ export class PersonalManagementService {
             WHERE t.user_id = $1 AND t.id = $2 AND t.voided_at IS NULL
               AND EXISTS (SELECT 1 FROM personal_profiles WHERE user_id = $1 AND is_active)
               AND ${manualTransaction}
-            RETURNING t.id`, [userId, id, actor]);
+              AND (NOT EXISTS (SELECT 1 FROM personal_fund_parts p WHERE p.transaction_id = t.id) OR (t.user_id::text = $3 AND $4::boolean))
+            RETURNING t.id`, [userId, id, actor, ownsSomaFund(userId)]);
         if (!result.rowCount) throw new BadRequestException('El movimiento ya cambió o está vinculado a otra operación.');
         return { success: true };
     }

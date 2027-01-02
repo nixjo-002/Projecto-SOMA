@@ -1,3 +1,4 @@
+import { FundIncomeDto } from './fund-income';
 import { Body, ParseUUIDPipe, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -33,6 +34,10 @@ export class PersonalManagementController {
     }
     @Post(':userId/transactions') @Roles('admin', 'user') transaction(@PersonalOwner() userId: string, @Body() dto: CreateTransactionDto, @CurrentUser() actor: AuthUser) { return this.service.createTransaction(userId, dto, actor.sub); }
     @Put(':userId/cash') @Roles('admin', 'user') setCash(@PersonalOwner() userId: string, @Body() dto: SetCashDto) { return this.service.setCash(userId, dto); }
+    @Post(':userId/fund/income') @Roles('user')
+    fundIncome(@PersonalOwner() userId: string, @Body() dto: FundIncomeDto, @CurrentUser() actor: AuthUser) {
+        return this.service.fundIncome(userId, dto, actor.sub);
+    }
     @Post(':userId/cash/transfers') @Roles('admin', 'user') cashTransfer(@PersonalOwner() userId: string, @Body() dto: CashTransferDto, @CurrentUser() actor: AuthUser) { return this.service.cashTransfer(userId, dto, actor.sub); }
     @Post(':userId/recurrences') @Roles('admin', 'user') recurrence(@PersonalOwner() userId: string, @Body() dto: CreateRecurrenceDto, @CurrentUser() actor: AuthUser) { return this.service.createRecurrence(userId, dto, actor.sub); }
     @Post(':userId/recurrences/:recurrenceId/deactivate') @Roles('admin', 'user') deactivateRecurrence(@PersonalOwner() userId: string, @Param('recurrenceId') id: string, @CurrentUser() actor: AuthUser) { return this.service.deactivateRecurrence(userId, id, actor.sub); }

@@ -32,6 +32,7 @@ const entries = [cash('v:voucher', 'payment', 12.35), cash('sf:v:voucher', 'soma
 
 function read(active: boolean, mine?: boolean, reversed = false) {
   const db = { query: (sql: string) => {
+    if (sql.includes('personal_fund_parts')) return Promise.resolve({ rows: [] });
     if (sql.includes('personal_soma_custody')) return Promise.resolve({ rows: mine == null ? [] : [{ ...group, mine, movement_id: movement.id }] });
     if (sql.includes('SELECT modules_config')) return Promise.resolve({ rows: [{ modules_config: { finesToSomaFund: { enabled: true } } }] });
     if (sql.includes('voucher_allocations')) return Promise.resolve({ rows: reversed ? [] : [movement] });

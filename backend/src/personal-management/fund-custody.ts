@@ -19,6 +19,7 @@ export const UNLINK_GROUP_SQL = `
   SELECT group_id FROM removed`;
 
 type Group = { id: string; name: string };
+type Withdrawal = Group & { transaction_id: string; amount: string; day: string; at: string };
 type Custody = Group & { movement_id: string; mine: boolean };
 
 // El permiso depende del titular del perfil, nunca del operador que abre el panel.
@@ -41,6 +42,13 @@ export async function personalFunds(db: Queryable, userId: string, linked: Group
     FROM personal_soma_custody c JOIN savings_groups g ON g.id = c.group_id
     WHERE c.user_id = $1 OR c.group_id = ANY($2::uuid[])`, [userId, linked.map(g => g.id)]));
   const sources = new Map(linked.map(g => [g.id, g]));
+  const withdrawals = rowsOf<Withdrawal>(await db.query(`
+    SELECT g.id, g.name, t.id AS transaction_id, part.amount, to_char(t.occurred_on, 'YYYY-MM-DD') AS day,
+           to_char(t.created_at AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS at
+    FROM personal_transactions t JOIN personal_fund_parts part ON part.transaction_id = t.id
+    JOIN savings_groups g ON g.id = part.group_id
+    WHERE t.user_id = $1 AND t.voided_at IS NULL`, [userId]));
+  for (const row of withdrawals) sources.set(row.id, { id: row.id, name: row.name });
   const owners = new Map<string, boolean>();
   for (const row of held) {
     owners.set(row.id + ':' + row.movement_id, row.mine);
@@ -51,14 +59,20 @@ export async function personalFunds(db: Queryable, userId: string, linked: Group
     const rows = await listSomaFineMovements(db, group.id);
     const mine = (m: SomaFineMovement) => owners.get(group.id + ':' + m.id) ?? active;
     const movements = rows.filter(mine).map(m => ({ ...m, groupId: group.id, groupName: group.name }));
+    const outgoing = withdrawals.filter(w => w.id === group.id).map(w => ({
+      id: 'bank:' + w.transaction_id + ':' + w.id, refId: w.transaction_id, amount: -Number(w.amount),
+      at: w.at, day: w.day, memberName: null, via: 'bank' as const, chargeType: 'fund_income',
+      groupId: group.id, groupName: group.name,
+    }));
     const external = new Map<string, number>();
     if (active) for (const m of rows) {
       if (mine(m)) continue;
       const key = (m.via === 'payment' ? 'sf:v:' : 'sf:a:') + m.refId;
       external.set(key, (external.get(key) ?? 0) + toCents(m.amount));
     }
-    return { id: group.id, name: group.name, active, movements, external,
-      amount: fromCents(movements.reduce((sum, m) => sum + toCents(m.amount), 0)) };
+    const all = [...movements, ...outgoing];
+    return { id: group.id, name: group.name, active, movements: all, external,
+      amount: fromCents(all.reduce((sum, m) => sum + toCents(m.amount), 0)) };
   }));
   let balance = 0;
   const movements = funds.flatMap(f => f.movements)
@@ -75,8 +89,13 @@ export function fundEntries(fund: Awaited<ReturnType<typeof personalFunds>>['fun
   } : entry);
   if (!fund.active) return fund.movements.map(m => ({
     id: 'fund:' + m.id, day: m.day, at: m.at, month: m.day.slice(0, 7),
-    kind: 'movement_in', amount: m.amount, title: 'Abono a Fondos de SOMA',
+    kind: m.via === 'bank' ? 'movement_out' : 'movement_in', amount: m.amount,
+    title: m.via === 'bank' ? 'De Fondos de SOMA al banco' : 'Abono a Fondos de SOMA',
   }));
+  entries = entries.concat(fund.movements.filter(m => m.via === 'bank').map(m => ({
+    id: 'fund:' + m.id, day: m.day, at: m.at, month: m.day.slice(0, 7),
+    kind: 'movement_out' as const, amount: m.amount, title: 'De Fondos de SOMA al banco',
+  })));
   if (!fund.external.size) return entries;
   return entries.flatMap(entry => {
     const outside = fund.external.get(entry.id);
